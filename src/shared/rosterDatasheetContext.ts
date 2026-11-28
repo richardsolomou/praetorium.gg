@@ -49,7 +49,7 @@ export function rosterDatasheetSelections(
       models: unit.models,
       ...(unit.refused === undefined ? {} : { refusedModels: unit.refused }),
       // A VS pick's models carry what VS Data fields, which its catalogue tree, built at its default loadout, does not.
-      ...(unit.vs ? { carriers: unit.vs.carriers } : {}),
+      ...(unit.vs ? { carriers: unit.vs.carriers, vs: unit.vs } : {}),
     })),
   }
 }
