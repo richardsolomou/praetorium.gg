@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.42 (2026-11-28)
+
+### Patch Changes
+
+- 38a6462: [rosters] The Tabletop Simulator file writes each unit with the wargear, stat lines and keywords the builder shows for it, so a unit no longer gains a weapon it doesn't carry.
+- 24d4d2d: [rosters] Some units now get their wargear's invulnerable save on their datasheet and in the simulator.
+
 ## 0.280.41 (2026-11-28)
 
 ### Patch Changes
