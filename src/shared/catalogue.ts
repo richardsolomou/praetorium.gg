@@ -1289,8 +1289,6 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
       [...held]
         .filter((ability) => !shown.has(ability))
         .map((ability) => ({ ability, name: links.names[ability] ?? ability, facts: vsRecordFactsOf(loaded, `ability:${ability}`) })),
-    /** The pick's Enhancement, which a page prints with the choice rather than among its abilities. */
-    enhancement: picked.enhancement,
     /** The abilities the wargear the pick carries brings. */
     carried,
     /** The names of the models carrying the wargear that brings an ability. */
@@ -1328,8 +1326,9 @@ export function removedAbilitiesIn(
 
 /**
  * A VS pick's own abilities by VS Data's links: a catalogue one standing for an ability its unit links only while the
- * pick holds it, and each held one no catalogue ability stands for by its VS Data summary (`vsDataId`), wargear's where
- * wargear it carries brings it.
+ * pick holds it, and each one the wargear it carries brings that no catalogue ability stands for, by its VS Data summary
+ * (`vsDataId`). A unit's own ability the catalogue prints no profile for stays out: VS Data's unit references also name
+ * wargear abilities and abilities the catalogue's card does not print, which wait on review (#2007).
  */
 function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | undefined, abilities: Datasheet['abilities']) {
   const at = context?.unitSelectionIndex
@@ -1338,12 +1337,12 @@ function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | u
   const kept = abilities.filter((ability) => holding.counts(ability.id))
   const added = holding
     .unshown()
-    .filter(({ ability }) => ability !== holding.enhancement)
+    .filter(({ ability }) => holding.carried.has(ability))
     .map(({ ability, name }): Datasheet['abilities'][number] => ({
       id: `vs:${ability}`,
       name,
       description: null,
-      kind: holding.carried.has(ability) ? 'wargear' : 'datasheet',
+      kind: 'wargear',
       vsDataId: ability,
     }))
   return [...kept, ...added]
