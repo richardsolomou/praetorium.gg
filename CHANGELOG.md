@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.280.56 (2026-11-29)
+
+### Patch Changes
+
+- ab66eeb: [simulator] A Brôkhyr Iron-master's Ironkin Assistant now attacks with its close combat weapon.
+- ab66eeb: [simulator] Saint Celestine's Geminae Superia now attack with their bolt pistols and power weapons.
+- ab66eeb: [simulator] A Dark Commune's Mindwitch now attacks with her close combat weapon.
+- ab66eeb: [simulator] An Exaction Squad's Cyber-mastiff now attacks with its mechanical bite.
+- ab66eeb: [simulator] The Twin Lance's MV15 Gun Drones now fire their twin pulse blasters.
+- ab66eeb: [simulator] A Vigilant Squad's Cyber-mastiff now attacks with its mechanical bite.
+- 4034e02: [rosters] The Cybernetica Datasmith, Raptors and Tankbustas are now built as the official app prints them, with their sizes, weapon counts and wargear.
+- 4034e02: [rosters] The Archaeopters, Wraithknights, Bullgryn Squad, Grey Knights Thunderhawk Gunship, Einhyr Champion, Kâhl and Tiger Shark are now built as the official app prints them.
+- ab66eeb: [rosters] Destroyers and Wulfen with Storm Shields no longer take their optional Plasmacyte or Death Totem by default.
+
 ## 0.280.55 (2026-11-29)
 
 ### Patch Changes
