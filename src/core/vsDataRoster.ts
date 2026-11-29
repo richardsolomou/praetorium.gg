@@ -127,6 +127,7 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
  * Removals go before grants, so one another rule it holds gives stays; a leader's is the unit it joins to read.
  */
 export function withoutRemovedKeywords(definitions: VsDataDefinitions, picked: VsRosterUnit, keywords: readonly string[]): string[] {
+  if (!definitions.removesKeywords) return [...keywords]
   const changes = [...vsHeldAbilities(definitions, picked)].flatMap((id) => definitions.keywordChangesOf(id) ?? [])
   if (!changes.some((change) => change.removed.length)) return [...keywords]
   const lone = [...modelCounts(definitions, picked).values()].reduce((total, count) => total + count, 0) === 1

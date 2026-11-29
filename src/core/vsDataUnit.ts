@@ -252,5 +252,6 @@ export function vsUnitDefinitions(records: VsUnitRecords): VsDataDefinitions {
     points: [],
     // Editing a unit reads none of its keywords.
     keywordChangesOf: () => undefined,
+    removesKeywords: false,
   }
 }
