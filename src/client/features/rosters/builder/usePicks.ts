@@ -79,8 +79,18 @@ function vsEdited<T extends RosterPick>(
   const unit: VsRosterUnit = { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options }
   const next = edit(definitions, unit, pick.vs)
   if (!next || vsUnitProblems(definitions, next).length > vsUnitProblems(definitions, unit).length) return pick
-  return { ...pick, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options: next.options ?? {} } }
+  const options = next.options ?? {}
+  // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
+  const { choices: _choices, spreads: _spreads, ...rest } = pick
+  const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
+  return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
 }
+
+const takenOf = (options: VsPick['options']) =>
+  Object.entries(options)
+    .flatMap(([option, choices]) => Object.entries(choices).flatMap(([choice, n]) => (n > 0 ? [`${option}/${choice}=${n}`] : [])))
+    .toSorted()
+    .join()
 
 /** A VS Data unit's next listed size from `models`, in the direction it moved, as its sizes are often far apart. */
 function vsSize(sizes: readonly number[], current: number, wanted: number) {
