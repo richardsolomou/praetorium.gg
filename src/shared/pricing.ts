@@ -811,10 +811,7 @@ function calculateRoster(
     const key = keyOf.get(selection)
     return key === undefined ? (selectionPoints.get(selection) ?? 0) : (unitPoints.get(key) ?? 0)
   }
-  // Points caps read every pick with a tree, those that left the evaluation too: a cap is measured in what each unit costs
-  // the list, and one VS Data has no limit for, as Kroot Hunting Pack's on its non-KROOT units
-  // (richardsolomou/vs-data#242), would otherwise go.
-  const pointCapResult = pointCapErrors(forces, loaded.index, options, pointsOf)
+  const pointCapResult = pointCapErrors(evaluated, loaded.index, options, pointsOf)
   const allyLimited = vsData === null ? new Set<number>() : vsDataAllyLimited(loaded.vsRoster, data, checkedUnits)
   const pointCaps = pointCapResult.errors.filter(
     (error) => !(pointCapResult.counted.get(error) ?? []).every((selection) => allyLimited.has(keyOf.get(selection) ?? -1)),
