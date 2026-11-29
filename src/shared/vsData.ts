@@ -229,7 +229,17 @@ export const vsDataUnitSchema = z.object({
       choose: z.object({ min: z.number().int(), max: z.number().int() }),
       choices: z.array(z.string()),
       replaces: countedSchema.optional(),
-      caps: z.array(z.object({ choices: z.array(z.string()), max: z.number().int(), perModels: z.number().int().optional() })).optional(),
+      /** Limits on its choices, `shared` where one counts the same choices in the unit's other options too. */
+      caps: z
+        .array(
+          z.object({
+            choices: z.array(z.string()),
+            max: z.number().int(),
+            perModels: z.number().int().optional(),
+            shared: z.literal(true).optional(),
+          }),
+        )
+        .optional(),
       /** How many of the carrier's models take each choice before any change, where the models' defaults differ. */
       defaults: countedSchema.optional(),
     }),

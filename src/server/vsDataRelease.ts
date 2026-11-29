@@ -201,6 +201,15 @@ function stratagemOf(
 
 const unitDataSchema = z.object({
   sizes: z.array(z.number().int()).default([]),
+  optionGroups: z
+    .array(
+      z.object({
+        max: z.number().int(),
+        per: z.union([z.literal('carrier'), z.object({ models: z.number().int() })]).nullish(),
+        options: z.array(z.object({ option: z.string(), choices: z.array(z.string()).optional() })),
+      }),
+    )
+    .optional(),
   defaults: z.record(z.string(), z.record(z.string(), z.number().int())).optional(),
   defaultModels: z.record(z.string(), z.number().int()).optional(),
 })
@@ -298,6 +307,25 @@ function compactUnits(
     options.set(record.id, option)
     unitOf(data.unit).options.push(option)
   }
+  // A limit for every so many of the unit's models on choices across its options, as a Voidreaver squad's one blaster or
+  // shredder in five, is each option's cap, marked as shared where it counts the others' choices too.
+  for (const { data } of unitData)
+    for (const group of data.optionGroups ?? []) {
+      if (!group.per || group.per === 'carrier') continue
+      for (const member of group.options) {
+        const option = options.get(member.option)
+        if (!option) continue
+        option.caps = [
+          ...(option.caps ?? []),
+          {
+            choices: member.choices?.map(named) ?? option.choices,
+            max: group.max,
+            perModels: group.per.models,
+            ...(group.options.length > 1 ? { shared: true as const } : {}),
+          },
+        ]
+      }
+    }
   for (const { data } of unitData)
     for (const [id, defaults] of Object.entries(data.defaults ?? {})) {
       const option = options.get(id)

@@ -403,6 +403,44 @@ it('keeps the choices a unit’s models start with where they differ, by the opt
   ])
 })
 
+it('keeps a limit a unit puts on several options together as a shared cap on each, as a Voidreaver squad’s special weapons', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'aeldari.corsair-voidreavers'
+  const option = (id: string, replaces: Record<string, number>) =>
+    roster('roster-option', `${unit}.${id}`, {
+      unit,
+      carrier: `${unit}.voidreaver`,
+      per: 'carrier',
+      choose: { min: 0, max: 1 },
+      choices: [`${unit}.blaster`, `${unit}.shredder`],
+      replaces,
+    })
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, {
+      sizes: [5, 10],
+      optionGroups: [
+        { max: 1, per: { models: 5 }, options: [{ option: `${unit}.sword` }, { option: `${unit}.pistol`, choices: [`${unit}.blaster`] }] },
+      ],
+    }),
+    option('sword', { [`${unit}.power-sword`]: 1 }),
+    option('pistol', { [`${unit}.shuriken-pistol`]: 1 }),
+    roster('model', `${unit}.voidreaver`, { unit, min: 5, max: 10, wargear: {} }, 'Corsair Voidreaver'),
+    roster('wargear', `${unit}.blaster`, {}, 'Blaster'),
+    roster('wargear', `${unit}.shredder`, {}, 'Shredder'),
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].options.map((kept: { caps?: unknown }) => kept.caps)).toEqual([
+    [{ choices: ['Blaster'], max: 1, perModels: 5, shared: true }],
+    [{ choices: ['Blaster', 'Shredder'], max: 1, perModels: 5, shared: true }],
+  ])
+})
+
 it('keeps each invulnerable save a unit’s profiles print, a model’s own by its name, a condition by its summary', () => {
   const profile = (id: string, data: unknown, name = id) => ({ kind: 'unit-profile', id, name, aliases: [], category: 'profiles', data })
   const files = vsDataReleaseFiles([
