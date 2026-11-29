@@ -51,7 +51,7 @@ import {
 import { catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
-import { inBook } from './vsDataPoints'
+import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import {
   appSpellingsOf,
   datasheetName,
@@ -2287,6 +2287,10 @@ export function exportRosterFile(
           gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
+    // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of.
+    ...(data.format === 'ros'
+      ? { leftOutOfFile: priced.units.filter((unit) => isVsOnlyEntry(unit.entryId)).map((unit) => unit.name) }
+      : {}),
     /** Saved detachments and options of printed units the current data no longer offers, which the text leaves out. */
     omittedSelectionCount:
       data.detachmentIds.filter((id) => !loaded.detachments.get(data.catalogueId)?.options.some((option) => option.id === id)).length +

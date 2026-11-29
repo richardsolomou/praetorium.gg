@@ -19,6 +19,7 @@ import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import type { ReminderSubject } from '../../../../core/reminders'
 import { Problem } from '../../../components/Problem'
+import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 
 type Props = {
   catalogueId: string
@@ -64,6 +65,7 @@ export function DatasheetPanel({
   // The roster settles after the entry changes, so until its pick is this entry the server
   // would build the sheet from another unit's context. Do not put a roster it will discard in the URL.
   const contextual = settledIndex !== null && settledPicks[settledIndex]?.entryId === entryId
+  const vsOnly = Boolean(entryId && isVsOnlyEntry(entryId))
   const { data: fetchedSheet, isError } = useQuery({
     ...datasheetQuery(
       catalogueId,
@@ -74,22 +76,32 @@ export function DatasheetPanel({
       everyWeapon,
       fielded,
     ),
-    enabled: providedSheet === undefined && Boolean(catalogueId && entryId),
+    enabled: providedSheet === undefined && Boolean(catalogueId && entryId) && !vsOnly,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === entryId ? previous : undefined),
   })
   const sheet = providedSheet === undefined ? fetchedSheet : providedSheet
   const referenceRoute = sheet ? sheet.referenceRoute : undefined
 
   useEffect(() => {
-    onReferenceRoute?.(entryId ? { entryId, route: referenceRoute } : null)
+    onReferenceRoute?.(entryId ? { entryId, route: vsOnly ? null : referenceRoute } : null)
     return () => onReferenceRoute?.(null)
-  }, [entryId, onReferenceRoute, referenceRoute])
+  }, [entryId, onReferenceRoute, referenceRoute, vsOnly])
   const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId))?.invulnerableSaves
 
   if (!entryId) {
     return (
       <div className="flex h-full items-center justify-center p-6">
         <p className="max-w-52 text-center text-xs text-faint">Select a unit to see its datasheet.</p>
+      </div>
+    )
+  }
+  if (vsOnly && providedSheet === undefined) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <p className="max-w-64 text-center text-xs text-dim">
+          Only the official app's data has this unit, so its datasheet, the simulator and the Tabletop Simulator file can't show it yet. Its
+          points and list checks are as the app has them.
+        </p>
       </div>
     )
   }

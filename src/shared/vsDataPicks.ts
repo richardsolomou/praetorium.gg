@@ -4,6 +4,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
 import { vsSwornIn } from './vsDataShell'
+import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
  * Each rules version's datasheets the builder offers what that version's catalogue does, by
@@ -19,8 +20,9 @@ export const isVsNative = (loaded: LoadedCatalogue, unit: string) =>
   Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
- * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data: as its datasheet
- * first fields it in the list's book and Detachments, in the list's own rules version. Any other starts as the catalogue builds it.
+ * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS
+ * Data defines: as its datasheet first fields it in the list's book and Detachments, in the list's own rules version. Any
+ * other starts as the catalogue builds it.
  */
 export function vsFirstPickOf(
   loaded: LoadedCatalogue,
@@ -29,7 +31,7 @@ export function vsFirstPickOf(
 ): VsPick | undefined {
   const definitions = vsDefinitionsOf(loaded)
   const unit = vsUnitIdOf(loaded, list.catalogueId, entryId)
-  if (!definitions || !unit || !isVsNative(loaded, unit)) return undefined
+  if (!definitions || !unit || !(isVsNative(loaded, unit) || isVsOnlyEntry(entryId))) return undefined
   const roster = {
     faction: loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? '',
     detachments: list.detachmentIds.flatMap((id) => loaded.vsRoster?.detachments[id] ?? []),

@@ -1,4 +1,4 @@
-import type { PickedGrant } from '../core/textFacts'
+import type { PickedGrant, WeaponAbilityGrant } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { withoutFactionPrefix } from '../core/name'
@@ -1030,7 +1030,10 @@ type GrantedWeaponAbility = { keyword: string; source: string; profileTypes: rea
 /** A save on the models whose definitions are `originIds`, or, for one VS Data holds that no profile shows, on its carriers by name. */
 type GrantedInvulnerableSave = { value: string; source: string; originIds: readonly string[]; models?: readonly string[] }
 
-// The Detachments' rules are read from the catalogue until VS Data links a Detachment to them (richardsolomou/vs-data#233).
+/**
+ * The weapon abilities the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
+ * names (`rules`), any other by the catalogue's and its card's rule texts.
+ */
 function weaponAbilitiesFromDetachments(
   selections: readonly Selection[],
   unitSelectionIndex: number | undefined,
@@ -1054,7 +1057,21 @@ function weaponAbilitiesFromDetachments(
     selections.map((_, index) => index),
     loaded.index,
   ).filter((definition) => optionIds.has(definition.id))
+  const add = (keyword: string, source: string, profileTypes: readonly string[]) =>
+    found.set(`${keyword.toLowerCase()}:${profileTypes.join(',')}:${source}`, { keyword, source, profileTypes })
+  const grant = (grants: readonly WeaponAbilityGrant[], source: string) => {
+    for (const granted of grants) {
+      if (!matchesKeywordSelector(granted.recipients, keywordNames)) continue
+      if (granted.exclusions && matchesKeywordSelector(granted.exclusions, keywordNames)) continue
+      add(granted.keyword, source, granted.profileTypes)
+    }
+  }
   for (const definition of selectedDefinitions) {
+    const vsRules = vsDetachmentRules(loaded, definition.id)
+    if (vsRules) {
+      for (const { name, facts } of vsRules) grant(facts?.weaponGrants ?? [], name)
+      continue
+    }
     const catalogueRules: { name: string; description: string }[] = []
     for (const source of definitionAndTarget(definition, loaded.index)) {
       for (const link of source.infoLinks ?? []) {
@@ -1072,17 +1089,20 @@ function weaponAbilitiesFromDetachments(
     const cardRules =
       loaded.datacards.detachmentRules.get(routeSlug(canonicalDetachmentName(nameOf(definition, loaded.index.definitions)))) ?? []
     const rules = mergeDetachmentRules(catalogueRules, cardRules)
-    for (const rule of rules) {
-      if (!rule.description) continue
-      for (const grant of weaponGrantsIn(rule.description, loaded.index.textFacts)) {
-        if (!matchesKeywordSelector(grant.recipients, keywordNames)) continue
-        if (grant.exclusions && matchesKeywordSelector(grant.exclusions, keywordNames)) continue
-        const granted = { keyword: grant.keyword, source: rule.name, profileTypes: grant.profileTypes }
-        found.set(`${grant.keyword.toLowerCase()}:${grant.profileTypes.join(',')}:${rule.name}`, granted)
-      }
-    }
+    for (const rule of rules) if (rule.description) grant(weaponGrantsIn(rule.description, loaded.index.textFacts), rule.name)
   }
   return [...found.values()]
+}
+
+/** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
+function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
+  const id = loaded.vsRoster?.detachments[detachmentId]
+  const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
+  if (!rules?.length) return null
+  return rules.map((rule) => ({
+    name: loaded.vsRoster?.abilities?.names[rule] ?? rule,
+    facts: vsRecordFactsOf(loaded, `ability:${rule}`),
+  }))
 }
 
 function grantedAbilitiesInAttachedUnit(
