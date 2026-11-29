@@ -15,54 +15,45 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
   const card = page.locator('[data-unit="Telemon Heavy Dreadnought"]')
   await card.getByRole('button', { name: 'Telemon Heavy Dreadnought', exact: true }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const weapons = loadout.getByRole('group', { name: 'Telemon Heavy Dreadnought Heavy weapons', exact: true })
-  const dual = 'Dual Caestus Fists + 2 Twin Neutronium Cascade Projectors'
-  const dualOption = weapons.locator('article').filter({ has: page.getByRole('button', { name: `Select ${dual}`, exact: true }) })
-  await expect(weapons.getByRole('button', { name: /^Select / })).toHaveCount(4)
-  await expect(dualOption.getByRole('heading', { name: 'Caestus Fist', exact: true })).toHaveCount(0)
-  // The chosen bundle's weapons appear once among the equipped weapons as well as in their option.
-  const equipped = loadout.locator('section').filter({ has: page.getByRole('heading', { name: /^Equipped/ }) })
-  await expect(dualOption.getByRole('heading', { name: 'Dual Caestus Fists', exact: true })).toHaveCount(1)
-  await expect(equipped.getByRole('heading', { name: 'Dual Caestus Fists', exact: true })).toHaveCount(1)
-  await expect(dualOption.getByRole('heading', { name: '2× Twin Neutronium Cascade Projectors', exact: true })).toHaveCount(1)
-  await expect(equipped.getByRole('heading', { name: '2× Twin Neutronium Cascade Projectors', exact: true })).toHaveCount(1)
+  // VS Data prints the guns as one option that replaces the dual caestus fists, as the app does, so the fists are what
+  // the Telemon carries until one is taken.
+  const swaps = [
+    { gun: 'Adrathic Desolator', swap: 'Adrathic Desolator and Caestus Fist' },
+    { gun: 'Arachnus Storm Cannon', swap: 'Arachnus Storm Cannon and Caestus Fist' },
+    { gun: 'Iliastus Accelerator Culverin', swap: 'Caestus Fist and Iliastus Accelerator Culverin' },
+  ]
+  for (const { swap } of swaps) await expect(loadout.getByRole('button', { name: `More ${swap}`, exact: true })).toBeEnabled()
+  await expect(card).toContainText('Dual Caestus Fists')
   await expect(card).toContainText('2x Twin Neutronium Cascade Projectors')
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
   await screenshot(page, `telemon-dual.png`)
 
-  for (const gun of ['Adrathic Desolator', 'Arachnus Storm Cannon', 'Iliastus Accelerator Culverin']) {
-    const label =
-      gun === 'Iliastus Accelerator Culverin'
-        ? `Caestus Fist + ${gun} + Twin Neutronium Cascade Projectors`
-        : `${gun} + Caestus Fist + Twin Neutronium Cascade Projectors`
-    const gunOption = weapons.locator('article').filter({ has: page.getByRole('button', { name: `Select ${label}`, exact: true }) })
-    await expect(gunOption.getByRole('heading', { name: gun, exact: true })).toHaveCount(1)
+  let taken: string | undefined
+  for (const { gun, swap } of swaps) {
     const before = await guestDraft(page)
-    await gunOption.getByRole('button', { name: `Select ${label}`, exact: true }).click()
+    await loadout.getByRole('button', { name: `More ${swap}`, exact: true }).click()
+    await expect(loadout.getByLabel(`${swap} count`, { exact: true })).toHaveText('1')
+    // One gun at a time: the option holds one replacement, so taking another puts the last one down.
+    if (taken) await expect(loadout.getByLabel(`${taken} count`, { exact: true })).toHaveText('0')
     // One of each, so the card names them without the count it gives a doubled weapon.
     await expect(card).toContainText(gun)
     await expect(card).not.toContainText(`2x ${gun}`)
-    await expect(card).toContainText('Twin Neutronium Cascade Projectors')
-    await expect(card).not.toContainText('2x Twin Neutronium Cascade Projectors')
-    await expect(equipped.getByRole('heading', { name: gun, exact: true })).toHaveCount(1)
-    await expect(gunOption.getByRole('heading', { name: 'Caestus Fist', exact: true })).toHaveCount(1)
-    await expect(gunOption.getByRole('heading', { name: 'Dual Caestus Fists', exact: true })).toHaveCount(0)
-    await expect(gunOption.getByRole('heading', { name: 'Twin Neutronium Cascade Projectors', exact: true })).toHaveCount(1)
+    await expect(card).not.toContainText('Dual Caestus Fists')
     await expect.poll(() => guestDraft(page)).not.toBe(before)
+    taken = swap
   }
   await expectNoHorizontalOverflow(loadout)
   await screenshot(page, `telemon-gun.png`)
   await page.reload()
   await expect(card).toContainText('Iliastus Accelerator Culverin')
   await card.getByRole('button', { name: 'Telemon Heavy Dreadnought', exact: true }).click()
-  await expect(weapons.getByRole('heading', { name: 'Iliastus Accelerator Culverin', exact: true })).toHaveCount(1)
-  await weapons.getByRole('button', { name: `Select ${dual}`, exact: true }).click()
+  await expect(loadout.getByLabel(`${taken} count`, { exact: true })).toHaveText('1')
+  await loadout.getByRole('button', { name: `Fewer ${taken}`, exact: true }).click()
+  await expect(card).toContainText('Dual Caestus Fists')
   await expect(card).toContainText('2x Twin Neutronium Cascade Projectors')
-  await expect(dualOption.getByRole('heading', { name: 'Caestus Fist', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'View', exact: true }).click()
-  await expect(equipped.getByRole('heading', { name: '2× Twin Neutronium Cascade Projectors', exact: true })).toHaveCount(1)
-  await expect(weapons.getByRole('button', { name: /^Select / })).toHaveCount(0)
+  await expect(loadout.getByRole('button', { name: /^More / })).toHaveCount(0)
   await chooseRosterAction(page, 'Export')
   const exported = page.getByRole('dialog', { name: 'Export roster' }).locator('pre')
   await expect(exported).toContainText('2x Twin Neutronium Cascade Projectors')

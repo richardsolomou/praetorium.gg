@@ -101,7 +101,7 @@ test('Prosecutor Squad fixed weapons remain visible through resizing, reload and
   await expect(page.getByLabel(`${name} models`, { exact: true })).toHaveText('5')
   await expect(ranged).toHaveText('5× Boltgun')
   await expect(stock).toHaveText('5× Gun Stock')
-  await expect.poll(() => guestDraft(page)).toContain('"models":5')
+  await expect.poll(() => guestDraft(page)).toContain('"adeptus-custodes.prosecutor-squad.prosecutors":5')
   await page.setViewportSize(PHONE)
   await expect(ranged).toBeVisible()
   await expect(stock).toBeVisible()
