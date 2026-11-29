@@ -82,7 +82,9 @@ describe('a VS pick built by VS Data', () => {
 
   it('gives an option without a carrier to the model holding what it replaces', () => {
     const pair = vsBuiltUnit(definitions, 'pair', { models: {}, options: { 'pair.swap': { plasma: 1 } } })
-    expect(pair.carriers.find((carrier) => carrier.name === 'Gunner')?.weapons).toEqual([{ name: 'Plasma gun', count: 1 }])
+    expect(pair.carriers.find((carrier) => carrier.name === 'Gunner')?.weapons).toEqual([
+      { name: 'Plasma gun', count: 1, wargear: ['plasma'] },
+    ])
   })
 
   it('keeps what the unit has rather than a model apart from its models', () => {
