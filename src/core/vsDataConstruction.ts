@@ -286,9 +286,20 @@ export type VsDataDefinitions = {
   current(unit: string): string
   /** The points snapshots, the current update first and its Legends companion after it. */
   points: PointsSnapshot[]
+  /** The keywords an ability takes away and gives, by its id, from VS Data's effect blocks. */
+  keywordChangesOf(ability: string): VsKeywordChanges | undefined
 }
 
-export function vsDataDefinitions(construction: VsDataConstruction): VsDataDefinitions {
+/** The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. */
+export type VsKeywordChanges = {
+  removed: readonly { keyword: string; recipient: string }[]
+  granted: readonly { keyword: string; recipient: string }[]
+}
+
+export function vsDataDefinitions(
+  construction: VsDataConstruction,
+  keywordChanges: ReadonlyMap<string, VsKeywordChanges> = new Map(),
+): VsDataDefinitions {
   const byKind = new Map(
     Object.entries(construction.definitions).map(([kind, records]) => [
       kind,
@@ -318,5 +329,6 @@ export function vsDataDefinitions(construction: VsDataConstruction): VsDataDefin
     unavailable: new Set(construction.unavailable),
     current: (unit) => construction.replacements?.[unit] ?? unit,
     points: construction.points as PointsSnapshot[],
+    keywordChangesOf: (ability) => keywordChanges.get(ability),
   }
 }

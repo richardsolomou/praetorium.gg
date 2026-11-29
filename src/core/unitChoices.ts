@@ -42,7 +42,7 @@ import { allAt, at, countAt, replaceAt, withCounts, withSpread } from './selecti
 import { isResizable, modelCountOf, sizeOf } from './unitSize'
 import type { VsDataDefinitions } from './vsDataConstruction'
 import { pointsAt } from './vsDataPoints'
-import { enhancementAdmits, keywordsOf, modelBounds, modelCounts, type VsRoster, type VsRosterUnit } from './vsDataRoster'
+import { enhancementAdmits, keywordsOf, modelBounds, modelCounts, type VsRoster, type VsRosterUnit, withoutRemovedKeywords } from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
 /** A decision the data leaves to the player: one of these, in this slot. */
@@ -1047,7 +1047,10 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const warlord = picked.warlord ?? vsWarlordModel(definitions, unit.id, roster)
   if (!warlord) return []
   // The Warlord's model holds the unit's keywords and its own, as a Command Squad's Commander is its one CHARACTER.
-  const held = [...keywordsOf(definitions, roster, picked), ...(definitions.get('model', warlord)?.data.keywords ?? [])]
+  const held = withoutRemovedKeywords(definitions, picked, [
+    ...keywordsOf(definitions, roster, picked),
+    ...(definitions.get('model', warlord)?.data.keywords ?? []),
+  ])
   const character = held.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
