@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.46 (2026-11-29)
+
+### Patch Changes
+
+- d9e45dc: [rosters] The Legends Captain on Bike no longer gets the Relic Shield, which its datasheet doesn't print.
+
 ## 0.280.45 (2026-11-29)
 
 ### Patch Changes
