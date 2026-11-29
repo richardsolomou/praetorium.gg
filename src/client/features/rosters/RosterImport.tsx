@@ -400,6 +400,7 @@ export function RosterImport({
                     </button>
                   </p>
                 ) : null}
+                {fromCode ? <p className="text-xs text-dim">The sender’s preparation and reminders are not included.</p> : null}
                 {review.format === 'listforge-simple' ? (
                   <p className="flex items-start gap-1.5 text-sm text-discarded">
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
