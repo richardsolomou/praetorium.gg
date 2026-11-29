@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.54 (2026-11-29)
+
+### Patch Changes
+
+- 2ec79aa: [rosters] Units only the official app's data has, such as the Mega Dread and the X-101, can now be added to a list.
+
 ## 0.280.53 (2026-11-29)
 
 ### Patch Changes
