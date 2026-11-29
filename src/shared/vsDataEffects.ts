@@ -271,6 +271,8 @@ const attachmentSchema = z.strictObject({
   units: z.array(z.string().min(1)).min(1).optional(),
   requiresLeader: z.literal(true).optional(),
   substitutes: z.array(z.string().min(1)).min(1).optional(),
+  replaces: z.literal(true).optional(),
+  bearerKeywords: selectors.optional(),
 })
 const allowanceSchema = z
   .strictObject({
@@ -805,7 +807,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
     ...(attachment?.units
-      ? { attachment: { names: attachment.units, ...(attachment.requiresLeader ? { requiresLeader: true } : {}) } }
+      ? {
+          attachment: {
+            names: attachment.units,
+            ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
+            ...(attachment.replaces ? { replaces: true } : {}),
+            ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
+          },
+        }
       : {}),
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options?.offered ? { offeredOptions: options.offered } : {}),

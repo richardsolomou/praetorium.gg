@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentErrors, attachmentLimitsOf, attachmentOf, referenceAttachmentOf, vsDecidesHost } from './attach'
+import { attachmentErrors, attachmentLimitsOf, attachmentOf, inArmy, ownByName, referenceAttachmentOf, vsDecidesHost } from './attach'
 import { attachedUnit } from './attachedUnits'
 import { buildIndex, type Catalogue, type CatalogueFile } from './catalogue'
+import { textToken } from './sourceText'
+import { factsKey, type TextFacts } from './textFacts'
 
 const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 
@@ -1462,5 +1464,59 @@ describe("VS Data's attachment rules", () => {
     expect(messages([at('carnivores'), at('shaper', 0), at('shaper', 0)])).toEqual([
       'Trail Shaper: cannot lead Kroot Carnivores, which is already led by Trail Shaper',
     ])
+  })
+})
+
+describe("an upgrade's VS Data attachment claim", () => {
+  const mounted = (facts: TextFacts) => {
+    const rule = textToken({ file: 'rules', transform: 'prose', hash: '0123456789abcdef' })
+    const index = buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'cat',
+            name: 'Test catalogue',
+            sharedSelectionEntries: [
+              {
+                id: 'organism',
+                name: 'Node Organism',
+                type: 'model',
+                profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ TERMAGANTS')],
+                selectionEntries: [{ id: 'beast', name: 'Leader-beast', type: 'upgrade', profiles: [ability('Leader-beast', rule)] }],
+              },
+            ],
+          },
+        },
+      ],
+      'test-revision',
+      { get: (key: string) => (key === factsKey(rule) ? facts : undefined) },
+    )
+    return attachmentOf(index.definitions.get('organism')!, index, { id: 'organism', selections: [{ id: 'beast' }] })
+  }
+
+  it("replaces the hosts its bearer's datasheet gives", () => {
+    expect(mounted({ attachment: { names: ['RAVENERS'], replaces: true } })?.targets).toEqual(['RAVENERS'])
+  })
+
+  it("replaces a VS pick's hosts through a rule it holds", () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'organism',
+          name: 'Node Organism',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ TERMAGANTS')],
+        },
+      ],
+    })
+    const organism = index.definitions.get('organism')!
+    const own = ownByName(organism, index, [], 1, [{ claim: { names: ['RAVENERS'], replaces: true } }])
+    expect(attachmentOf(organism, index, own)?.targets).toEqual(['RAVENERS'])
+  })
+
+  it('refuses its hosts to a bearer without the keywords it asks for', () => {
+    const attachment = mounted({ attachment: { names: ['NEUROGAUNTS'], bearerKeywords: ['INFANTRY'] } })
+    expect(inArmy(attachment, new Set(), ['MOUNTED'])?.targets).toEqual(['TERMAGANTS'])
   })
 })
