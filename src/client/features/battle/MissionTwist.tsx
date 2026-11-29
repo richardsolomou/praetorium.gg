@@ -65,6 +65,27 @@ export function TwistName({ twist }: { twist: Twist }) {
 }
 
 /**
+ * A twist that replaces the Primary Mission cards, said where it is chosen: what it does, by its summary, and that both
+ * players score the primary it gives them, since Praetorium does not apply it yet.
+ */
+export function PrimaryTwistNote({ twist, className }: { twist: Twist; className?: string }) {
+  const { summary } = useMissionSummary('mission-twist', twist.id)
+  return (
+    <div className={cn('border-l-2 border-discarded/60 pl-3 text-xs text-discarded', className)}>
+      {summary ? (
+        <RuleSummaryText summary={summary} className="mt-0 text-xs text-discarded" />
+      ) : (
+        <p>{twist.name} replaces the Primary Mission cards.</p>
+      )}
+      <p className="mt-1.5">
+        Praetorium doesn’t apply this yet: it keeps naming and scoring the primary this matchup gave each side. Both players score the
+        primary {twist.name} gives them instead.
+      </p>
+    </div>
+  )
+}
+
+/**
  * A mark beside a twist that is being chosen, which opens what it does.
  *
  * Its own control rather than part of the choice: reading a twist and picking it are
