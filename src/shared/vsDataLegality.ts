@@ -1,4 +1,4 @@
-import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions } from '../core/vsDataConstruction'
+import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import type { TextFacts, VsRecordFacts } from '../core/textFacts'
 import type { BsdataRecords } from './vsData'
@@ -36,6 +36,23 @@ export type VsRosterData = {
  * ability it stands for, and each ability's English name by VS Data id, which a rule read by its record is shown by.
  */
 export type VsAbilityLinks = { records: BsdataRecords; names: Readonly<Record<string, string>> }
+
+/** The loaded rules version's definitions, with the keywords each ability takes away and gives by its VS Data facts. */
+export const vsRosterDefinitions = (data: VsRosterData): VsDataDefinitions =>
+  remember(definitionsOf, data, () => vsDataDefinitions(data.construction, vsKeywordChanges(data.facts)))
+
+function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywordChanges> {
+  const changes = new Map<string, VsKeywordChanges>()
+  for (const [key, held] of Object.entries(facts ?? {})) {
+    if (!key.startsWith('ability:')) continue
+    const removed = held.keywordRemovals ?? []
+    const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) =>
+      'written' in grant ? [{ keyword: grant.written, recipient: grant.recipient }] : [],
+    )
+    if (removed.length || granted.length) changes.set(key.slice('ability:'.length), { removed, granted })
+  }
+  return changes
+}
 
 /** What a VS Data rule record does in the loaded rules version, by its record key, as `ability:<id>`. */
 export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: string): TextFacts | undefined => loaded.vsRoster?.facts?.[key]
@@ -320,7 +337,7 @@ export function vsDataCheck(
  */
 export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) {
   if (!data) return null
-  const definitions = remember(definitionsOf, data, () => vsDataDefinitions(data.construction))
+  const definitions = vsRosterDefinitions(data)
   const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
   const record = faction ? definitions.get('faction', faction)?.data : undefined
   if (!faction || !record) return null
@@ -518,7 +535,7 @@ export function vsPickErrors(
 ): VsDataError[] {
   const picks = units.flatMap((unit) => (unit.vs ? [{ unit, read: unit.vs }] : []))
   if (!data || !picks.length) return []
-  const definitions = remember(definitionsOf, data, () => vsDataDefinitions(data.construction))
+  const definitions = vsRosterDefinitions(data)
   const faction =
     data.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ??
     definitions.get('unit', picks[0]!.read.unit)?.data.faction ??
@@ -572,7 +589,7 @@ export function vsDataChecks(
 ): string | undefined {
   const id = inBook(data?.units, catalogueId, unit.entryId)
   if (!data || !id) return undefined
-  const definitions = remember(definitionsOf, data, () => vsDataDefinitions(data.construction))
+  const definitions = vsRosterDefinitions(data)
   const filed = definitions.get('unit', id)?.data
   if (!filed) return id
   const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
@@ -593,7 +610,7 @@ export function vsDataChecks(
 export function vsDataWithoutDetachments(data: VsRosterData | undefined, catalogueId: string): string[] | null {
   if (!data) return null
   const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
-  const definitions = remember(definitionsOf, data, () => vsDataDefinitions(data.construction))
+  const definitions = vsRosterDefinitions(data)
   const without = faction ? definitions.get('faction', faction)?.data.withoutDetachments : undefined
   return without ? (without.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1)) : null
 }

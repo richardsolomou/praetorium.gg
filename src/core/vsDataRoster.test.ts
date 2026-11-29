@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type VsDataConstruction, vsDataDefinitions } from './vsDataConstruction'
 import {
   checkVsRoster,
+  enhancementAdmits,
   keywordsOf,
   priceVsRoster,
   type VsRoster,
@@ -466,4 +467,49 @@ describe('vsAbilityCarriers', () => {
     const mounted = { unit: 'host.rider', models: { 'host.rider.rider': 1 }, options: { 'host.rider.mount': { 'host.rider.bike': 1 } } }
     expect(carriers(mounted, 'host.rider.charge')).toEqual([])
   })
+})
+
+describe('a unit holding an upgrade that removes a keyword', () => {
+  const mounted = vsDataDefinitions(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+        unit: {
+          'host.rider': record('Rider', {
+            faction: 'host',
+            keywords: ['CHARACTER', 'INFANTRY'],
+            sizes: [1],
+            wargear: { 'host.rider.steed': 1 },
+          }),
+        },
+        model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
+        wargear: { 'host.rider.steed': record('Steed', { rules: ['host.rider.mount'] }) },
+        enhancement: {
+          'host.guard.relic': record('Relic', {
+            detachment: 'host.guard',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['INFANTRY'] }] },
+          }),
+        },
+      },
+    },
+    new Map([
+      [
+        'host.rider.mount',
+        { removed: [{ keyword: 'INFANTRY', recipient: 'bearer' }], granted: [{ keyword: 'MOUNTED', recipient: 'bearer' }] },
+      ],
+    ]),
+  )
+  const picked = { unit: 'host.rider', models: { 'host.rider.rider': 1 } }
+  const list: VsRoster = { faction: 'host', detachments: ['host.guard'], units: [picked] }
+
+  it('is no longer admitted to an INFANTRY Enhancement', () =>
+    expect(enhancementAdmits(mounted, mounted.get('enhancement', 'host.guard.relic')!, picked, keywordsOf(mounted, list, picked))).toBe(
+      false,
+    ))
 })

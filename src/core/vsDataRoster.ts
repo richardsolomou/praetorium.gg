@@ -118,7 +118,27 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
   const unit = definitions.get('unit', picked.unit)
   if (!unit) return []
   const sizeOnly = picked.size !== undefined && !picked.models
-  return unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+  const keywords = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+  return sizeOnly ? keywords : withoutRemovedKeywords(definitions, picked, keywords)
+}
+
+/**
+ * Keywords less those the rules a picked unit holds take from it: its unit's, or its bearer's where it fields one model.
+ * Removals go before grants, so one another rule it holds gives stays; a leader's is the unit it joins to read.
+ */
+export function withoutRemovedKeywords(definitions: VsDataDefinitions, picked: VsRosterUnit, keywords: readonly string[]): string[] {
+  if (!definitions.removesKeywords) return [...keywords]
+  const changes = [...vsHeldAbilities(definitions, picked)].flatMap((id) => definitions.keywordChangesOf(id) ?? [])
+  if (!changes.some((change) => change.removed.length)) return [...keywords]
+  const lone = [...modelCounts(definitions, picked).values()].reduce((total, count) => total + count, 0) === 1
+  const own = ({ recipient }: { recipient: string }) => recipient === 'unit' || (recipient === 'bearer' && lone)
+  const granted = new Set(changes.flatMap((change) => change.granted.filter(own).map(({ keyword }) => keyword.toUpperCase())))
+  const removed = new Set(
+    changes
+      .flatMap((change) => change.removed.filter(own).map(({ keyword }) => keyword.toUpperCase()))
+      .filter((keyword) => !granted.has(keyword)),
+  )
+  return keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
 }
 
 /**
@@ -128,7 +148,7 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
 export function countedKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const counts = modelCounts(definitions, picked)
   const fielded = definitions.modelsOf(picked.unit).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []) : []))
-  return [...new Set([...keywordsOf(definitions, roster, picked), ...fielded])]
+  return withoutRemovedKeywords(definitions, picked, [...new Set([...keywordsOf(definitions, roster, picked), ...fielded])])
 }
 
 const holdsAll = (keywords: readonly string[], wanted: readonly string[]) => wanted.every((keyword) => keywords.includes(keyword))
@@ -202,7 +222,9 @@ export function enhancementAdmits(
   const sizeOnly = picked.size !== undefined && !picked.models
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
-  if (!(bearers.length ? bearers.map((model) => [...keywords, ...(model.data.keywords ?? [])]) : [keywords]).some(bears)) return false
+  const withModel = (model: Definition<'model'>) =>
+    withoutRemovedKeywords(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
+  if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true
   const carrying = carried(definitions, picked)
