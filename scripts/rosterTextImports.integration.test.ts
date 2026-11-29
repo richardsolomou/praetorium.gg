@@ -130,6 +130,36 @@ Killa Kans: 3x Killa Kan (130 pts)
     })
   })
 
+  it.each([
+    ['with its title', 'Ork test - Orks - Purge the Foe - Dread Mob, Green Tide (825 Points)\n\n'],
+    ['without its title', ''],
+  ])('imports ListForge Simple Text %s with the listed sizes and default equipment', (_label, header) => {
+    const file = `${header}Big Mek with Shokk Attack Gun + 6 Tankbustas (270 pts)
+Big Mek Dakkarig with Dreadherder (190 pts)
+Warboss - Warlord (100 pts)
+3x10 Gretchin (135 pts)
+3 Killa Kans (130 pts)
+`
+    const result = imported(file)
+    expect({
+      format: result.format,
+      models: result.units.map((unit) => unit.models),
+      attachment: result.units[0]?.attachedTo,
+      warlord: Object.values(result.units[3]?.toggles ?? {}).includes(1),
+      equipment: wargear(file, 'Big Mek Dakkarig'),
+      enhancements: priced(file)?.units.find((unit) => unit.name === 'Big Mek Dakkarig')?.enhancements,
+      mismatches: [...result.unknown, ...result.unplaced],
+    }).toEqual({
+      format: 'listforge-simple',
+      models: [1, 6, 1, 1, 10, 10, 10, 3],
+      attachment: 1,
+      warlord: true,
+      equipment: expect.arrayContaining(['1x blitzkannon']),
+      enhancements: [],
+      mismatches: [],
+    })
+  })
+
   const official = (faction: string, detachment: string, unit: string) =>
     `List (2000 points)\n\n${faction}\n${detachment} (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nOTHER DATASHEETS\n\n${unit}\n`
 

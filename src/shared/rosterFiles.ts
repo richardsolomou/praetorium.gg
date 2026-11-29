@@ -9,7 +9,13 @@ import { detachmentNameVariants } from '../core/detachmentName'
 import { ENHANCEMENT_COST, type Selection } from '../core/evaluate'
 import { fromNewRecruitText } from '../core/newRecruit'
 import { normalizedNameVariants, withoutFactionPrefix } from '../core/name'
-import { fromListForgeText, fromListForgeShortText, fromListForgeWtcText, isListForgeSimpleText } from '../core/listForge'
+import {
+  fromListForgeText,
+  fromListForgeShortText,
+  fromListForgeSimpleText,
+  fromListForgeWtcText,
+  listForgeSimpleBaseNames,
+} from '../core/listForge'
 import { fromFortyKAppText } from '../core/fortyKApp'
 import { fromWarmindText } from '../core/warmind'
 import { fromWarOrganText } from '../core/warOrgan'
@@ -97,6 +103,7 @@ export type RosterTextFormat =
   | 'battlebase'
   | 'roster-file'
   | 'listforge'
+  | 'listforge-simple'
   | 'listforge-wtc'
   | 'warorgan'
   | 'warmind'
@@ -161,7 +168,8 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
   if (miniHeadquarters) return { parsed: miniHeadquarters, format: 'miniheadquarters' }
   const sectioned = fromSectionedListText(file)
   if (sectioned) return { parsed: sectioned, format: 'sectioned-list' }
-  if (isListForgeSimpleText(file)) return null
+  const listForgeSimple = fromListForgeSimpleText(file)
+  if (listForgeSimple) return { parsed: listForgeSimple, format: 'listforge-simple' }
   const battleBase = fromBattleBaseText(file, { setupOptional: true })
   if (battleBase)
     return {
@@ -191,11 +199,16 @@ export function importRosterUnitFaction(file: string, loaded: LoadedCatalogue, n
 }
 
 const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames) => {
-  const id = factionOfDatasheets(
-    parsed.units.map((unit) => unit.name),
-    loaded,
-    names,
-  )
+  const units = parsed.units.map((unit) => unit.name)
+  const id =
+    factionOfDatasheets(units, loaded, names) ??
+    (parsed.defaultLoadouts
+      ? factionOfDatasheets(
+          units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
+          loaded,
+          names,
+        )
+      : null)
   return loaded.factions.find((faction) => faction.id === id) ?? null
 }
 
@@ -253,14 +266,7 @@ export function importRosterFile(
     catalogueName: null,
     detachmentIds: [],
     units: [],
-    unknown: [
-      isListForgeSimpleText(data.file)
-        ? {
-            name: 'ListForge Simple Text',
-            reason: 'it omits model loadouts. Paste a ListForge share link or copy the Detailed Text export',
-          }
-        : { name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT },
-    ],
+    unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
     unplaced: [],
     source: null,
     format: null,
@@ -638,7 +644,13 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string) => CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`) ?? [])
   const units = parsed.units.flatMap((listed, sourceIndex) => {
-    const named = namedInAnyLanguage(normalized(listed.name))
+    const named =
+      namedInAnyLanguage(normalized(listed.name)) ??
+      (parsed.defaultLoadouts
+        ? listForgeSimpleBaseNames(listed.name)
+            .map((name) => namedInAnyLanguage(normalized(name)))
+            .find(Boolean)
+        : undefined)
     const variants = named ? [] : variantNamed(listed)
     const guessed = named || variants.length ? undefined : allegiancesOf(listed.name)[0]
     const { entryId, unit } = named

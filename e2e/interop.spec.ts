@@ -20,6 +20,17 @@ import {
 } from './account'
 import { screenshot } from './screenshots'
 
+test('the roster paste field recognizes a batch of New Recruit links', async ({ page }) => {
+  await signUp(page, 'Batch importer')
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Roster text').fill('https://www.newrecruit.eu/help\nhttps://www.newrecruit.eu/about')
+  await dialog.getByRole('button', { name: 'Find lists' }).click()
+  const results = dialog.getByRole('list', { name: 'Lists found' })
+  await expect(results.getByText('This is not a New Recruit share link.', { exact: true })).toHaveCount(1)
+  await expect(results).toContainText('https://www.newrecruit.eu/help')
+  await expect(results).toContainText('https://www.newrecruit.eu/about')
+})
+
 test('a list can be copied as Games Workshop text', async ({ browser }) => {
   const page = await (await browser.newContext({ ...desktopContext, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 
@@ -85,7 +96,7 @@ test('a list can be copied as Games Workshop text', async ({ browser }) => {
   await review.getByLabel('Roster text').fill(readable)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText('2 of 2 matched entries')
-  await expect(review).toContainText('Matched entries at selected rules')
+  await expect(review).toContainText('Praetorium total')
   await expect(review.getByRole('alert')).toHaveCount(0)
   await review.getByRole('button', { name: 'Import roster', exact: true }).click()
   await page.waitForURL(/\/rosters\/[^/]+$/)
@@ -105,7 +116,7 @@ async function importReviewed(page: Page, text: string, entries: number, points?
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText(`${entries} of ${entries} matched entries`)
   if (points) {
-    await expect(review.locator('[data-import-figure="reported"]')).toHaveText(points)
+    await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
     await expect(review.locator('[data-import-figure="current"]')).toHaveText(points)
   }
   await expect(review.getByRole('alert')).toHaveCount(0)
@@ -188,7 +199,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   await review.getByLabel('Roster text').fill(salamandersOfficial)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText('12 of 12 matched entries')
-  await expect(review.locator('[data-import-figure="reported"]')).toHaveText('1435 points')
+  await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
   await expect(review.locator('[data-import-figure="current"]')).toHaveText('1435 points')
   await expect(review.getByRole('alert')).toHaveCount(0)
   await screenshot(review, 'salamanders-import-review-desktop.png')

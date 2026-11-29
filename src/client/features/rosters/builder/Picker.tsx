@@ -3,7 +3,6 @@ import { EllipsisVertical, Heart, Plus, Trophy, type LucideIcon } from 'lucide-r
 import { Fragment, memo, useId, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Toggle } from '@/components/ui/toggle'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { FormatRuleId } from '../../../../core/battle'
@@ -22,6 +21,7 @@ import { collectionCountsAsQuery, collectionQuery, factionQuery, meQuery, topFou
 import { usableDatasheets } from '../../../../core/collection'
 import { shortName } from './factions'
 import { GROUPS, shelvesOf } from '../../../unitGroups'
+import { PickerSkeleton } from '../RosterPresentation'
 import { Section } from './Section'
 import { batchFits, canAddCopy, type LimitUnlocks, nextCopyPoints, requestedUnit, unitLimitMessage } from './usePicks'
 import { Problem } from '../../../components/Problem'
@@ -295,7 +295,9 @@ export const Picker = memo(function Picker({
       </div>
       <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:px-2.5">
         {unitsResult.isPending || (signedIn && (collectionResult.isPending || favouritesLoading)) ? (
-          <PickerSkeleton />
+          <div aria-busy aria-label="Loading units">
+            <PickerSkeleton />
+          </div>
         ) : unitsResult.isError ? (
           <Problem className="py-3 text-xs">The book could not be loaded.</Problem>
         ) : shown.length || rows.unavailable.length ? (
@@ -448,25 +450,6 @@ function commonInTopFour(counts: { lists: number; units: Record<string, number> 
   if (!counts || !lists || lists * 4 < counts.lists) return null
   const metal: 'bronze' | 'silver' | 'gold' = lists * 4 >= counts.lists * 3 ? 'gold' : lists * 2 >= counts.lists ? 'silver' : 'bronze'
   return { lists, of: counts.lists, metal }
-}
-
-function PickerSkeleton() {
-  return (
-    <div className="space-y-2 py-2" aria-label="Loading units">
-      <Skeleton className="h-3 w-20" />
-      {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} className="flex h-[3.25rem] items-center gap-2 border-b border-edge px-2.5" aria-hidden>
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-3 w-1/3" />
-          </div>
-          <Skeleton className="size-6 shrink-0" />
-          <PointsChip />
-          <Skeleton className="h-7 w-14 shrink-0" />
-        </div>
-      ))}
-    </div>
-  )
 }
 
 type PickerRowProps = {

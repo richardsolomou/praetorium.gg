@@ -12,9 +12,9 @@ The faction line is missing or isn't a faction name. Copy the export again from 
 
 The paste isn't [a format Praetorium reads](/docs/import-a-list), or it's only part of a list. Paste the full text export, not a screenshot transcription.
 
-### ListForge Simple Text omits model loadouts
+### A ListForge import uses default loadouts
 
-Paste the ListForge share link directly into **Roster text or exchange code**, or copy the list's **Detailed Text** export and paste that instead.
+Simple Text imports with the datasheets' default loadouts. In ListForge, export the list as **Short Text**, **Detailed Text** or **WTC Text** to keep your selected loadouts, then paste it into **Roster text, share links or exchange code**.
 
 ### A unit is "a … datasheet, not …"
 

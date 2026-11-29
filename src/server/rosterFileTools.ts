@@ -1,4 +1,5 @@
 import { rulesVersionLabel } from '../core/catalogueEdition'
+import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../core/listForge'
 import { encodeRosterExchange, ROSTER_EXCHANGE_MAX_CODE_LENGTH } from '../core/rosterExchange'
 import { importRosterSchema, saveRosterSchema } from '../contracts/schemas'
 import { calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
@@ -22,6 +23,7 @@ async function importReview(imported: Imported) {
     battleSizeStated: 'limit' in imported && Boolean(imported.limit),
     notImported: imported.unknown,
     builtByDatasheet: imported.unplaced,
+    ...(imported.format === 'listforge-simple' ? { loadoutNote: LISTFORGE_SIMPLE_LOADOUT_NOTICE } : {}),
     olderData: 'olderData' in imported ? (imported.olderData ?? null) : null,
   }
 }
@@ -32,7 +34,7 @@ export function registerRosterFileTools(server: AgentTools) {
     {
       title: 'Import an army list',
       description:
-        "Reads a pasted army list into a roster draft without saving it or needing an account, as the site's import does. Takes the whole text export from the official Warhammer 40,000 app, New Recruit, BattleBase, ListForge, Warscribe, WTC layouts, Mini Headquarters or Praetorium, or a Praetorium exchange code (PR1./PR2.). draft is the list in the shape check_roster and save_roster take, or null when no faction matched. review is what the importing player sees: matchedEntries of sourceEntries, the points the text reported against currentPoints at the selected rules version, notImported (units, detachments or lines left out, each with why) and builtByDatasheet (units that imported but keep their datasheet defaults for the choices named, each with why). Tell the player about every row in both before relying on the draft. When battleSizeStated is false the draft uses 2000 points; ask the player. Anything the import had to assume, such as a unit's god, is named in builtByDatasheet; nothing is substituted silently.",
+        "Reads a pasted army list into a roster draft without saving it or needing an account, as the site's import does. Takes the whole text export from the official Warhammer 40,000 app, New Recruit, BattleBase, ListForge, Warscribe, WTC layouts, Mini Headquarters or Praetorium, or a Praetorium exchange code (PR1./PR2.). draft is the list in the shape check_roster and save_roster take, or null when no faction matched. review is what the importing player sees: matchedEntries of sourceEntries, the points the text reported against currentPoints at the selected rules version, notImported (units, detachments or lines left out, each with why) and builtByDatasheet (units that imported but keep their datasheet defaults for the choices named, each with why). Tell the player about every row in both and relay loadoutNote when present before relying on the draft. When battleSizeStated is false the draft uses 2000 points; ask the player. Anything the import had to assume, such as a unit's god, is named in builtByDatasheet; nothing is substituted silently.",
       inputSchema: { file: importRosterSchema.shape.file.describe('The complete export text, or an exchange code.') },
       annotations: READ_ONLY_TOOL,
     },

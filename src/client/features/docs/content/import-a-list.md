@@ -4,12 +4,12 @@ Paste a list from another army builder and Praetorium rebuilds it with its own p
 
 1. In the other app, use its text export and copy everything from the list title down. The faction, detachment and battle size lines decide which army and battle size you get.
 2. Open [Rosters](/rosters) and choose **Import roster**.
-3. Paste into **Roster text or exchange code** and choose **Import pasted roster**.
+3. Paste the export, a New Recruit or ListForge share link, or a Praetorium exchange code into **Roster text, share links or exchange code** and choose **Import pasted roster**.
 4. Read the [review](/docs/import-review), then accept it.
 
 A list that names no Warlord gets one when only one of its characters can be the Warlord. If several can, pick one in the builder.
 
-![The Import roster dialog with an official-app Necrons export pasted into Roster text or exchange code.](screenshot:import-a-roster-paste 'Import pasted roster')
+![The Import roster dialog with an official-app Necrons export pasted into the roster field.](screenshot:import-a-roster-paste 'Import pasted roster')
 
 Stuck? The **Import guide** help button at the top of the dialog walks you through it.
 
@@ -20,7 +20,7 @@ If you're not signed in, you get a draft kept on this device. **Save roster** ta
 You can bring in several lists at once from these apps.
 
 1. Open [Rosters](/rosters) and choose **Import roster**.
-2. For **BattleBase**, enter a username and choose **Find**. You get that player's public rosters, so make a private roster public on BattleBase first. For **New Recruit**, paste one or more share links, one per line, and choose **Find lists**.
+2. For **BattleBase**, enter a username and choose **Find**. You get that player's public rosters, so make a private roster public on BattleBase first. For several **New Recruit** lists, choose **Paste**, enter one share link per line, then choose **Find lists**.
 3. Lists that matched completely are ticked. Choose **Import 1 roster** or **Import 2 rosters**, whichever it says, to save them.
 4. A list with anything to check shows **Review**. **Back to the lists** returns to the others.
 
@@ -38,7 +38,7 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 
 - **Praetorium** text exports, exchange codes and QR links
 - **New Recruit** text exports, including WTC-style and Markdown, and share links
-- **ListForge** share links and Detailed, Short and WTC text. For a Simple Text export, use the share link or copy Detailed Text to include each model's equipment.
+- **ListForge** share links and Simple, Short, Detailed and WTC text. Simple Text imports with default loadouts. Use Short Text, Detailed Text or WTC Text to import your selected loadouts.
 - **BattleBase** text exports
 - **The official Warhammer 40,000 app** text export, including other languages such as Spanish or German
 - **Warmind** text, including ListForge-style, WTC and official-app-style

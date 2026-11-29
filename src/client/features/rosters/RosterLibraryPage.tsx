@@ -742,7 +742,7 @@ export function RosterLibraryPage({
                         <Button variant="outline" className="w-full" onClick={() => importer.current?.show()}>
                           <FileUp /> Import a list
                         </Button>
-                        <p className="text-xs text-faint">From the official app or New Recruit</p>
+                        <p className="text-xs text-faint">Roster text, share links or exchange codes</p>
                       </div>
                     </div>
                   }

@@ -4,9 +4,9 @@ The review shows how your list came across before anything is saved. If everythi
 
 The line under the list's name shows how many entries matched, such as "9 of 10 matched entries".
 
-**Reported army** is the total your export stated, or "points not stated". **Matched entries at selected rules** is what the list costs in Praetorium today, and that's the price saved and checked. **Battle size** appears when the text named one.
+**Praetorium total** is what the matched entries cost in Praetorium. **Export total** appears when the export states a different number of points. **Battle size** appears when the text named one.
 
-![The import review for a fully matched list, showing Reported army: 1000 points and Matched entries at selected rules: 1000 points.](screenshot:import-a-roster-review 'Reported army, the total the list itself states')
+![The import review for a fully matched list, showing the points total and battle size.](screenshot:import-a-roster-review 'Praetorium total')
 
 ### Will not be imported
 
@@ -19,7 +19,7 @@ The import left these out, each with a reason:
 - A battle size Praetorium doesn't support, or a custom points budget it can't accept.
 - A force disposition that wasn't recognised. A list that names several just offers them, so that isn't a problem: you choose one before each battle.
 
-### Will arrive as their datasheets build them
+### Choices to check
 
 These units imported, but some choices didn't, so they keep their datasheet defaults. Each line says **Could not apply** and why:
 
@@ -40,7 +40,7 @@ The official app prints its data version at the bottom of an export. If that's o
 
 If anything's listed, the button reads **Import anyway**. Missing units are left out and unmatched wargear uses the datasheet defaults, so check those units in the builder.
 
-![The import review listing Canoptek Gardener under Will not be imported, and the Chronomancer under Will arrive as their datasheets build them because its Veil of Darkness enhancement could not apply.](screenshot:import-a-roster-shortfall 'Import anyway, below the two lists')
+![The import review listing Canoptek Gardener under Will not be imported and the Chronomancer under Choices to check.](screenshot:import-a-roster-shortfall 'Import anyway, below the two lists')
 
 **Edit pasted text** (or **Edit code**) lets you fix the text and try again. **Cancel** closes without importing.
 

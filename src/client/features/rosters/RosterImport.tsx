@@ -4,16 +4,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { Check, Copy, FileUp, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { findImportableRosters, importRoster, saveRoster } from '../../functions'
-import { invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
+import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
 import { isWarscribeLink } from '../../../core/warscribe'
+import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
@@ -24,12 +25,18 @@ import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
-import { type RosterApp, RosterAppImport } from './RosterAppImport'
+import { RosterAppImport } from './RosterAppImport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
 
 const CODE_HASH = 'code='
 const LIST_HASH = 'd='
+const PASTE_EXAMPLES = [
+  'Roster text (1,000 points)',
+  'New Recruit (newrecruit.eu/…)',
+  'ListForge (share.listforge.club/…)',
+  'Exchange code (PR2.…)',
+].join('\n')
 /** The sites whose import links are credited by name; any other sender is unnamed, since a link can claim to be from anyone. */
 const LINK_SITES = new Map([
   ['listhammer', 'Listhammer'],
@@ -107,11 +114,13 @@ export function RosterImport({
   ref?: Ref<{ show: () => void }>
 }) {
   const [open, setOpen] = useState(false)
-  const [mode, setMode] = useState<'text' | RosterApp>('text')
-  /** A list found in another app and opened for review, which pasted text never fills. */
+  const [mode, setMode] = useState<'paste' | 'battlebase'>('paste')
+  /** A list selected from lookup results and opened for review. */
   const [picked, setPicked] = useState<MatchedImport | null>(null)
   const [text, setText] = useState('')
   const [refusal, setRefusal] = useState<Error | null>(null)
+  const [findingLists, setFindingLists] = useState(false)
+  const batchFormId = useId()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -142,6 +151,7 @@ export function RosterImport({
       setOpen(false)
       setText('')
       await navigate({ to: '/rosters/$id', params: { id } })
+      toast.success('Roster imported', { description: imported.name })
     },
   })
   /** Lists that matched completely, saved one after another so a failure leaves the ones before it saved. */
@@ -230,10 +240,20 @@ export function RosterImport({
 
   const link = picked ? undefined : bring.variables?.link
   const review = picked ?? (bring.data && link?.name ? { ...bring.data, name: link.name } : bring.data) ?? null
+  const draftCatalogueId = onImport ? review?.catalogueId : undefined
+  useEffect(() => {
+    if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
+  }, [draftCatalogueId, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
-  const working = bring.isPending || keep.isPending || keepAll.isPending
+  const fillPaste = !review && mode === 'paste'
+  const working = bring.isPending || keep.isPending || keepAll.isPending || findingLists
   const failure = refusal ?? bring.error ?? keep.error ?? keepAll.error
+  const pastedLinks = text.trim().split(/\s+/)
+  const newRecruitBatch =
+    pastedLinks.length > 1 && pastedLinks.every(isNewRecruitLink)
+      ? [...new Map(pastedLinks.map((url) => [newRecruitShareId(url) ?? url, url])).values()]
+      : null
 
   // A scanned QR code or another site's import link opens this page with the list in the fragment.
   const hash = useLocation({ select: (location) => location.hash })
@@ -298,10 +318,10 @@ export function RosterImport({
         <FileUp /> Import roster
       </Button>
       <Dialog open={open} onOpenChange={(next) => !working && setOpen(next)}>
-        {/* Held at the top rather than centred, so choosing where to import from leaves the choice where it was. */}
         <DialogContent
           size="md"
-          className="sm:top-8 sm:translate-y-0"
+          fit={matchedAll}
+          className={fillPaste ? 'sm:h-[min(30rem,calc(100dvh-4rem))]' : undefined}
           // The whole dialog, so the guide keeps clear of the actions in its footer.
           data-onboarding={review ? 'import-review' : undefined}
           actions={
@@ -312,39 +332,58 @@ export function RosterImport({
         >
           <DialogHeader>
             <DialogTitle className="text-2xl">Import roster</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className={review ? 'sr-only' : undefined}>
               {review
-                ? 'Review the matched list and any missing choices before continuing.'
-                : 'Bring in a list from another app or another player. Anything to check opens for review before it is saved.'}
+                ? 'Check the roster before importing.'
+                : mode === 'paste'
+                  ? 'Paste a roster export, share link or exchange code.'
+                  : 'Find public rosters by BattleBase username.'}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogBody>
+          <DialogBody className={fillPaste ? 'grid-rows-[minmax(0,1fr)] content-stretch' : undefined}>
             {review ? (
               <div className="space-y-3">
-                <div className="min-w-0 space-y-1">
-                  <h3 className="rubric wrap-anywhere text-balance text-bone">{review.name}</h3>
-                  {review.catalogueName || link?.site ? (
-                    <p className="text-sm text-dim">
-                      {[review.catalogueName?.split(' - ').at(-1), link?.site ? `Sent from ${link.site}` : null]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  ) : null}
+                <div className="rounded-xl border border-edge bg-sunken">
+                  <div className="flex items-start justify-between gap-3 p-4">
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="rubric wrap-anywhere text-balance text-bone">{review.name}</h3>
+                      {review.catalogueName || link?.site ? (
+                        <p className="text-sm text-dim">
+                          {[review.catalogueName?.split(' - ').at(-1), link?.site ? `Sent from ${link.site}` : null]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      ) : null}
+                      <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
+                        {review.units.length} of {review.sourceUnitCount} matched {review.units.length === 1 ? 'entry' : 'entries'}
+                      </p>
+                    </div>
+                    {matchedAll ? (
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
+                        <Check className="size-5" aria-hidden />
+                      </span>
+                    ) : null}
+                  </div>
+                  <dl className="divide-y divide-edge border-t border-edge px-4">
+                    <ReviewRow label="Praetorium total" name="current">
+                      {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
+                    </ReviewRow>
+                    {review.reportedPoints !== null && review.reportedPoints !== review.currentPoints ? (
+                      <ReviewRow label="Export total" name="reported">
+                        {review.reportedPoints} points
+                      </ReviewRow>
+                    ) : null}
+                    {'limit' in review && review.limit ? (
+                      <ReviewRow label="Battle size" name="size">
+                        {battleSizeLabel(review.limit, review.pointsBudget)}
+                      </ReviewRow>
+                    ) : null}
+                  </dl>
                 </div>
-                <p className={`flex items-center gap-1.5 text-sm ${matchedAll ? 'text-achieved' : 'text-discarded'}`}>
-                  {matchedAll ? (
-                    <Check className="size-3.5 shrink-0" aria-hidden />
-                  ) : (
-                    <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                  )}
-                  <span>
-                    {review.units.length} of {review.sourceUnitCount} matched {review.units.length === 1 ? 'entry' : 'entries'}
-                  </span>
-                </p>
                 {!matchedAll && !picked && !link ? (
                   <p className="text-xs text-dim">
-                    We were sent this list so we can fix what didn’t match.{' '}
+                    Praetorium received this list to help fix the import.{' '}
                     <button
                       type="button"
                       className="text-info underline-offset-4 hover:underline"
@@ -361,29 +400,11 @@ export function RosterImport({
                     </button>
                   </p>
                 ) : null}
-                <dl className="divide-y divide-edge border-y border-edge">
-                  <ReviewRow label="Reported army" name="reported">
-                    {review.reportedPoints === null ? 'points not stated' : `${review.reportedPoints} points`}
-                  </ReviewRow>
-                  <ReviewRow label="Matched entries at selected rules" name="current">
-                    {review.currentPoints === null ? 'pricing unavailable' : `${review.currentPoints} points`}
-                  </ReviewRow>
-                  {'limit' in review && review.limit ? (
-                    <ReviewRow label="Battle size" name="size">
-                      {battleSizeLabel(review.limit, review.pointsBudget)}
-                    </ReviewRow>
-                  ) : null}
-                </dl>
-                <p className="text-xs text-dim">Saving uses the selected rules' prices.</p>
-                {fromCode ? (
-                  <p className="text-xs text-dim">
-                    The exchange code carries units, model counts, equipment, attachments, Warlord, enhancements, setup and rules version.
-                    Importing makes your own copy; the sender's preparation and reminders are not included.
-                  </p>
-                ) : null}
-                {review.unknown.length || review.unplaced.length ? (
-                  <p className="text-xs text-dim">
-                    Missing units will be left out. Unmatched equipment uses the datasheet defaults; check it in the builder.
+                {fromCode ? <p className="text-xs text-dim">The sender’s preparation and reminders are not included.</p> : null}
+                {review.format === 'listforge-simple' ? (
+                  <p className="flex items-start gap-1.5 text-sm text-discarded">
+                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>{LISTFORGE_SIMPLE_LOADOUT_NOTICE}</span>
                   </p>
                 ) : null}
                 {'olderData' in review && review.olderData && (review.unknown.length || review.unplaced.length) ? (
@@ -398,48 +419,45 @@ export function RosterImport({
                   rows={review.unknown.map((entry, at) => ({ key: `${at}:${entry.name}`, name: entry.name, lines: [entry.reason] }))}
                 />
                 <Shortfall
-                  title="Will arrive as their datasheets build them"
+                  title="Choices to check"
                   rows={review.unplaced.map((entry) => ({
                     key: entry.unit,
                     name: entry.unit,
                     lines: entry.choices.map((choice) => `Could not apply ${choice.name}: ${choice.reason}`),
                   }))}
                 />
-                {onImport ? (
-                  <p className="text-xs text-dim">
-                    No account needed. This device keeps the draft; sign in when you want to save it to your account.
-                  </p>
-                ) : null}
               </div>
             ) : null}
             {/* Kept mounted under a review, so the lists found are still there to go back to. */}
-            <div hidden={Boolean(review)} className="space-y-3">
+            <div hidden={Boolean(review)} className={fillPaste ? 'flex min-h-0 flex-col gap-3' : 'space-y-3'}>
               <Choice
                 label="Import from"
+                columns={2}
                 value={mode}
                 disabled={working}
                 options={[
-                  { value: 'text', name: 'Pasted text', detail: 'An export or exchange code' },
-                  { value: 'battlebase', name: 'BattleBase', detail: 'A player’s public rosters' },
-                  { value: 'newrecruit', name: 'New Recruit', detail: 'Share links' },
+                  { value: 'paste', name: 'Paste' },
+                  { value: 'battlebase', name: 'BattleBase', detail: 'Public rosters' },
                 ]}
                 onChange={(next) => {
                   bring.reset()
+                  setRefusal(null)
                   setMode(next)
                 }}
               />
-              {mode !== 'text' ? (
+              {mode === 'battlebase' ? (
                 <RosterAppImport
-                  key={mode}
-                  app={mode}
+                  key="battlebase"
+                  search={{ app: 'battlebase' }}
                   working={working}
+                  onSearching={setFindingLists}
                   onReview={setPicked}
                   onImport={onImport || blocked ? undefined : (lists) => keepAll.mutate(lists)}
                 />
               ) : (
-                <div className="space-y-2">
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
                   <Label htmlFor="roster-text" className="eyebrow">
-                    Roster text or exchange code
+                    Roster text, share links or exchange code
                   </Label>
                   <Textarea
                     data-onboarding="import-input"
@@ -447,6 +465,7 @@ export function RosterImport({
                     value={text}
                     onChange={(event) => {
                       setRefusal(null)
+                      bring.reset()
                       setText(event.target.value)
                     }}
                     // Cancelling dragover for files makes the box a drop target, so a dropped roster file is refused rather than opened.
@@ -458,11 +477,22 @@ export function RosterImport({
                       bring.reset()
                       setRefusal(refuseRosterFile(format, 'file'))
                     }}
-                    placeholder="Paste Games Workshop roster text or an exchange code…"
-                    className="h-52 min-h-52 field-sizing-fixed resize-none overflow-y-auto bg-sunken px-4 py-3 font-mono leading-relaxed md:text-2xs dark:bg-sunken"
+                    placeholder={PASTE_EXAMPLES}
+                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto bg-sunken px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]! dark:bg-sunken"
                     disabled={working}
                     maxLength={200_000}
                   />
+                  {newRecruitBatch ? (
+                    <RosterAppImport
+                      key={text}
+                      search={{ app: 'newrecruit', links: newRecruitBatch, formId: batchFormId }}
+                      className="max-h-[35dvh] shrink-0 overflow-y-auto"
+                      working={working}
+                      onSearching={setFindingLists}
+                      onReview={setPicked}
+                      onImport={onImport || blocked ? undefined : (lists) => keepAll.mutate(lists)}
+                    />
+                  ) : null}
                 </div>
               )}
             </div>
@@ -505,7 +535,11 @@ export function RosterImport({
                   {onImport ? 'Open imported draft' : matchedAll ? 'Import roster' : 'Import anyway'}
                 </Button>
               </>
-            ) : mode === 'text' ? (
+            ) : mode === 'paste' && newRecruitBatch ? (
+              <Button type="submit" form={batchFormId} disabled={working}>
+                Find lists
+              </Button>
+            ) : mode === 'paste' ? (
               <Button
                 disabled={!text.trim() || working}
                 onClick={() => {

@@ -501,7 +501,7 @@ export function ListBuilder({
         factionIndex?.factions.map((candidate) => candidate.id),
       )
   const cards = useMemo(() => rosterCards(frozen, units, picks), [frozen, units, picks])
-  if (army === 'loading') return <RosterOutline />
+  if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (
       <ArmyUnavailable

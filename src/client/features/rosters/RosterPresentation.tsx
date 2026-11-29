@@ -1,5 +1,6 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { Link } from '@tanstack/react-router'
+import { LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEventHandler, CSSProperties, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,7 @@ import { WaiverChip } from '../../components/FormatWaivers'
 import { dispositionTag, factionDisposition } from '../../components/rosterSetup'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
+import type { RosterLayout } from './rosterArrangement'
 
 type PresentedFaction = FactionPresentation & {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
@@ -106,6 +108,9 @@ function useScrollEdges<T extends HTMLElement>() {
   return { ref, style: mask ? ({ maskImage: mask, WebkitMaskImage: mask } satisfies CSSProperties) : undefined }
 }
 
+const ROSTER_MASTHEAD = 'masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]'
+const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
+
 export function RosterHeader({
   name,
   nameId,
@@ -132,7 +137,7 @@ export function RosterHeader({
   const shownDispositions = disposition ? [disposition] : dispositions
 
   return (
-    <header className="masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]">
+    <header className={ROSTER_MASTHEAD}>
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {/*
@@ -149,7 +154,7 @@ export function RosterHeader({
           aria-label="List name"
           readOnly={!onNameChange}
           data-print-hide={onNameChange && !name ? '' : undefined}
-          className="h-9 min-w-0 flex-1 basis-0 rounded-none border-0 bg-[transparent] px-0 font-display text-[1.4375rem] font-bold tracking-heading focus-visible:border-b focus-visible:border-parchment focus-visible:ring-0 md:text-2xl"
+          className={`${ROSTER_NAME} min-w-0 flex-1 basis-0 rounded-none border-0 bg-[transparent] px-0 focus-visible:border-b focus-visible:border-parchment focus-visible:ring-0`}
         />
         {actions ? (
           <span className="flex shrink-0 items-center gap-1" data-print-hide>
@@ -285,17 +290,187 @@ export function RosterShell({ children, saving, saveError, busy }: RosterShellPr
   )
 }
 
-/** The builder's outline, for the frames before its army data has loaded. */
-export function RosterOutline() {
+function TextPlaceholder({ className }: { className: string }) {
+  return (
+    <div className={`grid h-[1lh] items-center ${className}`}>
+      <Skeleton className="h-[0.7em] w-full rounded-sm" />
+    </div>
+  )
+}
+
+function ShelfPlaceholder({ roster = false }: { roster?: boolean }) {
+  return (
+    <div className="flex items-center gap-2 border-b border-parchment/30 pt-3 pb-1.5">
+      <Skeleton className="size-2.5 shrink-0" />
+      <TextPlaceholder className="ml-1.5 w-24 text-xl leading-tight" />
+      <TextPlaceholder className={`self-end text-xs ${roster ? 'w-10' : 'w-2'}`} />
+      {roster ? <TextPlaceholder className="ml-auto w-7 text-lg leading-none" /> : null}
+    </div>
+  )
+}
+
+export function PickerSkeleton() {
+  return (
+    <div aria-hidden>
+      <ShelfPlaceholder />
+      <div className="pt-2">
+        {[52, 66, 57, 43, 62, 54].map((width) => (
+          <div key={width} className="flex min-h-[3.1rem] items-center gap-1.5 border-b border-edge px-2.5 py-1.5">
+            <div className="min-w-12 flex-1" style={{ maxWidth: `${width}%` }}>
+              <TextPlaceholder className="w-full text-sm leading-tight" />
+            </div>
+            <TextPlaceholder className="ml-auto w-6 shrink-0 text-xl leading-none" />
+            <Skeleton className="size-7 shrink-0" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function RosterUnitSkeleton({ rows, layout }: { rows: readonly number[]; layout: RosterLayout }) {
+  if (layout === 'list') {
+    return (
+      <div aria-hidden>
+        <div className="flex items-center gap-2 py-0.5">
+          <Skeleton className="size-2.5 shrink-0" />
+          <TextPlaceholder className="ml-1.5 w-24 text-xs" />
+          <TextPlaceholder className="w-10 text-xs" />
+          <TextPlaceholder className="ml-auto w-7 text-lg leading-none" />
+        </div>
+        <div className="mb-3 divide-y divide-edge overflow-hidden rounded-lg border border-edge bg-panel">
+          {rows.map((row) => (
+            <div key={row} className="flex items-center justify-between gap-3 px-2.5 py-1.5">
+              <TextPlaceholder className="w-2/5 text-sm" />
+              <TextPlaceholder className="w-6 text-xs" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div aria-hidden>
+      <ShelfPlaceholder roster />
+      <div className="pt-2">
+        {rows.map((row) => (
+          <div key={row} className="flex items-start gap-2.5 border-b border-edge px-2 py-2.5">
+            <div className="min-w-0 flex-1">
+              <TextPlaceholder className="w-2/5 text-[1.0625rem] leading-snug" />
+              <TextPlaceholder className="mt-0.5 w-4/5 text-xs" />
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <TextPlaceholder className="w-7 text-xl leading-none" />
+              <div className="-my-1 grid size-7 place-items-center">
+                <Skeleton className="h-3 w-1 rounded-sm" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function RosterOutline({
+  editable = true,
+  guest = false,
+  layout = 'cards',
+}: {
+  editable?: boolean
+  guest?: boolean
+  layout?: RosterLayout
+}) {
   return (
     <RosterShell busy>
-      <div className="h-24 border-b border-edge bg-panel" />
-      <RosterBody threeColumn>
-        <div className="hidden border-r border-edge roster-wide:block" />
-        <div className="flex-1" />
-        <div className="hidden border-l border-edge roster-wide:block" />
+      <header className={ROSTER_MASTHEAD}>
+        <div className="flex items-center justify-between gap-2">
+          <output className={`${ROSTER_NAME} flex min-w-0 items-center gap-2 text-dim max-[360px]:text-lg`}>
+            <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+            <span className="truncate">Loading roster…</span>
+          </output>
+          {editable ? (
+            <div aria-hidden className="flex shrink-0 items-center gap-1">
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="size-7" />
+            </div>
+          ) : null}
+        </div>
+        <div aria-hidden className="mt-1 flex min-h-5 min-w-0 items-center gap-2 overflow-hidden">
+          <Skeleton className="size-5 shrink-0" />
+          <TextPlaceholder className="w-12 shrink-0 text-xs" />
+          <TextPlaceholder className="w-20 shrink-0 text-xs" />
+          <TextPlaceholder className="w-24 shrink-0 text-xs" />
+          <TextPlaceholder className="w-12 shrink-0 text-xs" />
+        </div>
+      </header>
+      <RosterBody threeColumn={editable}>
+        {editable ? (
+          <div aria-hidden className="hidden min-w-0 border-r border-edge roster-wide:block">
+            <div className="space-y-2 border-b border-edge p-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-input px-2.5 dark:bg-input/30">
+                  <TextPlaceholder className="w-4/5 text-base md:text-sm [&_[data-slot=skeleton]]:bg-edge" />
+                </div>
+                <div className="grid size-7 shrink-0 place-items-center">
+                  <Skeleton className="h-3 w-1" />
+                </div>
+              </div>
+              <div className="flex gap-1 overflow-hidden">
+                <Skeleton className="h-6 w-14 shrink-0" />
+                <Skeleton className="h-6 w-14 shrink-0" />
+                <Skeleton className="size-6 shrink-0" />
+                <Skeleton className="h-6 w-13 shrink-0" />
+                <Skeleton className="h-6 w-13 shrink-0" />
+              </div>
+            </div>
+            <div className="px-2.5">
+              <PickerSkeleton />
+            </div>
+          </div>
+        ) : null}
+        <RosterUnits>
+          <RosterUnitSkeleton rows={[0, 1, 2, 3]} layout={layout} />
+        </RosterUnits>
+        <div
+          aria-hidden
+          className={`hidden min-w-0 flex-col border-l border-edge roster-split:flex roster-split:w-1/2 roster-split:shrink-0 ${editable ? 'roster-wide:w-full' : ''}`}
+        >
+          <div className="border-b border-edge px-3 pt-2 pb-4.5">
+            <TextPlaceholder className="w-8 text-base" />
+          </div>
+          <div className="flex flex-1 items-center justify-center p-6">
+            <div className="grid w-full max-w-52 justify-items-center">
+              <TextPlaceholder className="w-full text-xs" />
+              <TextPlaceholder className="w-11 text-xs" />
+            </div>
+          </div>
+        </div>
       </RosterBody>
-      <div className="h-14 border-t border-edge bg-panel" />
+      <footer aria-hidden className="border-t border-edge bg-void px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 max-w-sm flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-1">
+              <TextPlaceholder className="figure w-[4ch] max-w-full text-[2.125rem] leading-none" />
+              <div className="flex h-[2.125rem] max-w-full items-end pb-0.5">
+                <TextPlaceholder className="figure w-[5ch] text-xl leading-none" />
+              </div>
+            </div>
+            <TextPlaceholder className="mt-0.5 w-20 text-2xs" />
+            <div className="mt-1 h-1.5 bg-edge" />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {editable ? <Skeleton className="h-11 w-25 roster-wide:hidden" /> : null}
+            {guest ? <Skeleton className="h-11 w-17 sm:w-28" /> : null}
+          </div>
+        </div>
+        {guest ? (
+          <div className="mt-1">
+            <TextPlaceholder className="ml-auto w-full max-w-lg text-2xs" />
+            <TextPlaceholder className="ml-auto w-2/3 text-2xs sm:hidden" />
+          </div>
+        ) : null}
+      </footer>
     </RosterShell>
   )
 }
