@@ -5,7 +5,7 @@ import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsModels } from './importedVsPicks'
+import { vsModels, vsWarlordOf } from './importedVsPicks'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
@@ -64,13 +64,20 @@ function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, 
   return kinds
 }
 
-/** A VS Data unit's Character model, which a VS pick read from text holds its Warlord on; undefined where it has none. */
+const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+
+/**
+ * The model a VS pick read from text holds its Warlord on, where its unit or one of its models is a Character, as VS
+ * Data's checker reads it; undefined where none is.
+ */
 export function vsCharacterOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, catalogueId, entryId)
-  return id
-    ? definitions?.modelsOf(id).find((model) => model.data.keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER'))?.id
-    : undefined
+  const character =
+    id &&
+    definitions &&
+    (isCharacter(definitions.get('unit', id)?.data.keywords) || definitions.modelsOf(id).some((model) => isCharacter(model.data.keywords)))
+  return character ? vsWarlordOf(loaded, catalogueId, entryId) : undefined
 }
 
 /**
