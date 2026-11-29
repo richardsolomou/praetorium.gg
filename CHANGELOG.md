@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.280.48 (2026-11-29)
+
+### Patch Changes
+
+- d14d3d4: [rosters] See a shorter import review that shows the export's points when they differ and groups repeated errors.
+- d14d3d4: [rosters] Import ListForge Simple Text with default loadouts and see how to bring in your selected loadouts in the review.
+- d14d3d4: [rosters] Paste New Recruit share links in the same box as roster exports, ListForge links and exchange codes.
+- d14d3d4: [rosters] See a loading message while the roster editor gets your army data.
+
 ## 0.280.47 (2026-11-29)
 
 ### Patch Changes
