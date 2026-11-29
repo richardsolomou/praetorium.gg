@@ -319,8 +319,9 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
 }
 
 /**
- * The attachment claims VS Data records for the upgrades a unit's selection holds, as a mount or armour changes who its
- * bearer may join; an upgrade's words alone claim nothing, as its datasheet's own Leader text says who it joins.
+ * The attachment claims VS Data records for the upgrades a unit's selection holds that replace or limit its bearer's
+ * hosts, as a mount or armour changes who its bearer may join. A claim that only adds hosts stays with the catalogue's
+ * associations, which already give them, and an upgrade's words alone claim nothing.
  */
 function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): { kind: Attachment['kind']; claim: AttachmentClaim }[] {
   return (selection.selections ?? []).flatMap((child) => {
@@ -333,7 +334,7 @@ function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): { kind: A
             () => null,
             (facts) => facts.attachment ?? null,
           )
-          return claim ? [{ kind: attachmentKind(title), claim }] : []
+          return claim && (claim.replaces || claim.bearerKeywords) ? [{ kind: attachmentKind(title), claim }] : []
         })
       : []
     return [...own, ...upgradeClaimsOf(child, index)]
