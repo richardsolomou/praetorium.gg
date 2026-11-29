@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.52 (2026-11-29)
+
+### Patch Changes
+
+- 3477414: [rosters] Kroot Hunting Pack armies are no longer limited in points of non-Kroot units, which the Detachment doesn't print.
+- 80fd5ac: [rosters] Agents of the Imperium armies can include up to 1, 2 or 3 Requisitioned units by battle size, as the Assigned Agents card prints.
+
 ## 0.280.51 (2026-11-29)
 
 ### Patch Changes
