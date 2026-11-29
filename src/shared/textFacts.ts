@@ -71,6 +71,14 @@ export const pickedGrantsOf = (text: string, facts: TextFactsByKey | undefined) 
     (found) => found.pickedGrants ?? [],
   )
 
+export const abilityRemovalsIn = (text: string, facts: TextFactsByKey | undefined) =>
+  readText(
+    text,
+    facts,
+    () => [],
+    (found) => found.abilityRemovals ?? [],
+  )
+
 export const ownWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined) =>
   readText(
     text,

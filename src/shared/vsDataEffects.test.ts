@@ -45,6 +45,13 @@ it('reads a halved Attacks characteristic', () => {
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.characteristic).toEqual({ kind: 'attacks', divide: 2 })
 })
 
+it('reads the abilities a rule takes away', () => {
+  const facts = textFactsOfVsData({
+    removes: { abilities: [{ ability: 'Stealth', to: 'bearer' }], keywords: [{ keyword: 'INFANTRY', to: 'bearer' }] },
+  })
+  expect(facts.abilityRemovals).toEqual([{ ability: 'Stealth', recipient: 'bearer' }])
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({
