@@ -249,7 +249,15 @@ const constraintName = (constraint: { childId?: string; childName?: string }, in
  * Mark of Chaos: its catalogue tree, or for a VS pick what `ownByName` gives without one. `models` is its size, for the
  * capacity a bodyguard gains as it grows.
  */
-export type OwnSelections = { holds: (childId: string | undefined, deep: boolean) => boolean; models: () => number }
+export type OwnSelections = {
+  holds: (childId: string | undefined, deep: boolean) => boolean
+  models: () => number
+  /** The attachment claims of the rules it holds, as a VS pick's upgrades. */
+  claims?: () => readonly UpgradeClaim[]
+}
+
+/** An attachment claim a unit holds through an upgrade, with the role its rule's title gives it where it has one. */
+export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim }
 
 const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): OwnSelections =>
   'holds' in selection
@@ -262,7 +270,13 @@ const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): Own
  * entry or keyword bears one of `holding`. Names are compared across the whole index, so a keyword or allegiance that
  * ever shares an upgrade's name would hold that upgrade too.
  */
-export function ownByName(definition: Definition, index: CatalogueIndex, holding: Iterable<string>, models: number): OwnSelections {
+export function ownByName(
+  definition: Definition,
+  index: CatalogueIndex,
+  holding: Iterable<string>,
+  models: number,
+  claims: readonly UpgradeClaim[] = [],
+): OwnSelections {
   const held = new Set([...holding].map(ownName))
   const named = (childId: string) => {
     const entry = index.definitions.get(childId)
@@ -272,6 +286,7 @@ export function ownByName(definition: Definition, index: CatalogueIndex, holding
     holds: (childId, deep) =>
       definitionHas(definition, childId, index) || (deep && childId !== undefined && held.has(ownName(named(childId)))),
     models: () => models,
+    claims: () => claims,
   }
 }
 
@@ -299,7 +314,10 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
-  const upgrades = 'holds' in selection ? [] : upgradeClaimsOf(selection, index)
+  // A claim that only adds hosts stays with the catalogue's associations, which already give them.
+  const upgrades = ('holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)).filter(
+    ({ claim }) => claim.replaces || claim.bearerKeywords,
+  )
   if (!associated) {
     const merged = remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
     return upgrades.length ? withUpgradeClaims(merged, upgrades) : merged
@@ -319,11 +337,10 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
 }
 
 /**
- * The attachment claims VS Data records for the upgrades a unit's selection holds that replace or limit its bearer's
- * hosts, as a mount or armour changes who its bearer may join. A claim that only adds hosts stays with the catalogue's
- * associations, which already give them, and an upgrade's words alone claim nothing.
+ * The attachment claims VS Data records for the upgrades a unit's catalogue tree holds, as a mount or armour changes who
+ * its bearer may join; an upgrade's words alone claim nothing.
  */
-function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): { kind: Attachment['kind']; claim: AttachmentClaim }[] {
+function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): UpgradeClaim[] {
   return (selection.selections ?? []).flatMap((child) => {
     const definition = index.definitions.get(child.id)
     const own = definition
@@ -334,7 +351,7 @@ function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): { kind: A
             () => null,
             (facts) => facts.attachment ?? null,
           )
-          return claim && (claim.replaces || claim.bearerKeywords) ? [{ kind: attachmentKind(title), claim }] : []
+          return claim ? [{ kind: attachmentKind(title), claim }] : []
         })
       : []
     return [...own, ...upgradeClaimsOf(child, index)]
@@ -342,12 +359,12 @@ function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): { kind: A
 }
 
 /** The attachment with its upgrades' claims laid over it: a replacing claim swaps every host the bearer had for its own. */
-function withUpgradeClaims(read: Attachment | null, upgrades: readonly { kind: Attachment['kind']; claim: AttachmentClaim }[]) {
+function withUpgradeClaims(read: Attachment | null, upgrades: readonly UpgradeClaim[]) {
   const replaced = upgrades.some(({ claim }) => claim.replaces)
-  const base: Attachment = replaced || !read ? { kind: read?.kind ?? upgrades[0]!.kind, targets: [] } : read
+  const base: Attachment = replaced || !read ? { kind: read?.kind ?? upgrades[0]!.kind ?? 'leader', targets: [] } : read
   const plain = upgrades.filter(({ claim }) => !claim.bearerKeywords).flatMap(({ claim }) => claim.names)
   const conditional = upgrades.flatMap(({ kind, claim }) =>
-    claim.bearerKeywords ? [{ kind, targets: claim.names, bearerKeywords: claim.bearerKeywords }] : [],
+    claim.bearerKeywords ? [{ kind: kind ?? base.kind, targets: claim.names, bearerKeywords: claim.bearerKeywords }] : [],
   )
   return {
     ...base,

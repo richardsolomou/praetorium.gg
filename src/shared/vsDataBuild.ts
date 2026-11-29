@@ -5,9 +5,10 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import { type VsDataDefinitions, vsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { countedKeywordsOf, priceVsRoster, type VsRoster } from '../core/vsDataRoster'
+import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { vsRecordFactsOf } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
@@ -33,11 +34,13 @@ export function vsUnitIdOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 
 /**
  * What a VS pick holds of its own, as its catalogue associations ask about it, read from VS Data rather than a catalogue
- * tree: its allegiance with the keywords that allegiance gives, its Enhancement, and its size.
+ * tree: its allegiance with the keywords that allegiance gives, its Enhancement, its size, and the attachment claims of
+ * the rules it holds (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join.
  */
 export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: VsBuiltUnit): OwnSelections | undefined {
   const definition = loaded.index.definitions.get(entryId)
-  const definitions = vsDefinitionsOf((vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded)
+  const version = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
+  const definitions = vsDefinitionsOf(version)
   if (!definition || !definitions) return undefined
   const { allegiance, enhancement } = vs.unit
   const sworn = allegiance
@@ -49,7 +52,11 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
       ]
     : []
   const enhanced = enhancement ? [definitions.get('enhancement', enhancement)?.name ?? enhancement] : []
-  return ownByName(definition, loaded.index, [...sworn, ...enhanced], vs.size.models)
+  const claims = [...vsHeldAbilities(definitions, vs.unit)].flatMap((ability) => {
+    const claim = vsRecordFactsOf(version, `ability:${ability}`)?.attachment
+    return claim ? [{ claim }] : []
+  })
+  return ownByName(definition, loaded.index, [...sworn, ...enhanced], vs.size.models, claims)
 }
 
 /** The VS Data IDs a list of `catalogueId` with `detachmentIds` reads as, the IDs VS Data does not know left out. */

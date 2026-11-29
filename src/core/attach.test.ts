@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentErrors, attachmentLimitsOf, attachmentOf, inArmy, referenceAttachmentOf, vsDecidesHost } from './attach'
+import { attachmentErrors, attachmentLimitsOf, attachmentOf, inArmy, ownByName, referenceAttachmentOf, vsDecidesHost } from './attach'
 import { attachedUnit } from './attachedUnits'
 import { buildIndex, type Catalogue, type CatalogueFile } from './catalogue'
 import { textToken } from './sourceText'
@@ -1497,6 +1497,22 @@ describe("an upgrade's VS Data attachment claim", () => {
 
   it("replaces the hosts its bearer's datasheet gives", () => {
     expect(mounted({ attachment: { names: ['RAVENERS'], replaces: true } })?.targets).toEqual(['RAVENERS'])
+  })
+
+  it("replaces a VS pick's hosts through a rule it holds", () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'organism',
+          name: 'Node Organism',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ TERMAGANTS')],
+        },
+      ],
+    })
+    const organism = index.definitions.get('organism')!
+    const own = ownByName(organism, index, [], 1, [{ claim: { names: ['RAVENERS'], replaces: true } }])
+    expect(attachmentOf(organism, index, own)?.targets).toEqual(['RAVENERS'])
   })
 
   it('refuses its hosts to a bearer without the keywords it asks for', () => {
