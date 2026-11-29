@@ -141,6 +141,16 @@ describe('rules a player chooses between during the battle', () => {
   it('lets the player pick as many options at once as the largest combination its rule lists', () =>
     expect(battleChoices([blessings])[0]!.limit).toBe(2))
 
+  it('keeps a combination as listed where its rule leaves another out, as Blood Tithe never lists Might of Khorne', () =>
+    expect(
+      battleChoices([
+        {
+          ...blessings,
+          reading: { ...blessings.reading!, compiled: { choices: blessings.reading!.compiled!.choices.slice(0, 5), defaultChoice: 0 } },
+        },
+      ])[0]!.options.map((option) => option.label),
+    ).toContain('Martial Excellence and Warp Blades'))
+
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,

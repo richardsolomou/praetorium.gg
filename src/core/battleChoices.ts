@@ -104,7 +104,9 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
 /**
  * The options a rule lists as combinations of its others, as Blessings of Khorne lists each pair of blessings, by label,
  * with how many options each joins: one whose effects are exactly those of the options its label names, which the
- * player picks one by one instead.
+ * player picks one by one instead. Only a rule listing every combination of its options up to the largest is such a
+ * list; one leaving some out, as Blood Tithe never lists Might of Khorne with another, limits its picks in a way the
+ * options alone cannot say, so it keeps its combinations.
  */
 function combinations(options: readonly BattleChoice['options'][number][]) {
   const byLabel = new Map(options.map((option) => [option.label, option]))
@@ -113,7 +115,7 @@ function combinations(options: readonly BattleChoice['options'][number][]) {
       .map((effect) => JSON.stringify(effect))
       .toSorted()
       .join('\n')
-  return new Map(
+  const combined = new Map(
     options.flatMap(({ label, effects }) => {
       const parts = label.split(' and ')
       const joined =
@@ -123,6 +125,17 @@ function combinations(options: readonly BattleChoice['options'][number][]) {
       return joined ? [[label, parts.length] as const] : []
     }),
   )
+  const singles = options.length - combined.size
+  let every = 0
+  for (let size = 2; size <= Math.max(0, ...combined.values()); size++) every += choose(singles, size)
+  return combined.size === every ? combined : new Map<string, number>()
+}
+
+/** How many ways there are to pick `size` of `count` things. */
+function choose(count: number, size: number) {
+  let ways = 1
+  for (let at = 0; at < size; at++) ways = (ways * (count - at)) / (at + 1)
+  return ways
 }
 
 /** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */
