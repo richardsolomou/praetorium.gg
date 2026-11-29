@@ -8,7 +8,7 @@ import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json'
 import { type CatalogueIndex, nameOf } from '../core/catalogue'
 import { legacyIdsSchema, legacyOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import { type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
@@ -85,18 +85,24 @@ function constructionIn(
 }
 
 let shell: VsRosterWithShell['shell']
+const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
  * A rules version's roster definitions and points: what VS Data's checker reads of a list and what a VS pick is built and
- * priced from, with the current version's shell (`vsShellOf`), the only one the options map covers.
+ * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
+ * the options map covers.
  */
 export function vsRosterDefinitionsIn(directory: string, index: CatalogueIndex, editionId?: string): VsRosterWithShell | null {
   const found = constructionIn(directory, editionId)
   if (!found) return null
-  const data = vsRosterData(found.construction, ids, found.entry.base ? null : found.entry.edition.id, (entryId) => nameIn(index, entryId))
-  if (!found.entry.base) return data
-  shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
-  const units = legacyIdsSchema.parse(rawUnits)
-  const allegiances = vsSwornDatasheets(units.ids, units.allegiances ?? {})
-  return { ...data, shell, ...(Object.keys(allegiances).length ? { allegiances } : {}) }
+  const edition = found.entry.base ? null : found.entry.edition.id
+  const data = vsRosterData(found.construction, ids, edition, (entryId) => nameIn(index, entryId))
+  const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
+  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
+  return {
+    ...data,
+    rulesVersion: found.entry.edition.id,
+    ...(found.entry.base ? { shell } : {}),
+    ...(Object.keys(allegiances).length ? { allegiances } : {}),
+  }
 }
