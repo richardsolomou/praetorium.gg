@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.51 (2026-11-29)
+
+### Patch Changes
+
+- 77ce560: [rosters] Importing a list for Space Marines, Adeptus Custodes and the other armies that also keep an earlier rules version now reads its units as the official app prints them.
+- 822c4ee: [rosters] Space Marines, Adeptus Custodes and the other armies that also keep an earlier rules version now build the units you add as the official app prints them.
+
 ## 0.280.50 (2026-11-29)
 
 ### Patch Changes
