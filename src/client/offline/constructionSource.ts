@@ -39,7 +39,12 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ? textFactsByKey(unpackRuntimeData<DownloadedTextFacts | ReadonlyMap<string, TextFacts>>(saved.definitionFacts))
     : undefined
   const vsProfiles = saved.vsProfiles ? unpackRuntimeData<NonNullable<LoadedCatalogue['vsProfiles']>>(saved.vsProfiles) : undefined
-  const vsRoster = saved.vsRoster ? unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(saved.vsRoster) : undefined
+  const vsRoster = saved.vsRoster
+    ? withRulesVersion(
+        unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(saved.vsRoster),
+        saved.edition?.id ?? data?.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition.id,
+      )
+    : undefined
   // A download saved before roster definitions carried attachments has none, and its lists read the catalogue's alone.
   const index = {
     ...buildIndex(files, saved.revision, {
@@ -68,6 +73,10 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
   }
 }
 
+/** A download published before each release named its rules version reads as the version it was built for. */
+const withRulesVersion = (vsRoster: NonNullable<LoadedCatalogue['vsRoster']>, rulesVersion: string | undefined) =>
+  vsRoster.rulesVersion || !rulesVersion ? vsRoster : { ...vsRoster, rulesVersion }
+
 const savedRosters = new WeakMap<object, LoadedCatalogue['vsRoster'] | null>()
 
 /**
@@ -80,7 +89,7 @@ function savedVersionRoster(data: OfflineConstructionData, rulesVersion: string)
   if (!savedRosters.has(part)) {
     const budget = { remaining: MAX_OFFLINE_BYTES - jsonByteLength(part) }
     const restored = data.shared ? restoreRuntimeData(part.vsRoster, data.vsRoster, budget) : part.vsRoster
-    savedRosters.set(part, unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(restored))
+    savedRosters.set(part, withRulesVersion(unpackRuntimeData<NonNullable<LoadedCatalogue['vsRoster']>>(restored), rulesVersion))
   }
   return savedRosters.get(part) ?? null
 }
