@@ -190,6 +190,7 @@ const combatSchema = z.strictObject({
     })
     .optional(),
   readings: z.array(readingSchema).min(1),
+  optionSummaries: z.record(z.string().min(1), z.string().min(1)).optional(),
   trees: z.array(z.array(treeNodeSchema).min(1)).min(1),
   contexts: z.record(
     z.string().regex(/^(own|leading|aura|army|stratagem-(shooting|fight|both))\.(one|many)\.(known|unknown)$/),
@@ -638,6 +639,7 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
           legacyDefault: reading.fallback?.default ?? 0,
           roles: reading.roles ?? [],
           ...(reading.picks ? { picks: reading.picks.max } : {}),
+          ...(combat.optionSummaries ? { optionSummaries: combat.optionSummaries } : {}),
         }) - 1
       leafAt.set(key, found)
     }
