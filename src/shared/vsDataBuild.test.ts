@@ -110,7 +110,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
           unit: {
             'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
           },
-          model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }) },
+          model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
           wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
         },
       },
@@ -127,6 +127,8 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
   }
   const loaded = { index, vsRoster: mounted } as LoadedCatalogue
   const vs = buildPick(loaded, { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } }, { catalogueId: 'bs-host', detachmentIds: [] }, {})!.vs
+
+  it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
 
   it('loses the keyword', () =>
     expect(

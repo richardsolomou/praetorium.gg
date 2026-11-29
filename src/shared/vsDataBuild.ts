@@ -4,11 +4,10 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities } from '../core/vsDataRoster'
+import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withoutRemovedKeywords } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsRecordFactsOf } from './vsDataLegality'
-import { vsRosterDefinitions } from './vsDataLegality'
+import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
@@ -257,8 +256,9 @@ export function vsPickModelKeywords(
   const definitions = vsDefinitionsOf(loaded)
   const groups = new Map<string, { models: string[]; keywords: string[] }>()
   for (const model of definitions?.modelsOf(built.unit.unit) ?? []) {
-    if (!built.unit.models?.[model.id] || !model.data.keywords?.length) continue
-    const keywords = model.data.keywords.map(keywordName)
+    const held = definitions && model.data.keywords ? withoutRemovedKeywords(definitions, built.unit, model.data.keywords) : []
+    if (!built.unit.models?.[model.id] || !held.length) continue
+    const keywords = held.map(keywordName)
     const key = keywords.join('\0')
     groups.set(key, { keywords, models: [...(groups.get(key)?.models ?? []), model.name] })
   }
