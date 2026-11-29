@@ -74,9 +74,17 @@ describe('melee weapons by kind of model', () => {
   })
 
   it('gives a leader the weapon its card names even where VS Data curls the apostrophe the profile keeps straight', () => {
-    const dragon = { ...alpha('Close combat weapon', 'Dragon fusion gun'), name: 'Fire Dragon', members: [{ id: 'dragon', choiceKey: null, baseCount: 4 }] }
+    const dragon = {
+      ...alpha('Close combat weapon', 'Dragon fusion gun'),
+      name: 'Fire Dragon',
+      members: [{ id: 'dragon', choiceKey: null, baseCount: 4 }],
+    }
     const exarch = { ...alpha('Close combat weapon', 'Exarch’s Dragon fusion gun'), name: 'Fire Dragon Exarch' }
-    const profiles = [weapon('Dragon Fusion Gun', 'Ranged Weapons'), weapon("Exarch's Dragon Fusion Gun", 'Ranged Weapons'), melee('Close combat weapon')]
+    const profiles = [
+      weapon('Dragon Fusion Gun', 'Ranged Weapons'),
+      weapon("Exarch's Dragon Fusion Gun", 'Ranged Weapons'),
+      melee('Close combat weapon'),
+    ]
 
     expect(viewedWeapons(unit(dragon, exarch), profiles, profiles).ranged.map((profile) => `${profile.count} ${profile.name}`)).toEqual([
       '4 Dragon Fusion Gun',
