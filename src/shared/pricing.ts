@@ -37,7 +37,7 @@ import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { vsFirstPickOf } from './vsDataPicks'
 import { battleSizesOf, buildPick, savedVersionOf, vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickPrices } from './vsDataBuild'
-import { contextualAbilityNamesIn, datasheetIn, modelLinesOf, offeredPicksIn, toughnessOf } from './catalogue'
+import { contextualAbilityNamesIn, datasheetIn, modelLinesOf, offeredPicksIn, toughnessOf, vsEnhancementGrantsOf } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
@@ -803,8 +803,8 @@ function calculateRoster(
   const vsChecked = vsDataCheck(loaded.vsRoster, data, checkedUnits)
   const vsData = vsChecked?.errors ?? null
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
-  // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, as a
-  // Crucible daemon, both messages show, and only the catalogue's total counts every unit.
+  // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, both
+  // messages show, and only the catalogue's total counts every unit.
   const keyOf = new Map(picked.flatMap((unit) => (unit.selection ? [[unit.selection, unit.key] as const] : [])))
   // A pick costs what the list pays for it; anything else in a force, what the catalogue charges.
   const pointsOf = (selection: Selection) => {
@@ -1109,7 +1109,13 @@ function calculateRoster(
       const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId)
       const deployment = deploymentRules(
         contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext),
-        own && { own, granted: contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }) },
+        own && {
+          own,
+          granted: [
+            ...contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
+            ...(unit.vs ? vsEnhancementGrantsOf(loaded, unit.vs.unit) : []),
+          ],
+        },
       )
       // A unit already holding the ability has nothing to gain from the pick.
       const grantPicks = grantPicksFor(unitKeywords).filter(
