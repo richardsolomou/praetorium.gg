@@ -250,5 +250,8 @@ export function vsUnitDefinitions(records: VsUnitRecords): VsDataDefinitions {
     unavailable: new Set(),
     current: (unit) => unit,
     points: [],
+    // Editing a unit reads none of its keywords.
+    keywordChangesOf: () => undefined,
+    removesKeywords: false,
   }
 }
