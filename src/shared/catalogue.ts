@@ -235,6 +235,18 @@ export function contextualAbilityNamesIn(
 }
 
 /**
+ * The abilities a VS pick's Enhancement gives the bearer's own unit outright by VS Data's facts, as Mistweave's
+ * Infiltrators, which its catalogue tree names only by the Enhancement's name. A grant to a unit it leads, while attached,
+ * to a unit of some kind or under a condition is left out.
+ */
+export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): string[] {
+  const grants = picked.enhancement ? vsRecordFactsOf(loaded, `ability:${picked.enhancement}`)?.abilityGrants?.grants : undefined
+  return (grants ?? []).flatMap((grant) =>
+    'written' in grant && grant.recipient !== 'leader' && !grant.attached && !grant.target && !grant.conditional ? [grant.written] : [],
+  )
+}
+
+/**
  * The pre-battle picks a unit offers its army through its own abilities, wargear and Enhancements, each with the rule
  * that offers it, as Thunderhawk Insertion's Deep Strike for one GRAVIS, PHOBOS or TACTICUS unit.
  */
