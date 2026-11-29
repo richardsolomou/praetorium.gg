@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.58 (2026-11-29)
+
+### Patch Changes
+
+- ddb67db: [rosters] Saving a reviewed change in the app no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
+
 ## 0.280.57 (2026-11-29)
 
 ### Patch Changes
