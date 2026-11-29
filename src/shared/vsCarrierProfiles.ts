@@ -77,7 +77,7 @@ const characteristic = (profile: Profile, kind: keyof VsStatValues) =>
 const printsValues = (line: WeaponLine, profile: Profile) =>
   line.melee === (profile.type === 'Melee Weapons') &&
   profile.values.every(({ name, value, baseValue }) => {
-    const kind = datasheetCharacteristicKind(name) as keyof VsStatValues
+    const kind = datasheetCharacteristicKind(name)
     const own = line.values[kind]
     const key = kind === 'keywords' ? keywordsKey : valueKey
     return !own || key(own) === key(baseValue ?? value)

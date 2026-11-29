@@ -378,8 +378,8 @@ export function combatPlan(
       // A weapon fires its first mode unless the player picks another, in the order its carrier holds them.
       // A profile the carrier does not list keeps its sheet order after those it does.
       const held = (id: string) => {
-        const at = piece.profileIds?.indexOf(id) ?? -1
-        return at < 0 ? (piece.profileIds?.length ?? 0) : at
+        const listed = piece.profileIds?.indexOf(id) ?? -1
+        return listed < 0 ? (piece.profileIds?.length ?? 0) : listed
       }
       const carried = profiles
         .filter(({ profile }) => combatEquipmentMatches(piece, profile))
