@@ -9,7 +9,8 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
 import { readableRules } from '../../simulator/readableRules'
 import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
-import { HoverTooltip } from '../../../components/HoverTooltip'
+import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { pressedClass } from '../../simulator/CombatControls'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
@@ -190,9 +191,17 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   aria-label={rule.name}
                 >
                   {options.map(({ label }) => (
-                    <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
-                      {short.get(label)}
-                    </ToggleGroupItem>
+                    // Hover reads the rule a chip is an option of, where a press picks it; a touch screen reads it from the
+                    // rule's name.
+                    <Tooltip key={label}>
+                      <TooltipTrigger render={<ToggleGroupItem value={label} aria-label={label} className={smallChip} />}>
+                        {short.get(label)}
+                      </TooltipTrigger>
+                      <TooltipCard
+                        title={`${label} · ${rule.name}`}
+                        body={<CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />}
+                      />
+                    </Tooltip>
                   ))}
                 </ToggleGroup>
                 <span className="text-xs text-faint">
