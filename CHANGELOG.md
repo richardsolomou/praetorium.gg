@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.55 (2026-11-29)
+
+### Patch Changes
+
+- dfe53b6: [battles] An ability alert in a battle shows its rule's summary, as Keep Huntin'! now does, where it showed only the ability's name.
+- ed1efa2: [battles] Blessings of Khorne lists each blessing once, and you pick up to two of them, instead of a chip for every combination.
+
 ## 0.280.54 (2026-11-29)
 
 ### Patch Changes
