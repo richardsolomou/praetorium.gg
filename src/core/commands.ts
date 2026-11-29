@@ -64,7 +64,8 @@ const grantPickSchema = z.object({
   limited: z.literal(true).optional(),
 })
 export const rosterPickSchema = z.object({
-  entryId: id.describe('Unit id from list_units or get_unit_options.'),
+  // A unit only VS Data defines is named `vs:` and its VS Data ID, which can run longer than a catalogue ID.
+  entryId: vsId.describe('Unit id from list_units or get_unit_options.'),
   catalogueId: id.optional().describe("The unit's own catalogue when it differs from the roster's; usually omitted."),
   models: z.number().int().min(1).max(60).optional().describe('Unit size; defaults to the minimum.'),
   choices: z

@@ -16,12 +16,12 @@ import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
 import { datasheetSearchFieldsIn, datasheetIn, toughnessOf } from './catalogue'
 import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
-import { searchDatasheetEntries } from '../core/datasheetSearch'
+import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { datacardOf } from './datasheetJoin'
 import { factionContentOf } from './factionNames'
 import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering } from './vsDataLegality'
-import { alliedSource, vsDataOffer, vsDataRefused } from './vsDataOffers'
+import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -62,13 +62,13 @@ function groupOf(entry: Definition, target: Definition): UnitGroup {
     const shelf = shelfOfCategory(link.name)
     if (shelf) return shelf
   }
-  if (entry.id.startsWith('profile-unit-')) {
-    const shelves = categories.flatMap((link) => shelfOfCategory(link.name) ?? [])
-    return (
-      (['epic-hero', 'character', 'battleline', 'transport'] as const).find((shelf) => shelves.includes(shelf)) ?? shelves[0] ?? 'other'
-    )
-  }
-  return 'other'
+  return entry.id.startsWith('profile-unit-') ? shelfOfNames(categories.map((link) => link.name)) : 'other'
+}
+
+/** The shelf a unit's category or keyword names put it on, the most telling first. */
+export function shelfOfNames(names: readonly (string | undefined)[]): UnitGroup {
+  const shelves = names.flatMap((name) => shelfOfCategory(name) ?? [])
+  return (['epic-hero', 'character', 'battleline', 'transport'] as const).find((shelf) => shelves.includes(shelf)) ?? shelves[0] ?? 'other'
 }
 
 const shelfOfCategory = (name: string | undefined) => GROUP_BY_CATEGORY.get((name ?? '').trim().toLowerCase())
@@ -118,8 +118,22 @@ export function detachmentUnitFacts(loaded: LoadedCatalogue, catalogueId: string
  */
 export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: string, options: UnitListOptions = {}): UnitSummary[] {
   return searchDatasheetEntries(unitSummaries(loaded, catalogueId, options).get(), query.trim().toLowerCase(), (unit) =>
-    datasheetSearchFieldsIn(loaded, catalogueId, unit.id, true),
+    searchFieldsOf(loaded, catalogueId, unit.id, true),
   )
+}
+
+/** What search reads of a datasheet, and of a unit only VS Data defines, which has its name and keywords to read. */
+export function searchFieldsOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  effects = false,
+): DatasheetSearchFields | null {
+  const fields = datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects)
+  const unit = !fields && vsOnlyUnitOf(loaded, catalogueId, entryId)
+  return unit
+    ? { name: vsUnitName(unit), keywords: unit.data.keywords, abilities: [], weapons: [], weaponKeywords: [], wargear: [] }
+    : fields
 }
 
 export type UnitListOptions = {
@@ -297,6 +311,19 @@ function* listUnits(
     })
     yield
   }
+  // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
+  for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
+    if ((unit.data.legends && !nonMatchedPlay) || refused.has(id)) continue
+    found.push({
+      id,
+      name: vsUnitName(unit),
+      group: shelfOfNames(unit.data.keywords),
+      keywords: undefined,
+      alliedFaction: null,
+      alliedOrder: -1,
+    })
+    yield
+  }
 
   const primary = found.filter((unit) => !unit.alliedFaction).toSorted((left, right) => left.name.localeCompare(right.name))
   const allies = found
@@ -359,14 +386,14 @@ export type VsCheckedRoster = { definitions: VsDataDefinitions; roster: VsRoster
  */
 function limitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, battleSize: Selection | null, checked: VsCheckedRoster) {
   const entry = loaded.index.definitions.get(entryId)
-  if (!entry) return null
   const read = vsLimitsRoster(checked)
   const key = read ? `vs:${read.roster.battleSize}:${read.roster.detachments.join(',')}` : `catalogue:${battleSize?.id ?? ''}`
   return cachedIn(pickerLimits, loaded, `${catalogueId}:${entryId}:${key}`, () => {
     const vs = vsAllowanceOf(loaded, catalogueId, entryId, read)
-    return vs
-      ? vs.limit
-      : rosterLimit(entry, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster: battleSize ? [battleSize] : [] })
+    if (vs) return vs.limit
+    return entry
+      ? rosterLimit(entry, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster: battleSize ? [battleSize] : [] })
+      : null
   })
 }
 
@@ -385,6 +412,13 @@ function vsLimitsRoster(checked: VsCheckedRoster): VsCheckedRoster {
   return { ...checked, roster: { ...checked.roster, ...(largest ? { battleSize: largest.id } : {}) } }
 }
 
+/** A datasheet's name, or the name of a unit only VS Data defines, as a list shows it. */
+function unitNameOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const entry = loaded.index.definitions.get(entryId)
+  const unit = entry ? undefined : vsOnlyUnitOf(loaded, catalogueId, entryId)
+  return entry ? nameOf(entry, loaded.index.definitions) : unit && vsUnitName(unit)
+}
+
 /**
  * VS Data's allowance for a datasheet it checks and defines, in the list VS Data's limits are read from; null where the
  * catalogue's limits stand. They also stand where the faction limits a unit by its own name in a keyword the unit does
@@ -392,9 +426,8 @@ function vsLimitsRoster(checked: VsCheckedRoster): VsCheckedRoster {
  * faction allows while VS Data's checker cannot hold the unit to it.
  */
 function vsAllowanceOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, read: VsCheckedRoster) {
-  const entry = loaded.index.definitions.get(entryId)
-  const unit =
-    read && entry ? vsDataChecks(loaded.vsRoster, catalogueId, { entryId, name: nameOf(entry, loaded.index.definitions) }) : undefined
+  const name = unitNameOf(loaded, catalogueId, entryId)
+  const unit = read && name ? vsDataChecks(loaded.vsRoster, catalogueId, { entryId, name }) : undefined
   const record = unit ? read?.definitions.get('unit', unit) : undefined
   if (!read || !unit || !record) return null
   if (vsNameLimitUnheld(read.definitions, read.roster, unit)) return null
@@ -411,10 +444,9 @@ export function contextualUnitLimit(
   checked: VsCheckedRoster,
 ) {
   const entry = loaded.index.definitions.get(entryId)
-  if (!entry) return { limit: 0, unlockedBy: null }
-  const allowance =
-    vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked)) ??
-    rosterAllowance(entry, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster })
+  const vs = vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked))
+  if (!vs && !entry) return { limit: 0, unlockedBy: null }
+  const allowance = vs ?? rosterAllowance(entry!, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster })
   if (!isKotcLimit(battleSize)) return allowance
   const listed = listedUnitFacts(loaded, catalogueId, entryId, roster)
   const limit = minimumLimit(

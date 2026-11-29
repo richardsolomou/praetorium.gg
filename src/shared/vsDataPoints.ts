@@ -56,6 +56,10 @@ export function idsIn<T = string>(map: Readonly<Record<string, T>>, edition: str
   return read
 }
 
+/** The `entryId` a saved pick names a unit by that VS Data defines and no catalogue datasheet stands for. */
+export const VS_ONLY_ENTRY = 'vs:'
+export const isVsOnlyEntry = (entryId: string) => entryId.startsWith(VS_ONLY_ENTRY)
+
 /**
  * A datasheet's entry in what is keyed as `idsIn` keys units, for a list of the book `catalogueId`: the book's own key
  * first. A book key held as null reads as none, never as the datasheet's unit in other books.

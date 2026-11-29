@@ -1,7 +1,10 @@
 import { remember } from '../core/collections'
 import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
+import type { Definition } from '../core/vsDataConstruction'
+import { unitCostRows } from '../core/vsDataPoints'
 import { vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
+import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
@@ -38,9 +41,11 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
   const refused = new Set<string>()
   const allies = new Map<string, string | null>()
   const units = new Map<string, string>()
-  for (const entryId of loaded.index.datasheets.get(catalogueId) ?? []) {
+  const vsOnly = new Map(vsOnlyUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
+  for (const entryId of [...(loaded.index.datasheets.get(catalogueId) ?? []), ...vsOnly.keys()]) {
     const entry = loaded.index.definitions.get(entryId)
-    const id = entry && vsDataChecks(data, catalogueId, { entryId, name: nameOf(entry, loaded.index.definitions) })
+    const name = entry ? nameOf(entry, loaded.index.definitions) : vsOnly.get(entryId)
+    const id = name && vsDataChecks(data, catalogueId, { entryId, name })
     const faction = id ? definitions.get('unit', id)?.data.faction : undefined
     if (!id || !faction) continue
     units.set(entryId, id)
@@ -59,6 +64,44 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
     }),
   )
   return { refused, allies, units, refusedDetachments }
+}
+
+/** A VS Data unit's name as a list shows it, a Warhammer Legends unit's marked as the catalogue marks one. */
+export const vsUnitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} [Legends]` : unit.name)
+
+/**
+ * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, each by the `vs:`
+ * entry ID a list holds it by; none where VS Data cannot place the book.
+ */
+export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
+  const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
+  if (!byBook.has(catalogueId)) byBook.set(catalogueId, vsOnlyOf(loaded, catalogueId))
+  return byBook.get(catalogueId)!
+}
+
+/** The unit only VS Data defines that a `vs:` entry ID names in a book. */
+export function vsOnlyUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  return vsOnlyUnitsIn(loaded, catalogueId).find((candidate) => candidate.entryId === entryId)?.unit
+}
+
+type VsOnlyUnit = { entryId: string; unit: Definition<'unit'> }
+const vsOnly = new WeakMap<LoadedCatalogue, Map<string, readonly VsOnlyUnit[]>>()
+
+function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
+  const data = loaded.vsRoster
+  const placed = vsDataBook(data, catalogueId)
+  if (!data || !placed) return []
+  const { definitions, own } = placed
+  return Object.entries(data.units).flatMap(([entryId, id]) => {
+    const unit = isVsOnlyEntry(entryId) && id ? definitions.get('unit', id) : undefined
+    const offered =
+      unit &&
+      own.has(unit.data.faction) &&
+      !definitions.unavailable.has(unit.id) &&
+      definitions.modelsOf(unit.id).length &&
+      unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
+    return offered ? [{ entryId, unit }] : []
+  })
 }
 
 /** The name of the book whose lists are a VS Data faction's, which names an allied datasheet's source. */
