@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.57 (2026-11-29)
+
+### Patch Changes
+
+- 8a4974e: [rosters] View mode and battles no longer count an Exarch's or Sergeant's own weapon as one of the squad's, as a Fire Dragons unit showed 5 Dragon Fusion Guns plus the Exarch's.
+- a6a0bdb: [battles] Choosing Mirrored World or Scrambled Communications now says what the twist does and that both players score the primary it gives them, since the battle doesn't apply it yet, and the battle repeats that beside the twist.
+
 ## 0.280.56 (2026-11-29)
 
 ### Patch Changes
