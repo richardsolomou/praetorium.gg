@@ -37,6 +37,35 @@ const active = (label: string) => {
   return [{ name: choice.rule.name, effects: choice.options.find((option) => option.label === label)!.effects }]
 }
 
+const blessing = (keyword: string) => ({ role: 'attacker' as const, phases: ['melee' as const], keyword })
+const blessed = (...names: string[]) => ({
+  label: names.join(' and '),
+  option: names.join(' and '),
+  armyWide: true as const,
+  effects: names.map((name) =>
+    blessing(name === 'Martial Excellence' ? 'Lethal Hits' : name === 'Warp Blades' ? 'Lance' : 'Devastating Wounds'),
+  ),
+})
+const blessings = rule('', {
+  name: 'Blessings of Khorne',
+  reading: {
+    compiled: {
+      choices: [
+        blessed('Martial Excellence'),
+        blessed('Warp Blades'),
+        blessed('Decapitating Strikes'),
+        blessed('Martial Excellence', 'Warp Blades'),
+        blessed('Martial Excellence', 'Decapitating Strikes'),
+        blessed('Warp Blades', 'Decapitating Strikes'),
+      ],
+      defaultChoice: 0,
+    },
+    legacy: [],
+    legacyDefault: 0,
+    roles: ['attacker'],
+  },
+})
+
 describe('rules a player chooses between during the battle', () => {
   it('names each option once, unshouted, without the conditions it reads', () =>
     expect(battleChoices([stances])[0]!.options.map((option) => option.label)).toEqual(['Hold Stance', 'Advance Stance']))
@@ -101,6 +130,26 @@ describe('rules a player chooses between during the battle', () => {
         }),
       ]),
     ).toEqual([]))
+
+  it('offers each option once where its rule lists every combination of them, as Blessings of Khorne', () =>
+    expect(battleChoices([blessings])[0]!.options.map((option) => option.label)).toEqual([
+      'Martial Excellence',
+      'Warp Blades',
+      'Decapitating Strikes',
+    ]))
+
+  it('lets the player pick as many options at once as the largest combination its rule lists', () =>
+    expect(battleChoices([blessings])[0]!.limit).toBe(2))
+
+  it('keeps a combination as listed where its rule leaves another out, as Blood Tithe never lists Might of Khorne', () =>
+    expect(
+      battleChoices([
+        {
+          ...blessings,
+          reading: { ...blessings.reading!, compiled: { choices: blessings.reading!.compiled!.choices.slice(0, 5), defaultChoice: 0 } },
+        },
+      ])[0]!.options.map((option) => option.label),
+    ).toContain('Martial Excellence and Warp Blades'))
 
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
