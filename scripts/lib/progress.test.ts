@@ -46,7 +46,7 @@ describe('an issue body too long for GitHub', () => {
     ])
   })
 
-  it('falls back to counts when even the items left do not fit', () => {
+  it('never passes the limit, even where the counts alone do not fit', () => {
     expect(fitSections('head', sections, 600).length).toBeLessThanOrEqual(600)
   })
 })

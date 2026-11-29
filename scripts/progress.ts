@@ -194,11 +194,9 @@ const pairs = (release: Release): Row | null => {
   }
 }
 const transports = (release: Release): Row | null =>
-  release.attachments && {
-    kind: '',
-    done: release.attachments.transportCounts.fromVsData,
-    total: release.attachments.transportCounts.transports,
-  }
+  release.attachments
+    ? { kind: '', done: release.attachments.transportCounts.fromVsData, total: release.attachments.transportCounts.transports }
+    : null
 
 const corpus = values.corpus ? corpusSchema.parse(readJson(values.corpus)) : null
 const measures: { kind: string; of: (release: Release) => Row | null }[] = [

@@ -67,20 +67,24 @@ export function renderSection(section: Section, mode: Mode): string {
 
 /**
  * The body with every section in full where it fits under `limit`; else the longest sections list only what is left, one at
- * a time, and then only their counts, so the body always fits.
+ * a time, then only their counts, and last as many sections as fit with how many more there are. It never passes `limit`.
  */
 export function fitSections(head: string, sections: readonly Section[], limit = BODY_LIMIT): string {
   const join = (parts: readonly string[]) => [head, ...parts].join('\n\n')
   const parts = sections.map((section) => renderSection(section, 'all'))
   const longest = sections.map((_, at) => at).toSorted((one, other) => parts[other]!.length - parts[one]!.length)
   for (const mode of ['remaining', 'counts'] as const) {
-    if (join(parts).length <= limit) break
+    if (join(parts).length <= limit) return join(parts)
     for (const at of longest) {
       parts[at] = renderSection(sections[at]!, mode)
-      if (join(parts).length <= limit) break
+      if (join(parts).length <= limit) return join(parts)
     }
   }
-  return join(parts)
+  for (let kept = parts.length - 1; kept >= 0; kept--) {
+    const body = join([...parts.slice(0, kept), `…and ${parts.length - kept} more, too many to show here.`])
+    if (body.length <= limit) return body
+  }
+  return `${head.slice(0, limit - 1)}…`
 }
 
 /** A Markdown table of rows, one column of done / total / % per rules version. */
