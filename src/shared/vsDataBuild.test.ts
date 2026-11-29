@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { RosterPick } from '../core/roster'
-import { buildPick, vsPickKeywords } from './vsDataBuild'
+import { buildPick, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsRosterData } from './vsDataLegality'
 
@@ -86,6 +86,14 @@ describe('a VS pick’s keywords', () => {
   it('take a fielded model’s own', () => expect(keywordsOf({ 'host.mob.grunt': 9, 'host.mob.boss': 1 })).toContain('Character'))
 
   it('leave out those of a model it does not field', () => expect(keywordsOf({ 'host.mob.grunt': 10 })).not.toContain('Character'))
+
+  it('hold a keyword only some models have on those models', () =>
+    expect(
+      vsPickModelKeywords(
+        { index, vsRoster } as LoadedCatalogue,
+        built(undefined, { models: { 'host.mob.grunt': 9, 'host.mob.boss': 1 }, options: {} })!.vs!,
+      ),
+    ).toEqual([{ models: ['Boss'], keywords: ['Character'] }]))
 })
 
 describe('a roster unit asked for a size', () => {

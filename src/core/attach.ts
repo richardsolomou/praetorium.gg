@@ -18,6 +18,7 @@ import type { EvaluationError, Selection } from './evaluate'
 import { normalizedName, withoutFactionPrefix } from './name'
 import { sameText } from './text'
 import { modelCountOf } from './unitSize'
+import { matchesKeywordSelector } from './keywords'
 import { readText } from './textFacts'
 
 /** An ability titled "Leader" or a leading association establishes that role; other attachments default to support. */
@@ -99,6 +100,8 @@ export type AttachmentCondition = {
   excludes?: string[]
   /** A keyword the unit and its host must both hold, as a Mark of Chaos in Pactbound Zealots. */
   shared?: string
+  /** Keyword selectors the unit itself must match one of, as a Leader-beast joins Neurogaunts only while INFANTRY. */
+  bearerKeywords?: string[]
 }
 
 /** `kind` while the army does (`present`) or does not hold a unit with entry or keyword `id`. */
@@ -246,7 +249,15 @@ const constraintName = (constraint: { childId?: string; childName?: string }, in
  * Mark of Chaos: its catalogue tree, or for a VS pick what `ownByName` gives without one. `models` is its size, for the
  * capacity a bodyguard gains as it grows.
  */
-export type OwnSelections = { holds: (childId: string | undefined, deep: boolean) => boolean; models: () => number }
+export type OwnSelections = {
+  holds: (childId: string | undefined, deep: boolean) => boolean
+  models: () => number
+  /** The attachment claims of the rules it holds, as a VS pick's upgrades. */
+  claims?: () => readonly UpgradeClaim[]
+}
+
+/** An attachment claim a unit holds through an upgrade, with the role its rule's title gives it where it has one. */
+export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim }
 
 const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): OwnSelections =>
   'holds' in selection
@@ -259,7 +270,13 @@ const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): Own
  * entry or keyword bears one of `holding`. Names are compared across the whole index, so a keyword or allegiance that
  * ever shares an upgrade's name would hold that upgrade too.
  */
-export function ownByName(definition: Definition, index: CatalogueIndex, holding: Iterable<string>, models: number): OwnSelections {
+export function ownByName(
+  definition: Definition,
+  index: CatalogueIndex,
+  holding: Iterable<string>,
+  models: number,
+  claims: readonly UpgradeClaim[] = [],
+): OwnSelections {
   const held = new Set([...holding].map(ownName))
   const named = (childId: string) => {
     const entry = index.definitions.get(childId)
@@ -269,6 +286,7 @@ export function ownByName(definition: Definition, index: CatalogueIndex, holding
     holds: (childId, deep) =>
       definitionHas(definition, childId, index) || (deep && childId !== undefined && held.has(ownName(named(childId)))),
     models: () => models,
+    claims: () => claims,
   }
 }
 
@@ -296,8 +314,15 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
-  if (!associated) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
-  return withVsData(
+  // A claim that only adds hosts stays with the catalogue's associations, which already give them.
+  const upgrades = ('holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)).filter(
+    ({ claim }) => claim.replaces || claim.bearerKeywords,
+  )
+  if (!associated) {
+    const merged = remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
+    return upgrades.length ? withUpgradeClaims(merged, upgrades) : merged
+  }
+  const merged = withVsData(
     {
       kind: attachment?.kind ?? associated.kind,
       targets: uniqueNormalizedNames([...(attachment?.targets ?? []), ...associated.targets]),
@@ -308,6 +333,44 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
     vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
     hosts,
   )
+  return upgrades.length ? withUpgradeClaims(merged, upgrades) : merged
+}
+
+/**
+ * The attachment claims VS Data records for the upgrades a unit's catalogue tree holds, as a mount or armour changes who
+ * its bearer may join; an upgrade's words alone claim nothing.
+ */
+function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): UpgradeClaim[] {
+  return (selection.selections ?? []).flatMap((child) => {
+    const definition = index.definitions.get(child.id)
+    const own = definition
+      ? statements(definition, index).flatMap(([title, text]) => {
+          const claim = readText(
+            text,
+            index.textFacts,
+            () => null,
+            (facts) => facts.attachment ?? null,
+          )
+          return claim ? [{ kind: attachmentKind(title), claim }] : []
+        })
+      : []
+    return [...own, ...upgradeClaimsOf(child, index)]
+  })
+}
+
+/** The attachment with its upgrades' claims laid over it: a replacing claim swaps every host the bearer had for its own. */
+function withUpgradeClaims(read: Attachment | null, upgrades: readonly UpgradeClaim[]) {
+  const replaced = upgrades.some(({ claim }) => claim.replaces)
+  const base: Attachment = replaced || !read ? { kind: read?.kind ?? upgrades[0]!.kind ?? 'leader', targets: [] } : read
+  const plain = upgrades.filter(({ claim }) => !claim.bearerKeywords).flatMap(({ claim }) => claim.names)
+  const conditional = upgrades.flatMap(({ kind, claim }) =>
+    claim.bearerKeywords ? [{ kind: kind ?? base.kind, targets: claim.names, bearerKeywords: claim.bearerKeywords }] : [],
+  )
+  return {
+    ...base,
+    targets: uniqueNormalizedNames([...base.targets, ...plain]),
+    ...(base.conditional || conditional.length ? { conditional: [...(base.conditional ?? []), ...conditional] } : {}),
+  }
 }
 
 const cachesOf = (index: CatalogueIndex) => remember(attachmentCache, index, () => ({ read: new WeakMap(), merged: new WeakMap() }))
@@ -587,8 +650,16 @@ function findAttachment(definition: Definition, index: CatalogueIndex): Attachme
     const keywords = claim.names.filter(isKeywordTarget).map(normalizedName)
     const substitutions = attachmentSubstitutions(index)
     const targets = categorized.flatMap((name) => [name, ...(substitutions.get(normalizedName(name)) ?? [])])
+    const kind = attachmentKind(title)
+    if (claim.bearerKeywords)
+      return {
+        kind,
+        targets: [],
+        conditional: [{ kind, targets: uniqueNormalizedNames(targets), bearerKeywords: claim.bearerKeywords }],
+        ...(claim.requiresLeader ? { requiresLeader: true as const } : {}),
+      }
     return {
-      kind: attachmentKind(title),
+      kind,
       targets: uniqueNormalizedNames(targets),
       ...(keywords.length ? { keywords } : {}),
       ...withSwap(modifiers),
@@ -598,8 +669,11 @@ function findAttachment(definition: Definition, index: CatalogueIndex): Attachme
   return null
 }
 
-/** Who a Leader or Support ability says its model can join, as its words list them. */
-export type AttachmentClaim = { names: string[]; requiresLeader?: true }
+/**
+ * Who a Leader or Support ability says its model can join, as its words list them. An upgrade's claim `replaces` the
+ * list its bearer's datasheet gives rather than adding to it, and counts only for a bearer matching `bearerKeywords`.
+ */
+export type AttachmentClaim = { names: string[]; requiresLeader?: true; replaces?: true; bearerKeywords?: string[] }
 
 export function attachmentClaim(text: string): AttachmentClaim | null {
   const claim = CLAIM.exec(text)
@@ -1073,7 +1147,8 @@ export function inArmy<T extends Attachment | null>(attachment: T, army: Readonl
     (condition) =>
       (condition.requires ?? []).every((group) => group.some((id) => army.has(id))) &&
       !(condition.excludes ?? []).some((id) => army.has(id)) &&
-      (condition.shared === undefined || !held || held.has(heldKeyword(condition.shared))),
+      (condition.shared === undefined || !held || held.has(heldKeyword(condition.shared))) &&
+      (!condition.bearerKeywords || !keywords || condition.bearerKeywords.some((selector) => matchesKeywordSelector(selector, keywords))),
   )
   // A unit that joins only under conditions takes the role of those that hold, as Cato Sicarius supports Victrix Honour
   // Guard beside Marneus Calgar and leads them without him.

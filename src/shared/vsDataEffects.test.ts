@@ -96,6 +96,11 @@ it('calculates the rest of a rule whose models also regain wounds, as Feel No Pa
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.feelNoPain).toBe(6)
 })
 
+it("reads an attachment list that replaces its bearer's and holds only for some bearers", () => {
+  const facts = textFactsOfVsData({ attachment: { units: ['RAVENERS'], replaces: true, bearerKeywords: ['INFANTRY'] } })
+  expect(facts.attachment).toEqual({ names: ['RAVENERS'], replaces: true, bearerKeywords: ['INFANTRY'] })
+})
+
 it('reads an Order allowance that holds only while leading', () => {
   const facts = textFactsOfVsData({ options: { allowances: [{ options: 'Orders', limit: 2, whileLeading: true }] } })
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])

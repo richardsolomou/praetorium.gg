@@ -19,6 +19,7 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContext'
+import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
@@ -109,6 +110,44 @@ function vsFielding(
   return { sheet: fielded, carriers: firing }
 }
 
+/**
+ * A VS pick's sheet with the keywords VS Data gives it in its list, its datasheet's and those its list, allegiance and
+ * wargear add, and those only some of its models have; any other pick's sheet as the catalogue reads it.
+ */
+function withVsKeywords(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheetContext>[1],
+  context: Projection,
+  pickIndex: number,
+  sheet: Datasheet,
+): Datasheet {
+  const built = context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.vs
+  const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
+  if (!built || !keywords) return sheet
+  const { modelKeywords: _catalogue, ...rest } = sheet
+  const modelKeywords = vsPickModelKeywords(loaded, built)
+  return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
+}
+
+/** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
+function vsKeywordsAt(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheetContext>[1],
+  context: Pick<Projection, 'unitSelections'>,
+  pickIndex: number,
+) {
+  const vsOf = (index: number) => context.unitSelections.find((unit) => unit.pickIndex === index)?.vs
+  if (!vsOf(pickIndex)) return null
+  // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
+  const list = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 }
+  return vsPickKeywords(
+    loaded,
+    list,
+    data.picks.map((pick, index) => ({ entryId: pick.entryId, vs: vsOf(index) })),
+    pickIndex,
+  )
+}
+
 export function rosterCombatant(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -152,8 +191,9 @@ export function rosterCombatant(
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
   )
-  const sheet = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
-  if (!sheet) return null
+  const described = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
+  if (!described) return null
+  const sheet = withVsKeywords(loaded, data, context, data.pickIndex, described)
   const members = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)].filter((index) => !data.inactivePicks?.includes(index))
   const projectionErrors: { entryId: string; entryName: string; message: string }[] = []
   const companions = members
@@ -181,8 +221,9 @@ export function rosterCombatant(
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
       )
-      const selected = describeDatasheetAbilities(loaded, pick.catalogueId ?? data.catalogueId, member.sheet, rules)
-      if (!selected) return unavailable()
+      const read = describeDatasheetAbilities(loaded, pick.catalogueId ?? data.catalogueId, member.sheet, rules)
+      if (!read) return unavailable()
+      const selected = withVsKeywords(loaded, data, context, pickIndex, read)
       const prefix = attachedProfilePrefix(pickIndex)
       const carriers = member.carriers ?? catalogueCarriers(unit.selectionIndex)
       return [
@@ -329,7 +370,9 @@ function rosterCombatRules(
         unitSelectionIndex: unit.selectionIndex,
       }),
     )
-    return [{ unit, source }]
+    // A VS pick's keywords are VS Data's, as its own sheet's are.
+    const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
+    return [{ unit, source: source && keywords ? { ...source, keywords } : source }]
   })
   const unitKeywords = [
     ...new Set([
