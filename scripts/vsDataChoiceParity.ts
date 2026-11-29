@@ -385,6 +385,54 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
   },
+  {
+    check: 'simulator',
+    units: /^imperial-agents\.subductor-squad$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^imperial-agents\.exaction-squad$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^imperial-agents\.vigilant-squad$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^adepta-sororitas\.saint-celestine$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Geminae Superia attack with their bolt pistols and power weapons, profiles BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^chaos-space-marines\.dark-commune$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Mindwitch attacks with her close combat weapon, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^leagues-of-votann\.brokhyr-iron-master$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Ironkin Assistant attacks with its close combat weapon, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^tau-empire\.the-twin-lance$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: each suit’s MV15 Gun Drone fires its twin pulse blaster, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^adepta-sororitas\.paragon-warsuits$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the same weapons, grouped 2 and 1 where BSData merges all 3, which the simulator rounds apart',
+  },
 ]
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit

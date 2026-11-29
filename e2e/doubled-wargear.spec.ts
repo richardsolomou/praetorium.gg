@@ -72,7 +72,9 @@ test(`saved Tankbustas count doubled fixed weapons through reload and view at 39
   await expect.poll(async () => (await operator.roster(id))?.picks ?? '').toContain('8fe6-8fee-a58c-2ed')
   const roster = (await operator.roster(id))!
   const picks = JSON.parse(roster.picks) as RosterPick[]
-  picks[0].spreads = { '11f1-91c0-0fb4-b6a4': { '3697-d01c-ebcd-835d': 1 } }
+  // A saved catalogue pick, as a list from before Tankbustas were built from VS Data holds, translated on reading.
+  const { vs: _vs, ...saved } = picks[0]
+  picks[0] = { ...saved, spreads: { '11f1-91c0-0fb4-b6a4': { '3697-d01c-ebcd-835d': 1 } } }
   await operator.saveRoster({ ...roster, picks: JSON.stringify(picks), now: Date.now() })
   await page.reload()
   const card = page.locator('[data-unit="Tankbustas"]')
