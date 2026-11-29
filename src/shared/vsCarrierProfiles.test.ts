@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { CombatCarrier } from '../core/combatLoadout'
+import { hunterTargets } from '../core/wargearNames'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
@@ -66,4 +67,21 @@ it('gives a VS Data weapon what the catalogue adds to the profile it stands for'
 it('leaves a unit to the catalogue where its models print one VS Data weapon differently', () => {
   const profiles = [printed('trooper', 'Lethal Hits'), printed('leader', '')]
   expect(vsDataFiring(index, 'book', 'entry', holding('trooper', 'leader'), profiles)).toBeNull()
+})
+
+it('fires a Hunter mode VS Data limits to some targets against those targets alone', () => {
+  const hunter = {
+    ...blade,
+    id: 'vs-hunter',
+    name: '➤ Blade - Hunter',
+    values: { keywords: 'Devastating Wounds' },
+    onlyAgainst: ['MONSTER', 'VEHICLE'],
+  }
+  const modes: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade, hunter] } } }
+  const carriers = [
+    { name: 'trooper', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['trooper', 'hunt'], wargear: ['vs-wargear'] }] },
+  ]
+  const huntingProfile = { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter (Hunter: MONSTER/VEHICLE)' }
+  const fired = vsDataFiring(modes, 'book', 'entry', carriers, [printed('trooper', 'Lethal Hits'), huntingProfile])
+  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
 })

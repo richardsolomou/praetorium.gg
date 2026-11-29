@@ -7,6 +7,7 @@ import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals,
 import { unitPointAdjustment } from '../shared/unitPoints'
 import { mfmWargearOptionPoints } from '../shared/mfm'
 import { vsRosterData } from '../shared/vsDataLegality'
+import native from '../shared/vsNativeUnits.json' with { type: 'json' }
 
 const loaded = bookOf({
   selectionEntries: [
@@ -686,6 +687,8 @@ it('prices a datasheet whose models are all optional from the unit it lists', ()
 it('lists a datasheet the builder adds by VS Data at what its first pick costs, its printed wargear included', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const tank = 'astra-militarum.leman-russ-battle-tank'
+  // The builder fields the tank by VS Data in the rules versions whose list names it.
+  const rulesVersion = Object.entries(native).find(([, units]) => units.includes(tank))![0]
   const tankBook = {
     ...bookOf({ selectionEntries: [{ id: 'russ', name: 'Leman Russ Battle Tank', type: 'unit', costs: points(160) }] }),
     vsRoster: vsRosterData(
@@ -726,6 +729,7 @@ it('lists a datasheet the builder adds by VS Data at what its first pick costs, 
       (id) => ({ russ: 'Leman Russ Battle Tank' })[id],
     ),
   }
+  tankBook.vsRoster.rulesVersion = rulesVersion
 
   expect(priceOf(tankBook, 'cat', 'russ')).toBe(165)
 })

@@ -1,5 +1,4 @@
 import { remember } from '../core/collections'
-import { catalogueEditionId } from '../core/catalogueEdition'
 import { type LegacyOptions, legacyOptionSelections } from '../core/legacyIds'
 import { buildUnit, type RosterPick, type VsPick } from '../core/roster'
 import { hasWarlordToggle } from '../core/unitChoices'
@@ -120,7 +119,7 @@ function translated<T extends RosterPick>(
   unit: PricedUnit,
 ): T | undefined {
   const id = vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
-  const entry = id && isVsNative(id) ? inBook(maps.options, list.catalogueId, pick.entryId) : undefined
+  const entry = id && isVsNative(loaded, id) ? inBook(maps.options, list.catalogueId, pick.entryId) : undefined
   if (!id || !entry || entry.unit !== id) return undefined
   const first = buildUnit(pick.entryId, loaded.index)
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
@@ -179,7 +178,7 @@ const facts = (loaded: LoadedCatalogue, list: List, unit: PricedUnit | undefined
   ])
 
 /**
- * An import's picks as the builder would add them: each of a datasheet it adds by VS Data (`isVsNative`) on the current
+ * An import's picks as the builder would add them: each of a datasheet it adds by VS Data (`isVsNative`) in the list's
  * rules version as a VS pick, read through the frozen per-choice map, where VS Data's checker accepts it and it prices
  * to the same points, models, Enhancement and wargear as the catalogue pick; any other stays as the catalogue reads it.
  * The picks themselves come back where none comes in as a VS pick.
@@ -193,7 +192,7 @@ export function withImportedVsPicks<T extends RosterPick>(
   price: (units: readonly RosterPick[]) => Price | null,
 ): (T & { vs?: VsPick })[] {
   const definitions = vsDefinitionsOf(loaded)
-  if (!definitions || catalogueEditionId(list.catalogueId)) return picks
+  if (!definitions) return picks
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   let next: (T & { vs?: VsPick })[] = picks.map((pick, key) => {
     const unit = built.get(key)

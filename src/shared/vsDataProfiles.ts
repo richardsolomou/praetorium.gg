@@ -11,9 +11,17 @@ export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
 type UnitLine = { name: string; models?: string[]; values: VsStatValues }
 /**
  * `id`, `name` and `wargear` are the VS Data weapon profile's record, its name as the catalogue prints one and the wargear
- * it is a profile of.
+ * it is a profile of; `onlyAgainst` the target keywords it is limited to.
  */
-export type WeaponLine = { keys: string[]; melee: boolean; values: VsStatValues; id: string; name: string; wargear?: string }
+export type WeaponLine = {
+  keys: string[]
+  melee: boolean
+  values: VsStatValues
+  id: string
+  name: string
+  wargear?: string
+  onlyAgainst?: string[]
+}
 /**
  * One rules version's VS Data stat lines, by the BSData entry IDs saved lists hold: each datasheet's VS Data unit, and
  * each unit's model names and stat lines, a weapon's under every name a datasheet may print it by.
@@ -189,6 +197,7 @@ export function vsProfilesIndex(
               ? wargear
               : name,
         ...(data.wargear ? { wargear: data.wargear } : {}),
+        ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
       }
     })
     return {

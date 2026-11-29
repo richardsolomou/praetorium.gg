@@ -11,8 +11,9 @@ import type { VsRosterData } from './vsDataLegality'
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
 
 /**
- * The roster definitions as the server loads them for the current rules version, with the shell its options map gives and
- * the allegiance each catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`).
+ * The roster definitions as the server loads them for a rules version, with the allegiance each
+ * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
+ * the shell its options map gives.
  */
 export type VsRosterWithShell = VsRosterData & { shell?: VsShell; allegiances?: Record<string, string> }
 

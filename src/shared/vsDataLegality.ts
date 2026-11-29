@@ -15,6 +15,8 @@ import { datasheetOf, idsIn, inBook, type VsDataIds } from './vsDataPoints'
  * checks, under its book where it is another unit there (`inBook`), null where VS Data defines no such unit.
  */
 export type VsRosterData = {
+  /** The rules version this release is read for, which the builder's VS Data datasheets are chosen by (`vsNativeUnits.json`). */
+  rulesVersion?: string
   construction: VsDataConstruction
   books: Record<string, string>
   detachments: Record<string, string>

@@ -105,10 +105,13 @@ function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['v
   return added.length ? { value: [value, ...added].filter(Boolean).join(', '), baseValue: value, ...sources } : { value }
 }
 
-/** A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes. */
+/**
+ * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
+ * the targets it is limited to named as the catalogue names a Hunter profile's, which `hunterTargets` reads.
+ */
 const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile => ({
   id: line.id,
-  name: line.name,
+  name: line.onlyAgainst ? `${line.name} (Hunter: ${line.onlyAgainst.join('/')})` : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
     // A weapon VS Data prints without keywords can still be given some.
@@ -157,8 +160,8 @@ export function vsDataFiring(
     return inOrderOf(printed, own).map((line) => line.id)
   }
   const firing = catalogueFiring.map((carrier) => carrier.weapons.map(fires))
-  // VS Data names a Hunter mode without the targets it is limited to, which leaves it unreadable here.
-  const targetless = new Set(lines.filter((line) => / - hunter$/i.test(line.name)).map((line) => line.id))
+  // A Hunter mode VS Data names without the targets it is limited to is unreadable here.
+  const targetless = new Set(lines.filter((line) => / - hunter$/i.test(line.name) && !line.onlyAgainst).map((line) => line.id))
   // Models the catalogue prints the weapon differently for, as a Stormboy's Slugga with Lethal Hits beside the Nob's
   // without, cannot share VS Data's one line, so the unit keeps the catalogue's profiles.
   const printing = (profile: Profile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))

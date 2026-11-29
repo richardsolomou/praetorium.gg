@@ -1,11 +1,13 @@
 /**
- * Reports, for every datasheet the options map reads as a VS Data unit on the current rules version, whether the builder offers a VS Data pick (`vsUnitChoices`, `vsUnitToggles`) what it offers the BSData
- * pick today: the same sizes, the same wargear within reach and as many of each, the Warlord, every allegiance, and as
- * many Enhancements and upgrades under each of the book's Detachments. Counts, unit names and wargear names only. With
- * `--write`, the datasheets that agree, or differ only where VS Data follows the app, become the ones the builder adds as
- * VS Data picks (`src/shared/vsNativeUnits.json`).
+ * Reports, for every datasheet the options map reads as a VS Data unit in a rules version (the current one, else
+ * `--edition`), whether the builder offers a VS Data pick (`vsUnitChoices`, `vsUnitToggles`) what that version's catalogue
+ * offers the BSData pick: the same sizes, the same wargear within reach and as many of each, the Warlord, every
+ * allegiance, and as many Enhancements and upgrades under each of the book's Detachments. Counts, unit names and wargear
+ * names only. With `--write`, the datasheets that agree, or differ only where VS Data follows the app, become the ones the
+ * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
+ * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--list] [--write]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write]
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,6 +31,8 @@ import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/co
 import { carried, modelCounts, type VsRosterUnit } from '../src/core/vsDataRoster'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
+import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
+import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
@@ -46,25 +50,47 @@ import { vsShellIn } from '../src/shared/vsDataShell'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { list: { type: 'boolean', default: false }, write: { type: 'boolean', default: false } },
+  options: {
+    edition: { type: 'string' },
+    list: { type: 'boolean', default: false },
+    write: { type: 'boolean', default: false },
+  },
 })
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
-if (!base) throw new Error(`${directory} has no base rules version`)
-const definitions = vsDataDefinitions(
-  vsDataConstructionSchema.parse(
-    JSON.parse(fs.readFileSync(path.join(directory, 'summaries', `${base.edition.id}.construction.json`), 'utf8')),
-  ),
+const version = readCatalogueComposition(directory)?.editions.find((entry) =>
+  values.edition ? entry.edition.id === values.edition : entry.base,
 )
-const { catalogue: loaded, rules } = loadSnapshot(directory)
+if (!version) throw new Error(`${directory} has no rules version ${values.edition ?? '(base)'}`)
+const constructionFile = path.join(
+  directory,
+  'summaries',
+  `${version.base ? (version.summaries ?? version.edition.id) : version.edition.id}.construction.json`,
+)
+if (!fs.existsSync(constructionFile)) throw new Error(`${version.edition.id} keeps no VS Data release`)
+const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8'))))
+function versionSnapshot() {
+  if (version!.base) return loadSnapshot(directory)
+  const editions = catalogueEditionLoaders(
+    directory,
+    () => null,
+    () => null,
+  )
+  const catalogueId = editionCatalogueId(version!.edition.id, version!.edition.catalogueIds[0]!)
+  const catalogue = editions.catalogueFor(catalogueId)
+  if (!catalogue) throw new Error(`${version!.edition.id} has no catalogue`)
+  return { catalogue, rules: editions.rulesFor(catalogueId) }
+}
+const { catalogue: loaded, rules } = versionSnapshot()
 const ids = legacyIds()
 const allegianceOf = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 // A catalogue choice the map leaves unmatched only keeps an import of it a catalogue pick (`legacyOptionSelections`), so
 // what the builder offers is compared for every mapped datasheet.
+// The unit is the one the builder fields the datasheet as in this rules version (`vsUnitIdOf`).
 const mapped = new Map(
-  Object.entries(legacyOptionsSchema.parse(rawOptions).units).flatMap(([entryId, entry]) =>
-    definitions.get('unit', entry.unit) ? [[entryId, entry.unit] as const] : [],
-  ),
+  Object.keys(legacyOptionsSchema.parse(rawOptions).units).flatMap((entryId) => {
+    const unit = loaded.vsRoster?.units[entryId]
+    return unit && definitions.get('unit', unit) ? [[entryId, unit] as const] : []
+  }),
 )
 const bsdataDetachments = new Map<string, string[]>()
 for (const [bsdata, vs] of Object.entries(ids.detachments)) bsdataDetachments.set(vs, [...(bsdataDetachments.get(vs) ?? []), bsdata])
@@ -845,6 +871,9 @@ if (values.write) {
     .filter((unit) => !differing.has(unit) && matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends && !HELD_BACK.has(unit))
     .toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
-  fs.writeFileSync(NATIVE_FILE, `${JSON.stringify(native, null, 2)}\n`)
-  console.log(`wrote ${native.length} datasheets to ${path.relative(process.cwd(), NATIVE_FILE)}`)
+  const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>
+  written[version.edition.id] = native
+  const sorted = Object.fromEntries(Object.entries(written).toSorted(([one], [other]) => one.localeCompare(other)))
+  fs.writeFileSync(NATIVE_FILE, `${JSON.stringify(sorted, null, 2)}\n`)
+  console.log(`wrote ${native.length} ${version.edition.id} datasheets to ${path.relative(process.cwd(), NATIVE_FILE)}`)
 }
