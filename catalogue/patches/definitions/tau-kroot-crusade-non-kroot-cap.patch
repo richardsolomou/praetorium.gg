@@ -1,0 +1,157 @@
+diff --git a/definitions/T'au Empire.json b/definitions/T'au Empire.json
+index 5a0783f..d162d33 100644
+--- a/definitions/T'au Empire.json	
++++ b/definitions/T'au Empire.json	
+@@ -89,151 +89,7 @@
+         "name": "Non-Kroot",
+         "id": "4814-7b6d-aea6-4228",
+         "comment": "Kroot Crusade content",
+-        "hidden": true,
+-        "constraints": [
+-          {
+-            "id": "639d-c32e-5ecb-6083",
+-            "field": "51b2-306e-1021-d207",
+-            "includeChildForces": true,
+-            "includeChildSelections": true,
+-            "negative": false,
+-            "scope": "force",
+-            "shared": true,
+-            "type": "max",
+-            "value": -1
+-          }
+-        ],
+-        "modifiers": [
+-          {
+-            "id": "6a51-0523-5115-a8df",
+-            "field": "639d-c32e-5ecb-6083",
+-            "type": "set",
+-            "value": 500,
+-            "conditionGroups": [
+-              {
+-                "type": "and",
+-                "conditions": [
+-                  {
+-                    "childId": "d62d-db22-4893-4bc0",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": true,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "greaterThan",
+-                    "value": 0
+-                  },
+-                  {
+-                    "childId": "ff7b-8f73-1756-650a",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": false,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "instanceOf",
+-                    "value": 1
+-                  },
+-                  {
+-                    "childId": "6ef3-61ac-4974-0b11",
+-                    "field": "selections",
+-                    "includeChildForces": true,
+-                    "includeChildSelections": true,
+-                    "scope": "roster",
+-                    "shared": true,
+-                    "type": "atLeast",
+-                    "value": 1
+-                  }
+-                ]
+-              }
+-            ]
+-          },
+-          {
+-            "id": "4462-7f67-b1d1-70d7",
+-            "field": "639d-c32e-5ecb-6083",
+-            "type": "set",
+-            "value": 1000,
+-            "conditionGroups": [
+-              {
+-                "type": "and",
+-                "conditions": [
+-                  {
+-                    "childId": "baf8-997f-e323-a090",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": true,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "greaterThan",
+-                    "value": 0
+-                  },
+-                  {
+-                    "childId": "ff7b-8f73-1756-650a",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": false,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "instanceOf",
+-                    "value": 1
+-                  },
+-                  {
+-                    "childId": "6ef3-61ac-4974-0b11",
+-                    "field": "selections",
+-                    "includeChildForces": true,
+-                    "includeChildSelections": true,
+-                    "scope": "roster",
+-                    "shared": true,
+-                    "type": "atLeast",
+-                    "value": 1
+-                  }
+-                ]
+-              }
+-            ]
+-          },
+-          {
+-            "id": "6493-5b0c-d5e2-3803",
+-            "field": "639d-c32e-5ecb-6083",
+-            "type": "set",
+-            "value": 1500,
+-            "conditionGroups": [
+-              {
+-                "type": "and",
+-                "conditions": [
+-                  {
+-                    "childId": "4204-82d0-908c-a62a",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": true,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "greaterThan",
+-                    "value": 0
+-                  },
+-                  {
+-                    "childId": "ff7b-8f73-1756-650a",
+-                    "field": "selections",
+-                    "includeChildForces": false,
+-                    "includeChildSelections": false,
+-                    "scope": "force",
+-                    "shared": true,
+-                    "type": "instanceOf",
+-                    "value": 1
+-                  },
+-                  {
+-                    "childId": "6ef3-61ac-4974-0b11",
+-                    "field": "selections",
+-                    "includeChildForces": true,
+-                    "includeChildSelections": true,
+-                    "scope": "roster",
+-                    "shared": true,
+-                    "type": "atLeast",
+-                    "value": 1
+-                  }
+-                ]
+-              }
+-            ]
+-          }
+-        ]
++        "hidden": true
+       },
+       {"name": "Shas'nel", "id": "3627-4b67-2f0d-9327", "hidden": false},
+       {"name": "Battlesuit Veteran", "id": "94a9-f85d-f135-d79e", "hidden": false},

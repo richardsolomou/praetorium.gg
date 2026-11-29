@@ -95,7 +95,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, data: LoadoutRequest
   const known = new Set(errors(base))
   const printed = (datasheetViewsIn(loaded, data.catalogueId, pick.entryId, context).available?.profiles ?? []).filter(isWeaponProfile)
   const catalogueCarriers = (built: BuiltUnit) =>
-    combatCarriers(catalogueTreeOf(built), loaded.index, { primaryCatalogueId: data.catalogueId, roster: detachments })
+    built.selection ? combatCarriers(built.selection, loaded.index, { primaryCatalogueId: data.catalogueId, roster: detachments }) : []
   const firingOf = (built: BuiltUnit) => {
     const catalogue = vsCarriersFiring(built.vs!.carriers, printed, catalogueCarriers(base))
     return vsDataFiring(loaded.vsProfiles, data.catalogueId, pick.entryId, catalogue, printed) ?? { weapons: [], carriers: catalogue }
@@ -260,7 +260,7 @@ export async function* combatLoadoutCandidates(
   )
   const errors = (built: BuiltUnit[]) =>
     evaluate(
-      built.map((unit) => catalogueTreeOf(unit)),
+      built.flatMap((unit) => unit.selection ?? []),
       loaded.index,
       {
         primaryCatalogueId: data.catalogueId,
@@ -300,7 +300,7 @@ export async function* combatLoadoutCandidates(
     return {
       selections: context.selections.map((selection, at) => {
         const member = replaced.get(at)
-        return member ? catalogueTreeOf(member) : selection
+        return member?.selection ?? selection
       }),
       vsUnits: {
         ...context.vsUnits,
@@ -348,7 +348,9 @@ export async function* combatLoadoutCandidates(
   const enqueue = async (members: RosterPick[], built: BuiltUnit[], depth: number) => {
     if (built.some((unit, index) => unit.size.models !== units[index]!.size.models)) return
     // A VS pick's catalogue tree stays at its default loadout, so its state is also what VS Data fields.
-    const key = await digest(JSON.stringify(built.map((unit) => [withoutEmptyEntries(catalogueTreeOf(unit)), unit.vs?.unit ?? null])))
+    const key = await digest(
+      JSON.stringify(built.map((unit) => [unit.selection ? withoutEmptyEntries(unit.selection) : null, unit.vs?.unit ?? null])),
+    )
     if (seen.has(key)) return
     if (queue.length - head >= SEARCH_LIMITS.queued) throw incomplete()
     retain(key)

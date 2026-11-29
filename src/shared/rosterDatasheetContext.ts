@@ -1,6 +1,6 @@
 import { attachedUnit } from '../core/attachedUnits'
 import type { Selection } from '../core/evaluate'
-import { catalogueTreeOf, type RosterPick } from '../core/roster'
+import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
@@ -32,10 +32,11 @@ export function rosterDatasheetSelections(
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
   const builtUnits = data.picks.flatMap((pick, index) => {
     const unit = buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
-    if (!unit) return []
+    // A unit only VS Data defines has no catalogue tree to project, so it sits outside the simulator and the export.
+    if (!unit?.selection) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
-    return [{ index, selection: catalogueTreeOf(unit), models: unit.size.models, refused, vs: unit.vs }]
+    return [{ index, selection: unit.selection, models: unit.size.models, refused, vs: unit.vs }]
   })
   const vsUnits: Record<number, VsBuiltUnit> = {}
   for (const unit of builtUnits) if (unit.vs) vsUnits[unit.index] = unit.vs
