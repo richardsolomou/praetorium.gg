@@ -319,19 +319,21 @@ export const combatRuleChoices = (rule: CombatRule) => {
   return rule.reading?.picks ? [...choices, ...pickedTogether(choices, rule.reading.picks)] : choices
 }
 
-/** Every combination of two to `max` of the choices, in their order, as one choice applying all their effects. */
+/**
+ * Every combination of two to `max` of the choices, the smaller first and each in their order, as one choice applying all
+ * their effects.
+ */
 function pickedTogether<Choice extends { label: string; effects: CombatRuleEffect[] }>(choices: readonly Choice[], max: number) {
   const together: { label: string; effects: CombatRuleEffect[] }[] = []
-  const extend = (from: number, picked: readonly Choice[]) => {
-    for (let at = from; at < choices.length; at++) {
-      const next = [...picked, choices[at]!]
-      if (next.length > 1)
-        together.push({ label: next.map((choice) => choice.label).join(' and '), effects: next.flatMap((choice) => choice.effects) })
-      if (next.length < max) extend(at + 1, next)
+  const extend = (size: number, from: number, picked: readonly Choice[]) => {
+    if (picked.length === size) {
+      together.push({ label: picked.map((choice) => choice.label).join(' and '), effects: picked.flatMap((choice) => choice.effects) })
+      return
     }
+    for (let at = from; at < choices.length; at++) extend(size, at + 1, [...picked, choices[at]!])
   }
-  extend(0, [])
-  return together.toSorted((left, right) => left.label.split(' and ').length - right.label.split(' and ').length)
+  for (let size = 2; size <= max; size++) extend(size, 0, [])
+  return together
 }
 
 /** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */

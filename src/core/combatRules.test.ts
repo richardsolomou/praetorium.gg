@@ -207,6 +207,28 @@ it('applies together the options of which VS Data says a player picks several', 
   })
 })
 
+it('orders the combinations it adds by how many options each holds, not by the words in their names', () => {
+  const option = (label: string) => ({ label, option: label, effects: [{ ...rangedAttack, keyword: 'Lance' }] })
+  const picked = rule('', {
+    reading: {
+      compiled: { choices: [option('Blood and Fire'), option('Rage'), option('Fury')], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+      picks: 3,
+    },
+  })
+  expect(combatRuleChoices(picked).map(({ label }) => label)).toEqual([
+    'Blood and Fire',
+    'Rage',
+    'Fury',
+    'Blood and Fire and Rage',
+    'Blood and Fire and Fury',
+    'Rage and Fury',
+    'Blood and Fire and Rage and Fury',
+  ])
+})
+
 describe('orders', () => {
   const orders = rule(
     'If your Army Faction is **ARMY**, **OFFICER** with this ability can issue Orders. Only **ARMY** models gain the benefit of an Order issued to their unit.\n\n### TAKE AIM!\nImprove the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.',
