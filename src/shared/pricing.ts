@@ -119,15 +119,18 @@ function rosterForces(
     if (!built) return []
     const source = built
     // Repeated picks need distinct top-level identities for contextual evaluation.
-    if (unitCache) built = { ...built, selection: { ...catalogueTreeOf(built) } }
+    if (unitCache && built.selection) built = { ...built, selection: { ...built.selection } }
     const entry = loaded.index.definitions.get(wanted.entryId)
-    return [{ key, entryId: wanted.entryId, name: entry?.name ?? wanted.entryId, source, ...built }]
+    const vsName = built.vs && vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)?.name
+    return [{ key, entryId: wanted.entryId, name: entry?.name ?? vsName ?? wanted.entryId, source, ...built }]
   })
   const forceSelections = new Map<string, Selection[]>([[data.catalogueId, [...roster]]])
+  // A pick with no catalogue tree, as a unit only VS Data defines, stands in no force: VS Data alone prices and checks it.
   for (const unit of picked) {
+    if (!unit.selection) continue
     const owner = unitCatalogueId(data, unit)
     const force = forceSelections.get(owner) ?? [...configuration]
-    force.push(catalogueTreeOf(unit))
+    force.push(unit.selection)
     forceSelections.set(owner, force)
   }
   // A VS pick's price is VS Data's for the whole list, copies counted across it; one VS Data leaves unpriced has none.
@@ -267,11 +270,11 @@ function vsPicksOf(
   vsPrices: ReadonlyMap<number, number>,
   ownLimits: (unit: { key: number }) => boolean,
 ) {
-  const vs = picked.filter((unit) => unit.vs)
+  const vs = picked.flatMap((unit) => (unit.vs && unit.selection ? [{ ...unit, selection: unit.selection }] : []))
   return {
-    checked: new Set(vs.map((unit) => catalogueTreeOf(unit))),
-    priced: new Set(vs.flatMap((unit) => (vsPrices.has(unit.key) ? [catalogueTreeOf(unit)] : []))),
-    ownLimits: new Set(vs.flatMap((unit) => (ownLimits(unit) ? [catalogueTreeOf(unit)] : []))),
+    checked: new Set(vs.map((unit) => unit.selection)),
+    priced: new Set(vs.flatMap((unit) => (vsPrices.has(unit.key) ? [unit.selection] : []))),
+    ownLimits: new Set(vs.flatMap((unit) => (ownLimits(unit) ? [unit.selection] : []))),
   }
 }
 
@@ -311,16 +314,19 @@ function unitPointsOf(
       adjustment += priced
       continue
     }
-    const own = catalogued.get(catalogueTreeOf(unit)) ?? 0
+    const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
     const vsData = vsDataUnitPoints(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
         ? vsData - own
-        : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
-          mfmOptionAdjustment(loaded.index, unit, pickedMfmUnit(loaded, data, unit), detachments, {
-            primaryCatalogueId: data.catalogueId,
-            mustering: true,
-          })
+        : !unit.selection
+          ? 0
+          : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
+            mfmOptionAdjustment(loaded.index, unit, pickedMfmUnit(loaded, data, unit), detachments, {
+              primaryCatalogueId: data.catalogueId,
+              mustering: true,
+            })
     points.set(unit.key, own + difference)
     adjustment += difference
   }
@@ -490,7 +496,7 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
   const saved = data.units.map((pick, key) => (byKey.get(key)?.vs ? { entryId: pick.entryId } : pick))
   return unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
     const unit = byKey.get(key)
-    return unit?.size.options?.length ? resolveUnitChoice(catalogueTreeOf(unit), choiceKey, optionId, loaded.index) : null
+    return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
   })
 }
 
@@ -750,8 +756,10 @@ function calculateRoster(
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
+  // Where a pick's catalogue tree stands in the roster's selections, which a tree-less pick has no place in.
+  const placeOf = (unit: (typeof picked)[number]) => (unit.selection ? selectionIndex.get(unit.selection) : undefined)
   const keywordNamesOf = (unit: (typeof picked)[number]) => {
-    const at = selectionIndex.get(catalogueTreeOf(unit))
+    const at = placeOf(unit)
     return keywordNames(at === undefined ? [] : keywordsFor(catalogueOfUnit(unit), at), loaded.index)
   }
   // Model kinds are the dear part of a unit's projection, and the price reads them
@@ -769,15 +777,12 @@ function calculateRoster(
     data,
     picked.map((unit) => ({ ...unit, vs: unit.vs && !unit.vs.rulesVersion ? unit.vs.unit : undefined })),
   )
-  // A VS pick's tree leaves the catalogue's evaluation once nothing there could count it: VS Data places the list, prices
-  // the pick and holds it by its own limits, and the list holds no catalogue pick. It stays in `selections`, which unit
-  // cards, abilities and attachments still read.
-  const left = new Set(
-    !placed || picked.some((unit) => !unit.vs)
-      ? []
-      : picked.flatMap((unit) => (vsPrices.has(unit.key) && !unheld.has(unit.key) ? [unit] : [])),
-  )
-  const leftTrees = new Set([...left].map((unit) => catalogueTreeOf(unit)))
+  // A VS pick leaves the catalogue's evaluation wherever VS Data places the list, prices the pick and holds it by its own
+  // limits, a catalogue pick beside it or not: a unit only VS Data defines has no tree to enter it with, and VS Data's
+  // checks stand for any catalogue cap or count that would have counted the others. Its tree stays in `selections`, which
+  // unit cards and abilities still read.
+  const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
+  const leftTrees = new Set([...left].flatMap((unit) => unit.selection ?? []))
   const evaluated = forces.map((force) => force.filter((selection) => !leftTrees.has(selection)))
   const whole = evaluateForces(
     evaluated,
@@ -800,13 +805,15 @@ function calculateRoster(
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
   // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, as a
   // Crucible daemon, both messages show, and only the catalogue's total counts every unit.
-  const keyOf = new Map(picked.map((unit) => [catalogueTreeOf(unit), unit.key]))
+  const keyOf = new Map(picked.flatMap((unit) => (unit.selection ? [[unit.selection, unit.key] as const] : [])))
   // A pick costs what the list pays for it; anything else in a force, what the catalogue charges.
   const pointsOf = (selection: Selection) => {
     const key = keyOf.get(selection)
     return key === undefined ? (selectionPoints.get(selection) ?? 0) : (unitPoints.get(key) ?? 0)
   }
-  const pointCapResult = pointCapErrors(evaluated, loaded.index, options, pointsOf)
+  // Points caps read every pick with a tree, those that left the evaluation too: a cap is measured in what each unit costs
+  // the list, and one VS Data has no limit for, as Kroot Hunting Pack's on its non-KROOT units, would otherwise go.
+  const pointCapResult = pointCapErrors(forces, loaded.index, options, pointsOf)
   const allyLimited = vsData === null ? new Set<number>() : vsDataAllyLimited(loaded.vsRoster, data, checkedUnits)
   const pointCaps = pointCapResult.errors.filter(
     (error) => !(pointCapResult.counted.get(error) ?? []).every((selection) => allyLimited.has(keyOf.get(selection) ?? -1)),
@@ -824,8 +831,8 @@ function calculateRoster(
           ? datasheetIn(loaded, catalogueId, unit.entryId)
           : datasheetIn(loaded, catalogueId, unit.entryId, {
               selections,
-              unitSelectionIndex: selectionIndex.get(catalogueTreeOf(unit)),
-              keywordIds: keywordsFor(catalogueId, selectionIndex.get(catalogueTreeOf(unit)) ?? -1),
+              unitSelectionIndex: placeOf(unit),
+              keywordIds: keywordsFor(catalogueId, placeOf(unit) ?? -1),
             })
         return {
           entryId: unit.entryId,
@@ -860,8 +867,7 @@ function calculateRoster(
   const selfContradictory = new Set(whole.errors.filter((error) => isCatalogueSelfContradiction(error, composedByCatalogue)))
   const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
   // What each pick holds of its own, which its attachments ask about: a VS pick's from VS Data, with no catalogue tree.
-  const ownSelectionsOf = (unit: (typeof picked)[number]) =>
-    (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || catalogueTreeOf(unit)
+  const ownSelectionsOf = (unit: (typeof picked)[number]) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
   // A VS pick's keywords are VS Data's, with the keyword naming its datasheet from the printed datasheet.
   const unitKeywordsOf = (unit: (typeof picked)[number]) =>
     unit.vs
@@ -882,11 +888,11 @@ function calculateRoster(
       // VS Data records no Enhancement a Detachment requires, as Pantheon of Woe's Singularity Matrix on the C'tan Shard of
       // the Deceiver, so a VS pick taking none of its own still shows the one its catalogue tree is forced to take. Goes
       // once a reader of richardsolomou/vs-data#232's required Enhancements lands.
-      unit.vs?.unit.enhancement
+      unit.vs && (unit.vs.unit.enhancement || !unit.selection)
         ? vsSpecials(loaded, unit.vs)
         : selectedSpecials(
             unit.choices,
-            enhancementNames.size ? wargearOf(catalogueTreeOf(unit), loaded.index) : [],
+            enhancementNames.size && unit.selection ? wargearOf(unit.selection, loaded.index) : [],
             upgradeNames,
             enhancementNames,
           ),
@@ -1022,7 +1028,7 @@ function calculateRoster(
       ...picked.flatMap((unit) => [
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
-          unitSelectionIndex: selectionIndex.get(catalogueTreeOf(unit)),
+          unitSelectionIndex: placeOf(unit),
         }),
         ...specialsByKey.get(unit.key)!.enhancements.flatMap((enhancement) => {
           const text = findEnhancementDescription(enhancementDescriptions, chosen, enhancement)
@@ -1087,12 +1093,12 @@ function calculateRoster(
       const catalogueId = catalogueOfUnit(unit)
       const mfmUnit = pickedMfmUnit(loaded, data, unit)
       const definition = loaded.index.definitions.get(unit.entryId) ?? { id: unit.entryId }
-      const unitSelectionIndex = selectionIndex.get(catalogueTreeOf(unit))
+      const unitSelectionIndex = placeOf(unit)
       const unitKeywords = unitKeywordsOf(unit)
       const host = attachmentHost(data.units, unit.key)
       const companions = (attachedByHost.get(host) ?? []).flatMap((key) => {
         const companion = pickedByKey.get(key)
-        const companionSelectionIndex = companion ? selectionIndex.get(catalogueTreeOf(companion)) : undefined
+        const companionSelectionIndex = companion ? placeOf(companion) : undefined
         return companionSelectionIndex !== undefined && companion !== unit ? [companionSelectionIndex] : []
       })
       const abilityContext = {
