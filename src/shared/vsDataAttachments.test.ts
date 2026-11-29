@@ -24,6 +24,7 @@ const links = linksOf(
         'test.rhino': unit('Rhino'),
         'test.sorcerer': unit('Sorcerer'),
         'test.judiciar': unit('Judiciar'),
+        'test.chaplain': unit('Chaplain'),
       },
       attachment: {
         'test.lord': record('Lord', {
@@ -36,6 +37,11 @@ const links = linksOf(
           conditional: [{ role: 'leads', units: ['test.chosen'], when: { faction: 'test' } }],
         }),
         'test.judiciar': record('Judiciar', { unit: 'test.judiciar', leads: ['test.chosen'], supports: ['test.raiders'] }),
+        'test.chaplain': record('Chaplain', {
+          unit: 'test.chaplain',
+          leads: ['test.chosen'],
+          gaps: [{ field: 'leads', reason: 'no-target' }],
+        }),
       },
       'transport-profile': {
         'test.rhino': record('Rhino', {
@@ -53,6 +59,7 @@ const links = linksOf(
       rhino: 'test.rhino',
       sorcerer: 'test.sorcerer',
       judiciar: 'test.judiciar',
+      chaplain: 'test.chaplain',
     },
     detachments: { zealots: 'test.zealots' },
   },
@@ -75,6 +82,10 @@ describe('VS Data attachments joined to the catalogue', () => {
 
   it('leaves the catalogue a record that both leads and supports', () => {
     expect(links.attachments.judiciar).toBeUndefined()
+  })
+
+  it("keeps the catalogue's other hosts for a role VS Data could not type every host of", () => {
+    expect(links.attachments.chaplain?.catalogueHosts).toBe(true)
   })
 
   it('reads a transport capacity as a printed rule is read', () => {
