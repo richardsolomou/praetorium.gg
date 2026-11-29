@@ -35,6 +35,7 @@ const effectSchema = z.strictObject({
       add: changeSchema.optional(),
       set: changeSchema.optional(),
       multiply: z.int().min(2).optional(),
+      divide: z.int().min(2).optional(),
       nonCumulative: z.literal(true).optional(),
     })
     .optional(),
@@ -344,16 +345,19 @@ const ROLLED = new Set(['attacks', 'damage'])
 
 /**
  * Whether an effect changes something the simulator cannot apply: a save re-roll for some models alone (the engine
- * re-rolls a whole unit's saves), dice or multiplying for a characteristic other than Attacks and Damage, or Toughness or
- * Wounds changed through a unit characteristic rather than their own fields. Its reading is not calculated rather than
- * calculated without that part.
+ * re-rolls a whole unit's saves), dice, multiplying or dividing for a characteristic other than Attacks and Damage, or
+ * Toughness or Wounds changed through a unit characteristic rather than their own fields. Its reading is not calculated
+ * rather than calculated without that part.
  */
 function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffect) {
   return (
     Boolean(rolls?.saveReroll && (effect.modelKeywords || effect.excludedModelKeywords || effect.bearerOnly)) ||
     (characteristic !== undefined &&
       !ROLLED.has(characteristic.name) &&
-      (characteristic.multiply !== undefined || typeof characteristic.add === 'object' || typeof characteristic.set === 'object')) ||
+      (characteristic.multiply !== undefined ||
+        characteristic.divide !== undefined ||
+        typeof characteristic.add === 'object' ||
+        typeof characteristic.set === 'object')) ||
     (unitStat?.add !== undefined && (unitStat.kind === 'toughness' || unitStat.kind === 'wounds'))
   )
 }
