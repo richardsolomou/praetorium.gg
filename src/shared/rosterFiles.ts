@@ -287,17 +287,25 @@ export function matchParsedRoster(
     removed = NO_REMOVALS,
     names = NO_IMPORT_NAMES,
     dataBuild,
+    vsMaps,
   }: {
     factionNames?: readonly string[]
     translations?: CatalogueTranslations
     removed?: RemovedNames
     names?: ImportNames
     dataBuild?: number
+    vsMaps?: ImportVsMaps
   } = {},
 ) {
   if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
   // A device's download from an earlier release can carry fewer of the names.
-  return importTextRoster(parsed, loaded, factionNames, { translations, removed, names: { ...NO_IMPORT_NAMES, ...names }, dataBuild })
+  return importTextRoster(parsed, loaded, factionNames, {
+    translations,
+    removed,
+    names: { ...NO_IMPORT_NAMES, ...names },
+    dataBuild,
+    vsMaps,
+  })
 }
 
 /**
@@ -320,6 +328,7 @@ export function importParsedRoster(
     removed,
     names: rules?.importNames,
     dataBuild: rules?.appDataBuild,
+    vsMaps,
   })
   const price = (units: readonly RosterPick[]) =>
     result.catalogueId
@@ -473,6 +482,8 @@ type Spellings = {
   dataBuild?: number
   /** Reads wargear in the official app's spellings before the catalogue's, for a list the app's names spell. */
   appFirst?: boolean
+  /** The frozen maps, which only the server holds, that read a list spelled in BSData's names straight into VS Data. */
+  vsMaps?: ImportVsMaps
 }
 
 /**
@@ -665,9 +676,11 @@ function importTextRoster(
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
     const split = joinedSplit(unit, entryId, loaded.index)
-    // A list spelled in the official app's names, which are VS Data's, reads straight into VS Data where it reads one way.
-    const vs =
-      parsed.spelling === 'app' && !guessed ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split) : undefined
+    // A unit reads straight into VS Data where it reads one way: a list spelled in BSData's names through the frozen
+    // per-choice map first, as today's reading reads BSData's names before the app's.
+    const bsData =
+      parsed.spelling !== 'app' && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const vs = !guessed ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
     if (vs)
       return [
         {
