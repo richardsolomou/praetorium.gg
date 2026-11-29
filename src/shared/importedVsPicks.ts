@@ -13,8 +13,11 @@ import { isVsNative } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
 import { ARTICLE, vsKnownWargear, vsSpelling } from './wargearSpellings'
 
-/** The frozen per-choice map and the allegiance each datasheet implies (`units.json`), which turn a BSData pick into VS Data's. */
-export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>> }
+/**
+ * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
+ * (`entry-names.json`), which turn a BSData pick, or a list spelled in BSData's names, into VS Data's.
+ */
+export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>>; models: ReadonlySet<string> }
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
