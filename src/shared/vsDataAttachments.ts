@@ -31,6 +31,36 @@ const CATALOGUE_HOSTS: Readonly<Record<string, true | readonly string[]>> = {
   'space-marines.chaplain-kastiel': ['deathwatch.fortis-kill-team'],
 }
 
+const CODEX_DEATHWATCH_SQUADS = [
+  'deathwatch.deathwatch-terminator-squad',
+  'deathwatch.fortis-kill-team',
+  'deathwatch.indomitor-kill-team',
+  'deathwatch.spectrus-kill-team',
+]
+
+/**
+ * Hosts ruled from the datasheet that the catalogue's reading never adds back, though the joiner's record has a gap where
+ * it names hosts, each with its reason.
+ */
+const RULED_REFUSALS: Readonly<Record<string, { hosts: readonly string[]; reason: string }>> = {
+  'space-marines.champion-of-the-chapter': {
+    hosts: ['black-templars.chaplain-grimaldus'],
+    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
+  },
+  'space-marines.librarius-adept': {
+    hosts: ['black-templars.chaplain-grimaldus'],
+    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
+  },
+  'imperial-agents.inquisitor-eisenhorn': {
+    hosts: CODEX_DEATHWATCH_SQUADS,
+    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
+  },
+  'imperial-agents.inquisitor-in-terminator-armour': {
+    hosts: CODEX_DEATHWATCH_SQUADS,
+    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
+  },
+}
+
 /**
  * Who each datasheet may join in one rules version, from VS Data's attachment records, by the BSData entry IDs saved
  * lists hold. A host is named as every catalogue datasheet of its VS Data unit is, and a unit none stands for is left
@@ -138,9 +168,14 @@ export function vsAttachmentsIndex(
     // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, or whose record has a gap where it
     // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
     const incomplete = !definitions.get('unit', unit) || record.data.gaps?.some((gap) => HOST_FIELDS.has(gap.field))
-    const kept = incomplete || CATALOGUE_HOSTS[unit]
+    const kept = CATALOGUE_HOSTS[unit] ?? (incomplete ? true : undefined)
+    const refused = [...new Set((RULED_REFUSALS[unit]?.hosts ?? []).flatMap(namesOf))]
     if (found)
-      attachments[entryId] = kept ? { ...found, catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : found
+      attachments[entryId] = {
+        ...found,
+        ...(kept ? { catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : {}),
+        ...(refused.length ? { refused } : {}),
+      }
   }
   return attachments
 }

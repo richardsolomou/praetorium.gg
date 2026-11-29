@@ -69,6 +69,8 @@ export type VsAttachment = {
   capacity?: VsCapacity
   /** The catalogue's hosts VS Data does not name stay, all of them or these, where VS Data's are known wrong or unsettled. */
   catalogueHosts?: true | string[]
+  /** Hosts ruled from the datasheet that VS Data refuses even where `catalogueHosts` keeps the catalogue's others. */
+  refused?: string[]
 }
 
 /**
@@ -364,8 +366,9 @@ export function vsDecidesHost(
 ): boolean | undefined {
   const joiner = index.definitions.get(joinerEntryId)
   const vsData = joiner && vsAttachmentOf(joiner, index)
-  if (!vsData || vsData.catalogueHosts === true) return undefined
+  if (!vsData) return undefined
   const host = normalizedName(hostName)
+  if (vsData.catalogueHosts === true) return vsData.refused?.some((name) => normalizedName(name) === host) ? false : undefined
   if (!deferredOf(vsData, vsHostsOf(index)).has(host)) return undefined
   const decided = withVsData(null, vsData, vsHostsOf(index))
   return Boolean(decided && admitsHost(decided, hostName, hostKeywords))
@@ -384,7 +387,7 @@ function withUnlockedHosts(vsData: VsAttachment, selected: Attachment, unselecte
 
 function deferredOf(vsData: VsAttachment, hosts: ReadonlySet<string>) {
   const named = vsData.named.map(normalizedName)
-  if (vsData.catalogueHosts === true) return new Set(named)
+  if (vsData.catalogueHosts === true) return new Set([...named, ...(vsData.refused ?? []).map(normalizedName)])
   const kept = new Set((vsData.catalogueHosts ?? []).map(normalizedName))
   return new Set([...named, ...hosts].filter((host) => !kept.has(host)))
 }
