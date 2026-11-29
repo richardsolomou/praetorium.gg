@@ -25,16 +25,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('daemons in
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
   })
 
-  it('keeps the catalogue’s cap where it also counts a daemon VS Data leaves out', () => {
+  it('is refused by VS Data’s own points limit on the daemons', () => {
     const units = [chaosLord, bloodletters, bloodletters, bloodletters, bloodletters, daemonicCharioteer].map((entryId) => ({ entryId }))
     const { errors } = calculateRosterPrice(
       { catalogueId: chaosSpaceMarines, detachmentIds: [renegadeWarband], disposition: null, limit: 2000, units },
       loaded,
       rules,
     )!
-    expect(errors.map((error) => `${error.entryName}: ${error.message}`)).toContain(
-      'Faction: Legiones Daemonica: allows at most 500 points, has 560',
-    )
+    expect(errors.flatMap((error) => (/points/.test(error.message) ? [`${error.entryName}: ${error.message}`] : []))).toEqual([
+      expect.stringMatching(/^Army: allied Legiones Daemonica units cost at most 500 points, cost \d+$/),
+    ])
   })
 })
 
