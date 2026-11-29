@@ -22,11 +22,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Empero
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
   })
 
-  it('is taken once, as the catalogue says, where VS Data’s unit lacks the keyword its faction limits', () => {
+  it('is taken once, by VS Data’s limit on his name keyword', () => {
     const list = { catalogueId: blackTemplars, detachmentIds: [assaultBrethren] }
     const pick = { entryId: emperorsChampion, vs: vsFirstPickOf(loaded, list, emperorsChampion) }
     const { errors } = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick, pick] }, loaded, rules)!
-    expect(errors.map((error) => `${error.entryName}: ${error.message}`)).toContain("Emperor's Champion: allows at most 1, has 2")
+    expect(errors.flatMap((error) => (error.entryName === "Emperor's Champion" ? [error.message] : []))).toEqual([
+      'a roster holds at most 1 EMPEROR’S CHAMPION units',
+    ])
   })
 })
 
