@@ -104,6 +104,18 @@ it('preserves the same server receipt and candidate after an uncertain native sa
   ])
 })
 
+it('accepts a native save whose served translation the server kept as the pick', async () => {
+  const vs = { models: { trooper: 5 }, options: {} }
+  const served = { ...original, picks: [{ entryId: 'squad', models: 5, translatedVs: vs }] }
+  mocks.native = 3
+  mocks.sync.mockResolvedValue({ outcome: 'applied', version: 9 })
+  mocks.shared.mockResolvedValue({ ...served, visibility: 'public', picks: [{ entryId: 'squad', models: 5, vs }], updatedAt: 9 })
+  await expect(saveRoster({ data: { ...served, visibility: 'public' } }, served, 'alice', receipt)).resolves.toEqual({
+    id: 'army',
+    updatedAt: 9,
+  })
+})
+
 it('refuses an older native acknowledgement even when the later row has the same candidate content', async () => {
   mocks.sync.mockResolvedValue({ outcome: 'applied', version: 9 })
   mocks.shared.mockResolvedValue({ ...original, limit: 1000, updatedAt: 10 })

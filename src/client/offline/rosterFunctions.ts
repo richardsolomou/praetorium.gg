@@ -229,7 +229,8 @@ export async function saveRoster(
     if (localOwner()?.id !== owner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
     if (!saved || saved.updatedAt !== answer.version)
       throw new Error('This roster changed after your review. Go back, reload it and review the changes again.')
-    requireReviewedRoster(saved, saveRosterSchema.parse(args.data))
+    // The schema drops a pick's served translation, which the server keeps as that pick on the first save after it.
+    requireReviewedRoster(saved, { ...saveRosterSchema.parse(args.data), picks: args.data.picks.map(withHeldVs) })
     return { id: args.data.id, updatedAt: answer.version }
   }
   const input = {
