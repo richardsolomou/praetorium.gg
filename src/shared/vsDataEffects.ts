@@ -227,6 +227,11 @@ const keywordGrantSchema = z.strictObject({
     .optional(),
   conditional: z.literal(true).optional(),
 })
+const recipient = z.enum(['bearer', 'leader', 'unit'])
+const removesSchema = z.strictObject({
+  keywords: z.array(z.strictObject({ keyword, to: recipient })).optional(),
+  abilities: z.array(z.strictObject({ ability: z.string().min(1), to: recipient })).optional(),
+})
 const grantsSchema = z.strictObject({
   abilities: z.array(grantSchema).optional(),
   keywords: z.array(keywordGrantSchema).optional(),
@@ -293,6 +298,7 @@ const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([unresolvedSche
  */
 export const vsDataEffectBlocksSchema = z.object({
   grants: orUnresolved(grantsSchema).optional(),
+  removes: orUnresolved(removesSchema).optional(),
   weaponAbilities: orUnresolved(weaponAbilitiesSchema).optional(),
   reserves: orUnresolved(z.strictObject({ exempt: z.literal(true).optional(), exemptUnits: selectors.optional() })).optional(),
   invulnerableSave: orUnresolved(
@@ -329,6 +335,7 @@ export const vsDataEffectsPath = (summaries: string) => summaries.replace(/\.jso
 /** The blocks a record publishes, with `detail` and the Enhancement and Stratagem facts Praetorium reads elsewhere left out. */
 export const EFFECT_BLOCKS = [
   'grants',
+  'removes',
   'weaponAbilities',
   'reserves',
   'invulnerableSave',
@@ -717,6 +724,7 @@ function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<
  */
 export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): TextFacts {
   const grants = blockOf(blocks, 'grants')
+  const removes = blockOf(blocks, 'removes')
   const weaponAbilities = blockOf(blocks, 'weaponAbilities') ?? []
   const reserves = blockOf(blocks, 'reserves')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
@@ -774,6 +782,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
       : {}),
     ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
+    ...(removes?.abilities?.length ? { abilityRemovals: removes.abilities.map(({ ability, to }) => ({ ability, recipient: to })) } : {}),
     ...(picked.length ? { pickedGrants: picked } : {}),
     ...(weaponGrants.length ? { weaponGrants } : {}),
     ...(ownWeaponGrant ? { ownWeaponGrant } : {}),

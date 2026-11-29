@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
 import { abilityNamesIn, datasheetIn } from '../shared/catalogue'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
-import { ability, bookOf, points, shelfOf } from './catalogue.fixtures'
+import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
 
@@ -146,6 +146,37 @@ describe('the abilities and wargear a datasheet lists', () => {
         unitSelectionIndex: 0,
       })?.abilities.map(({ name }) => name),
     ).toEqual(['Implacable Eradication', 'Tools of Dominion'])
+  })
+
+  it('leaves out an ability an upgrade the unit takes removes', () => {
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'broadside',
+            name: 'Broadside',
+            type: 'unit',
+            profiles: [ability('stealth', 'Stealth')],
+            selectionEntryGroups: [
+              {
+                id: 'upgrades',
+                name: 'Upgrades',
+                selectionEntries: [
+                  { id: 'armour', name: 'Heavy Armour', type: 'upgrade', profiles: [ability('armour-ability', 'Heavy Armour')] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { 'Heavy Armour text': { removes: { abilities: [{ ability: 'Stealth', to: 'bearer' }] } } },
+    )
+    expect(
+      datasheetIn(book, 'cat', 'broadside', {
+        selections: [{ id: 'broadside', selections: [{ id: 'upgrades', selections: [{ id: 'armour' }] }] }],
+        unitSelectionIndex: 0,
+      })?.abilities.map(({ name }) => name),
+    ).toEqual(['Heavy Armour'])
   })
 
   it('shows a hidden detachment enhancement on the datasheet only once it is taken', () => {

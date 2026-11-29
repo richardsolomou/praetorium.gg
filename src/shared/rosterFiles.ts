@@ -1,6 +1,6 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import { admitsHost, referenceAttachmentOf, type Attachment } from '../core/attach'
+import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText } from '../core/battlebase'
 import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
@@ -687,14 +687,17 @@ function importTextRoster(
   takeEnhancementsOnce(units, loaded, detachmentIds, detachmentSelections)
   assumeWarlord(units)
   attachTextUnits(parsed.units, units, sourceToImported)
+  // VS Data decides a joiner's hosts where it records them, as the builder does; the catalogue's reading stands elsewhere.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
     const leader = loaded.index.definitions.get(member.entryId)
     const bodyguard = loaded.index.definitions.get(host.entryId)
-    const attachment = leader && referenceAttachmentOf(leader, loaded.index)
-    return Boolean(
-      attachment &&
-      bodyguard &&
-      admitsHost(attachment, nameOf(bodyguard, loaded.index.definitions), keywordsIn(loaded, faction.id, host.entryId)),
+    if (!leader || !bodyguard) return false
+    const hostName = nameOf(bodyguard, loaded.index.definitions)
+    const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
+    const attachment = referenceAttachmentOf(leader, loaded.index)
+    return (
+      vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords) ??
+      Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
     )
   }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)

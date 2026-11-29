@@ -57,6 +57,7 @@ import {
   normalizedAbilityGrantsIn,
   pickedGrantsOf,
   ownWeaponGrantOf,
+  abilityRemovalsIn,
   weaponGrantsIn,
 } from './textFacts'
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
@@ -211,16 +212,19 @@ export function contextualAbilityNamesIn(
   const linked = linkedIn(context.selections)
   // Without its own rules, a datasheet still holds a rule it links only in this list, as a Detachment switches one on.
   const bare = ownRules ? [] : linkedIn(selected ? [selected] : [])
+  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
   return [
     ...new Set([
-      ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
-      ...definitions
-        .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
-        .flatMap((definition) =>
-          definitionAndTarget(definition, loaded.index).flatMap((source) =>
-            abilityProfileNames(source, loaded.index, root.absentAbilities),
+      ...[
+        ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
+        ...definitions
+          .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
+          .flatMap((definition) =>
+            definitionAndTarget(definition, loaded.index).flatMap((source) =>
+              abilityProfileNames(source, loaded.index, root.absentAbilities),
+            ),
           ),
-        ),
+      ].filter((name) => !removed.has(abilityKey(name))),
       ...grantedAbilitiesInAttachedUnit(
         context.selections,
         context.unitSelectionIndex,
@@ -494,6 +498,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     : context
       ? invulnerableSavesInSelectedUnit(context, loaded)
       : invulnerableSavesOnDatasheet(root, loaded.index)
+  const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
   const grantedAbilities = context
     ? grantedAbilitiesInAttachedUnit(
         context.selections,
@@ -842,7 +847,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     modelKeywords,
     catalogueOptions,
     profiles: uniqueProfiles(displayProfiles),
-    abilities: uniqueAbilities(withGrantsOverLinks([...abilities.values()], grantedAbilities)),
+    abilities: uniqueAbilities(
+      withGrantsOverLinks(
+        [...abilities.values()].filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+        grantedAbilities,
+      ),
+    ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
   }
@@ -1224,7 +1234,7 @@ function contextualInfoLinkHidden(
  * other ability keeps the catalogue's reading: one with no link yet, or a provisional one that may be a choice VS Data
  * does not state (richardsolomou/vs-data#231).
  */
-function vsHoldingAt(loaded: LoadedCatalogue, context: DatasheetContext, at: number) {
+function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 'selections' | 'vsAtSelection'>, at: number) {
   const picked = context.vsAtSelection?.[at]
   const definitions = picked ? vsDefinitionsOf(loaded) : null
   const links = loaded.vsRoster?.abilities
@@ -1251,6 +1261,34 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: DatasheetContext, at: num
     /** The names of the models carrying the wargear that brings an ability. */
     carriers: (ability: string) => vsAbilityCarriers(definitions, picked, ability).map((model) => model.name),
   }
+}
+
+/**
+ * The abilities the unit's own selections take away from it, by name as printed, as heavier armour takes Infiltrators and
+ * Stealth: those their texts remove from the bearer or its unit, and those a VS pick's abilities no profile stands for
+ * remove. A removal from the leader of the unit it joins is not applied.
+ */
+export function removedAbilitiesIn(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
+): string[] {
+  const { selections, unitSelectionIndex } = context
+  if (unitSelectionIndex === undefined) return []
+  const { index } = loaded
+  const removed = new Set<string>()
+  const take = (removals: readonly { ability: string; recipient: string }[] | undefined) => {
+    for (const removal of removals ?? []) if (removal.recipient !== 'leader') removed.add(removal.ability)
+  }
+  const holding = vsHoldingAt(loaded, context, unitSelectionIndex)
+  const absent = absentIn(selections, [unitSelectionIndex], index)
+  for (const definition of definitionsInSelections(selections, [unitSelectionIndex], index))
+    for (const source of definitionAndTarget(definition, index))
+      for (const profile of abilityProfilesOf(source, index, absent)) {
+        const description = profileDescription(profile)
+        if (description && (!holding || holding.counts(profile.id))) take(abilityRemovalsIn(description, index.textFacts))
+      }
+  for (const { facts } of holding?.unshown() ?? []) take(facts.abilityRemovals)
+  return [...removed]
 }
 
 function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {
