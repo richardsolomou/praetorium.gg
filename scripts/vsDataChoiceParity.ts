@@ -28,7 +28,7 @@ import {
   vsUnitToggles,
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
-import { carried, modelCounts, type VsRosterUnit, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
+import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -827,8 +827,10 @@ for (const [entryId, catalogueId] of listing) {
         if (!sheet) return []
         const abilities = sheet.abilities.flatMap((ability) => {
           if (weaponRule(ability.name)) return []
+          // An ability VS Data adds by its record also answers to its name, which a catalogue ability no record files
+          // spells alike, as Vox-caster and voxcaster.
           const record = recordOf(ability)
-          return [record ? `ability:${record}` : `named:${same(ability.name)}`]
+          return record ? [`ability:${record}`, ...(ability.vsDataId ? [`named:${same(ability.name)}`] : [])] : [`named:${same(ability.name)}`]
         })
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
@@ -853,8 +855,10 @@ for (const [entryId, catalogueId] of listing) {
         const held = vsHeldAbilities(definitions, taken)
         if (taken.enhancement) held.delete(taken.enhancement)
         const shown = new Set(sheet.abilities.flatMap((ability) => [recordOf(ability) ?? []].flat().filter((id) => linked.has(id))))
+        // A VS pick adds only the abilities its wargear brings; a unit's own the catalogue prints no text for stays out.
+        const brought = vsCarriedAbilities(definitions, taken)
         const extra = [...shown].filter((id) => !held.has(id))
-        const missing = [...held].filter((id) => !shown.has(id))
+        const missing = [...held].filter((id) => brought.has(id) && !shown.has(id))
         if (extra.length || missing.length)
           changing.push(
             `${definitions.get('wargear', choice)?.name ?? choice}, whose datasheet ${[
