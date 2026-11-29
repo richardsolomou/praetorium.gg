@@ -108,8 +108,8 @@ const sameName = (name: string) =>
     .replace(/[^a-z0-9]/g, '')
 
 /**
- * A VS pick built: VS Data's unit, beside the datasheet's own build at its size with its Warlord, Enhancement and
- * allegiance, which whatever still reads the catalogue's selection tree (keywords, abilities, attachments, the simulator,
+ * A VS pick built: VS Data's unit, beside the datasheet's own build, where the catalogue has one, at its size with its
+ * Warlord, Enhancement and allegiance, which whatever still reads the catalogue's selection tree (keywords, abilities, attachments, the simulator,
  * the BattleScribe export) reads in its place. The pick's own `choices`, `spreads` and `toggles`, where a translated pick
  * keeps them, arm that tree; `vs` overrules them on its size, Warlord, Enhancement and allegiance.
  * `enhancementOption` is the catalogue option the frozen maps file `vs.enhancement` under in the list's Detachments.
@@ -123,7 +123,8 @@ export function buildVsUnit(
   const built = vsBuiltUnit(vs.definitions, vs.unit, pick.vs)
   const own = { ...context, spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor }
   const plain = buildUnit(pick.entryId, index, built.size.models, pick.choices, own)
-  if (!plain) return null
+  // A unit only VS Data defines has no catalogue tree; VS Data alone fields it.
+  if (!plain) return { size: { ...built.size, path: [] }, choices: [], toggles: [], vs: built }
   const special = (choice: UnitChoice) => /enhancement|upgrade/i.test(choice.name)
   const choices = Object.fromEntries(
     Object.entries(pick.choices ?? {}).filter(([key]) => !plain.choices.some((choice) => choice.key === key && special(choice))),
