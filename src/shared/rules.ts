@@ -51,7 +51,9 @@ export type LoadedRules = {
   /** The official app's data build these rules come from, which an import names when a list was exported from older data. */
   appDataBuild?: number
 }
-export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'>
+/** A battle's missions, and the twists and primaries that change which primary a side plays where a caller has them. */
+export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'> &
+  Partial<Pick<LoadedRules, 'missionTwists' | 'primaries'>>
 export type BattleReadRules = Pick<
   LoadedRules,
   'missions' | 'fixedSecondaryCaps' | 'primaries' | 'secondaries' | 'missionTwists' | 'dispositions' | 'dispositionDetails' | 'deployments'

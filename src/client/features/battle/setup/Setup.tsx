@@ -246,6 +246,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const chosenPack = references?.packs.find((pack) => pack.id === view.settings.missionPackId)
   const twists = chosenPack?.twists ?? []
   const twist = twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
+  const sharedPrimaryOwed =
+    twist?.replacesPrimary?.with === 'shared' &&
+    !twist.replacesPrimary.candidates.some((candidate) => sameMissionId(candidate, view.settings.twistPrimaryId))
   /**
    * What a primary actually asks for, so the matchup can be read rather than only
    * named. Taken from the pack in play, or from wherever else it is printed for a
@@ -263,6 +266,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
         missionPackId: view.settings.missionPackId,
         terrainLayoutId: view.settings.terrainLayoutId,
         twistId: view.settings.twistId,
+        twistPrimaryId: view.settings.twistPrimaryId ?? null,
         teamBattle: view.settings.teamBattle,
         playerCount: view.settings.playerCount,
         // A 2v1 pair shares the battle size, so an older battle's points per army go once the table changes its format.
@@ -297,7 +301,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const complete: Record<SectionId, boolean> = {
     format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack)),
     opponent: openCount === 0,
-    mission: Boolean(mission) && !undecided.length,
+    mission: Boolean(mission) && !undecided.length && !sharedPrimaryOwed,
     battlefield: Boolean(view.deploymentId),
     defender: Boolean(view.attackerId),
     secondaries: ready && !missingCards.length,
@@ -551,7 +555,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   />
                 )
               }}
-              needed={ready && undecided.length > 0}
+              needed={ready && (undecided.length > 0 || sharedPrimaryOwed)}
               hint={
                 !youHaveAnArmy
                   ? 'Choose your army to see the missions.'
@@ -559,9 +563,15 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                     ? 'The missions show once every army is in.'
                     : undecided.length
                       ? 'Each side chooses one Force Disposition its detachments offer.'
-                      : twists.length
-                        ? `Each side plays the primary listed against its opponent’s Force Disposition. ${twist ? `Twist: ${twist.name}.` : 'No twist.'}`
-                        : 'Each side plays the primary listed against its opponent’s Force Disposition.'
+                      : twist?.replacesPrimary
+                        ? twist.replacesPrimary.with === 'opponents'
+                          ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
+                          : sharedPrimaryOwed
+                            ? `${twist.name}: agree on one primary for both sides, or roll for it.`
+                            : `${twist.name}: both sides play the same primary.`
+                        : twists.length
+                          ? `Each side plays the primary listed against its opponent’s Force Disposition. ${twist ? `Twist: ${twist.name}.` : 'No twist.'}`
+                          : 'Each side plays the primary listed against its opponent’s Force Disposition.'
               }
             >
               {ready ? (
@@ -572,6 +582,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   busy={busy}
                   twists={twists}
                   twistId={view.settings.twistId}
+                  twistPrimaryId={view.settings.twistPrimaryId ?? null}
+                  sharedPrimaryOwed={sharedPrimaryOwed}
                   primaryCardFor={primaryCardFor}
                   onRead={setReading}
                 />

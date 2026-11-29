@@ -11,6 +11,7 @@ import {
   withAuthoritativeAwards,
 } from './battleRules'
 import type { LoadedRules } from './rules'
+import type { PrimaryReplacement } from '../contracts/missions'
 
 const award: MissionAward = {
   vp: 10,
@@ -267,4 +268,65 @@ it('hydrates a card a battle saved by its Game Datacards ID from the current pac
   const current = { ...selectionRules, secondaries: [{ key: 'chapter-approved-2026-2027.cleanse', name: 'Cleanse', awards: [award] }] }
   hydrateAuthoritativeAwards(battle, current as unknown as LoadedRules)
   expect(battle.players[1]!.secondaries[0]?.awards).toEqual([award])
+})
+
+const twisted = (replacesPrimary: PrimaryReplacement, twistPrimaryId?: string) => {
+  const attach = (name: string, disposition: string): Command => {
+    const command = builtRoster(name, []) as Extract<Command, { kind: 'attach-roster' }>
+    return { ...command, roster: { ...command.roster, built: { ...command.roster.built!, disposition } } }
+  }
+  const battle = reduceBattle(
+    PLAYERS,
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: 'pack',
+          terrainLayoutId: null,
+          twistId: 'twist',
+          ...(twistPrimaryId ? { twistPrimaryId } : {}),
+          clockLimitMinutes: null,
+        },
+      ],
+      [ALICE, attach('First', 'reconnaissance')],
+      [BOB, attach('Second', 'purge')],
+    ),
+  )
+  const mission = (id: string) => ({ ...rules.missions.get('reconnaissance|reconnaissance')!, id, name: id, packId: 'pack' })
+  const loaded = {
+    ...rules,
+    missions: new Map([
+      ['pack|reconnaissance|purge', mission('scout')],
+      ['pack|purge|reconnaissance', mission('hunt')],
+    ]),
+    missionTwists: new Map([['pack', [{ id: 'twist', name: 'Twist', changesPrimary: true, replacesPrimary }]]]),
+    primaries: [{ key: 'shared', name: 'Shared', awards: [] }],
+    deployments: [],
+    terrainLayouts: [],
+    secondaries: [],
+  } as unknown as LoadedRules
+  return { battle, loaded }
+}
+const shared: PrimaryReplacement = {
+  with: 'shared',
+  candidates: ['shared'],
+  agreement: true,
+  roll: { die: 'D3', results: [{ roll: 1, primary: 'shared' }], reroll: [2, 3] },
+}
+
+it('gives each side its opponent’s primary under a twist that swaps them', () => {
+  const { battle, loaded } = twisted({ with: 'opponents' })
+  expect([0, 1].map((side) => resolvedMissionForSide(battle, loaded, side)?.id)).toEqual(['hunt', 'scout'])
+})
+
+it('gives both sides the primary the table chose under a twist that shares one', () => {
+  const { battle, loaded } = twisted(shared, 'shared')
+  expect([0, 1].map((side) => resolvedMissionForSide(battle, loaded, side)?.name)).toEqual(['Shared', 'Shared'])
+})
+
+it('refuses to start until the table chooses the shared primary', () => {
+  const { battle, loaded } = twisted(shared)
+  expect(setupReferenceError(battle, loaded)?.code).toBe('twist-primary-unchosen')
 })

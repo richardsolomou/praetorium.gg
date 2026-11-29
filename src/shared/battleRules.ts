@@ -21,6 +21,7 @@ import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
 import type { MissionSelectionKind } from '../core/missionSelections'
+import type { PrimaryReplacement } from '../contracts/missions'
 import { type LoadedRules, type BattleMissionRules, type BattleReadRules, missionFor } from './rules'
 
 export function withAuthoritativeAwards<
@@ -78,12 +79,38 @@ export function hydrateAuthoritativeAwards(state: BattleState, rules: BattleRead
   }
 }
 
+/**
+ * The mission a side plays: its matchup's, whose deployments and caps it keeps, with the primary the battle's twist gives
+ * it in place of its own. A shared primary the table has not settled yet leaves the matchup's, and the battle cannot start.
+ */
 export function resolvedMissionForSide(state: BattleState, rules: BattleMissionRules, side: number) {
   const opponent = opposingSide(state, side)
-  return matchupMission(rules, state.settings, {
-    own: sideDisposition(state, side),
-    opposing: opponent === undefined ? null : sideDisposition(state, opponent),
-  })
+  const matchup = (own: number, opposing: number | undefined) =>
+    matchupMission(rules, state.settings, {
+      own: sideDisposition(state, own),
+      opposing: opposing === undefined ? null : sideDisposition(state, opposing),
+    })
+  const mission = matchup(side, opponent)
+  const replacement = primaryReplacement(state, rules)
+  if (!mission || !replacement) return mission
+  const primary =
+    replacement.with === 'opponents' ? (opponent === undefined ? null : matchup(opponent, side)) : sharedPrimary(state, rules, replacement)
+  return primary ? { ...mission, id: primary.id, name: primary.name } : mission
+}
+
+/** What the battle's twist puts in place of the primaries, if it is one that does. */
+export function primaryReplacement(state: BattleState, rules: Pick<BattleMissionRules, 'missionTwists'>) {
+  if (state.settings.manual || !state.settings.twistId) return null
+  return (
+    rules.missionTwists?.get(state.settings.missionPackId ?? '')?.find((twist) => sameMissionId(twist.id, state.settings.twistId))
+      ?.replacesPrimary ?? null
+  )
+}
+
+function sharedPrimary(state: BattleState, rules: BattleMissionRules, replacement: Extract<PrimaryReplacement, { with: 'shared' }>) {
+  const id = replacement.candidates.find((candidate) => sameMissionId(candidate, state.settings.twistPrimaryId))
+  const card = id === undefined ? undefined : rules.primaries?.find((primary) => sameMissionId(primary.key, id))
+  return card ? { id: card.key, name: card.name } : null
 }
 
 /** The mission a side plays for its matchup, or none for a battle tracked by hand. */
@@ -100,17 +127,15 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   // A matchup is between the two sides, so it is read off each side's captain. Taking
   // the first two seats instead held while side 0 was always one player, and put a 2v1
   // whose pair opened the battle into a matchup between its own allies.
-  const [one, two] = [...new Set(state.players.map((player) => player.side))]
-    .toSorted((left, right) => left - right)
-    .map((side) => sideDisposition(state, side))
-  const missions = [
-    missionFor(rules, one ?? null, two ?? null, state.settings.missionPackId),
-    missionFor(rules, two ?? null, one ?? null, state.settings.missionPackId),
-  ]
+  const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
+  const [one, two] = sides.map((side) => sideDisposition(state, side))
+  const missions = [0, 1].map((at) => (sides[at] === undefined ? null : resolvedMissionForSide(state, rules, sides[at])))
   if (one && two && state.settings.missionPackId && missions.some((mission) => !mission)) {
     return refuse('matchup-not-in-pack', 'the selected mission pack does not contain this matchup')
   }
-  const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
+  const replacement = primaryReplacement(state, rules)
+  if (one && two && replacement?.with === 'shared' && !sharedPrimary(state, rules, replacement))
+    return refuse('twist-primary-unchosen', 'agree on or roll for the primary the twist gives both players')
   const primaries = rules.primaries ?? []
   const expectedSecondaries = new Set((rules.secondaries ?? []).map((card) => card.key))
   const fixedSecondaries = new Set(
@@ -165,10 +190,7 @@ export function repairPrepReferenceError(
 ): Refusal | null {
   const player = commandArmy(state, by, command)
   if (!player) return null
-  const ownDisposition = sideDisposition(state, player.side)
-  const opponent = opposingSide(state, player.side)
-  const opposingDisposition = opponent === undefined ? null : sideDisposition(state, opponent)
-  const mission = missionFor(rules, ownDisposition, opposingDisposition, state.settings.missionPackId)
+  const mission = resolvedMissionForSide(state, rules, player.side)
   const expectedSecondaries = new Set((rules.secondaries ?? []).map((card) => card.key))
   const primaryExists = (rules.primaries ?? []).some((card) => card.key === mission?.id)
   if (

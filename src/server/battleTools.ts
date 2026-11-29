@@ -67,6 +67,12 @@ const configureBattle = z
       ),
     missionPackId: idSchema.nullable().optional().describe('A mission pack id from list_reference; null for none.'),
     twistId: ruleIdSchema.nullable().optional().describe('A twist id the chosen pack prints; null for none.'),
+    twistPrimaryId: ruleIdSchema
+      .nullable()
+      .optional()
+      .describe(
+        'For a twist whose replacesPrimary is shared: the candidate primary id the players agreed on or rolled for. Changing the twist clears it.',
+      ),
     manual: z.boolean().optional().describe('true tracks the battle by hand, without mission cards, stratagems or CP automation.'),
   })
   .describe('Format step: changes only the battle settings given and keeps the rest.')
@@ -346,17 +352,24 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
         : settings.manual && rules
           ? (gameReferencesFor(rules).packs[0]?.id ?? null)
           : settings.missionPackId
+    const twistId = manual
+      ? null
+      : submitted.twistId !== undefined
+        ? submitted.twistId
+        : missionPackId === settings.missionPackId
+          ? settings.twistId
+          : null
     return commandSchema.parse({
       kind: 'configure-battle',
       limit: submitted.limit !== undefined ? submitted.limit : settings.sizeFromRosters ? null : settings.limit,
       missionPackId,
       terrainLayoutId: manual ? null : settings.terrainLayoutId,
-      twistId: manual
-        ? null
-        : submitted.twistId !== undefined
-          ? submitted.twistId
-          : missionPackId === settings.missionPackId
-            ? settings.twistId
+      twistId,
+      twistPrimaryId:
+        submitted.twistPrimaryId !== undefined
+          ? submitted.twistPrimaryId
+          : twistId === settings.twistId
+            ? (settings.twistPrimaryId ?? null)
             : null,
       teamBattle: settings.teamBattle,
       playerCount: settings.playerCount,
