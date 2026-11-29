@@ -5,6 +5,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
+import { DatasheetUnit } from '../../components/UnitFromVsData'
+import type { ReminderSummarySource } from './reminderSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
 import { useMissionSummary } from '../../ruleSummaries'
 import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
@@ -15,12 +17,14 @@ export function ReminderDialog({
   reminders,
   moment,
   confirmLabel,
+  summarySource,
   onDismiss,
   onDone,
 }: {
   reminders: readonly RosterReminder[]
   moment: string
   confirmLabel: string
+  summarySource: (reminder: RosterReminder) => ReminderSummarySource
   onDismiss: (reminders: readonly RosterReminder[], scope: ReminderDismissalScope) => void
   onDone: () => void
 }) {
@@ -46,11 +50,9 @@ export function ReminderDialog({
                 {units ? <p className="mt-0.5 text-xs text-dim">{units}</p> : null}
                 {reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX) ? (
                   <MissionActionText id={reminder.description} />
-                ) : reminder.description ? (
-                  <div className="mt-2 text-xs">
-                    <RuleText text={reminder.description} rules={[]} />
-                  </div>
-                ) : null}
+                ) : (
+                  <ReminderRule reminder={reminder} source={summarySource(reminder)} />
+                )}
               </article>
             ))}
           </div>
@@ -65,6 +67,15 @@ export function ReminderDialog({
         </DialogFooter>
       </BattleDialogContent>
     </BattlePromptDialog>
+  )
+}
+
+/** An ability's alert, described by its rule's summary as the datasheet of the unit it alerts for shows it. */
+function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
+  return (
+    <DatasheetUnit.Provider value={source.owner}>
+      <RuleText text={reminder.description} rules={[]} name={reminder.ability} abilityId={source.abilityId} className="mt-2 text-xs" />
+    </DatasheetUnit.Provider>
   )
 }
 

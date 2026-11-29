@@ -43,6 +43,7 @@ import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
+import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
 import { DrawDialog, type DrawSelection } from './DrawDialog'
 import { MissionSelectionDialog } from './MissionSelectionDialog'
@@ -868,6 +869,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
             reminders={reminderShown.reminders}
             moment={reminderShown.moment}
             confirmLabel={reminderShown.confirmLabel}
+            summarySource={(reminder) => reminderSummarySource(reminder, viewer?.roster?.built)}
             onDismiss={(reminders, scope) => {
               const last = reminders.length === reminderShown.reminders.length
               for (const reminder of reminders) rememberReminder(reminder.key, scope, reminderShown.context)
