@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.49 (2026-11-29)
+
+### Patch Changes
+
+- 5c07c74: [reference] Brother Corbulo, Captain Tycho, Chaplain Cassius, Ferren Areios and Gabriel Seth list Inner Circle Companions and Deathwatch Veterans among the units they can lead again.
+- 5c07c74: [rosters] Ferren Areios, Chaplain Cassius and the Imperial Space Marine can join a Vanguard Veteran Squad with Jump Packs again.
+
 ## 0.280.48 (2026-11-29)
 
 ### Patch Changes
