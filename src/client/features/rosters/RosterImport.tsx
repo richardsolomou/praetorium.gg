@@ -242,7 +242,7 @@ export function RosterImport({
   const review = picked ?? (bring.data && link?.name ? { ...bring.data, name: link.name } : bring.data) ?? null
   const draftCatalogueId = onImport ? review?.catalogueId : undefined
   useEffect(() => {
-    if (draftCatalogueId) void queryClient.prefetchQuery(factionQuery(draftCatalogueId))
+    if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
   }, [draftCatalogueId, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length

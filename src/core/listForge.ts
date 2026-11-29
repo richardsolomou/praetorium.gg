@@ -68,7 +68,7 @@ export function fromListForgeSimpleText(input: string): TextRoster | null {
 
 /** A Simple Text label can append selected gear to a datasheet whose own name also contains "with". */
 export function listForgeSimpleBaseNames(name: string) {
-  return [...name.matchAll(/ with /gi)].reverse().map((match) => name.slice(0, match.index))
+  return [...name.matchAll(/ with /gi)].toReversed().map((match) => name.slice(0, match.index))
 }
 /**
  * ListForge's detailed text export.
