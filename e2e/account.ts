@@ -842,7 +842,7 @@ export async function skipMissionChoices(page: Page) {
   }
 }
 
-export async function takeTheTurn(page: Page) {
+export async function takeTheTurn(page: Page, { keepChoices = false }: { keepChoices?: boolean } = {}) {
   for (let guard = 0; guard < 3; guard += 1) {
     const seen = await Promise.race([
       owedPrompt(page)
@@ -864,7 +864,7 @@ export async function takeTheTurn(page: Page) {
         )
         .then(() => 'board'),
     ]).catch(() => 'board')
-    if (seen === 'board') return skipMissionChoices(page)
+    if (seen === 'board') return keepChoices ? undefined : skipMissionChoices(page)
     const prompt = seen === 'owed' ? owedPrompt(page) : drawPrompt(page)
     if (seen === 'drawn') await clearDrawPrompt(prompt)
     else {

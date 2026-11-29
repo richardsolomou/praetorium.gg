@@ -22,9 +22,10 @@ import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
 import { useStrongestPreferences } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-let roomyAtLoad: boolean | undefined
-// Read once a page load, so turning a tablet or resizing a window never closes a section someone is using.
-const roomy = () => (roomyAtLoad ??= window.matchMedia('(min-width: 768px)').matches)
+// Read as the page loads, before it hydrates, so turning a tablet or resizing a window never closes a section someone is
+// using, including a resize while the page is still hydrating.
+const roomyAtLoad = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+const roomy = () => roomyAtLoad
 
 /** The same matchup surface accepts catalogue picks or already evaluated roster/battle units. */
 export function CombatMatchup({
