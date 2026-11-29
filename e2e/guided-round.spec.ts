@@ -51,7 +51,8 @@ test('New Orders, discard CP and carried cards survive a complete two-player rou
     .getByRole('button', { name: 'Discard Cleanse and draw a replacement', exact: true })
     .click()
   await expect(page.getByRole('dialog', { name: 'Your secondary missions', exact: true })).toBeVisible()
-  await takeTheTurn(page)
+  // The replacement's own choice is answered below, so taking the turn must not skip it if it has already opened.
+  await takeTheTurn(page, { keepChoices: true })
   const commands = await loggedCommands(await battleIdFor(lastPathSegment(page.url())))
   expect(commands.findLast((command) => command.kind === 'set-battlefield')?.terrainLayoutId).toBe(
     'chapter-approved-2026-2027.take-and-hold-take-and-hold-layout-a',
@@ -79,7 +80,7 @@ test('New Orders, discard CP and carried cards survive a complete two-player rou
     test.info().annotations.push({ type: 'Replacement nomination', description: 'Burden Of Trust: no optional guards.' })
     await guards.getByRole('button', { name: 'Record choice', exact: true }).click()
     await expect(guards).toBeHidden()
-  }
+  } else await skipMissionChoices(page)
   await expect(advanceButton(page)).toBeEnabled()
   await expect(side.getByRole('button', { name: /^Use New Orders for \d CP$/ })).toBeDisabled()
   await page.reload()
