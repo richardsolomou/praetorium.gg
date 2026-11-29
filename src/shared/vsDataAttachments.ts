@@ -5,6 +5,8 @@ import type { AttachmentData, ConditionalAttachment, VsDataDefinitions } from '.
 import { idsIn, type VsDataIds } from './vsDataPoints'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
+/** The fields of an attachment record that name its hosts, which a gap in leaves the list incomplete. */
+const HOST_FIELDS = new Set(['leads', 'supports', 'conditional', 'joins'])
 
 const AGENTS_LEGENDS_SQUADS = [
   'imperial-agents.deathwatch-terminator-squad',
@@ -133,8 +135,10 @@ export function vsAttachmentsIndex(
     if (!record) continue
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(record.data))
     const found = resolved.get(unit)
-    // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, keeps the catalogue's hosts too.
-    const kept = CATALOGUE_HOSTS[unit] ?? (definitions.get('unit', unit) ? undefined : true)
+    // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, or whose record has a gap where it
+    // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
+    const incomplete = !definitions.get('unit', unit) || record.data.gaps?.some((gap) => HOST_FIELDS.has(gap.field))
+    const kept = incomplete || CATALOGUE_HOSTS[unit]
     if (found)
       attachments[entryId] = kept ? { ...found, catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : found
   }
