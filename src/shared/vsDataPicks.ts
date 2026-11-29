@@ -12,11 +12,11 @@ import { vsSwornIn } from './vsDataShell'
 const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 
 /**
- * Whether the builder adds a VS Data unit as a VS pick in the rules version whose VS Data `loaded` reads. A list of the
- * current rules saved under its qualified ID (the default edition's) keeps catalogue picks until its VS picks are checked.
+ * Whether the builder adds a VS Data unit as a VS pick in the rules version whose VS Data `loaded` reads, whether the list
+ * names that version by its bare or its qualified ID.
  */
 export const isVsNative = (loaded: LoadedCatalogue, unit: string) =>
-  !loaded.edition?.default && Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
+  Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data: as its datasheet

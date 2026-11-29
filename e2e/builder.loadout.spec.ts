@@ -325,10 +325,11 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .getByRole('button', { name: /^Land Raider Redeemer/ })
     .click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByRole('heading', { name: '2× Flamestorm Cannon', exact: true })).toBeVisible()
-  for (const weapon of ['Hunter-killer missile', 'Multi-melta', 'Storm bolter']) {
-    await expect(loadout.getByRole('button', { name: `More ${weapon}`, exact: true })).toBeEnabled()
-    await expect(loadout.getByRole('button', { name: `Fewer ${weapon}`, exact: true })).toBeDisabled()
+  // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them.
+  await expect(loadout.getByLabel('Flamestorm Cannon count', { exact: true })).toHaveText('2')
+  for (const weapon of ['Hunter-killer Missile', 'Multi-melta', 'Storm Bolter']) {
+    await expect(loadout.getByRole('button', { name: `Select ${weapon}`, exact: true })).toBeEnabled()
+    await expect(page.locator('[data-unit="Land Raider Redeemer"]')).not.toContainText(weapon)
   }
   await expect(page.getByRole('button', { name: /Land Raider Redeemer Warlord/ })).toHaveCount(0)
 
@@ -351,11 +352,11 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .locator('[data-unit="Impulsor"]')
     .getByRole('button', { name: /^Impulsor/ })
     .click()
-  await waitForRosterSave(page, () =>
-    loadout.getByRole('group', { name: 'Impulsor Sponsons' }).getByRole('button', { name: 'Select Storm Bolters', exact: true }).click(),
-  )
-  const equipped = loadout.locator('section').filter({ hasText: 'Equipped ranged weapons' })
-  await expect(equipped.getByText('2× Storm bolter', { exact: true })).toHaveCount(0)
+  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it.
+  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Fragstorm Grenade Launchers', exact: true }).click())
+  await expect(loadout.getByLabel('Fragstorm Grenade Launchers count', { exact: true })).toHaveText('1')
+  await expect(loadout.getByRole('listitem', { name: 'Fragstorm Grenade Launchers', exact: true })).toHaveCount(1)
+  await expect(loadout.getByText('2× Fragstorm Grenade Launchers', { exact: true })).toHaveCount(0)
 
   // A mixed-model squad shows its own profile instead of an optional model.
   const outriderProfile = /M\s*12"\s*T\s*6\s*Sv\s*3\+\s*W\s*4\s*LD\s*6\+\s*OC\s*2/
