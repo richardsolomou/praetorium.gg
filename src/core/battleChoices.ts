@@ -84,8 +84,11 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     const always = together.find((activator) => activator.always)
     const allowed = allowances.filter((allowance) => allowance.rules.includes(rule.name))
     const limit =
-      Math.max(1, ...combined.values(), ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : []))) +
-      allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
+      Math.max(
+        rule.reading?.picks ?? 1,
+        ...combined.values(),
+        ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : [])),
+      ) + allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
     const also = allowed.flatMap((allowance) =>
       'also' in allowance
         ? chosen.filter(({ label }) => combatTextKey(label) === combatTextKey(allowance.also)).map(({ label }) => label)

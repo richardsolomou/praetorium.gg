@@ -57,6 +57,8 @@ export type CombatReading = {
   legacy: CombatRuleChoice[]
   legacyDefault: number
   roles: CombatRuleEffect['role'][]
+  /** How many of the choices, each a single option, a player applies together, as two Blessings of Khorne; else one. */
+  picks?: number
 }
 /** Whether choices name several options a player picks between, which a datasheet keeps track of though they may change no attack. */
 export const namesOptions = (choices: readonly CombatRuleChoice[]) => new Set(choices.flatMap((choice) => choice.option ?? [])).size > 1
@@ -309,9 +311,30 @@ const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled
 /** The roles a rule's words take, as recorded for its placement where a token stands for them. */
 export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(rule.description)
 
-// Which choices are named options matters only to a datasheet, so the simulator's choices leave it out.
-export const combatRuleChoices = (rule: CombatRule) =>
-  ruleChoices(rule, compiledRule(rule)).map(({ label, effects }) => ({ label, effects }))
+// Which choices are named options matters only to a datasheet, so the simulator's choices leave it out. A rule whose
+// player applies several options together has each combination after them as one choice, which a calculation applying
+// one choice at a time can then apply.
+export const combatRuleChoices = (rule: CombatRule) => {
+  const choices = ruleChoices(rule, compiledRule(rule)).map(({ label, effects }) => ({ label, effects }))
+  return rule.reading?.picks ? [...choices, ...pickedTogether(choices, rule.reading.picks)] : choices
+}
+
+/**
+ * Every combination of two to `max` of the choices, the smaller first and each in their order, as one choice applying all
+ * their effects.
+ */
+function pickedTogether<Choice extends { label: string; effects: CombatRuleEffect[] }>(choices: readonly Choice[], max: number) {
+  const together: { label: string; effects: CombatRuleEffect[] }[] = []
+  const extend = (size: number, from: number, picked: readonly Choice[]) => {
+    if (picked.length === size) {
+      together.push({ label: picked.map((choice) => choice.label).join(' and '), effects: picked.flatMap((choice) => choice.effects) })
+      return
+    }
+    for (let at = from; at < choices.length; at++) extend(size, at + 1, [...picked, choices[at]!])
+  }
+  for (let size = 2; size <= max; size++) extend(size, 0, [])
+  return together
+}
 
 /** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
 export const shownRuleChoices = (rule: CombatRule) =>
