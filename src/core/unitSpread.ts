@@ -139,9 +139,14 @@ function spreadOptions(
   const holder = at(carrier, path.slice(0, -1))
   const holderDefinition = holder && index.definitions.get(holder.id)
   // A shared capacity asked for more than its models can carry, as a saved split outlives
-  // the Scions a specialist replaced, holds what they can.
+  // the Scions a specialist replaced, holds what they can; a lone holder's group gives up what
+  // the asked options replace, as a crest swapped for a teleport crest.
   const carriers =
-    isCollectiveGroup(group, index) && holderDefinition && resolve(holderDefinition, index).type === 'model' ? (holder.count ?? 1) : null
+    isCollectiveGroup(group, index) && holderDefinition && resolve(holderDefinition, index).type === 'model'
+      ? (holder.count ?? 1)
+      : (holder?.count ?? 1) === 1
+        ? 1
+        : null
   return updateSelection(withPlaceFor(carrier, path), path, (held) => {
     const spread = {
       ...held,
@@ -153,7 +158,7 @@ function spreadOptions(
         }),
       ],
     }
-    return carriers === null ? spread : withinGroupCapacity(spread, group, carriers, index)
+    return carriers === null ? spread : withinGroupCapacity(spread, group, carriers, index, requested)
   })
 }
 
@@ -703,7 +708,13 @@ function withFewerModels(model: Selection, count: number, index: CatalogueIndex)
   }
 }
 
-function withinGroupCapacity(group: Selection, definition: Definition, carriers: number, index: CatalogueIndex): Selection {
+function withinGroupCapacity(
+  group: Selection,
+  definition: Definition,
+  carriers: number,
+  index: CatalogueIndex,
+  asked: ReadonlySet<string> = new Set(),
+): Selection {
   const most = maximumCount(definition, index)
   const held = group.selections ?? []
   let excess = most === null ? 0 : held.reduce((total, option) => total + (option.count ?? 1), 0) - most * carriers
@@ -711,7 +722,10 @@ function withinGroupCapacity(group: Selection, definition: Definition, carriers:
   const defaultId = 'defaultSelectionEntryId' in definition ? definition.defaultSelectionEntryId : undefined
   const shed = new Map<Selection, number>()
   for (const option of held.toSorted(
-    (one, other) => Number(other.id === defaultId) - Number(one.id === defaultId) || (other.count ?? 1) - (one.count ?? 1),
+    (one, other) =>
+      Number(asked.has(one.id)) - Number(asked.has(other.id)) ||
+      Number(other.id === defaultId) - Number(one.id === defaultId) ||
+      (other.count ?? 1) - (one.count ?? 1),
   )) {
     const removed = Math.min(option.count ?? 1, excess)
     shed.set(option, removed)

@@ -1570,3 +1570,36 @@ describe('two weapons that each lower the other’s limit', () => {
     expect(guns.options.find((option) => option.id === 'star')?.max).toBe(2)
   })
 })
+
+describe('a spread into a group with room for one', () => {
+  const champion = {
+    sharedSelectionEntries: [
+      {
+        id: 'champion',
+        name: 'Champion',
+        type: 'model' as const,
+        selectionEntryGroups: [
+          {
+            id: 'crest',
+            name: 'Crest',
+            defaultSelectionEntryId: 'weavefield',
+            constraints: [
+              ...mandatory('crest-min'),
+              { id: 'crest-max', type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+            ],
+            selectionEntries: [
+              { id: 'weavefield', name: 'Weavefield crest', type: 'upgrade' as const },
+              { id: 'teleport', name: 'Teleport crest', type: 'upgrade' as const },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('gives up the default the asked option replaces', () => {
+    const built = buildUnit('champion', indexOf(champion), undefined, undefined, { spreads: { crest: { teleport: 1 } } })!
+    const crest = built.selection.selections?.find((held) => held.id === 'crest')
+    expect(crest?.selections?.map((held) => held.id)).toEqual(['teleport'])
+  })
+})
