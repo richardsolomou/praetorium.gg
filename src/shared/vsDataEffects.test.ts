@@ -52,6 +52,12 @@ it('reads the abilities a rule takes away', () => {
   expect(facts.abilityRemovals).toEqual([{ ability: 'Stealth', recipient: 'bearer' }])
 })
 
+it('reads how many of a rule’s options a player applies together', () => {
+  const option = (name: string) => ({ option: name, conditions: [{ kind: 'option' }], effects: [reroll] })
+  const facts = textFactsOfVsData(combat({ choices: [option('Warp Blades'), option('Martial Excellence')], default: 0, picks: { max: 2 } }))
+  expect(facts.combat!.leaves[0]!.picks).toBe(2)
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({

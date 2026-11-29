@@ -187,6 +187,26 @@ describe('judging a rule in its place in a roster', () => {
     ).toBeNull())
 })
 
+it('applies together the options of which VS Data says a player picks several', () => {
+  const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
+  const picked = rule('', {
+    reading: {
+      compiled: { choices: [blessing('Warp Blades', 'Lance'), blessing('Martial Excellence', 'Lethal Hits')], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+      picks: 2,
+    },
+  })
+  expect(combatRuleChoices(picked).at(-1)).toEqual({
+    label: 'Warp Blades and Martial Excellence',
+    effects: [
+      { ...rangedAttack, keyword: 'Lance' },
+      { ...rangedAttack, keyword: 'Lethal Hits' },
+    ],
+  })
+})
+
 describe('orders', () => {
   const orders = rule(
     'If your Army Faction is **ARMY**, **OFFICER** with this ability can issue Orders. Only **ARMY** models gain the benefit of an Order issued to their unit.\n\n### TAKE AIM!\nImprove the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.',
