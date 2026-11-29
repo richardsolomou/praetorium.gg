@@ -84,6 +84,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
+import { upgradeName, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -643,7 +644,7 @@ function importTextRoster(
     })
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string) => CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`) ?? [])
-  const units = parsed.units.flatMap((listed, sourceIndex) => {
+  const units = parsed.units.flatMap((listed, sourceIndex): RosterPick[] => {
     const named =
       namedInAnyLanguage(normalized(listed.name)) ??
       (parsed.defaultLoadouts
@@ -663,15 +664,24 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const read = textRosterPick(
-      joinedSplit(unit, entryId, loaded.index),
-      entryId,
-      faction.id,
-      detachmentIds,
-      detachmentSelections,
-      loaded,
-      { ...spellings, appFirst: parsed.spelling === 'app' },
-    )
+    const split = joinedSplit(unit, entryId, loaded.index)
+    // A list spelled in the official app's names, which are VS Data's, reads straight into VS Data where it reads one way.
+    const vs =
+      parsed.spelling === 'app' && !guessed ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split) : undefined
+    if (vs)
+      return [
+        {
+          entryId,
+          catalogueId: faction.id,
+          vs,
+          ...(unit.nickname ? { nickname: unit.nickname } : {}),
+          ...(unit.note ? { note: unit.note } : {}),
+        },
+      ]
+    const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
+      ...spellings,
+      appFirst: parsed.spelling === 'app',
+    })
     const allegiance = guessed
       ? [
           {
@@ -984,8 +994,6 @@ function detachmentsNamed<T extends { id: string; name: string }>(
   return visit(normalized(combined), candidates) ?? []
 }
 
-// Official-app data before v995 prints Nightforged Battery's qualifier as "(Upgarde)".
-const upgradeName = (name: string) => name.replace(/(?:\s+\((?:one per army|Upgrade|Upgarde)\))+$/i, '')
 const nameVariants = (name: string) => normalizedNameVariants(normalized(name))
 const modelLoadout = /\s+w\/\s*(.+)$/i
 // BSData names these models after their units; neither the catalogue nor the cards hold the names the official app prints.
