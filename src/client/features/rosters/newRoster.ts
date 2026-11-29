@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
+import { toast } from 'sonner'
 import { playedArmyDraft, saveRoster, sharedRoster } from '../../functions'
 import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { NO_PREP, savedDraft } from './rosterDraft'
@@ -62,6 +63,7 @@ export function useNewRoster(reference?: RosterReference) {
     })
     if (!writeGuestDraft(guest)) return setRefused(true)
     void navigate({ to: '/rosters/$id', params: { id: guest.id } })
+    toast.success('Roster draft imported', { description: imported.name })
   }
   return {
     start,

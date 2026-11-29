@@ -14,20 +14,61 @@ export function listForgeShareCode(input: string) {
   return host?.toLowerCase() === 'share.listforge.club' ? (code ?? null) : null
 }
 
-/** Simple Text lists totals and noteworthy choices, leaving out the full equipment of each model. */
-export function isListForgeSimpleText(input: string) {
+export const LISTFORGE_SIMPLE_LOADOUT_NOTICE =
+  'This ListForge Simple Text import uses default loadouts. To import your selected loadouts, use ListForge Short Text, Detailed Text, or WTC Text.'
+
+/** Simple Text lists each unit or attached group on one line, with copies and squad size as in "3x10 Gretchin". */
+export function fromListForgeSimpleText(input: string): TextRoster | null {
   const [first, ...rest] = input
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-  if (!first) return false
-  const titled = (first.match(title)?.[1]?.split(' - ').length ?? 0) >= 4
-  const units = titled ? rest : [first, ...rest]
-  return (
-    units.length > 0 &&
-    units.every((line) => / \(\d[\d,]* pts\)$/i.test(line) && !line.includes(':')) &&
-    (titled || (units.some((line) => / - Warlord \(/i.test(line)) && units.some((line) => / \+ \d+ /.test(line))))
-  )
+  if (!first) return null
+  const titled = first.match(title)
+  const parts = titled?.[1]?.split(' - ') ?? []
+  const hasHeader = parts.length >= 4
+  const body = hasHeader ? rest : [first, ...rest]
+  if (!body.length || (!hasHeader && !(body.some((line) => / - Warlord \(/i.test(line)) && body.some((line) => / \+ \d+ /.test(line)))))
+    return null
+
+  const units: TextRosterUnit[] = []
+  const groups: AttachedGroup[] = []
+  for (const line of body) {
+    const row = line.match(/^(\S.*?) \((\d[\d,]*) pts\)$/i)
+    if (!row || line.includes(':')) return null
+    const members: TextRosterUnit[] = []
+    for (const member of row[1]!.split(' + ')) {
+      const [, copies, size, label] = member.match(/^(?:(\d+)x\s*)?(?:(\d+)\s+)?(\S.*?)$/i) ?? []
+      const name = label?.replace(/ - Warlord$/i, '')
+      if (!name) return null
+      const count = Number(copies ?? 1)
+      const models = size ? Number(size) : null
+      if (count < 1 || units.length + count > 100 || (models !== null && (!Number.isSafeInteger(models) || models < 1))) return null
+      for (let i = 0; i < count; i++) {
+        const unit: TextRosterUnit = { name, models, defaultSize: true, selections: [], leading: null, warlord: name !== label }
+        members.push(unit)
+        units.push(unit)
+      }
+    }
+    if (row[1]!.includes(' + ')) groups.push(bodyguardLast(members))
+  }
+  attachGroups(units, groups)
+  const detachment = parts.at(-1)?.trim()
+  return {
+    name: hasHeader ? parts.slice(0, -3).join(' - ') : 'Imported list',
+    faction: hasHeader ? parts.at(-3)! : '',
+    disposition: hasHeader ? parts.at(-2)! : null,
+    detachment: hasHeader && detachment && !/^no detachment$/i.test(detachment) ? detachment : null,
+    limit: null,
+    ...(hasHeader ? { reportedPoints: printedNumber(titled![2]!) } : {}),
+    defaultLoadouts: true,
+    units,
+  }
+}
+
+/** A Simple Text label can append selected gear to a datasheet whose own name also contains "with". */
+export function listForgeSimpleBaseNames(name: string) {
+  return [...name.matchAll(/ with /gi)].reverse().map((match) => name.slice(0, match.index))
 }
 /**
  * ListForge's detailed text export.

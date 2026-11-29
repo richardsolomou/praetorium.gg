@@ -1,4 +1,5 @@
-import { toggled } from '../../../core/collections'
+import { groupBy, toggled } from '../../../core/collections'
+import { newRecruitShareId } from '../../../core/newRecruit'
 import { useMutation } from '@tanstack/react-query'
 import { Copy, LoaderCircle, Search, TriangleAlert } from 'lucide-react'
 import { posthog } from 'posthog-js'
@@ -6,7 +7,6 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { Problem } from '../../components/Problem'
 import { ProgressBar } from '../../components/ProgressBar'
 import { findImportableRosters } from '../../functions'
@@ -15,7 +15,7 @@ import { reportImportFailure } from './RosterImport'
 import { isMatchedImport, type MatchedImport } from './importedSetup'
 
 type Found = Awaited<Extract<Awaited<ReturnType<typeof findImportableRosters>>, { found: true }>['rosters'][number]>
-export type RosterApp = 'battlebase' | 'newrecruit'
+type RosterAppSearch = { app: 'battlebase' } | { app: 'newrecruit'; links: string[]; formId: string }
 
 const matched = (found: Found): found is Extract<Found, { kind: 'read' }> & { imported: MatchedImport } =>
   found.kind === 'read' && isMatchedImport(found.imported)
@@ -27,28 +27,30 @@ const complete = (imported: MatchedImport) => !imported.unknown.length && !impor
  * `onImport` saves the chosen lists, or is absent where only one list may be kept, as for a visitor.
  */
 export function RosterAppImport({
-  app,
+  search,
+  className,
   working,
+  onSearching,
   onReview,
   onImport,
 }: {
-  app: RosterApp
+  search: RosterAppSearch
+  className?: string
   working: boolean
+  onSearching: (searching: boolean) => void
   onReview: (imported: MatchedImport) => void
   onImport?: (imported: readonly MatchedImport[]) => void
 }) {
+  const { app } = search
   const [username, setUsername] = useState('')
-  const [links, setLinks] = useState('')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [progress, setProgress] = useState<{ read: number; total: number } | null>(null)
   const find = useMutation({
     mutationFn: async () => {
       setProgress(null)
+      if (search.app === 'newrecruit' && search.links.length > 20) throw new Error('Paste up to 20 New Recruit share links at a time.')
       const result = await findImportableRosters({
-        data:
-          app === 'battlebase'
-            ? { source: 'battlebase', username: username.trim() }
-            : { source: 'newrecruit', links: links.split(/\s+/).filter(Boolean).slice(0, 20) },
+        data: app === 'battlebase' ? { source: 'battlebase', username: username.trim() } : { source: 'newrecruit', links: search.links },
       })
       if (!result.found) return result
       const total = result.rosters.length
@@ -64,6 +66,8 @@ export function RosterAppImport({
       )
       return { found: true as const, rosters }
     },
+    onMutate: () => onSearching(true),
+    onSettled: () => onSearching(false),
     onError: () => posthog.capture('roster_app_import_failed', { source: app, reason: 'request' }),
     onSuccess: (result) => {
       posthog.capture('roster_app_import_found', {
@@ -104,17 +108,20 @@ export function RosterAppImport({
     setChosen(new Set())
   }
   const rosters = find.data?.found ? find.data.rosters : null
+  const unread = groupBy(rosters?.filter((found) => found.kind === 'unread') ?? [], (found) => found.problem)
   const picked =
     rosters?.filter((found) => matched(found) && chosen.has(found.key)).map((found) => (found as { imported: MatchedImport }).imported) ??
     []
 
   return (
-    <div className="space-y-3">
+    <div className={className ? `space-y-3 ${className}` : 'space-y-3'}>
       <form
+        id={search.app === 'newrecruit' ? search.formId : undefined}
+        hidden={search.app === 'newrecruit'}
         className="space-y-1"
         onSubmit={(event) => {
           event.preventDefault()
-          find.mutate()
+          if (!find.isPending && !working) find.mutate()
         }}
       >
         {app === 'battlebase' ? (
@@ -140,26 +147,7 @@ export function RosterAppImport({
             </div>
             <p className="text-xs text-dim">Anyone’s public rosters, yours or another player’s.</p>
           </>
-        ) : (
-          <>
-            <Label htmlFor="import-newrecruit-links">New Recruit share links, one per line</Label>
-            <Textarea
-              id="import-newrecruit-links"
-              value={links}
-              rows={3}
-              maxLength={4_000}
-              placeholder="https://www.newrecruit.eu/app/list/…"
-              className="bg-sunken px-4 py-3 font-mono leading-relaxed md:text-2xs dark:bg-sunken"
-              onChange={(event) => {
-                setLinks(event.target.value)
-                restart()
-              }}
-            />
-            <Button type="submit" className="w-full" disabled={!links.trim() || find.isPending || working}>
-              {find.isPending ? <LoaderCircle className="animate-spin" /> : <Search />} Find lists
-            </Button>
-          </>
-        )}
+        ) : null}
       </form>
       {find.isPending ? (
         <ProgressBar
@@ -175,14 +163,31 @@ export function RosterAppImport({
       {rosters?.length ? (
         <ul className="space-y-1.5" aria-label="Lists found">
           {rosters.map((found) => {
+            if (found.kind === 'unread') {
+              const affected = unread.get(found.problem)!
+              if (affected[0] !== found) return null
+              return (
+                <li key={found.key} className="flex items-start gap-2 rounded-lg border border-edge bg-sunken p-3 text-sm text-dim">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
+                  <div className="min-w-0">
+                    <p>{found.problem}</p>
+                    {search.app === 'newrecruit'
+                      ? affected.map(({ key }) => (
+                          <p key={key} className="text-xs break-all">
+                            {search.links.find((url) => (newRecruitShareId(url) ?? url) === key) ?? key}
+                          </p>
+                        ))
+                      : affected.length > 1 && <p className="text-xs">{countLabel(affected.length, 'list')}</p>}
+                  </div>
+                </li>
+              )
+            }
             if (!matched(found))
               return (
                 <li key={found.key} className="flex items-start gap-2 rounded-lg border border-edge bg-sunken p-3 text-sm text-dim">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
                   <span>
-                    {found.kind === 'read'
-                      ? `${found.imported.name}: ${found.imported.unknown[0]?.reason ?? 'its army was not recognised'}`
-                      : found.problem}
+                    {found.imported.name}: {found.imported.unknown[0]?.reason ?? 'its army was not recognised'}
                   </span>
                 </li>
               )

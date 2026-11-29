@@ -1,6 +1,5 @@
 import { type ComponentProps, memo } from 'react'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import type { AttachmentRow } from '../../../core/attachmentRows'
 import { remember } from '../../../core/collections'
 import { currentEntryId } from '../../../core/retiredCatalogueIds'
@@ -15,7 +14,7 @@ import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } fr
 import { type AttachChoice, UnitCard } from './builder/UnitCard'
 import { canAddCopy, type LimitUnlocks, unitLimitMessage } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
-import { RosterUnits } from './RosterPresentation'
+import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
@@ -275,15 +274,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           ))}
         </>
       ) : loading ? (
-        <output className="block py-3" aria-label="Loading roster units">
-          <span className="sr-only">Loading roster units…</span>
-          <Skeleton className="mb-3 h-4 w-28" />
-          <span className="grid gap-2">
-            {picks.map((pick) => (
-              <Skeleton key={pick.key} className="h-24" />
-            ))}
-          </span>
-        </output>
+        <div aria-busy>
+          <output className="sr-only">Loading roster units…</output>
+          <RosterUnitSkeleton rows={picks.map((pick) => pick.key)} layout={layout} />
+        </div>
       ) : building ? (
         <div className="space-y-3 py-6">
           <h2 className="text-xl">Add your first unit</h2>
