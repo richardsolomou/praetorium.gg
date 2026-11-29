@@ -286,6 +286,7 @@ function compactUnits(
     unitOf(data.unit).models.push({ name: named(record.id), min: data.min, max: data.max, wargear: counted(data.wargear) })
   }
   const options = new Map<string, VsDataUnit['options'][number]>()
+  const optionData: { data: z.infer<typeof optionDataSchema>; option: VsDataUnit['options'][number] }[] = []
   for (const record of recordsOf('rosters', 'roster-option')) {
     const data = optionDataSchema.parse(record.data)
     const option: VsDataUnit['options'][number] = {
@@ -305,7 +306,30 @@ function compactUnits(
         : {}),
     }
     options.set(record.id, option)
+    optionData.push({ data, option })
     unitOf(data.unit).options.push(option)
+  }
+  // An option whose choices a fuller option of the same models also offers, replacing what it replaces and more, also takes
+  // the place of what that option gives every model, as a Voidreaver's blaster takes a shuriken rifle's: a choice its caps
+  // hold back is a swap of its own.
+  for (const { data, option } of optionData) {
+    const via = optionData.flatMap(({ data: fuller }) => {
+      const replaced = Object.entries(data.replaces ?? {})
+      const more = Object.entries(fuller.replaces ?? {})
+      const covers =
+        fuller !== data &&
+        fuller.unit === data.unit &&
+        fuller.carrier === data.carrier &&
+        replaced.length > 0 &&
+        more.length > replaced.length &&
+        replaced.every(([id, count]) => fuller.replaces?.[id] === count) &&
+        data.choices.every((choice) => fuller.choices.includes(choice))
+      if (!covers) return []
+      const capped = new Set((fuller.caps ?? []).flatMap((cap) => cap.choices))
+      const given = fuller.choices.filter((choice) => !data.choices.includes(choice) && !capped.has(choice))
+      return given.length ? [{ choices: given.map(named), replaces: counted(fuller.replaces!) }] : []
+    })
+    if (via.length) option.via = via
   }
   // A limit for every so many of the unit's models on choices across its options, as a Voidreaver squad's one blaster or
   // shredder in five, is each option's cap, marked as shared where it counts the others' choices too.

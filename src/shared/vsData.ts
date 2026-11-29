@@ -229,6 +229,8 @@ export const vsDataUnitSchema = z.object({
       choose: z.object({ min: z.number().int(), max: z.number().int() }),
       choices: z.array(z.string()),
       replaces: countedSchema.optional(),
+      /** What else its choices take the place of: a fuller option's every-model choices, with what that option replaces. */
+      via: z.array(z.object({ choices: z.array(z.string()), replaces: countedSchema })).optional(),
       /** Limits on its choices, `shared` where one counts the same choices in the unit's other options too. */
       caps: z
         .array(

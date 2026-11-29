@@ -441,6 +441,54 @@ it('keeps a limit a unit puts on several options together as a shared cap on eac
   ])
 })
 
+it('names the swap an option also takes the place of, where a fuller option offers the same choices', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'aeldari.corsair-voidreavers'
+  const base = { unit, carrier: `${unit}.voidreaver`, per: 'carrier', choose: { min: 0, max: 1 } }
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [5, 10] }),
+    roster('roster-option', `${unit}.sword`, {
+      ...base,
+      choices: [`${unit}.blaster`, `${unit}.shredder`],
+      replaces: { [`${unit}.power-sword`]: 1 },
+    }),
+    roster('roster-option', `${unit}.kit`, {
+      ...base,
+      choices: [`${unit}.shuriken-rifle`, `${unit}.shuriken-cannon`, `${unit}.shredder`, `${unit}.blaster`],
+      replaces: { [`${unit}.power-sword`]: 1, [`${unit}.shuriken-pistol`]: 1 },
+      caps: [{ choices: [`${unit}.shuriken-cannon`], max: 1, per: { models: 10 } }],
+    }),
+    roster('model', `${unit}.voidreaver`, { unit, min: 5, max: 10, wargear: {} }, 'Corsair Voidreaver'),
+    ...[
+      ['blaster', 'Blaster'],
+      ['shredder', 'Shredder'],
+      ['shuriken-rifle', 'Shuriken rifle'],
+      ['shuriken-cannon', 'Shuriken cannon'],
+      ['power-sword', 'Power sword'],
+      ['shuriken-pistol', 'Shuriken pistol'],
+    ].map(([id, name]) => roster('wargear', `${unit}.${id}`, {}, name)),
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].options.map((kept: { via?: unknown }) => kept.via)).toEqual([
+    undefined,
+    [
+      {
+        choices: ['Shuriken rifle'],
+        replaces: [
+          ['Power sword', 1],
+          ['Shuriken pistol', 1],
+        ],
+      },
+    ],
+  ])
+})
+
 it('keeps each invulnerable save a unit’s profiles print, a model’s own by its name, a condition by its summary', () => {
   const profile = (id: string, data: unknown, name = id) => ({ kind: 'unit-profile', id, name, aliases: [], category: 'profiles', data })
   const files = vsDataReleaseFiles([
