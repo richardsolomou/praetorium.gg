@@ -1,6 +1,6 @@
 import { sameMissionId } from '../../../../core/legacyIds'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Maximize2, Shuffle } from 'lucide-react'
+import { Check, Maximize2 } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,7 +9,7 @@ import { groupBy } from '../../../../core/collections'
 import type { BattleView } from '../../../../core/battleView'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
 import { battleMatchupIds } from '../battlefieldLayout'
-import { CHOSEN } from './chrome'
+import { CHOSEN, SelectRandom } from './chrome'
 import { Dialog } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
 import { TerrainBoard } from '../../reference/missions/TerrainBoard'
@@ -82,17 +82,11 @@ export function Battlefield({ view, send, pending, allowedIds, matchup }: Props)
         </div>
         {fixedByOrganizer ? <p className="text-sm text-dim">The organizer set this battlefield.</p> : null}
         {!singleColosseum && !fixedByOrganizer ? (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pending || !available.length}
-            onClick={() => {
-              const option = randomItem(available)
-              if (option) send({ kind: 'set-battlefield', patternId: option.deployment.id, terrainLayoutId: option.terrain.id })
-            }}
-          >
-            <Shuffle /> Select random
-          </Button>
+          <SelectRandom
+            options={available}
+            disabled={pending}
+            onSelect={(option) => send({ kind: 'set-battlefield', patternId: option.deployment.id, terrainLayoutId: option.terrain.id })}
+          />
         ) : null}
       </div>
       {/* An unanswered request is not an empty pack, so the three cards are reserved until one of them is. */}
@@ -251,8 +245,6 @@ export function ChosenBattlefield({ view }: { view: BattleView }) {
     </>
   )
 }
-
-const randomItem = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)]
 
 /** The three layout cards at their final geometry, while the pack is still being read. */
 function LayoutsLoading() {

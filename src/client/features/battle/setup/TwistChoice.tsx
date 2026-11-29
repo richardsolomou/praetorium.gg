@@ -2,7 +2,7 @@ import { sameMissionId } from '../../../../core/legacyIds'
 import { Button } from '@/components/ui/button'
 import { primaryUnapplied, PrimaryTwistNote, type Twist, TwistInfo } from '../MissionTwist'
 import type { PrimaryReplacement } from '../../../../contracts/missions'
-import { CHOOSABLE, CHOSEN, SetupNote } from './chrome'
+import { CHOOSABLE, CHOSEN, SelectRandom, SetupNote } from './chrome'
 
 /** Offer only twists printed by the pack, including “No twist”; each option’s rule text is available before selection. */
 export function TwistChoice({
@@ -103,11 +103,17 @@ function SharedPrimaryChoice({
   const reroll = roll.reroll.length ? `, re-rolling a ${roll.reroll.join(' or ')}` : ''
   return (
     <fieldset className="mt-3">
-      <legend className="text-sm font-medium text-dim">Primary for both sides</legend>
-      <p className="mt-0.5 text-xs text-dim">
-        {replacement.agreement ? 'Agree on one, or roll' : 'Roll'} a {roll.die}
-        {reroll}.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <legend className="text-sm font-medium text-dim">Primary for both sides</legend>
+          <p className="mt-0.5 text-xs text-dim">
+            {replacement.agreement ? 'Agree on one, or roll' : 'Roll'} a {roll.die}
+            {reroll}.
+          </p>
+        </div>
+        {/* One option per face the die gives a primary on, so the spare faces it re-rolls weigh nothing. */}
+        <SelectRandom options={roll.results.map((result) => result.primary)} disabled={disabled} onSelect={onChoose} />
+      </div>
       <div className="mt-1 grid gap-2 sm:grid-cols-3">
         {replacement.candidates.map((id) => {
           const chosen = sameMissionId(chosenId, id)
