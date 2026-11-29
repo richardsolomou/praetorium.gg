@@ -68,7 +68,10 @@ export type VsAttachment = {
   joins?: AttachmentJoin[]
   /** As a bodyguard, the attachments it takes beyond the core one leader and one support unit. */
   capacity?: VsCapacity
-  /** The catalogue's hosts VS Data does not name stay, all of them or these, where VS Data's are known wrong or unsettled. */
+  /**
+   * The catalogue's hosts VS Data does not name stay: all of them where its record is incomplete, or these, which the unit's
+   * own selection unlocks.
+   */
   catalogueHosts?: true | string[]
   /** Hosts ruled from the datasheet that VS Data refuses even where `catalogueHosts` keeps the catalogue's others. */
   refused?: string[]
