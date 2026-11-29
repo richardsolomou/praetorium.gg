@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.280.44 (2026-11-29)
+
+### Patch Changes
+
+- d207d91: [battles] The Skull Altar now has Infiltrators, as its datasheet prints.
+- 26722bb: [rosters] Starfangs offer Scouts 7", as their datasheet gives them.
+- 5be842f: [rosters] The Contemptor-Achillus, Phantom Titan, Troupe, Ratlings, Sword Brethren, Atalan Jackals, Inquisitorial Chimera, Space Marine Lieutenant, Triarch Praetorians, Tidewall Shieldline and Watch Master are now built as the official app prints them, with its sizes, weapon counts and wargear.
+- 5be842f: [rosters] The Chaos Reaver, Warbringer Nemesis, Warhound and Warlord Titans are now built as the official app prints them, with its weapon counts and wargear.
+- 5be842f: [rosters] Every book's Defiler is now built as the official app prints it, with its weapon counts and wargear.
+- 5be842f: [rosters] The Victrix Honour Guard is now built as the official app prints it.
+
 ## 0.280.43 (2026-11-29)
 
 ### Patch Changes
