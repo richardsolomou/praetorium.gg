@@ -9,3 +9,6 @@ it('keeps a deployment ability something else gives the unit', () =>
 
 it('leaves out a core ability only some of the models have', () =>
   expect(deploymentRules([], { own: [{ ability: 'scouts', inches: 6, models: ['sergeant'] }], granted: [] }).prebattleRules).toEqual([]))
+
+it('leaves out a core ability something the unit takes removes', () =>
+  expect(deploymentRules([], { own: [{ ability: 'infiltrators' }], granted: [], removed: ['Infiltrators'] }).prebattleRules).toEqual([]))

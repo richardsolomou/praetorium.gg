@@ -37,7 +37,15 @@ import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { vsFirstPickOf } from './vsDataPicks'
 import { battleSizesOf, buildPick, savedVersionOf, vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickPrices } from './vsDataBuild'
-import { contextualAbilityNamesIn, datasheetIn, modelLinesOf, offeredPicksIn, toughnessOf, vsEnhancementGrantsOf } from './catalogue'
+import {
+  contextualAbilityNamesIn,
+  datasheetIn,
+  modelLinesOf,
+  offeredPicksIn,
+  removedAbilitiesIn,
+  toughnessOf,
+  vsEnhancementGrantsOf,
+} from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
@@ -1111,6 +1119,7 @@ function calculateRoster(
             ...contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
             ...(unit.vs ? vsEnhancementGrantsOf(loaded, unit.vs.unit) : []),
           ],
+          removed: removedAbilitiesIn(loaded, abilityContext),
         },
       )
       // A unit already holding the ability has nothing to gain from the pick.
