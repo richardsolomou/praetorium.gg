@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.280.45 (2026-11-29)
+
+### Patch Changes
+
+- 152a872: [battles] An Iron-master or Memnyr Strategist with Fârstrydr Node in Hearthfyre Arsenal now gets Deep Strike in battle setup.
+- 152a872: [battles] A Shadowseer with Mistweave in Fateful Performance now gets Infiltrators in battle setup.
+- ce229d4: [rosters] A saved unit that swapped a piece of wargear, such as a Wraithknight's scattershield for a heavy wraithcannon, no longer also shows the wargear it gave up.
+
 ## 0.280.44 (2026-11-29)
 
 ### Patch Changes
