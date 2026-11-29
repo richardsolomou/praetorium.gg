@@ -7,7 +7,7 @@
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
  * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write] [--json <file>]
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -47,6 +47,7 @@ import { same } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsShellIn } from '../src/shared/vsDataShell'
+import type { ChoiceParityResult } from './lib/progress'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -54,6 +55,7 @@ const { values, positionals } = parseArgs({
     edition: { type: 'string' },
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
+    json: { type: 'string' },
   },
 })
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
@@ -911,6 +913,23 @@ for (const [check, byUnit] of differences) {
   if (!checked.has(check)) console.log(`${check}: ${byUnit.size} datasheets`)
   if (!values.list) continue
   for (const [unit, details] of byUnit) console.log(`  ${check} | ${definitions.get('unit', unit)!.name} (${unit}): ${details.join('; ')}`)
+}
+
+// Each compared datasheet's own verdict, for `scripts/progress.ts`: each check it differs on with why, leaving out the
+// differences where VS Data follows the app, which keep it agreeing.
+if (values.json) {
+  const result: ChoiceParityResult = {
+    edition: version.edition.id,
+    units: [...compared].toSorted().map((unit) => ({
+      unit,
+      held: HELD_BACK.get(unit),
+      differences: Object.fromEntries(
+        [...differences].flatMap(([check, byUnit]) => (!accepted(check) && byUnit.has(unit) ? [[check, byUnit.get(unit)!]] : [])),
+      ),
+    })),
+  }
+  fs.mkdirSync(path.dirname(values.json), { recursive: true })
+  fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
 }
 
 // The datasheets the builder fields by VS Data: every matched-play one compared that differs only where VS Data follows the app.

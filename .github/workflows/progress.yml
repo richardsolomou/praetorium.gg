@@ -1,0 +1,82 @@
+name: Progress
+
+# Keeps #2007's two progress issues current: what list building takes from VS Data, and the code still reading BSData,
+# Game Datacards or the MFM fork. Each rules version's parity runs in its own job, as the tools ask for one process each.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: progress
+  cancel-in-progress: true
+
+jobs:
+  editions:
+    runs-on: ubuntu-latest
+    outputs:
+      editions: ${{ steps.list.outputs.editions }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - id: list
+        run: echo "editions=$(pnpm --silent exec tsx scripts/progress.ts editions)" >> "$GITHUB_OUTPUT"
+
+  parity:
+    needs: editions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJSON(needs.editions.outputs.editions) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: ./.github/actions/catalogue-sync
+        with:
+          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+      - name: Compare what the builder offers
+        run: pnpm exec tsx scripts/vsDataChoiceParity.ts --edition '${{ matrix.edition }}' --json 'data-dev/progress/${{ matrix.edition }}.choice.json'
+      - name: Compare attachments and transports
+        run: |
+          pnpm exec tsx scripts/vsDataAttachmentParity.ts catalogue-data '${{ matrix.edition }}'
+          cp 'data-dev/vs-data-attachment-parity-${{ matrix.edition }}.json' data-dev/progress/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: progress-${{ matrix.edition }}
+          path: data-dev/progress/
+          retention-days: 3
+
+  publish:
+    needs: parity
+    # A rules version whose parity failed is left out of the table rather than holding back the others.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: ./.github/actions/catalogue-sync
+        with:
+          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: progress-*
+          path: data-dev/progress
+          merge-multiple: true
+      - name: Update the progress issues
+        run: pnpm exec tsx scripts/progress.ts --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
