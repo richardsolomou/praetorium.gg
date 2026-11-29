@@ -66,7 +66,7 @@ export function withUnitSpread(
   const repeating = repeatedCarrierOn(path, index) ?? splitCarrierOf(selection, path, group, index)
   if (!repeating)
     return group
-      ? keepingTheSquad(selection, spreadOptions(selection, path, counts, group, index), path, index)
+      ? keepingTheSquad(selection, spreadOptions(selection, path, counts, group, index, options), path, index)
       : withSpread(selection, key, counts)
 
   // A group each model takes more than one pick from, such as a Crisis suit's two weapons, fills a model at a time.
@@ -129,6 +129,7 @@ function spreadOptions(
   counts: Readonly<Record<string, number>>,
   group: Definition,
   index: CatalogueIndex,
+  options: EvaluateOptions,
 ): Selection {
   const requested = new Set(Object.keys(counts))
   const occupants = childrenOf(group, index)
@@ -139,15 +140,14 @@ function spreadOptions(
   const holder = at(carrier, path.slice(0, -1))
   const holderDefinition = holder && index.definitions.get(holder.id)
   // A shared capacity asked for more than its models can carry, as a saved split outlives
-  // the Scions a specialist replaced, holds what they can; a lone holder's group gives up what
-  // the asked options replace, as a crest swapped for a teleport crest.
+  // the Scions a specialist replaced, holds what they can.
   const carriers =
-    isCollectiveGroup(group, index) && holderDefinition && resolve(holderDefinition, index).type === 'model'
-      ? (holder.count ?? 1)
-      : (holder?.count ?? 1) === 1
-        ? 1
-        : null
-  return updateSelection(withPlaceFor(carrier, path), path, (held) => {
+    isCollectiveGroup(group, index) && holderDefinition && resolve(holderDefinition, index).type === 'model' ? (holder.count ?? 1) : null
+  const placed = withPlaceFor(carrier, path)
+  // A lone model's group, however deep its wargear nests it, gives up what the asked options replace, as a crest swapped
+  // for a teleport crest, within the room the built model's modifiers give it.
+  const room = carriers === null && heldByLoneModel(placed, path, index) ? maximumCountAt(placed, path, group, index, options) : null
+  return updateSelection(placed, path, (held) => {
     const spread = {
       ...held,
       selections: [
@@ -158,8 +158,19 @@ function spreadOptions(
         }),
       ],
     }
-    return carriers === null ? spread : withinGroupCapacity(spread, group, carriers, index, requested)
+    if (carriers !== null) return withinGroupCapacity(spread, group, carriers, index, requested)
+    return room === null ? spread : withinGroupCapacity(spread, group, 1, index, requested, room)
   })
+}
+
+/** Whether the nearest model above a group, or the datasheet itself where no model is nearer, is one model. */
+function heldByLoneModel(selection: Selection, path: readonly string[], index: CatalogueIndex) {
+  for (let length = path.length - 1; length > 0; length--) {
+    const definition = index.definitions.get(path[length - 1]!)
+    if (definition && resolve(definition, index).type === 'model') return (at(selection, path.slice(0, length))?.count ?? 1) === 1
+  }
+  const root = index.definitions.get(selection.id)
+  return Boolean(root && resolve(root, index).type === 'model' && (selection.count ?? 1) === 1)
 }
 
 function withExpandedCarrier(selection: Selection, path: readonly string[], index: CatalogueIndex) {
@@ -714,8 +725,8 @@ function withinGroupCapacity(
   carriers: number,
   index: CatalogueIndex,
   asked: ReadonlySet<string> = new Set(),
+  most: number | null = maximumCount(definition, index),
 ): Selection {
-  const most = maximumCount(definition, index)
   const held = group.selections ?? []
   let excess = most === null ? 0 : held.reduce((total, option) => total + (option.count ?? 1), 0) - most * carriers
   if (excess <= 0) return group

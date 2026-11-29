@@ -1590,12 +1590,34 @@ describe('a spread into a group with room for one', () => {
             selectionEntries: [
               { id: 'weavefield', name: 'Weavefield crest', type: 'upgrade' as const },
               { id: 'teleport', name: 'Teleport crest', type: 'upgrade' as const },
+              { id: 'gilded', name: 'Gilded crest', type: 'upgrade' as const },
             ],
           },
         ],
       },
     ],
   }
+
+  it('keeps every asked option where a modifier gives the group more room', () => {
+    const roomier = {
+      sharedSelectionEntries: [
+        {
+          ...champion.sharedSelectionEntries[0]!,
+          selectionEntryGroups: [
+            {
+              ...champion.sharedSelectionEntries[0]!.selectionEntryGroups[0]!,
+              modifiers: [{ type: 'increment' as const, field: 'crest-max', value: 1 }],
+            },
+          ],
+        },
+      ],
+    }
+    const built = buildUnit('champion', indexOf(roomier), undefined, undefined, {
+      spreads: { crest: { teleport: 1, weavefield: 0, gilded: 1 } },
+    })!
+    const crest = built.selection.selections?.find((held) => held.id === 'crest')
+    expect(crest?.selections?.map((held) => held.id).toSorted()).toEqual(['gilded', 'teleport'])
+  })
 
   it('gives up the default the asked option replaces', () => {
     const built = buildUnit('champion', indexOf(champion), undefined, undefined, { spreads: { crest: { teleport: 1 } } })!
