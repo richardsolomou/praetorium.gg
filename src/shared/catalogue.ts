@@ -849,11 +849,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     profiles: uniqueProfiles(displayProfiles),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
-        vsSheetAbilities(
-          loaded,
-          context,
-          [...abilities.values()].filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
-        ),
+        // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
+        vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
         grantedAbilities,
       ),
     ),
