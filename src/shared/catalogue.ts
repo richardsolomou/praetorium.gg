@@ -1332,7 +1332,8 @@ export function removedAbilitiesIn(
  */
 function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | undefined, abilities: Datasheet['abilities']) {
   const at = context?.unitSelectionIndex
-  const holding = context && at !== undefined ? vsHoldingAt(loaded, context, at) : null
+  // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all.
+  const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
   const kept = abilities.filter((ability) => holding.counts(ability.id))
   const added = holding
