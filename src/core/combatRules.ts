@@ -79,13 +79,14 @@ export type CombatRuleEffect = {
   keyword?: string
   /** A weapon ability the attacks lose; with `keyword`, the one replaces the other. */
   lostKeyword?: string
-  /** A set value applies first, then `multiply`, then `add`; only Attacks and Damage take dice. */
+  /** A set value applies first, then `multiply`, then `divide` rounding up, then `add`; only Attacks and Damage take dice. */
   characteristic?: {
     kind: DatasheetCharacteristicKind
     nonCumulative?: boolean
     add?: number | DiceExpression
     set?: number | DiceExpression
     multiply?: number
+    divide?: number
   }
   weapon?: string
   requiresWeaponKeyword?: string
@@ -639,6 +640,7 @@ export function combatRuleProfiles(
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
               if (modifier.multiply !== undefined) adjustment.multiply = (adjustment.multiply ?? 1) * modifier.multiply
+              if (modifier.divide !== undefined) adjustment.divide = (adjustment.divide ?? 1) * modifier.divide
               if (typeof add === 'object') adjustment.dice.push(add)
               else if (modifier.nonCumulative) adjustment.exclusive = Math.min(adjustment.exclusive, add)
               else if (add < 0) adjustment.negative += add
@@ -695,7 +697,15 @@ export function combatRuleProfiles(
         const existingImprovement =
           kind === 'armour-penetration' && value.baseValue ? Math.min(0, Number(value.value) - Number(value.baseValue)) : 0
         const add = adjustment.positive + Math.min(adjustment.negative, adjustment.exclusive - existingImprovement)
-        return adjustedCharacteristic(value, add, adjustment.sources, adjustment.set, adjustment.multiply, adjustment.dice)
+        return adjustedCharacteristic(
+          value,
+          add,
+          adjustment.sources,
+          adjustment.set,
+          adjustment.multiply,
+          adjustment.divide,
+          adjustment.dice,
+        )
       })
       return { ...profile, values }
     }),
@@ -709,6 +719,7 @@ type Adjustment = {
   exclusive: number
   set?: number | DiceExpression
   multiply?: number
+  divide?: number
   dice: DiceExpression[]
   sources: string[]
 }
@@ -731,15 +742,16 @@ function withoutKeywords(value: Characteristic, lost: readonly { kind: string; s
 }
 
 /**
- * Attacks or Damage set, multiplied, then with dice added, as one roll the simulator can make: dice of one size with a
- * bonus. A multiplied roll of dice, or dice of two sizes, is no such roll, so it is written in a form no weapon parses
- * and the weapon is refused rather than approximated.
+ * Attacks or Damage set, multiplied, divided rounding up, then with dice added, as one roll the simulator can make: dice
+ * of one size with a bonus. A multiplied or divided roll of dice, or dice of two sizes, is no such roll, so it is written
+ * in a form no weapon parses and the weapon is refused rather than approximated.
  */
-function rolledCharacteristic(starting: string, multiply: number, dice: readonly DiceExpression[]) {
+function rolledCharacteristic(starting: string, multiply: number, divide: number, dice: readonly DiceExpression[]) {
   const printed = diceExpression(starting)
   if (!printed) return null
   if (multiply !== 1 && printed.dice) return `${multiply}×(${starting})`
-  const rolled = [{ ...printed, bonus: printed.bonus * multiply }, ...dice]
+  if (divide !== 1 && printed.dice) return `(${starting})÷${divide}`
+  const rolled = [{ ...printed, bonus: Math.ceil((printed.bonus * multiply) / divide) }, ...dice]
   const sides = new Set(rolled.flatMap((part) => (part.dice ? [part.sides] : [])))
   if (sides.size > 1) return rolled.map(diceText).join('+')
   return diceText({
@@ -750,8 +762,8 @@ function rolledCharacteristic(starting: string, multiply: number, dice: readonly
 }
 
 /**
- * A weapon characteristic set, multiplied and with `add` and `dice` added to its printed value, its sources recorded; a
- * value it cannot apply to stays as it is.
+ * A weapon characteristic set, multiplied, divided and with `add` and `dice` added to its printed value, its sources
+ * recorded; a value it cannot apply to stays as it is.
  */
 export function adjustedCharacteristic(
   value: Characteristic,
@@ -759,12 +771,13 @@ export function adjustedCharacteristic(
   sources: readonly string[],
   set?: number | DiceExpression,
   multiply = 1,
+  divide = 1,
   dice: readonly DiceExpression[] = [],
 ): Characteristic {
   const kind = datasheetCharacteristicKind(value.name)
   const given = set === undefined ? value.value : typeof set === 'number' ? String(set) : diceText(set)
   const rolls = kind === 'attacks' || kind === 'damage'
-  const starting = rolls && (multiply !== 1 || dice.length) ? rolledCharacteristic(given, multiply, dice) : given
+  const starting = rolls && (multiply !== 1 || divide !== 1 || dice.length) ? rolledCharacteristic(given, multiply, divide, dice) : given
   if (starting === null) return value
   let adjusted: string
   if (rolls && !/^\d+$/.test(starting)) {

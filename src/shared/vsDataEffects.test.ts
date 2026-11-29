@@ -39,6 +39,12 @@ it('names a choice by its conditions', () => {
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.label).toBe('Charged this turn · Within 6"')
 })
 
+it('reads a halved Attacks characteristic', () => {
+  const halved = { role: 'attacker', attacks: ['ranged', 'melee'], characteristic: { name: 'attacks', divide: 2 } }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [halved] }], default: 1 }))
+  expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.characteristic).toEqual({ kind: 'attacks', divide: 2 })
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({

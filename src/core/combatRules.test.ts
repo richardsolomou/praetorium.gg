@@ -273,6 +273,12 @@ describe('combat rule effects', () => {
       bonus: 2,
     })
   })
+  it('halves a weapon’s Damage, rounding up', () => {
+    const sheet = weapons()
+    sheet.profiles[0]!.values.find((value) => value.name === 'D')!.value = '3'
+    const active = [{ name: 'Damaged', effects: [{ ...rangedAttack, characteristic: { kind: 'damage' as const, divide: 2 } }] }]
+    expect(combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged')[0]?.weapon?.damage.bonus).toBe(2)
+  })
   it('refuses a weapon whose Attacks dice a rule multiplies', () => {
     const active = [{ name: 'Buff', effects: [{ ...rangedAttack, characteristic: { kind: 'attacks' as const, multiply: 2 } }] }]
     expect(combatWeapons(combatRuleProfiles(weapons(), active, 'attacker'), [], 'ranged')[0]?.weapon).toBeNull()
