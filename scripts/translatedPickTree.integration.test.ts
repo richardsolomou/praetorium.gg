@@ -20,8 +20,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
   })
 
   it('arms its tree with its own choices, so a Wraithknight that swapped its scattershield keeps none', () => {
-    const vs = { models: {}, options: { 'aeldari.wraithknight.wraithknight-scattershield': { 'aeldari.wraithknight.heavy-wraithcannon': 1 } } }
-    const built = buildPick(loaded, { entryId: wraithknight, choices: { [leftArm]: heavyWraithcannon }, vs }, { catalogueId: aeldari, detachmentIds: [] }, {})
+    const vs = {
+      models: {},
+      options: { 'aeldari.wraithknight.wraithknight-scattershield': { 'aeldari.wraithknight.heavy-wraithcannon': 1 } },
+    }
+    const built = buildPick(
+      loaded,
+      { entryId: wraithknight, choices: { [leftArm]: heavyWraithcannon }, vs },
+      { catalogueId: aeldari, detachmentIds: [] },
+      {},
+    )
     const names = (selection: Selection): string[] => [
       loaded.index.definitions.get(selection.id)?.name ?? '',
       ...(selection.selections ?? []).flatMap(names),
