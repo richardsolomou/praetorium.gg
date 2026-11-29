@@ -53,7 +53,7 @@ jobs:
         with:
           name: progress-${{ matrix.edition }}
           path: data-dev/progress/
-          retention-days: 3
+          retention-days: 1
 
   publish:
     needs: parity

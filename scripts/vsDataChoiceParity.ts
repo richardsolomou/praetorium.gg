@@ -922,7 +922,8 @@ if (values.json) {
     edition: version.edition.id,
     units: [...compared].toSorted().map((unit) => ({
       unit,
-      held: HELD_BACK.get(unit),
+      // Only the VS Data issue holding it back, as the rest paraphrases the card.
+      held: HELD_BACK.get(unit)?.split(':')[0],
       differences: Object.fromEntries(
         [...differences].flatMap(([check, byUnit]) => (!accepted(check) && byUnit.has(unit) ? [[check, byUnit.get(unit)!]] : [])),
       ),

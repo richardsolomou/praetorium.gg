@@ -242,7 +242,7 @@ const footer = `Updated by \`scripts/progress.ts\` at ${commit} on ${today}. Edi
 
 // Issue 1: what list building takes from VS Data.
 const table = renderTable(
-  releases.map((release) => release.name),
+  releases.map((release) => (release === current ? `${release.name} (current)` : release.name)),
   measures.map((measure) => ({ kind: measure.kind, cells: releases.map((release) => measure.of(release)) })),
 )
 const vsHeadline = Object.fromEntries(
