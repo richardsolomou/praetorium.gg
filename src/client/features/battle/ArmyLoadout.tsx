@@ -9,6 +9,7 @@ import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from '../rosters/builder/useDetachmentRules'
 import { FieldedUnit } from '../rosters/FieldedUnit'
+import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
 
@@ -26,6 +27,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const detachmentRules = useDetachmentRules(built.catalogueId, faction?.detachments, detachmentIds)
   const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
   const pane = useRef<HTMLDivElement>(null)
+  const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))
   // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
   useEffect(() => {
     const root = pane.current
@@ -44,7 +46,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
       {isError || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} reason={isError ? 'failed' : 'retired'} />
+        <FieldedUnit unit={unit} reason={isError ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
       ) : (
         <div className="min-w-0">
           <Loadout
@@ -63,7 +65,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
             battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
             standing={standingWargear(unit, seek?.line)}
-            unavailable={<FieldedUnit unit={unit} />}
+            unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
             // The roster editor's datasheet, so a unit reads the same in battle as where it was built.
             reference={

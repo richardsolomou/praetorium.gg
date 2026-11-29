@@ -8,7 +8,7 @@ const NOTES: Record<Reason, string> = {
   retired: 'The datasheet for the rules version this unit was played under is no longer available. This is what the list recorded.',
   failed: 'This loadout could not be loaded. This is what the list recorded.',
   'vs-only':
-    "Only the official app's data has this unit, so its wargear can't be changed here yet. This is what it takes, priced as the app prices it.",
+    "Only the official app's data has this unit, so its datasheet, its wargear choices and the simulator can't show it yet. This is what it takes, priced as the app prices it.",
 }
 
 /**

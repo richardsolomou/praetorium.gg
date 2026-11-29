@@ -20,6 +20,7 @@ import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
+import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 
 type Props = {
@@ -307,7 +308,8 @@ function BattleUnit({
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
       editable={false}
       tools={
-        onSimulate ? (
+        // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
+        onSimulate && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
           <ControlTooltip label={`Simulate ${unit.name}`}>
             <Button
               variant="ghost"
