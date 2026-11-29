@@ -5,7 +5,7 @@ import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsModels, vsWarlordOf } from './importedVsPicks'
+import { vsModels } from './importedVsPicks'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
@@ -62,6 +62,15 @@ function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, 
     }
   }
   return kinds
+}
+
+/** A VS Data unit's Character model, which a VS pick read from text holds its Warlord on; undefined where it has none. */
+export function vsCharacterOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const id = vsUnitIdOf(loaded, catalogueId, entryId)
+  return id
+    ? definitions?.modelsOf(id).find((model) => model.data.keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER'))?.id
+    : undefined
 }
 
 /**
@@ -193,7 +202,8 @@ export function vsTextPick(loaded: LoadedCatalogue, list: List, entryId: string,
     if (held.length) options[option] = Object.fromEntries(held)
   }
   allegiance ??= vsSwornIn(loaded.vsRoster, entryId)
-  const warlordModel = warlord ? vsWarlordOf(loaded, list.catalogueId, entryId) : undefined
+  const warlordModel = warlord ? vsCharacterOf(loaded, list.catalogueId, entryId) : undefined
+  if (warlord && !warlordModel) return undefined
   const vs: VsPick = {
     models,
     options,

@@ -84,7 +84,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { upgradeName, vsTextPick } from './importedVsText'
+import { upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -695,7 +695,7 @@ function importTextRoster(
   })
 
   takeEnhancementsOnce(units, loaded, detachmentIds, detachmentSelections)
-  assumeWarlord(units)
+  assumeWarlord(units, undefined, (pick) => (pick.vs && !pick.toggles ? vsCharacterOf(loaded, faction.id, pick.entryId) : undefined))
   attachTextUnits(parsed.units, units, sourceToImported)
   // VS Data decides a joiner's hosts where it records them, as the builder does; the catalogue's reading stands elsewhere.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
@@ -818,11 +818,12 @@ type Crowned = { toggles?: Record<string, number>; vs?: VsPick }
  */
 export function assumeWarlord<T extends Crowned>(picks: readonly T[], errors?: () => number, vsWarlord?: (pick: T) => string | undefined) {
   if (picks.some((pick) => pick.vs?.warlord || Object.values(pick.toggles ?? {}).some((count) => count > 0))) return
-  const candidates = picks.filter((pick) => Object.keys(pick.toggles ?? {}).length)
+  // A VS pick read with no catalogue tree has no Warlord toggle; it can be Warlord where `vsWarlord` names its model.
+  const candidates = picks.filter((pick) => Object.keys(pick.toggles ?? {}).length || (pick.vs && !pick.toggles && vsWarlord?.(pick)))
   if (!candidates.length || (candidates.length > 1 && !errors)) return
   const crown = (pick: T, count: number) => {
-    const [key] = Object.keys(pick.toggles!)
-    pick.toggles = { ...pick.toggles, [key!]: count }
+    const [key] = Object.keys(pick.toggles ?? {})
+    if (key) pick.toggles = { ...pick.toggles, [key]: count }
     if (!pick.vs) return
     const { warlord: _warlord, ...vs } = pick.vs
     const model = count ? vsWarlord?.(pick) : undefined
