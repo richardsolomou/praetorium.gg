@@ -1,6 +1,6 @@
 import { sameMissionId } from '../../../../core/legacyIds'
 import { Button } from '@/components/ui/button'
-import { changesPrimary, type Twist, TwistInfo } from '../MissionTwist'
+import { changesPrimary, PrimaryTwistNote, type Twist, TwistInfo } from '../MissionTwist'
 import { CHOOSABLE, CHOSEN, SetupNote } from './chrome'
 
 /** Offer only twists printed by the pack, including “No twist”; each option’s rule text is available before selection. */
@@ -62,12 +62,7 @@ export function TwistChoice({
         A twist is played at the table. Praetorium records which one is in play and shows what it says — it does not change the missions,
         cards or caps it tracks.
       </SetupNote>
-      {chosen && changesPrimary(chosen) ? (
-        <SetupNote className="mt-2 border-discarded/60 text-discarded">
-          {chosen.name} rewrites the Primary Mission cards. Praetorium will keep naming the missions this matchup gave each side, so score
-          the primary the twist actually leaves you holding.
-        </SetupNote>
-      ) : null}
+      {chosen && changesPrimary(chosen) ? <PrimaryTwistNote twist={chosen} className="mt-2" /> : null}
     </fieldset>
   )
 }

@@ -156,6 +156,7 @@ const readingSchema = z.strictObject({
   default: z.int().min(0).optional(),
   shown: choicesSchema.nullable().optional(),
   fallback: choicesSchema.optional(),
+  picks: z.strictObject({ max: z.int().min(2) }).optional(),
   roles: z
     .array(z.enum(['attacker', 'defender']))
     .min(1)
@@ -636,6 +637,7 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
           legacy: reading.fallback && appliable(reading.fallback.choices) ? reading.fallback.choices.map(choiceOf) : [],
           legacyDefault: reading.fallback?.default ?? 0,
           roles: reading.roles ?? [],
+          ...(reading.picks ? { picks: reading.picks.max } : {}),
         }) - 1
       leafAt.set(key, found)
     }

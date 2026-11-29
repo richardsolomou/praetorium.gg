@@ -397,12 +397,14 @@ export const profilesCarry = (profiles: readonly WeaponProfileData[], piece: str
 export const rowCarries = (row: { name: string; pieces?: readonly string[] }, piece: string) =>
   (row.pieces?.length ? row.pieces : [row.name]).some((held) => weaponPieceMatches(held, piece))
 
+// VS Data curls the apostrophe in a name such as "Exarch’s Dragon fusion gun" that the catalogue's profile keeps straight.
 const normalizeName = (name: string) =>
   name
     .replace(/^[^\p{L}\p{N}]+/u, '')
     .trim()
     .toLocaleLowerCase()
     .replaceAll(/\s+/g, '')
+    .replaceAll(/[‘’]/g, "'")
 
 /**
  * Whether a wargear option and a profile or rule are the same thing.

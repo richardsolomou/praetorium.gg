@@ -151,6 +151,20 @@ describe('rules a player chooses between during the battle', () => {
       ])[0]!.options.map((option) => option.label),
     ).toContain('Martial Excellence and Warp Blades'))
 
+  it('lets the player pick as many options at once as VS Data says the rule allows', () =>
+    expect(
+      battleChoices([
+        {
+          ...blessings,
+          reading: {
+            ...blessings.reading!,
+            compiled: { choices: blessings.reading!.compiled!.choices.slice(0, 3), defaultChoice: 0 },
+            picks: 2,
+          },
+        },
+      ])[0]!.limit,
+    ).toBe(2))
+
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,

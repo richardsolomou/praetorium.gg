@@ -73,6 +73,25 @@ describe('melee weapons by kind of model', () => {
     expect(viewedWeapons(unit(alpha('Close combat weapon', 'Alpha combat weapon')), profiles, profiles).melee[0]?.choose).toBe(true)
   })
 
+  it('gives a leader the weapon its card names even where VS Data curls the apostrophe the profile keeps straight', () => {
+    const dragon = {
+      ...alpha('Close combat weapon', 'Dragon fusion gun'),
+      name: 'Fire Dragon',
+      members: [{ id: 'dragon', choiceKey: null, baseCount: 4 }],
+    }
+    const exarch = { ...alpha('Close combat weapon', 'Exarch’s Dragon fusion gun'), name: 'Fire Dragon Exarch' }
+    const profiles = [
+      weapon('Dragon Fusion Gun', 'Ranged Weapons'),
+      weapon("Exarch's Dragon Fusion Gun", 'Ranged Weapons'),
+      melee('Close combat weapon'),
+    ]
+
+    expect(viewedWeapons(unit(dragon, exarch), profiles, profiles).ranged.map((profile) => `${profile.count} ${profile.name}`)).toEqual([
+      '4 Dragon Fusion Gun',
+      "1 Exarch's Dragon Fusion Gun",
+    ])
+  })
+
   it('does not count an Extra Attacks weapon as a choice', () => {
     const profiles = [melee('Close combat weapon'), melee('Mechadendrites', 'Extra Attacks')]
 
