@@ -170,6 +170,8 @@ export type WeaponProfileData = {
   armourPenetration?: number
   damage?: number | string
   keywords?: string[]
+  /** The target keywords, any one of which a target must hold for the profile to be used, as a Hunter mode's. */
+  onlyAgainst?: string[]
   gaps?: Gap[]
 }
 export type ConditionalAttachment = {
