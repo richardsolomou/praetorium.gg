@@ -368,9 +368,9 @@ const code = tracked.filter(
     /\.(ts|tsx|mts)$/.test(file) &&
     !/\.(test|fixtures)\.|\.d\.ts$/.test(file),
 )
-const resolveImport = (from: string, specifier: string) => {
+const resolveImport = (importer: string, specifier: string) => {
   if (!specifier.startsWith('.')) return null
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier))
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier))
   return (
     [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find(
       (candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
