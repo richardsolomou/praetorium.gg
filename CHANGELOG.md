@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.53 (2026-11-29)
+
+### Patch Changes
+
+- 57a8d1c: [simulator] Fabius Bile now gets Experimental Augmentations in his Detachment, as his HERETIC ASTARTES keyword allows.
+
 ## 0.280.52 (2026-11-29)
 
 ### Patch Changes
