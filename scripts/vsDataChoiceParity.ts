@@ -256,6 +256,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'datasheet',
+    units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
+  },
+  {
+    check: 'datasheet',
     units: /^genestealer-cults\.achilles-ridgerunners$/,
     detail:
       /^characteristics or abilities differ with genestealer-cults\.achilles-ridgerunners\.spotter with genestealer-cults\.achilles-ridgerunners\.survey-augur, which loses Survey Augur$/,
@@ -390,6 +396,48 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^imperial-agents\.subductor-squad$/,
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^imperial-agents\.exaction-squad$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^imperial-agents\.vigilant-squad$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Cyber-mastiff attacks with its mechanical bite, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^adepta-sororitas\.saint-celestine$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Geminae Superia attack with their bolt pistols and power weapons, profiles BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^chaos-space-marines\.dark-commune$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Mindwitch attacks with her close combat weapon, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^leagues-of-votann\.brokhyr-iron-master$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the Ironkin Assistant attacks with its close combat weapon, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^tau-empire\.the-twin-lance$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: each suit’s MV15 Gun Drone fires its twin pulse blaster, a profile BSData’s carrier names but its sheet never prints',
+  },
+  {
+    check: 'simulator',
+    units: /^adepta-sororitas\.paragon-warsuits$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: the same weapons, grouped 2 and 1 where BSData merges all 3, which the simulator rounds apart',
   },
 ]
 /**
