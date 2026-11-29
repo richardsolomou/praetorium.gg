@@ -65,16 +65,17 @@ function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, 
 }
 
 /**
- * A text unit of a datasheet the builder adds by VS Data in the current rules version, read straight into a VS pick from a list spelled in the
- * official app's names, which are VS Data's: its models by their lines, its wargear as the fewest selections VS Data's
- * checker accepts that give the unit what the list states, ties going to the one placing each piece on the model the
- * list prints it under. Undefined where a line names nothing of the unit's or the wargear reads more than one way.
+ * A text unit of a datasheet the builder adds by VS Data in the current rules version, read straight into a VS pick
+ * from a list spelled in the official app's names, which are VS Data's: its models by their lines, its wargear as the
+ * fewest selections VS Data's checker accepts that give the unit what the list states, ties going to the one placing
+ * each piece on the model the list prints it under. Undefined where a line names nothing of the unit's or the wargear
+ * reads more than one way.
  */
 export function vsTextPick(loaded: LoadedCatalogue, list: List, entryId: string, unit: TextRosterUnit): VsPick | undefined {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
   // An earlier rules version keeps reading through the catalogue until BSData leaves.
-  if (loaded.edition || !definitions || !id || !isVsNative(loaded, id) || unit.unread?.length) return undefined
+  if ((loaded.edition && !loaded.edition.default) || !definitions || !id || !isVsNative(loaded, id) || unit.unread?.length) return undefined
   const datasheet = definitions.get('unit', id)!
   const kinds = definitions.modelsOf(id)
   const modelNamed = (name: string) => kinds.find((model) => same(model.name) === same(name))
