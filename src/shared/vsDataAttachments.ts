@@ -5,6 +5,8 @@ import type { AttachmentData, ConditionalAttachment, VsDataDefinitions } from '.
 import { idsIn, type VsDataIds } from './vsDataPoints'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
+/** The fields of an attachment record that name its hosts, which a gap in leaves the list incomplete. */
+const HOST_FIELDS = new Set(['leads', 'supports', 'conditional', 'joins'])
 
 const AGENTS_LEGENDS_SQUADS = [
   'imperial-agents.deathwatch-terminator-squad',
@@ -27,6 +29,36 @@ const CATALOGUE_HOSTS: Readonly<Record<string, true | readonly string[]>> = {
   'imperial-agents.watch-captain-artemis': AGENTS_LEGENDS_SQUADS,
   'space-marines.judiciar-xacharus': ['deathwatch.fortis-kill-team'],
   'space-marines.chaplain-kastiel': ['deathwatch.fortis-kill-team'],
+}
+
+const CODEX_DEATHWATCH_SQUADS = [
+  'deathwatch.deathwatch-terminator-squad',
+  'deathwatch.fortis-kill-team',
+  'deathwatch.indomitor-kill-team',
+  'deathwatch.spectrus-kill-team',
+]
+
+/**
+ * Hosts ruled from the datasheet that the catalogue's reading never adds back, though the joiner's record has a gap where
+ * it names hosts, each with its reason.
+ */
+const RULED_REFUSALS: Readonly<Record<string, { hosts: readonly string[]; reason: string }>> = {
+  'space-marines.champion-of-the-chapter': {
+    hosts: ['black-templars.chaplain-grimaldus'],
+    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
+  },
+  'space-marines.librarius-adept': {
+    hosts: ['black-templars.chaplain-grimaldus'],
+    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
+  },
+  'imperial-agents.inquisitor-eisenhorn': {
+    hosts: CODEX_DEATHWATCH_SQUADS,
+    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
+  },
+  'imperial-agents.inquisitor-in-terminator-armour': {
+    hosts: CODEX_DEATHWATCH_SQUADS,
+    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
+  },
 }
 
 /**
@@ -133,10 +165,17 @@ export function vsAttachmentsIndex(
     if (!record) continue
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(record.data))
     const found = resolved.get(unit)
-    // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, keeps the catalogue's hosts too.
-    const kept = CATALOGUE_HOSTS[unit] ?? (definitions.get('unit', unit) ? undefined : true)
+    // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, or whose record has a gap where it
+    // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
+    const incomplete = !definitions.get('unit', unit) || record.data.gaps?.some((gap) => HOST_FIELDS.has(gap.field))
+    const kept = CATALOGUE_HOSTS[unit] ?? (incomplete ? true : undefined)
+    const refused = [...new Set((RULED_REFUSALS[unit]?.hosts ?? []).flatMap(namesOf))]
     if (found)
-      attachments[entryId] = kept ? { ...found, catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : found
+      attachments[entryId] = {
+        ...found,
+        ...(kept ? { catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : {}),
+        ...(refused.length ? { refused } : {}),
+      }
   }
   return attachments
 }
