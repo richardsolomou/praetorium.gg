@@ -40,6 +40,9 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
     await expect(card).toContainText(gun)
     await expect(card).not.toContainText(`2x ${gun}`)
     await expect(card).not.toContainText('Dual Caestus Fists')
+    // The swap replaces one of the two projectors as well as the fists.
+    await expect(card).toContainText('Twin Neutronium Cascade Projectors')
+    await expect(card).not.toContainText('2x Twin Neutronium Cascade Projectors')
     await expect.poll(() => guestDraft(page)).not.toBe(before)
     taken = swap
   }
