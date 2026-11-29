@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.50 (2026-11-29)
+
+### Patch Changes
+
+- ea1f210: [rosters] Importing Praetorium's text export of a list on an earlier rules version now reads its units as the official app printed them in that version.
+- ea1f210: [rosters] Lists on an earlier rules version now build the units you add as the official app printed them in that version.
+
 ## 0.280.49 (2026-11-29)
 
 ### Patch Changes
