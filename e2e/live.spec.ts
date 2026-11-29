@@ -16,6 +16,8 @@ test('a battle stays in step across two devices', async ({ browser }) => {
 
   // Only the side's own players gain its command points; the table across reads the count.
   await expect(panel(bob, 'Necrons').getByRole('button', { name: '+1 CP' })).toHaveCount(0)
+  // A press made before Alice's page hears Bob end her command phase is sent against an older history and comes back stale.
+  await expect(alice.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await panel(alice, 'Necrons').getByRole('button', { name: '+1 CP' }).click()
   await expect(panel(alice, 'Necrons').locator('[data-stat="cp"]')).toHaveText('2')
   await expect(panel(bob, 'Necrons').locator('[data-stat="cp"]')).toHaveText('2')
