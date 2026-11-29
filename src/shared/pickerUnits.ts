@@ -3,8 +3,7 @@ import { attachmentPartyOf } from '../core/attach'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
-import { datasheetSearchFieldsIn } from './catalogue'
-import { detachmentUnitFacts, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
+import { detachmentUnitFacts, searchFieldsOf, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
 import { factionDisplayName } from './factionNames'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
@@ -18,7 +17,9 @@ const attachmentCache = new WeakMap<
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return cachedIn(attachmentCache, loaded, `${catalogueId}:${entryId}`, () => {
-    const definition = loaded.index.definitions.get(entryId)!
+    const definition = loaded.index.definitions.get(entryId)
+    // A unit only VS Data defines joins no other unit until attachments are read by VS Data ID.
+    if (!definition) return {}
     return attachmentPartyOf(
       definition,
       loaded.index,
@@ -29,7 +30,7 @@ function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId
 
 /** Search reads the keywords the chosen detachments grant, as Abhuman Auxiliaries makes Ratlings ABHUMAN. */
 function pickerSearchFields(loaded: LoadedCatalogue, catalogueId: string, entryId: string, detachments: readonly Selection[]) {
-  const fields = datasheetSearchFieldsIn(loaded, catalogueId, entryId)
+  const fields = searchFieldsOf(loaded, catalogueId, entryId)
   const granted = detachmentUnitFacts(loaded, catalogueId, entryId, detachments)?.keywords
   return fields && granted ? { ...fields, keywords: [...new Set([...fields.keywords, ...granted])] } : fields
 }

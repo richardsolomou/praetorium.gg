@@ -211,6 +211,9 @@ function TabletopExport({
       <DialogBody className="grid gap-3 text-sm">
         {formatChoice}
         <Omitted count={omitted} />
+        {file?.leftOutOfFile?.length ? (
+          <p className="text-dim">Not in this file yet, as it can't hold them: {file.leftOutOfFile.join(', ')}.</p>
+        ) : null}
         <h3 id="roster-export-steps" className="eyebrow">
           Load it in Tabletop Simulator
         </h3>

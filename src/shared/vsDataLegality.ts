@@ -7,7 +7,7 @@ import { remember } from '../core/collections'
 import { isNonMatchedPlayName } from '../core/name'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
-import { datasheetOf, idsIn, inBook, type VsDataIds } from './vsDataPoints'
+import { datasheetOf, idsIn, inBook, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
  * A rules version's VS Data roster definitions, and the IDs its saved lists hold read as VS Data's: each
@@ -53,6 +53,9 @@ export function vsRosterData(
     if (nameOf(datasheetOf(entryId)) && (definitions.get('unit', id) || definitions.unavailable.has(id))) units[entryId] = id
     else if (entryId.includes('/')) units[entryId] = null
   }
+  // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
+  const mapped = new Set(Object.values(units))
+  for (const unit of definitions.all('unit')) if (!mapped.has(unit.id)) units[`${VS_ONLY_ENTRY}${unit.id}`] = unit.id
   return {
     construction,
     books: Object.fromEntries(idsIn(ids.books, edition)),

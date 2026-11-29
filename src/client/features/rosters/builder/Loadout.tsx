@@ -28,6 +28,7 @@ import { BattleChoices, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
+import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 
 type Props = {
   catalogueId: string
@@ -106,6 +107,8 @@ export function Loadout({
   // A pane that swapped units keeps nothing from the last one; one that only had a
   // count changed keeps what it was showing, so the profiles do not blink.
   const forSameUnit = (previousQuery?: { queryKey: readonly unknown[] }) => previousQuery?.queryKey[2] === unit?.entryId
+  // A unit only VS Data defines has no catalogue datasheet to load.
+  const vsOnly = Boolean(unit && isVsOnlyEntry(unit.entryId))
   const request = loadoutDatasheetsQuery(catalogueId, unit?.entryId ?? '', detachments, settledPicks, pickIndex, persistedRoster, fielded)
   const {
     data: sheets,
@@ -114,7 +117,7 @@ export function Loadout({
     isPending,
   } = useQuery({
     ...request,
-    enabled: request.enabled && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
+    enabled: request.enabled && !vsOnly && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
   useEffect(() => {
@@ -157,7 +160,7 @@ export function Loadout({
     )
   }
   if (!sheet || !availableSheet) {
-    return isError || !isPending ? (
+    return isError || !isPending || vsOnly ? (
       (unavailable ?? <Problem className="p-3 text-xs">This loadout could not be loaded. Try again shortly.</Problem>)
     ) : (
       <LoadoutLoading />

@@ -8,6 +8,7 @@ import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
+import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -620,7 +621,13 @@ export function ListBuilder({
       showOptions={building}
       persistedRoster={editable || !resolvePersistedRoster ? undefined : { id: savedId }}
       fielded={fielding}
-      unavailable={frozenSelected ? <FieldedUnit unit={frozenSelected} /> : undefined}
+      unavailable={
+        frozenSelected ? (
+          <FieldedUnit unit={frozenSelected} />
+        ) : selectedUnit && isVsOnlyEntry(selectedUnit.entryId) ? (
+          <FieldedUnit unit={{ ...selectedUnit, models: selectedUnit.size.models }} reason="vs-only" />
+        ) : undefined
+      }
       reminders={building && selected !== null ? reminders.controls : undefined}
       header={
         building && selected !== null && selectedPick ? (
@@ -891,7 +898,7 @@ export function ListBuilder({
                 frozen={Boolean(frozen)}
                 preview={preview}
                 selected={selected}
-                combatDisabled={!selectedUnit || pricePending || priceLoading}
+                combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId) || pricePending || priceLoading}
                 onCombat={(pickIndex) => openCombat(pickIndex, false)}
                 showReference={Boolean(inspectedEntryId)}
                 referenceRoute={referenceRoute}

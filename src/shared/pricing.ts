@@ -54,7 +54,7 @@ import { describedEnhancements } from './catalogueDescriptions'
 import { cardName, descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentNamed } from './factionReferences'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, unitIdsIn } from './cataloguePicker'
+import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { detachmentPoints } from './detachmentPoints'
 import {
@@ -83,7 +83,8 @@ import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { combatFactsIn, grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
-import { vsDataRefusedUnits } from './vsDataOffers'
+import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
+import { isVsOnlyEntry } from './vsDataPoints'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import type { PriceInput } from '../contracts/schemas'
@@ -129,7 +130,8 @@ function rosterForces(
     // Repeated picks need distinct top-level identities for contextual evaluation.
     if (unitCache && built.selection) built = { ...built, selection: { ...built.selection } }
     const entry = loaded.index.definitions.get(wanted.entryId)
-    const vsName = built.vs && vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)?.name
+    const vsUnit = built.vs && vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)
+    const vsName = vsUnit && vsUnitName(vsUnit)
     return [{ key, entryId: wanted.entryId, name: entry?.name ?? vsName ?? wanted.entryId, source, ...built }]
   })
   const forceSelections = new Map<string, Selection[]>([[data.catalogueId, [...roster]]])
@@ -1265,11 +1267,14 @@ function calculateRoster(
         enhancements: selectedEnhancements,
         upgrades,
         wargear: held,
-        group: shelfIn(
-          loaded.index,
-          unit.entryId,
-          unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
-        ),
+        // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
+        group: isVsOnlyEntry(unit.entryId)
+          ? shelfOfNames(unitKeywords)
+          : shelfIn(
+              loaded.index,
+              unit.entryId,
+              unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
+            ),
         ...attachment,
         keywords: unitKeywords,
       }

@@ -44,7 +44,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
       {isError || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} failed={isError} />
+        <FieldedUnit unit={unit} reason={isError ? 'failed' : 'retired'} />
       ) : (
         <div className="min-w-0">
           <Loadout
