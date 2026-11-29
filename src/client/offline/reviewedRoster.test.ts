@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { saveRosterSchema } from '../../contracts/schemas'
+import type { RosterPick } from '../../core/roster'
 import { requireReviewedRoster } from './reviewedRoster'
 
 const original = saveRosterSchema.parse({
@@ -51,12 +52,8 @@ it('refuses a retained roster after reviewing the same content on current rules'
 
 it('reads a pick served a translation as the VS pick the server keeps in its place', () => {
   const vs = { models: { trooper: 5 }, options: {} }
-  expect(() =>
-    requireReviewedRoster(
-      { ...original, picks: [{ entryId: 'squad', vs }] },
-      { ...original, picks: [{ entryId: 'squad', translatedVs: vs }] },
-    ),
-  ).not.toThrow()
+  const served: RosterPick = { entryId: 'squad', translatedVs: vs }
+  expect(() => requireReviewedRoster({ ...original, picks: [{ entryId: 'squad', vs }] }, { ...original, picks: [served] })).not.toThrow()
 })
 
 it('names what makes a reviewed roster unsaveable instead of reporting a change', () => {
