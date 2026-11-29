@@ -1,23 +1,20 @@
 import { ownByName, type OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
-import { remember } from '../core/collections'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
-import { type VsDataDefinitions, vsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities } from '../core/vsDataRoster'
+import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withoutRemovedKeywords } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
-const definitionsOf = new WeakMap<LoadedCatalogue, VsDataDefinitions | null>()
-
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
 export const vsDefinitionsOf = (loaded: LoadedCatalogue): VsDataDefinitions | null =>
-  remember(definitionsOf, loaded, () => (loaded.vsRoster ? vsDataDefinitions(loaded.vsRoster.construction) : null))
+  loaded.vsRoster ? vsRosterDefinitions(loaded.vsRoster) : null
 
 /** The battle sizes the loaded rules version records, which a list's format rules read. */
 export const battleSizesOf = (loaded: LoadedCatalogue): BattleSize[] =>
@@ -258,8 +255,9 @@ export function vsPickModelKeywords(
   const definitions = vsDefinitionsOf(loaded)
   const groups = new Map<string, { models: string[]; keywords: string[] }>()
   for (const model of definitions?.modelsOf(built.unit.unit) ?? []) {
-    if (!built.unit.models?.[model.id] || !model.data.keywords?.length) continue
-    const keywords = model.data.keywords.map(keywordName)
+    const held = definitions && model.data.keywords ? withoutRemovedKeywords(definitions, built.unit, model.data.keywords) : []
+    if (!built.unit.models?.[model.id] || !held.length) continue
+    const keywords = held.map(keywordName)
     const key = keywords.join('\0')
     groups.set(key, { keywords, models: [...(groups.get(key)?.models ?? []), model.name] })
   }

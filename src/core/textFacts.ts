@@ -33,6 +33,8 @@ export type TextFacts = {
   normalizedAbilityGrants?: AbilityGrantStatement
   /** The abilities the text takes away, which go before any it grants, as a Deadly Demise D3 that becomes D6. */
   abilityRemovals?: { ability: string; recipient: 'bearer' | 'leader' | 'unit' }[]
+  /** The keywords the text takes away, which go before any it grants, as an INFANTRY model made MOUNTED. */
+  keywordRemovals?: { keyword: string; recipient: 'bearer' | 'leader' | 'unit' }[]
   /** The abilities the units the player picks as the battle begins gain, which no unit holds until picked. */
   pickedGrants?: PickedGrant[]
   /** A weapon ability the bearer's own unit gains, and one a leader hands the unit it leads. */

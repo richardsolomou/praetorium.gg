@@ -8,29 +8,6 @@ const ROLE = { leads: 'leader', supports: 'support' } as const
 /** The fields of an attachment record that name its hosts, which a gap in leaves the list incomplete. */
 const HOST_FIELDS = new Set(['leads', 'supports', 'conditional', 'joins'])
 
-const AGENTS_LEGENDS_SQUADS = [
-  'imperial-agents.deathwatch-terminator-squad',
-  'imperial-agents.fortis-kill-team',
-  'imperial-agents.indomitor-kill-team',
-  'imperial-agents.spectrus-kill-team',
-]
-
-/**
- * Joiners whose VS Data hosts are known wrong or unsettled, which keep the catalogue's reading of every host VS Data does
- * not name, or of these: the Regimental Attachés' join, the Crisis Commander's misprinted host, the Watch Masters'
- * Legends squads, and the codex Fortis Kill Team that Judiciar Xacharus and Chaplain Kastiel take by a keyword VS Data
- * does not give it. VS Data's fix for all of them is richardsolomou/vs-data#228, so the list comes out with the pin of the
- * release that carries it.
- */
-const CATALOGUE_HOSTS: Readonly<Record<string, true | readonly string[]>> = {
-  'astra-militarum.regimental-attaches': true,
-  'tau-empire.commander-in-crisis-battlesuit': true,
-  'imperial-agents.watch-master': AGENTS_LEGENDS_SQUADS,
-  'imperial-agents.watch-captain-artemis': AGENTS_LEGENDS_SQUADS,
-  'space-marines.judiciar-xacharus': ['deathwatch.fortis-kill-team'],
-  'space-marines.chaplain-kastiel': ['deathwatch.fortis-kill-team'],
-}
-
 const CODEX_DEATHWATCH_SQUADS = [
   'deathwatch.deathwatch-terminator-squad',
   'deathwatch.fortis-kill-team',
@@ -168,12 +145,11 @@ export function vsAttachmentsIndex(
     // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, or whose record has a gap where it
     // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
     const incomplete = !definitions.get('unit', unit) || record.data.gaps?.some((gap) => HOST_FIELDS.has(gap.field))
-    const kept = CATALOGUE_HOSTS[unit] ?? (incomplete ? true : undefined)
     const refused = [...new Set((RULED_REFUSALS[unit]?.hosts ?? []).flatMap(namesOf))]
     if (found)
       attachments[entryId] = {
         ...found,
-        ...(kept ? { catalogueHosts: kept === true ? true : [...new Set(kept.flatMap(namesOf))] } : {}),
+        ...(incomplete ? { catalogueHosts: true as const } : {}),
         ...(refused.length ? { refused } : {}),
       }
   }

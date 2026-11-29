@@ -4,6 +4,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { RosterPick } from '../core/roster'
 import { buildPick, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
+import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
 
 const bounded = (min: number, max: number) => [
@@ -94,6 +95,50 @@ describe('a VS pick’s keywords', () => {
         built(undefined, { models: { 'host.mob.grunt': 9, 'host.mob.boss': 1 }, options: {} })!.vs!,
       ),
     ).toEqual([{ models: ['Boss'], keywords: ['Character'] }]))
+})
+
+describe('a VS pick holding an upgrade that removes a keyword', () => {
+  const mounted = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: {
+            'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
+          },
+          model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
+          wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+        },
+      },
+      { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
+      null,
+      () => 'Mob',
+    ),
+    facts: {
+      'ability:host.mob.ride': textFactsOfVsData({
+        removes: { keywords: [{ keyword: 'INFANTRY', to: 'unit' }] },
+        grants: { keywords: [{ keyword: 'MOUNTED', to: 'unit' }] },
+      }),
+    },
+  }
+  const loaded = { index, vsRoster: mounted } as unknown as LoadedCatalogue
+  const vs = buildPick(
+    loaded,
+    { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
+    { catalogueId: 'bs-host', detachmentIds: [] },
+    {},
+  )!.vs
+
+  it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
+
+  it('loses the keyword', () =>
+    expect(
+      vsPickKeywords(loaded, { catalogueId: 'bs-host', detachmentIds: [], limit: 2000 }, [{ entryId: 'bs-mob', vs }], 0),
+    ).not.toContain('Infantry'))
 })
 
 describe('a roster unit asked for a size', () => {
