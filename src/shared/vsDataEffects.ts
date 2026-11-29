@@ -785,7 +785,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : {}),
     ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
     ...(removes?.abilities?.length ? { abilityRemovals: removes.abilities.map(({ ability, to }) => ({ ability, recipient: to })) } : {}),
-    ...(removes?.keywords?.length ? { keywordRemovals: removes.keywords.map(({ keyword, to }) => ({ keyword, recipient: to })) } : {}),
+    ...(removes?.keywords?.length
+      ? { keywordRemovals: removes.keywords.map(({ keyword: removed, to }) => ({ keyword: removed, recipient: to })) }
+      : {}),
     ...(picked.length ? { pickedGrants: picked } : {}),
     ...(weaponGrants.length ? { weaponGrants } : {}),
     ...(ownWeaponGrant ? { ownWeaponGrant } : {}),
