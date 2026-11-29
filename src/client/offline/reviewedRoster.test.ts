@@ -48,3 +48,17 @@ it('refuses a retained roster after reviewing the same content on current rules'
     'changed after your review',
   )
 })
+
+it('reads a pick served a translation as the VS pick the server keeps in its place', () => {
+  const vs = { models: { trooper: 5 }, options: {} }
+  expect(() =>
+    requireReviewedRoster(
+      { ...original, picks: [{ entryId: 'squad', vs }] },
+      { ...original, picks: [{ entryId: 'squad', translatedVs: vs }] },
+    ),
+  ).not.toThrow()
+})
+
+it('names what makes a reviewed roster unsaveable instead of reporting a change', () => {
+  expect(() => requireReviewedRoster(original, { ...original, name: 'x'.repeat(1000) })).toThrow("can't be saved as it is: name")
+})
