@@ -509,7 +509,7 @@ describe('a unit holding an upgrade that removes a keyword', () => {
   const roster: VsRoster = { faction: 'host', detachments: ['host.guard'], units: [picked] }
 
   it('is no longer admitted to an INFANTRY Enhancement', () =>
-    expect(
-      enhancementAdmits(mounted, mounted.get('enhancement', 'host.guard.relic')!, picked, keywordsOf(mounted, roster, picked)),
-    ).toBe(false))
+    expect(enhancementAdmits(mounted, mounted.get('enhancement', 'host.guard.relic')!, picked, keywordsOf(mounted, roster, picked))).toBe(
+      false,
+    ))
 })

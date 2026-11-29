@@ -12,7 +12,6 @@ import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
-
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
 export const vsDefinitionsOf = (loaded: LoadedCatalogue): VsDataDefinitions | null =>
   loaded.vsRoster ? vsRosterDefinitions(loaded.vsRoster) : null

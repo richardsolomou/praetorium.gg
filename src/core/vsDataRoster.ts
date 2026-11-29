@@ -134,7 +134,9 @@ export function withoutRemovedKeywords(definitions: VsDataDefinitions, picked: V
   const own = ({ recipient }: { recipient: string }) => recipient === 'unit' || (recipient === 'bearer' && lone)
   const granted = new Set(changes.flatMap((change) => change.granted.filter(own).map(({ keyword }) => keyword.toUpperCase())))
   const removed = new Set(
-    changes.flatMap((change) => change.removed.filter(own).map(({ keyword }) => keyword.toUpperCase())).filter((keyword) => !granted.has(keyword)),
+    changes
+      .flatMap((change) => change.removed.filter(own).map(({ keyword }) => keyword.toUpperCase()))
+      .filter((keyword) => !granted.has(keyword)),
   )
   return keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
 }
@@ -220,7 +222,8 @@ export function enhancementAdmits(
   const sizeOnly = picked.size !== undefined && !picked.models
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
-  const withModel = (model: Definition<'model'>) => withoutRemovedKeywords(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
+  const withModel = (model: Definition<'model'>) =>
+    withoutRemovedKeywords(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
   if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true

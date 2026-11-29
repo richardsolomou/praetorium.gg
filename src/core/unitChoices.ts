@@ -42,7 +42,15 @@ import { allAt, at, countAt, replaceAt, withCounts, withSpread } from './selecti
 import { isResizable, modelCountOf, sizeOf } from './unitSize'
 import type { VsDataDefinitions } from './vsDataConstruction'
 import { pointsAt } from './vsDataPoints'
-import { enhancementAdmits, keywordsOf, modelBounds, modelCounts, type VsRoster, type VsRosterUnit, withoutRemovedKeywords } from './vsDataRoster'
+import {
+  enhancementAdmits,
+  keywordsOf,
+  modelBounds,
+  modelCounts,
+  type VsRoster,
+  type VsRosterUnit,
+  withoutRemovedKeywords,
+} from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
 /** A decision the data leaves to the player: one of these, in this slot. */

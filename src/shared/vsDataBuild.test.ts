@@ -125,8 +125,13 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
       }),
     },
   }
-  const loaded = { index, vsRoster: mounted } as LoadedCatalogue
-  const vs = buildPick(loaded, { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } }, { catalogueId: 'bs-host', detachmentIds: [] }, {})!.vs
+  const loaded = { index, vsRoster: mounted } as unknown as LoadedCatalogue
+  const vs = buildPick(
+    loaded,
+    { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
+    { catalogueId: 'bs-host', detachmentIds: [] },
+    {},
+  )!.vs
 
   it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
 
