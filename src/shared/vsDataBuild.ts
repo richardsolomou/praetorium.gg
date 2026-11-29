@@ -240,8 +240,7 @@ export function vsPickKeywords(
   const definitions = vsDefinitionsOf(loaded)
   const built = units[position]?.vs
   if (!definitions || !built || !definitions.get('unit', built.unit.unit)) return null
-  return countedKeywordsOf(definitions, vsRosterOf(loaded, definitions, list, units).roster, built.unit).map(keywordName
-  )
+  return countedKeywordsOf(definitions, vsRosterOf(loaded, definitions, list, units).roster, built.unit).map(keywordName)
 }
 
 /** The keywords only some of a VS pick's fielded models have beyond the unit's, with the models that have each set. */
