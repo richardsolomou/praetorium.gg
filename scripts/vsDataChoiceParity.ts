@@ -842,20 +842,20 @@ for (const [entryId, catalogueId] of listing) {
         })
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
-      const vsReach = new Set([first, ...takes.map((take) => take.once)].flatMap((unit) => reachOf(vsPickOf(unit))))
+      const reachedByVs = new Set([first, ...takes.map((take) => take.once)].flatMap((unit) => reachOf(vsPickOf(unit))))
       // A characteristic line no VS build reaches is shown with the lines VS builds give the same profile.
       const nameOf = (key: string) => {
         if (key.startsWith('ability:')) return links?.names[key.slice('ability:'.length)] ?? key
         const line = key.slice(key.indexOf(':') + 1)
         if (!key.startsWith('characteristic:')) return line
         const profile = line.slice(0, line.indexOf(':') + 1)
-        const shown = [...vsReach].filter((other) => other.startsWith(`characteristic:${profile}`))
+        const shown = [...reachedByVs].filter((other) => other.startsWith(`characteristic:${profile}`))
         return shown.length
           ? `${line} (VS builds show ${shown.map((other) => other.slice(other.lastIndexOf(':') + 1)).join(' or ')})`
           : line
       }
       const unreached = [...new Set([{ entryId }, ...optionPicks.map(({ pick }) => pick)].flatMap(reachOf))].filter(
-        (key) => !vsReach.has(key),
+        (key) => !reachedByVs.has(key),
       )
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
