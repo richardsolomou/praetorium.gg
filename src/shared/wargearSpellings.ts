@@ -26,7 +26,6 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'death-korps-of-krieg-medi-pack': 'death-korps-medi-pack',
   'demolition-charge': 'demolition-charges',
   'distendible-jaw': 'distensible-jaw',
-  'drone-burst-cannon': 'recon-drone',
   'exo-armour-grenade-launcher': 'exoarmour-grenade-launcher',
   'fires-of-tzeentch': 'fire-of-tzeentch',
   'godhammer-lascannon': 'godhammer-lascannons',
