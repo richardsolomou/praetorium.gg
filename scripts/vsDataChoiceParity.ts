@@ -28,7 +28,7 @@ import {
   vsUnitToggles,
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
-import { carried, modelCounts, type VsRosterUnit } from '../src/core/vsDataRoster'
+import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -46,6 +46,7 @@ import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
+import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
 
@@ -255,6 +256,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^tau-empire\.taunar-supremacy-armour$/,
     detail: /^nexus-missile-launcher:/,
     why: 'the card gives the Ta’unar 2 nexus missile launchers',
+  },
+  {
+    check: 'datasheet',
+    units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
   {
     check: 'datasheet',
@@ -709,19 +716,23 @@ for (const [entryId, catalogueId] of listing) {
       .join()
     if (vsKeywords !== bsKeywords) differ('keywords', unitId, `BSData ${bsKeywords}, VS Data ${vsKeywords}`)
     // A VS pick's datasheet (characteristics and abilities) is read from its catalogue tree, which follows the pick's VS
-    // Data choices through the options map (`vsShellSpreads`). Each choice's datasheet is compared with the catalogue
-    // option the map files it under, and a datasheet whose wargear changes it through a choice the map can't place stays
-    // BSData's.
+    // Data choices through the options map (`vsShellSpreads`), with the abilities VS Data's links hold for it in place of
+    // those the tree shows for them. Each choice's datasheet is compared with the catalogue option the map files it under.
+    // A choice the map can't place leaves the tree unarmed, so its datasheet is held to VS Data's links instead, and every
+    // ability and characteristic a catalogue build reaches must be reachable by a VS build.
     count('datasheet')
-    const sheetOf = (pick: RosterPick) => {
-      const sheet = rosterCombatant(loaded, rules, { catalogueId: faction.id, detachmentIds: [], picks: [pick], pickIndex: 0 })?.selected
-      if (!sheet) return 'none'
-      const characteristics = sheet.profiles
+    const combatSheet = (pick: RosterPick) =>
+      rosterCombatant(loaded, rules, { catalogueId: faction.id, detachmentIds: [], picks: [pick], pickIndex: 0 })?.selected
+    const characteristicsOf = (sheet: NonNullable<ReturnType<typeof combatSheet>>) =>
+      sheet.profiles
         .filter((profile) => profile.type !== 'Ranged Weapons' && profile.type !== 'Melee Weapons')
         .map((profile) => `${profile.name}:${profile.values.map((value) => value.value).join('/')}`)
+    const sheetOf = (pick: RosterPick) => {
+      const sheet = combatSheet(pick)
+      if (!sheet) return 'none'
       // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
       const abilities = sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name]))
-      return JSON.stringify([characteristics.toSorted(), abilities.toSorted()])
+      return JSON.stringify([characteristicsOf(sheet).toSorted(), abilities.toSorted()])
     }
     const plainSheet = sheetOf({ entryId })
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
@@ -746,7 +757,6 @@ for (const [entryId, catalogueId] of listing) {
       sworn(option) || keywordsOf(priceOf(faction.id, pick)) === keywordsOf(plain) ? [] : [option],
     )
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
-    const wargearChanges = optionPicks.some(({ pick }) => sheetOf(pick) !== plainSheet)
     const shell = vsShellIn(loaded.vsRoster, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
@@ -758,10 +768,7 @@ for (const [entryId, catalogueId] of listing) {
       for (const choice of option.choices) {
         const name = definitions.get('wargear', choice.id)?.name ?? choice.id
         const standsFor = shell?.[option.id]?.[choice.id]?.[0]
-        if (!standsFor) {
-          if (wargearChanges) changing.push(`${name}, which no catalogue option stands for`)
-          continue
-        }
+        if (!standsFor) continue
         const taken = vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })
         if (taken && sheetOf(vsPickOf(taken)) !== sheetOf(catalogueOption(...standsFor, name).pick)) changing.push(name)
       }
@@ -806,6 +813,71 @@ for (const [entryId, catalogueId] of listing) {
         if (missing.length) changing.push(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
     )
+    const unplaced = vsUnitOptions(definitions, first).flatMap((option) =>
+      option.choices.flatMap((choice) => (shell?.[option.id]?.[choice.id]?.[0] ? [] : [{ option: option.id, choice: choice.id }])),
+    )
+    if (unplaced.length) {
+      const linked = vsLinkedAbilities(definitions, unitId)
+      const links = loaded.vsRoster?.abilities
+      // The VS Data ability a sheet's ability is: its own id, or the record its catalogue profile stands for, as the reader
+      // files a core keyword profile under the unit's own record named for it.
+      const recordOf = (ability: { id: string; vsDataId?: string }) => {
+        if (ability.vsDataId) return ability.vsDataId
+        const record = links && vsDataRecordOfBsdata(links.records, ability.id, entryId)
+        if (record?.startsWith('ability:')) return record.slice('ability:'.length)
+        const core = record?.startsWith('core-ability:') ? record.slice('core-ability:'.length) : undefined
+        return core ? [...linked].find((id) => id.slice(id.lastIndexOf('.') + 1) === core) : undefined
+      }
+      const reachOf = (pick: RosterPick) => {
+        const sheet = combatSheet(pick)
+        if (!sheet) return []
+        const abilities = sheet.abilities.flatMap((ability) => {
+          if (weaponRule(ability.name)) return []
+          // An ability VS Data adds by its record also answers to its name, which a catalogue ability no record files
+          // spells alike, as Vox-caster and voxcaster.
+          const record = recordOf(ability)
+          return record
+            ? [`ability:${record}`, ...(ability.vsDataId ? [`named:${same(ability.name)}`] : [])]
+            : [`named:${same(ability.name)}`]
+        })
+        return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
+      }
+      const reachedByVs = new Set([first, ...takes.map((take) => take.once)].flatMap((unit) => reachOf(vsPickOf(unit))))
+      // A characteristic line no VS build reaches is shown with the lines VS builds give the same profile.
+      const nameOf = (key: string) => {
+        if (key.startsWith('ability:')) return links?.names[key.slice('ability:'.length)] ?? key
+        const line = key.slice(key.indexOf(':') + 1)
+        if (!key.startsWith('characteristic:')) return line
+        const profile = line.slice(0, line.indexOf(':') + 1)
+        const shown = [...reachedByVs].filter((other) => other.startsWith(`characteristic:${profile}`))
+        return shown.length
+          ? `${line} (VS builds show ${shown.map((other) => other.slice(other.lastIndexOf(':') + 1)).join(' or ')})`
+          : line
+      }
+      const unreached = [...new Set([{ entryId }, ...optionPicks.map(({ pick }) => pick)].flatMap(reachOf))].filter(
+        (key) => !reachedByVs.has(key),
+      )
+      if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
+      for (const { option, choice } of unplaced) {
+        const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
+        const sheet = taken && combatSheet(vsPickOf(taken))
+        if (!taken || !sheet) continue
+        const held = vsHeldAbilities(definitions, taken)
+        if (taken.enhancement) held.delete(taken.enhancement)
+        const shown = new Set(sheet.abilities.flatMap((ability) => [recordOf(ability) ?? []].flat().filter((id) => linked.has(id))))
+        // A VS pick adds only the abilities its wargear brings; a unit's own the catalogue prints no text for stays out.
+        const brought = vsCarriedAbilities(definitions, taken)
+        const extra = [...shown].filter((id) => !held.has(id))
+        const missing = [...held].filter((id) => brought.has(id) && !shown.has(id))
+        if (extra.length || missing.length)
+          changing.push(
+            `${definitions.get('wargear', choice)?.name ?? choice}, whose datasheet ${[
+              ...(missing.length ? [`lacks ${missing.map((id) => links?.names[id] ?? id).join(' and ')}`] : []),
+              ...(extra.length ? [`also shows ${extra.map((id) => links?.names[id] ?? id).join(' and ')}`] : []),
+            ].join(' and ')} against VS Data's links`,
+          )
+      }
+    }
     if (changing.length) differ('datasheet', unitId, `characteristics or abilities differ with ${changing.join(', ')}`)
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
