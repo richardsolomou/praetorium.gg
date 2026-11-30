@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.283.1 (2026-11-30)
+
+### Patch Changes
+
+- e7c8348: [battles] Canis Rex, Terminator Assault Squads and Wolf Guard Terminators now record each model's wounds in a battle.
+
 ## 0.283.0 (2026-11-30)
 
 ### Minor Changes
