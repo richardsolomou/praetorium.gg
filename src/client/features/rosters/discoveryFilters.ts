@@ -18,8 +18,8 @@ export const DISCOVER_SOURCES = [
 ] as const
 
 export function discoverSources(search: DiscoverSearch) {
-  const { source, placing, players, unit, result, against } = facetsOf(search, DISCOVER_FACETS)
-  const tournamentOnly = placing?.in.length || players?.in.length || unit?.in.length
+  const { source, placing, players, result, against } = facetsOf(search, DISCOVER_FACETS)
+  const tournamentOnly = placing?.in.length || players?.in.length
   const playedOnly = result?.in.length || against?.in.length
   return {
     community: facetMatches(source, ['community']) && !tournamentOnly && !playedOnly,
@@ -29,8 +29,8 @@ export function discoverSources(search: DiscoverSearch) {
 }
 
 export function tournamentFilter(search: DiscoverSearch, factions: IndexedFactions): TournamentDiscoveryFilter {
-  const { placing, players, unit } = facetsOf(search, DISCOVER_FACETS)
-  return { ...discoveryFilter(search, factions), placing, players, unit }
+  const { placing, players } = facetsOf(search, DISCOVER_FACETS)
+  return { ...discoveryFilter(search, factions), placing, players }
 }
 
 export function trendingFilters(search: DiscoverSearch, factions: IndexedFactions): TrendingFilters {
@@ -44,7 +44,7 @@ export function trendingFilters(search: DiscoverSearch, factions: IndexedFaction
 
 /** The filter the page's address asks for, read against the faction index. An address can name any rules version of a faction. */
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {
-  const { faction, detachment, rules, size, disposition, legality, points, owner } = facetsOf(search, DISCOVERY_FACETS)
+  const { faction, detachment, rules, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
     const named = factions.find((entry) => entry.slug === slug)
     return named ? [currentCatalogueFamilyId(named.id)] : []
@@ -58,6 +58,7 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
     ...(disposition ? { disposition: disposition } : {}),
     ...(legality ? { legality } : {}),
     ...(points ? { points } : {}),
+    ...(unit ? { unit } : {}),
     ...(owner ? { owner: owner } : {}),
     ...(search.q ? { q: search.q } : {}),
   }

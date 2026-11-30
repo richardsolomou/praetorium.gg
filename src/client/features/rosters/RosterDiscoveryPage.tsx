@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Copy, Eye, ScrollText, Swords, Users } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
@@ -26,6 +26,7 @@ import { useFavouriteFactions } from '../../favouriteFactions'
 import {
   discoveredRostersQuery,
   discoveredTournamentListsQuery,
+  factionDatasheetsQuery,
   factionIndexQuery,
   friendshipsQuery,
   gameReferencesQuery,
@@ -104,10 +105,18 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' && Boolean(me) })
   const families = factionFamilies(factions)
   const chosenFamilies = new Set(filter.faction?.in ?? [])
-  const detachments = new Map<string, string>()
-  for (const faction of factions)
-    if (chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']))
-      for (const detachment of faction.detachments) detachments.set(detachment.id, detachment.name)
+  const chosenFactions = factions.filter(
+    (faction) =>
+      chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
+  )
+  const detachments = new Map(chosenFactions.flatMap((faction) => faction.detachments.map(({ id, name }) => [id, name] as const)))
+  const units = new Map(
+    useQueries({ queries: chosenFactions.map((faction) => factionDatasheetsQuery(faction.id, '')) }).flatMap(({ data = [] }) =>
+      data.map(({ id, name }) => [id, name] as const),
+    ),
+  )
+  const choicesOf = (named: Map<string, string>) =>
+    ungrouped([...named].map(([value, label]) => ({ label, value })).toSorted((left, right) => left.label.localeCompare(right.label)))
   const factionGroups = factionSelectGroups(
     families.map((faction) => ({ ...faction, id: faction.slug })),
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
@@ -115,14 +124,8 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
-    {
-      key: 'detachment',
-      label: 'Detachment',
-      pinned: true,
-      groups: ungrouped(
-        [...detachments].map(([value, label]) => ({ label, value })).toSorted((left, right) => left.label.localeCompare(right.label)),
-      ),
-    },
+    { key: 'detachment', label: 'Detachment', pinned: true, multiple: true, groups: choicesOf(detachments) },
+    { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: choicesOf(units) },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
     { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {
@@ -152,11 +155,6 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     dimensions.push(
       { key: 'placing', label: 'Tournament placing', groups: PLACING_GROUPS },
       { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
-      {
-        key: 'unit',
-        label: 'Tournament unit',
-        groups: ungrouped(tournament.data?.pages[0]?.units ?? []),
-      },
     )
   }
   const { data: counts } = useQuery({

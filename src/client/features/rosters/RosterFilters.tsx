@@ -195,6 +195,7 @@ export function rosterDetachmentDimension(
     key: 'detachment',
     label: 'Detachment',
     pinned: true,
+    multiple: true,
     groups: ungrouped(
       [...perDetachment]
         .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))

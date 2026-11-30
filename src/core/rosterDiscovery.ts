@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { detachmentIds } from './savedRoster'
+import { currentEntryId } from './retiredCatalogueIds'
 import { compareRosters, ROSTER_SORTS } from './rosterSort'
 import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from './listFilter'
 import { matchesSearch } from './text'
@@ -37,6 +38,8 @@ const rosterFacets = {
   /** Known only once a roster is priced, so these two narrow what the database returned. */
   legality: facetSchema,
   points: facetSchema,
+  /** Current datasheet IDs; the database holds no picks, so this too narrows what it returned. */
+  unit: facetSchema,
 }
 
 export const ROSTER_SEARCH_MAX_LENGTH = 80
@@ -61,6 +64,13 @@ export const ROSTER_POINTS_BANDS = [
   { value: '1500-1999', label: '1,500 to 1,999', below: 2_000 },
   { value: '2000-plus', label: '2,000 or more', below: Infinity },
 ] as const
+
+/** Whether a list fields the units a filter asks for, read as current datasheets whatever rules version it was built under. */
+export const fieldsUnits = (unit: Facet | undefined, catalogueId: string, entryIds: readonly string[]) =>
+  facetMatches(
+    unit,
+    entryIds.map((id) => currentEntryId(id, catalogueId)),
+  )
 
 type RosterAssessmentFilter = { legality?: Facet; points?: Facet }
 

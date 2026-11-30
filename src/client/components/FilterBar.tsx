@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import {
   facetActive,
@@ -40,6 +41,7 @@ import type { SearchableGroup, SearchableOption } from './SearchableSelect'
 import { filterPreferencesKey } from './filterPreferences'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from './Menu'
 import { DisclosureChevron } from './DisclosureChevron'
+import { pressedClass } from './pressedClass'
 
 export type FilterDimension = {
   key: string
@@ -47,6 +49,8 @@ export type FilterDimension = {
   groups: SearchableGroup[]
   /** Shown in the bar until the player chooses otherwise; the rest wait in Customise. */
   pinned?: boolean
+  /** A row can carry several of its values, so choosing several can ask for all of them rather than any. */
+  multiple?: boolean
 }
 
 const SEARCHABLE_FROM = 8
@@ -308,7 +312,8 @@ function FacetPill({
   const labelOf = (value: string) => options.find((option) => option.value === value)?.label ?? value
   const first = on ? (facet.in[0] ?? facet.out[0]!) : null
   const count = on ? facet.in.length + facet.out.length : 0
-  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${count > 1 ? ` and ${count - 1} more` : ''}`
+  const more = count > 1 ? ` ${facet?.all ? 'with' : 'or'} ${count - 1} more` : ''
+  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${more}`
   return (
     <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={dimension.key}>
       <Popover>
@@ -319,7 +324,7 @@ function FacetPill({
           {first !== null ? (
             <span className={cn('truncate', facet?.in[0] === undefined && 'text-discarded line-through')}>
               {labelOf(first)}
-              {count > 1 ? <span className="readout ml-1 text-dim">+{count - 1}</span> : null}
+              <MoreChosen facet={facet!} count={count} />
             </span>
           ) : (
             <ChevronDown className="size-3.5" aria-hidden />
@@ -429,12 +434,22 @@ function FacetSummary({ dimension, facet }: { dimension: FilterDimension; facet:
       <span className={cn(facet.in[0] === undefined && 'text-discarded line-through')}>
         {optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first}
       </span>
-      {count > 1 ? <span className="readout ml-1 text-dim">+{count - 1}</span> : null}
+      <MoreChosen facet={facet} count={count} />
     </>
   )
 }
 
-/** Pressing a row chooses it and the ban beside it rules it out; choosing several means any of them. */
+/** How many more choices a filter holds, joined with `&` when a row must carry every one. */
+function MoreChosen({ facet, count }: { facet: Facet; count: number }) {
+  return count > 1 ? (
+    <span className="readout ml-1 text-dim">
+      {facet.all ? '&' : '+'}
+      {count - 1}
+    </span>
+  ) : null
+}
+
+/** Pressing a row chooses it and the ban beside it rules it out; choosing several means any of them, or all of them where a row can carry several. */
 function FacetChoices({
   dimension,
   facet,
@@ -447,8 +462,9 @@ function FacetChoices({
   const [typed, setTyped] = useState('')
   const included = facet?.in ?? []
   const excluded = facet?.out ?? []
-  const write = (nextIn: string[], nextOut: string[]) =>
-    onChange(nextIn.length || nextOut.length ? { in: nextIn, out: nextOut } : undefined)
+  const all = facet?.all === true
+  const write = (nextIn: string[], nextOut: string[], nextAll = all) =>
+    onChange(nextIn.length || nextOut.length ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined)
   const without = (list: string[], value: string) => list.filter((entry) => entry !== value)
   const toggleIn = (value: string) =>
     write(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
@@ -476,6 +492,25 @@ function FacetChoices({
           label={`Find ${dimension.label.toLowerCase()}`}
           clearLabel="Clear"
         />
+      ) : null}
+      {dimension.multiple && included.length > 1 ? (
+        <ToggleGroup
+          value={[all ? 'all' : 'any']}
+          onValueChange={(value) => {
+            if (value[0]) write(included, excluded, value[0] === 'all')
+          }}
+          variant="outline"
+          size="sm"
+          spacing={1}
+          aria-label={`Match ${dimension.label.toLowerCase()}`}
+        >
+          <ToggleGroupItem value="any" className={pressedClass}>
+            Any of these
+          </ToggleGroupItem>
+          <ToggleGroupItem value="all" className={pressedClass}>
+            All of these
+          </ToggleGroupItem>
+        </ToggleGroup>
       ) : null}
       {groups.map((group) => (
         <div key={group.label || 'all'}>

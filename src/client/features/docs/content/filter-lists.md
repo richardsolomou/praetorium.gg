@@ -3,10 +3,11 @@ Every tab of [Battles](/battles) and [Rosters](/rosters) has a search box and a 
 ![The Rosters page with the Faction filter open, listing Necrons, Blood Angels and Space Marines, each with a ban button beside it.](screenshot:filter-lists-bar 'The ban button rules a value out')
 
 - On Friends and Public, the search finds a roster by its name, its owner, its faction or a detachment. On Played, it also finds an army by the factions it played against: type `vs Orks` for armies that faced Orks.
-- **Choose several values** in one filter to see anything matching any of them.
+- **Choose several values** in one filter to see anything matching any of them. **Detachment** and **Unit** can ask for **All of these** instead, for lists that take every detachment or field every unit you chose.
 - Press the **ban** icon beside a value to rule it out. A value you ruled out is struck through.
 - Filters of different kinds combine, so each one you add narrows the list further.
 - **Legality** and **Points** work from each list's current price, on every roster tab.
+- Once you choose a faction, **Unit** finds rosters that field the units you pick, whichever rules version they were built under.
 - On the roster tabs, the number beside a value is how many lists the whole tab holds with it, whatever other filters you have chosen. Mine lists only the values your rosters use; Friends, Public and Played list every value and show **0** where none match.
 - On Played, **Against army** finds armies that played that faction under any of its rules versions.
 - **Your army** and **Opposing army** read as a matchup: on Friends and Public, **Army** and **Against army** must be on opposite sides of the table.

@@ -2,7 +2,8 @@ import type { z } from 'zod'
 import { app } from './app'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import type { playedArmiesSchema } from '../contracts/schemas'
-import { matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
+import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
+import { facetActive } from '../core/listFilter'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
@@ -48,11 +49,22 @@ export async function playedArmiesPage(
     battleFactions,
     playedArmyFilterActive(filter)
       ? async (armies) => {
-          const fit = armies.filter(
+          const scoped = armies.filter(
             (army) =>
               inDiscoveryScope(army.copied, filter, indexed) &&
               matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
           )
+          // Picks are only in each battle's log, so they are read for the armies everything else kept.
+          const fielded = facetActive(filter.unit) ? await instance.service.battleFeedService.playedArmyPicks(scoped) : []
+          const fit = facetActive(filter.unit)
+            ? scoped.filter((army, index) =>
+                fieldsUnits(
+                  filter.unit,
+                  army.copied.catalogueId,
+                  fielded[index]!.picks.map((pick) => pick.entryId),
+                ),
+              )
+            : scoped
           if (!rosterAssessmentFilterActive(filter)) return fit
           const assessments = await assess(fit)
           return fit.filter((_, index) =>

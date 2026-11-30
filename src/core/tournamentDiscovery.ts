@@ -20,7 +20,6 @@ export type TournamentDiscoveryCursor = z.infer<typeof tournamentCursor>
 export const tournamentDiscoveryFilterSchema = rosterDiscoveryFilterSchema.extend({
   placing: facetSchema,
   players: facetSchema,
-  unit: facetSchema,
 })
 export type TournamentDiscoveryFilter = z.output<typeof tournamentDiscoveryFilterSchema>
 export const tournamentDiscoverySchema = tournamentDiscoveryFilterSchema.extend({ before: tournamentCursor.nullable().default(null) })

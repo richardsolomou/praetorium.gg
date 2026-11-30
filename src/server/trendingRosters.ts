@@ -3,7 +3,7 @@ import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
-import { matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
+import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import type { RosterPick } from '../core/roster'
 import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
@@ -65,6 +65,11 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !inDiscoveryScope(roster, community, indexed) ||
           !facetMatches(community.size, [String(roster.limit)]) ||
           !facetMatches(community.disposition, roster.disposition ? [roster.disposition] : []) ||
+          !fieldsUnits(
+            community.unit,
+            priceable.catalogueId,
+            priceable.picks.map((pick) => pick.entryId),
+          ) ||
           (community.q &&
             !matchesSearch(roster.name, community.q) &&
             !owners.includes(owner.id) &&
@@ -87,6 +92,11 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         if (
           !found ||
           !inDiscoveryScope(found.copied, playedFilter, indexed) ||
+          !fieldsUnits(
+            playedFilter.unit,
+            found.copied.catalogueId,
+            found.picks.map((pick) => pick.entryId),
+          ) ||
           !matchesPlayedArmy(
             found,
             playedFilter,

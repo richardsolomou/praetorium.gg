@@ -32,6 +32,7 @@ export const DISCOVERY_FACETS = [
   'disposition',
   'legality',
   'points',
+  'unit',
   'owner',
   'result',
   'against',
@@ -44,7 +45,7 @@ export type RosterDiscoverySearch = PeriodFilter & { q?: string; sort?: RosterSo
 export const WINNING_FACETS = ['faction', 'detachment', 'unit', 'disposition', 'placing', 'players', 'legality'] as const
 export type WinningSearch = PeriodFilter & { q?: string } & Partial<Record<(typeof WINNING_FACETS)[number], FacetAddress>>
 
-export const DISCOVER_FACETS = [...DISCOVERY_FACETS.filter((key) => key !== 'owner'), 'source', 'placing', 'players', 'unit'] as const
+export const DISCOVER_FACETS = [...DISCOVERY_FACETS.filter((key) => key !== 'owner'), 'source', 'placing', 'players'] as const
 export type DiscoverSearch = RosterDiscoverySearch &
   Partial<Record<(typeof DISCOVER_FACETS)[number], FacetAddress>> & { order?: 'trending' }
 
