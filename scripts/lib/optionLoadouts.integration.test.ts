@@ -156,13 +156,13 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(unsure('949e-a880-28b3-bc9b/f645-cac3-1ad6-e9b4/4a22-5287-4358-314f|3bad-55f3-c2d1-65aa')).toBe(false)
   })
 
-  // A Mortifier's sarcophagus is a single pick on the entry both Mortifiers of a pair share, so taking it there gives
-  // both one, which no player's pick of the key does.
-  it('reads a single pick on an entry of several copies only where it holds one, as a Mortifier sarcophagus', () => {
+  // A Mortifier's sarcophagus is a single pick on the entry both Mortifiers of a pair share: the app gives both one, while
+  // the reader applies the key once, so a saved pair reads one sarcophagus.
+  it('shows a single pick on an entry of several copies, which the reader applies once, as a Mortifier sarcophagus', () => {
     const mortifiers = 'c17e-9345-c79b-ce1'
     const key = 'd974-8966-7e4c-f3f7/f027-a14f-7bcb-90fd/b7f3-d0d1-889d-17d9|e8dd-ba31-be8a-ef32'
     const sarcophagus = { 'adepta-sororitas.mortifiers.mortifier-wargear': { 'adepta-sororitas.mortifiers.anchorite-sarcophagus': 1 } }
-    expect(read(withKey(mortifiers, key, sarcophagus), mortifiers, key).status).toBe('match')
+    expect(read(withKey(mortifiers, key, sarcophagus), mortifiers, key)).toMatchObject({ status: 'copies', size: 2 })
   })
 
   // The builder fills a Grot Tank with an additional weapon with both its shootas once the squad fields her; handing
@@ -180,17 +180,33 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(read(mapped, tzaangors, key).status).toBe('differs')
   })
 
-  // The Aggressors' boltstorm gauntlets differ from BSData's only at six models, so a gate that read the first size
-  // alone would pass the key.
-  it('reads a key at the largest other size VS Data fields, as an Aggressor boltstorm swap at six models', () => {
-    const aggressors = 'd0e-d643-2621-7cc9'
-    const key = '72d4-ff18-9328-2bce/71b5-647f-8ee1-a39c/c93d-1949-46f-1936|ed32-b8d3-55db-3fd7'
-    const swap = {
-      'space-marines.aggressor-squad.aggressor-flamestorm-gauntlets': {
-        'space-marines.aggressor-squad.auto-boltstorm-gauntlets-and-fragstorm-grenade-launcher': 1,
+  // A Vespid Stingwing's neutron blaster key, given a grenade launcher VS Data never offers her, reads the group only at
+  // ten models, where the squad has room to take one; a gate that read the first size alone would leave it unread.
+  it('reads a key at the largest other size VS Data fields, as a Vespid Stingwing neutron blaster at ten models', () => {
+    const vespids = 'fd16-3705-d392-a163'
+    const key = '6a68-08c0-278b-2b74|27c5-aeb2-dfed-057c'
+    const wrong = {
+      'tau-empire.vespid-stingwings.vespid-stingwing-neutron-blaster': { 'tau-empire.vespid-stingwings.neutron-grenade-launcher': 1 },
+    }
+    expect(read(withKey(vespids, key, wrong), vespids, key)).toMatchObject({ status: 'differs', size: 10 })
+  })
+
+  // A saved pick holds only the group a player touched, so a model key that leaves out her default weapon reads short
+  // where the default-weapon key would add it back.
+  it('catches a default-weapon key of a model the pick fields that maps something, as a Dominion storm bolter', () => {
+    const dominion = '1695-8d01-1159-9a13'
+    const model = 'f4c7-9742-3061-53a2|4230-7ed8-fd90-b9b6'
+    const bolter = 'f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|3ef3-5f25-c32b-6555'
+    const loadout = 'adepta-sororitas.dominion-squad.dominion-loadout'
+    const entry = {
+      ...options[dominion]!,
+      choices: {
+        ...options[dominion]!.choices,
+        [model]: { options: {} },
+        [bolter]: { options: { [loadout]: { 'adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter': 1 } } },
       },
     }
-    expect(read(withKey(aggressors, key, swap), aggressors, key)).toMatchObject({ status: 'differs', size: 6 })
+    expect(read(entry, dominion, bolter).status).toBe('differs')
   })
 
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {

@@ -13,6 +13,7 @@ type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
 export type KeyReading =
   | { status: 'match' | 'fielded' | 'unread' }
+  | { status: 'copies'; size: number }
   | { status: 'differs' | 'core-count'; size: number; vs: string; bsdata: string }
 export type BaseReading =
   | { status: 'match' | 'unread' }
@@ -126,7 +127,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
    * pick's squad spread fields), then the key's option, one more of it in a group of several. A group beneath a model the
    * pick fields that way is full at what she holds, as a group several such models share holds room for all of them
    * (the Dominions' special weapons), so her option takes the place of her fill. A single pick on an entry of several
-   * copies is made for every copy, which one key cannot say, so it is not taken there.
+   * copies is made for every copy, which one key cannot say, so it is not taken there and the reading says so.
    */
   const taking = (entryId: string, at: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
@@ -149,7 +150,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
     if (!from || !choice) return null
     if (choice.room === 1) {
-      if (copiesAbove(from, choiceKey) > 1) return null
+      if (copiesAbove(from, choiceKey) > 1) return 'copies' as const
       choices[choiceKey] = optionId
     } else
       spreads[choiceKey] = oneMore(
@@ -166,7 +167,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const unchanged = fielded && choice.options.every(({ id, count }) => spreads[choiceKey]?.[id] === count)
     const built = unchanged ? Object.fromEntries(Object.entries(spreads).filter(([group]) => group !== choiceKey)) : spreads
     const pick = buildUnit(entryId, index, from.size.models, choices, { spreads: built })
-    return pick && { pick, choices, spreads }
+    return pick && { pick, choices, spreads, unchanged }
   }
 
   /** VS Data's gear for a pick read through the map, less BSData's, item by item; null where it is unread. */
@@ -200,11 +201,22 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
    * A key read at one size: the pick that takes it against the same fielding without it, so it differs where VS Data's
    * gear moves from BSData's by other than the fielding's own difference, the base's to answer for. `fielded` where the
    * pick changes nothing, as the key's option is the fielding's own; such a key must map to nothing, or a value the base
-   * cancels would pass, so one that maps something differs.
+   * cancels would pass, so one that maps something differs, as does a key that is the default weapon of a model the pick
+   * fields. `copies` where the key is a single pick on an entry of several copies: the app takes it for every copy while
+   * the reader applies the key once, a reader miscount the gate shows rather than reads.
    */
   const keyAt = (entry: Entry, mapKey: string, key: string, first: CatalogueUnit, at: CatalogueUnit): KeyReading => {
     const taken = taking(datasheetOf(mapKey), at, key)
+    if (taken === 'copies') return { status: 'copies', size: at.size.models }
     if (!taken) return { status: 'unread' }
+    const translation = entry.choices[key]
+    const mapsSomething = translation !== undefined && 'options' in translation && Object.keys(translation.options).length > 0
+    const mapsIt = (bsdata: string): KeyReading => ({
+      status: 'differs',
+      size: at.size.models,
+      vs: `maps ${JSON.stringify(translation && 'options' in translation ? translation.options : {})}`,
+      bsdata,
+    })
     // The same pick without the key: each choice and group it makes as the fielding holds them.
     const held = (group: string) => at.choices.find((choice) => choice.key === group)
     const without = {
@@ -219,16 +231,11 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       ),
     }
     // The fielding's own option: the pick changes nothing, so the base check reads the key at the sizes it counts.
-    if (JSON.stringify(without) === JSON.stringify({ choices: taken.choices, spreads: taken.spreads })) {
-      const translation = entry.choices[key]
-      if (!translation || !('options' in translation) || !Object.keys(translation.options).length) return { status: 'fielded' }
-      return {
-        status: 'differs',
-        size: at.size.models,
-        vs: `maps ${JSON.stringify(translation.options)}`,
-        bsdata: "the fielding's own option",
-      }
-    }
+    if (JSON.stringify(without) === JSON.stringify({ choices: taken.choices, spreads: taken.spreads }))
+      return mapsSomething ? mapsIt("the fielding's own option") : { status: 'fielded' }
+    // A model the pick fields keeps her default weapon from the key that fields her: a saved pick holds only the group
+    // a player touched, so a default-weapon key that adds it back would count it twice.
+    if (taken.unchanged && mapsSomething) return mapsIt('the default weapon of the model the pick fields')
     const read = gap(entry, first, taken, taken.pick)
     const plain = gap(entry, first, without, at)
     if (!read || !plain) return { status: 'unread' }
@@ -307,6 +314,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return (
       readings.find(({ status }) => status === 'differs') ??
       readings.find(({ status }) => status === 'core-count') ??
+      readings.find(({ status }) => status === 'copies') ??
       readings.find(({ status }) => status === 'match') ??
       readings.find(({ status }) => status === 'fielded') ?? { status: 'unread' }
     )
@@ -339,7 +347,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   const confirm = (entry: Entry, mapKey: string, key: string) => {
     const base = baseOf(mapKey)
     const taken = base && taking(datasheetOf(mapKey), base, key)
-    if (!taken) return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
+    if (!taken || taken === 'copies') return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
     const optionId = key.slice(key.lastIndexOf('|') + 1)
     const path = new Set(key.slice(0, key.lastIndexOf('|')).split('/'))
     const copies: Record<string, string[]> = {}
