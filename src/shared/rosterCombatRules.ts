@@ -510,26 +510,46 @@ function rosterCombatRules(
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      // A rule VS Data types for the Detachment plays by its own facts rather than its card's words; one it publishes no effect
-      // blocks for keeps its card's reading below.
-      const typed = (vsDetachmentRules(loaded, option.id) ?? []).filter(({ facts }) =>
-        Object.keys(facts ?? {}).some((kind) => kind !== 'references'),
-      )
-      for (const { name, facts } of typed)
+      const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
+      const reads = (card: { name: string; vsDataId?: string }, rule: { id: string; name: string }) =>
+        card.vsDataId ? card.vsDataId === rule.id : sameRuleName(card.name, rule.name)
+      // A rule VS Data calculates something for plays by its own facts rather than its card's words, its card first where two
+      // record the same reading; one that calculates nothing keeps its card's reading below.
+      const calculated = (vsDetachmentRules(loaded, option.id) ?? [])
+        .filter(({ facts }) =>
+          facts?.combat?.leaves.some((leaf) => [...(leaf.compiled?.choices ?? []), ...leaf.legacy].some((choice) => choice.effects.length)),
+        )
+        .toSorted((a, b) => Number(cards.some((card) => reads(card, b))) - Number(cards.some((card) => reads(card, a))))
+      // A rule that grants an aura VS Data also lists, as "Name (Aura)", already reads the aura's effect, so each reaches a unit once.
+      const granted = (rule: (typeof calculated)[number]) =>
+        calculated.some(
+          (other) =>
+            other !== rule &&
+            (other.facts?.abilityGrants?.grants ?? []).some((grant) =>
+              sameRuleName('written' in grant ? grant.written : grant.name, rule.name.replace(/ \(Aura\)$/, '')),
+            ),
+        )
+      const typed: typeof calculated = []
+      for (const rule of calculated)
+        if (!granted(rule) && !typed.some((other) => JSON.stringify(other.facts!.combat) === JSON.stringify(rule.facts!.combat)))
+          typed.push(rule)
+      for (const rule of typed) {
+        // Its card's words still give the summary every rule label reads, though its effects come from VS Data.
+        const description = cards.find((card) => reads(card, rule))?.description ?? ''
+        const { name, facts } = rule
         add(
-          { id: `detachment:${option.id}:${name}`, name, source: option.name, description: '', scope: 'detachment', appliedAs },
+          { id: `detachment:${option.id}:${name}`, name, source: option.name, description, scope: 'detachment', appliedAs },
           { origin: 'listed' },
           undefined,
           facts,
         )
-      const read = (rule: { name: string; vsDataId?: string }) =>
-        typed.some(({ id, name }) => (rule.vsDataId ? rule.vsDataId === id : sameRuleName(rule.name, name)))
+      }
       // A card's words are withheld as tokens; where a rules version records nothing for them, the catalogue's own copy of
       // the same rule, where it has one, records what they decide.
       let copies: NonNullable<ReturnType<typeof detachmentCatalogueDetail>>['rules'] | undefined
       const catalogued = () => (copies ??= detachmentCatalogueDetail(loaded, data.catalogueId, option.id, [])?.rules ?? [])
-      for (const rule of detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []) {
-        if (read(rule)) continue
+      for (const rule of cards) {
+        if (calculated.some((vs) => reads(rule, vs))) continue
         const unrecorded = rule.description && hasTextTokens(rule.description) && recordedCombat(rule.description) === undefined
         const judgeable = unrecorded
           ? catalogued().find(
