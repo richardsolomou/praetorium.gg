@@ -2,7 +2,8 @@ import type { LegacyOptions } from '../core/legacyIds'
 import type { VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
-import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import { unitCostRows } from '../core/vsDataPoints'
+import { checkVsRoster, priceVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { VsLoaded } from './vsLoaded'
@@ -166,9 +167,16 @@ function fewestSelections(
  * (`bsData`) takes the selections the frozen per-choice map gives its lines where they give the unit exactly what the
  * list states; any other takes the fewest selections VS Data's checker accepts that do, ties going to the one placing
  * each piece on the model the list prints it under. Undefined where a line names nothing of the unit's or the wargear
- * reads more than one way.
+ * reads more than one way. `copy` is the unit's place among the list's units of its datasheet, which prices it.
  */
-export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData?: BsDataNames): VsPick | undefined {
+export function vsTextPick(
+  loaded: VsLoaded,
+  list: List,
+  entryId: string,
+  unit: TextRosterUnit,
+  bsData?: BsDataNames,
+  copy = 1,
+): VsPick | undefined {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
   // An earlier rules version keeps reading through the catalogue until BSData leaves.
@@ -261,61 +269,89 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const sized = unit.models && unit.models > 1 ? unit.models : 0
   const fixed = kinds.every((model) => model.data.min === model.data.max && !model.data.bySize)
   if (listed && sized && listed !== sized) return undefined
-  const total = listed || sized || (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : 0)
-  const models = total ? vsModels(definitions, id, named, total) : null
-  if (!models) return undefined
-  const defaults = (datasheet.data.defaults ?? {}) as Selections
-  // A unit whose list prints no wargear for it takes its datasheet's default wargear.
-  const delta = new Map(target)
-  if (target.size) for (const [item, n] of vsBag(definitions, id, models, defaults)) add(delta, item, -n)
-  const moves = movesOf(definitions, id, defaults)
-  // What VS Data's unit carries that no option takes away stays, whether or not the list prints it.
-  const removable = new Set(moves.flatMap(({ change }) => [...change].flatMap(([item, n]) => (n < 0 ? [item] : []))))
-  for (const [item, n] of [...delta]) if (n < 0 && !removable.has(item)) delta.delete(item)
-
-  const read = { unit: id, models }
-  const valid = (selections: Selections) => !vsUnitProblems(definitions, { ...read, options: joined(defaults, selections) }).length
-  // A list spelled in BSData's names reads through the per-choice map first, where the map gives the unit exactly what
-  // the list states; the fewest selections are found only where it does not.
-  const mapped = map && bsData ? mappedSelections(map, bsData.entryNames, lines) : null
-  const unchanged = vsBag(definitions, id, models, defaults)
-  const gives = (selections: Selections) => {
-    const left = new Map(delta)
-    for (const [item, n] of vsBag(definitions, id, models, joined(defaults, selections))) add(left, item, -n)
-    for (const [item, n] of unchanged) add(left, item, n)
-    return !left.size
-  }
-  const byMap = mapped && gives(mapped.selections) && valid(mapped.selections) ? mapped : undefined
-  // A model printed by its loadout states that wargear only through the map, so only the map reads it.
-  if (mapListed && !byMap) return undefined
-  if (byMap) allegiance ??= byMap.allegiance
-  const chosen = byMap?.selections ?? fewestSelections(definitions, read, defaults, delta, moves, valid, under)
-  if (!chosen) return undefined
-
-  const options: VsPick['options'] = {}
-  for (const [option, picked] of Object.entries(joined(defaults, chosen))) {
-    const held = Object.entries(picked).filter(([, n]) => n !== 0)
-    if (held.length) options[option] = Object.fromEntries(held)
-  }
-  allegiance ??= vsSwornIn(loaded.vsRoster, entryId)
-  const warlordModel = warlord ? vsCharacterOf(loaded, list.catalogueId, entryId) : undefined
-  if (warlord && !warlordModel) return undefined
-  const vs: VsPick = {
-    models,
-    options,
-    ...(enhancement ? { enhancement } : {}),
-    ...(allegiance ? { allegiance } : {}),
-    ...(warlordModel ? { warlord: warlordModel } : {}),
-  }
-  // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments.
   const faction = loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? ''
-  const said = (candidate: VsRosterUnit) =>
-    new Set(
-      checkVsRoster(definitions, { faction, detachments: [...vsDetachments], units: [candidate] })
-        .filter((problem) => problem.unit === 0)
-        .map((problem) => problem.message),
-    )
-  const bare = said({ unit: id, models, options })
-  if ([...said({ unit: id, ...vs })].some((message) => !bare.has(message))) return undefined
-  return vs
+  /** The unit read at `total` models: its wargear, Enhancement, allegiance and Warlord, as VS Data's checker accepts them. */
+  const pickOf = (total: number): VsPick | undefined => {
+    const models = vsModels(definitions, id, named, total)
+    if (!models) return undefined
+    const defaults = (datasheet.data.defaults ?? {}) as Selections
+    // A unit whose list prints no wargear for it takes its datasheet's default wargear.
+    const delta = new Map(target)
+    if (target.size) for (const [item, n] of vsBag(definitions, id, models, defaults)) add(delta, item, -n)
+    const moves = movesOf(definitions, id, defaults)
+    // What VS Data's unit carries that no option takes away stays, whether or not the list prints it.
+    const removable = new Set(moves.flatMap(({ change }) => [...change].flatMap(([item, n]) => (n < 0 ? [item] : []))))
+    for (const [item, n] of [...delta]) if (n < 0 && !removable.has(item)) delta.delete(item)
+
+    const read = { unit: id, models }
+    const valid = (selections: Selections) => !vsUnitProblems(definitions, { ...read, options: joined(defaults, selections) }).length
+    // A list spelled in BSData's names reads through the per-choice map first, where the map gives the unit exactly what
+    // the list states; the fewest selections are found only where it does not.
+    const mapped = map && bsData ? mappedSelections(map, bsData.entryNames, lines) : null
+    const unchanged = vsBag(definitions, id, models, defaults)
+    const gives = (selections: Selections) => {
+      const left = new Map(delta)
+      for (const [item, n] of vsBag(definitions, id, models, joined(defaults, selections))) add(left, item, -n)
+      for (const [item, n] of unchanged) add(left, item, n)
+      return !left.size
+    }
+    const byMap = mapped && gives(mapped.selections) && valid(mapped.selections) ? mapped : undefined
+    // A model printed by its loadout states that wargear only through the map, so only the map reads it.
+    if (mapListed && !byMap) return undefined
+    let sworn = allegiance
+    if (byMap) sworn ??= byMap.allegiance
+    const chosen = byMap?.selections ?? fewestSelections(definitions, read, defaults, delta, moves, valid, under)
+    if (!chosen) return undefined
+
+    const options: VsPick['options'] = {}
+    for (const [option, picked] of Object.entries(joined(defaults, chosen))) {
+      const held = Object.entries(picked).filter(([, n]) => n !== 0)
+      if (held.length) options[option] = Object.fromEntries(held)
+    }
+    sworn ??= vsSwornIn(loaded.vsRoster, entryId)
+    const warlordModel = warlord ? vsCharacterOf(loaded, list.catalogueId, entryId) : undefined
+    if (warlord && !warlordModel) return undefined
+    const vs: VsPick = {
+      models,
+      options,
+      ...(enhancement ? { enhancement } : {}),
+      ...(sworn ? { allegiance: sworn } : {}),
+      ...(warlordModel ? { warlord: warlordModel } : {}),
+    }
+    // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments.
+    const said = (candidate: VsRosterUnit) =>
+      new Set(
+        checkVsRoster(definitions, { faction, detachments: [...vsDetachments], units: [candidate] })
+          .filter((problem) => problem.unit === 0)
+          .map((problem) => problem.message),
+      )
+    const bare = said({ unit: id, models, options })
+    if ([...said({ unit: id, ...vs })].some((message) => !bare.has(message))) return undefined
+    return vs
+  }
+
+  const stated = listed || sized || (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : 0)
+  if (stated) return pickOf(stated)
+  // Otherwise the unit is the one size its printed points price at, Enhancement and priced wargear included, at its
+  // place among the list's copies; failing that, the size its largest counted line states.
+  const priced =
+    unit.points === undefined
+      ? []
+      : [...new Set((unitCostRows(definitions.points, datasheet.data.faction, id, copy) ?? []).map((row) => row.models))].flatMap(
+          (size) => {
+            const pick = pickOf(size)
+            if (!pick) return []
+            const earlier: VsRosterUnit[] = Array.from({ length: copy - 1 }, () => ({ unit: id, models: pick.models }))
+            const price = priceVsRoster(definitions, {
+              faction,
+              detachments: [...vsDetachments],
+              units: [...earlier, { unit: id, ...pick }],
+            })
+            const own = price.units.at(-1)!
+            return !own.unpriced.length && own.points === unit.points ? [pick] : []
+          },
+        )
+  if (priced.length === 1) return priced[0]
+  const largest = Math.max(0, ...lines.map((line) => line.count))
+  return largest ? pickOf(largest) : undefined
 }

@@ -4,7 +4,7 @@ Check here if an imported squad size, attached character or translated name does
 
 A unit gets exactly the models, wargear and enhancement its lines print, where they can be read only one way. Offline, only an official-app export reads this way. Any other unit is counted as follows.
 
-If the text states a unit's models, those are used. Otherwise the count comes from the model lines it names, then the largest wargear count it states (for example `10x Tesla carbine`), and failing that the unit's minimum size. If the result isn't a size the datasheet allows, the review says what sizes it fields.
+If the text states a unit's models, those are used. Otherwise the count comes from the model lines it names, then from the unit's printed points, where exactly one of its sizes costs that much (a unit's second or third copy can cost more, so each copy is priced at its place in the list). After that comes the largest wargear count it states (for example `10x Tesla carbine`), and failing that the unit's minimum size. If the result isn't a size the datasheet allows, the review says what sizes it fields.
 
 ## Characters and attachments
 

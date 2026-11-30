@@ -681,6 +681,7 @@ function importTextRoster(
     })
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string) => CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`) ?? [])
+  const copies = new Map<string, number>()
   const units = parsed.units.flatMap((listed, sourceIndex): RosterPick[] => {
     const named =
       namedInAnyLanguage(normalized(listed.name)) ??
@@ -704,14 +705,25 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const split = joinedSplit(unit, entryId, loaded.index)
+    // The list prices each copy of a unit at its place among them, as VS Data's later copies can cost more.
+    const vsUnit = vsUnitIdOf(loaded, faction.id, entryId)
+    if (vsUnit) copies.set(vsUnit, (copies.get(vsUnit) ?? 0) + 1)
+    const copy = (vsUnit && copies.get(vsUnit)) || 1
+    let split: TextRosterUnit | undefined
+    const splitUnit = () => (split ??= joinedSplit(unit, entryId, loaded.index))
     // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
     // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
-    // holds the map, so a device reads those lists through the catalogue as before.
+    // holds the map, so a device reads those lists through the catalogue as before. A line is read as printed before it
+    // is split into the catalogue's names, which would split a model's loadout, as "Kill Team Infiltrator with Bolt
+    // Sniper Rifle, Bolt Pistol and Ceramite Fists".
     const app = parsed.spelling === 'app'
     const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const list = { catalogueId: faction.id, detachmentIds }
     const vs =
-      !guessed && (app || bsData) ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
+      !guessed && (app || bsData)
+        ? (vsTextPick(loaded, list, entryId, unit, bsData, copy) ??
+          (sameSelections(splitUnit(), unit) ? undefined : vsTextPick(loaded, list, entryId, splitUnit(), bsData, copy)))
+        : undefined
     if (vs)
       return [
         {
@@ -722,7 +734,7 @@ function importTextRoster(
           ...(unit.note ? { note: unit.note } : {}),
         },
       ]
-    const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
+    const read = textRosterPick(splitUnit(), entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
       ...spellings,
       appFirst: parsed.spelling === 'app',
     })
@@ -894,6 +906,8 @@ function takeEnhancementsOnce(
   detachmentIds: readonly string[],
   roster: readonly Selection[],
 ) {
+  // Only a catalogue pick holds an Enhancement as a choice; a VS pick holds its own, one per pick.
+  if (!picks.some((pick) => Object.keys(pick.choices ?? {}).length)) return
   const { index } = loaded
   // An option VS Data files as an Enhancement, not an Upgrade, of one of the list's Detachments is one; in a Detachment
   // VS Data does not record, an option the catalogue prices as one.
@@ -1079,6 +1093,8 @@ const GENERIC_MELEE = spellingKey('close combat weapon')
 const CHAOS_GODS = ['khorne', 'nurgle', 'slaanesh', 'tzeentch']
 /** The kind of model a counted group fields, as "1 - 2 Gun Servitors" fields a "Gun Servitor", which the official app names it by. */
 const groupKind = (name: string) => normalized(name).match(/^\d+(?:\s*-\s*\d+)?\s+(.+?)s?$/)?.[1]
+
+const sameSelections = (left: TextRosterUnit, right: TextRosterUnit) => JSON.stringify(left.selections) === JSON.stringify(right.selections)
 
 /**
  * A unit whose lines join several pieces with commas and "and", as an "Agent Firearm and Mystic Stave", read as each piece,
