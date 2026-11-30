@@ -218,7 +218,7 @@ export function Loadout({
                 chosen={battle.chosen}
                 onChoose={battle.choose}
                 rules={rules}
-                owners={{ abilities, detachments: ruleOwners }}
+                owners={{ abilities, detachments: ruleOwners, catalogueId }}
               />
             </div>
             {viewed ? (
