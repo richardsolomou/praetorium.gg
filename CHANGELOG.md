@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.7 (2026-11-30)
+
+### Patch Changes
+
+- d1b9fd2: [reference] Under the Cult of the Arkifane Detachment, Heretic Astartes vehicles show their 5+ invulnerable save.
+
 ## 0.285.6 (2026-11-30)
 
 ### Patch Changes
