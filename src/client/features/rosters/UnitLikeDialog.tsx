@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '../../components/Dialog'
 import { pressedClass } from '../../components/pressedClass'
+import { ControlTooltip } from '../../components/ControlTooltip'
 import { FactionMark } from '../../components/FactionMark'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
@@ -30,7 +31,6 @@ import { Stepper } from '../../components/Stepper'
 import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
-import { AttachMenu, type AttachChoice } from './builder/UnitCard'
 import { pickEditor, usePicks } from './builder/usePicks'
 import { unitOf, type OfferedUnit } from './loadoutDimensions'
 
@@ -172,23 +172,15 @@ function UnitLikeBuilder({
   const partnerUnit = members[1]?.unit
 
   const candidates = offered.filter((other) => other.catalogueId === catalogueId && other.id !== entryId)
-  const asChoice = (other: OfferedUnit): AttachChoice => ({
-    kind: 'new',
-    entryId: other.id,
-    name: other.name,
-    points: other.points,
-    over: null,
-    reason: null,
-  })
   // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
   const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
-  const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0).map(asChoice) : []
-  const joiners = unit ? newJoiners(candidates, alonePicks, priced.slice(0, 1), 0).map(asChoice) : []
+  const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0) : []
+  const joiners = unit ? newJoiners(candidates, alonePicks, priced.slice(0, 1), 0) : []
   const own = picks.picks[0]?.key
   const attach = (id: string) => {
     if (own === undefined) return
-    if (hosts.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joinedBy: own })
-    else if (joiners.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joins: own })
+    if (hosts.some((other) => other.id === id)) edit.add(id, { joinedBy: own })
+    else if (joiners.some((other) => other.id === id)) edit.add(id, { joins: own })
   }
   /** Starts the loadout over from another datasheet. */
   const chooseUnit = (id: string) => {
@@ -213,9 +205,16 @@ function UnitLikeBuilder({
     const faction = factionFor(factions.data, id)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  const partnerChoices = [...hosts, ...joiners].flatMap((choice) =>
-    choice.kind === 'new' ? [{ label: choice.name, value: choice.entryId, icon: factionIcon(catalogueId) }] : [],
-  )
+  // The members the first one can take, grouped as the simulator groups them.
+  const memberGroups = [
+    { label: 'Squads', units: hosts },
+    { label: 'Leaders', units: joiners.filter((other) => other.attachment?.kind === 'leader') },
+    { label: 'Support', units: joiners.filter((other) => other.attachment?.kind === 'support') },
+  ].map(({ label, units }) => ({
+    label,
+    items: units.map((other) => ({ value: other.id, label: other.name, icon: factionIcon(other.catalogueId) })),
+  }))
+  const memberOptions = hosts.length + joiners.length
 
   /** Replays what a loadout asks of one member through the edits its own controls make. */
   const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
@@ -349,10 +348,40 @@ function UnitLikeBuilder({
   return (
     <>
       <DialogBody className="gap-3 py-3">
-        {/* Each datasheet that plays as the unit gets a row, as the simulator lists a unit's members. */}
+        {/* The simulator's unit: a heading whose plus adds a member, then a row per datasheet that plays as the unit. */}
+        <div className="flex min-h-8 items-center gap-2">
+          <h2 className="rubric">Unit</h2>
+          <ControlTooltip
+            label={
+              partner
+                ? 'A loadout holds one unit member; remove it to choose another'
+                : memberOptions
+                  ? 'Add a leader, bodyguard squad or support unit'
+                  : `Nothing can lead, join or support ${chosen?.name ?? 'this unit'}`
+            }
+          >
+            <SearchableSelect
+              ariaLabel="Add attached unit"
+              placeholder="Add member"
+              searchPlaceholder="Search unit members…"
+              value=""
+              disabled={Boolean(partner) || !memberOptions}
+              trigger={<Plus className="size-4" aria-hidden />}
+              className="size-7 shrink-0 justify-center p-0 text-primary"
+              onValueChange={attach}
+              groups={memberGroups}
+            />
+          </ControlTooltip>
+        </div>
         <div className="space-y-1" aria-label="Unit members">
           {members.map((member) => (
-            <div key={member.index} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <div
+              key={member.index}
+              // The stepper's cap hangs below it, so a member listed under it needs that room kept, as in the simulator.
+              className={`flex min-w-0 flex-wrap items-center gap-2 text-sm ${
+                member.index < members.length - 1 && member.unit && member.unit.size.max > member.unit.size.min ? 'pb-3' : ''
+              }`}
+            >
               <div className="min-w-40 flex-1 [&_[data-slot=combobox-trigger]>span]:truncate">
                 {member.index ? (
                   // As the simulator lists a unit's members, from the leaders and support the first one takes.
@@ -360,10 +389,10 @@ function UnitLikeBuilder({
                     ariaLabel={`${member.name} unit`}
                     popupClassName={PICKER_POPUP}
                     placeholder={member.name}
-                    searchPlaceholder="Search leaders and support…"
+                    searchPlaceholder="Search unit members…"
                     value={partner?.id ?? ''}
                     onValueChange={replacePartner}
-                    groups={[{ label: 'Unit members', items: partnerChoices }]}
+                    groups={memberGroups}
                   />
                 ) : (
                   <UnitPicker
@@ -380,10 +409,15 @@ function UnitLikeBuilder({
               {member.unit && member.unit.size.max > member.unit.size.min ? (
                 <UnitSizeStepper name={member.name} size={member.unit.size} onResize={(step) => edit.resize(member.index, step)} />
               ) : null}
-              {member.unit?.choices.length ? (
+              <ControlTooltip
+                label={
+                  member.unit?.choices.length ? `Choose ${member.name}’s weapons and wargear` : `${member.name} has no wargear to choose`
+                }
+              >
                 <Button
                   variant="outline"
                   size="icon-sm"
+                  disabled={!member.unit?.choices.length}
                   aria-label={`${member.name} loadout`}
                   aria-pressed={showing.index === member.index}
                   className={pressedClass}
@@ -391,12 +425,20 @@ function UnitLikeBuilder({
                 >
                   <Settings className="size-4" aria-hidden />
                 </Button>
-              ) : null}
-              {members.length > 1 ? (
-                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${member.name}`} onClick={() => remove(member.index)}>
-                  <X className="size-4" aria-hidden />
+              </ControlTooltip>
+              <ControlTooltip
+                label={members.length < 2 ? 'A unit can’t be empty; choose a different one instead' : `Remove ${member.name} from the unit`}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={members.length < 2}
+                  aria-label={`Remove ${member.name}`}
+                  onClick={() => remove(member.index)}
+                >
+                  <X aria-hidden />
                 </Button>
-              ) : null}
+              </ControlTooltip>
             </div>
           ))}
         </div>
@@ -416,40 +458,22 @@ function UnitLikeBuilder({
               </span>
             </span>
           ) : null}
-          {!partner && (hosts.length || joiners.length) ? (
-            <span className="flex flex-wrap items-center gap-2">
-              {hosts.length ? (
-                <AttachMenu
-                  label="Attach to unit"
-                  unit={chosen?.name ?? ''}
-                  choices={hosts}
-                  onChoose={(choice) => own !== undefined && choice.kind === 'new' && edit.add(choice.entryId, { joinedBy: own })}
-                />
-              ) : null}
-              {joiners.length ? (
-                <AttachMenu
-                  label="Attach unit"
-                  unit={chosen?.name ?? ''}
-                  choices={joiners}
-                  onChoose={(choice) => own !== undefined && choice.kind === 'new' && edit.add(choice.entryId, { joins: own })}
-                />
-              ) : null}
-              <ToggleGroup
-                value={[alone ? 'alone' : 'any']}
-                onValueChange={(value) => value[0] && setAlone(value[0] === 'alone')}
-                variant="outline"
-                size="sm"
-                spacing={1}
-                aria-label="Attached"
-              >
-                <ToggleGroupItem value="any" className={pressedClass}>
-                  Attached or not
-                </ToggleGroupItem>
-                <ToggleGroupItem value="alone" className={pressedClass}>
-                  On its own
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </span>
+          {!partner && memberOptions ? (
+            <ToggleGroup
+              value={[alone ? 'alone' : 'any']}
+              onValueChange={(value) => value[0] && setAlone(value[0] === 'alone')}
+              variant="outline"
+              size="sm"
+              spacing={1}
+              aria-label="Attached"
+            >
+              <ToggleGroupItem value="any" className={pressedClass}>
+                Attached or not
+              </ToggleGroupItem>
+              <ToggleGroupItem value="alone" className={pressedClass}>
+                On its own
+              </ToggleGroupItem>
+            </ToggleGroup>
           ) : null}
         </div>
         {detachmentIds.length || !showing.unit?.keywords.some((keyword) => keyword.toLowerCase() === 'character') ? null : (
