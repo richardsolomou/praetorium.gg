@@ -5,7 +5,7 @@ import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
-import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import { type ImportVsMaps, vsModels, vsWarlordOf } from './importedVsPicks'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
@@ -72,7 +72,7 @@ const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some(
  * The model a VS pick read from text holds its Warlord on, where its unit or one of its models is a Character, as VS
  * Data's checker reads it; undefined where none is.
  */
-export function vsCharacterOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsCharacterOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, catalogueId, entryId)
   const character =
@@ -168,13 +168,7 @@ function fewestSelections(
  * each piece on the model the list prints it under. Undefined where a line names nothing of the unit's or the wargear
  * reads more than one way.
  */
-export function vsTextPick(
-  loaded: LoadedCatalogue,
-  list: List,
-  entryId: string,
-  unit: TextRosterUnit,
-  bsData?: BsDataNames,
-): VsPick | undefined {
+export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData?: BsDataNames): VsPick | undefined {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
   // An earlier rules version keeps reading through the catalogue until BSData leaves.
