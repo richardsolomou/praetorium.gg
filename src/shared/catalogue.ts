@@ -1191,7 +1191,7 @@ function grantedAbilitiesInAttachedUnit(
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
     string,
-    { name: string; models?: string; condition?: string; conditional?: true; sources: Set<string>; ids: Set<string> }
+    { name: string; models?: string; condition?: string; conditional?: true; option?: string; sources: Set<string>; ids: Set<string> }
   >()
   const keywordsBySelection = companionIndexes.length
     ? (rosterKeywordIds ?? keywordIdsBySelection(selections, index, { primaryCatalogueId: catalogueId }))
@@ -1249,12 +1249,13 @@ function grantedAbilitiesInAttachedUnit(
               if (grant.recipient === 'bearer' && origin !== 'self') continue
               if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
               if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
-              const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}`
+              const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}`
               const granted = found.get(key) ?? {
-                name: grant.condition && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
+                name: (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
                 models: grant.models,
                 condition: grant.condition,
                 conditional: grant.conditional,
+                option: grant.option,
                 sources: new Set(),
                 ids: new Set(),
               }
@@ -1269,11 +1270,14 @@ function grantedAbilitiesInAttachedUnit(
   }
   collect([unitSelectionIndex], 'self')
   collect(companionIndexes, 'companion')
-  return [...found.values()].map(({ name, models, condition, conditional, sources, ids }) => {
+  return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
-    // as granted, since the simulator reads a Feel No Pain by it.
-    const stated = [condition, conditional && `while ${rules.join(' or ')} applies`].filter(Boolean).join(' ')
+    // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
+    // the simulator applies through that option's choice instead.
+    const stated = [condition, option ? `while ${option} is chosen` : conditional && `while ${rules.join(' or ')} applies`]
+      .filter(Boolean)
+      .join(' ')
     return {
       id: `granted:${[...ids].toSorted().join(':')}`,
       name,
