@@ -61,9 +61,9 @@ const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
 
 const partsOf = (name: string) => name.split(' and ')
 
-/** "2× Master-crafted Power Weapon" as the weapon and how many. */
+/** "2× Master-crafted Power Weapon", or VS Data's "2 Heavy bolter", as the weapon and how many. */
 const partWeapon = (part: string) => {
-  const many = /^(\d+)×\s*/.exec(part)
+  const many = /^(\d+)(?:×\s*|\s+)/.exec(part)
   return many ? { name: part.slice(many[0].length), count: Number(many[1]) } : { name: part, count: 1 }
 }
 
@@ -200,8 +200,16 @@ function movesFrom(model: LoadoutModel, groups: readonly SwapGroup[]) {
     for (const answer of ['', ...choice.options.map((option) => option.id)]) {
       if (answer === answerOf(choice)) continue
       const next = new Map(groups.map((group) => [group.choice.key, answerOf(group.choice)]))
+      let clears = false
       for (const other of groups)
-        if (other.choice !== choice && answerOf(other.choice) && overlaps(other.gone, gone)) next.set(other.choice.key, '')
+        if (other.choice !== choice && answerOf(other.choice) && overlaps(other.gone, gone)) {
+          next.set(other.choice.key, '')
+          clears = true
+        }
+      // An option's `max` counts the caps it shares with the other groups' answers as they stand, as the counted card's
+      // + does; a move that also puts another answer down may free that room, so only a move that doesn't is held to it.
+      const option = choice.options.find((candidate) => candidate.id === answer)
+      if (option && !option.count && option.max < 1 && !clears) continue
       next.set(choice.key, answer)
       const { gains, losses } = differ(
         now,
