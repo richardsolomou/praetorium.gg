@@ -55,11 +55,24 @@ export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof roste
   const combatant = rosterCombatant(loaded, ...rest)
   return (
     combatant && {
-      ...combatant,
+      ...readableCombatant(combatant),
       weaponAbilityRules: remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS)),
       battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
     }
   )
+}
+
+/**
+ * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
+ * its reading is recorded, never a guessed one.
+ */
+export function readableCombatant<T extends { rules: CombatRule[]; companions: { rules: CombatRule[] }[] }>(combatant: T): T {
+  const readable = (rules: CombatRule[]) => rules.filter((rule) => rule.reading || !hasTextTokens(rule.description))
+  return {
+    ...combatant,
+    rules: readable(combatant.rules),
+    companions: combatant.companions.map((member) => ({ ...member, rules: readable(member.rules) })),
+  }
 }
 
 /**
