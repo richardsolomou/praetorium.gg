@@ -908,10 +908,6 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
         { id: 'keyword-0', name: 'Vehicle' },
         { id: 'keyword-1', name: 'Infantry' },
       ],
-            },
-          ],
-        },
-      ],
       sharedSelectionEntries: [
         {
           id: 'detachment',
@@ -966,8 +962,7 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
   it('gives a unit holding its keywords the save', () =>
     expect(saveOf('walker')).toEqual({ name: 'InSv', value: '5+', baseValue: '', modifiers: ['Ward'] }))
 
-  it('gives no save to a unit without its keywords', () =>
-    expect(saveOf('trooper')).toBeUndefined())
+  it('gives no save to a unit without its keywords', () => expect(saveOf('trooper')).toBeUndefined())
 
   const convoySaves = () =>
     datasheetIn(loaded, 'cat', 'convoy', {
