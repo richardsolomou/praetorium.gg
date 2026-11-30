@@ -383,7 +383,11 @@ const PIPELINE = [
   'scripts/lib/catalogueUpstream.ts',
 ]
 const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
-/** The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly. */
+/**
+ * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
+ * BSData → BSData ID migrations count until the backfill retires them; `catalogue/legacy-ids` (BSData → VS) is the
+ * permanent bridge and does not.
+ */
 const ROOTS: Record<Source, string[]> = {
   bsdata: [
     'src/core/catalogue.ts',

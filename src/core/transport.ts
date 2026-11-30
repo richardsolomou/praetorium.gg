@@ -22,7 +22,8 @@ type Pool = { capacity: number; carries: string; maxWounds?: number; units?: tru
  */
 type TransportRule = {
   loads: Pool[][]
-  excluded: { keywords: string; except?: string }[]
+  /** Refuses a model matching `keywords` (if any) with more Wounds than `moreWoundsThan` (if any), unless it matches `except`. */
+  excluded: { keywords?: string; moreWoundsThan?: number; except?: string }[]
   space: { keywords?: string; moreWoundsThan?: number; size: number }[]
 }
 
@@ -101,7 +102,15 @@ export const printedTransportSchema = z.object({
   conditions: z.array(poolSchema.extend({ wargear: printedText })).max(20),
   pools: z.array(poolSchema).max(20),
   alternatives: z.array(printedText).max(20),
-  excluded: z.array(z.object({ keywords: printedText, except: printedText.optional() })).max(20),
+  excluded: z
+    .array(
+      z.object({
+        keywords: printedText.optional(),
+        moreWoundsThan: z.number().int().positive().max(1_000).optional(),
+        except: printedText.optional(),
+      }),
+    )
+    .max(20),
   space: z
     .array(
       z.object({
@@ -193,8 +202,9 @@ export function vsTransport(
     conditions: conditions.map(({ condition, wargear }) => ({ ...pool(condition.pool), wargear: wargear! })),
     pools: pools.map(pool),
     alternatives: [],
-    excluded: (capacity.excluded ?? []).map(({ selectors, except }) => ({
-      keywords: selectors.join(', '),
+    excluded: (capacity.excluded ?? []).map(({ selectors, moreWoundsThan, except }) => ({
+      ...(selectors?.length ? { keywords: selectors.join(', ') } : {}),
+      ...(moreWoundsThan === undefined ? {} : { moreWoundsThan }),
       ...(except?.length ? { except: except.join(', ') } : {}),
     })),
     space: (capacity.space ?? []).map(({ selectors, moreWoundsThan, size }) => ({
@@ -275,7 +285,12 @@ export function transportLoad(rule: TransportRule, passengers: readonly Passenge
     const ridesAs = passenger.ridesAs && spelled(passenger.ridesAs)
     const admits = ridesAs ? (selector: string) => matchesKeywordSelector(selector, ridesAs) : matches
     const { wounds } = passenger
-    if (rule.excluded.some((exclusion) => admits(exclusion.keywords) && !(exclusion.except && admits(exclusion.except))))
+    const refused = rule.excluded.filter(
+      (exclusion) => (exclusion.keywords === undefined || admits(exclusion.keywords)) && !(exclusion.except && admits(exclusion.except)),
+    )
+    if (wounds === undefined && refused.some((exclusion) => exclusion.moreWoundsThan !== undefined))
+      return refuse('transport-capacity-unknown', `${passenger.name} has no single Wounds characteristic for this transport to measure`)
+    if (refused.some((exclusion) => exclusion.moreWoundsThan === undefined || wounds! > exclusion.moreWoundsThan))
       return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)
     const space = rule.space.filter((entry) => !entry.keywords || matches(entry.keywords))
     if (passenger.space === undefined && wounds === undefined && space.some((entry) => entry.moreWoundsThan !== undefined))

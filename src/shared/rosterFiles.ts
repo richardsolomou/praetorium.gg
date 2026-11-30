@@ -84,6 +84,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
+import { upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -286,17 +287,25 @@ export function matchParsedRoster(
     removed = NO_REMOVALS,
     names = NO_IMPORT_NAMES,
     dataBuild,
+    vsMaps,
   }: {
     factionNames?: readonly string[]
     translations?: CatalogueTranslations
     removed?: RemovedNames
     names?: ImportNames
     dataBuild?: number
+    vsMaps?: ImportVsMaps
   } = {},
 ) {
   if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
   // A device's download from an earlier release can carry fewer of the names.
-  return importTextRoster(parsed, loaded, factionNames, { translations, removed, names: { ...NO_IMPORT_NAMES, ...names }, dataBuild })
+  return importTextRoster(parsed, loaded, factionNames, {
+    translations,
+    removed,
+    names: { ...NO_IMPORT_NAMES, ...names },
+    dataBuild,
+    vsMaps,
+  })
 }
 
 /**
@@ -319,6 +328,7 @@ export function importParsedRoster(
     removed,
     names: rules?.importNames,
     dataBuild: rules?.appDataBuild,
+    vsMaps,
   })
   const price = (units: readonly RosterPick[]) =>
     result.catalogueId
@@ -472,6 +482,8 @@ type Spellings = {
   dataBuild?: number
   /** Reads wargear in the official app's spellings before the catalogue's, for a list the app's names spell. */
   appFirst?: boolean
+  /** The frozen maps, which only the server holds, that read a list spelled in BSData's names straight into VS Data. */
+  vsMaps?: ImportVsMaps
 }
 
 /**
@@ -643,7 +655,7 @@ function importTextRoster(
     })
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string) => CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`) ?? [])
-  const units = parsed.units.flatMap((listed, sourceIndex) => {
+  const units = parsed.units.flatMap((listed, sourceIndex): RosterPick[] => {
     const named =
       namedInAnyLanguage(normalized(listed.name)) ??
       (parsed.defaultLoadouts
@@ -663,15 +675,28 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const read = textRosterPick(
-      joinedSplit(unit, entryId, loaded.index),
-      entryId,
-      faction.id,
-      detachmentIds,
-      detachmentSelections,
-      loaded,
-      { ...spellings, appFirst: parsed.spelling === 'app' },
-    )
+    const split = joinedSplit(unit, entryId, loaded.index)
+    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
+    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
+    // holds the map, so a device reads those lists through the catalogue as before.
+    const app = parsed.spelling === 'app'
+    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const vs =
+      !guessed && (app || bsData) ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
+    if (vs)
+      return [
+        {
+          entryId,
+          catalogueId: faction.id,
+          vs,
+          ...(unit.nickname ? { nickname: unit.nickname } : {}),
+          ...(unit.note ? { note: unit.note } : {}),
+        },
+      ]
+    const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
+      ...spellings,
+      appFirst: parsed.spelling === 'app',
+    })
     const allegiance = guessed
       ? [
           {
@@ -685,7 +710,7 @@ function importTextRoster(
   })
 
   takeEnhancementsOnce(units, loaded, detachmentIds, detachmentSelections)
-  assumeWarlord(units)
+  assumeWarlord(units, undefined, (pick) => (pick.vs && !pick.toggles ? vsCharacterOf(loaded, faction.id, pick.entryId) : undefined))
   attachTextUnits(parsed.units, units, sourceToImported)
   // VS Data decides a joiner's hosts where it records them, as the builder does; the catalogue's reading stands elsewhere.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
@@ -808,11 +833,12 @@ type Crowned = { toggles?: Record<string, number>; vs?: VsPick }
  */
 export function assumeWarlord<T extends Crowned>(picks: readonly T[], errors?: () => number, vsWarlord?: (pick: T) => string | undefined) {
   if (picks.some((pick) => pick.vs?.warlord || Object.values(pick.toggles ?? {}).some((count) => count > 0))) return
-  const candidates = picks.filter((pick) => Object.keys(pick.toggles ?? {}).length)
+  // A VS pick read with no catalogue tree has no Warlord toggle; it can be Warlord where `vsWarlord` names its model.
+  const candidates = picks.filter((pick) => Object.keys(pick.toggles ?? {}).length || (pick.vs && !pick.toggles && vsWarlord?.(pick)))
   if (!candidates.length || (candidates.length > 1 && !errors)) return
   const crown = (pick: T, count: number) => {
-    const [key] = Object.keys(pick.toggles!)
-    pick.toggles = { ...pick.toggles, [key!]: count }
+    const [key] = Object.keys(pick.toggles ?? {})
+    if (key) pick.toggles = { ...pick.toggles, [key]: count }
     if (!pick.vs) return
     const { warlord: _warlord, ...vs } = pick.vs
     const model = count ? vsWarlord?.(pick) : undefined
@@ -984,8 +1010,6 @@ function detachmentsNamed<T extends { id: string; name: string }>(
   return visit(normalized(combined), candidates) ?? []
 }
 
-// Official-app data before v995 prints Nightforged Battery's qualifier as "(Upgarde)".
-const upgradeName = (name: string) => name.replace(/(?:\s+\((?:one per army|Upgrade|Upgarde)\))+$/i, '')
 const nameVariants = (name: string) => normalizedNameVariants(normalized(name))
 const modelLoadout = /\s+w\/\s*(.+)$/i
 // BSData names these models after their units; neither the catalogue nor the cards hold the names the official app prints.

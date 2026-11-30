@@ -27,6 +27,7 @@ import { nameOf, resolve } from '../src/core/catalogue'
 import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
+import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -304,6 +305,12 @@ Warboss - Warlord (100 pts)
     const held = priced(file)?.units.find((candidate) => candidate.name === unit)?.wargear ?? []
     return held.map((piece) => `${piece.count}x ${piece.name.toLowerCase()}`)
   }
+  // In VS Data's spellings, as import parity reads a unit, whether it came in as a catalogue pick or a VS pick.
+  const vsWargear = (file: string, name: string) => {
+    const result = imported(file)
+    const unit = priced(file)!.units.find((candidate) => candidate.name === name)!
+    return vsSpelledWargear(catalogue, result.catalogueId!, unit, result.units[unit.key]!, null)
+  }
 
   it('arms each heavy-weapon Terminator with one melee weapon', () => {
     const file = official(
@@ -494,7 +501,7 @@ Grey Knights Terminator Squad (185 Points)
 ◦ 1x Nemesis force weapon
 `
     const { definitions } = catalogue.index
-    const fielded = Object.values(imported(file).units[0]!.spreads).flatMap((spread) =>
+    const fielded = Object.values(imported(file).units[0]!.spreads ?? {}).flatMap((spread) =>
       Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
     )
     expect(fielded).toContain('1x Terminator')
@@ -544,12 +551,9 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`,
 Created with newrecruit.eu v36.47`,
     ],
   ])('fields Khorne Berzerkers with eviscerators and plasma pistols from %s', (_source, file) => {
-    const { definitions } = catalogue.index
-    const unit = imported(file).units[0]!
-    const fielded = Object.values(unit.spreads).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
+    expect(vsWargear(file, 'Khorne Berzerkers')).toEqual(
+      expect.arrayContaining(['2x khornate-eviscerator', '3x plasma-pistol', '7x bolt-pistol', '8x chainblade']),
     )
-    expect(fielded).toEqual(['2x Khorne Berzerker w/ eviscerator and plasma pistol'])
   })
 
   const officialApp = (faction: string, unit: string) => `Imported (2,000 Points)
@@ -814,7 +818,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
       1x Thunder hammer`,
       ),
     ).units[0]!
-    const fists = Object.values(unit.spreads).flatMap((spread) =>
+    const fists = Object.values(unit.spreads ?? {}).flatMap((spread) =>
       Object.entries(spread).flatMap(([id, count]) =>
         nameOf(definitions.get(id)!, definitions) === 'Power Fist & Storm Bolter' ? [count] : [],
       ),
@@ -1186,8 +1190,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
 
   // A second read over the unit as first picked must not keep the first read's loadouts as defaults beside its own.
   it('fields Storm Guardians whose special weapons several loadouts share', () => {
-    const { definitions } = catalogue.index
-    const unit = imported(`Guardians (100 points)
+    const held = wargear(
+      `Guardians (100 points)
 
 Aeldari
 Warhost (1 Detachment Points)
@@ -1207,11 +1211,17 @@ Storm Guardians (100 points)
 • 1x Close combat weapon
 1x Serpent shield
 
-Exported with App Version: v2.8.1 (149), Data Version: v995`).units[0]!
-    const fielded = Object.values(unit.spreads).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
+Exported with App Version: v2.8.1 (149), Data Version: v995`,
+      'Storm Guardians',
     )
-    expect(fielded).toEqual(['2x Storm Guardian with Flamer', '2x Storm Guardian with Fusion Gun & Power Sword'])
+    expect(held.toSorted()).toEqual([
+      '1x serpent shield',
+      '2x flamer',
+      '2x fusion gun',
+      '2x power sword',
+      '6x shuriken pistol',
+      '9x close combat weapon',
+    ])
   })
 
   it('reads an option named with a comma that ListForge short text lists among the items, as "1 mauler chainblade, 7 chainblades"', () => {
@@ -1452,7 +1462,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it('arms the Wolf Guard Pack Leader with the Relic Greataxe the catalogue spells Relic Great Axe', () => {
-    expect(wargear(spaceWolvesOfficial, 'Wolf Guard Terminators')).toContain('1x relic great axe')
+    expect(vsWargear(spaceWolvesOfficial, 'Wolf Guard Terminators')).toContain('1x relic-greataxe')
   })
 
   it('reads an Eradicator listed with a multi-melta as the Eradicator with Multi-melta', () => {

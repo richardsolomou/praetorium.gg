@@ -16,7 +16,8 @@ import {
   unitFormationRefusal,
 } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import { RuleText, SummaryById } from '../../../components/RuleText'
+import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
+import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, type Side } from '../../../sides'
 import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
@@ -313,6 +314,11 @@ function TransportBoarding({
   const reasonId = useId()
   const [open, setOpen] = useState(false)
   const name = transportLabel(army.units, transport.key) ?? transport.name
+  // The rule's summary is VS Data's record of the unit's Transport ability; a battle recorded before units kept their
+  // datasheet still reads it by its words.
+  const built = army.roster?.built
+  const pick = transport.entryId ? built?.picks?.find((candidate) => candidate.entryId === transport.entryId) : undefined
+  const owner = built && transport.entryId ? datasheetUnit(pick?.catalogueId ?? built.catalogueId, transport.entryId) : null
   const passengers = units.filter((unit) => unit.host.embarkedIn === transport.key)
   const candidates = units.filter(
     (unit) =>
@@ -383,7 +389,13 @@ function TransportBoarding({
       {transport.transportAbility && army.roster?.built ? (
         <SummaryById catalogueId={army.roster.built.catalogueId} id={transport.transportAbility} className="mt-1 text-xs" />
       ) : transport.transportRule ? (
-        <RuleText text={transport.transportRule} className="mt-1 text-xs" />
+        owner ? (
+          <DatasheetUnit.Provider value={owner}>
+            <SummaryByName name="Transport" className="mt-1 text-xs" />
+          </DatasheetUnit.Provider>
+        ) : (
+          <RuleText text={transport.transportRule} className="mt-1 text-xs" />
+        )
       ) : null}
       <p className="mt-1 text-xs text-dim">{aboard === null ? 'Model capacity unavailable' : `${aboard} embarked`}</p>
       {passengers.length ? (

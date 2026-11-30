@@ -1,5 +1,37 @@
 # praetorium
 
+## 0.284.0 (2026-11-30)
+
+### Minor Changes
+
+- 2cd569a: [rosters] A character whose wargear only swaps weapons, such as a Lieutenant, lists each weapon once, shows what each pick adds and replaces before you press it, and lets you undo the last change.
+
+## 0.283.8 (2026-11-30)
+
+### Patch Changes
+
+- d709a86: [rosters] A Space Marines Lieutenant's master-crafted power weapon has one profile, 5 attacks at strength 6, whichever option it comes from.
+
+## 0.283.7 (2026-11-30)
+
+### Patch Changes
+
+- 483449d: [reference] More transports show a summary of their Transport rule, on datasheets, in the list builder and when embarking units before a battle.
+
+## 0.283.6 (2026-11-30)
+
+### Patch Changes
+
+- 2653f51: [rosters] Importing an official-app list now gives each unit the wargear, squad size and Enhancement the list prints, where the old reading counted a weapon or a model wrong.
+- 54a2bc5: [rosters] Importing a New Recruit list now gives each unit the wargear, Chaos mark and Enhancement the list prints, where the old reading counted a weapon wrong or left a mark unread.
+
+## 0.283.5 (2026-11-30)
+
+### Patch Changes
+
+- 80c0dd6: [reference] The Falcon, Wave Serpent and Vampire Raider datasheets name the units their transport exclusion excepts.
+- 80c0dd6: [reference] The Hierophant and Tyrannocyte datasheets say only models with more than 1 Wound take up extra transport space.
+
 ## 0.283.4 (2026-11-30)
 
 ### Patch Changes

@@ -24,6 +24,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'corsair-blaster': 'blaster',
   'commisars-pistol': 'commissars-pistol',
   'death-korps-of-krieg-medi-pack': 'death-korps-medi-pack',
+  'demolition-charge': 'demolition-charges',
   'distendible-jaw': 'distensible-jaw',
   'exo-armour-grenade-launcher': 'exoarmour-grenade-launcher',
   'fires-of-tzeentch': 'fire-of-tzeentch',

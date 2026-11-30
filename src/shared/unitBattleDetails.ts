@@ -2,14 +2,14 @@ import type { PrintedTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf } from './vsDataBuild'
-import { inBook } from './vsDataPoints'
+import { vsUnitOf } from './vsDataProfiles'
 
 type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
 
 /** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
-function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
-  return inBook(loaded.vsProfiles?.units, owner, entryId) ?? inBook(loaded.vsProfiles?.units, catalogueId, entryId)
+  return vsUnitOf(loaded.vsProfiles, owner, entryId) ?? vsUnitOf(loaded.vsProfiles, catalogueId, entryId)
 }
 
 /**
@@ -18,7 +18,7 @@ function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string)
  * no stat lines for it, or it is a transport VS Data has no capacity or Transport ability for.
  */
 function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsDetails | undefined {
-  const unit = vsUnitOf(loaded, catalogueId, entryId)
+  const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
   const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
   if (!unit || !lines?.unit.length) return undefined
   const wounds = new Set(lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10)).filter((value) => value > 0))

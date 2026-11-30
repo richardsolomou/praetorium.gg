@@ -212,7 +212,7 @@ export type TransportCondition = ({ wargear: string; model?: undefined } | { mod
 export type TransportCapacity = {
   loads: TransportPool[][]
   whenEquipped?: TransportCondition[]
-  excluded?: { selectors: string[]; except?: string[] }[]
+  excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
