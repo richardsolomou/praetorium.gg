@@ -468,6 +468,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
   },
+  {
+    check: 'datasheet',
+    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: 'the app (build 995) gives Watcher in the Dark’s Feel No Pain 4+ once per battle, after a mortal wound, against mortal wounds until the phase ends, which BSData prints as a standing ability',
+  },
+  {
+    check: 'datasheet',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: 'the app (build 995) limits the Null Rod’s Feel No Pain 4+ to mortal wounds and Psychic Attacks, which BSData prints as a Feel No Pain against all damage',
+  },
+  {
+    check: 'wargear counts',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
+  },
 ]
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
