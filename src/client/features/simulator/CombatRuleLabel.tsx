@@ -35,6 +35,8 @@ export function combatRuleLookup(
   return owner ? { name, owner } : {}
 }
 
+const NO_DESCRIPTION = 'No description available.'
+
 export function CombatRuleSummary({
   rule,
   owners,
@@ -47,7 +49,7 @@ export function CombatRuleSummary({
   className?: string
 }) {
   const { owner, ...lookup } = combatRuleLookup(rule, owners)
-  const text = <RuleText text={rule.description} rules={rules} className={className} {...lookup} />
+  const text = <RuleText text={rule.description} rules={rules} className={className} fallback={NO_DESCRIPTION} {...lookup} />
   return owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
 }
 
@@ -76,7 +78,7 @@ export function CombatRuleLabel({
             <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
           </DatasheetUnit.Provider>
         ) : (
-          'No description available.'
+          NO_DESCRIPTION
         )
       }
     >
