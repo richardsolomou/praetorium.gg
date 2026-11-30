@@ -16,7 +16,7 @@ import {
   unitFormationRefusal,
 } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import { RuleText } from '../../../components/RuleText'
+import { RuleText, SummaryById } from '../../../components/RuleText'
 import { type Army, type Side } from '../../../sides'
 import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
@@ -380,7 +380,11 @@ function TransportBoarding({
           </Popover>
         ) : null}
       </div>
-      {transport.transportRule ? <RuleText text={transport.transportRule} className="mt-1 text-xs" /> : null}
+      {transport.transportAbility && army.roster?.built ? (
+        <SummaryById catalogueId={army.roster.built.catalogueId} id={transport.transportAbility} className="mt-1 text-xs" />
+      ) : transport.transportRule ? (
+        <RuleText text={transport.transportRule} className="mt-1 text-xs" />
+      ) : null}
       <p className="mt-1 text-xs text-dim">{aboard === null ? 'Model capacity unavailable' : `${aboard} embarked`}</p>
       {passengers.length ? (
         <p className="mt-2 text-xs text-bone">Embarked: {passengers.map((unit) => reserveUnitLabel(units, unit)).join(', ')}</p>

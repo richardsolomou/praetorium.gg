@@ -4,7 +4,7 @@ import { withoutFactionPrefix } from './name'
 import { refuse } from './battlePrimitives'
 import { z } from 'zod'
 import { matchesKeywordSelector } from './keywords'
-import type { TransportCapacity, TransportPool } from './vsDataConstruction'
+import type { TransportCapacity, TransportCondition, TransportPool } from './vsDataConstruction'
 
 /**
  * One allowance a transport prints: how many models it holds, of which keywords, and up to what Wounds. `units`
@@ -166,14 +166,20 @@ export function printedTransport(printed: string | undefined): PrintedTransport 
 }
 
 /**
- * VS Data's typed transport capacity in the shape a printed rule is read into, so a battle log carries either alike;
- * null where it has no such shape: more than two loads, or allowances wargear replaces.
+ * VS Data's typed transport capacity in the shape a printed rule is read into, so a battle log carries either alike, a
+ * pool that wargear or a model replaces the first with under the name `nameOf` gives that piece, which the checks match
+ * against the wargear and model lines a transport fields; null where it has no such shape: more than two loads, or a
+ * replaced pool whose piece has no name.
  */
-export function vsTransport(capacity: TransportCapacity): PrintedTransport | null {
+export function vsTransport(
+  capacity: TransportCapacity,
+  nameOf: (piece: TransportCondition) => string | undefined = () => undefined,
+): PrintedTransport | null {
   const [first, second, ...more] = capacity.loads
   const [main, ...pools] = first ?? []
   const [instead, ...insteadWith] = second ?? []
-  if (!main || more.length || (second && !instead) || capacity.whenEquipped?.length) return null
+  const conditions = (capacity.whenEquipped ?? []).map((condition) => ({ condition, wargear: nameOf(condition) }))
+  if (!main || more.length || (second && !instead) || conditions.some(({ wargear }) => !wargear)) return null
   const pool = ({ limit, count, selectors, maxWounds }: TransportPool): Pool => ({
     capacity: limit,
     carries: selectors.join(', '),
@@ -184,7 +190,7 @@ export function vsTransport(capacity: TransportCapacity): PrintedTransport | nul
     main: pool(main),
     instead: instead ? pool(instead) : null,
     ...(insteadWith.length ? { insteadWith: insteadWith.map(pool) } : {}),
-    conditions: [],
+    conditions: conditions.map(({ condition, wargear }) => ({ ...pool(condition.pool), wargear: wargear! })),
     pools: pools.map(pool),
     alternatives: [],
     excluded: (capacity.excluded ?? []).map(({ selectors, except }) => ({

@@ -8,21 +8,37 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-it.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
-  'gives every datasheet the battle details the catalogue gives it, but the three units ruled to take VS Data’s wounds',
+const read = fs.existsSync(path.join(directory, 'definitions')) ? sharedSnapshot(directory).catalogue : null
+
+let paired: { details: ReturnType<typeof unitBattleDetailsIn>[number]; catalogue?: ReturnType<typeof catalogueBattleDetailsIn>[number] }[]
+/** Every datasheet's details from both readers, read once. */
+const pairs = () =>
+  (paired ??= read!.factions.flatMap((faction) => {
+    const entries = unitIdsIn(read!, faction.id, { nonMatchedPlay: true })
+    const catalogue = new Map(catalogueBattleDetailsIn(read!, faction.id, entries).map((details) => [details.entryId, details]))
+    return unitBattleDetailsIn(read!, faction.id, entries).map((details) => ({ details, catalogue: catalogue.get(details.entryId) }))
+  }))
+
+it.skipIf(!read)(
+  'gives every datasheet the wounds and transport capacity the catalogue gives it, but the three units ruled to take VS Data’s wounds',
   () => {
-    const { catalogue: loaded } = sharedSnapshot(directory)
-    const differing = loaded.factions.flatMap((faction) => {
-      const entries = unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })
-      const catalogue = new Map(catalogueBattleDetailsIn(loaded, faction.id, entries).map((details) => [details.entryId, details]))
-      return unitBattleDetailsIn(loaded, faction.id, entries).flatMap((details) =>
-        JSON.stringify(details) === JSON.stringify(catalogue.get(details.entryId))
-          ? []
-          : [`${loaded.index.definitions.get(details.entryId)?.name} ${details.wounds}W`],
-      )
+    const differing = pairs().flatMap(({ details: { transportAbility, ...details }, catalogue }) => {
+      const { transportRule: _rule, ...printed } = catalogue ?? { entryId: '' }
+      return JSON.stringify(details) === JSON.stringify(transportAbility ? printed : catalogue)
+        ? []
+        : [`${read!.index.definitions.get(details.entryId)?.name} ${details.wounds}W`]
     })
     // Ruled: each prints one value per model, where the catalogue adds Sir Hekhtur or a storm-shield Terminator.
     expect([...new Set(differing)].toSorted()).toEqual(['Canis Rex 26W', 'Terminator Assault Squad 3W', 'Wolf Guard Terminators 3W'])
+  },
+  120_000,
+)
+
+it.skipIf(!read)(
+  'freezes a Chaos Rhino’s Transport ability in place of its printed rule',
+  () => {
+    const rhino = pairs().find(({ details }) => details.entryId === 'bd1-b506-69be-d983')?.details
+    expect(rhino?.transportAbility).toBe('chaos-space-marines.chaos-rhino.transport.shared')
   },
   120_000,
 )

@@ -1,7 +1,10 @@
+import type { PrintedTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { inBook } from './vsDataPoints'
+
+type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
 
 /** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
 function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
@@ -10,33 +13,39 @@ function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string)
 }
 
 /**
- * Every model's wounds on the VS Data unit's stat lines, null where they differ, or undefined where VS Data prints none or
- * the unit is a transport, whose printed rule only the catalogue holds.
+ * A fielded datasheet's details from VS Data: every model's wounds on its unit's stat lines, null where they differ, and a
+ * transport's typed capacity and the Transport ability whose summary stands for its rule; undefined where VS Data prints
+ * no stat lines for it, or it is a transport VS Data has no capacity or Transport ability for.
  */
-function vsWoundsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsDetails | undefined {
   const unit = vsUnitOf(loaded, catalogueId, entryId)
-  if (!unit) return undefined
-  if (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.keywords?.includes('TRANSPORT')) return undefined
-  const lines = loaded.vsProfiles?.lines[unit]
-  if (!lines?.unit.length) return undefined
+  const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
+  if (!unit || !lines?.unit.length) return undefined
   const wounds = new Set(lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10)).filter((value) => value > 0))
-  return wounds.size === 1 ? [...wounds][0]! : null
+  const details = { wounds: wounds.size === 1 ? [...wounds][0]! : null }
+  const data = vsDefinitionsOf(loaded)?.get('unit', unit)?.data
+  if (!data?.keywords?.includes('TRANSPORT')) return details
+  const transportCapacity = loaded.vsProfiles?.transports?.[entryId]
+  const names = loaded.vsRoster?.abilities?.names
+  const transportAbility = data.abilities?.find((id) => names?.[id] === 'Transport')
+  return transportCapacity && transportAbility ? { ...details, transportCapacity, transportAbility } : undefined
 }
 
 /**
- * What a battle keeps of each fielded datasheet: its wounds from VS Data's stat lines where VS Data prints them, and the
- * catalogue datasheet's details otherwise.
+ * What a battle keeps of each fielded datasheet: its wounds, and a transport's capacity and rule, from VS Data where it
+ * prints them, and the catalogue datasheet's details otherwise.
  */
 export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string, entryIds: readonly string[]) {
   const unique = [...new Set(entryIds)]
-  const read = new Map(unique.map((entryId) => [entryId, vsWoundsOf(loaded, catalogueId, entryId)]))
+  const read = new Map(unique.map((entryId) => [entryId, vsDetailsOf(loaded, catalogueId, entryId)]))
   const fromCatalogue = unique.filter((entryId) => read.get(entryId) === undefined)
   const catalogue = new Map(catalogueBattleDetailsIn(loaded, catalogueId, fromCatalogue).map((details) => [details.entryId, details]))
   return unique.flatMap((entryId) => {
     const held = catalogue.get(entryId)
     if (held) return [held]
-    const wounds = read.get(entryId)
-    if (wounds === undefined) return []
-    return [{ entryId, ...(wounds === null ? {} : { wounds }) }]
+    const details = read.get(entryId)
+    if (!details) return []
+    const { wounds, ...transport } = details
+    return [{ entryId, ...(wounds === null ? {} : { wounds }), ...transport }]
   })
 }
