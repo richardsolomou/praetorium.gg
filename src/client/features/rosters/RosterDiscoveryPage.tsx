@@ -88,7 +88,7 @@ import { TopFourSources } from './TopFourSources'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
-import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
+import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
 
@@ -945,16 +945,19 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
+        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. */}
+        <span className="flex items-center gap-1">
+          <Link
+            to="/battles/$token"
+            params={{ token }}
+            className={buttonClass({ variant: 'ghost', size: 'sm' })}
+            onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
+          >
+            <Eye /> Open battle
+          </Link>
+          {children}
+        </span>
         {showSource ? <RosterActivityCounts activity={activity} /> : null}
-        <Link
-          to="/battles/$token"
-          params={{ token }}
-          className={buttonClass({ variant: 'ghost', size: 'sm' })}
-          onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
-        >
-          <Eye /> Open battle
-        </Link>
-        {children}
       </span>
     </div>
   )
@@ -992,10 +995,10 @@ function DiscoveredRoster({
           {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
         </span>
         <span className={ROSTER_ROW_ACTIONS}>
-          {showSource ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
             <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
           </Button>
+          {showSource ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>
@@ -1013,12 +1016,16 @@ function DiscoveredRosterSkeleton() {
         <SkeletonText className="chip shrink-0">Tournament top four</SkeletonText>
         <SkeletonText>Shared at an event by a player</SkeletonText>
         <span className={ROSTER_ROW_ACTIONS}>
-          <SkeletonText className="mr-auto sm:mr-0">0 copies 0 opens</SkeletonText>
           <SkeletonText>
             <Button variant="ghost" size="sm" tabIndex={-1}>
               <Copy /> Duplicate
             </Button>
           </SkeletonText>
+          <span className={`inline-flex text-xs ${ACTIVITY_COUNTS_SLOT}`}>
+            <SkeletonText>
+              <span className="w-19">0</span>
+            </SkeletonText>
+          </span>
         </span>
       </div>
     </div>

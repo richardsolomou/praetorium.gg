@@ -21,6 +21,12 @@ export function LiveRosterActivity({ keys, children }: { keys: string[]; childre
   return <LiveCounts.Provider value={counts}>{children}</LiveCounts.Provider>
 }
 
+/**
+ * Where the counts sit among a card's actions: last and as wide whatever they say, so the buttons before them line up from
+ * card to card; on a phone, at the start of the line with the buttons at its edge, as there is no room for all three.
+ */
+export const ACTIVITY_COUNTS_SLOT = 'max-sm:order-first max-sm:mr-auto sm:min-w-24 sm:justify-end'
+
 export function RosterActivityCounts({ activity }: { activity?: RosterActivity }) {
   const live = useContext(LiveCounts)
   const counts = activity && (live?.has(activity.key) ? live.get(activity.key) : activity.counts)
@@ -28,7 +34,7 @@ export function RosterActivityCounts({ activity }: { activity?: RosterActivity }
   const reused = countLabel(keeps, 'copy', 'copies')
   const opened = countLabel(opens, 'open')
   return (
-    <span className="mr-auto inline-flex shrink-0 items-center gap-3 text-dim tabular-nums sm:mr-0">
+    <span className={`inline-flex shrink-0 items-center gap-3 text-dim tabular-nums ${ACTIVITY_COUNTS_SLOT}`}>
       <span className="inline-flex items-center gap-1.5" title={reused}>
         <Copy className="size-3.5" aria-hidden />
         <span aria-hidden>{keeps}</span>

@@ -384,10 +384,10 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
-          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
+          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
         </span>
       </div>
     </article>
