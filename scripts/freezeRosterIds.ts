@@ -8,6 +8,7 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { retainedRules } from '../src/core/retainedRosterRules'
 import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
+import { ownUnitInBook } from './lib/bookUnits'
 import { freezeLegacyIds } from './lib/legacyIdFiles'
 
 /**
@@ -353,7 +354,16 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
         if (implied) allegiances.set(datasheet, implied)
-        const scoped = index.catalogues.get(index.catalogueOf.get(datasheet) ?? '')?.library ? bookUnit(faction, unit) : undefined
+        const from = index.catalogues.get(index.catalogueOf.get(datasheet) ?? '')
+        const scoped = from?.library
+          ? bookUnit(faction, unit)
+          : from && from.id !== book.id
+            ? ownUnitInBook(
+                { faction, parent: vs.armies.get(faction)?.parent },
+                unit,
+                (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => named.id),
+              )
+            : undefined
         if (scoped) {
           add('units', `${bookId}/${datasheet}`, scoped)
           const impliedHere = impliedAllegiance(datasheet, scoped)
