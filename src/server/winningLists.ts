@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
+import { fieldedUnits } from '../core/fieldedUnits'
 import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { rosterUseProblem } from '../core/rosterLegality'
 import { saveRosterSchema } from '../contracts/schemas'
@@ -59,6 +60,16 @@ const verdictSchema = z
     unitCount: z.number().int(),
     /** Each datasheet once with every copy's model count, so a search can find lists by what they field and a tally can count them. */
     datasheets: z.array(z.object({ id: z.string(), name: z.string(), models: z.array(z.number().int()) })),
+    /** Each unit's loadout, which Discover's loadout filters read. */
+    fielded: z.array(
+      z.object({
+        entryId: z.string(),
+        models: z.number().int().nullable(),
+        wargear: z.record(z.string(), z.number()),
+        enhancements: z.array(z.string()),
+        with: z.array(z.string()),
+      }),
+    ),
     points: z.number(),
     reportedPoints: z.number().nullable(),
     /** Why today's points and rules would not field it, usually a points rise since the event; null for a list legal today. */
@@ -143,6 +154,7 @@ async function importWinningList(text: string) {
     limit,
     unitCount: listUnitCount(result.units.map((unit) => ({ attachedTo: 'attachedTo' in unit ? unit.attachedTo : undefined }))),
     datasheets: fielded(priced.units),
+    fielded: fieldedUnits(result.units, (position) => priced.units.find((unit) => unit.key === position)),
     points: priced.points,
     reportedPoints: result.reportedPoints,
     problem: rosterUseProblem(priced, { limit })?.kind ?? null,

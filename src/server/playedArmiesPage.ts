@@ -4,6 +4,7 @@ import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrice
 import type { playedArmiesSchema } from '../contracts/schemas'
 import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
 import { facetActive } from '../core/listFilter'
+import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
@@ -72,11 +73,15 @@ export async function playedArmiesPage(
                 ),
               )
             : scoped
-          if (!rosterAssessmentFilterActive(filter)) return fit
+          if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
           const assessments = await assess(fit)
-          return fit.filter((_, index) =>
-            matchesRosterAssessment(filter, { points: assessments[index]!.points, problem: assessments[index]!.verdict.problem }),
-          )
+          return fit.filter((army, index) => {
+            const { points, verdict, fielded } = assessments[index]!
+            return (
+              matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
+              fieldsLoadout(filter, army.copied.catalogueId, fielded)
+            )
+          })
         }
       : undefined,
   )

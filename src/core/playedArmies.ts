@@ -1,3 +1,4 @@
+import { LOADOUT_FACETS } from './fieldedUnits'
 import { builtDetachments, type Roster } from './battle'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
@@ -104,7 +105,19 @@ function outcome(battle: StandingBattle, side: number): PlayedOutcome {
   }
 }
 
-const PLAYED_FACETS = ['faction', 'detachment', 'rules', 'size', 'disposition', 'result', 'against', 'legality', 'points', 'unit'] as const
+const PLAYED_FACETS = [
+  'faction',
+  'detachment',
+  'rules',
+  'size',
+  'disposition',
+  'result',
+  'against',
+  'legality',
+  'points',
+  'unit',
+  ...LOADOUT_FACETS,
+] as const
 
 export const playedArmyFilterActive = (filter: PlayedArmyFilter) =>
   Boolean(filter.q || filter.period || filter.from || filter.to || PLAYED_FACETS.some((key) => facetActive(filter[key])))

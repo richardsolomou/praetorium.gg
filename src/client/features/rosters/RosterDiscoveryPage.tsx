@@ -34,6 +34,7 @@ import {
   invalidateSavedRosters,
   meQuery,
   playedArmiesQuery,
+  priceQuery,
   type QueryData,
   rosterDiscoveryCountsQuery,
   discoverCountsQuery,
@@ -90,6 +91,9 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
+import { copiesDimension, keptCopies, loadoutNames, loadoutParts, withLoadouts } from './loadoutDimensions'
+import { isLoadout, parseUnitLike } from '../../../core/fieldedUnits'
+import { UnitLikeDialog } from './UnitLikeDialog'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -189,8 +193,43 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
     data
       .filter((unit) => !unit.nonMatchedPlay)
-      .map((unit) => ({ ...unit, from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName })),
+      .map((unit) => ({
+        ...unit,
+        catalogueId: chosenFactions[index]!.id,
+        from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
+      })),
   )
+  const chosenUnits = facets.unit?.in ?? []
+  const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
+  const likes = unitValues.filter(isLoadout)
+  const unique = uniqueBy(offered, (unit) => unit.id)
+  const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
+  // The Detachments chosen for one faction, which offer its Enhancements.
+  const detachmentsOf = (catalogueId: string) =>
+    (facets.detachment?.in ?? []).filter((id) =>
+      chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
+    )
+  // Loadouts name their wargear and Enhancements as a price of their datasheets spells them.
+  const likedUnits = likes.flatMap((text) => parseUnitLike(text)?.entryId ?? [])
+  const likeNames = loadoutNames(
+    useQueries({
+      queries: chosenFactions.map((faction) => {
+        const picks = unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction && likedUnits.includes(unit.id))
+        return {
+          ...priceQuery(
+            faction.id,
+            detachmentsOf(faction.id),
+            null,
+            2_000,
+            picks.map(({ id }) => ({ entryId: id })),
+          ),
+          enabled: picks.length > 0,
+        }
+      }),
+    }).flatMap(({ data }) => data?.units ?? []),
+  )
+  /** The Unit filter value whose loadout the dialog is setting. */
+  const [refining, setRefining] = useState<string | null>(null)
   const own = new Set(chosenFactions.map((faction) => faction.displayName))
   const unitGroups = [
     ...groupBy(
@@ -218,7 +257,18 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       refuse: refuseDetachment,
       groups: detachmentGroups,
     },
-    { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: unitGroups },
+    {
+      key: 'unit',
+      label: 'Unit',
+      pinned: true,
+      multiple: true,
+      groups: withLoadouts(unitGroups, unitValues, (text) => loadoutParts(text, unitName, likeNames)),
+      edit: {
+        label: (option) => (isLoadout(option.value) ? `Edit loadout: ${option.label}` : `Set a loadout for ${option.label}`),
+        onEdit: setRefining,
+      },
+    },
+    copiesDimension(chosenUnits, unique),
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
     { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {
@@ -272,11 +322,18 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         const keyOf = (value: string) => (byFamily ? (familyOfSlug.get(value) ?? value) : value)
         return {
           ...dimension,
+          // Only Discover counts loadouts; the other tabs count each datasheet over the whole tab.
           unavailable: (value: string) =>
-            tally[keyOf(value)] ? null : discover ? 'No lists match this beside your other filters.' : 'No lists have this.',
+            tally[keyOf(value)] || (!discover && isLoadout(value))
+              ? null
+              : discover
+                ? 'No lists match this beside your other filters.'
+                : 'No lists have this.',
           groups: dimension.groups.map((group) => ({
             ...group,
-            items: group.items.map((item) => ({ ...item, detail: String(tally[keyOf(item.value)] ?? 0) })),
+            items: group.items.map((item) =>
+              !discover && isLoadout(item.value) ? item : { ...item, detail: String(tally[keyOf(item.value)] ?? 0) },
+            ),
           })),
         }
       })
@@ -388,8 +445,9 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             choose({
               ...search,
               [key]: facetText(facet),
-              // A detachment belongs to the factions chosen, so it goes when they do.
+              // A detachment belongs to the factions chosen, so it goes when they do, and Copies to its units.
               ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
+              ...(key === 'unit' ? { copies: facetText(keptCopies(facets.copies, facet?.in ?? [])) } : {}),
             })
           }
           period={
@@ -552,6 +610,29 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         )}
       </PageContent>
       {account.prompt}
+      <UnitLikeDialog
+        open={refining !== null}
+        onOpenChange={(open) => {
+          if (!open) setRefining(null)
+        }}
+        units={unitGroups}
+        offered={unique}
+        detachmentsOf={detachmentsOf}
+        counting={discover ? discoverCountsFilter(search, factions) : undefined}
+        initial={refining ?? undefined}
+        onFind={(value) => {
+          const unit = facets.unit ?? { in: [], out: [] }
+          // A loadout takes the place of the value it refines; a datasheet not chosen yet is chosen with it.
+          const swap = (values: string[]) => [...new Set(values.map((held) => (held === refining ? value : held)))]
+          const placed = unit.in.includes(refining ?? '') || unit.out.includes(refining ?? '')
+          choose({
+            ...search,
+            unit: facetText(
+              placed ? { ...unit, in: swap(unit.in), out: swap(unit.out) } : { ...unit, in: [...new Set([...unit.in, value])] },
+            ),
+          })
+        }}
+      />
     </main>
   )
 }
