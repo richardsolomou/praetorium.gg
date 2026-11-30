@@ -16,15 +16,20 @@ export function LoadMore({
   children: ReactNode
 }) {
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!button || loading || !auto) return
-    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && onLoad(), { rootMargin: '400px' })
-    observer.observe(button)
-    return () => observer.disconnect()
-  }, [button, loading, auto, onLoad])
+  useLoadNear(auto ? button : null, loading, onLoad)
   return (
     <Button ref={setButton} variant="outline" className={className} disabled={loading} onClick={onLoad}>
       {loading ? 'Loading…' : children}
     </Button>
   )
+}
+
+/** Calls `onLoad` once `element` comes within reach of the screen, and again after each load while it stays there. */
+export function useLoadNear(element: Element | null, loading: boolean, onLoad: () => void) {
+  useEffect(() => {
+    if (!element || loading) return
+    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && onLoad(), { rootMargin: '400px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [element, loading, onLoad])
 }

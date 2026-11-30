@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Copy, Eye, ScrollText, Swords, Users } from 'lucide-react'
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -75,7 +75,7 @@ import {
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TopFourSources } from './TopFourSources'
-import { LoadMore } from '../../components/LoadMore'
+import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
@@ -740,9 +740,13 @@ function DiscoverResults({
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
       ) : null}
       {!pending && canFetch ? (
-        <LoadMore loading={fetching} auto={!next.isFetchNextPageError} onLoad={loadMore}>
-          {next.isFetchNextPageError ? 'Retry loading more lists' : ordered.length ? 'Show more lists' : 'Search older lists'}
-        </LoadMore>
+        next.isFetchNextPageError ? (
+          <Button variant="outline" onClick={loadMore}>
+            Retry loading more lists
+          </Button>
+        ) : (
+          <MoreLists loading={fetching} onLoad={loadMore} />
+        )
       ) : null}
       {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
       {sources.tournament ? (
@@ -976,24 +980,44 @@ function DiscoveredRoster({
   )
 }
 
+/** Rows still to come, drawn as a roster row is laid out: its faction mark, name, army and size lines, total, and foot. */
 function DiscoveredRosterSkeleton() {
   return Array.from({ length: 3 }, (_, index) => (
     <div key={index} className={ROSTER_ROW} aria-hidden>
-      <div className="flex min-h-[5.25rem] items-center gap-3 p-1">
-        <div className="min-w-0 flex-1 space-y-2">
-          <Skeleton className="h-4 w-1/3" />
-          <div className="flex gap-2">
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-5 w-32" />
+      <div className={ROSTER_ROW_LINK}>
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <Skeleton className="size-7 shrink-0 sm:size-9" />
+          <div className="min-w-0 flex-1 space-y-2 py-0.5">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-3.5 w-3/5" />
+            <Skeleton className="h-3 w-1/2" />
           </div>
-          <Skeleton className="h-3 w-2/3" />
+          <div className="flex flex-col items-end gap-2">
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-3 w-10" />
+          </div>
         </div>
-        <Skeleton className="h-5 w-20" />
       </div>
       <div className={ROSTER_ROW_FOOT}>
+        <Skeleton className="h-5 w-20" />
         <Skeleton className="h-3 w-28" />
-        <Skeleton className="ml-auto h-8 w-28" />
+        <div className={ROSTER_ROW_ACTIONS}>
+          <Skeleton className="mr-auto h-4 w-16 sm:mr-0" />
+          <Skeleton className="h-8 w-24" />
+        </div>
       </div>
     </div>
   ))
+}
+
+/** The lists still to load, as rows the feed asks for once they come within reach of the screen. */
+function MoreLists({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+  const [rows, setRows] = useState<HTMLDivElement | null>(null)
+  useLoadNear(rows, loading, onLoad)
+  return (
+    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-b border-edge">
+      <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
+      <DiscoveredRosterSkeleton />
+    </div>
+  )
 }
