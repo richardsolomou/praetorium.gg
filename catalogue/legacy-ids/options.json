@@ -9387,12 +9387,19 @@
     },
     "33b3-aedd-9cc0-f799": {
       "choices": {
+        "8b0c-3772-861a-a7cd|352e-36c6-3ae5-ead0": {
+          "options": {
+            "unaligned-forces.aegis-defence-line-with-weapon-emplacement.aegis-defence-line-with-weapon-emplacement-quad-gun": {
+              "unaligned-forces.aegis-defence-line-with-weapon-emplacement.icarus-lascannon": 1
+            }
+          }
+        },
         "8b0c-3772-861a-a7cd|870c-dae1-65e2-9cee": {
           "options": {}
         }
       },
       "unit": "unaligned-forces.aegis-defence-line-with-weapon-emplacement",
-      "unmatched": ["8b0c-3772-861a-a7cd|352e-36c6-3ae5-ead0"]
+      "unmatched": []
     },
     "33d5-e15f-2823-41ae": {
       "choices": {
@@ -16484,8 +16491,134 @@
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/2ec4-e203-332b-f30a|e68d-feb8-fe95-829c": {
           "options": {}
         },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-shield": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-fist": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.multi-melta": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-chainsword": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.missile-launcher": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.thunder-hammer": 1
+            }
+          }
+        },
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bc7e-9074-a9ba-6107": {
           "options": {}
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.meltagun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.combi-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.storm-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.lascannon": 1
+            }
+          }
         },
         "3b0b-ae33-ba2e-a2e8/db85-c6c5-42a8-378b/6a6a-bed0-1b8e-ac31|267c-370c-8f66-cd5e": {
           "options": {
@@ -16520,26 +16653,7 @@
         }
       },
       "unit": "space-marines.command-squad",
-      "unmatched": [
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a"
-      ]
+      "unmatched": []
     },
     "5341-6534-45db-30df": {
       "choices": {
@@ -21326,12 +21440,19 @@
         "8868-6760-38b0-a6dc|9a44-d39d-fded-a336": {
           "options": {}
         },
+        "bc56-15aa-6261-8286|aff1-63b8-baf5-fe75": {
+          "options": {
+            "adeptus-mechanicus.sicarian-ruststalkers.sicarian-ruststalker-princeps-transonic-razor-and-chordclaw": {
+              "adeptus-mechanicus.sicarian-ruststalkers.transonic-blades-and-chordclaw": 1
+            }
+          }
+        },
         "bc56-15aa-6261-8286|bbfc-d380-b7bd-28d1": {
           "options": {}
         }
       },
       "unit": "adeptus-mechanicus.sicarian-ruststalkers",
-      "unmatched": ["bc56-15aa-6261-8286|aff1-63b8-baf5-fe75"]
+      "unmatched": []
     },
     "68b7-8b20-f52a-e8a0": {
       "choices": {
@@ -22316,6 +22437,13 @@
             }
           }
         },
+        "121d-1cae-b3c9-98f6/e0d0-8077-6cd9-15c3|ab89-264d-27fa-8618": {
+          "options": {
+            "aeldari.wraithlord.wraithlord-wargear-2": {
+              "aeldari.wraithlord.missile-launcher": 1
+            }
+          }
+        },
         "121d-1cae-b3c9-98f6/e0d0-8077-6cd9-15c3|efe2-3555-6289-f204": {
           "options": {
             "aeldari.wraithlord.wraithlord-wargear-2": {
@@ -22342,7 +22470,7 @@
         }
       },
       "unit": "aeldari.wraithlord",
-      "unmatched": ["121d-1cae-b3c9-98f6/e0d0-8077-6cd9-15c3|ab89-264d-27fa-8618"]
+      "unmatched": []
     },
     "6e82-1caa-3a56-afab": {
       "choices": {},
@@ -26084,6 +26212,13 @@
             }
           }
         },
+        "6115-84d1-998c-f865/d8e1-8d84-14f7-c2b5|fc69-fb6e-f168-096f": {
+          "options": {
+            "aeldari.corsair-skyreavers.skyreaver-shuriken-pistol-and-corsair-blade": {
+              "aeldari.corsair-skyreavers.blaster-and-close-combat-weapon": 1
+            }
+          }
+        },
         "69ef-73e6-0c71-dcf1/6d3b-e4f1-9b44-84f1/5a75-bbfe-f19c-c967|7157-b709-92d8-03df": {
           "options": {
             "aeldari.corsair-skyreavers.skyreaver-felarch-shuriken-pistol": {
@@ -26103,7 +26238,7 @@
         }
       },
       "unit": "aeldari.corsair-skyreavers",
-      "unmatched": ["6115-84d1-998c-f865/d8e1-8d84-14f7-c2b5|fc69-fb6e-f168-096f"]
+      "unmatched": []
     },
     "8177-fd99-1158-6ba0": {
       "choices": {},
@@ -27297,6 +27432,13 @@
             }
           }
         },
+        "a316-c527-1045-d875/ee98-d09b-4f48-5ae4/d880-f154-6f34-4dd3|4503-f98d-3561-2e06": {
+          "options": {
+            "space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol": {
+              "space-marines.scout-bike-squad.boltgun": 1
+            }
+          }
+        },
         "a316-c527-1045-d875/ee98-d09b-4f48-5ae4/d880-f154-6f34-4dd3|4a63-41b0-f66e-a77c": {
           "options": {
             "space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol": {
@@ -27385,7 +27527,7 @@
         }
       },
       "unit": "space-marines.scout-bike-squad",
-      "unmatched": ["a316-c527-1045-d875/ee98-d09b-4f48-5ae4/d880-f154-6f34-4dd3|4503-f98d-3561-2e06"]
+      "unmatched": []
     },
     "868c-850d-ca57-b4b7": {
       "choices": {
@@ -30528,6 +30670,16 @@
     },
     "9770-3a56-619e-f390": {
       "choices": {
+        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|874b-94c1-15d7-d286": {
+          "options": {
+            "space-marines.lieutenant.lieutenant-bolt-pistol-and-ceramite-fists-and-master-crafted-bolter": {
+              "space-marines.lieutenant.2-master-crafted-power-weapon-and-neo-volkite-pistol": -1
+            },
+            "space-marines.lieutenant.lieutenant-bolt-pistol-and-master-crafted-bolter": {
+              "space-marines.lieutenant.master-crafted-power-weapon-and-neo-volkite-pistol": 1
+            }
+          }
+        },
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|b9ae-4969-6cee-ac83": {
           "options": {}
         },
@@ -30589,7 +30741,6 @@
       "unit": "space-marines.lieutenant",
       "unmatched": [
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|00df-1946-78b9-13cb",
-        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|874b-94c1-15d7-d286",
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/bb4a-8d17-2abd-b303|bb4a-8d17-2abd-b303",
         "1752-282a-4c3d-d4a5|a1f2-12d9-5a4c-a524"
       ]
@@ -34463,6 +34614,13 @@
             }
           }
         },
+        "a573-aa2a-0248-f1c1/4577-66ef-d812-c337|acbd-b7c1-e512-bced": {
+          "options": {
+            "chaos-space-marines.chaos-lord.chaos-lord-daemon-hammer": {
+              "chaos-space-marines.chaos-lord.astartes-chainsword": 1
+            }
+          }
+        },
         "a573-aa2a-0248-f1c1/4577-66ef-d812-c337|bd23-e0cd-2789-de6a": {
           "options": {
             "chaos-space-marines.chaos-lord.chaos-lord-daemon-hammer": {
@@ -34475,7 +34633,7 @@
         }
       },
       "unit": "chaos-space-marines.chaos-lord",
-      "unmatched": ["a573-aa2a-0248-f1c1/4577-66ef-d812-c337|acbd-b7c1-e512-bced"]
+      "unmatched": []
     },
     "abfa-6d02-8cf0-0e7e": {
       "choices": {},
@@ -38656,6 +38814,13 @@
             }
           }
         },
+        "ebc4-13e2-f7bb-5f0a/48be-6604-e319-4db0|ce0c-7500-9591-a795": {
+          "options": {
+            "aeldari.wave-serpent.wave-serpent-twin-shuriken-cannon": {
+              "aeldari.wave-serpent.twin-missile-launcher": 1
+            }
+          }
+        },
         "ebc4-13e2-f7bb-5f0a/48be-6604-e319-4db0|e599-503c-5d55-e377": {
           "options": {
             "aeldari.wave-serpent.wave-serpent-twin-shuriken-cannon": {
@@ -38675,7 +38840,7 @@
         }
       },
       "unit": "aeldari.wave-serpent",
-      "unmatched": ["ebc4-13e2-f7bb-5f0a/48be-6604-e319-4db0|ce0c-7500-9591-a795"]
+      "unmatched": []
     },
     "c387-32f8-8aa0-4b34": {
       "choices": {
@@ -43744,10 +43909,17 @@
               "imperial-agents.corvus-blackstar.twin-lascannon": 1
             }
           }
+        },
+        "d2a4-578b-e7d2-ed3a|b638-8b43-0d40-58e7": {
+          "options": {
+            "imperial-agents.corvus-blackstar.corvus-blackstar-wargear": {
+              "imperial-agents.corvus-blackstar.hurricane-bolter": 1
+            }
+          }
         }
       },
       "unit": "imperial-agents.corvus-blackstar",
-      "unmatched": ["d2a4-578b-e7d2-ed3a|b638-8b43-0d40-58e7"]
+      "unmatched": []
     },
     "d809-c5ea-553a-b5c3": {
       "choices": {
@@ -46323,6 +46495,20 @@
     },
     "e43e-9113-736d-cdf6": {
       "choices": {
+        "2f0e-f048-cad2-d34e|2f0e-f048-cad2-d34e": {
+          "options": {
+            "aeldari.warp-spiders.warp-spiders-wargear": {
+              "aeldari.warp-spiders.aspect-shrine-token": 1
+            }
+          }
+        },
+        "a8bc-35b8-cf1b-a0f7/f846-9526-462e-c472/3819-67b8-be13-22de|1b77-3027-964e-4d61": {
+          "options": {
+            "aeldari.warp-spiders.warp-spider-exarch-exarchs-death-spinner": {
+              "aeldari.warp-spiders.powerblade-array": 1
+            }
+          }
+        },
         "a8bc-35b8-cf1b-a0f7/f846-9526-462e-c472/3819-67b8-be13-22de|604f-ec3c-9baa-a516": {
           "options": {
             "aeldari.warp-spiders.warp-spider-exarch-exarchs-death-spinner": {
@@ -46342,10 +46528,7 @@
         }
       },
       "unit": "aeldari.warp-spiders",
-      "unmatched": [
-        "2f0e-f048-cad2-d34e|2f0e-f048-cad2-d34e",
-        "a8bc-35b8-cf1b-a0f7/f846-9526-462e-c472/3819-67b8-be13-22de|1b77-3027-964e-4d61"
-      ]
+      "unmatched": []
     },
     "e44f-a5c6-e78-cce4": {
       "choices": {},
@@ -47249,6 +47432,13 @@
     },
     "eae1-89c6-5754-9ac4": {
       "choices": {
+        "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/3110-f04c-8047-d632|4595-ed57-5540-67cb": {
+          "options": {
+            "drukhari.talos.talos-twin-splinter-cannon": {
+              "drukhari.talos.twin-haywire-blaster": 1
+            }
+          }
+        },
         "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/3110-f04c-8047-d632|588f-128a-8117-8894": {
           "options": {}
         },
@@ -47275,7 +47465,6 @@
       },
       "unit": "drukhari.talos",
       "unmatched": [
-        "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/3110-f04c-8047-d632|4595-ed57-5540-67cb",
         "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/5a8-c819-bc11-d270|4f66-f323-3093-49d7",
         "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/5a8-c819-bc11-d270|c50c-ca6f-3aa8-245c",
         "6065-abbb-b1a0-4800/316c-549e-cc09-9f5c/c511-dfb7-f02d-cbab|71c5-36b7-128b-7e7e",
@@ -49643,6 +49832,13 @@
             }
           }
         },
+        "6115-84d1-998c-f865/d8e1-8d84-14f7-c2b5|fc69-fb6e-f168-096f": {
+          "options": {
+            "aeldari.corsair-skyreavers.skyreaver-shuriken-pistol-and-corsair-blade": {
+              "aeldari.corsair-skyreavers.blaster-and-close-combat-weapon": 1
+            }
+          }
+        },
         "69ef-73e6-0c71-dcf1/6d3b-e4f1-9b44-84f1/5a75-bbfe-f19c-c967|7157-b709-92d8-03df": {
           "options": {
             "aeldari.corsair-skyreavers.skyreaver-felarch-shuriken-pistol": {
@@ -49662,7 +49858,7 @@
         }
       },
       "unit": "aeldari.corsair-skyreavers",
-      "unmatched": ["6115-84d1-998c-f865/d8e1-8d84-14f7-c2b5|fc69-fb6e-f168-096f"]
+      "unmatched": []
     },
     "f790-9b08-1134-58b3": {
       "choices": {
@@ -49699,6 +49895,13 @@
             }
           }
         },
+        "b9b3-9409-ad48-4c64/6a04-101c-70b6-3e01|345a-f548-79e7-b25d": {
+          "options": {
+            "tau-empire.riptide-battlesuit.riptide-battlesuit-wargear": {
+              "tau-empire.riptide-battlesuit.missile-drone": 1
+            }
+          }
+        },
         "b9b3-9409-ad48-4c64/7a35-60cb-6bae-5e0d|c1f6-01e4-8fce-62f2": {
           "options": {}
         },
@@ -49718,7 +49921,7 @@
         }
       },
       "unit": "tau-empire.riptide-battlesuit",
-      "unmatched": ["b9b3-9409-ad48-4c64/6a04-101c-70b6-3e01|345a-f548-79e7-b25d"]
+      "unmatched": []
     },
     "f798-9d17-25ab-65af": {
       "base": "unmatched",
@@ -51639,6 +51842,13 @@
             }
           }
         },
+        "a573-aa2a-0248-f1c1/4577-66ef-d812-c337|acbd-b7c1-e512-bced": {
+          "options": {
+            "chaos-space-marines.chaos-lord.chaos-lord-daemon-hammer": {
+              "chaos-space-marines.chaos-lord.astartes-chainsword": 1
+            }
+          }
+        },
         "a573-aa2a-0248-f1c1/4577-66ef-d812-c337|bd23-e0cd-2789-de6a": {
           "options": {
             "chaos-space-marines.chaos-lord.chaos-lord-daemon-hammer": {
@@ -51651,7 +51861,7 @@
         }
       },
       "unit": "chaos-space-marines.chaos-lord",
-      "unmatched": ["a573-aa2a-0248-f1c1/4577-66ef-d812-c337|acbd-b7c1-e512-bced"]
+      "unmatched": []
     },
     "ff83-3a46-581b-5372": {
       "choices": {},
