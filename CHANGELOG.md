@@ -1,5 +1,99 @@
 # praetorium
 
+## 0.285.6 (2026-11-30)
+
+### Patch Changes
+
+- 7ac24c1: [simulator] Count a wargear bonus a datasheet already shows once, however the catalogue spells its name, as a Storm Shield's extra Wound.
+
+## 0.285.5 (2026-11-30)
+
+### Patch Changes
+
+- 04e992a: [rosters] A T'au unit's gun drone now shows as a Gun Drone in an exported list, not as its twin pulse carbine.
+
+## 0.285.4 (2026-11-30)
+
+### Patch Changes
+
+- 4aa8ca6: [battles] Show a Detachment rule's summary in its alert, which showed none.
+- 4aa8ca6: [battles] Describe each alert on your watch as the app does, by the rule of the unit it alerts for.
+
+## 0.285.3 (2026-11-30)
+
+### Patch Changes
+
+- fdf614e: [rosters] Cached tournament list source data in R2 so new servers can load tournament lists before the upstream refresh finishes.
+
+## 0.285.2 (2026-11-30)
+
+### Patch Changes
+
+- aeac2b8: [rosters] Tournament lists stay ready right after an update even when their saved details change shape, instead of waiting for the first visitor or re-import.
+
+## 0.285.1 (2026-11-30)
+
+### Patch Changes
+
+- 104d217: [rosters] Discover lists and roster pickers load faster, especially after an update.
+
+## 0.285.0 (2026-11-30)
+
+### Minor Changes
+
+- db8dc75: [rosters] Discover's Unit filter can ask how a unit was fielded, and how many units like it a list takes, built with the roster builder's own controls.
+
+### Patch Changes
+
+- b87c585: [app] A filter lists the values you have selected or ruled out first.
+- 46d3d2f: [simulator] A unit picker centres its faction mark and unit name in the field.
+
+## 0.284.1 (2026-11-30)
+
+### Patch Changes
+
+- c1e4d14: [simulator] A Stratagem or Detachment rule shows its own summary: the Adeptus Custodes' Martial Mastery now has one, and Armour of Contempt in Tactical Brethren shows that Detachment's.
+- 3414188: [reference] Crucible datasheets spell weapon keywords and explain them as matched-play datasheets do.
+
+## 0.284.0 (2026-11-30)
+
+### Minor Changes
+
+- 2cd569a: [rosters] A character whose wargear only swaps weapons, such as a Lieutenant, lists each weapon once, shows what each pick adds and replaces before you press it, and lets you undo the last change.
+
+## 0.283.8 (2026-11-30)
+
+### Patch Changes
+
+- d709a86: [rosters] A Space Marines Lieutenant's master-crafted power weapon has one profile, 5 attacks at strength 6, whichever option it comes from.
+
+## 0.283.7 (2026-11-30)
+
+### Patch Changes
+
+- 483449d: [reference] More transports show a summary of their Transport rule, on datasheets, in the list builder and when embarking units before a battle.
+
+## 0.283.6 (2026-11-30)
+
+### Patch Changes
+
+- 2653f51: [rosters] Importing an official-app list now gives each unit the wargear, squad size and Enhancement the list prints, where the old reading counted a weapon or a model wrong.
+- 54a2bc5: [rosters] Importing a New Recruit list now gives each unit the wargear, Chaos mark and Enhancement the list prints, where the old reading counted a weapon wrong or left a mark unread.
+
+## 0.283.5 (2026-11-30)
+
+### Patch Changes
+
+- 80c0dd6: [reference] The Falcon, Wave Serpent and Vampire Raider datasheets name the units their transport exclusion excepts.
+- 80c0dd6: [reference] The Hierophant and Tyrannocyte datasheets say only models with more than 1 Wound take up extra transport space.
+
+## 0.283.4 (2026-11-30)
+
+### Patch Changes
+
+- 4310b44: [rosters] Discover's filter counts are ready straight after an update, instead of the first search after one waiting or failing.
+- cd92566: [rosters] Discover greys out a filter value that would find no lists, instead of letting you choose it.
+
 ## 0.283.3 (2026-11-30)
 
 ### Patch Changes

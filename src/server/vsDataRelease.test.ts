@@ -874,3 +874,22 @@ it('keeps the release’s terrain records', () => {
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).terrain.map(({ id }: { id: string }) => id)).toEqual([deployment.id])
 })
+
+it('keeps the actions a mission pack says when each can start, leaving out one it cannot read', () => {
+  fs.rmSync(directory, { recursive: true })
+  const action = { id: 'test-pack.cleanse', name: 'Cleanse', card: 'test-pack.cleanse', starts: { phase: 'shooting', turn: 'own' } }
+  const unreadable = { ...action, id: 'test-pack.unknown', starts: { phase: 'deployment', turn: 'own' } }
+  const pack = {
+    kind: 'mission-pack',
+    id: 'test-pack',
+    aliases: [],
+    category: 'mission-packs',
+    data: { ...missionPack(), actions: [action, unreadable] },
+  }
+  writeFiles(directory, vsDataReleaseFiles([record, pack]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
+})

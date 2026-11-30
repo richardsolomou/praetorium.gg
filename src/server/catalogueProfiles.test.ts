@@ -1105,6 +1105,64 @@ describe('the profile modifiers on a datasheet', () => {
     })
   })
 
+  it('marks a Feel No Pain a joined model gives only under one of its rule’s options as not always held', () => {
+    const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
+    const book = bookWithFacts(
+      {
+        categoryEntries: [{ id: 'officer', name: 'Officer' }],
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [{ id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+          {
+            id: 'command',
+            name: 'Command Squad',
+            type: 'unit',
+            categoryLinks: [{ id: 'command-officer', targetId: 'officer', name: 'Officer' }],
+          },
+        ],
+      },
+      {
+        [text]: {
+          grants: {
+            abilities: [{ ability: 'Feel No Pain 4+', to: 'models', models: 'OFFICER', option: 'Shield Wall', conditional: true }],
+          },
+        },
+      },
+    )
+    const selections = [{ id: 'command' }, { id: 'protector' }]
+    expect(datasheetIn(book, 'cat', 'command', { selections, unitSelectionIndex: 0, companions: [1] })?.abilities).toContainEqual(
+      expect.objectContaining({ name: 'Feel No Pain 4+*', condition: 'while Shield Wall is chosen' }),
+    )
+  })
+
+  it('marks a Feel No Pain a model gives itself only under one of its rule’s options as not always held', () => {
+    const text = 'Pick Shield Wall: this model has the Feel No Pain 5+ ability'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [{ id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+        ],
+      },
+      {
+        [text]: {
+          grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'bearer', named: true, option: 'Shield Wall', conditional: true }] },
+        },
+      },
+    )
+    expect(datasheetIn(book, 'cat', 'protector', { selections: [{ id: 'protector' }], unitSelectionIndex: 0 })?.abilities).toContainEqual(
+      expect.objectContaining({ name: 'Feel No Pain 5+*', condition: 'while Shield Wall is chosen' }),
+    )
+  })
+
   it('grants Stealth from a companion whose own unit has Stealth', () => {
     const book = bookWithFacts(
       {

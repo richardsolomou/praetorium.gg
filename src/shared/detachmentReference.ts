@@ -1,6 +1,7 @@
 import { rulesReferencedIn } from './catalogueRules'
 import { routeSlug } from '../core/slug'
-import { describedEnhancements, mergeDetachmentRules } from './catalogueDescriptions'
+import { describedEnhancements, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
+import { vsDetachmentRules } from './catalogue'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -96,6 +97,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...vsDataIdOf(upgrade.vsDataId),
   }))
   const vsDataId = loaded.vsRoster?.detachments[option.id]
+  const vsRules = vsDetachmentRules(loaded, option.id)
   return {
     ...detail,
     name: option.name,
@@ -104,9 +106,10 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     dispositions: (detail?.dispositions ?? (option.disposition ? [option.disposition] : [])).map(
       (disposition) => rules.dispositions?.get(disposition) ?? disposition,
     ),
-    // An alert for a rule suggests when VS Data says it acts, as a datasheet ability's does.
+    // An alert for a rule suggests when the rule's VS Data record says it acts, else when its card's words do.
     rules: detachmentRuleCards.map((rule) => {
-      const reminder = rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined
+      const vs = vsRules?.find((candidate) => (rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)))
+      const reminder = vs?.facts?.reminder ?? (rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined)
       return reminder ? { ...rule, reminder } : rule
     }),
     enhancements,
