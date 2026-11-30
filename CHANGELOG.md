@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.66 (2026-11-30)
+
+### Patch Changes
+
+- 9aabfa4: [battles] A battle choice that combines two options names them the way it names each one.
+
 ## 0.280.65 (2026-11-30)
 
 ### Patch Changes
