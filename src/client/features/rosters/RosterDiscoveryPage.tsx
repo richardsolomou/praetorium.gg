@@ -13,7 +13,8 @@ import {
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
 import { facetMatches, facetText } from '../../../core/listFilter'
-import { groupBy, uniqueBy } from '../../../core/collections'
+import { byId, groupBy, uniqueBy } from '../../../core/collections'
+import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { DISCOVERY_COUNT_FACETS, rulesVersionStatus, type DiscoveryCounts } from '../../../core/rosterDiscoveryScope'
@@ -112,11 +113,21 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
   )
   const detachments = new Map(chosenFactions.flatMap((faction) => faction.detachments.map(({ id, name }) => [id, name] as const)))
-  const detachmentPoints = new Map(
-    useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) }).flatMap(({ data }) =>
-      (data?.detachments ?? []).map(({ id, points }) => [id, points] as const),
-    ),
+  const factionDetails = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) }).flatMap(({ data }) =>
+    data ? [data] : [],
   )
+  const offeredDetachments = byId(factionDetails.flatMap((faction) => faction.detachments))
+  const battleSizes = factionDetails[0]?.battleSizes
+  // A list at any battle size the filter allows could take a combination, so it is refused only when every one refuses
+  // it, with the reason the largest gives.
+  const sizeLimits = facets.size?.in.length ? facets.size.in.map(Number) : GAME_SIZES.map(({ limit }) => limit)
+  const refuseDetachment = (value: string, others: readonly string[]) => {
+    const detachment = offeredDetachments.get(value)
+    const chosen = others.flatMap((id) => offeredDetachments.get(id) ?? [])
+    if (!detachment || !chosen.length) return null
+    const refusals = sizeLimits.map((limit) => detachmentRefusal(detachment, chosen, limit, [], battleSizes))
+    return refusals.every(Boolean) ? refusals.at(-1)!.reason : null
+  }
   // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
   // Crucible datasheets would bury the units lists field.
   const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
@@ -148,10 +159,11 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       label: 'Detachment',
       pinned: true,
       multiple: true,
+      refuse: refuseDetachment,
       groups: ungrouped(
         [...detachments]
           .map(([value, label]) => {
-            const points = detachmentPoints.get(value)
+            const points = offeredDetachments.get(value)?.points
             return { label, value, ...(points == null ? {} : { detail: `${points} DP` }) }
           })
           .toSorted((left, right) => left.label.localeCompare(right.label)),

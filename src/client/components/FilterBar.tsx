@@ -51,6 +51,8 @@ export type FilterDimension = {
   pinned?: boolean
   /** A row can carry several of its values, so choosing several can ask for all of them rather than any. */
   multiple?: boolean
+  /** Why no row could carry this value beside `others` as well, when asking for all of them. */
+  refuse?: (value: string, others: readonly string[]) => string | null
 }
 
 const SEARCHABLE_FROM = 8
@@ -470,6 +472,8 @@ function FacetChoices({
     write(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
   const toggleOut = (value: string) =>
     write(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
+  const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
+  const allRefused = included.some((value) => refusalOf(value, true))
   const seen = new Set<string>()
   const groups = dimension.groups
     .map((group) => ({
@@ -509,7 +513,7 @@ function FacetChoices({
           <ToggleGroupItem value="any" className={pressedClass}>
             Any of these
           </ToggleGroupItem>
-          <ToggleGroupItem value="all" className={pressedClass}>
+          <ToggleGroupItem value="all" className={pressedClass} disabled={allRefused}>
             All of these
           </ToggleGroupItem>
         </ToggleGroup>
@@ -524,6 +528,7 @@ function FacetChoices({
                 option={option}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
+                refusal={included.includes(option.value) ? null : refusalOf(option.value)}
                 onInclude={() => toggleIn(option.value)}
                 onExclude={() => toggleOut(option.value)}
               />
@@ -540,12 +545,15 @@ function FacetRow({
   option,
   included,
   excluded,
+  refusal,
   onInclude,
   onExclude,
 }: {
   option: SearchableOption
   included: boolean
   excluded: boolean
+  /** Why it cannot join the values already chosen; it stays readable, with the reason under its name. */
+  refusal: string | null
   onInclude: () => void
   onExclude: () => void
 }) {
@@ -554,9 +562,10 @@ function FacetRow({
       <button
         type="button"
         aria-pressed={included}
+        disabled={refusal !== null}
         onClick={onInclude}
         // A name that wraps keeps its box beside its first line.
-        className="flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm"
+        className="flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60"
       >
         <span
           aria-hidden
@@ -568,7 +577,10 @@ function FacetRow({
           {included ? <Check className="size-3" /> : null}
         </span>
         {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-        <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.label}</span>
+        <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>
+          {option.label}
+          {refusal ? <span className="block text-2xs text-faint">{refusal}</span> : null}
+        </span>
         {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
       </button>
       <button
