@@ -12,7 +12,7 @@ import { optionLoadouts, stillConfirmed } from './lib/optionLoadouts'
  * prints the mapped keys whose VS Data reading differs from BSData's gear, with both loadouts, and the keys whose
  * option or choice passes a group a pick must make among several options that names no default, which the builder
  * fills with its first, so the reading stands for a guess, unless `options-confirmed.json` records it confirmed and
- * `stillConfirmed` holds.
+ * `stillConfirmed` holds, and the recorded confirmations whose key is no longer mapped or unsure.
  *
  *   pnpm exec tsx scripts/checkOptionLoadouts.ts [catalogue directory] [options file] [confirmations file]
  */
@@ -21,9 +21,16 @@ const file = path.resolve(process.argv[3] ?? 'catalogue/legacy-ids/options.json'
 const entries: LegacyOptions = legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units
 const confirmationsFile = path.resolve(process.argv[4] ?? 'catalogue/legacy-ids/options-confirmed.json')
 const confirmations = z
-  .object({ units: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.string()))) })
+  .object({
+    format: z.literal('praetorium.legacy-options-confirmed.v1'),
+    units: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.string()))),
+  })
   .parse(JSON.parse(fs.readFileSync(confirmationsFile, 'utf8'))).units
-const edition = readCatalogueComposition(directory).editions.find((candidate) => candidate.base)!
+const sorted = (keys: string[]) => keys.every((key, i) => i === 0 || keys[i - 1]! < key)
+for (const [mapKey, keys] of [['', confirmations], ...Object.entries(confirmations)] as const)
+  if (!sorted(Object.keys(keys))) throw new Error(`${confirmationsFile}: ${mapKey || 'units'} is not sorted by key`)
+const edition = readCatalogueComposition(directory)?.editions.find((candidate) => candidate.base)
+if (!edition) throw new Error(`${directory} has no base edition`)
 const loaded = loadCatalogue(editionDirectory(directory, edition), edition.edition)
 if (!loaded) throw new Error(`${edition.edition.id} has no catalogue`)
 const definitions = vsDefinitionsOf(loaded)
@@ -34,12 +41,14 @@ const tally = { first: 0, match: 0, unread: 0, differs: 0, 'core-count': 0 }
 const differing: string[] = []
 const guessed: string[] = []
 let confirmed = 0
+const stale = new Set(Object.entries(confirmations).flatMap(([mapKey, keys]) => Object.keys(keys).map((key) => `${mapKey}\t${key}`)))
 for (const [mapKey, entry] of Object.entries(entries)) {
   if (mapKey.includes('~')) continue
   for (const [key, translation] of Object.entries(entry.choices)) {
     if (!('options' in translation)) continue
     if (Object.keys(translation.options).length && unsure(key)) {
       const recorded = confirmations[mapKey]?.[key]
+      stale.delete(`${mapKey}\t${key}`)
       const { reading, firstFills } = recorded ? confirm(entry, mapKey, key) : { reading: { status: 'unread' as const }, firstFills: {} }
       if (stillConfirmed(recorded, reading, firstFills)) confirmed++
       else guessed.push([entry.unit, mapKey, key, ...(recorded ? ['recorded, but no longer confirmed'] : [])].join('\t'))
@@ -58,3 +67,5 @@ console.log(
 for (const line of differing) console.log(line)
 console.log(`${guessed.length} unsure, passing a required group with no default (${confirmed} more confirmed)`)
 for (const line of guessed) console.log(line)
+console.log(`${stale.size} confirmations for keys no longer mapped or unsure`)
+for (const line of stale) console.log(line)
