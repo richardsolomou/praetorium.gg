@@ -50,34 +50,40 @@ const events = z.array(
 type Events = z.infer<typeof events>
 
 /** What importing one list found under one catalogue revision; null for a list with anything to fix. */
-const verdictSchema = z
-  .object({
-    name: z.string(),
-    catalogueId: z.string(),
-    detachmentIds: z.array(z.string()),
-    disposition: z.string().nullable(),
-    limit: z.number().int(),
-    unitCount: z.number().int(),
-    /** Each datasheet once with every copy's model count, so a search can find lists by what they field and a tally can count them. */
-    datasheets: z.array(z.object({ id: z.string(), name: z.string(), models: z.array(z.number().int()) })),
-    /** Each unit's loadout, which Discover's loadout filters read. */
-    fielded: z.array(
-      z.object({
-        entryId: z.string(),
-        models: z.number().int().nullable(),
-        wargear: z.record(z.string(), z.number()),
-        enhancements: z.array(z.string()),
-        unit: z.number().int(),
-      }),
-    ),
-    points: z.number(),
-    reportedPoints: z.number().nullable(),
-    /** Why today's points and rules would not field it, usually a points rise since the event; null for a list legal today. */
-    problem: z.enum(['over-limit', 'not-legal']).nullable(),
-  })
-  .nullable()
+const fieldedUnitSchema = z.object({
+  entryId: z.string(),
+  models: z.number().int().nullable(),
+  wargear: z.record(z.string(), z.number()),
+  enhancements: z.array(z.string()),
+  unit: z.number().int(),
+})
+const verdictFields = {
+  name: z.string(),
+  catalogueId: z.string(),
+  detachmentIds: z.array(z.string()),
+  disposition: z.string().nullable(),
+  limit: z.number().int(),
+  unitCount: z.number().int(),
+  /** Each datasheet once with every copy's model count, so a search can find lists by what they field and a tally can count them. */
+  datasheets: z.array(z.object({ id: z.string(), name: z.string(), models: z.array(z.number().int()) })),
+  /** Each unit's loadout, which Discover's loadout filters read. */
+  fielded: z.array(fieldedUnitSchema),
+  points: z.number(),
+  reportedPoints: z.number().nullable(),
+  /** Why today's points and rules would not field it, usually a points rise since the event; null for a list legal today. */
+  problem: z.enum(['over-limit', 'not-legal']).nullable(),
+}
+const verdictSchema = z.object(verdictFields).nullable()
 type Verdict = z.infer<typeof verdictSchema>
 const verdicts = z.object({ revision: z.string(), lists: z.record(z.string(), verdictSchema) })
+/**
+ * Older finished verdicts (for instance before `fielded` was added or reshaped) still satisfy everything the tab,
+ * unit counts, grades, and non-loadout filters read, so they stand in while the current shape re-imports.
+ */
+const standInVerdicts = z.object({
+  revision: z.string(),
+  lists: z.record(z.string(), z.object({ ...verdictFields, fielded: z.array(fieldedUnitSchema).catch([]) }).nullable()),
+})
 /**
  * One list's import under one revision and app release, with the draft its page and get_winning_list read, so no reader
  * imports it again until either changes: a release can change how lists import while the catalogue stays the same.
@@ -227,8 +233,11 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
 /** The lists the last finished import found and the revision it ran under, read without importing anything. */
 export async function finishedLists(directory: string) {
   const cached = await readJson(eventsFile(directory), events)
-  const finished = await readJson(verdictsFile(directory), verdicts)
-  return cached && finished ? { revision: finished.revision, lists: placedLists(cached, finished.lists) } : null
+  if (!cached) return null
+  const strict = await readJson(verdictsFile(directory), verdicts)
+  if (strict) return { revision: strict.revision, lists: placedLists(cached, strict.lists), current: true }
+  const standIn = await readJson(verdictsFile(directory), standInVerdicts)
+  return standIn ? { revision: standIn.revision, lists: placedLists(cached, standIn.lists), current: false } : null
 }
 
 /**
@@ -245,11 +254,12 @@ export async function importableLists(
 ): Promise<WinningList[] | null> {
   const cached = await readJson(eventsFile(directory), events)
   if (!cached) return null
-  // A cache written in an older shape fails the schema and is read as empty, so every list is imported again.
+  // A cache written in an older shape fails the strict schema and is read as empty, so every list is imported again.
   const finished = await readJson(verdictsFile(directory), verdicts)
   const checking = await readJson(checkingFile(directory), verdicts)
   const known: Record<string, Verdict> =
     finished?.revision === revision ? finished.lists : checking?.revision === revision ? checking.lists : {}
+  if (finished?.revision !== revision && Object.keys(known).length) progress(placedLists(cached, known))
   let imported = 0
   for (const { list } of cached.flatMap((event) => event.players)) {
     if (list in known) continue
@@ -265,7 +275,9 @@ export async function importableLists(
     }
     await sleep(PAUSE_PER_IMPORT * took)
   }
-  await writeWhole(verdictsFile(directory), JSON.stringify({ revision, lists: known }))
+  if (imported > 0 || finished?.revision !== revision) {
+    await writeWhole(verdictsFile(directory), JSON.stringify({ revision, lists: known }))
+  }
   await fs.rm(checkingFile(directory), { force: true })
   return placedLists(cached, known)
 }
@@ -336,9 +348,12 @@ export function unitLists(lists: readonly WinningList[], catalogueId: string, en
  * last finished answer, even one from an earlier revision, or the lists found so far before any import has finished.
  */
 export function winningListsStore(directory: string, catalogue: () => LoadedCatalogue | null, onError: (error: unknown) => void) {
-  let shown: { lists: WinningList[]; revision: string; version: number; complete: boolean } | null = null
+  let shown: { lists: WinningList[]; revision: string; version: number; complete: boolean; current: boolean } | null = null
   let version = 0
   let running: Promise<void> | null = null
+  let active: { revision: string; version: number } | null = null
+  let pendingRead = false
+  let loadingFinished: Promise<void> | null = null
   const readEvents = () => readJson(eventsFile(directory), events)
   // Only a refresh rewrites the events, so they are read once per refresh rather than per list read.
   let placings: { version: number; events: ReturnType<typeof readEvents> } | null = null
@@ -358,27 +373,51 @@ export function winningListsStore(directory: string, catalogue: () => LoadedCata
       })),
     }
   }
+  const loadFinished = () => {
+    if (shown) return Promise.resolve()
+    const reading = version
+    return (loadingFinished ??= finishedLists(directory)
+      .then((finished) => {
+        if (finished && !shown) shown = { ...finished, lists: finished.lists.map(named), version: reading, complete: true }
+      })
+      .catch(onError)
+      .finally(() => {
+        loadingFinished = null
+      }))
+  }
   const read = () => {
     const revision = catalogue()?.index.revision
-    if (!revision || running || (shown?.complete && shown.revision === revision && shown.version === version)) return
+    if (!revision) return
+    if (running) {
+      if (active && (active.revision !== revision || active.version !== version)) pendingRead = true
+      return
+    }
+    if (shown?.complete && shown.current && shown.revision === revision && shown.version === version) return
     const reading = version
+    active = { revision, version: reading }
     // Lists found so far stand in only for none or for an earlier partial read, never for a finished one.
     const partial = (lists: WinningList[]) => {
-      if (!shown?.complete) shown = { lists: lists.map(named), revision, version: reading, complete: false }
+      if (!shown?.complete) shown = { lists: lists.map(named), revision, version: reading, complete: false, current: true }
     }
     running = (async () => {
-      // After a restart, the last finished lists stand in while a new revision is checked, rather than a partial set.
-      const finished = shown ? null : await finishedLists(directory)
-      if (finished) shown = { ...finished, lists: finished.lists.map(named), version: reading, complete: true }
+      // After a restart, the last finished lists stand in while a new revision or schema is checked, rather than a partial set.
+      await loadFinished()
       const lists = await importableLists(directory, revision, partial)
-      if (lists) shown = { lists: lists.map(named), revision, version: reading, complete: true }
+      if (lists) shown = { lists: lists.map(named), revision, version: reading, complete: true, current: true }
     })()
       .catch(onError)
       .finally(() => {
         running = null
+        active = null
+        if (pendingRead) {
+          pendingRead = false
+          read()
+        }
       })
   }
   return {
+    /** Loads the last finished import from disk without importing, so startup reads see cached lists straight away. */
+    prepare: loadFinished,
     /** The lists found so far, null before any, and whether the first import is still checking more. */
     lists: () => {
       read()
