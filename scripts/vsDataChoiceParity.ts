@@ -29,7 +29,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice, vsWithMost } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -339,12 +339,6 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
-    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
-    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle):/,
-    why: 'the app (build 995) offers up to three from the list and, apart from it, the main weapon swapped for one more, the two choices VS Data has, so four in all as BSData counts in one',
-  },
-  {
-    check: 'wargear counts',
     units: /^tau-empire\.stealth-battlesuits$/,
     detail: /^homing-beacon:/,
     why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
@@ -618,7 +612,9 @@ function vsLeast(picked: VsRosterUnit) {
 
 /**
  * The VS Data unit's reach, from its first fielding and from no choice taken: a choice the first fielding makes, as the
- * two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player lets it go.
+ * two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player lets it go. A
+ * wargear several options offer, as a Commander's up-to-three list and its main weapon's swap, reaches what taking it in
+ * each of them in turn gives (`vsWithMost`), within their caps and option groups.
  */
 function vsReach(picked: VsRosterUnit) {
   const reach = reached()
@@ -626,10 +622,12 @@ function vsReach(picked: VsRosterUnit) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
     for (const option of vsUnitOptions(definitions, unit))
-      for (const choice of option.choices)
+      for (const choice of option.choices) {
+        const most = Math.max(choice.most, carried(definitions, vsWithMost(definitions, unit, choice.id)).get(choice.id) ?? 0)
         for (const [key, k] of keysOf(choice.id))
           if (held.has(key)) reach.names.add(key)
-          else offer(reach, key, k * choice.most)
+          else offer(reach, key, k * most)
+      }
   }
   return reach
 }
