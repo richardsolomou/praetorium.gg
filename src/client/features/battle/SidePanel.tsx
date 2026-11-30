@@ -95,9 +95,6 @@ export const SidePanel = memo(function SidePanel({
       />
     </div>
   ) : null
-  // Missions score in the command phase; every other phase is played with stratagems, so they lead the panel there.
-  const stratagemsFirst = Boolean(stratagems) && view.status === 'playing' && view.phase !== 'command'
-
   return (
     <section
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
@@ -147,16 +144,15 @@ export const SidePanel = memo(function SidePanel({
       ) : (
         <>
           {stratagems ? null : commandPoints}
-          {stratagemsFirst ? stratagems : null}
           {/* Across the whole panel, or its five round columns get squeezed into half of it. */}
           <PrimaryMission {...cards} />
           {/* Split by the panel's own width: beside two other columns a wide window still leaves it too narrow for two. */}
           <div className="@container">
-            <div className={cn('grid gap-x-6 gap-y-5', !stratagemsFirst && stratagems && '@xl:grid-cols-2 @xl:items-start')}>
+            <div className={cn('grid gap-x-6 gap-y-5', stratagems && '@xl:grid-cols-2 @xl:items-start')}>
               <div data-missions className="min-w-0 space-y-3">
                 <SecondaryMissions {...cards} />
               </div>
-              {stratagemsFirst ? null : stratagems}
+              {stratagems}
             </div>
           </div>
         </>
