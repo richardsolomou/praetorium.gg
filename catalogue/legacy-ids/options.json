@@ -24023,20 +24023,6 @@
         "6fc8-d787-7895-ec66/49a9-1a03-6520-3a64/5c24-7e8d-159e-8aad|97be-d160-ab37-1b1e": {
           "options": {}
         },
-        "6fc8-d787-7895-ec66/fa4d-97b8-a047-ebe9/e74e-4232-b921-33b4|78e6-1e4-33f8-36c7": {
-          "options": {
-            "black-templars.crusader-squad.initiate-bolt-rifle": {
-              "black-templars.crusader-squad.heavy-bolt-pistol-and-power-fist": 1
-            }
-          }
-        },
-        "6fc8-d787-7895-ec66/fa4d-97b8-a047-ebe9/e74e-4232-b921-33b4|81cc-3eb1-a384-ca9f": {
-          "options": {
-            "black-templars.crusader-squad.initiate-bolt-rifle": {
-              "black-templars.crusader-squad.pyreblaster": 1
-            }
-          }
-        },
         "6fc8-d787-7895-ec66/fa4d-97b8-a047-ebe9|747-523d-b30c-f8e": {
           "options": {}
         },
@@ -24051,7 +24037,9 @@
       "unit": "black-templars.crusader-squad",
       "unmatched": [
         "6fc8-d787-7895-ec66/b4c3-ef4a-77d1-e814|9455-ced-8432-d4e8",
-        "6fc8-d787-7895-ec66/b4c3-ef4a-77d1-e814|dd70-8ed8-309c-1bf"
+        "6fc8-d787-7895-ec66/b4c3-ef4a-77d1-e814|dd70-8ed8-309c-1bf",
+        "6fc8-d787-7895-ec66/fa4d-97b8-a047-ebe9/e74e-4232-b921-33b4|78e6-1e4-33f8-36c7",
+        "6fc8-d787-7895-ec66/fa4d-97b8-a047-ebe9/e74e-4232-b921-33b4|81cc-3eb1-a384-ca9f"
       ]
     },
     "7465-ac9-b438-7b03": {
@@ -24551,42 +24539,18 @@
               "drukhari.reavers.grav-talon": 1
             }
           }
-        },
-        "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|0777-ae0e-9a5b-3b29": {
-          "options": {
-            "drukhari.reavers.reaver-wargear": {
-              "drukhari.reavers.cluster-caltrops": 1
-            }
-          }
-        },
-        "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|9d00-23e2-ea7b-76cc": {
-          "options": {
-            "drukhari.reavers.reaver-wargear": {
-              "drukhari.reavers.grav-talon": 1
-            }
-          }
-        },
-        "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|0777-ae0e-9a5b-3b29": {
-          "options": {
-            "drukhari.reavers.reaver-wargear": {
-              "drukhari.reavers.cluster-caltrops": 1
-            }
-          }
-        },
-        "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|9d00-23e2-ea7b-76cc": {
-          "options": {
-            "drukhari.reavers.reaver-wargear": {
-              "drukhari.reavers.grav-talon": 1
-            }
-          }
         }
       },
       "unit": "drukhari.reavers",
       "unmatched": [
         "50d9-305f-831c-1f07/f27d-6b19-bf18-c0c0/921d-37d4-2243-fef9|d350-dd87-2148-a98f",
         "50d9-305f-831c-1f07/f27d-6b19-bf18-c0c0/921d-37d4-2243-fef9|f63d-336d-c76d-52df",
+        "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|0777-ae0e-9a5b-3b29",
+        "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|9d00-23e2-ea7b-76cc",
         "e29-840d-814b-fe7c/786e-b4ee-ae4e-827f/e658-cc60-d42e-cd8f|0777-ae0e-9a5b-3b29",
         "e29-840d-814b-fe7c/786e-b4ee-ae4e-827f/e658-cc60-d42e-cd8f|9d00-23e2-ea7b-76cc",
+        "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|0777-ae0e-9a5b-3b29",
+        "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|9d00-23e2-ea7b-76cc",
         "e29-840d-814b-fe7c|3095-279e-8a92-446c",
         "e29-840d-814b-fe7c|8c2-3607-9b28-8c43"
       ]
