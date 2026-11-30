@@ -27,7 +27,8 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   if (!data?.keywords?.includes('TRANSPORT')) return details
   const transportCapacity = loaded.vsProfiles?.transports?.[entryId]
   const names = loaded.vsRoster?.abilities?.names
-  const transportAbility = data.abilities?.find((id) => names?.[id] === 'Transport')
+  // VS Data names the ability Transport on some units and TRANSPORT on others.
+  const transportAbility = data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
   return transportCapacity && transportAbility ? { ...details, transportCapacity, transportAbility } : undefined
 }
 
