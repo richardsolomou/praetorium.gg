@@ -907,6 +907,30 @@ function calculateRoster(
           ),
     ]),
   )
+  // The wargear a unit carries as its card lists it; a catalogue pick's Enhancements and upgrades are listed under their own headings.
+  const carriedWargear = (unit: (typeof picked)[number]) => {
+    if (unit.vs) return unit.vs.wargear
+    const tree = catalogueTreeOf(unit)
+    // Only a taken option's pieces are read, and an option naming none is its own piece.
+    const choices = unit.choices.map((choice) => ({
+      ...choice,
+      options: choiceOptionsForPricing(choice).map((option) => {
+        const pieceCounts = option.count > 0 ? choiceOptionWargear(choice.key, option.id, tree, loaded.index, options) : []
+        return pieceCounts.length ? { ...option, pieceCounts } : option
+      }),
+    }))
+    const { specialSelections } = specialsByKey.get(unit.key)!
+    const specialWargear = new Set(
+      choices.flatMap((choice) =>
+        specialKind(choice, upgradeNames)
+          ? choice.options.flatMap((option) => ('pieceCounts' in option ? option.pieceCounts.map((piece) => routeSlug(piece.name)) : []))
+          : [],
+      ),
+    )
+    return heldWargear(modelKindsFor(unit), choices, wargearOf(tree, loaded.index)).filter(
+      (piece) => !specialSelections.has(routeSlug(piece.name)) || specialWargear.has(routeSlug(piece.name)),
+    )
+  }
   // Core rules: no unit, attached units included, has more than one enhancement, and an upgrade is one.
   const enhancementsPerUnitErrors = [...attachedByHost].flatMap(([host, keys]) => {
     const held = keys.reduce((total, key) => {
@@ -1021,7 +1045,7 @@ function calculateRoster(
       errors,
       units: picked.map((unit) => {
         const { enhancements, upgrades } = specialsByKey.get(unit.key)!
-        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades }
+        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades, wargear: carriedWargear(unit) }
       }),
     }
 
@@ -1135,7 +1159,7 @@ function calculateRoster(
           !(deployment.formationOptions as readonly string[]).includes(pick.ability) &&
           !(deployment.prebattleRules as readonly string[]).includes(pick.ability),
       )
-      const { enhancements: selectedEnhancements, upgrades, specialSelections } = specialsByKey.get(unit.key)!
+      const { enhancements: selectedEnhancements, upgrades } = specialsByKey.get(unit.key)!
       const vsDefinitions = unit.vs ? vsDefinitionsIn(loaded, unit.vs) : null
       // An Enhancement VS Data's checker would refuse the unit is not offered, though one already taken stays to be undone.
       const refused =
@@ -1207,27 +1231,8 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const wargear = unit.vs
-        ? [...unit.vs.wargear, ...(allegiance ? [{ name: allegiance, count: 1 }] : [])]
-        : heldWargear(models, choices, wargearOf(catalogueTreeOf(unit), loaded.index))
-      // A VS pick's wargear is VS Data's, which holds no Enhancement, so only a catalogue pick's needs sorting.
-      const specialWargear = new Set(
-        (unit.vs ? [] : unit.choices).flatMap((choice) =>
-          specialKind(choice, upgradeNames)
-            ? choiceOptionsForPricing(choice)
-                .filter((option) => option.count > 0)
-                .flatMap((option) =>
-                  choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options).map((piece) =>
-                    routeSlug(piece.name),
-                  ),
-                )
-            : [],
-        ),
-      )
       const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
-      const held = unit.vs
-        ? wargear
-        : wargear.filter((piece) => !specialSelections.has(routeSlug(piece.name)) || specialWargear.has(routeSlug(piece.name)))
+      const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const modelLines = remember(builtModelLines, unit.source, () =>
         modelLinesOf(
           unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),

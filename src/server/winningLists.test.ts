@@ -25,6 +25,9 @@ const list = (
   limit,
   unitCount: datasheets.length,
   datasheets: datasheets.map((datasheet) => ({ id: datasheet, name: datasheet, models })),
+  fielded: datasheets.flatMap((datasheet, at) =>
+    models.map((count, copy) => ({ entryId: datasheet, models: count, wargear: {}, enhancements: [], unit: at * models.length + copy })),
+  ),
   points: 2000,
   reportedPoints: 2000,
   problem,
