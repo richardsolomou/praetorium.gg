@@ -10,7 +10,7 @@ const jsonType = 'application/json'
 type Manifest = { files: Record<string, string> }
 
 const sha256 = async (bytes: Uint8Array) => {
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 

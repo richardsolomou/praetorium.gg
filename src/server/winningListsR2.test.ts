@@ -19,7 +19,7 @@ it('lists and reads winning list objects from the catalogue bucket', async () =>
     R2_ACCOUNT_ID: '0'.repeat(32),
     R2_ACCESS_KEY_ID: 'key',
     R2_SECRET_ACCESS_KEY: 'secret',
-  } as unknown as NodeJS.ProcessEnv)
+  } as NodeJS.ProcessEnv)
   expect(objects).not.toBeNull()
   await expect(objects!.get('events.json')).resolves.toEqual(new Uint8Array(Buffer.from('[]')))
   await expect(objects!.list('lists/')).resolves.toEqual(['lists/a.txt'])
