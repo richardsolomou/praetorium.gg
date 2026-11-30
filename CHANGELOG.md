@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.5 (2026-11-30)
+
+### Patch Changes
+
+- 04e992a: [rosters] A T'au unit's gun drone now shows as a Gun Drone in an exported list, not as its twin pulse carbine.
+
 ## 0.285.4 (2026-11-30)
 
 ### Patch Changes
