@@ -74,25 +74,26 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return bag
   }
 
-  const read = (entry: Entry, mapKey: string, key: string): KeyReading => {
-    const entryId = datasheetOf(mapKey)
-    const base = index.definitions.has(entryId) ? buildUnit(entryId, index) : null
+  /**
+   * The BSData pick that takes a key, on the unit it is made on: its first fielding, or with the option above its choice
+   * taken where the first fielding does not field it. A group of several takes one more of the option, in place of another
+   * it holds when full; an option that already fills the group is the unit as it is.
+   */
+  const taking = (entryId: string, base: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
     const optionId = key.slice(key.lastIndexOf('|') + 1)
-    if (!base || base.choices.some((choice) => choice.key === choiceKey)) return { status: 'first' }
-    // The pick that opens the choice: the first fielding's option whose path the choice lies under.
-    const opener = base.choices
-      .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
-      .find(({ choice, option }) => choiceKey.startsWith(`${choice.key}/${option.id}/`))
+    const opener = base.choices.some((choice) => choice.key === choiceKey)
+      ? undefined
+      : base.choices
+          .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
+          .find(({ choice, option }) => choiceKey.startsWith(`${choice.key}/${option.id}/`))
     const choices: Record<string, string> = opener ? { [opener.choice.key]: opener.option.id } : {}
-    const opened = opener ? buildUnit(entryId, index, undefined, choices) : null
-    const choice = opened?.choices.find((candidate) => candidate.key === choiceKey)
-    if (!opened || !choice) return { status: 'unread' }
+    const from = opener ? buildUnit(entryId, index, undefined, choices) : base
+    const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
+    if (!choice) return null
     const spreads: Record<string, Record<string, number>> = {}
     if (choice.room === 1) choices[choiceKey] = optionId
     else {
-      // One more of the option, in place of another the group holds when it is full; an option that already fills the
-      // group is the unit as it opens.
       const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
       const held = Object.values(counts).reduce((total, n) => total + n, 0)
       const given = held >= choice.room ? choice.options.find(({ id, count }) => id !== optionId && count > 0) : undefined
@@ -103,19 +104,36 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       spreads[choiceKey] = counts
     }
     const pick = buildUnit(entryId, index, undefined, choices, { spreads })
+    return pick && { pick, choices, spreads }
+  }
+
+  /** The key's pick read through the map, its VS Data gear compared with BSData's as players see it. */
+  const compare = (entry: Entry, base: CatalogueUnit, taken: NonNullable<ReturnType<typeof taking>>): KeyReading => {
     const reading = legacyOptionSelections(
       entry,
-      { choices, spreads },
+      { choices: taken.choices, spreads: taken.spreads },
       (group, option) => base.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
     )
     // VS Data fields the unit at the pick's size, as the importer counts its models.
-    const models = pick && vsModels(definitions, entry.unit, new Map(), pick.size.models)
-    if (!pick || !reading || !models) return { status: 'unread' }
+    const models = vsModels(definitions, entry.unit, new Map(), taken.pick.size.models)
+    if (!reading || !models) return { status: 'unread' }
     const known = vsKnownWargear(definitions, entry.unit)
-    const bsdata = written(bsdataBag(pick.selection, known))
+    const bsdata = written(bsdataBag(taken.pick.selection, known))
     const vs = written(vsBag(entry.unit, models, reading.selections))
     if (bsdata === vs) return { status: 'match' }
-    return { status: written(bsdataBag(perCarrier(pick.selection, index), known)) === vs ? 'core-count' : 'differs', vs, bsdata }
+    return { status: written(bsdataBag(perCarrier(taken.pick.selection, index), known)) === vs ? 'core-count' : 'differs', vs, bsdata }
+  }
+
+  const baseOf = (mapKey: string) => {
+    const entryId = datasheetOf(mapKey)
+    return index.definitions.has(entryId) ? buildUnit(entryId, index) : null
+  }
+
+  const read = (entry: Entry, mapKey: string, key: string): KeyReading => {
+    const base = baseOf(mapKey)
+    if (!base || base.choices.some((choice) => choice.key === key.slice(0, key.lastIndexOf('|')))) return { status: 'first' }
+    const taken = taking(datasheetOf(mapKey), base, key)
+    return taken ? compare(entry, base, taken) : { status: 'unread' }
   }
 
   /** A group a pick must make among several options that names no default, which the builder fills with the first. */
@@ -137,5 +155,43 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return (option !== undefined && holdsGuess(option)) || above.some(guessing)
   }
 
-  return { read, unsure }
+  /**
+   * An unsure key's reading for the pick that takes it, wherever its choice sits, and what the builder filled each guessed
+   * group with on the way: every such group on the choice's path or within the option, by its ID, as the options it holds
+   * in the pick, sorted and joined by commas.
+   */
+  const confirm = (entry: Entry, mapKey: string, key: string) => {
+    const base = baseOf(mapKey)
+    const taken = base && taking(datasheetOf(mapKey), base, key)
+    if (!base || !taken) return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
+    const optionId = key.slice(key.lastIndexOf('|') + 1)
+    const path = new Set(key.slice(0, key.lastIndexOf('|')).split('/'))
+    const firstFills: Record<string, string> = {}
+    const walk = (node: Selection, within: boolean) => {
+      const definition = index.definitions.get(node.id)
+      if (definition && (within || path.has(node.id)) && guessing(definition))
+        firstFills[node.id] = (node.selections ?? [])
+          .map((child) => child.id)
+          .toSorted()
+          .join(',')
+      for (const child of node.selections ?? []) walk(child, within || node.id === optionId)
+    }
+    walk(taken.pick.selection, false)
+    return { reading: compare(entry, base, taken), firstFills }
+  }
+
+  return { read, unsure, confirm }
+}
+
+/**
+ * Whether a key recorded in `catalogue/legacy-ids/options-confirmed.json` stays confirmed: its reading still matches
+ * BSData's gear, and the builder still fills every guessed group it was confirmed with (`recorded`) as it did then.
+ */
+export function stillConfirmed(recorded: Readonly<Record<string, string>> | undefined, reading: KeyReading, found: Readonly<Record<string, string>>) {
+  return (
+    recorded !== undefined &&
+    reading.status === 'match' &&
+    Object.keys(recorded).length === Object.keys(found).length &&
+    Object.entries(recorded).every(([group, filled]) => found[group] === filled)
+  )
 }
