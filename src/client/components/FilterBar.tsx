@@ -515,7 +515,7 @@ function FacetChoices({
       {groups.map((group) => (
         <div key={group.label || 'all'}>
           {group.label ? <p className="eyebrow px-1 pb-1 text-faint">{group.label}</p> : null}
-          <ul className="grid gap-px">
+          <ul className="grid grid-cols-1 gap-px">
             {group.items.map((option) => (
               <FacetRow
                 key={option.value}
@@ -553,7 +553,7 @@ function FacetRow({
         type="button"
         aria-pressed={included}
         onClick={onInclude}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-1.5 text-left text-sm"
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-1.5 py-1 text-left text-sm"
       >
         <span
           aria-hidden
@@ -565,7 +565,7 @@ function FacetRow({
           {included ? <Check className="size-3" /> : null}
         </span>
         {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-        <span className={cn('min-w-0 flex-1 truncate', excluded && 'text-discarded line-through')}>{option.label}</span>
+        <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.label}</span>
         {option.detail ? <span className="readout text-2xs text-faint">{option.detail}</span> : null}
       </button>
       <button
@@ -619,7 +619,7 @@ function PeriodPill({ label, value, onChange }: { label: string; value: PeriodFi
 function PeriodChoices({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
   return (
     <>
-      <ul className="grid gap-px">
+      <ul className="grid grid-cols-1 gap-px">
         {PERIODS.map((period) => (
           <li key={period}>
             <button
@@ -684,7 +684,7 @@ function SavedViews({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1.5rem)]">
         {views.length ? (
-          <ul className="grid gap-px">
+          <ul className="grid grid-cols-1 gap-px">
             {views.map((view) => (
               <li key={view.name} className="flex items-stretch rounded-md hover:bg-raised">
                 <button
