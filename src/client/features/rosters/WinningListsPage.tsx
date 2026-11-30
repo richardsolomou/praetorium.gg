@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Download, ExternalLink, Trophy } from 'lucide-react'
+import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
@@ -375,9 +375,9 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className="ml-auto flex items-center gap-1">
-          <RosterActivityCounts engagement={engagement} tournament />
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Import ${title}`}>
-            <Download /> {opening ? 'Opening…' : 'Import'}
+          <RosterActivityCounts engagement={engagement} />
+          <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
+            <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
         </span>
       </div>

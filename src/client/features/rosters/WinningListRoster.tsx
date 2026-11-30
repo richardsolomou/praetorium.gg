@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Download, ExternalLink, Trophy } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { FullPageState, PageLoading } from '../../components/PageState'
@@ -72,7 +72,7 @@ export function WinningListRoster({ id }: { id: string }) {
         )}
         {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
         <Button size="sm" className="ml-auto" disabled={open.isPending} onClick={() => open.mutate()}>
-          <Download /> {open.isPending ? 'Opening…' : 'Import'}
+          <Copy /> {open.isPending ? 'Opening…' : 'Duplicate'}
         </Button>
       </div>
       {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}

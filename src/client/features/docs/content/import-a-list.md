@@ -30,7 +30,7 @@ In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **To
 
 1. Filter by faction, detachment, unit, placing, event size or legality, or search for a list, event or unit.
 2. Choose a list to read it in full, unit by unit, without saving anything.
-3. Choose **Import** to open the usual review, then accept it to keep the list as your own roster.
+3. Choose **Duplicate** to open the import review, then accept it to keep the list as your own roster.
 
 A list leaves the tab when a points or datasheet update means it no longer imports cleanly.
 

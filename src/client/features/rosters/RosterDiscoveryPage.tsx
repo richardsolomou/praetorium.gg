@@ -551,7 +551,7 @@ function DiscoverResults({
     <section className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
       {ordered.some((row) => row.engagement) ? (
-        <p className="text-xs text-dim">Copies, imports and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
+        <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       ) : null}
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
