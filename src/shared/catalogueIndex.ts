@@ -7,16 +7,12 @@ import { compareText, sameText } from '../core/text'
 import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { MfmIndex } from './mfm'
-import type { VsPointsIndex } from './vsDataPoints'
-import type { VsRosterData } from './vsDataLegality'
-import type { VsProfilesIndex } from './vsDataProfiles'
-import type { CatalogueEdition } from '../core/catalogueEdition'
+import type { VsLoaded } from './vsLoaded'
 import type { TextFacts } from '../core/textFacts'
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
 type DetachmentOption = { id: string; name: string; disposition: string | null }
-export type LoadedCatalogue = {
-  edition?: CatalogueEdition
+export type LoadedCatalogue = VsLoaded & {
   datacardExcludedCatalogueIds?: ReadonlySet<string>
   index: CatalogueIndex
   characteristicNames: Map<string, string>
@@ -24,20 +20,8 @@ export type LoadedCatalogue = {
   detachments: Map<string, DetachmentOptions>
   factionContents: Map<string, FactionContent>
   mfm?: MfmIndex | null
-  /** The rules version's VS Data prices, by the BSData IDs saved lists hold; the field manual prices what they leave out. */
-  vsPoints?: VsPointsIndex
-  /** The rules version's VS Data roster definitions, without wargear, which check the lists the catalogue builds. */
-  vsRoster?: VsRosterData
-  /** Another rules version's roster definitions and points, which a pick saved in it is read in where this one's lack it. */
-  vsRosterIn?: (rulesVersion: string) => VsRosterData | null
-  /** The rules version's VS Data stat lines, which datasheets print in place of the catalogue's (`vsStatLinesOf`). */
-  vsProfiles?: VsProfilesIndex
   /** Game Datacards, read once here and handed to the rules loader. */
   datacards: LoadedDatacards
-  /** The rules version's weapon and core abilities by name, from its VS Data release: the keywords whose rule is VS Data's. */
-  keywords?: readonly string[]
-  /** Each datasheet's base size text from the rules version's VS Data release, by BSData entry id (`baseSizeOf`). */
-  baseSizes?: Readonly<Record<string, string>>
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */
   definitions?: DefinitionTexts
 }
