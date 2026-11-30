@@ -214,6 +214,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     missionPackId: id.nullable(),
     terrainLayoutId: ruleId.nullable(),
     twistId: ruleId.nullable(),
+    twistPrimaries: z.boolean().optional(),
     twistPrimaryId: ruleId.nullable().optional(),
     teamBattle: z.boolean().optional(),
     playerCount: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),

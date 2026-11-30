@@ -13,8 +13,12 @@ import { useMissionSummary } from '../../ruleSummaries'
 /** An optional twist a mission pack prints, which changes one rule for the whole battle. */
 export type Twist = MissionTwist
 
-/** A twist that changes the primary missions in a way the pack does not type, so the table scores it by its summary. */
-export const primaryUnapplied = (twist: Twist) => twist.changesPrimary === true && !twist.replacesPrimary
+/**
+ * A twist that changes the primary missions where the battle does not apply it, so the table scores it by its summary: the
+ * pack does not type its replacement, or the battle was set up before Praetorium applied it (`twistPrimaries`).
+ */
+export const primaryUnapplied = (twist: Twist, twistPrimaries: boolean) =>
+  twist.changesPrimary === true && !(twist.replacesPrimary && twistPrimaries)
 
 /**
  * What a twist changes, opened from whatever names it.

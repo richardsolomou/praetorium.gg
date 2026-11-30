@@ -246,9 +246,10 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const chosenPack = references?.packs.find((pack) => pack.id === view.settings.missionPackId)
   const twists = chosenPack?.twists ?? []
   const twist = twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
+  // A battle set up before Praetorium applied twists keeps the primaries it was played with until setup is changed.
+  const replacement = view.settings.twistPrimaries ? twist?.replacesPrimary : undefined
   const sharedPrimaryOwed =
-    twist?.replacesPrimary?.with === 'shared' &&
-    !twist.replacesPrimary.candidates.some((candidate) => sameMissionId(candidate, view.settings.twistPrimaryId))
+    replacement?.with === 'shared' && !replacement.candidates.some((candidate) => sameMissionId(candidate, view.settings.twistPrimaryId))
   /**
    * What a primary actually asks for, so the matchup can be read rather than only
    * named. Taken from the pack in play, or from wherever else it is printed for a
@@ -266,6 +267,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
         missionPackId: view.settings.missionPackId,
         terrainLayoutId: view.settings.terrainLayoutId,
         twistId: view.settings.twistId,
+        // Every battle set up from here plays its twist's primaries; one set up before keeps the primaries it was played with.
+        twistPrimaries: true,
         twistPrimaryId: view.settings.twistPrimaryId ?? null,
         teamBattle: view.settings.teamBattle,
         playerCount: view.settings.playerCount,
@@ -563,8 +566,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                     ? 'The missions show once every army is in.'
                     : undecided.length
                       ? 'Each side chooses one Force Disposition its detachments offer.'
-                      : twist?.replacesPrimary
-                        ? twist.replacesPrimary.with === 'opponents'
+                      : twist && replacement
+                        ? replacement.with === 'opponents'
                           ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
                           : sharedPrimaryOwed
                             ? `${twist.name}: agree on one primary for both sides, or roll for it.`
@@ -583,6 +586,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   twists={twists}
                   twistId={view.settings.twistId}
                   twistPrimaryId={view.settings.twistPrimaryId ?? null}
+                  twistPrimaries={view.settings.twistPrimaries === true}
                   sharedPrimaryOwed={sharedPrimaryOwed}
                   primaryCardFor={primaryCardFor}
                   onRead={setReading}

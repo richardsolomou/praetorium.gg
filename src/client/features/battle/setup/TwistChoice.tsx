@@ -9,6 +9,7 @@ export function TwistChoice({
   twists,
   chosenId,
   primaryId,
+  twistPrimaries,
   disabled,
   primaryName,
   onChoose,
@@ -18,6 +19,8 @@ export function TwistChoice({
   chosenId: string | null
   /** The primary both sides play under a twist that gives them one. */
   primaryId: string | null
+  /** Whether the battle applies its twist's primaries, which one set up before Praetorium did keeps off. */
+  twistPrimaries: boolean
   disabled: boolean
   primaryName: (id: string) => string | undefined
   onChoose: (id: string | null) => void
@@ -70,7 +73,7 @@ export function TwistChoice({
         A twist is played at the table. Praetorium records which one is in play and shows what it says. Apart from a twist that gives the
         players another primary, it doesn’t change the missions, cards or caps it tracks.
       </SetupNote>
-      {chosen && primaryUnapplied(chosen) ? <PrimaryTwistNote twist={chosen} className="mt-2" /> : null}
+      {chosen && primaryUnapplied(chosen, twistPrimaries) ? <PrimaryTwistNote twist={chosen} className="mt-2" /> : null}
       {chosen?.replacesPrimary?.with === 'shared' ? (
         <SharedPrimaryChoice
           replacement={chosen.replacesPrimary}

@@ -270,7 +270,7 @@ it('hydrates a card a battle saved by its Game Datacards ID from the current pac
   expect(battle.players[1]!.secondaries[0]?.awards).toEqual([award])
 })
 
-const twisted = (replacesPrimary: PrimaryReplacement, twistPrimaryId?: string) => {
+const twisted = (replacesPrimary: PrimaryReplacement, twistPrimaryId?: string, twistPrimaries = true) => {
   const attach = (name: string, disposition: string): Command => {
     const command = builtRoster(name, []) as Extract<Command, { kind: 'attach-roster' }>
     return { ...command, roster: { ...command.roster, built: { ...command.roster.built!, disposition } } }
@@ -286,6 +286,7 @@ const twisted = (replacesPrimary: PrimaryReplacement, twistPrimaryId?: string) =
           missionPackId: 'pack',
           terrainLayoutId: null,
           twistId: 'twist',
+          ...(twistPrimaries ? { twistPrimaries } : {}),
           ...(twistPrimaryId ? { twistPrimaryId } : {}),
           clockLimitMinutes: null,
         },
@@ -319,6 +320,11 @@ const shared: PrimaryReplacement = {
 it('gives each side its opponent’s primary under a twist that swaps them', () => {
   const { battle, loaded } = twisted({ with: 'opponents' })
   expect([0, 1].map((side) => resolvedMissionForSide(battle, loaded, side)?.id)).toEqual(['hunt', 'scout'])
+})
+
+it('keeps each side’s own primary in a battle set up before the twist was applied', () => {
+  const { battle, loaded } = twisted({ with: 'opponents' }, undefined, false)
+  expect([0, 1].map((side) => resolvedMissionForSide(battle, loaded, side)?.id)).toEqual(['scout', 'hunt'])
 })
 
 it('gives both sides the primary the table chose under a twist that shares one', () => {

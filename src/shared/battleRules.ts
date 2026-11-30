@@ -100,7 +100,7 @@ export function resolvedMissionForSide(state: BattleState, rules: BattleMissionR
 
 /** What the battle's twist puts in place of the primaries, if it is one that does. */
 export function primaryReplacement(state: BattleState, rules: Pick<BattleMissionRules, 'missionTwists'>) {
-  if (state.settings.manual || !state.settings.twistId) return null
+  if (state.settings.manual || !state.settings.twistId || !state.settings.twistPrimaries) return null
   return (
     rules.missionTwists?.get(state.settings.missionPackId ?? '')?.find((twist) => sameMissionId(twist.id, state.settings.twistId))
       ?.replacesPrimary ?? null

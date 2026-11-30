@@ -17,6 +17,7 @@ export function MissionStep({
   twists,
   twistId,
   twistPrimaryId,
+  twistPrimaries,
   sharedPrimaryOwed,
   primaryCardFor,
   onRead,
@@ -28,6 +29,7 @@ export function MissionStep({
   twists: readonly Twist[]
   twistId: string | null
   twistPrimaryId: string | null
+  twistPrimaries: boolean
   /** The twist gives both sides one primary the table has not chosen yet. */
   sharedPrimaryOwed: boolean
   primaryCardFor: (missionId: string) => MissionDetails['card'] | undefined
@@ -70,6 +72,7 @@ export function MissionStep({
           twists={twists}
           chosenId={twistId}
           primaryId={twistPrimaryId}
+          twistPrimaries={twistPrimaries}
           disabled={busy}
           primaryName={(id) => primaryCardFor(id)?.name}
           onChoose={(chosen) => configure({ twistId: chosen, twistPrimaryId: null })}

@@ -365,6 +365,7 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
       missionPackId,
       terrainLayoutId: manual ? null : settings.terrainLayoutId,
       twistId,
+      twistPrimaries: true,
       twistPrimaryId:
         submitted.twistPrimaryId !== undefined
           ? submitted.twistPrimaryId
