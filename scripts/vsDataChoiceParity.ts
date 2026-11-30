@@ -45,6 +45,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
+import { wargearNamedLines } from './lib/wargearNamedLines'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
@@ -916,7 +917,22 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => !reachedByVs.has(key) && !bearerLines.has(key))
+      const wargearLines = wargearNamedLines(
+        catalogueBuilds.flatMap((pick) => {
+          const sheet = combatSheet(pick)
+          return sheet ? unitLines(sheet) : []
+        }),
+        [first, ...takes.map((take) => take.once)].map((unit) => {
+          const sheet = combatSheet(vsPickOf(unit))
+          return {
+            pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
+            lines: sheet ? unitLines(sheet) : [],
+          }
+        }),
+      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter(
+        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !wargearLines.has(key),
+      )
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
