@@ -13,7 +13,7 @@ import {
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
 import { facetMatches, facetText } from '../../../core/listFilter'
-import { uniqueBy } from '../../../core/collections'
+import { groupBy, uniqueBy } from '../../../core/collections'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { DISCOVERY_COUNT_FACETS, rulesVersionStatus, type DiscoveryCounts } from '../../../core/rosterDiscoveryScope'
@@ -26,7 +26,6 @@ import { useFavouriteFactions } from '../../favouriteFactions'
 import {
   discoveredRostersQuery,
   discoveredTournamentListsQuery,
-  factionDatasheetsQuery,
   factionIndexQuery,
   friendshipsQuery,
   gameReferencesQuery,
@@ -36,6 +35,7 @@ import {
   type QueryData,
   rosterDiscoveryCountsQuery,
   trendingRostersQuery,
+  unitsQuery,
 } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { factionSelectGroups } from './builder/factions'
@@ -68,6 +68,7 @@ import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
+import { shortName } from './builder/factions'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -110,13 +111,25 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
   )
   const detachments = new Map(chosenFactions.flatMap((faction) => faction.detachments.map(({ id, name }) => [id, name] as const)))
-  const units = new Map(
-    useQueries({ queries: chosenFactions.map((faction) => factionDatasheetsQuery(faction.id, '')) }).flatMap(({ data = [] }) =>
-      data.map(({ id, name }) => [id, name] as const),
-    ),
+  // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
+  // Crucible datasheets would bury the units lists field.
+  const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
+    data
+      .filter((unit) => !unit.nonMatchedPlay)
+      .map((unit) => ({ ...unit, from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName })),
   )
-  const choicesOf = (named: Map<string, string>) =>
-    ungrouped([...named].map(([value, label]) => ({ label, value })).toSorted((left, right) => left.label.localeCompare(right.label)))
+  const own = new Set(chosenFactions.map((faction) => faction.displayName))
+  const unitGroups = [
+    ...groupBy(
+      uniqueBy(offered, (unit) => unit.id),
+      (unit) => unit.from,
+    ),
+  ]
+    .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
+    .map(([label, units]) => ({
+      label,
+      items: units.map(({ id, name }) => ({ label: name, value: id })).toSorted((left, right) => left.label.localeCompare(right.label)),
+    }))
   const factionGroups = factionSelectGroups(
     families.map((faction) => ({ ...faction, id: faction.slug })),
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
@@ -124,8 +137,16 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
-    { key: 'detachment', label: 'Detachment', pinned: true, multiple: true, groups: choicesOf(detachments) },
-    { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: choicesOf(units) },
+    {
+      key: 'detachment',
+      label: 'Detachment',
+      pinned: true,
+      multiple: true,
+      groups: ungrouped(
+        [...detachments].map(([value, label]) => ({ label, value })).toSorted((left, right) => left.label.localeCompare(right.label)),
+      ),
+    },
+    { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: unitGroups },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
     { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {

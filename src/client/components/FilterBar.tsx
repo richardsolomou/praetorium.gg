@@ -553,12 +553,13 @@ function FacetRow({
         type="button"
         aria-pressed={included}
         onClick={onInclude}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-1.5 py-1 text-left text-sm"
+        // A name that wraps keeps its box beside its first line.
+        className="flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm"
       >
         <span
           aria-hidden
           className={cn(
-            'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+            'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
             included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
           )}
         >
@@ -573,7 +574,7 @@ function FacetRow({
         aria-pressed={excluded}
         aria-label={`Exclude ${option.label}`}
         onClick={onExclude}
-        className={cn('flex w-9 shrink-0 items-center justify-center', excluded ? 'text-discarded' : 'text-faint hover:text-bone')}
+        className={cn('flex w-9 shrink-0 items-start justify-center pt-2.5', excluded ? 'text-discarded' : 'text-faint hover:text-bone')}
       >
         <Ban className="size-3.5" aria-hidden />
       </button>

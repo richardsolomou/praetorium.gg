@@ -7,7 +7,7 @@ Every tab of [Battles](/battles) and [Rosters](/rosters) has a search box and a 
 - Press the **ban** icon beside a value to rule it out. A value you ruled out is struck through.
 - Filters of different kinds combine, so each one you add narrows the list further.
 - **Legality** and **Points** work from each list's current price, on every roster tab.
-- Once you choose a faction, **Unit** finds rosters that field the units you pick, whichever rules version they were built under.
+- Once you choose a faction, **Unit** lists the units that faction can take in matched play, its own first and then each faction it can bring allies from, and finds rosters that field the ones you pick, whichever rules version they were built under.
 - On the roster tabs, the number beside a value is how many lists the whole tab holds with it, whatever other filters you have chosen. Mine lists only the values your rosters use; Friends, Public and Played list every value and show **0** where none match.
 - On Played, **Against army** finds armies that played that faction under any of its rules versions.
 - **Your army** and **Opposing army** read as a matchup: on Friends and Public, **Army** and **Against army** must be on opposite sides of the table.
