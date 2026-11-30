@@ -1,3 +1,4 @@
+import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json' }
 import { nameOf } from '../core/catalogue'
 import { remember } from '../core/collections'
@@ -14,6 +15,11 @@ import { vsSpelling } from './wargearSpellings'
 // rules version's frozen maps; each is undefined where VS Data has no record for the ID.
 
 const books = legacyIdsSchema.parse(rawBooks).ids
+/** The books BSData named; a retired book's ID the frozen map still files under a VS Data faction has no name there. */
+const namedBooks = new Set(Object.keys(rawBookNames.names))
+
+/** The names BSData gave each datasheet, by stored entry ID, frozen (`ImportNames.datasheetNames`). */
+export type FrozenDatasheetNames = ReadonlyMap<string, readonly string[]>
 
 const editionOf = (catalogueId: string) => (catalogueId.includes('~') ? catalogueId.slice(0, catalogueId.indexOf('~')) : null)
 const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
@@ -25,36 +31,44 @@ const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~
 function soleVsFaction(loaded: LoadedCatalogue, catalogueId: string) {
   const filed = loaded.vsRoster?.books
   const id = filed?.[bookOf(catalogueId)]
-  return id && loaded.factions.filter((faction) => filed[bookOf(faction.id)] === id).length <= 1 ? id : undefined
+  return id && Object.entries(filed).filter(([book, faction]) => faction === id && namedBooks.has(book)).length <= 1 ? id : undefined
 }
 
 export const vsFactionName = (loaded: LoadedCatalogue, catalogueId: string) =>
   soleVsFaction(loaded, catalogueId) ? vsFactionOf(loaded, catalogueId)?.name : undefined
 
 const sharedNamesOf = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
+const frozenSharedNamesOf = new WeakMap<FrozenDatasheetNames, WeakMap<LoadedCatalogue, ReadonlySet<string>>>()
 
 /**
  * The VS Data unit names that differently named datasheets read as: one Soul Grinder for BSData's four god-named ones, or
- * a Legends datasheet VS Data names as the current one.
+ * a Legends datasheet VS Data names as the current one. Each datasheet is named as BSData last named it, from the frozen
+ * names where they are given, else from the catalogue.
  */
-const sharedNames = (loaded: LoadedCatalogue) =>
-  remember(sharedNamesOf, loaded, () => {
+function sharedNames(loaded: LoadedCatalogue, frozen?: FrozenDatasheetNames) {
+  const nameOfDatasheet = (entryId: string) => {
+    if (frozen?.size) return frozen.get(entryId)?.at(-1)
+    const definition = loaded.index.definitions.get(entryId)
+    return definition && nameOf(definition, loaded.index.definitions)
+  }
+  const cache = frozen?.size ? remember(frozenSharedNamesOf, frozen, () => new WeakMap()) : sharedNamesOf
+  return remember(cache, loaded, () => {
     const definitions = vsDefinitionsOf(loaded)
     const datasheets = new Map<string, Set<string>>()
     for (const [key, unit] of Object.entries(loaded.vsRoster?.units ?? {})) {
-      const definition = loaded.index.definitions.get(datasheetOf(key))
+      const datasheet = nameOfDatasheet(datasheetOf(key))
       const name = unit ? definitions?.get('unit', unit)?.name : undefined
-      if (name && definition)
-        datasheets.set(normalized(name), (datasheets.get(normalized(name)) ?? new Set()).add(nameOf(definition, loaded.index.definitions)))
+      if (name && datasheet) datasheets.set(normalized(name), (datasheets.get(normalized(name)) ?? new Set()).add(datasheet))
     }
     return new Set([...datasheets].flatMap(([name, named]) => (named.size > 1 ? [name] : [])))
   })
+}
 
 /** A datasheet's name from VS Data, where it names that datasheet alone; one it shares would read back as another. */
-export function vsDatasheetName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsDatasheetName(loaded: LoadedCatalogue, catalogueId: string, entryId: string, frozen?: FrozenDatasheetNames) {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   const name = id ? vsDefinitionsOf(loaded)?.get('unit', id)?.name : undefined
-  return name && !sharedNames(loaded).has(normalized(name)) ? name : undefined
+  return name && !sharedNames(loaded, frozen).has(normalized(name)) ? name : undefined
 }
 
 /** A datasheet's English name: VS Data's, else the catalogue's. */
