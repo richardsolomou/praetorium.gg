@@ -234,8 +234,13 @@ export function Loadout({
               <div className="space-y-6">
                 {unit.models.map((model) =>
                   // A character's either-or swaps read as its weapons, each once; anything else keeps the counted card,
-                  // as does the simulator, whose odds are noted against each option.
-                  editable && showOptions && !optionNote && !models.get(model) && drawsAsSwaps(model, unit.choices) ? (
+                  // as does a squad's lone champion and the simulator, whose odds are noted against each option.
+                  editable &&
+                  showOptions &&
+                  !optionNote &&
+                  unit.size.models === 1 &&
+                  !models.get(model) &&
+                  drawsAsSwaps(model, unit.choices) ? (
                     <SwapCard
                       // Two Lieutenants share their model ids, so the unit's place keeps one's Undo off the other.
                       key={`${pickIndex}:${model.members.map((member) => member.id).join('/')}`}
