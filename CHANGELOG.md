@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.280.61 (2026-11-30)
+
+### Patch Changes
+
+- ed3fdf1: [rosters] The Node and Prime Organism and the Proteus and Spectrus Kill Teams [Legends] show Burrowing Claws or a Jump Pack only when they take one.
+- 59d26e2: [rosters] Abilities from optional wargear, such as the Wulfen's Death Totem, show only when a model takes it.
+- 59d26e2: [rosters] Abilities from wargear a unit swaps away, such as a Crucible Hordeboss's Thunderous Dakkastorm once it takes another upgrade, no longer show after the swap.
+- f0ab53f: [rosters] Units now show the abilities of the wargear they take, such as a Daemon unit's icon or instrument, a Custodian Wardens' Vexilla or Lychguard's dispersion shields.
+
 ## 0.280.60 (2026-11-30)
 
 ### Patch Changes
