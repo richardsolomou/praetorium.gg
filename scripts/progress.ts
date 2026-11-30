@@ -67,8 +67,22 @@ const attachmentSchema = z.object({
   pairCounts: z.record(z.string(), z.object({ same: z.number(), lost: z.number(), added: z.number(), conditional: z.number() })),
   transportCounts: z.object({ transports: z.number(), fromVsData: z.number() }),
   printedTransports: z.array(z.string()),
-  attachments: z.record(z.string(), z.object({ lost: z.array(z.string()), added: z.array(z.string()), conditional: z.array(z.string()) })),
+  attachments: z.record(
+    z.string(),
+    z.object({
+      lost: z.array(z.string()),
+      added: z.array(z.string()),
+      conditional: z.array(z.string()),
+      readerMissed: z.array(z.string()).default([]),
+      unhosted: z.array(z.string()).default([]),
+    }),
+  ),
 })
+/** Attachment pairs VS Data drops that have been ruled corrections, each with its ruling; any other drop is still work. */
+const rulings = z
+  .array(z.object({ joiner: z.string(), host: z.string(), ruling: z.string() }))
+  .parse(readJson(path.join('scripts', 'attachmentRulings.json')))
+const ruled = new Set(rulings.map(({ joiner, host }) => `${joiner}\u0000${host}`))
 const corpusSchema = z.array(z.object({ units: z.number(), unknown: z.array(z.unknown()), unplaced: z.array(z.unknown()) }))
 
 type Release = {
@@ -227,6 +241,19 @@ const pairs = (release: Release): Row | null => {
     total: counts.reduce((total, count) => total + count.same + count.lost + count.added + count.conditional, 0),
   }
 }
+// A pair's host after its role, as the parity lists it ("leads Intercessor Squad").
+const hostOf = (pair: string) => pair.slice(pair.indexOf(' ') + 1)
+const settledPairs = (release: Release): Row | null => {
+  const measured = pairs(release)
+  if (!measured || !release.attachments) return null
+  const open = Object.entries(release.attachments.attachments).reduce((total, [key, found]) => {
+    const joiner = key.slice(key.indexOf(' / ') + ' / '.length)
+    const unsettledAdded = new Set([...found.readerMissed, ...found.unhosted]).size
+    const unruledLost = found.lost.filter((pair) => !ruled.has(`${joiner}\u0000${hostOf(pair)}`)).length
+    return total + unsettledAdded + unruledLost
+  }, 0)
+  return { kind: '', done: measured.total - open, total: measured.total }
+}
 const transports = (release: Release): Row | null =>
   release.attachments
     ? { kind: '', done: release.attachments.transportCounts.fromVsData, total: release.attachments.transportCounts.transports }
@@ -241,7 +268,8 @@ const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
   { kind: 'Enhancements priced and checked by VS Data', of: (release) => rowOf('', enhancements(release)) },
   { kind: 'Stratagems with VS Data effects', of: (release) => rowOf('', stratagems(release)) },
-  { kind: 'Attachment pairs that agree', of: pairs },
+  { kind: 'Attachment pairs settled', of: settledPairs },
+  { kind: 'Attachment pairs that agree with the legacy catalogue', of: pairs },
   { kind: 'Transports read from VS Data', of: transports },
   ...(corpus
     ? [
@@ -334,6 +362,7 @@ const vsBody = fitSections(
     `How much of list building reads VS Data alone, toward #2007. Each row is measured from the parity tools on each rules version that keeps a VS Data release; the checklists below are ${current.name}.`,
     headlineMarker(vsHeadline),
     table,
+    'Attachment pairs settled: a pair the catalogue alone and VS Data agree on, one only VS Data admits by its own reading, one VS Data admits only in some armies (the builder checks every condition it keeps), or one VS Data drops that is a ruled correction (`scripts/attachmentRulings.json`). What is left is work: hosts the catalogue reader misses, hosts with no VS Data unit, and drops not yet ruled. Attachment pairs that agree with the legacy catalogue: a pair the catalogue alone and VS Data agree on.',
     corpus ? '' : 'The tournament-list row is measured only on a local run, as the list corpus is not public.',
     footer,
     '## By faction',
@@ -578,6 +607,15 @@ function publish(title: string, body: string, headline: Record<string, number>, 
   const file = path.join(out, `${found.number}.md`)
   fs.writeFileSync(file, body)
   execFileSync('gh', ['issue', 'edit', String(found.number), '--body-file', file], { stdio: 'inherit' })
-  if (before && JSON.stringify(before) !== JSON.stringify(headline))
-    execFileSync('gh', ['issue', 'comment', String(found.number), '--body', `${today}: ${summary(headline)}.`], { stdio: 'inherit' })
+  if (!before || JSON.stringify(before) === JSON.stringify(headline)) return
+  // A measure added or renamed since the last comment would read as a jump, so the comment says so.
+  const added = Object.keys(headline).filter((kind) => !(kind in before))
+  const dropped = Object.keys(before).filter((kind) => !(kind in headline))
+  const changes = [
+    added.length ? ` New measure: ${added.join(', ')}.` : '',
+    dropped.length ? ` No longer measured under that name: ${dropped.join(', ')}.` : '',
+  ].join('')
+  execFileSync('gh', ['issue', 'comment', String(found.number), '--body', `${today}: ${summary(headline)}.${changes}`], {
+    stdio: 'inherit',
+  })
 }
