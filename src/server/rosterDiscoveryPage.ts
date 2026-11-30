@@ -10,6 +10,7 @@ import {
   ROSTER_DISCOVERY_PAGE_SIZE,
 } from '../core/rosterDiscovery'
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
+import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { app } from './app'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { withRosterEngagement } from './rosterEngagement'
@@ -28,7 +29,7 @@ export async function discoverRosterPage(
   if (!scope || (audience === 'friends' && !viewerId)) return { rosters: [], total: 0, nextCursor: null }
   const namedOwnerIds = filter.q ? await instance.service.rosterService.ownerIdsNamed(filter.q, viewerId) : []
   const indexed = byId(factions)
-  const assessed = rosterAssessmentFilterActive(filter)
+  const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
   const narrowed = assessed || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
@@ -59,8 +60,8 @@ export async function discoverRosterPage(
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
-      const { points, verdict } = assessments[index]!
-      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }))
+      const { points, verdict, fielded } = assessments[index]!
+      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, priceable.catalogueId, fielded))
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.

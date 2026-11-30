@@ -92,10 +92,12 @@ export type WrittenAbilityGrant =
       condition?: string
       /** Applies only under a further condition the rule's summary alone states, as a distance. */
       conditional?: true
+      /** Applies only while the player has picked this option of the rule, as its combat choices name it. */
+      option?: string
       /** The keywords of the units it reaches, as a Detachment rule names them. */
       recipients?: string[]
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; recipients?: string[] }
+  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 /**
  * An ability a rule gives up to `count` units the player picks as the battle begins, each matching one of `recipients`

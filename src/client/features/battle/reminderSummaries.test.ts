@@ -11,3 +11,6 @@ it('reads an alert’s rule through the datasheet of the unit it alerts for, by 
 
 it('reads an army rule’s alert through any unit of the army', () =>
   expect(reminderSummarySource({ key: 'faction:waaagh:army' }, built)).toEqual({ owner: 'orks#warboss' }))
+
+it('reads a Detachment rule’s alert by its words where the unit it alerts through reaches no record', () =>
+  expect(reminderSummarySource({ key: 'detachment:blood-legion/murdercall' }, built)).toMatchObject({ anyOwner: true }))

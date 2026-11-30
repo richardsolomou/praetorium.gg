@@ -56,6 +56,7 @@ import {
   appSpellingsOf,
   datasheetName,
   exportRuleset,
+  type FrozenDatasheetNames,
   vsDatasheetName,
   vsDetachmentName,
   vsEnhancementName,
@@ -79,6 +80,7 @@ import {
   factionOfDatasheets,
   chapterOfDatasheets,
   enhancementDetachment,
+  type ImportReach,
   vsEnhancementOption,
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
@@ -96,6 +98,31 @@ import { calculateRosterPrice, unavailablePriceSelections } from './pricing'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
+
+type DetachmentOption = LoadedCatalogue['detachments'] extends ReadonlyMap<string, { options: readonly (infer Option)[] }> ? Option : never
+const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
+
+/**
+ * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
+ * beneath them, and the catalogue's own names, which they read only where the rules carry no frozen names.
+ */
+export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
+  remember(reaches, loaded, () => ({
+    ...(loaded.edition ? { edition: loaded.edition } : {}),
+    factions: loaded.factions,
+    detachments: loaded.detachments,
+    ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
+    datasheets: loaded.index.datasheets,
+    entriesOf: (catalogueId) => {
+      const ids: string[] = []
+      eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => ids.push(definition.id))
+      return ids
+    },
+    catalogueName: (id) => {
+      const definition = loaded.index.definitions.get(id)
+      return definition ? nameOf(definition, loaded.index.definitions) : loaded.index.catalogues.get(id)?.name
+    },
+  }))
 
 /** Which tool or layout wrote an imported text, as `roster_imported` and `roster_import_failed` report it. */
 export type RosterTextFormat =
@@ -202,11 +229,11 @@ export function importRosterUnitFaction(file: string, loaded: LoadedCatalogue, n
 const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames) => {
   const units = parsed.units.map((unit) => unit.name)
   const id =
-    factionOfDatasheets(units, loaded, names) ??
+    factionOfDatasheets(units, importReachOf(loaded), names) ??
     (parsed.defaultLoadouts
       ? factionOfDatasheets(
           units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
-          loaded,
+          importReachOf(loaded),
           names,
         )
       : null)
@@ -348,7 +375,15 @@ export function importParsedRoster(
   const built = priced ? asBuilt(result.units, priced, price) : result.units
   const units: ((typeof built)[number] & { vs?: VsPick })[] =
     priced && vsMaps && loaded && result.catalogueId
-      ? withImportedVsPicks(built, { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds }, loaded, vsMaps, priced, price)
+      ? withImportedVsPicks(
+          built,
+          { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
+          loaded,
+          (entryId) => buildUnit(entryId, loaded.index),
+          vsMaps,
+          priced,
+          price,
+        )
       : built
   const currentPoints = (units === built ? priced : price(units))?.points ?? null
   return {
@@ -535,7 +570,7 @@ function importTextRoster(
   )
   // A list can state a chapter's parent faction, whose units then name the chapter.
   const names = parsed.units.map((unit) => unit.name)
-  const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, loaded, appNames) : null
+  const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, importReachOf(loaded), appNames) : null
   const faction =
     loaded && (loaded.factions.find((candidate) => candidate.id === chapterId) ?? stated ?? unitFaction(parsed, loaded, appNames))
   if (!loaded || !faction) {
@@ -577,7 +612,7 @@ function importTextRoster(
       parsed.units.flatMap((unit) =>
         unit.selections.flatMap((selection) => {
           const [, name] = selection.name.match(/^Enhancements?:\s*(.+)$/i) ?? []
-          return enhancementDetachment(upgradeName(name ?? '').trim(), loaded, faction.id, appNames) ?? []
+          return enhancementDetachment(upgradeName(name ?? '').trim(), importReachOf(loaded), faction.id, appNames) ?? []
         }),
       ),
     ),
@@ -589,7 +624,7 @@ function importTextRoster(
       : enhancementDetachments()
   const unknown: UnmatchedName[] = parts
     .filter((part) => !known(part))
-    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, loaded, appNames, removed) }))
+    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, importReachOf(loaded), appNames, removed) }))
   for (const line of unread)
     if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
   const detachmentIds = detachments.map((detachment) => detachment.id)
@@ -671,7 +706,10 @@ function importTextRoster(
         ? variants[0]!
         : { entryId: guessed ?? null, unit: listed }
     if (!entryId) {
-      unknown.push({ name: label(unit, sourceIndex), reason: unmatchedDatasheetReason(unit.name, faction.id, loaded, appNames, removed) })
+      unknown.push({
+        name: label(unit, sourceIndex),
+        reason: unmatchedDatasheetReason(unit.name, faction.id, importReachOf(loaded), appNames, removed),
+      })
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
@@ -1172,7 +1210,7 @@ function textRosterPick(
   // The official app can spell an Enhancement or upgrade otherwise, as Path of the Outcast's "Assassins' Eye" is BSData's
   // "Assassin's Eye"; VS Data names it by the catalogue option it stands for.
   const appEnhancement = (label: string) => {
-    const option = loaded.index.definitions.get(vsEnhancementOption(label, loaded, detachmentIds) ?? '')
+    const option = loaded.index.definitions.get(vsEnhancementOption(label, importReachOf(loaded), detachmentIds) ?? '')
     const name = option && normalized(nameOf(option, loaded.index.definitions))
     return name && (respelled.get(spellingKey(name)) ?? name)
   }
@@ -1704,7 +1742,7 @@ function textRosterPick(
       const label = labels.get(name) ?? name
       const reason = placed.has(name)
         ? DROPPED_REASON
-        : unplacedChoiceReason(label, { loaded, catalogueId, detachmentIds, names: appNames, removed })
+        : unplacedChoiceReason(label, { reach: importReachOf(loaded), catalogueId, detachmentIds, names: appNames, removed })
       return { name: label, reason }
     })
   // A lone line nothing in the catalogue answers to is the player's note, not wargear the unit lost.
@@ -2307,7 +2345,7 @@ export function exportRosterFile(
     text:
       data.format === 'ros'
         ? battleScribeRoster(data, loaded, rules, priced)
-        : toGwText(readableRoster(data, loaded, priced, dispositionNames), version) +
+        : toGwText(readableRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version) +
           gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
@@ -2323,7 +2361,12 @@ export function exportRosterFile(
 }
 
 /** A priced unit by the English names VS Data gives its datasheet, Enhancements and wargear, the catalogue's where it gives none. */
-function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: LoadedCatalogue, catalogueId: string): T {
+function vsNamedUnit<T extends ExportPrice['units'][number]>(
+  unit: T,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  frozen: FrozenDatasheetNames | undefined,
+): T {
   const enhancements = new Map(
     unit.choices
       .filter((choice) => choice.kind)
@@ -2339,7 +2382,7 @@ function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: Lo
   const wargear = vsWargearNames(loaded, catalogueId, unit.entryId)
   return {
     ...unit,
-    name: vsDatasheetName(loaded, catalogueId, unit.entryId) ?? unit.name,
+    name: vsDatasheetName(loaded, catalogueId, unit.entryId, frozen) ?? unit.name,
     enhancements: unit.enhancements.map(enhancement),
     upgrades: unit.upgrades.map(enhancement),
     wargear: unit.wargear.map((piece) => ({ ...piece, name: wargear(piece.name) })),
@@ -2347,15 +2390,20 @@ function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: Lo
 }
 
 /** A priced list by name, points, loadout and attachment, as the readable export prints it, in VS Data's English names. */
-export function readableRoster(data: ExportRosterInput, loaded: LoadedCatalogue, price: ExportPrice, dispositionNames: string[]) {
-  const faction = loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId
+export function readableRoster(
+  data: ExportRosterInput,
+  loaded: LoadedCatalogue,
+  price: ExportPrice,
+  dispositionNames: string[],
+  frozen?: FrozenDatasheetNames,
+) {
   const priced = {
     ...price,
     detachments: price.detachments.map((detachment) => ({
       ...detachment,
       name: vsDetachmentName(loaded, detachment.id) ?? detachment.name,
     })),
-    units: price.units.map((unit) => vsNamedUnit(unit, loaded, data.catalogueId)),
+    units: price.units.map((unit) => vsNamedUnit(unit, loaded, data.catalogueId, frozen)),
   }
   const keyedPicks = data.units.map((pick, key) => ({ ...pick, key }))
   const unitsByPick = data.units.map((pick, index) => {
@@ -2364,7 +2412,9 @@ export function readableRoster(data: ExportRosterInput, loaded: LoadedCatalogue,
   })
   return {
     name: data.name,
-    faction: vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(faction),
+    faction:
+      vsFactionName(loaded, data.catalogueId) ??
+      factionDisplayName(loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId),
     detachments: priced.detachments.map(({ name, points }) => ({ name, points })),
     dispositions: dispositionNames,
     size: battleSizeTitle(data.limit),
