@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.285.4 (2026-11-30)
+
+### Patch Changes
+
+- 4aa8ca6: [battles] Show a Detachment rule's summary in its alert, which showed none.
+- 4aa8ca6: [battles] Describe each alert on your watch as the app does, by the rule of the unit it alerts for.
+
 ## 0.285.3 (2026-11-30)
 
 ### Patch Changes
