@@ -51899,14 +51899,30 @@
       "base": "unmatched",
       "choices": {
         "6a68-08c0-278b-2b74|27c5-aeb2-dfed-057c": {
-          "options": {}
+          "options": {
+            "tau-empire.vespid-stingwings.vespid-stingwing-neutron-blaster": {
+              "tau-empire.vespid-stingwings.tau-flamer": 1
+            }
+          }
+        },
+        "6a68-08c0-278b-2b74|4af0-63bb-b55e-fe6c": {
+          "options": {
+            "tau-empire.vespid-stingwings.vespid-stingwing-neutron-blaster": {
+              "tau-empire.vespid-stingwings.neutron-grenade-launcher": 1
+            }
+          }
+        },
+        "6a68-08c0-278b-2b74|7ccb-f2af-a5e7-cb66": {
+          "options": {
+            "tau-empire.vespid-stingwings.vespid-stingwing-neutron-blaster": {
+              "tau-empire.vespid-stingwings.neutron-rail-rifle": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.vespid-stingwings",
       "unmatched": [
-        "2455-7576-8e0d-04f6/7655-e631-6fa2-9120/a00e-58d7-30e7-9158|120d-fbd9-4e58-cfe8",
-        "6a68-08c0-278b-2b74|4af0-63bb-b55e-fe6c",
-        "6a68-08c0-278b-2b74|7ccb-f2af-a5e7-cb66"
+        "2455-7576-8e0d-04f6/7655-e631-6fa2-9120/a00e-58d7-30e7-9158|120d-fbd9-4e58-cfe8"
       ]
     },
     "fd2e-272b-759a-2841": {
