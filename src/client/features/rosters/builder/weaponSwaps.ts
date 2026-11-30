@@ -309,7 +309,7 @@ export function weaponSwaps(
   const rows = order.map((key): SwapRow => {
     const name = names.get(key)!
     const count = now.get(key)?.count ?? 0
-    const takes = leanest(moves.filter((move) => move.gains.some((gain) => gain.key === key)))
+    const reaching = leanest(moves.filter((move) => move.gains.some((gain) => gain.key === key)))
     const isOptional = optional.has(key)
     const slots = groups.flatMap((group): SwapSlot[] => {
       if (group.gone.length !== 1) return []
@@ -322,7 +322,7 @@ export function weaponSwaps(
     })
     // Breaking up a set is done the least way: a single swap, which hands back what the set replaced.
     const breaker =
-      !count && setParts.size > 0 && takes.length > 0 && takes.every(breaks)
+      !count && setParts.size > 0 && reaching.length > 0 && reaching.every(breaks)
         ? ([...moves]
             .filter((move) => move.gains.some((gain) => gain.key === key) && breaks(move))
             .sort(
@@ -331,7 +331,7 @@ export function weaponSwaps(
                 left.gains.length + left.losses.length - (right.gains.length + right.losses.length),
             )[0] ?? null)
         : null
-    const one = takes.length === 1 ? takes[0]! : null
+    const one = reaching.length === 1 ? reaching[0]! : null
     // Like a radio button, a weapon already taken answers a tap only where it is an extra to put down.
     const drop =
       count && isOptional
@@ -350,7 +350,7 @@ export function weaponSwaps(
       slots: slots.length > 1 ? slots : [],
       tap,
       // A weapon held can still be taken again in another place, as a Knight Tyrant's second Twin Desecrator Cannon.
-      ways: !tap && slots.length <= 1 && !(count && isOptional) ? takes : [],
+      ways: !tap && slots.length <= 1 && !(count && isOptional) ? reaching : [],
       points: count
         ? groups.reduce((total, { choice }) => {
             const option = choice.options.find((candidate) => candidate.id === answerOf(choice))
