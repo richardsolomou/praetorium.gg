@@ -44,12 +44,12 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
-import { raisedLines } from './lib/raisedLines'
-import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
+import { raisedLines, reachesRaised } from './lib/raisedLines'
 import { same } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
+import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
 
@@ -121,7 +121,10 @@ const keywordsOf = (unit: Priced | undefined) =>
 /** Differences where VS Data follows the app, which leave a datasheet VS-native. */
 const LISTED_SIZES = 'sizes the field manual lists'
 const SPELLINGS = 'Enhancement spellings'
-const accepted = (check: string) => check === LISTED_SIZES || check === SPELLINGS || check.endsWith(' (ruled for VS Data)')
+/** A characteristic a VS build's carried wargear changes on its sheet, credited to the ability, which the catalogue prints unchanged. */
+const CARRIED_STATS = 'stats changed by carried wargear'
+const accepted = (check: string) =>
+  check === LISTED_SIZES || check === SPELLINGS || check === CARRIED_STATS || check.endsWith(' (ruled for VS Data)')
 
 /** How many single-letter edits turn one name into the other. */
 function distance(one: string, other: string) {
@@ -750,9 +753,52 @@ for (const [entryId, catalogueId] of listing) {
     const sheetOf = (pick: RosterPick) => {
       const sheet = combatSheet(pick)
       if (!sheet) return 'none'
-      // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
-      const abilities = sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name]))
-      return JSON.stringify([characteristicsOf(sheet).toSorted(), abilities.toSorted()])
+      return sheetKey(sheet, characteristicsOf(sheet))
+    }
+    // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
+    const sheetKey = (sheet: NonNullable<ReturnType<typeof combatSheet>>, lines: readonly string[]) =>
+      JSON.stringify([lines.toSorted(), sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name])).toSorted()])
+    // What a VS build's carried wargear changes, the sheet credits to the ability that brings it, under VS Data's name or
+    // that of the catalogue ability standing for it; with those values put back, a line the catalogue prints unchanged
+    // agrees, and each change is listed.
+    const statChanges: string[] = []
+    const putBack = (unit: VsRosterUnit) => {
+      const sheet = combatSheet(vsPickOf(unit))
+      if (!sheet) return null
+      const abilityLinks = loaded.vsRoster?.abilities
+      const credits = new Set(
+        [...vsCarriedAbilities(definitions, unit)].flatMap((id) =>
+          vsRecordFactsOf(loaded, `ability:${id}`)?.characteristics
+            ? [
+                ...(abilityLinks?.names[id] ? [abilityLinks.names[id]] : []),
+                ...sheet.abilities.flatMap((ability) =>
+                  abilityLinks && vsDataRecordOfBsdata(abilityLinks.records, ability.id, entryId) === `ability:${id}` ? [ability.name] : [],
+                ),
+              ]
+            : [],
+        ),
+      )
+      const changes: string[] = []
+      const lines = sheet.profiles
+        .filter((profile) => profile.type !== 'Ranged Weapons' && profile.type !== 'Melee Weapons')
+        .map((profile) => {
+          const printed = profile.values.map((value) => {
+            const credit = value.modifiers?.find((source) => credits.has(source))
+            if (!credit || value.baseValue === undefined) return value.value
+            changes.push(`${profile.name} ${value.name} ${value.baseValue} → ${value.value} (${credit})`)
+            return value.baseValue
+          })
+          return `${profile.name}:${printed.join('/')}`
+        })
+      return { key: sheetKey(sheet, lines), lines, changes }
+    }
+    /** Whether a VS build's sheet agrees with a catalogue one as printed, or once its carried wargear's changes are put back. */
+    const agrees = (unit: VsRosterUnit, catalogue: string) => {
+      if (sheetOf(vsPickOf(unit)) === catalogue) return true
+      const base = putBack(unit)
+      if (base?.key !== catalogue || !base.changes.length) return false
+      statChanges.push(...base.changes)
+      return true
     }
     const plainSheet = sheetOf({ entryId })
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
@@ -783,14 +829,14 @@ for (const [entryId, catalogueId] of listing) {
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },
     })
     const changing: string[] = []
-    if (sheetOf(vsPickOf(first)) !== plainSheet) changing.push('the default loadout')
+    if (!agrees(first, plainSheet)) changing.push('the default loadout')
     for (const option of vsUnitOptions(definitions, first))
       for (const choice of option.choices) {
         const name = definitions.get('wargear', choice.id)?.name ?? choice.id
         const standsFor = shell?.[option.id]?.[choice.id]?.[0]
         if (!standsFor) continue
         const taken = vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })
-        if (taken && sheetOf(vsPickOf(taken)) !== sheetOf(catalogueOption(...standsFor, name).pick)) changing.push(name)
+        if (taken && !agrees(taken, sheetOf(catalogueOption(...standsFor, name).pick))) changing.push(name)
       }
     // Choices taken together, or one at its most, can crowd each other out of the catalogue tree, where a group holds fewer
     // than VS Data allows, so each must keep the abilities it gives alone.
@@ -862,7 +908,15 @@ for (const [entryId, catalogueId] of listing) {
         })
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
-      const reachedByVs = new Set([first, ...takes.map((take) => take.once)].flatMap((unit) => reachOf(vsPickOf(unit))))
+      const builds = [first, ...takes.map((take) => take.once)]
+      const reachedByVs = new Set(builds.flatMap((unit) => reachOf(vsPickOf(unit))))
+      // A catalogue line reached only once a VS build's carried wargear's changes are put back.
+      const putBackLines = new Map(
+        builds.flatMap((unit) => {
+          const base = putBack(unit)
+          return base?.changes.length ? base.lines.map((line): [string, string[]] => [`characteristic:${line}`, base.changes]) : []
+        }),
+      )
       // A characteristic line no VS build reaches is shown with the lines VS builds give the same profile.
       const nameOf = (key: string) => {
         if (key.startsWith('ability:')) return links?.names[key.slice('ability:'.length)] ?? key
@@ -900,27 +954,31 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
-      // A characteristic VS Data's rule for a carried wargear changes on its bearer, as a Relic Shield's Wounds, reaches the
-      // raised line the catalogue prints for it.
-      const raised = new Set(
-        [first, ...takes.map((take) => take.once)].flatMap((unit) => {
-          const sheet = combatSheet(vsPickOf(unit))
-          const carriedFacts = [...vsCarriedAbilities(definitions, unit)].map((id) => vsRecordFactsOf(loaded, `ability:${id}`)?.combat)
-          return sheet ? [...raisedLines(unitLines(sheet), carriedFacts)] : []
-        }),
-      )
+      // A characteristic a carried wargear's rule always changes, as a Banner's OC, reaches the line the catalogue prints
+      // apart for it under the model's name and the wargear's ("Terminator (Ancient's Banner)").
+      const raised = builds.map((unit) => {
+        const sheet = combatSheet(vsPickOf(unit))
+        const changes = [...vsCarriedAbilities(definitions, unit)].flatMap(
+          (id) => vsRecordFactsOf(loaded, `ability:${id}`)?.characteristics ?? [],
+        )
+        return raisedLines(sheet ? unitLines(sheet) : [], changes)
+      })
       const raisedReached = new Set(
         catalogueBuilds.flatMap((pick) => {
           const sheet = combatSheet(pick)
-          return (sheet ? unitLines(sheet) : []).flatMap((line) => {
-            const values = line.values.map((value) => value.value).join('/')
-            return raised.has(values) ? [`characteristic:${line.name}:${values}`] : []
-          })
+          return (sheet ? unitLines(sheet) : []).flatMap((line) =>
+            raised.some((reached) => reachesRaised(reached, line))
+              ? [`characteristic:${line.name}:${line.values.map((value) => value.value).join('/')}`]
+              : [],
+          )
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter(
-        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !raisedReached.has(key),
-      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
+        if (reachedByVs.has(key) || bearerLines.has(key) || raisedReached.has(key)) return false
+        const changes = putBackLines.get(key)
+        if (changes) statChanges.push(...changes)
+        return !changes
+      })
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
@@ -943,6 +1001,7 @@ for (const [entryId, catalogueId] of listing) {
       }
     }
     if (changing.length) differ('datasheet', unitId, `characteristics or abilities differ with ${changing.join(', ')}`)
+    if (statChanges.length) differ(CARRIED_STATS, unitId, [...new Set(statChanges)].join('; '))
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
     count('simulator')

@@ -1,44 +1,38 @@
-import type { CombatFacts } from '../../src/core/combatReading'
-import type { CombatRuleEffect } from '../../src/core/combatRules'
+import type { CharacteristicChange } from '../../src/core/textFacts'
 import { datasheetCharacteristicKind } from '../../src/core/datasheetStructure'
 
-type Line = { name: string; values: readonly { name: string; value: string }[] }
-type Change = NonNullable<CombatRuleEffect['unitStat']>
-
-/** The characteristic changes a rule gives its bearer in any reading: Wounds added, or a characteristic added to or set. */
-function changesIn(combat: CombatFacts | null | undefined): Change[] {
-  const effects = (combat?.leaves ?? []).flatMap((leaf) =>
-    // A change no roll reads, as OC, is in the reading a datasheet shows.
-    [...(leaf.compiled?.choices ?? []), ...(leaf.shown?.choices ?? []), ...leaf.legacy].flatMap((choice) => choice.effects),
-  )
-  return effects.flatMap((effect): Change[] =>
-    effect.role !== 'defender'
-      ? []
-      : [...(effect.wounds ? [{ kind: 'wounds' as const, add: effect.wounds }] : []), ...(effect.unitStat ? [effect.unitStat] : [])],
-  )
-}
+type Line = { name: string; values: readonly { name: string; value: string; baseValue?: string }[] }
 
 /** A characteristic's value with the change made, keeping what follows its number, as a Move's inches. */
-function changed(value: string, change: Change) {
+function changed(value: string, change: CharacteristicChange) {
   const [, number, rest] = /^(\d+)(.*)$/.exec(value) ?? []
   if (number === undefined) return value
   return `${change.set ?? Number(number) + (change.add ?? 0)}${rest}`
 }
 
 /**
- * The Unit lines, by their values alone, that a build's lines reach once the characteristic changes the rules of its carried
- * wargear give their bearer are made, one change at a time: the catalogue prints such a line apart, under the model's
- * name ("Captain") or the wargear's ("Terminator (Ancient's Banner)"), where VS Data keeps the change on the rule.
+ * The values each of a build's Unit lines reaches, by the line's model, once a characteristic a carried wargear's rule
+ * always changes (`characteristics`) is changed from the value printed before it, so a sheet already showing the change
+ * is not changed twice.
  */
-export function raisedLines(lines: readonly Line[], carried: readonly (CombatFacts | null | undefined)[]): Set<string> {
-  const changes = carried.flatMap(changesIn)
-  return new Set(
-    lines.flatMap((line) =>
-      changes.map((change) =>
-        line.values
-          .map((value) => (datasheetCharacteristicKind(value.name) === change.kind ? changed(value.value, change) : value.value))
-          .join('/'),
-      ),
-    ),
-  )
+export function raisedLines(lines: readonly Line[], changes: readonly CharacteristicChange[]): Map<string, Set<string>> {
+  const reached = new Map<string, Set<string>>()
+  for (const line of lines)
+    for (const change of changes) {
+      const values = line.values.map((value) =>
+        datasheetCharacteristicKind(value.name) === change.kind ? changed(value.baseValue ?? value.value, change) : value.value,
+      )
+      reached.set(line.name, (reached.get(line.name) ?? new Set()).add(values.join('/')))
+    }
+  return reached
+}
+
+/**
+ * Whether a catalogue Unit line is one a build's raised lines reach: the line of the same model, or the one the catalogue
+ * prints apart for it under the wargear's name ("Terminator (Ancient's Banner)"), with the same values.
+ */
+export function reachesRaised(raised: ReadonlyMap<string, ReadonlySet<string>>, line: Line) {
+  const values = line.values.map((value) => value.value).join('/')
+  const model = line.name.replace(/ \([^)]*\)$/, '')
+  return Boolean(raised.get(line.name)?.has(values) || raised.get(model)?.has(values))
 }
