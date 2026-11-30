@@ -16,6 +16,9 @@ export function MissionStep({
   busy,
   twists,
   twistId,
+  twistPrimaryId,
+  twistPrimaries,
+  sharedPrimaryOwed,
   primaryCardFor,
   onRead,
 }: {
@@ -25,6 +28,10 @@ export function MissionStep({
   busy: boolean
   twists: readonly Twist[]
   twistId: string | null
+  twistPrimaryId: string | null
+  twistPrimaries: boolean
+  /** The twist gives both sides one primary the table has not chosen yet. */
+  sharedPrimaryOwed: boolean
   primaryCardFor: (missionId: string) => MissionDetails['card'] | undefined
   onRead: (details: MissionDetails) => void
 }) {
@@ -36,7 +43,9 @@ export function MissionStep({
           const card = side.mission ? primaryCardFor(side.mission.id) : undefined
           return (
             <SetupSidePanel key={side.index} side={side} className="space-y-3">
-              {side.mission ? (
+              {sharedPrimaryOwed ? (
+                <p className="py-2 text-sm text-dim">Primary not chosen yet.</p>
+              ) : side.mission ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="min-w-0 text-xl break-words">{side.mission.name}</h3>
                   {card ? (
@@ -59,7 +68,16 @@ export function MissionStep({
         })}
       </div>
       {twists.length ? (
-        <TwistChoice twists={twists} chosenId={twistId} disabled={busy} onChoose={(chosen) => configure({ twistId: chosen })} />
+        <TwistChoice
+          twists={twists}
+          chosenId={twistId}
+          primaryId={twistPrimaryId}
+          twistPrimaries={twistPrimaries}
+          disabled={busy}
+          primaryName={(id) => primaryCardFor(id)?.name}
+          onChoose={(chosen) => configure({ twistId: chosen, twistPrimaryId: null })}
+          onChoosePrimary={(id) => configure({ twistPrimaryId: id })}
+        />
       ) : null}
     </>
   )
