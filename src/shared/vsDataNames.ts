@@ -23,6 +23,8 @@ export type FrozenDatasheetNames = ReadonlyMap<string, readonly string[]>
 
 const editionOf = (catalogueId: string) => (catalogueId.includes('~') ? catalogueId.slice(0, catalogueId.indexOf('~')) : null)
 const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
+/** An earlier rules version names its books and datasheets as its own catalogue did, not as BSData last named them. */
+const isEarlier = (loaded: LoadedCatalogue) => Boolean(loaded.edition && !loaded.edition.default)
 
 /**
  * The VS Data faction a book is, where no other book of its rules version is that faction too: an earlier rules version
@@ -31,7 +33,11 @@ const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~
 function soleVsFaction(loaded: LoadedCatalogue, catalogueId: string) {
   const filed = loaded.vsRoster?.books
   const id = filed?.[bookOf(catalogueId)]
-  return id && Object.entries(filed).filter(([book, faction]) => faction === id && namedBooks.has(book)).length <= 1 ? id : undefined
+  if (!id) return undefined
+  const books = isEarlier(loaded)
+    ? loaded.factions.map((faction) => bookOf(faction.id))
+    : Object.keys(filed).filter((book) => namedBooks.has(book))
+  return books.filter((book) => filed[book] === id).length <= 1 ? id : undefined
 }
 
 export const vsFactionName = (loaded: LoadedCatalogue, catalogueId: string) =>
@@ -43,9 +49,10 @@ const frozenSharedNamesOf = new WeakMap<FrozenDatasheetNames, WeakMap<LoadedCata
 /**
  * The VS Data unit names that differently named datasheets read as: one Soul Grinder for BSData's four god-named ones, or
  * a Legends datasheet VS Data names as the current one. Each datasheet is named as BSData last named it, from the frozen
- * names where they are given, else from the catalogue.
+ * names where they are given for the current rules version, else from the catalogue.
  */
-function sharedNames(loaded: LoadedCatalogue, frozen?: FrozenDatasheetNames) {
+function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
+  const frozen = isEarlier(loaded) ? undefined : given
   const nameOfDatasheet = (entryId: string) => {
     if (frozen?.size) return frozen.get(entryId)?.at(-1)
     const definition = loaded.index.definitions.get(entryId)
