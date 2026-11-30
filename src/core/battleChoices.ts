@@ -14,7 +14,8 @@ import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetSt
 /** A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol. */
 export type BattleChoice = {
   rule: CombatRule
-  options: { label: string; effects: ActiveCombatRule['effects'] }[]
+  /** `summary` is the option's own summary Markdown, where VS Data writes one. */
+  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -70,7 +71,8 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       if (!choice.option) continue
       const label = unshouted(choice.option)
       const effects = choice.effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
-      if (!options.has(label) || choice.label === choice.option) options.set(label, { label, effects })
+      const summary = rule.reading?.optionSummaries?.[choice.option]
+      if (!options.has(label) || choice.label === choice.option) options.set(label, { label, effects, ...(summary ? { summary } : {}) })
     }
     const listed = [...options.values()]
     const combined = combinations(listed)

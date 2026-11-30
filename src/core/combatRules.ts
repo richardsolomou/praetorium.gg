@@ -59,6 +59,8 @@ export type CombatReading = {
   roles: CombatRuleEffect['role'][]
   /** How many of the choices, each a single option, a player applies together, as two Blessings of Khorne; else one. */
   picks?: number
+  /** The summary Markdown of each of the rule's named options, by the option as its choices print it. */
+  optionSummaries?: Record<string, string>
 }
 /** Whether choices name several options a player picks between, which a datasheet keeps track of though they may change no attack. */
 export const namesOptions = (choices: readonly CombatRuleChoice[]) => new Set(choices.flatMap((choice) => choice.option ?? [])).size > 1

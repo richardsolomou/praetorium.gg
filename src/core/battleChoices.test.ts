@@ -165,6 +165,13 @@ describe('rules a player chooses between during the battle', () => {
       ])[0]!.limit,
     ).toBe(2))
 
+  it('gives an option the summary VS Data writes for it, by the name its choice prints', () =>
+    expect(
+      battleChoices([
+        { ...blessings, reading: { ...blessings.reading!, optionSummaries: { 'Warp Blades': 'Melee weapons get **[LETHAL HITS]**.' } } },
+      ])[0]!.options.find((option) => option.label === 'Warp Blades')!.summary,
+    ).toBe('Melee weapons get **[LETHAL HITS]**.'))
+
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,
