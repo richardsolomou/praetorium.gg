@@ -10,10 +10,18 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { admitsHost, attachmentOf, attachmentPartyOf, attachmentRoles, inArmy, referenceAttachmentOf } from '../src/core/attach'
+import {
+  admitsHost,
+  attachmentOf,
+  attachmentPartyOf,
+  attachmentRoles,
+  inArmy,
+  referenceAttachmentOf,
+  vsDecidesHost,
+} from '../src/core/attach'
 import { type CatalogueIndex, nameOf } from '../src/core/catalogue'
 import { defaultSelection } from '../src/core/expand'
-import { nonMatchedPlayKind } from '../src/core/name'
+import { nonMatchedPlayKind, normalizedName } from '../src/core/name'
 import { type PrintedTransport, transportLoad, transportRule } from '../src/core/transport'
 import { modelCountOf } from '../src/core/unitSize'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
@@ -34,7 +42,17 @@ const catalogueOnly: CatalogueIndex = { ...index, attachments: undefined }
 const printedOnly = loaded.vsProfiles ? { ...loaded, vsProfiles: { ...loaded.vsProfiles, transports: {} } } : loaded
 const kind = (name: string) => nonMatchedPlayKind(name) ?? 'matched'
 
-type Pairs = { lost: string[]; added: string[]; conditional: string[]; roleChanged: string[] }
+/**
+ * `readerMissed` and `unhosted` are added pairs that are not VS Data's own reading: the catalogue's reader reads no host
+ * for the joiner or prints the host by another name where VS Data does not decide it, or the host has no VS Data unit.
+ */
+type Pairs = { lost: string[]; added: string[]; conditional: string[]; roleChanged: string[]; readerMissed: string[]; unhosted: string[] }
+const vsHosts = new Set((index.attachmentHosts ?? []).map(normalizedName))
+const looseHost = (name: string) =>
+  normalizedName(name)
+    .replace(/ \[(legends|crucible)\]$/, '')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/s$/, '')
 const attachments: Record<string, Pairs> = {}
 const pairCounts: Record<string, { same: number; lost: number; added: number; conditional: number; roleChanged: number }> = {}
 /** Units that join any unit a leader of theirs leads, which no list of hosts can say; and bodyguards whose limits changed. */
@@ -64,6 +82,7 @@ for (const catalogue of index.catalogues.values()) {
       sheet,
     }
   })
+  const hostKeywords = new Map(units.map((unit) => [unit.name, unit.keywords]))
   // Entries sharing a name in one book, as a codex and its allied copy, count once.
   const counted = new Set<string>()
   for (const joiner of units) {
@@ -108,9 +127,22 @@ for (const catalogue of index.catalogues.values()) {
     const now = pairs(after)
     const [empty, full] = settled.map(pairs)
     const held = new Set([...empty!.keys()].filter((host) => full!.has(host)))
+    const added = [...now.keys()].filter((host) => !was.has(host))
+    const readsNone = !before || !(before.targets.length || before.keywords?.length || before.conditional?.length || before.joins?.length)
+    const printedOtherwise = (host: string) =>
+      (before?.targets ?? []).some(
+        (target) => looseHost(target) === looseHost(host) || normalizedName(host).startsWith(`${normalizedName(target)} with `),
+      )
     const found: Pairs = {
       lost: [...was.keys()].filter((host) => !now.has(host)).map((host) => `${was.get(host)} ${host}`),
-      added: [...now.keys()].filter((host) => !was.has(host)).map((host) => `${now.get(host)} ${host}`),
+      added: added.map((host) => `${now.get(host)} ${host}`),
+      // Where VS Data decides the host, the builder takes its answer, so the legacy reader missing it is no work.
+      readerMissed: added
+        .filter(
+          (host) => (readsNone || printedOtherwise(host)) && vsDecidesHost(index, joiner.id, host, hostKeywords.get(host)) === undefined,
+        )
+        .map((host) => `${now.get(host)} ${host}`),
+      unhosted: added.filter((host) => !vsHosts.has(normalizedName(host))).map((host) => `${now.get(host)} ${host}`),
       conditional: [...was.keys()].filter((host) => now.has(host) && !held.has(host)).map((host) => `${now.get(host)} ${host}`),
       roleChanged: [...was.keys()]
         .filter((host) => now.has(host) && was.get(host) !== now.get(host))

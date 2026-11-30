@@ -7,23 +7,24 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withoutRemovedKeywords } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
-export const vsDefinitionsOf = (loaded: LoadedCatalogue): VsDataDefinitions | null =>
+export const vsDefinitionsOf = (loaded: VsLoaded): VsDataDefinitions | null =>
   loaded.vsRoster ? vsRosterDefinitions(loaded.vsRoster) : null
 
 /** The battle sizes the loaded rules version records, which a list's format rules read. */
-export const battleSizesOf = (loaded: LoadedCatalogue): BattleSize[] =>
+export const battleSizesOf = (loaded: VsLoaded): BattleSize[] =>
   vsDefinitionsOf(loaded)
     ?.all('battle-size')
     .map((size) => size.data) ?? []
 
 /** The VS Data unit a datasheet entry is in a list of `catalogueId`, where VS Data defines it in the current rules version and checks it. */
-export function vsUnitIdOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string | undefined {
+export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: string): string | undefined {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
   return id && definitions?.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined

@@ -1,4 +1,4 @@
-import type { RosterPick } from '../core/roster'
+import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
@@ -3445,5 +3445,14 @@ describe('groupHosts', () => {
     const units = [{ toggles: { crown: 0 }, vs: { models: {}, options: {} } }]
     assumeWarlord(units, undefined, () => 'captain')
     expect(units[0]!.vs).toEqual({ models: {}, options: {}, warlord: 'captain' })
+  })
+
+  it('crowns a VS pick read without a catalogue tree on the model its Character is', () => {
+    const units: { toggles?: Record<string, number>; vs: VsPick }[] = [
+      { vs: { models: {}, options: {} } },
+      { vs: { models: {}, options: {} } },
+    ]
+    assumeWarlord(units, undefined, (pick) => (pick === units[1] ? 'captain' : undefined))
+    expect(units.map((unit) => unit.vs.warlord)).toEqual([undefined, 'captain'])
   })
 })

@@ -6,7 +6,6 @@ import type { RosterPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
-import { readableCombatant } from './readableRules'
 import { hasUnloadedMember } from './attachmentProblems'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
 import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
@@ -147,7 +146,6 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
     enabled: Boolean(entryId && entryId === settled[pickIndex]?.entryId),
     placeholderData: (previous, query) => (query?.queryKey[5] === pickIndex ? previous : undefined),
   })
-  const readable = sheets.data ? readableCombatant(sheets.data) : undefined
   // A battle fields frozen loadouts, so there is nothing to choose between.
   const loadoutContext =
     !roster?.battle && entryId && entryId === settled[pickIndex]?.entryId ? { catalogueId, detachmentIds, picks: settled, pickIndex } : null
@@ -176,8 +174,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
     wounds: roster?.battle?.units[index]?.wounds,
   })
   const ruleSelections: Record<string, number> = Object.assign(
-    combatDamageStateSelections(readable?.rules ?? [], memberHealth(pickIndex)),
-    ...(readable?.companions ?? []).map((member) => combatDamageStateSelections(member.rules, memberHealth(member.pickIndex))),
+    combatDamageStateSelections(sheets.data?.rules ?? [], memberHealth(pickIndex)),
+    ...(sheets.data?.companions ?? []).map((member) => combatDamageStateSelections(member.rules, memberHealth(member.pickIndex))),
     selectedRules[identity],
   )
   const {
@@ -185,9 +183,12 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
     choices: ruleChoices,
     active,
     appliedDefenceSources,
-  } = combatRuleSelections([...(readable?.rules ?? []), ...(readable?.companions ?? []).flatMap((member) => member.rules)], ruleSelections)
-  const activeRules = active(readable?.rules ?? [])
-  const companions = (readable?.companions ?? []).map((member) => {
+  } = combatRuleSelections(
+    [...(sheets.data?.rules ?? []), ...(sheets.data?.companions ?? []).flatMap((member) => member.rules)],
+    ruleSelections,
+  )
+  const activeRules = active(sheets.data?.rules ?? [])
+  const companions = (sheets.data?.companions ?? []).map((member) => {
     const battleMember = roster?.battle?.units[member.pickIndex]
     const memberModels = health[healthKey(member.pickIndex)]?.models ?? battleMember?.models ?? member.models
     const memberKey = JSON.stringify([identityAt(member.pickIndex), memberModels, member.carriers])
@@ -283,7 +284,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
           allocationRequired: !survivors || hasUnloadedMember(sheets.data.attachmentErrors),
           rules: activeRules,
           ruleChoices,
-          appliedDefenceSources: appliedDefenceSources(readable?.rules ?? []),
+          appliedDefenceSources: appliedDefenceSources(sheets.data?.rules ?? []),
           companions,
         }
       : null,

@@ -6,6 +6,7 @@ import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import type { calculateRosterPrice } from './pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
@@ -13,8 +14,11 @@ import { isVsNative } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
 import { ARTICLE, vsKnownWargear, vsSpelling } from './wargearSpellings'
 
-/** The frozen per-choice map and the allegiance each datasheet implies (`units.json`), which turn a BSData pick into VS Data's. */
-export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>> }
+/**
+ * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
+ * (`entry-names.json`), which turn a BSData pick, or a list spelled in BSData's names, into VS Data's.
+ */
+export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>>; models: ReadonlySet<string> }
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
@@ -100,7 +104,7 @@ function vsWarlordModel(definitions: VsDataDefinitions, unit: string) {
 }
 
 /** The Warlord model of a VS pick of `entryId` in a list of `catalogueId`. */
-export function vsWarlordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const unit = vsUnitIdOf(loaded, catalogueId, entryId)
   return definitions && unit ? vsWarlordModel(definitions, unit) : undefined

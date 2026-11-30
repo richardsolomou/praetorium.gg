@@ -1,5 +1,6 @@
-import type { CombatJudging, CombatReading, CombatRule, CombatText } from './combatRules'
-import { normalizeCombatText, type RuleQuestion, ruleAnswers } from './combatRuleCompiler'
+import type { CombatJudging, CombatReading, CombatRule, CombatRuleChoice, CombatText } from './combatRules'
+import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers } from './combatRuleCompiler'
+import { combatKeywordPhraseMatches } from './combatKeywords'
 
 /**
  * What a rule decides in combat wherever a roster can place it, as VS Data's effect blocks state it
@@ -61,7 +62,26 @@ export function combatReadingFor(facts: CombatFacts | null, rule: CombatRule): C
   const answer = ruleAnswers(rule)
   let node = nodes[0]!
   while (typeof node !== 'number') node = nodes[answer(node[0]) ? node[1] : node[2]]!
-  return withSource(facts.leaves[node]!, rule.source)
+  const reading = withSource(facts.leaves[node]!, rule.source)
+  return rule.keywords ? forUnit(reading, rule.keywords.map(combatTextKey)) : reading
+}
+
+/** A reading without the choices for units other than one with these keywords, as Spear Thrust's both is only for MOUNTED. */
+function forUnit(reading: CombatReading, keywords: readonly string[]): CombatReading {
+  const matches = (selector: string) => combatKeywordPhraseMatches(combatTextKey(selector), keywords)
+  const holds = ({ units }: CombatRuleChoice) => !units || (units.keywords.some(matches) && !(units.excludedKeywords ?? []).some(matches))
+  const kept = (compiled: NonNullable<CombatReading['compiled']>) => {
+    const choices = compiled.choices.filter(holds)
+    if (choices.length === compiled.choices.length) return compiled
+    const chosen = compiled.choices[compiled.defaultChoice - 1]
+    return { choices, defaultChoice: chosen ? choices.indexOf(chosen) + 1 : 0 }
+  }
+  return {
+    ...reading,
+    compiled: reading.compiled && kept(reading.compiled),
+    ...(reading.shown ? { shown: kept(reading.shown) } : {}),
+    legacy: reading.legacy.filter(holds),
+  }
 }
 
 function withSource(reading: CombatReading, source: string): CombatReading {

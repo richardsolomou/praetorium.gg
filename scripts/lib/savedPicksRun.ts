@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { savedPicksPinSchema, savedPicksSchema } from '../../src/core/savedPicks'
+import { savedPickTranslations, savedPicksPinSchema, savedPicksSchema } from '../../src/core/savedPicks'
 
 /**
  * One translator run's local output, written only once every part of it is read: the copy's capture time, the key of
@@ -25,3 +25,6 @@ export function rulesVersionOf(catalogueId: string, loaded: { edition?: { id: st
   return loaded.edition?.id ?? baseEdition
 }
 export const SAVED_PICKS_RUN = 'data-dev/saved-picks.json'
+
+/** A run's translations by pick key, from the file `translateSavedPicks.ts` writes. */
+export const runTranslations = (raw: unknown) => savedPickTranslations(savedPicksRunSchema.parse(raw).translations)

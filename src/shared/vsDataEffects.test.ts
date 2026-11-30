@@ -181,6 +181,13 @@ it('leaves out a grant only the units the player picks gain, and keeps the rest 
   expect(facts.abilityGrants!.grants).toEqual([{ written: 'Stealth', recipient: 'unit' }])
 })
 
+it('keeps the units a grant is for, as a Detachment rule names them', () => {
+  const grant = { ability: 'Stealth', to: 'unit', recipientKeywords: ['INFANTRY'] }
+  expect(textFactsOfVsData({ grants: { abilities: [grant] } }).abilityGrants!.grants).toEqual([
+    { written: 'Stealth', recipient: 'unit', recipients: ['INFANTRY'] },
+  ])
+})
+
 it('offers a grant only the units the player picks gain, for the units it names', () => {
   const picked = { ability: 'Deep Strike', to: 'unit', picked: { count: 1 }, conditional: true, recipientKeywords: ['GRAVIS', 'PHOBOS'] }
   expect(textFactsOfVsData({ grants: { abilities: [picked] } }).pickedGrants).toEqual([
@@ -273,10 +280,51 @@ it('answers a keyword question VS Data spells with a typographic apostrophe', ()
   expect(combatReadingFor(facts, rule)!.compiled).not.toBeNull()
 })
 
+it('offers a choice for MOUNTED units only to a unit that is MOUNTED, as Spear Thrust and Sabre Swing gives both', () => {
+  const lance = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LANCE' }
+  const lethal = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        {
+          choices: [
+            { conditions: [{ kind: 'option' }], option: 'LANCE', effects: [lance] },
+            {
+              conditions: [{ kind: 'option' }, { kind: 'for-units', keywords: ['MOUNTED'] }],
+              option: 'LETHAL HITS and LANCE',
+              effects: [lethal, lance],
+            },
+          ],
+          default: 0,
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0 },
+    },
+  }).combat!
+  const options = (keywords: string[]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Rule',
+      source: 'Unit',
+      description: '',
+      scope: 'unit',
+      keywords,
+    })!.compiled!.choices.map((choice) => choice.option)
+  expect([options(['Infantry']), options(['Mounted'])]).toEqual([['LANCE'], ['LANCE', 'LETHAL HITS and LANCE']])
+})
+
 it('reads a weapon ability the attacks lose', () => {
   const lost = { role: 'attacker', attacks: ['ranged'], lostWeaponAbility: 'LETHAL HITS' }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [lost] }], default: 1, roles: ['attacker'] })).combat!
   expect(facts.leaves[0]!.compiled!.choices[0]!.effects[0]!.lostKeyword).toBe('Lethal Hits')
+})
+
+it('keeps a save only units with some keywords have apart from one the whole unit has', () => {
+  expect(textFactsOfVsData({ invulnerableSave: { roll: 5, keywords: ['INFANTRY'] } }).invulnerableSaveFor).toEqual({
+    value: '5+',
+    keywords: ['INFANTRY'],
+  })
 })
 
 it('shows no invulnerable save on the datasheet when it holds against ranged attacks alone', () => {

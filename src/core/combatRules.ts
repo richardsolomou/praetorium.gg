@@ -45,6 +45,8 @@ export type CombatRule = {
   reading?: CombatReading
   /** The ability profile of the wargear whose holders the rule's bearer-only effects reach. */
   heldBy?: string
+  /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
+  vsDataId?: string
 }
 /**
  * What a rule's words decide in combat for one placement: the compiled choices, or the choices
@@ -159,6 +161,8 @@ export type CombatRuleChoice = {
   armyWide?: true
   /** The keyword the units a player selects gain, as Halo Override: only they have an army-wide option picked for it. */
   selected?: string
+  /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
+  units?: { keywords: string[]; excludedKeywords?: string[] }
 }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {

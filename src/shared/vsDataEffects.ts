@@ -549,12 +549,18 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
 
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const label = choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))).join(' · ')
+  const units = choice.conditions.find(
+    (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
+  )
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
     ...(choice.option ? { option: choice.option } : {}),
     ...(choice.armyWide ? { armyWide: true } : {}),
     ...(choice.selected ? { selected: choice.selected } : {}),
+    ...(units
+      ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
+      : {}),
   }
 }
 
@@ -670,11 +676,12 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
 function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
-  const condition = {
+  const qualifiers = {
     ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
+    ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
   }
-  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...condition }
+  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...qualifiers }
   return {
     written: grant.ability,
     recipient: grant.to,
@@ -682,7 +689,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.whileAttached ? { attached: true } : {}),
     ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
     ...(grant.linked ? { linked: true } : {}),
-    ...condition,
+    ...qualifiers,
   }
 }
 /** A keyword a rule gives, shown as an ability of that name. */
@@ -815,6 +822,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // A datasheet shows a save the unit always has; a conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
       ? { invulnerableSave: `${invulnerableSave.roll}+` }
+      : {}),
+    ...(invulnerableSave?.keywords && !invulnerableSave.conditional && !invulnerableSave.against
+      ? { invulnerableSaveFor: { value: `${invulnerableSave.roll}+`, keywords: invulnerableSave.keywords } }
       : {}),
     ...(characteristics.length ? { characteristics } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),

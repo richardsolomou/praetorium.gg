@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { type CatalogueIndex, nameOf, resolve } from '../src/core/catalogue'
-import type { Selection } from '../src/core/evaluate'
+import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
@@ -471,11 +471,30 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     /**
      * The keys of a divided group that some pick of it, within its options' bounds, would make a unit VS Data's checker
-     * refuses. A pick applies each key once for each of its option the pick holds beyond the first fielding, fewer
-     * counting negative.
+     * refuses where BSData accepts that pick: options bounded alone can still exceed a limit they share, as Starcannons
+     * and Bright Lances lower each other's. A pick applies each key once for each of its option the pick holds beyond
+     * the first fielding, fewer counting negative.
      */
-    const refused = (choice: UnitChoice, found: ReadonlyMap<string, Translation>, made: Readonly<Record<string, Counts>>) => {
+    const refused = (
+      choice: UnitChoice,
+      found: ReadonlyMap<string, Translation>,
+      made: Readonly<Record<string, Counts>>,
+      state: State,
+      from: CatalogueUnit,
+    ) => {
       const bad = new Set<string>()
+      const errorsOf = (built: CatalogueUnit) =>
+        evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
+      const fromErrors = new Set(errorsOf(from))
+      const bsdataAccepts = (applied: readonly [string, number][]) => {
+        const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
+        for (const [key, times] of applied) {
+          const id = key.slice(choice.key.length + 1)
+          counts[id] = (counts[id] ?? 0) + times
+        }
+        const built = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, from.size.models)
+        return built !== null && errorsOf(built).every((error) => fromErrors.has(error))
+      }
       const options = choice.options.filter((option) => !enhancementIds.has(option.id))
       const shape = (at: number, left: number, applied: [string, number][]) => {
         if (at === options.length) {
@@ -488,7 +507,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
                 for (const [wargear, n] of Object.entries(chosen))
                   (selections[optionId] ??= {})[wargear] = (selections[optionId]?.[wargear] ?? 0) + n * times
           }
-          if (!validOn(made, selections)) {
+          if (!validOn(made, selections) && bsdataAccepts(applied)) {
             if (process.env.OPTIONS_DEBUG && applied.some(([key]) => !bad.has(key)))
               debug.push(
                 `${unitId}\tshape\t${JSON.stringify(applied)}\t${sizes
@@ -613,7 +632,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           }
         }
         if (choice.room > 1)
-          for (const key of refused(choice, found, made)) {
+          for (const key of refused(choice, found, made, state, from)) {
             found.delete(key)
             unmatched.add(key)
             if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\t${choice.name}: refused\t${key}`)
