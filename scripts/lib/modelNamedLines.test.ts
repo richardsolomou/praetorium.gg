@@ -27,5 +27,9 @@ it('leaves a line unreached where no model of the unit has its name', () =>
 
 it('leaves a model-named line unreached where a VS build prints more than one line', () =>
   expect(
-    modelNamedLines([line('Ember Sergeant', veteran('2'))], [[unitLine, line('Ember Sergeant', veteran('3'))]], ['Ember Veteran', 'Ember Sergeant']).size,
+    modelNamedLines(
+      [line('Ember Sergeant', veteran('2'))],
+      [[unitLine, line('Ember Sergeant', veteran('3'))]],
+      ['Ember Veteran', 'Ember Sergeant'],
+    ).size,
   ).toBe(0))

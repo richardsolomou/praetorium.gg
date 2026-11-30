@@ -46,6 +46,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
 import { modelNamedLines } from './lib/modelNamedLines'
+import { wargearNamedLines } from './lib/wargearNamedLines'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
@@ -468,6 +469,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+  },
+  {
+    check: 'datasheet',
+    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
+  },
+  {
+    check: 'datasheet',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
+  },
+  {
+    check: 'wargear counts',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
 ]
 /**
@@ -917,19 +936,28 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
+      const catalogueLines = catalogueBuilds.flatMap((pick) => {
+        const sheet = combatSheet(pick)
+        return sheet ? unitLines(sheet) : []
+      })
+      const vsBuilds = [first, ...takes.map((take) => take.once)].map((unit) => {
+        const sheet = combatSheet(vsPickOf(unit))
+        return { unit, lines: sheet ? unitLines(sheet) : [] }
+      })
+      const wargearLines = wargearNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ unit, lines }) => ({
+          pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
+          lines,
+        })),
+      )
       const modelLines = modelNamedLines(
-        catalogueBuilds.flatMap((pick) => {
-          const sheet = combatSheet(pick)
-          return sheet ? unitLines(sheet) : []
-        }),
-        [first, ...takes.map((take) => take.once)].map((unit) => {
-          const sheet = combatSheet(vsPickOf(unit))
-          return sheet ? unitLines(sheet) : []
-        }),
+        catalogueLines,
+        vsBuilds.map(({ lines }) => lines),
         definitions.modelsOf(unitId).map((model) => model.name),
       )
       const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter(
-        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !modelLines.has(key),
+        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !wargearLines.has(key) && !modelLines.has(key),
       )
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {

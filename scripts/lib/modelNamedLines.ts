@@ -1,17 +1,5 @@
-import { datasheetCharacteristicKind } from '../../src/core/datasheetStructure'
 import { same } from '../../src/shared/vsDataModelNames'
-
-type UnitLine = { name: string; values: readonly { name: string; value: string }[] }
-
-/** A line's characteristics by kind, in no order, as the catalogue may print a save before the base size a VS build puts it after. */
-const valuesOf = (line: UnitLine) =>
-  line.values
-    .map((value) => {
-      const kind = datasheetCharacteristicKind(value.name)
-      return `${kind === 'other' ? value.name : kind}=${value.value}`
-    })
-    .toSorted()
-    .join('/')
+import { type UnitLine, valuesOf } from './wargearNamedLines'
 
 /**
  * The catalogue's Unit lines, by the parity's `characteristic:` key, that a VS build reaches although the catalogue names
