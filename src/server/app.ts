@@ -51,6 +51,7 @@ import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/fa
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
 import { winningListsStore, type WinningListsStore } from './winningLists'
+import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -186,15 +187,16 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * index. A faction costs seconds on a production replica, so the build runs in slices that let
  * requests in between, until a sync swap replaces these loaders.
  *
- * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, and the reference
- * corpus; `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
+ * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, the reference
+ * corpus, and the reads `afterEditions` warms, so a replica takes traffic only once nothing a player opens is cold;
+ * `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
  * at once, holding every other request. Pricing the other editions takes minutes and few requests read them, so that
  * stays in the background.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want every edition loaded, started once they are and never awaited. */
+  /** Reads that are slow cold and want every edition loaded, started once they are; they never reject. */
   afterEditions: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
@@ -217,8 +219,8 @@ export async function warm(
   const editionsLoaded = serving.then(() => inBackground(construction('editions-loaded'), current)).catch(failed)
   const prepared = untilBuilt ? editionsLoaded.then(prepareReference) : editionsLoaded
   void prepared.then(() => inBackground(construction('others'), current)).catch(failed)
-  void editionsLoaded.then(afterEditions)
-  if (untilBuilt) await prepared
+  const warmed = editionsLoaded.then(afterEditions)
+  if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
 // The Played tab's first page reads each battle's log and prices each army under its rules version, which takes
@@ -227,6 +229,12 @@ const warmPlayedArmies = () =>
   import('./playedArmiesPage')
     .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
+
+// Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
+const warmDiscoverCounts = () =>
+  Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
+    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
+    .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
 // Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
 const prepareRecentPickers = (current: () => boolean) =>
@@ -408,7 +416,10 @@ export function app(): App {
     const startup = readiness((untilBuilt) =>
       warm(instance, untilBuilt, () => {
         const { construction } = instance
-        return Promise.all([warmPlayedArmies(), prepareRecentPickers(() => instance.construction === construction)])
+        return Promise.all([
+          Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
+          prepareRecentPickers(() => instance.construction === construction),
+        ])
       }),
     )
     const loaded = catalogueLoaders(catalogueDataDirectory)
@@ -480,6 +491,7 @@ export function app(): App {
         path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'winning-lists'),
         () => instance.catalogue(),
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
+        winningListsObjects(process.env),
       ),
       ready: startup.ready,
     }

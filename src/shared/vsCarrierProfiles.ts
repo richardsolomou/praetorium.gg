@@ -4,8 +4,7 @@ import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { wargearKey } from '../core/wargearNames'
-import { inBook } from './vsDataPoints'
-import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, type WeaponLine } from './vsDataProfiles'
+import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
 import { ARTICLE, vsKeySpelling } from './wargearSpellings'
 
 /**
@@ -135,7 +134,7 @@ export function vsDataFiring(
   catalogueFiring: readonly CombatCarrier[],
   catalogueProfiles: readonly Datasheet['profiles'][number][],
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
-  const unit = inBook(index?.units, catalogueId, entryId)
+  const unit = vsUnitOf(index, catalogueId, entryId)
   const lines = unit ? index?.lines[unit]?.weapons : undefined
   if (!lines?.length) return null
   const byId = new Map(catalogueProfiles.map((profile) => [profile.id, profile]))

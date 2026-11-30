@@ -17,7 +17,7 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { vsProfilesIn } from '../src/server/vsDataPoints'
 import { datasheetIn } from '../src/shared/catalogue'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
-import { vsStatLinesOf } from '../src/shared/vsDataProfiles'
+import { comparableValue as comparable, vsStatLinesOf } from '../src/shared/vsDataProfiles'
 import rawUnits from '../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { referenceAttachmentOf } from '../src/core/attach'
 import { legacyIdsSchema } from '../src/core/legacyIds'
@@ -107,11 +107,6 @@ for (const entry of composition.editions) {
           } else attachments.same++
         }
       }
-      if (!inBook(loaded.vsProfiles.units, catalogue.id, entryId)) {
-        unjoined.add(sheet.name)
-        continue
-      }
-      counts.joined++
       // The catalogue's profiles as printed, which is what the datasheet weighs its VS Data lines against.
       const lines = vsStatLinesOf(
         loaded.vsProfiles,
@@ -124,6 +119,13 @@ for (const entry of composition.editions) {
           values: Object.fromEntries(profile.values.map((value) => [datasheetCharacteristicKind(value.name), value.value])),
         })),
       )
+      // A datasheet whose lines stand only where they agree with it reads as unjoined where they do not.
+      const disagreeing = inBook(loaded.vsProfiles.agreeing, catalogue.id, entryId) && lines.every((line) => !line)
+      if (!inBook(loaded.vsProfiles.units, catalogue.id, entryId) || disagreeing) {
+        unjoined.add(sheet.name)
+        continue
+      }
+      counts.joined++
       for (const [at, profile] of sheet.profiles.entries()) {
         const kind = datasheetProfileKind(profile.type)
         if (kind !== 'unit' && kind !== 'ranged-weapon' && kind !== 'melee-weapon') continue
@@ -169,17 +171,6 @@ for (const entry of composition.editions) {
   }
   console.log(`${entry.edition.id}:`, JSON.stringify(counts), JSON.stringify(byCharacteristic), JSON.stringify(attachments))
   if (values.list) for (const difference of differences) console.log('  ', Object.values(difference).join(' | '))
-}
-
-/** Values compared as a datasheet means them: case and the order of weapon keywords do not matter. */
-function comparable(text: string) {
-  return text
-    .toLowerCase()
-    .split(/,\s*/)
-    .map((part) => part.trim())
-    .toSorted()
-    .join(', ')
-    .replace(/^(-|n\/a)$/, '-')
 }
 
 fs.mkdirSync('data-dev', { recursive: true })

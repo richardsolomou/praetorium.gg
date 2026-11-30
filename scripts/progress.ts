@@ -67,8 +67,22 @@ const attachmentSchema = z.object({
   pairCounts: z.record(z.string(), z.object({ same: z.number(), lost: z.number(), added: z.number(), conditional: z.number() })),
   transportCounts: z.object({ transports: z.number(), fromVsData: z.number() }),
   printedTransports: z.array(z.string()),
-  attachments: z.record(z.string(), z.object({ lost: z.array(z.string()), added: z.array(z.string()), conditional: z.array(z.string()) })),
+  attachments: z.record(
+    z.string(),
+    z.object({
+      lost: z.array(z.string()),
+      added: z.array(z.string()),
+      conditional: z.array(z.string()),
+      readerMissed: z.array(z.string()).default([]),
+      unhosted: z.array(z.string()).default([]),
+    }),
+  ),
 })
+/** Attachment pairs VS Data drops that have been ruled corrections, each with its ruling; any other drop is still work. */
+const rulings = z
+  .array(z.object({ joiner: z.string(), host: z.string(), ruling: z.string() }))
+  .parse(readJson(path.join('scripts', 'attachmentRulings.json')))
+const ruled = new Set(rulings.map(({ joiner, host }) => `${joiner}\u0000${host}`))
 const corpusSchema = z.array(z.object({ units: z.number(), unknown: z.array(z.unknown()), unplaced: z.array(z.unknown()) }))
 
 type Release = {
@@ -107,29 +121,39 @@ const releases: Release[] = composition.editions
 const current = releases[0]
 if (!current?.base) throw new Error(`${directory} keeps no VS Data release for its current rules version`)
 
+/** The datasheets a list may take: none VS Data marks unavailable, nor one that only enters with another (`perRoster: 0`). */
+const takenUnits = (release: Release) =>
+  release.definitions.all('unit').filter((unit) => !release.definitions.unavailable.has(unit.id) && unit.data.perRoster !== 0)
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
+/** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
+const effectKinds = (release: Release, id: string) =>
+  Object.keys(release.effects[`ability:${id}`] ?? {}).filter((kind) => kind !== 'references')
+/**
+ * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
+ * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
+ * `reminder` by `detachmentReference` and `invulnerableSave` by `invulnerableSavesWithDetachments`. A PR that moves another
+ * kind adds it here.
+ */
+const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat', 'reminder', 'invulnerableSave'])
 
 /** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
 function datasheets(release: Release): Item[] {
   const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
   const built = new Set(native[release.id] ?? [])
-  return release.definitions
-    .all('unit')
-    .filter((unit) => !release.definitions.unavailable.has(unit.id))
-    .map((unit) => {
-      const verdict = verdicts.get(unit.id)
-      const reason = !release.choice
-        ? undefined
-        : !verdict
-          ? 'no catalogue datasheet stands for it'
-          : verdict.held
-            ? `held back: ${verdict.held}`
-            : (reasonOf(verdict.differences) ??
-              (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
-      return { name: unitName(unit), done: built.has(unit.id), reason }
-    })
+  return takenUnits(release).map((unit) => {
+    const verdict = verdicts.get(unit.id)
+    const reason = !release.choice
+      ? undefined
+      : !verdict
+        ? 'no catalogue datasheet stands for it'
+        : verdict.held
+          ? `held back: ${verdict.held}`
+          : (reasonOf(verdict.differences) ??
+            (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
+    return { name: unitName(unit), done: built.has(unit.id), reason }
+  })
 }
 
 /** The compared datasheets that agree on one of the parity tool's checks. */
@@ -142,7 +166,7 @@ function agreeing(release: Release, check: string): Item[] | null {
   })
 }
 
-/** Detachments a list reads from VS Data, done once each of their rules has effect blocks the app plays from. */
+/** Detachments a list reads from VS Data, done once each of their rules has effect blocks VS Data types. */
 function detachments(release: Release): Item[] {
   const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
   return release.definitions.all('detachment').map((detachment) => {
@@ -153,6 +177,31 @@ function detachments(release: Release): Item[] {
       : missing.length
         ? `no VS Data effect blocks for ${missing.join(', ')}`
         : undefined
+    return { name: detachment.name, done: !reason, reason }
+  })
+}
+
+/**
+ * Detachments whose rules reach players through VS Data: each rule carries effect blocks, and every kind of them is read by
+ * the rule's own ID through the Detachment's `rules`, not by its card's text with the catalogue's reading to fall back on.
+ */
+function detachmentsReached(release: Release): Item[] {
+  const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
+  return release.definitions.all('detachment').map((detachment) => {
+    const rules = (detachment.data as { rules?: string[] }).rules ?? []
+    const empty = rules.filter((rule) => !effectKinds(release, rule).length)
+    const unread = [...new Set(rules.flatMap((rule) => effectKinds(release, rule)))].filter(
+      (kind) => !DETACHMENT_KINDS_READ_BY_ID.has(kind),
+    )
+    const reason = !read.has(detachment.id)
+      ? 'no catalogue Detachment reads it yet'
+      : !rules.length
+        ? 'VS Data names no rules for it'
+        : empty.length
+          ? `no VS Data effect blocks for ${empty.join(', ')}`
+          : unread.length
+            ? `its ${unread.toSorted().join(', ')} still read from card text`
+            : undefined
     return { name: detachment.name, done: !reason, reason }
   })
 }
@@ -193,6 +242,19 @@ const pairs = (release: Release): Row | null => {
     total: counts.reduce((total, count) => total + count.same + count.lost + count.added + count.conditional, 0),
   }
 }
+// A pair's host after its role, as the parity lists it ("leads Intercessor Squad").
+const hostOf = (pair: string) => pair.slice(pair.indexOf(' ') + 1)
+const settledPairs = (release: Release): Row | null => {
+  const measured = pairs(release)
+  if (!measured || !release.attachments) return null
+  const open = Object.entries(release.attachments.attachments).reduce((total, [key, found]) => {
+    const joiner = key.slice(key.indexOf(' / ') + ' / '.length)
+    const unsettledAdded = new Set([...found.readerMissed, ...found.unhosted]).size
+    const unruledLost = found.lost.filter((pair) => !ruled.has(`${joiner}\u0000${hostOf(pair)}`)).length
+    return total + unsettledAdded + unruledLost
+  }, 0)
+  return { kind: '', done: measured.total - open, total: measured.total }
+}
 const transports = (release: Release): Row | null =>
   release.attachments
     ? { kind: '', done: release.attachments.transportCounts.fromVsData, total: release.attachments.transportCounts.transports }
@@ -203,10 +265,12 @@ const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Datasheets built as VS picks', of: (release) => rowOf('', datasheets(release)) },
   { kind: 'Datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet')) },
   { kind: 'Datasheets the simulator fights alike', of: (release) => nullableRow(agreeing(release, 'simulator')) },
-  { kind: 'Detachments with rules and grants from VS Data', of: (release) => rowOf('', detachments(release)) },
+  { kind: 'Detachments whose rules VS Data types', of: (release) => rowOf('', detachments(release)) },
+  { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
   { kind: 'Enhancements priced and checked by VS Data', of: (release) => rowOf('', enhancements(release)) },
   { kind: 'Stratagems with VS Data effects', of: (release) => rowOf('', stratagems(release)) },
-  { kind: 'Attachment pairs that agree', of: pairs },
+  { kind: 'Attachment pairs settled', of: settledPairs },
+  { kind: 'Attachment pairs that agree with the legacy catalogue', of: pairs },
   { kind: 'Transports read from VS Data', of: transports },
   ...(corpus
     ? [
@@ -262,7 +326,7 @@ const sectionOf = (faction: string) => {
   factions.set(faction, found)
   return found
 }
-const units = current.definitions.all('unit').filter((unit) => !current.definitions.unavailable.has(unit.id))
+const units = takenUnits(current)
 datasheets(current).forEach((item, at) => sectionOf(units[at]!.data.faction).groups[0]!.items.push(item))
 const allDetachments = current.definitions.all('detachment')
 detachments(current).forEach((item, at) => sectionOf(allDetachments[at]!.data.faction).groups[1]!.items.push(item))
@@ -299,6 +363,7 @@ const vsBody = fitSections(
     `How much of list building reads VS Data alone, toward #2007. Each row is measured from the parity tools on each rules version that keeps a VS Data release; the checklists below are ${current.name}.`,
     headlineMarker(vsHeadline),
     table,
+    'Attachment pairs settled: a pair the catalogue alone and VS Data agree on, one only VS Data admits by its own reading, one VS Data admits only in some armies (the builder checks every condition it keeps), or one VS Data drops that is a ruled correction (`scripts/attachmentRulings.json`). What is left is work: hosts the catalogue reader misses, hosts with no VS Data unit, and drops not yet ruled. Attachment pairs that agree with the legacy catalogue: a pair the catalogue alone and VS Data agree on.',
     corpus ? '' : 'The tournament-list row is measured only on a local run, as the list corpus is not public.',
     footer,
     '## By faction',
@@ -319,7 +384,11 @@ const PIPELINE = [
   'scripts/lib/catalogueUpstream.ts',
 ]
 const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
-/** The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly. */
+/**
+ * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
+ * BSData → BSData ID migrations count until the backfill retires them; `catalogue/legacy-ids` (BSData → VS) is the
+ * permanent bridge and does not.
+ */
 const ROOTS: Record<Source, string[]> = {
   bsdata: [
     'src/core/catalogue.ts',
@@ -543,6 +612,15 @@ function publish(title: string, body: string, headline: Record<string, number>, 
   const file = path.join(out, `${found.number}.md`)
   fs.writeFileSync(file, body)
   execFileSync('gh', ['issue', 'edit', String(found.number), '--body-file', file], { stdio: 'inherit' })
-  if (before && JSON.stringify(before) !== JSON.stringify(headline))
-    execFileSync('gh', ['issue', 'comment', String(found.number), '--body', `${today}: ${summary(headline)}.`], { stdio: 'inherit' })
+  if (!before || JSON.stringify(before) === JSON.stringify(headline)) return
+  // A measure added or renamed since the last comment would read as a jump, so the comment says so.
+  const added = Object.keys(headline).filter((kind) => !(kind in before))
+  const dropped = Object.keys(before).filter((kind) => !(kind in headline))
+  const changes = [
+    added.length ? ` New measure: ${added.join(', ')}.` : '',
+    dropped.length ? ` No longer measured under that name: ${dropped.join(', ')}.` : '',
+  ].join('')
+  execFileSync('gh', ['issue', 'comment', String(found.number), '--body', `${today}: ${summary(headline)}.${changes}`], {
+    stdio: 'inherit',
+  })
 }

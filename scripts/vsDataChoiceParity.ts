@@ -34,6 +34,7 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
@@ -338,6 +339,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.stealth-battlesuits$/,
+    detail: /^homing-beacon:/,
+    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
+  },
+  {
+    check: 'wargear counts',
+    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
+    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle): BSData up to 4, VS Data up to 3 at 1$/,
+    why: 'the card lets the Commander swap its main weapon for one of the list and take up to three more with duplicates, 4 of one weapon in all, which VS Data offers as two options and the reach counts as the larger of them',
+  },
+  {
+    check: 'wargear',
+    units: /^tau-empire\.pathfinder-team$/,
+    detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
+    why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
@@ -389,7 +408,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   {
     check: 'simulator',
     units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
+      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
@@ -438,9 +457,16 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'simulator',
-    units: /^adepta-sororitas\.paragon-warsuits$/,
+    units:
+      /^(adepta-sororitas\.paragon-warsuits|aeldari\.shining-spears|(chaos-daemons|death-guard)\.plague-drones|leagues-of-votann\.einhyr-hearthguard)$/,
     detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the same weapons, grouped 2 and 1 where BSData merges all 3, which the simulator rounds apart',
+    why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
+  },
+  {
+    check: 'simulator',
+    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
   },
 ]
 /**
@@ -628,6 +654,16 @@ for (const faction of loaded.factions) {
     if (!unitId) continue
     const own = definitions.get('unit', unitId)!.data.faction === book
     if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
+  }
+}
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+for (const faction of loaded.factions) {
+  const book = bookOf(faction.id)
+  if (!book) continue
+  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+    const unit = inBook(mapped, faction.id, entryId)
+    const data = unit ? definitions.get('unit', unit)!.data : undefined
+    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, faction.id)
   }
 }
 

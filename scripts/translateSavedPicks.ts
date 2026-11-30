@@ -26,6 +26,7 @@ import { catalogueUnitErrors, legacyIds, modelsByName, specialOf } from './lib/v
 import { vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
+import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, sorted, vsBag } from '../src/shared/vsDataSolver'
 
 /**
  * Every saved pick in a local production copy (`scripts/fetchProductionCopy.ts`) of a backup that records when it captured
@@ -75,9 +76,6 @@ const map = legacyOptionsSchema.parse(
   JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json'), 'utf8')),
 ).units
 
-type Bag = Map<string, number>
-type Selections = Record<string, Counts>
-type Move = { option: string; choice: string; sign: number; most: number; change: Bag }
 type Outcome = {
   outcome: 'translated' | 'ambiguous' | 'unmatched'
   reason: string
@@ -86,173 +84,6 @@ type Outcome = {
   guess?: string
   /** What a pick left on BSData stumbled on, by name and ID only, for whoever fixes VS Data or the reviewed spellings. */
   detail?: Record<string, unknown>
-}
-
-/** The most selections one connected part of a unit's wargear may take, and the search steps it may spend finding them. */
-const MOST = 24
-const STEPS = 400_000
-/**
- * How many equally few answers a part keeps, in option then wargear ID order, and a unit combines (squared): past either,
- * the pick is ambiguous, since a dropped answer could be as good as a kept one.
- */
-const KEPT = 64
-
-const add = (bag: Bag, key: string, n: number) => {
-  const next = (bag.get(key) ?? 0) + n
-  if (next) bag.set(key, next)
-  else bag.delete(key)
-}
-const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-const sorted = (selections: Selections) =>
-  JSON.stringify(
-    Object.entries(selections)
-      .map(
-        ([option, chosen]) =>
-          [
-            option,
-            Object.entries(chosen)
-              .filter(([, n]) => n)
-              .toSorted(([a], [b]) => byId(a, b)),
-          ] as const,
-      )
-      .filter(([, chosen]) => chosen.length)
-      .toSorted(([a], [b]) => byId(a, b)),
-  )
-const joined = (...all: Selections[]) => {
-  const into: Selections = {}
-  for (const selections of all)
-    for (const [option, chosen] of Object.entries(selections))
-      for (const [choice, n] of Object.entries(chosen)) (into[option] ??= {})[choice] = (into[option]?.[choice] ?? 0) + n
-  return into
-}
-
-/** What a VS Data unit carries with these model counts and selections, as named items. */
-function vsBag(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const bag: Bag = new Map()
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), bag)
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, bag)
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const replaces = definitions.get('roster-option', optionId)?.data.replaces ?? {}
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(replaces)) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return bag
-}
-
-/** Each selection the unit can make, or take back from its defaults, in option, wargear and direction order. */
-function movesOf(definitions: VsDataDefinitions, unit: string, defaults: Selections): Move[] {
-  const changeOf = (optionId: string, choice: string, sign: number) => {
-    const change: Bag = new Map()
-    leaves(definitions, choice, sign, change)
-    for (const [id, n] of Object.entries(definitions.get('roster-option', optionId)?.data.replaces ?? {}))
-      leaves(definitions, id, -sign * n, change)
-    return change
-  }
-  return [
-    ...definitions
-      .optionsOf(unit)
-      .flatMap((option) => option.data.choices.map((choice) => ({ option: option.id, choice, sign: 1, most: Infinity }))),
-    ...Object.entries(defaults).flatMap(([option, chosen]) =>
-      Object.entries(chosen).flatMap(([choice, n]) => (n > 0 ? [{ option, choice, sign: -1, most: n }] : [])),
-    ),
-  ]
-    .toSorted((a, b) => byId(a.option, b.option) || byId(a.choice, b.choice) || b.sign - a.sign)
-    .map((move) => ({ ...move, change: changeOf(move.option, move.choice, move.sign) }))
-    .filter(({ change }) => change.size)
-}
-
-/**
- * The fewest selections giving `target`, solved for each part of the wargear no selection connects to another, as `solve`
- * gives them for each part.
- */
-function partsOf(all: readonly Move[], target: ReadonlyMap<string, number>) {
-  let moves = all
-  // A move that changes an item the target leaves alone, or the other way, needs another move to undo it.
-  for (let before = -1; before !== moves.length;) {
-    before = moves.length
-    const kept = moves
-    moves = kept.filter(({ change }) =>
-      [...change].every(
-        ([key, n]) =>
-          Math.sign(target.get(key) ?? 0) === Math.sign(n) || kept.some((other) => Math.sign(other.change.get(key) ?? 0) === -Math.sign(n)),
-      ),
-    )
-  }
-  const parent = new Map<string, string>()
-  const root = (item: string): string => {
-    const up = parent.get(item) ?? item
-    if (up === item) return item
-    const top = root(up)
-    parent.set(item, top)
-    return top
-  }
-  for (const item of target.keys()) parent.set(item, item)
-  for (const { change } of moves) {
-    const [first, ...rest] = [...change.keys()]
-    for (const item of [first!, ...rest]) if (!parent.has(item)) parent.set(item, item)
-    for (const item of rest) parent.set(root(item), root(first!))
-  }
-  const parts = [...new Set([...target.keys()].map(root))].toSorted(byId).map((top) => ({
-    target: new Map([...target].filter(([item]) => root(item) === top)),
-    moves: moves.filter(({ change }) => root([...change.keys()][0]!) === top),
-  }))
-  return parts.map(({ target: wanted, moves: own }) => solve(own, wanted))
-}
-
-/**
- * Every equally few multiset of `moves` giving `target`, by size from the fewest, up to two sizes, and whether `KEPT`
- * cut a size short. No sizes where some item no move changes the way it needs, so none ever can; null where the steps
- * or `MOST` run out first.
- */
-function solve(moves: readonly Move[], target: ReadonlyMap<string, number>) {
-  const reach = (from: number, sign: number) => {
-    const most = new Map<string, number>()
-    for (const { change } of moves.slice(from))
-      for (const [key, n] of change) if (Math.sign(n) === sign) most.set(key, Math.max(most.get(key) ?? 0, Math.abs(n)))
-    return most
-  }
-  const gains = moves.map((_, at) => reach(at, 1))
-  const losses = moves.map((_, at) => reach(at, -1))
-  if ([...target].some(([key, n]) => !((n > 0 ? gains[0] : losses[0])?.has(key) ?? false))) return { levels: [], cut: false }
-  let steps = STEPS
-  let cut = false
-  const found: Selections[][] = []
-  for (let size = 1; size <= MOST && found.length < 2; size++) {
-    const level: Selections[] = []
-    const walk = (at: number, rest: Bag, left: number, counts: number[]) => {
-      if (steps-- < 0) return
-      if (level.length >= KEPT) {
-        cut = true
-        return
-      }
-      if (!rest.size) {
-        if (left) return
-        const selections: Selections = {}
-        counts.forEach((n, index) => {
-          if (!n) return
-          const { option, choice, sign } = moves[index]!
-          ;(selections[option] ??= {})[choice] = (selections[option]?.[choice] ?? 0) + sign * n
-        })
-        level.push(selections)
-        return
-      }
-      if (at === moves.length || !left) return
-      for (const [key, n] of rest) if (Math.abs(n) > left * ((n > 0 ? gains[at] : losses[at])!.get(key) ?? 0)) return
-      const move = moves[at]!
-      for (let n = Math.min(left, move.most); n >= 0; n--) {
-        const next = new Map(rest)
-        for (const [key, m] of move.change) add(next, key, -m * n)
-        walk(at + 1, next, left - n, [...counts, n])
-      }
-    }
-    walk(0, new Map(target), size, [])
-    if (steps < 0) return null
-    if (level.length || found.length) found.push(level)
-  }
-  return found.length ? { levels: found, cut } : null
 }
 
 /** The pick read through the per-choice map, as the reader rule gives it: null where a key or the base is unmatched. */
