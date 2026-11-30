@@ -420,8 +420,8 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
             </label>
             {refereeing ? (
               <p className="text-sm text-dim">
-                You keep the whole game on your device. Both players are seated now, and the game counts for the group as if
-                they had played it.
+                You keep the whole game on your device. Both players are seated now, and the game counts for the group as if they had played
+                it.
               </p>
             ) : null}
           </div>

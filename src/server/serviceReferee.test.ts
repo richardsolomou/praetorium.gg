@@ -39,17 +39,14 @@ function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 'member
         image: null,
       })),
     }),
-    createBattle: async (input: {
-      id: string
-      token: string
-      userId: string
-      opponentIds: string[]
-      initialCommands: Command[]
-    }) => {
-      const seats = [
-        { id: input.userId, side: 0 },
-        ...input.opponentIds.map((id) => ({ id, side: 1 })),
-      ].map((seat) => ({ ...seat, name: NAMED.get(seat.id)!.name, image: null, colour: null, automated: false }))
+    createBattle: async (input: { id: string; token: string; userId: string; opponentIds: string[]; initialCommands: Command[] }) => {
+      const seats = [{ id: input.userId, side: 0 }, ...input.opponentIds.map((id) => ({ id, side: 1 }))].map((seat) => ({
+        ...seat,
+        name: NAMED.get(seat.id)!.name,
+        image: null,
+        colour: null,
+        automated: false,
+      }))
       battles.set(input.token, { battle: { id: input.id, token: input.token, createdAt: 0 }, players: seats, log: [] })
       for (const command of input.initialCommands) {
         const refusal = append(input.token, input.userId, command)
@@ -79,7 +76,7 @@ function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 'member
     repository,
     () => 0,
     () => 0,
-    { notify: (sent) => void notices.push(...sent) } as never,
+    { notify: (sent: unknown[]) => void notices.push(...sent) } as never,
   )
   return { service, battles, notices }
 }

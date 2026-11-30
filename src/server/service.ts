@@ -296,7 +296,14 @@ export class PraetoriumService {
       throw new Response('a referee seats two other members of the group', { status: 403 })
     const battle = await this.createBattle(first, { opponentIds: [second], missionPackId, groupToken }, { quiet: true, refereeId })
     this.notifier.notify([
-      { kind: 'battle-created', actorId: refereeId, recipientIds: playerIds, battleToken: battle.token, sealedEvent: false, refereed: true },
+      {
+        kind: 'battle-created',
+        actorId: refereeId,
+        recipientIds: playerIds,
+        battleToken: battle.token,
+        sealedEvent: false,
+        refereed: true,
+      },
     ])
     return battle
   }
@@ -822,7 +829,12 @@ export class PraetoriumService {
     return seats.battle.id
   }
 
-  private seatedScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null, refereeName: string | null = null): SeatedScreen {
+  private seatedScreen(
+    history: BattleHistory,
+    userId: string,
+    rules?: BattleReadRules | null,
+    refereeName: string | null = null,
+  ): SeatedScreen {
     const screen = this.battleScreen(history, userId, rules, refereeName)
     return screen.view.status === 'finished'
       ? { ...screen, timeline: this.replayTimeline(history, this.viewerReport(history, rules)) }
@@ -830,7 +842,12 @@ export class PraetoriumService {
   }
 
   /** The only place a visibility-filtered battle view is built. */
-  private battleScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null, refereeName: string | null = null): SeatedScreen {
+  private battleScreen(
+    history: BattleHistory,
+    userId: string,
+    rules?: BattleReadRules | null,
+    refereeName: string | null = null,
+  ): SeatedScreen {
     const fold = battleFoldArgs(history.players, history.log)
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
