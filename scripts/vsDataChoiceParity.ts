@@ -45,6 +45,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
+import { routeSlug } from '../src/core/slug'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
@@ -904,7 +905,35 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => !reachedByVs.has(key) && !bearerLines.has(key))
+      // The catalogue names a line its wargear changes after that wargear, as "Cadre Fireblade (Shield Drone)", and prints a
+      // save it adds before the base size where a VS build adds it after: the line a VS build carrying that wargear gives
+      // the profile of the plain name, value for value in any order, reaches it.
+      const valuesOf = (line: ReturnType<typeof unitLines>[number]) =>
+        line.values
+          .map((value) => `${value.name}=${value.value}`)
+          .toSorted()
+          .join('/')
+      const carriedLines = new Set(
+        [first, ...takes.map((take) => take.once)].flatMap((unit) => {
+          const sheet = combatSheet(vsPickOf(unit))
+          const pieces = [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : []))
+          return (sheet ? unitLines(sheet) : []).flatMap((line) => pieces.map((piece) => `${same(line.name)}|${piece}|${valuesOf(line)}`))
+        }),
+      )
+      const wargearLines = new Set(
+        catalogueBuilds.flatMap((pick) => {
+          const sheet = combatSheet(pick)
+          return (sheet ? unitLines(sheet) : []).flatMap((line) => {
+            const named = /^(.+) \(([^()]+)\)$/.exec(line.name)
+            return named && carriedLines.has(`${same(named[1]!)}|${routeSlug(named[2]!)}|${valuesOf(line)}`)
+              ? [`characteristic:${line.name}:${line.values.map((value) => value.value).join('/')}`]
+              : []
+          })
+        }),
+      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter(
+        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !wargearLines.has(key),
+      )
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
