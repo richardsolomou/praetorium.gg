@@ -198,8 +198,9 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
 
   /**
    * A key read at one size: the pick that takes it against the same fielding without it, so it differs where VS Data's
-   * gear moves from BSData's by other than the fielding's own difference, the base's to answer for. Unread where the pick
-   * leaves the key's count where the first fielding has it, so the key changes nothing to compare.
+   * gear moves from BSData's by other than the fielding's own difference, the base's to answer for. `fielded` where the
+   * pick changes nothing, as the key's option is the fielding's own; such a key must map to nothing, or a value the base
+   * cancels would pass, so one that maps something differs.
    */
   const keyAt = (entry: Entry, mapKey: string, key: string, first: CatalogueUnit, at: CatalogueUnit): KeyReading => {
     const taken = taking(datasheetOf(mapKey), at, key)
@@ -218,7 +219,16 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       ),
     }
     // The fielding's own option: the pick changes nothing, so the base check reads the key at the sizes it counts.
-    if (JSON.stringify(without) === JSON.stringify({ choices: taken.choices, spreads: taken.spreads })) return { status: 'fielded' }
+    if (JSON.stringify(without) === JSON.stringify({ choices: taken.choices, spreads: taken.spreads })) {
+      const translation = entry.choices[key]
+      if (!translation || !('options' in translation) || !Object.keys(translation.options).length) return { status: 'fielded' }
+      return {
+        status: 'differs',
+        size: at.size.models,
+        vs: `maps ${JSON.stringify(translation.options)}`,
+        bsdata: "the fielding's own option",
+      }
+    }
     const read = gap(entry, first, taken, taken.pick)
     const plain = gap(entry, first, without, at)
     if (!read || !plain) return { status: 'unread' }

@@ -173,6 +173,26 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(read(withKey(tanks, key, {}), tanks, key).status).toBe('match')
   })
 
+  it('catches a key whose option the fielding already holds where it maps something, which the base would cancel', () => {
+    const tzaangors = '1ba0-1223-9d11-a596'
+    const key = '4e4e-d54e-2597-521e|5b9-7d59-48fd-b485'
+    const mapped = withKey(tzaangors, key, { 'thousand-sons.tzaangors.tzaangor-blades': { 'thousand-sons.tzaangors.autopistol': 1 } })
+    expect(read(mapped, tzaangors, key).status).toBe('differs')
+  })
+
+  // The Aggressors' boltstorm gauntlets differ from BSData's only at six models, so a gate that read the first size
+  // alone would pass the key.
+  it('reads a key at the largest other size VS Data fields, as an Aggressor boltstorm swap at six models', () => {
+    const aggressors = 'd0e-d643-2621-7cc9'
+    const key = '72d4-ff18-9328-2bce/71b5-647f-8ee1-a39c/c93d-1949-46f-1936|ed32-b8d3-55db-3fd7'
+    const swap = {
+      'space-marines.aggressor-squad.aggressor-flamestorm-gauntlets': {
+        'space-marines.aggressor-squad.auto-boltstorm-gauntlets-and-fragstorm-grenade-launcher': 1,
+      },
+    }
+    expect(read(withKey(aggressors, key, swap), aggressors, key)).toMatchObject({ status: 'differs', size: 6 })
+  })
+
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {
     const key = '88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6'
     const furioso = options['e2d6-f4d8-8388-2312']!
