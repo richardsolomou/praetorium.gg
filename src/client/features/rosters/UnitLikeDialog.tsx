@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { Plus, Settings, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
@@ -21,9 +21,13 @@ import {
   DialogTitle,
 } from '../../components/Dialog'
 import { pressedClass } from '../../components/pressedClass'
-import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
+import { FactionMark } from '../../components/FactionMark'
+import { SearchableSelect } from '../../components/SearchableSelect'
+import { UnitPicker } from '../../components/UnitPicker'
+import { factionFor } from '../../factions'
+import { PICKER_POPUP } from '../simulator/CombatControls'
 import { Stepper } from '../../components/Stepper'
-import { discoverCountsQuery, priceQuery, type QueryData } from '../../queries'
+import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { AttachMenu, type AttachChoice } from './builder/UnitCard'
@@ -36,8 +40,8 @@ const LIMIT = 2_000
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The Unit filter's choices, any of which the loadout can be of. */
-  units: SearchableGroup[]
+  /** Each chosen army's datasheets, any of which the loadout can be of. */
+  books: ComponentProps<typeof UnitPicker>['index']
   offered: readonly OfferedUnit[]
   /** The Detachments chosen for a faction, which offer its Enhancements. */
   detachmentsOf: (catalogueId: string) => string[]
@@ -89,7 +93,7 @@ const merged = (whole: Fielded, part: Partial<Fielded> = {}): Fielded => ({
 })
 
 function UnitLikeBuilder({
-  units,
+  books,
   offered,
   detachmentsOf,
   counting,
@@ -204,8 +208,13 @@ function UnitLikeBuilder({
     // The first member keeps whether its size is asked for; the new one starts over.
     setSizeAsked(sizeAsked[0] === undefined ? {} : { 0: sizeAsked[0] })
   }
+  const factions = useQuery(factionIndexQuery())
+  const factionIcon = (id: string) => {
+    const faction = factionFor(factions.data, id)
+    return faction ? <FactionMark faction={faction} size="sm" /> : undefined
+  }
   const partnerChoices = [...hosts, ...joiners].flatMap((choice) =>
-    choice.kind === 'new' ? [{ label: choice.name, value: choice.entryId }] : [],
+    choice.kind === 'new' ? [{ label: choice.name, value: choice.entryId, icon: factionIcon(catalogueId) }] : [],
   )
 
   /** Replays what a loadout asks of one member through the edits its own controls make. */
@@ -345,14 +354,28 @@ function UnitLikeBuilder({
           {members.map((member) => (
             <div key={member.index} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
               <div className="min-w-40 flex-1 [&_[data-slot=combobox-trigger]>span]:truncate">
-                <SearchableSelect
-                  ariaLabel={member.index ? 'Attached unit' : 'Unit'}
-                  groups={member.index ? [{ label: 'Attached unit', items: partnerChoices }] : units}
-                  value={member.index ? (partner?.id ?? '') : entryId}
-                  onValueChange={member.index ? replacePartner : chooseUnit}
-                  placeholder={member.name}
-                  searchPlaceholder={member.index ? 'Find leaders and support…' : 'Find unit…'}
-                />
+                {member.index ? (
+                  // As the simulator lists a unit's members, from the leaders and support the first one takes.
+                  <SearchableSelect
+                    ariaLabel={`${member.name} unit`}
+                    popupClassName={PICKER_POPUP}
+                    placeholder={member.name}
+                    searchPlaceholder="Search leaders and support…"
+                    value={partner?.id ?? ''}
+                    onValueChange={replacePartner}
+                    groups={[{ label: 'Unit members', items: partnerChoices }]}
+                  />
+                ) : (
+                  <UnitPicker
+                    ariaLabel="Unit"
+                    popupClassName={PICKER_POPUP}
+                    placeholder={member.name}
+                    searchPlaceholder="Search units…"
+                    index={books}
+                    selected={{ catalogueId, entryId }}
+                    onUnitChange={(_, id) => chooseUnit(id)}
+                  />
+                )}
               </div>
               {member.unit && member.unit.size.max > member.unit.size.min ? (
                 <UnitSizeStepper name={member.name} size={member.unit.size} onResize={(step) => edit.resize(member.index, step)} />

@@ -621,7 +621,12 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         onOpenChange={(open) => {
           if (!open) setRefining(null)
         }}
-        units={unitGroups}
+        books={chosenFactions.map((faction) => ({
+          catalogueId: faction.id,
+          name: faction.displayName,
+          // An allied unit prices only within its own army, so its loadout cannot be built here.
+          units: unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction),
+        }))}
         offered={unique}
         detachmentsOf={detachmentsOf}
         counting={discover ? discoverCountsFilter(search, factions) : undefined}
