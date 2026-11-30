@@ -44,6 +44,44 @@ it('lists the limits on an option’s choices under what the option allows', () 
   ])
 })
 
+it('says a limit counts the same choices in the unit’s other options', () => {
+  expect(
+    unitOption({
+      carrier: 'Corsair Voidreaver',
+      choose: { min: 0, max: 1 },
+      choices: ['Blaster', 'Shredder'],
+      replaces: [['Power sword', 1]],
+      caps: [{ choices: ['Blaster', 'Shredder'], max: 1, perModels: 5, shared: true }],
+    })[1],
+  ).toEqual({ list: 'unordered', items: [[{ text: 'At most 1 Blaster or Shredder for every 5 models, across the unit’s options.' }]] })
+})
+
+it('names the swap an option also takes the place of', () => {
+  expect(
+    unitOption({
+      carrier: 'Corsair Voidreaver',
+      choose: { min: 0, max: 1 },
+      choices: ['Blaster', 'Shredder'],
+      replaces: [['Power sword', 1]],
+      via: [
+        {
+          choices: ['Shuriken rifle'],
+          replaces: [
+            ['Power sword', 1],
+            ['Shuriken pistol', 1],
+          ],
+        },
+      ],
+    })[0],
+  ).toEqual({
+    paragraph: [
+      {
+        text: 'Each Corsair Voidreaver can take Blaster or Shredder in place of Power sword, or of a Shuriken rifle it takes in place of Power sword and Shuriken pistol.',
+      },
+    ],
+  })
+})
+
 it('separates choices with semicolons when one names several pieces of wargear', () => {
   expect(
     unitOption({ carrier: 'Missionary', choose: { min: 0, max: 1 }, choices: ['Meltagun', 'Holy fire and Plasma gun', 'Plasma gun'] })[0],
