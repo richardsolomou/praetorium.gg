@@ -98,13 +98,14 @@ import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
 
-const reaches = new WeakMap<LoadedCatalogue, ImportReach>()
+type DetachmentOption = LoadedCatalogue['detachments'] extends ReadonlyMap<string, { options: readonly (infer Option)[] }> ? Option : never
+const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
 
 /**
  * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
  * beneath them, and the catalogue's own names, which they read only where the rules carry no frozen names.
  */
-export const importReachOf = (loaded: LoadedCatalogue): ImportReach =>
+export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
   remember(reaches, loaded, () => ({
     ...(loaded.edition ? { edition: loaded.edition } : {}),
     factions: loaded.factions,

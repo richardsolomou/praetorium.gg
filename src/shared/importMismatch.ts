@@ -26,10 +26,10 @@ import { inBook } from './vsDataPoints'
  * BSData gave an ID. `catalogueName` is the catalogue's own name for an ID, read only where the rules carry no frozen
  * names, as a list read without rules is.
  */
-export type ImportReach = {
+export type ImportReach<Option extends { id: string; name: string } = { id: string; name: string }> = {
   edition?: { id: string }
   factions: readonly { id: string }[]
-  detachments: ReadonlyMap<string, { options: readonly { id: string; name: string }[] }>
+  detachments: ReadonlyMap<string, { options: readonly Option[] }>
   vsRoster?: VsRosterData
   datasheets: ReadonlyMap<string, Iterable<string>>
   entriesOf: (catalogueId: string) => readonly string[]
@@ -220,7 +220,12 @@ export function vsEnhancementOption(stated: string, reach: ImportReach, detachme
 }
 
 /** Which detachment of this faction has an enhancement by that name, as the official app or BSData spells it, if any does. */
-export function enhancementDetachment(stated: string, reach: ImportReach, catalogueId: string, names: ImportNames) {
+export function enhancementDetachment<Option extends { id: string; name: string }>(
+  stated: string,
+  reach: ImportReach<Option>,
+  catalogueId: string,
+  names: ImportNames,
+) {
   const options = reach.detachments.get(catalogueId)?.options ?? []
   const wanted = cardName(stated)
   if (!wanted) return null
