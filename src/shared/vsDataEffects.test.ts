@@ -48,9 +48,23 @@ it('reads a halved Attacks characteristic', () => {
 /** Grants given under one of a rule's options, to units the player picks each battle round. */
 const optionGrants = {
   abilities: [
-    { ability: 'Stealth', to: 'unit', named: true, option: 'Smoke Shells', picked: { timing: { at: 'round-start', turn: 'any' } }, conditional: true },
+    {
+      ability: 'Stealth',
+      to: 'unit',
+      named: true,
+      option: 'Smoke Shells',
+      picked: { timing: { at: 'round-start', turn: 'any' } },
+      conditional: true,
+    },
   ],
-  keywords: [{ keyword: 'HALO OVERRIDE', to: 'unit', picked: { count: 2, timing: { at: 'phase-start', phase: 'command', turn: 'own' } }, conditional: true }],
+  keywords: [
+    {
+      keyword: 'HALO OVERRIDE',
+      to: 'unit',
+      picked: { count: 2, timing: { at: 'phase-start', phase: 'command', turn: 'own' } },
+      conditional: true,
+    },
+  ],
 }
 
 it('reads a grant under a rule option, picked during the battle, as a grants block it can read', () => {
@@ -59,11 +73,23 @@ it('reads a grant under a rule option, picked during the battle, as a grants blo
 
 it('reads a grant under a rule option as the same conditional grant without one', () => {
   const plain = { abilities: [{ ability: 'Stealth', to: 'unit', named: true, conditional: true }] }
-  expect(textFactsOfVsData({ grants: { abilities: [{ ...plain.abilities[0], option: 'Smoke Shells' }] } })).toEqual(textFactsOfVsData({ grants: plain }))
+  expect(textFactsOfVsData({ grants: { abilities: [{ ...plain.abilities[0], option: 'Smoke Shells' }] } })).toEqual(
+    textFactsOfVsData({ grants: plain }),
+  )
 })
 
 it('offers no pick as the battle begins for units a rule picks during it', () => {
   expect(textFactsOfVsData({ grants: optionGrants }).pickedGrants).toBeUndefined()
+})
+
+it('reads a grant under a rule option that is not conditional as a grants block it cannot read', () => {
+  const unconditional = { abilities: [{ ability: 'Stealth', to: 'unit', option: 'Smoke Shells' }] }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse(unconditional).success).toBe(false)
+})
+
+it('offers no pick as the battle begins for units a rule picks only under one of its options', () => {
+  const underOption = { abilities: [{ ability: 'Stealth', to: 'unit', option: 'Smoke Shells', picked: { count: 2 }, conditional: true }] }
+  expect(textFactsOfVsData({ grants: underOption }).pickedGrants).toBeUndefined()
 })
 
 it('reads the abilities a rule takes away', () => {
