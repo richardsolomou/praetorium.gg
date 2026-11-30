@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { vsDataUnitSchema } from '../../shared/vsData'
 import { unitLoadout, unitOption, unitTransport } from './UnitFromVsData'
 
 it('bolds the keywords a transport carries, as BSData prints them', () => {
@@ -16,6 +17,34 @@ it('bolds the keywords a transport carries, as BSData prints them', () => {
     [{ text: 'Carries 12 ' }, { text: 'ASTRA MILITARUM INFANTRY', bold: true }, { text: ' models.' }],
     [{ text: 'Cannot carry ' }, { text: 'ARTILLERY', bold: true }, { text: ' models.' }],
   ])
+})
+
+it('names the units an exclusion excepts', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: { excluded: [{ selectors: ['YNNARI'], except: ['ASURYANI'] }] },
+  })
+  expect(unitTransport(unit)).toEqual([
+    [
+      { text: 'Cannot carry ' },
+      { text: 'YNNARI', bold: true },
+      { text: ' models, except ' },
+      { text: 'ASURYANI', bold: true },
+      { text: ' models.' },
+    ],
+  ])
+})
+
+it('names the Wounds above which a model takes more space', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: { space: [{ moreWoundsThan: 1, size: 3 }] },
+  })
+  expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
 })
 
 it('counts one model of an allowance in the singular', () => {
