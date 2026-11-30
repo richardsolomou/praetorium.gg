@@ -590,9 +590,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }
   const holding =
     selectedUnit && context?.unitSelectionIndex !== undefined ? vsHoldingAt(loaded, context, context.unitSelectionIndex) : null
-  const unchosenAbility = (weaponsOnly: boolean, profile: Profile) =>
-    weaponsOnly && isAbilityProfile(profile) && !holding?.owns(profile.id)
-  /** `weaponsOnly` keeps an unchosen option's weapons on the sheet without its abilities, but for a VS pick's own. */
+  // An unchosen option's profile for one of a VS pick's own abilities, which `vsSheetAbilities` shows where nothing else does.
+  const optionOwned = new Map<string, Datasheet['abilities'][number]>()
+  /** Where an ability profile goes: an unchosen option's only where it stands for one of a VS pick's own abilities. */
+  const intoFor = (weaponsOnly: boolean, profile: Profile) =>
+    !weaponsOnly || !isAbilityProfile(profile) ? abilities : holding?.owns(profile.id) ? optionOwned : null
+  /** `weaponsOnly` keeps an unchosen option's weapons on the sheet without its abilities. */
   const addProfiles = (
     definition: Definition,
     lineage: string[],
@@ -602,13 +605,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   ) => {
     const owner = definitionTokens(definition)
     definition.profiles?.forEach((profile) => {
-      if (unchosenAbility(weaponsOnly, profile)) return
+      const into = intoFor(weaponsOnly, profile)
+      if (!into) return
       addProfile(
         profile,
         kind,
         lineage,
         owner,
         definition.type === 'upgrade' && definition.name !== profile.name ? definition.name : undefined,
+        into,
       )
     })
     if (!weaponsOnly) definition.infoGroups?.forEach((group) => addGroup(group, lineage))
@@ -620,9 +625,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       if (ownRules) addRule(link, 'faction')
       const shared = loaded.index.shared.get(link.targetId)
       if (!shared) continue
+      const into = 'characteristics' in shared ? intoFor(weaponsOnly, shared) : null
       if (
         'characteristics' in shared &&
-        !unchosenAbility(weaponsOnly, shared) &&
+        into &&
         // A link hidden outright is never shown; one a roster condition hides stays, as a Weirdboy's Wurrband powers do.
         !(link.hidden && !flattenedModifiers([link]).some((modifier) => modifier.field === 'hidden'))
       ) {
@@ -634,6 +640,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           kind,
           [...lineage, link.id, shared.id],
           [...owner, link.id, shared.id],
+          undefined,
+          into,
         )
       }
     }
@@ -858,7 +866,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     abilities: uniqueAbilities(
       withGrantsOverLinks(
         // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
-        vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+        vsSheetAbilities(loaded, context, [...abilities.values()], [...optionOwned.values()]).filter(
+          (ability) => !removedAbilities.has(abilityKey(ability.name)),
+        ),
         grantedAbilities,
       ),
     ),
@@ -1293,14 +1303,20 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
         ? record.slice('ability:'.length)
         : undefined
   }
+  const ownAbility = (ability: string | undefined) =>
+    ability && held.has(ability) && !carried.has(ability) && ability !== picked.enhancement ? ability : undefined
   return {
     /**
      * Whether a profile stands for one of the unit's own abilities, which the pick holds whatever wargear it takes, as
      * the Thunderhawk Gunship's cluster bombs the catalogue prints only under an option.
      */
-    owns: (profileId: string) => {
-      const ability = abilityOf(profileId)
-      return Boolean(ability && held.has(ability) && !carried.has(ability) && ability !== picked.enhancement)
+    owns: (profileId: string) => ownAbility(abilityOf(profileId)) !== undefined,
+    /** Whether an unchosen option's profile for one of the unit's own abilities shows: where no other stood for it. */
+    claims: (profileId: string) => {
+      const ability = ownAbility(abilityOf(profileId))
+      if (ability === undefined || shown.has(ability)) return false
+      shown.add(ability)
+      return true
     },
     /** Whether a profile at this place counts, marking the VS Data ability it stands for as shown. */
     counts: (profileId: string) => {
@@ -1357,12 +1373,18 @@ export function removedAbilitiesIn(
  * (`vsDataId`). A unit's own ability the catalogue prints no profile for stays out: VS Data's unit references also name
  * wargear abilities and abilities the catalogue's card does not print, which wait on review (#2007).
  */
-function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | undefined, abilities: Datasheet['abilities']) {
+function vsSheetAbilities(
+  loaded: LoadedCatalogue,
+  context: DatasheetContext | undefined,
+  abilities: Datasheet['abilities'],
+  optionOwned: Datasheet['abilities'],
+) {
   const at = context?.unitSelectionIndex
   // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all.
   const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
   const kept = abilities.filter((ability) => holding.counts(ability.id))
+  const owned = optionOwned.filter((ability) => holding.claims(ability.id))
   const added = holding
     .unshown()
     .filter(({ ability }) => holding.carried.has(ability))
@@ -1373,7 +1395,7 @@ function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | u
       kind: 'wargear',
       vsDataId: ability,
     }))
-  return [...kept, ...added]
+  return [...kept, ...owned, ...added]
 }
 
 function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {
