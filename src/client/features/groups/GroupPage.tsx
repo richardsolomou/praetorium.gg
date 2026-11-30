@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
-import { REFEREED_SEATS, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
+import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
 import { Choice } from '../../components/Choice'
 import { SeatRows, seatOption } from '../../components/Seats'
 import { disambiguatedPlayerLabels } from '../../playerLabels'
@@ -347,20 +347,22 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
   const opponents = group.members.filter((member) => member.status === 'accepted' && member.userId !== viewerId)
   const [creating, setCreating] = useState<'battle' | 'hidden' | null>(null)
   const [hidden, setHidden] = useState(false)
-  // An organizer may seat two other members and keep the game for them, so it needs two members besides them.
+  // An organizer may seat other members and referee their game, so it needs at least two members besides them.
   const [refereeing, setRefereeing] = useState(false)
   const canReferee = group.organizer && opponents.length >= 2
   // A shape is offered only when the group has enough other members to fill it.
-  const shapes = TABLE_SHAPES.filter((candidate) => seatsFor(candidate).length <= opponents.length)
+  const shapes = TABLE_SHAPES.filter(
+    (candidate) => (refereeing ? refereedSeats(candidate) : seatsFor(candidate)).length <= opponents.length,
+  )
   const [shape, setShape] = useState<TableShape>('1v1')
   const [role, setRole] = useState<SoloPairRole>('solo')
   const [picked, setPicked] = useState<Record<string, string>>({})
-  const [first = null, second = null] = REFEREED_SEATS.map((seat) => picked[seat.id] ?? null)
-  const seats = refereeing ? REFEREED_SEATS : seatsFor(shape, role)
+  const seats = refereeing ? refereedSeats(shape) : seatsFor(shape, role)
   // A duel starts against the first member, as most groups have only a few.
   const seatedIn = (seat: Seat) => picked[seat.id] ?? (shape === '1v1' && !refereeing ? (opponents[0]?.userId ?? null) : null)
   const players = seatedPlayers(seats, seatedIn)
   const seated = seats.every(seatedIn)
+  const sides = refereeing ? refereedSides(seats, seatedIn) : null
   const labels = disambiguatedPlayerLabels(opponents.map((member) => ({ id: member.userId, name: member.name })))
   return (
     <>
@@ -382,8 +384,8 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
         onStart={() =>
           hidden
             ? setCreating('hidden')
-            : refereeing && first && second
-              ? referee.mutate([first, second])
+            : sides
+              ? referee.mutate(sides)
               : play.mutate({ opponentIds: players.opponentIds, allyId: players.allyId ?? undefined })
         }
         action={
@@ -410,25 +412,25 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
         {canReferee && !hidden ? (
           <div className="space-y-1.5">
             <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Referee a game between two members</span>
+              <span className="text-sm font-medium">Referee a game between members</span>
               <Switch
                 id="group-game-referee"
                 checked={refereeing}
                 disabled={referee.isPending}
-                onCheckedChange={(next) => (setRefereeing(next), setPicked({}))}
+                onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
               />
             </label>
             {refereeing ? (
               <p className="text-sm text-dim">
-                You keep the whole game on your device. Both players are seated now, and the game counts for the group as if they had played
-                it.
+                {seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You
+                can run every side from yours, and the game counts for the group as if they had played it.
               </p>
             ) : null}
           </div>
         ) : null}
         {hidden ? null : opponents.length ? (
           <>
-            {shapes.length > 1 && !refereeing ? (
+            {shapes.length > 1 ? (
               <Choice
                 label="Battle format"
                 value={shape}

@@ -194,7 +194,7 @@ export const createBattle = createServerFn({ method: 'POST' })
   .validator(createBattleSchema)
   .handler(({ data }) => signedInAction(productActions.createBattle, data))
 
-/** A group organizer seats two other members against each other and referees the game from their own device. */
+/** A group organizer seats other members, one or two a side, and referees the game, which every player can still join in. */
 export const refereeBattle = createServerFn({ method: 'POST' })
   .validator(refereeBattleSchema)
   .handler(({ data }) => mutationRpc(async () => refereeGroupBattle(await requireUserId(), data)))

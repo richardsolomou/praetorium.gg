@@ -35,7 +35,12 @@ export function captureBattleCreated(userId: string, data: z.output<typeof creat
 /** A refereed game is created whole, so it counts as created at once, tagged so refereed games can be counted apart. */
 export async function refereeGroupBattle(refereeId: string, data: z.output<typeof refereeBattleSchema>) {
   const result = await app().service.refereeBattle(refereeId, data)
-  captureMutation(refereeId, 'battle_created', { battle_id: result.battleId, limit: null, player_count: 2, refereed: true })
+  captureMutation(refereeId, 'battle_created', {
+    battle_id: result.battleId,
+    limit: null,
+    player_count: data.sides.flat().length,
+    refereed: true,
+  })
   return result
 }
 

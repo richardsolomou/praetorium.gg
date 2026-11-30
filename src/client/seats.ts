@@ -23,11 +23,34 @@ const SEATS: Record<'1v1' | SoloPairRole | '2v2', readonly Seat[]> = {
   ],
 }
 
-/** The two players a referee seats against each other, neither of them the referee. */
-export const REFEREED_SEATS: readonly Seat[] = [
-  { id: 'first', label: 'First player', placeholder: 'Choose a player', side: 'yours', at: 0 },
-  { id: 'second', label: 'Second player', placeholder: 'Choose a player', side: 'theirs', at: 0 },
-]
+/** The players a referee seats for each shape, none of them the referee; `yours` is the side that opens the battle. */
+const REFEREED: Record<TableShape, readonly Seat[]> = {
+  '1v1': [
+    { id: 'first', label: 'First player', placeholder: 'Choose a player', side: 'yours', at: 0 },
+    { id: 'second', label: 'Second player', placeholder: 'Choose a player', side: 'theirs', at: 0 },
+  ],
+  '2v1': [
+    { id: 'solo', label: 'Solo player', placeholder: 'Choose a player', side: 'yours', at: 0 },
+    { id: 'pair', label: 'First of the pair', placeholder: 'Choose a player', side: 'theirs', at: 0 },
+    { id: 'pair-ally', label: 'Second of the pair', placeholder: 'Choose a player', side: 'theirs', at: 1 },
+  ],
+  '2v2': [
+    { id: 'first', label: 'First side', placeholder: 'Choose a player', side: 'yours', at: 0 },
+    { id: 'first-ally', label: 'First side’s ally', placeholder: 'Choose a player', side: 'yours', at: 1 },
+    { id: 'second', label: 'Second side', placeholder: 'Choose a player', side: 'theirs', at: 0 },
+    { id: 'second-ally', label: 'Second side’s ally', placeholder: 'Choose a player', side: 'theirs', at: 1 },
+  ],
+}
+
+export const refereedSeats = (shape: TableShape): readonly Seat[] => REFEREED[shape]
+
+/** Each side's players a referee seated, in seating order, or null while a seat is empty. */
+export function refereedSides(seats: readonly Seat[], seatedIn: (seat: Seat) => string | null): [string[], string[]] | null {
+  const ids = seats.map(seatedIn)
+  if (ids.some((id) => !id)) return null
+  const side = (which: Seat['side']) => seats.flatMap((seat, at) => (seat.side === which ? [ids[at]!] : []))
+  return [side('yours'), side('theirs')]
+}
 
 /**
  * Which seats a shape asks the player being seated to fill.

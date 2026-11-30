@@ -24,11 +24,11 @@ You can also pick the group under **Record for a group** in a battle's **Trackin
 
 ### Referee a game
 
-An organizer can keep a game for two other members, so neither of them needs the app at the table. In **New game**, turn on **Referee a game between two members**, pick the first and second player, and press **Start battle**.
+An organizer can referee a game between other members: a duel, solo vs pair, or doubles. Neither player has to open the app, but either can. In **New game**, turn on **Referee a game between members**, pick the format and who plays on each side, and press **Start battle**.
 
-Both players are seated straight away and get a notice. You then play both sides from your device: choose each army's list, from your own lists or the player's public ones, and record the whole game. The players can still open the battle and play their own side. The game counts for the group, the leaderboard and each player's record as if they had tracked it themselves, and its battle shows who refereed it.
+Every player is seated straight away, gets a notice, and can join in from their phone at any time to play their own side. You can run every side from yours: choose each army's list, from your own lists or that player's public ones, make each side's choices, and record the whole game. The game counts for the group, the leaderboard and each player's record as if they had tracked it themselves, and its battle shows who refereed it.
 
-You never see a player's ability alerts or unit notes, and their private or unlisted lists stay closed to you. A refereed game keeps counting for the group it was set up for, and only a duel can be refereed.
+You never see a player's ability alerts or unit notes, and their private or unlisted lists stay closed to you. A refereed game keeps counting for the group it was set up for.
 
 The game isn't listed among your own battles, so find it again under **Battles** on the group page.
 

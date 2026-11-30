@@ -48,12 +48,12 @@ export function usePlayGroupGame(token: string, sealedLists: string | null = nul
   })
 }
 
-/** An organizer seats two other members against each other and referees their game, which then opens on their device. */
+/** An organizer seats other members on both sides and referees their game, which then opens on their device. */
 export function useRefereeGroupGame(token: string) {
   const { defaultMissionPackId, openBattle } = useStartBattle()
   return useMutation({
-    mutationFn: async (playerIds: [string, string]) =>
-      refereeBattle({ data: { groupToken: token, playerIds, missionPackId: await defaultMissionPackId() } }),
+    mutationFn: async (sides: [string[], string[]]) =>
+      refereeBattle({ data: { groupToken: token, sides, missionPackId: await defaultMissionPackId() } }),
     onSuccess: ({ token: battleToken }) => openBattle(battleToken),
   })
 }

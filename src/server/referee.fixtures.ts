@@ -10,13 +10,15 @@ import { PraetoriumService } from './service'
 export const REFEREE = 'referee'
 export const ANNA = 'anna'
 export const BEN = 'ben'
-const NAMED = new Map([REFEREE, ANNA, BEN, 'member', 'stranger'].map((id) => [id, { id, name: id.toUpperCase(), image: null }]))
+export const CARA = 'cara'
+export const DAN = 'dan'
+const NAMED = new Map([REFEREE, ANNA, BEN, CARA, DAN, 'member', 'stranger'].map((id) => [id, { id, name: id.toUpperCase(), image: null }]))
 
 /**
  * A product database for one group, which validates and appends commands as the module does: by the sender the service
  * names, refusing anything `validate` refuses for that sender.
  */
-export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 'member'] } = {}) {
+export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, CARA, DAN, 'member'] } = {}) {
   // Who organizes the group as each request reads it, so a test can demote someone after the battle starts.
   const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
@@ -43,8 +45,19 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
         image: null,
       })),
     }),
-    createBattle: async (input: { id: string; token: string; userId: string; opponentIds: string[]; initialCommands: Command[] }) => {
-      const seats = [{ id: input.userId, side: 0 }, ...input.opponentIds.map((id) => ({ id, side: 1 }))].map((seat) => ({
+    createBattle: async (input: {
+      id: string
+      token: string
+      userId: string
+      allyIds: string[]
+      opponentIds: string[]
+      initialCommands: Command[]
+    }) => {
+      const seats = [
+        { id: input.userId, side: 0 },
+        ...input.allyIds.map((id) => ({ id, side: 0 })),
+        ...input.opponentIds.map((id) => ({ id, side: 1 })),
+      ].map((seat) => ({
         ...seat,
         name: NAMED.get(seat.id)!.name,
         image: null,
@@ -89,6 +102,6 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
 /** A battle the referee set up between Anna and Ben. */
 export async function refereed() {
   const table = groupTable()
-  const { token } = await table.service.refereeBattle(REFEREE, { groupToken: 'group', playerIds: [ANNA, BEN], missionPackId: null })
+  const { token } = await table.service.refereeBattle(REFEREE, { groupToken: 'group', sides: [[ANNA], [BEN]], missionPackId: null })
   return { ...table, token }
 }

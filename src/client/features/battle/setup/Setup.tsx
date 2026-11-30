@@ -482,7 +482,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             {view.referee ? (
               <p className="relative text-center text-xs text-dim">
                 {view.refereeing ? (
-                  'You referee this game: choose each army’s list and play both sides from this device.'
+                  'You’re refereeing: choose each army’s list and run any side from here. The players can join in from their phones.'
                 ) : (
                   <>
                     Refereed by{' '}

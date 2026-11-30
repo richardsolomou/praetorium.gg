@@ -96,7 +96,8 @@ type BattleScreen = SeatedScreen | SpectatorScreen | { kind: 'unavailable' }
 
 const SPECTATOR_ID = ''
 
-type RefereeBattleInput = { groupToken: string; playerIds: [string, string]; missionPackId: string | null }
+/** Each side's players in seating order: one or two a side, so a duel, a 2v1 either way round, or doubles. */
+type RefereeBattleInput = { groupToken: string; sides: [string[], string[]]; missionPackId: string | null }
 
 /**
  * What a command answers: what happened to it, and what the battle now is.
@@ -285,17 +286,25 @@ export class PraetoriumService {
   }
 
   /**
-   * A group organizer seats two other members against each other and referees the game from their own device. Joining
-   * a group is consent to play its members, so the players are seated straight away and told, as for any group game.
+   * A group organizer seats other members on both sides and referees the game from their own device. Joining a group is
+   * consent to play its members, so the players are seated straight away and told, as for any group game. The first
+   * player of the first side opens it, with their partner beside them, so the table is set as it would be for them.
    */
-  async refereeBattle(refereeId: string, { groupToken, playerIds, missionPackId }: RefereeBattleInput) {
+  async refereeBattle(refereeId: string, { groupToken, sides, missionPackId }: RefereeBattleInput) {
     const { group = null } = (await this.groupService.groupWithLeague(groupToken, refereeId)) ?? {}
     if (!group?.organizer) throw new Response('only the group’s organizers can referee a game', { status: 403 })
     const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
-    const [first, second] = playerIds
-    if (first === second || playerIds.some((id) => id === refereeId || !members.has(id)))
-      throw new Response('a referee seats two other members of the group', { status: 403 })
-    const battle = await this.createBattle(first, { opponentIds: [second], missionPackId, groupToken }, { quiet: true, refereeId })
+    const playerIds = sides.flat()
+    if (sides.some((side) => side.length < 1 || side.length > 2))
+      throw new Response('a refereed game seats one or two players a side', { status: 400 })
+    if (new Set(playerIds).size !== playerIds.length || playerIds.some((id) => id === refereeId || !members.has(id)))
+      throw new Response('a referee seats other members of the group, each once', { status: 403 })
+    const [[opener, allyId], opponentIds] = sides as [[string, string?], string[]]
+    const battle = await this.createBattle(
+      opener,
+      { ...(allyId ? { allyId } : {}), opponentIds, missionPackId, groupToken },
+      { quiet: true, refereeId },
+    )
     this.notifier.notify([
       {
         kind: 'battle-created',
