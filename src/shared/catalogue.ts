@@ -1,5 +1,5 @@
 import type { PickedGrant, WeaponAbilityGrant } from '../core/textFacts'
-import { datasheetCharacteristicKind, isWrittenInvulnerableSave } from '../core/datasheetStructure'
+import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { withoutFactionPrefix } from '../core/name'
 import { canonicalDetachmentName } from '../core/detachmentName'
@@ -1586,7 +1586,7 @@ function bearerSavesOf(
   )
 }
 
-function addGrantedInvulnerableSave(
+export function addGrantedInvulnerableSave(
   values: Datasheet['profiles'][number]['values'],
   owner: readonly string[],
   saves: readonly GrantedInvulnerableSave[],
@@ -1601,8 +1601,8 @@ function addGrantedInvulnerableSave(
   )
   if (!save) return values
   // A model's own written save is its characteristic, not one the roster grants, so VS Data's typed save may stand for it.
-  if (isWrittenInvulnerableSave(save.source)) return [...values, { name: 'InSv', value: save.value }]
-  return [...values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] }]
+  if (isWrittenInvulnerableSave(save.source)) return withInvulnerableColumn(values, { name: 'InSv', value: save.value })
+  return withInvulnerableColumn(values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] })
 }
 
 function addGrantedWeaponAbilities(
