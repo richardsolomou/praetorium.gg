@@ -345,6 +345,18 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
+    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle): BSData up to 4, VS Data up to 3 at 1$/,
+    why: 'the card lets the Commander swap its main weapon for one of the list and take up to three more with duplicates, 4 of one weapon in all, which VS Data offers as two options and the reach counts as the larger of them',
+  },
+  {
+    check: 'wargear',
+    units: /^tau-empire\.pathfinder-team$/,
+    detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
+    why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
