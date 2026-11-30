@@ -92,6 +92,9 @@ const merged = <T extends Fielded>(whole: T, part: Partial<Fielded> = {}): T => 
   enhancements: [...whole.enhancements, ...(part.enhancements ?? [])],
 })
 
+// An option naming no pieces is its own piece.
+const piecesOf = (option: { name: string; pieces?: readonly string[] }) => option.pieces ?? [option.name]
+
 function UnitLikeBuilder({
   books,
   offered,
@@ -220,9 +223,7 @@ function UnitLikeBuilder({
   const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
     const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
     for (const [key, count] of Object.entries(fielded.wargear)) {
-      const found = options.find(
-        ({ choice, option }) => !choice.kind && (('pieces' in option ? option.pieces : undefined) ?? [option.name]).some((piece) => wargearKey(piece) === key),
-      )
+      const found = options.find(({ choice, option }) => !choice.kind && piecesOf(option).some((piece) => wargearKey(piece) === key))
       if (!found) continue
       const { choice, option } = found
       if (choice.room > 1) edit.spread(index, choice.key, (counts) => ({ ...counts, [option.id]: Math.min(count, choice.room) }))
