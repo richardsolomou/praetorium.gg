@@ -107,6 +107,9 @@ const releases: Release[] = composition.editions
 const current = releases[0]
 if (!current?.base) throw new Error(`${directory} keeps no VS Data release for its current rules version`)
 
+/** The datasheets a list may take: none VS Data marks unavailable, nor one that only enters with another (`perRoster: 0`). */
+const takenUnits = (release: Release) =>
+  release.definitions.all('unit').filter((unit) => !release.definitions.unavailable.has(unit.id) && unit.data.perRoster !== 0)
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
@@ -115,21 +118,18 @@ const hasEffects = (release: Release, id: string) => Object.keys(release.effects
 function datasheets(release: Release): Item[] {
   const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
   const built = new Set(native[release.id] ?? [])
-  return release.definitions
-    .all('unit')
-    .filter((unit) => !release.definitions.unavailable.has(unit.id))
-    .map((unit) => {
-      const verdict = verdicts.get(unit.id)
-      const reason = !release.choice
-        ? undefined
-        : !verdict
-          ? 'no catalogue datasheet stands for it'
-          : verdict.held
-            ? `held back: ${verdict.held}`
-            : (reasonOf(verdict.differences) ??
-              (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
-      return { name: unitName(unit), done: built.has(unit.id), reason }
-    })
+  return takenUnits(release).map((unit) => {
+    const verdict = verdicts.get(unit.id)
+    const reason = !release.choice
+      ? undefined
+      : !verdict
+        ? 'no catalogue datasheet stands for it'
+        : verdict.held
+          ? `held back: ${verdict.held}`
+          : (reasonOf(verdict.differences) ??
+            (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
+    return { name: unitName(unit), done: built.has(unit.id), reason }
+  })
 }
 
 /** The compared datasheets that agree on one of the parity tool's checks. */
@@ -262,7 +262,7 @@ const sectionOf = (faction: string) => {
   factions.set(faction, found)
   return found
 }
-const units = current.definitions.all('unit').filter((unit) => !current.definitions.unavailable.has(unit.id))
+const units = takenUnits(current)
 datasheets(current).forEach((item, at) => sectionOf(units[at]!.data.faction).groups[0]!.items.push(item))
 const allDetachments = current.definitions.all('detachment')
 detachments(current).forEach((item, at) => sectionOf(allDetachments[at]!.data.faction).groups[1]!.items.push(item))
