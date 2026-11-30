@@ -15,7 +15,8 @@ import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
 import { battleView } from '../../core/battleView'
-import { actingSeat, commandArmy, type Command } from '../../core/battle'
+import { actingSeat, commandArmy, refereeSeat, type Command } from '../../core/battle'
+import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { battleClock } from '../../core/battleClock'
 import { battleReport as foldReport } from '../../core/battleReport'
 import { battleLogThroughSeq, battleTimeline } from '../../core/battleReplay'
@@ -73,7 +74,8 @@ export function workspaceScreen(
     side,
     mission: rules ? resolvedMissionForSide(state, rules, side) : null,
   }))
-  const viewerSide = workspace.players.find((player) => player.id === viewerId)?.side
+  // A referee's mission is the side they act from, the opener's, as the service draws it.
+  const viewerSide = state.players.find((player) => player.id === actingSeat(state, viewerId))?.side
   const report = state.status === 'finished' ? workspaceReport(workspace, rules) : []
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
@@ -200,10 +202,15 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     const priced = calculateRosterPrice(savedRosterPriceInput(capturedRoster), catalogue, selected.rules)
     const problem = priced && rosterUseError(priced, capturedRoster)
     if (!priced || problem) throw new Error(problem || 'Army data is unavailable.')
-    const roster = rosterSnapshot(
+    // A referee's list fielded for a player carries neither the referee's alerts nor the list's notes, which are owner-only;
+    // the service freezes the player's own alerts onto it as it syncs.
+    const forPlayer = Boolean(command.playerId && command.playerId !== owner.id && refereeSeat(state, owner.id))
+    const fielded = rosterSnapshot(
       {
         ...capturedRoster,
-        reminders: fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
+        reminders: forPlayer
+          ? []
+          : fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
       },
       priced,
       unitBattleDetailsIn(
@@ -212,6 +219,7 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
+    const roster = forPlayer ? rosterWithoutUnitNotes(fielded) : fielded
     command =
       command.kind === 'attach-saved-roster'
         ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }

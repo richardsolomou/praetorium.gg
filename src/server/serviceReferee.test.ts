@@ -1,91 +1,8 @@
 import { expect, it } from 'vitest'
-import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
+import { type Command, reduceBattle } from '../core/battle'
 import { battleFoldArgs } from '../core/offlineBattle'
 import { builtRoster, roster } from '../core/battle.fixtures'
-import type { RepositoryPort } from './spacetimeRepository'
-import { PraetoriumService } from './service'
-
-const REFEREE = 'referee'
-const ANNA = 'anna'
-const BEN = 'ben'
-const NAMED = new Map([REFEREE, ANNA, BEN, 'member', 'stranger'].map((id) => [id, { id, name: id.toUpperCase(), image: null }]))
-
-/**
- * A product database for one group, which validates and appends commands as the module does: by the sender the service
- * names, refusing anything `validate` refuses for that sender.
- */
-function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 'member'] } = {}) {
-  const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
-  const append = (token: string, by: string, command: Command) => {
-    const history = battles.get(token)!
-    const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
-    const refusal = validate(state, by, command)
-    if (refusal) return refusal
-    history.log.push({ seq: state.seq + 1, by, at: history.log.length, command })
-    return null
-  }
-  const repository = {
-    namesByIds: async (ids: readonly string[]) => new Map(ids.flatMap((id) => (NAMED.has(id) ? [[id, NAMED.get(id)!]] : []))),
-    relationships: async () => [],
-    groupByToken: async () => ({
-      id: 'group-id',
-      token: 'group',
-      ownerId: 'owner',
-      members: members.map((userId) => ({
-        userId,
-        status: 'accepted',
-        role: admins.includes(userId) ? 'admin' : 'member',
-        name: userId,
-        image: null,
-      })),
-    }),
-    createBattle: async (input: { id: string; token: string; userId: string; opponentIds: string[]; initialCommands: Command[] }) => {
-      const seats = [{ id: input.userId, side: 0 }, ...input.opponentIds.map((id) => ({ id, side: 1 }))].map((seat) => ({
-        ...seat,
-        name: NAMED.get(seat.id)!.name,
-        image: null,
-        colour: null,
-        automated: false,
-      }))
-      battles.set(input.token, { battle: { id: input.id, token: input.token, createdAt: 0 }, players: seats, log: [] })
-      for (const command of input.initialCommands) {
-        const refusal = append(input.token, input.userId, command)
-        if (refusal) throw new Error(refusal)
-      }
-      return battles.get(input.token)!.battle
-    },
-    battleHistoryByToken: async (token: string) => structuredClone(battles.get(token)),
-    battleByToken: async (token: string) => structuredClone(battles.get(token)),
-    submit: async (
-      input: { battleId: string; userId: string; expectedSeq: number; command: Command },
-      _external: unknown,
-      resolve: (state: ReturnType<typeof reduceBattle>, command: Command) => Command = (_, command) => command,
-    ) => {
-      const [token, history] = [...battles].find(([, candidate]) => candidate.battle.id === input.battleId)!
-      const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
-      if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log: history.log }
-      const reason = append(token, input.userId, resolve(state, input.command))
-      return {
-        result: reason ? { outcome: 'refused', code: 'unclassified', reason } : { outcome: 'appended', seq: state.seq + 1 },
-        log: structuredClone(history.log),
-      }
-    },
-  } as unknown as RepositoryPort
-  const notices: unknown[] = []
-  const service = new PraetoriumService(
-    repository,
-    () => 0,
-    () => 0,
-    { notify: (sent: unknown[]) => void notices.push(...sent) } as never,
-  )
-  return { service, battles, notices }
-}
-
-async function refereed() {
-  const table = groupTable()
-  const { token } = await table.service.refereeBattle(REFEREE, { groupToken: 'group', playerIds: [ANNA, BEN], missionPackId: null })
-  return { ...table, token }
-}
+import { ANNA, BEN, REFEREE, groupTable, refereed } from './referee.fixtures'
 
 it('seats exactly the two players, counted for the group', async () => {
   const { battles, token } = await refereed()
@@ -165,4 +82,26 @@ it('keeps every player’s alerts and unit notes from the referee', async () => 
   log.push({ seq: log.length + 1, by: ANNA, at: 0, command: annotated(BEN) })
   const [screen, { workspace }] = await Promise.all([service.screen(token, REFEREE), service.battleWorkspace(token, REFEREE)])
   expect(JSON.stringify([screen, workspace])).not.toMatch(/secret/)
+})
+
+it('gives the referee the mission of the side they act from, so setup can finish', async () => {
+  const { service, token } = await refereed()
+  const opened = await service.screen(token, REFEREE)
+  const seq = opened.kind === 'battle' ? opened.view.seq : -1
+  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  const mission = { id: 'take-and-hold', name: 'Take and Hold', packId: null }
+  const rules = { missions: new Map([['reconnaissance|reconnaissance', mission]]) } as never
+  const screen = await service.screen(token, REFEREE, rules)
+  expect(screen.kind === 'battle' && screen.mission?.id).toBe('take-and-hold')
+})
+
+it('lets the referee begin the battle', async () => {
+  const { service, token } = await refereed()
+  const opened = await service.screen(token, REFEREE)
+  const seq = opened.kind === 'battle' ? opened.view.seq : -1
+  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  const { result } = await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
+  expect(result.outcome).toBe('appended')
 })

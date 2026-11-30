@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto'
 import { randomToken } from './random'
 import type { AdminBattle } from '../admin'
 import {
+  actingSeat,
   battleCapacity,
   type BattleEndReason,
   type Command,
@@ -853,7 +854,8 @@ export class PraetoriumService {
     if (rules) hydrateAuthoritativeAwards(state, rules)
     const view = battleView(history.battle, history.players, state, userId, refereeName)
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
-    const viewerSide = view.players.find((player) => player.id === userId)?.side
+    // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
+    const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
     return {
       kind: 'battle',
       view,

@@ -1,6 +1,7 @@
 import type { Roster } from '../core/battle'
 import { migratedEditionId, migratedEditionPick } from '../core/editionMigrations'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
+import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
@@ -13,17 +14,19 @@ import { rosterProblems } from '../core/rosterLegality'
 
 /**
  * A battle may field a roster a friend lent; a sealed event entry is sealed from the entrant's own rosters, without alerts,
- * which its battles field as they stand.
+ * which its battles field as they stand. A referee fielding one of their lists `for` a player freezes that player's
+ * alerts onto it and leaves the list's notes out, since both are owner-only and the seat is the player's.
  */
-export async function rosterForUse(userId: string, rosterId: string, options: { lent?: boolean; sealing?: boolean } = {}) {
+export async function rosterForUse(userId: string, rosterId: string, options: { lent?: boolean; sealing?: boolean; for?: string } = {}) {
   const usable = await app().service.rosterService.usableRoster(userId, rosterId)
   if (!usable || (usable.lentBy && !options.lent)) {
     throw new Response(options.lent ? 'this roster is not yours or lent to you' : 'you do not own this roster', { status: 403 })
   }
   const { roster: saved, lentBy } = usable
   // The player fielding a list brings their own alerts, a borrowed list included.
-  const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(userId)
-  return { saved, snapshot: { ...(await frozenRoster(saved, settings, options)), ...(lentBy ? { lentBy } : {}) } }
+  const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
+  const frozen = await frozenRoster(saved, settings, options)
+  return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 
 type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
