@@ -715,7 +715,7 @@ describe('force disposition', () => {
     ).toMatchObject({ disposition: null, dispositions: [] })
   })
 
-  it('prices compact catalogue detachment names from their rules references', () => {
+  it('reads compact catalogue detachment names from their rules references, priced by VS Data', () => {
     const loaded = bookOf({
       name: 'Adeptus Mechanicus',
       selectionEntries: [{ id: 'skitarii', name: 'Skitarii', type: 'unit' }],
@@ -747,6 +747,7 @@ describe('force disposition', () => {
         },
       ],
     })
+    loaded.vsPoints = vsDetachmentPoints({ haloscreed: ['Haloscreed Battleclade', 3], lords: ['Lords of the Forge', 1] })
     const detail = (id: string, name: string, points: number) => ({
       id,
       name,
