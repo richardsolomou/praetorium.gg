@@ -24,7 +24,7 @@ import { NO_RULE_SUMMARIES, type VsDataSummaries } from './vsDataSummaries'
 export type SummaryOwner = { catalogueId: string; subject: string }
 
 type MissionKind = 'mission-card' | 'mission-award' | 'mission-action' | 'mission-twist'
-type Award = { id?: string; criteria?: string | null }
+type Award = { id?: string }
 type MissionCard = { key: string; awards?: readonly Award[]; actions?: readonly { id: string }[] }
 
 export const datasheetOwner = (sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id'>): SummaryOwner => ({
@@ -131,9 +131,8 @@ export const printedRuleSummary = (finder: RuleSummaryFinder) => (record: Record
   return summary && servedRuleSummary(summary)
 }
 
-/** `AwardCondition`: an award's summary by its VS Data id, or by the token a battle saved. */
-export const awardSummary = (finder: RuleSummaryFinder, award: Award) =>
-  (award.id ? finder.mission('mission-award', award.id) : null) ?? (award.criteria ? finder.printed(award.criteria) : null)
+/** `AwardCondition`: an award's summary by its VS Data id. */
+export const awardSummary = (finder: RuleSummaryFinder, award: Award) => (award.id ? finder.mission('mission-award', award.id) : null)
 
 /**
  * A detachment's rules, enhancements, upgrades and Stratagems, each with the summary its page shows (`CardSummary`,
