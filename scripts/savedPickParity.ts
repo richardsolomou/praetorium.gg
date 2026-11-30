@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { battleSizeSelection } from '../src/core/evaluate'
 import { buildUnit } from '../src/core/roster'
-import { savedPickTranslations, withVsLoadout, withVsPicks } from '../src/core/savedPicks'
+import { withVsLoadout, withVsPicks } from '../src/core/savedPicks'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
 import { vsDataConstructionSchema, vsDataDefinitions, type VsDataDefinitions } from '../src/core/vsDataConstruction'
@@ -14,25 +14,24 @@ import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
+import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
 import { leaves, vsKnownWargear, vsSpelling, vsWargear } from '../src/shared/wargearSpellings'
 
 /**
  * The saved-pick gate, report-only: every list and unit loadout in a local production copy priced and checked as Praetorium does today
- * and again with each pick the frozen translations (`data-dev/saved-picks.json`, from `scripts/translateSavedPicks.ts`)
+ * and again with each pick the frozen translations (the run `scripts/translateSavedPicks.ts` writes to `data-dev/saved-picks.json`)
  * read as its `VsPick`, through VS Data's `priceVsRoster` and `checkVsUnit`. Per translated unit it compares the points,
  * the model count, the wargear (through the reviewed spellings, Enhancements and allegiances left out), and the
  * verdict: whether VS Data's `checkVsUnit` accepts it against whether the catalogue's own checks of the unit do. Per
  * list it compares the translated units' points. The list's verdict through VS Data's checker is the legality gate's. Prints counts by kind and rules version; writes the differing units to
  * `data-dev/saved-pick-parity.ndjson`, which names lists by ID, so it stays in `data-dev`.
  *
- *   pnpm exec tsx scripts/savedPickParity.ts [catalogue directory] [list copy] [translations]
+ *   pnpm exec tsx scripts/savedPickParity.ts [catalogue directory] [list copy] [translator run]
  */
 const directory = path.resolve(process.argv[2] ?? 'catalogue-data')
 const listFile = path.resolve(process.argv[3] ?? 'data-dev/production-lists.ndjson.gz')
-const translationOf = savedPickTranslations(
-  JSON.parse(fs.readFileSync(path.resolve(process.argv[4] ?? 'data-dev/saved-picks.json'), 'utf8')),
-)
+const translationOf = runTranslations(JSON.parse(fs.readFileSync(path.resolve(process.argv[4] ?? SAVED_PICKS_RUN), 'utf8')))
 const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
 if (!base) throw new Error(`${directory} has no base rules version`)
 const baseEdition = base.edition.id
