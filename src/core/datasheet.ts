@@ -41,6 +41,8 @@ export type Datasheet = {
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
   }[]
+  /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
+  bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
   enhancements?: Datasheet['abilities']
   composition: string[]

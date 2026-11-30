@@ -42,14 +42,6 @@ type Projection = NonNullable<ReturnType<typeof rosterDatasheetContext>> & Roste
 
 const weaponAbilityRulesByCatalogue = new WeakMap<LoadedCatalogue, ReturnType<typeof rulesNamed>>()
 
-/** Whether any reading of a rule has an effect only the model holding it gains. */
-const bearerOnly = (combat: TextFacts['combat']) =>
-  Boolean(
-    combat?.leaves.some((leaf) =>
-      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].some((choice) => choice.effects.some((effect) => effect.bearerOnly)),
-    ),
-  )
-
 /**
  * One unit's combatant for its datasheet: a rule's option can give a weapon ability its weapons lack, so every weapon
  * ability's rule comes with it.
@@ -421,10 +413,8 @@ function rosterCombatRules(
     if (judged) candidates.push(judged)
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
-    const recordFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
-    // No carrier holds a VS Data ability by its id yet, so one only its bearer gains is left uncalculated, never given to the whole unit.
-    const vsFacts =
-      recordFacts && ability.kind === 'wargear' && bearerOnly(recordFacts.combat) ? { ...recordFacts, combat: undefined } : recordFacts
+    // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
+    const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
     if (!ability.description && !vsFacts) continue
     const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(

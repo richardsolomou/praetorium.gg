@@ -119,9 +119,25 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       wargear: [...held].filter(([id, n]) => n > 0 && (definitions.get('wargear', id)?.name ?? id) === weapon.name).map(([id]) => id),
     }))
   const nameOf = (modelId: string) => definitions.get('model', modelId)?.name ?? modelId
+  // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone.
+  const abilitiesOf = (held: ReadonlyMap<string, number>, bearersOf: (id: string, n: number) => number) => {
+    const abilities: Record<string, number> = {}
+    for (const [id, n] of held)
+      if (n > 0)
+        for (const rule of definitions.get('wargear', id)?.data.rules ?? [])
+          abilities[vsAbilityId(rule)] = Math.max(abilities[vsAbilityId(rule)] ?? 0, bearersOf(id, n))
+    return Object.keys(abilities).length ? { abilities } : {}
+  }
   const carriers: CombatCarrier[] = [
-    ...lines.map((line) => ({ name: nameOf(line.model), models: line.models, weapons: armed(totalOf(line)) })),
-    ...(unitWide.size ? [{ name: unit?.name ?? unitId, models: 1, weapons: armed(unitWide), unitWide: true }] : []),
+    ...lines.map((line) => ({
+      name: nameOf(line.model),
+      models: line.models,
+      weapons: armed(totalOf(line)),
+      ...abilitiesOf(totalOf(line), (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
+    })),
+    ...(unitWide.size
+      ? [{ name: unit?.name ?? unitId, models: 1, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
+      : []),
   ]
   const held = new Map([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id)))
   const sizes = [...(unit?.data.sizes ?? [])].toSorted((left, right) => left - right)
@@ -135,6 +151,9 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     wargear: named(held),
   }
 }
+
+/** The id a VS Data ability a VS pick holds takes on its datasheet and its carriers, which its bearer-only effects match. */
+export const vsAbilityId = (ability: string) => `vs:${ability}`
 
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {
