@@ -110,7 +110,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(wrong).toEqual([])
   })
 
-  it('read a datasheet under a book only as a unit an ally entry offers that book’s faction, or as its own unit', () => {
+  it('read a datasheet under a book only as a unit an ally entry offers that book’s faction, as that faction’s own unit, or as its own unit', () => {
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
@@ -126,7 +126,11 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
         return [...unitOf].flatMap(([key, unit]) => {
           // A rules version that reads the datasheet as its own unit in the book says so under its own book key.
           if (!key.includes('/') || unitOf.get(key.slice(key.indexOf('/') + 1)) === unit) return []
-          const faction = definitions.get('faction', factionOf.get(key.slice(0, key.indexOf('/'))) ?? '')
+          const bookFaction = factionOf.get(key.slice(0, key.indexOf('/'))) ?? ''
+          // A datasheet the book links from another faction's catalogue reads as the book faction's own unit of its name
+          // (`ownUnitInBook`), as the Deathwatch book's Watch Master does.
+          if (definitions.get('unit', unit)?.data.faction === bookFaction) return []
+          const faction = definitions.get('faction', bookFaction)
           return faction?.data.allies?.some((ally) => ally.units.includes(unit)) ? [] : [`${edition} ${key}: ${unit}`]
         })
       })
