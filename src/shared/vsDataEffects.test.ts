@@ -289,7 +289,7 @@ it('offers a choice for MOUNTED units only to a unit that is MOUNTED, as Spear T
       description: '',
       scope: 'unit',
       keywords,
-    } as CombatRule)!.compiled!.choices.map((choice) => choice.option)
+    })!.compiled!.choices.map((choice) => choice.option)
   expect([options(['Infantry']), options(['Mounted'])]).toEqual([['LANCE'], ['LANCE', 'LETHAL HITS and LANCE']])
 })
 
