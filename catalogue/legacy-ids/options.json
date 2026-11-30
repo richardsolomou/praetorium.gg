@@ -21830,6 +21830,34 @@
             }
           }
         },
+        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|3f9c-21cb-d0ce-6013": {
+          "options": {
+            "aeldari-2.ghost-warrior.ghost-warrior-ranged-weapons": {
+              "aeldari-2.ghost-warrior.starcannon": 1
+            }
+          }
+        },
+        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|c6f7-1b5c-4a21-4fa8": {
+          "options": {
+            "aeldari-2.ghost-warrior.ghost-warrior-ranged-weapons": {
+              "aeldari-2.ghost-warrior.bright-lance": 1
+            }
+          }
+        },
+        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|ceeb-1089-9d20-83df": {
+          "options": {
+            "aeldari-2.ghost-warrior.ghost-warrior-ranged-weapons": {
+              "aeldari-2.ghost-warrior.shuriken-catapult": 1
+            }
+          }
+        },
+        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|f4eb-0801-1e0b-bbed": {
+          "options": {
+            "aeldari-2.ghost-warrior.ghost-warrior-ranged-weapons": {
+              "aeldari-2.ghost-warrior.flamer": 1
+            }
+          }
+        },
         "6bda-0fad-738a-895a/4d3e-c724-9abc-47a8|2254-e225-2452-e928": {
           "options": {
             "aeldari-2.ghost-warrior.ranged-weapons": {
@@ -21910,10 +21938,6 @@
       },
       "unit": "aeldari-2.ghost-warrior",
       "unmatched": [
-        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|3f9c-21cb-d0ce-6013",
-        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|c6f7-1b5c-4a21-4fa8",
-        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|ceeb-1089-9d20-83df",
-        "6bda-0fad-738a-895a/1887-1b28-9960-fec4|f4eb-0801-1e0b-bbed",
         "6bda-0fad-738a-895a/4d3e-c724-9abc-47a8|4506-71c3-ff7d-7d79",
         "6bda-0fad-738a-895a/94f9-51b0-0299-91a3|4584-b6bc-e3a7-f20c",
         "6bda-0fad-738a-895a/94f9-51b0-0299-91a3|7ad8-34c8-cb3f-8839",
