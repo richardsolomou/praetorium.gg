@@ -348,7 +348,15 @@ export function importParsedRoster(
   const built = priced ? asBuilt(result.units, priced, price) : result.units
   const units: ((typeof built)[number] & { vs?: VsPick })[] =
     priced && vsMaps && loaded && result.catalogueId
-      ? withImportedVsPicks(built, { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds }, loaded, vsMaps, priced, price)
+      ? withImportedVsPicks(
+          built,
+          { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
+          loaded,
+          (entryId) => buildUnit(entryId, loaded.index),
+          vsMaps,
+          priced,
+          price,
+        )
       : built
   const currentPoints = (units === built ? priced : price(units))?.points ?? null
   return {
