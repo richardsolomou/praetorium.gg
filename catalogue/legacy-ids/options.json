@@ -9150,6 +9150,7 @@
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|3845-704c-f117-d6c9": {
           "options": {
             "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
+              "astra-militarum.munitorum-servitors.heavy-bolter": -1,
               "astra-militarum.munitorum-servitors.plasma-cannon": 1
             }
           }
@@ -9157,16 +9158,13 @@
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|6683-a1f9-60ae-4f15": {
           "options": {
             "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
+              "astra-militarum.munitorum-servitors.heavy-bolter": -1,
               "astra-militarum.munitorum-servitors.multi-melta": 1
             }
           }
         },
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|cc00-dc37-26b5-1a48": {
-          "options": {
-            "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
-              "astra-militarum.munitorum-servitors.heavy-bolter": 1
-            }
-          }
+          "options": {}
         },
         "13fc-c701-a60e-7f27|7d97-1421-c456-d7b8": {
           "options": {
@@ -22029,15 +22027,12 @@
     "6cd-6624-587-13dd": {
       "choices": {
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|1de-cf40-1854-b7dd": {
-          "options": {
-            "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
-              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": 1
-            }
-          }
+          "options": {}
         },
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|2681-7961-8d53-546e": {
           "options": {
             "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
+              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": -1,
               "space-marines.astartes-servitors.plasma-cannon-and-close-combat-weapon": 1
             }
           }
@@ -22045,6 +22040,7 @@
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|49a5-cbeb-8a1d-f7f8": {
           "options": {
             "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
+              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": -1,
               "space-marines.astartes-servitors.multi-melta-and-close-combat-weapon": 1
             }
           }
@@ -29246,33 +29242,19 @@
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.meltagun": 1
             }
           }
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/626c-9f61-24a3-fbc0/815a-af8b-be03-d81|cfe7-3098-c6d7-8904": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.meltagun": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/7281-9fba-d635-602/eb21-23c9-458-12ed|4da2-139c-49e6-ba0d": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.plasma-gun": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/7281-9fba-d635-602/eb21-23c9-458-12ed|f1d9-59d-9090-fea6": {
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.plasma-gun": 1
             }
           }
         },
@@ -29280,33 +29262,19 @@
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.flamer": 1
             }
           }
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/b4-8945-1738-4dac/1efd-37a-cd81-24e7|b4ca-3173-442d-fa71": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.flamer": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/c10f-b066-53fa-33d8/fe97-358d-c703-da52|3e11-57ca-1378-f646": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-combi-bolter": {
-              "chaos-space-marines.chaos-bikers.combi-weapon": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/c10f-b066-53fa-33d8/fe97-358d-c703-da52|ec0-9420-add0-5c1c": {
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-combi-bolter": {
-              "chaos-space-marines.chaos-bikers.combi-weapon": 1
             }
           }
         },
