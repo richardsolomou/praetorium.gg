@@ -156,6 +156,23 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(unsure('949e-a880-28b3-bc9b/f645-cac3-1ad6-e9b4/4a22-5287-4358-314f|3bad-55f3-c2d1-65aa')).toBe(false)
   })
 
+  // A Mortifier's sarcophagus is a single pick on the entry both Mortifiers of a pair share, so taking it there gives
+  // both one, which no player's pick of the key does.
+  it('reads a single pick on an entry of several copies only where it holds one, as a Mortifier sarcophagus', () => {
+    const mortifiers = 'c17e-9345-c79b-ce1'
+    const key = 'd974-8966-7e4c-f3f7/f027-a14f-7bcb-90fd/b7f3-d0d1-889d-17d9|e8dd-ba31-be8a-ef32'
+    const sarcophagus = { 'adepta-sororitas.mortifiers.mortifier-wargear': { 'adepta-sororitas.mortifiers.anchorite-sarcophagus': 1 } }
+    expect(read(withKey(mortifiers, key, sarcophagus), mortifiers, key).status).toBe('match')
+  })
+
+  // The builder fills a Grot Tank with an additional weapon with both its shootas once the squad fields her; handing
+  // it that group again drops her, so the gate builds her from the spread that fields her.
+  it('reads a key that is the fill of a model the pick fields, as a Grot Tank shoota', () => {
+    const tanks = 'b8ac-a1b4-9950-8d39'
+    const key = 'ecdf-ba8b-e77f-cd26/8754-700f-73fd-23a9/1aa3-1f32-d7ce-bc99/e7e8-6c37-15ab-5b3b|b170-ceb8-c1cc-10eb'
+    expect(read(withKey(tanks, key, {}), tanks, key).status).toBe('match')
+  })
+
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {
     const key = '88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6'
     const furioso = options['e2d6-f4d8-8388-2312']!

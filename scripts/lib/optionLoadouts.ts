@@ -102,12 +102,31 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return counts
   }
 
+  /** The copies a unit holds of the entry nearest above a choice. */
+  const copiesAbove = (unit: CatalogueUnit, choiceKey: string) => {
+    const entryId = choiceKey
+      .split('/')
+      .slice(0, -1)
+      .findLast((id) => {
+        const definition = index.definitions.get(id)
+        return definition !== undefined && resolve(definition, index).type !== undefined
+      })
+    let copies = 0
+    const walk = (node: Selection) => {
+      if (node.id === entryId) copies += node.count ?? 1
+      for (const child of node.selections ?? []) walk(child)
+    }
+    walk(unit.selection)
+    return copies || 1
+  }
+
   /**
    * The BSData pick that takes a key on `at`, the datasheet's fielding at one size: the option its choice sits under is
    * taken first where `at` holds none of it (a choice another opens, or a model a squad fields none of, which a real
    * pick's squad spread fields), then the key's option, one more of it in a group of several. A group beneath a model the
    * pick fields that way is full at what she holds, as a group several such models share holds room for all of them
-   * (the Dominions' special weapons), so her option takes the place of her fill.
+   * (the Dominions' special weapons), so her option takes the place of her fill. A single pick on an entry of several
+   * copies is made for every copy, which one key cannot say, so it is not taken there.
    */
   const taking = (entryId: string, at: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
@@ -129,8 +148,10 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const from = offering(at.size.models) ?? (opened ? offering() : null)
     const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
     if (!from || !choice) return null
-    if (choice.room === 1) choices[choiceKey] = optionId
-    else
+    if (choice.room === 1) {
+      if (copiesAbove(from, choiceKey) > 1) return null
+      choices[choiceKey] = optionId
+    } else
       spreads[choiceKey] = oneMore(
         choice,
         optionId,
@@ -141,7 +162,10 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
             )
           : choice.room,
       )
-    const pick = buildUnit(entryId, index, from.size.models, choices, { spreads })
+    // Her group as the builder filled it is built from the spread that fields her, so the builder is not handed it again.
+    const unchanged = fielded && choice.options.every(({ id, count }) => spreads[choiceKey]?.[id] === count)
+    const built = unchanged ? Object.fromEntries(Object.entries(spreads).filter(([group]) => group !== choiceKey)) : spreads
+    const pick = buildUnit(entryId, index, from.size.models, choices, { spreads: built })
     return pick && { pick, choices, spreads }
   }
 
