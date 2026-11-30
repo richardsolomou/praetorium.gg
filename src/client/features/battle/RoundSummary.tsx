@@ -201,7 +201,7 @@ function SideTotals({ side, round, end, battleReady }: { side: Side; round: numb
           <li key={army.playerId} className="min-w-0">
             <p
               className={cn(
-                'font-display leading-tight font-bold [overflow-wrap:anywhere]',
+                'font-display font-bold [overflow-wrap:anywhere]',
                 team ? 'text-sm sm:text-xl' : 'text-lg sm:text-3xl',
                 colours.text,
               )}

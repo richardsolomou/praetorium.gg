@@ -270,7 +270,7 @@ function ScoredRounds({ rounds }: { rounds: { round: number; points: number }[] 
 /** A running total against the ceiling it plays to, or with its unit when nothing caps it. */
 function Total({ total, cap, stat, small = false }: { total: number; cap?: number | null; stat: string; small?: boolean }) {
   return (
-    <span className={cn('figure readout shrink-0 leading-none text-bone', small ? 'text-lg' : 'text-2xl')}>
+    <span className={cn('figure readout shrink-0 text-bone', small ? 'text-lg' : 'text-2xl')}>
       <span data-stat={stat}>{total}</span>
       <span className={cn('text-faint', small ? 'text-xs' : 'text-sm')}>{cap == null ? ' VP' : `/${cap}`}</span>
     </span>
@@ -311,7 +311,7 @@ function RoundScores({
             aria-label={`Round ${round}: ${played ? `${points} VP` : 'not played'}`}
             aria-current={current ? 'step' : undefined}
           >
-            <span aria-hidden="true" className={cn('figure readout block leading-tight', compact ? 'text-sm' : 'text-lg')}>
+            <span aria-hidden="true" className={cn('figure readout block', compact ? 'text-sm' : 'text-lg')}>
               {played ? points : '–'}
             </span>
             {labels ? (
