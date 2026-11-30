@@ -23,7 +23,7 @@ export function RosterChooser({
   forArmy,
   rosters,
   lent,
-  playerLists = [],
+  playerLists,
   savedCount,
   requiredLimit,
   orSmaller,
@@ -40,7 +40,7 @@ export function RosterChooser({
   /** Rosters friends have lent this player, which they may field as their own army. */
   lent: LentRoster[]
   /** The public lists of the player a referee chooses for, which the referee may field for them. */
-  playerLists?: Pick<LentRoster, 'summary' | 'points' | 'problem'>[]
+  playerLists: Pick<LentRoster, 'summary' | 'points' | 'problem'>[]
   savedCount: number
   requiredLimit: number | null
   /** Whether a list built for a smaller size fits too, as it does in a team battle. */

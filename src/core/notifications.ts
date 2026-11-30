@@ -212,7 +212,7 @@ function rosterPointsMessage(rosters: readonly (RosterPointsChange & { id: strin
   }
 }
 
-const battlePath = (token: string) => `/battles/${encodeURIComponent(token)}`
+const battlePath = (battleToken: string) => `/battles/${encodeURIComponent(battleToken)}`
 
 /** Where a battle's link joins it. */
 export function battleInvitePath(invite: string) {

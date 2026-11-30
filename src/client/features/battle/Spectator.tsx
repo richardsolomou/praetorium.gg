@@ -51,8 +51,9 @@ const ignoreCommand = (_command: Command) => {}
 /** Counts one watch of a battle by a reader with no seat in it, whichever screen they watch it on. */
 export function useSpectated(view: BattleView, table: Side[]) {
   const captured = useRef(false)
+  const watching = !takesPart(view)
   useEffect(() => {
-    if (captured.current || takesPart(view)) return
+    if (captured.current || !watching) return
     captured.current = true
     posthog.capture('battle_spectated', {
       status: view.status,
@@ -60,7 +61,7 @@ export function useSpectated(view: BattleView, table: Side[]) {
       player_count: view.players.length,
       sealedEvent: Boolean(view.sealedEventToken),
     })
-  }, [table, view.sealedEventToken, view.players, view.status])
+  }, [table, watching, view.sealedEventToken, view.players, view.status])
 }
 const emptyTimeline: readonly ReplayPoint[] = []
 const noReference = () => undefined
