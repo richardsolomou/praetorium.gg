@@ -5,7 +5,7 @@ import { type CatalogueIndex, definitionAndTarget, isAbilityProfile, type Profil
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { isUnitCompositionChoice, unitChoices } from '../core/unitChoices'
-import type { VsRosterData } from './vsDataLegality'
+import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
@@ -86,7 +86,13 @@ export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: stri
   if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
   let byEntry = guarded.get(vsRoster)
   if (!byEntry) guarded.set(vsRoster, (byEntry = new Map()))
-  if (!byEntry.has(entryId)) byEntry.set(entryId, vsShellRejection(shell, entryId, index) ? undefined : shell)
+  if (!byEntry.has(entryId)) {
+    const unit = vsRoster.units?.[entryId]
+    const data = unit ? vsRosterDefinitions(vsRoster).get('unit', unit)?.data : undefined
+    const flags = data as { legends?: boolean; crucible?: boolean } | undefined
+    const outsideMatchedPlay = !!(flags?.legends || flags?.crucible)
+    byEntry.set(entryId, vsShellRejection(shell, entryId, index, outsideMatchedPlay) ? undefined : shell)
+  }
   return byEntry.get(entryId)
 }
 
@@ -96,7 +102,7 @@ export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: stri
  * selection offers, one that picks a model or sets the squad's size; or, at any of its sizes, one that changes the
  * abilities its tree prints. Undefined where every choice keeps the tree's models and abilities.
  */
-export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
+export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex, abilities = true) {
   const selection = defaultSelection(entryId, index)
   if (!selection) return 'no tree'
   const fielded = new Set<string>()
@@ -120,6 +126,7 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, index:
         if (choice?.options.some((option) => option.profile !== undefined)) return 'picks a model'
       }
   // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
+  if (!abilities) return undefined
   const unit = buildUnit(entryId, index)
   if (!unit) return 'no tree'
   const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
