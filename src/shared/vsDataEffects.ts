@@ -549,7 +549,9 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
 
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const label = choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))).join(' · ')
-  const units = choice.conditions.find((condition) => condition.kind === 'for-units')
+  const units = choice.conditions.find(
+    (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
+  )
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
