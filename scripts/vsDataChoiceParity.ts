@@ -34,6 +34,7 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
@@ -628,6 +629,16 @@ for (const faction of loaded.factions) {
     if (!unitId) continue
     const own = definitions.get('unit', unitId)!.data.faction === book
     if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
+  }
+}
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+for (const faction of loaded.factions) {
+  const book = bookOf(faction.id)
+  if (!book) continue
+  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+    const unit = inBook(mapped, faction.id, entryId)
+    const data = unit ? definitions.get('unit', unit)!.data : undefined
+    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, faction.id)
   }
 }
 
