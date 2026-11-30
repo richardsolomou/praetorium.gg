@@ -676,11 +676,13 @@ function importTextRoster(
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
     const split = joinedSplit(unit, entryId, loaded.index)
-    // A unit reads straight into VS Data where it reads one way: a list spelled in BSData's names through the frozen
-    // per-choice map first, as today's reading reads BSData's names before the app's.
-    const bsData =
-      parsed.spelling !== 'app' && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
-    const vs = !guessed ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
+    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
+    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
+    // holds the map, so a device reads those lists through the catalogue as before.
+    const app = parsed.spelling === 'app'
+    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const vs =
+      !guessed && (app || bsData) ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
     if (vs)
       return [
         {
