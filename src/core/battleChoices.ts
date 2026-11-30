@@ -69,14 +69,13 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
       if (!choice.option) continue
-      const label = unshouted(choice.option)
+      // Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone.
+      const label = choice.option.split(' and ').map(unshouted).join(' and ')
       const effects = choice.effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
       const summary = rule.reading?.optionSummaries?.[choice.option]
       if (!options.has(label) || choice.label === choice.option) options.set(label, { label, effects, ...(summary ? { summary } : {}) })
     }
-    const listed = [...options.values()]
-    const combined = combinations(listed)
-    const chosen = listed.filter(({ label }) => !combined.has(label))
+    const chosen = [...options.values()]
     // Options worded as conditions, as a bonus that grows if the unit charged, are the player's to check rather than to pick.
     if (chosen.length < 2 || chosen.some(({ label }) => /^If /i.test(label))) return []
     const together = activators.flatMap((activator) => {
@@ -86,11 +85,8 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     const always = together.find((activator) => activator.always)
     const allowed = allowances.filter((allowance) => allowance.rules.includes(rule.name))
     const limit =
-      Math.max(
-        rule.reading?.picks ?? 1,
-        ...combined.values(),
-        ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : [])),
-      ) + allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
+      Math.max(rule.reading?.picks ?? 1, ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : []))) +
+      allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
     const also = allowed.flatMap((allowance) =>
       'also' in allowance
         ? chosen.filter(({ label }) => combatTextKey(label) === combatTextKey(allowance.also)).map(({ label }) => label)
@@ -104,43 +100,6 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     }))
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })
-}
-
-/**
- * The options a rule lists as combinations of its others, as Blessings of Khorne lists each pair of blessings, by label,
- * with how many options each joins: one whose effects are exactly those of the options its label names, which the
- * player picks one by one instead. Only a rule listing every combination of its options up to the largest is such a
- * list; one leaving some out, as Blood Tithe never lists Might of Khorne with another, limits its picks in a way the
- * options alone cannot say, so it keeps its combinations.
- */
-function combinations(options: readonly BattleChoice['options'][number][]) {
-  const byLabel = new Map(options.map((option) => [option.label, option]))
-  const effectsKey = (effects: readonly Effect[]) =>
-    effects
-      .map((effect) => JSON.stringify(effect))
-      .toSorted()
-      .join('\n')
-  const combined = new Map(
-    options.flatMap(({ label, effects }) => {
-      const parts = label.split(' and ')
-      const joined =
-        parts.length > 1 &&
-        parts.every((part) => byLabel.has(part)) &&
-        effectsKey(effects) === effectsKey(parts.flatMap((part) => byLabel.get(part)!.effects))
-      return joined ? [[label, parts.length] as const] : []
-    }),
-  )
-  const singles = options.length - combined.size
-  let every = 0
-  for (let size = 2; size <= Math.max(0, ...combined.values()); size++) every += choose(singles, size)
-  return combined.size === every ? combined : new Map<string, number>()
-}
-
-/** How many ways there are to pick `size` of `count` things. */
-function choose(count: number, size: number) {
-  let ways = 1
-  for (let at = 0; at < size; at++) ways = (ways * (count - at)) / (at + 1)
-  return ways
 }
 
 /** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */
