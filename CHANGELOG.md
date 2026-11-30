@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.283.5 (2026-11-30)
+
+### Patch Changes
+
+- 80c0dd6: [reference] The Falcon, Wave Serpent and Vampire Raider datasheets name the units their transport exclusion excepts.
+- 80c0dd6: [reference] The Hierophant and Tyrannocyte datasheets say only models with more than 1 Wound take up extra transport space.
+
 ## 0.283.4 (2026-11-30)
 
 ### Patch Changes
