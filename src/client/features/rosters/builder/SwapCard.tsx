@@ -98,7 +98,8 @@ export function SwapCard({
                   onClick={() => take(move, row.key)}
                   className="rounded-md border border-edge px-1 py-0.5 hover:bg-raised"
                 >
-                  <Delta move={move} weapon={row.key} />
+                  {/* A weapon held already shows the one it would add as well. */}
+                  <Delta move={move} weapon={row.count ? '' : row.key} />
                 </button>
               ))}
             </span>

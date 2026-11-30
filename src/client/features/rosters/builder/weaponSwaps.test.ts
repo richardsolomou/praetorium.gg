@@ -3,13 +3,14 @@ import type { LoadoutChoice, LoadoutModel, WeaponProfileData } from './loadoutMo
 import { drawsAsSwaps, stepsFor, type SwapRow, undoSteps, weaponSwaps } from './weaponSwaps'
 
 /** A group as VS Data names it: the model, then the weapons it replaces. */
-const group = (key: string, gone: string, options: string[], chosen = ''): LoadoutChoice => ({
+const group = (key: string, gone: string, options: string[], chosen = '', model = 'Lieutenant'): LoadoutChoice => ({
   key,
-  name: `Lieutenant ${gone}`,
+  name: `${model} ${gone}`,
   chosen,
   optional: true,
   carried: false,
   room: 1,
+  ownSlot: true,
   uniform: false,
   owner: null,
   options: options.map((name) => ({ id: name, name, points: 0, count: chosen === name ? 1 : 0, min: 0, max: 1 })),
@@ -35,7 +36,11 @@ const lieutenant = (answers: Record<string, string> = {}) => {
   ]
   const model: LoadoutModel = {
     name: 'Lieutenant',
-    fixed: [{ name: 'Bolt Pistol' }, { name: 'Ceramite Fists' }, { name: 'Master-crafted Bolter' }],
+    // As VS Data counts them: what a swap answered now took away is no longer held.
+    fixed: ['Bolt Pistol', 'Ceramite Fists', 'Master-crafted Bolter'].map((name) => ({
+      name,
+      count: choices.some((choice) => choice.chosen && choice.name.slice('Lieutenant '.length).split(' and ').includes(name)) ? 0 : 1,
+    })),
     members: [{ id: 'lieutenant', choiceKey: null, baseCount: 1 }],
     rows: choices.flatMap((choice) => choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name }))),
   }
@@ -106,6 +111,20 @@ describe('weapon swaps', () => {
       ['pistol', ''],
       ['pair', 'Master-crafted Power Weapon and Neo-volkite Pistol'],
     ])
+  })
+
+  it('counts starting weapons held twice and offers another of one already held', () => {
+    const choices = [group('launcher', 'Missile Launcher', ['Twin Cannon'], '', 'Knight')]
+    const model: LoadoutModel = {
+      name: 'Knight',
+      fixed: [{ name: 'Twin Cannon', each: { knight: 1 } }, { name: 'Missile Launcher' }, { name: 'Heavy Stubber', each: { knight: 3 } }],
+      members: [{ id: 'knight', choiceKey: null, baseCount: 1 }],
+      rows: [{ choiceKey: 'launcher', optionId: 'Twin Cannon', name: 'Twin Cannon' }],
+    }
+    const rows = weaponSwaps(model, choices, weapons)
+    const row = (name: string) => rows.find((candidate) => candidate.name === name)!
+    expect(row('Heavy Stubber').count).toBe(3)
+    expect(row('Twin Cannon').ways.map(said)).toEqual([{ gains: ['Twin Cannon'], losses: ['Missile Launcher'] }])
   })
 
   it('undoes a change by clearing before giving back', () => {

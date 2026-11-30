@@ -1,5 +1,12 @@
 import { sameWargear, wargearKey } from '../../../../core/wargearNames'
-import { type LoadoutChoice, type LoadoutModel, modelCount, weaponProfilesFor, type WeaponProfileData } from './loadoutModel'
+import {
+  type LoadoutChoice,
+  loadoutFixedCount,
+  type LoadoutModel,
+  modelCount,
+  weaponProfilesFor,
+  type WeaponProfileData,
+} from './loadoutModel'
 
 /**
  * A one-model card read as the weapons it can hold rather than the option groups that hand them out.
@@ -67,6 +74,12 @@ const partKey = (part: string) => {
 }
 const partsKey = (parts: readonly string[]) => parts.map(partKey).sort().join('|')
 
+/**
+ * The option a group holds, read from the counts: a press is drawn from the list's draft before its price comes back,
+ * and VS Data names a group's answer by its counts alone, so `chosen` can lag a press behind.
+ */
+const answerOf = (choice: LoadoutChoice) => choice.options.find((option) => option.count > 0)?.id ?? ''
+
 const overlaps = (left: readonly string[], right: readonly string[]) => left.some((name) => right.some((other) => sameWargear(name, other)))
 
 /**
@@ -99,12 +112,20 @@ export function drawsAsSwaps(model: LoadoutModel, choices: readonly LoadoutChoic
     groups.length > 0 &&
     groups.every(
       ({ choice, gone }) =>
-        gone.length > 0 && choice.room <= 1 && !choice.carried && !choice.uniform && !choice.options.some((option) => option.wholeSquad),
+        gone.length > 0 &&
+        choice.ownSlot &&
+        choice.room <= 1 &&
+        !choice.carried &&
+        !choice.uniform &&
+        !choice.options.some((option) => option.wholeSquad),
     )
   )
 }
 
-/** What the model holds when each group gives the answer `answer` returns. */
+/**
+ * What the model holds when each group gives the answer `answer` returns. Its card counts the starting weapons it
+ * still holds, so each swap answered now hands back what it took before the answers asked for are given.
+ */
 function holding(model: LoadoutModel, groups: readonly SwapGroup[], answer: (choice: LoadoutChoice) => string) {
   const held = new Map<string, Counted>()
   const add = (name: string, count: number) => {
@@ -113,7 +134,9 @@ function holding(model: LoadoutModel, groups: readonly SwapGroup[], answer: (cho
     entry.count = Math.max(0, entry.count + count)
     held.set(key, entry)
   }
-  for (const piece of model.fixed) add(piece.name, 1)
+  const choices = groups.map(({ choice }) => choice)
+  for (const piece of model.fixed) add(piece.name, loadoutFixedCount(model, piece, choices))
+  for (const { choice, gone } of groups) if (answerOf(choice)) for (const name of gone) add(name, 1)
   for (const { choice, gone } of groups) {
     const option = choice.options.find((candidate) => candidate.id === answer(choice))
     if (!option) continue
@@ -159,14 +182,14 @@ function leanest(moves: readonly SwapMove[]) {
  * puts down any other group's answer that gives up one of the same weapons, as the steps of `stepsFor` do.
  */
 function movesFrom(model: LoadoutModel, groups: readonly SwapGroup[]) {
-  const now = holding(model, groups, (choice) => choice.chosen)
+  const now = holding(model, groups, answerOf)
   const moves: SwapMove[] = []
   for (const { choice, gone } of groups) {
     for (const answer of ['', ...choice.options.map((option) => option.id)]) {
-      if (answer === choice.chosen) continue
-      const next = new Map(groups.map((group) => [group.choice.key, group.choice.chosen]))
+      if (answer === answerOf(choice)) continue
+      const next = new Map(groups.map((group) => [group.choice.key, answerOf(group.choice)]))
       for (const other of groups)
-        if (other.choice !== choice && other.choice.chosen && overlaps(other.gone, gone)) next.set(other.choice.key, '')
+        if (other.choice !== choice && answerOf(other.choice) && overlaps(other.gone, gone)) next.set(other.choice.key, '')
       next.set(choice.key, answer)
       const { gains, losses } = differ(
         now,
@@ -175,7 +198,7 @@ function movesFrom(model: LoadoutModel, groups: readonly SwapGroup[]) {
       if (!gains.length && !losses.length) continue
       const pointsOf = (group: LoadoutChoice, id: string | undefined) => group.options.find((option) => option.id === id)?.points ?? 0
       const points = groups.reduce(
-        (total, { choice: group }) => total + pointsOf(group, next.get(group.key)) - pointsOf(group, group.chosen),
+        (total, { choice: group }) => total + pointsOf(group, next.get(group.key)) - pointsOf(group, answerOf(group)),
         0,
       )
       moves.push({ choice, optionId: answer, gone, points, gains, losses })
@@ -225,7 +248,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
   // The weapons of a set taken now, which any other pick that removes one of them breaks up.
   const setParts = new Set(
     groups.flatMap(({ choice, gone }) => {
-      const option = gone.length > 1 ? choice.options.find((candidate) => candidate.id === choice.chosen) : undefined
+      const option = gone.length > 1 ? choice.options.find((candidate) => candidate.id === answerOf(choice)) : undefined
       return option ? partsOf(option.name).map((part) => wargearKey(partWeapon(part).name)) : []
     }),
   )
@@ -266,7 +289,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
       )
       if (!option) return []
       const move = moves.find((candidate) => candidate.choice === group.choice && candidate.optionId === option.id) ?? null
-      return [{ group, optionId: option.id, active: group.choice.chosen === option.id, move }]
+      return [{ group, optionId: option.id, active: answerOf(group.choice) === option.id, move }]
     })
     // Breaking up a set is done the least way: a single swap, which hands back what the set replaced.
     const breaker =
@@ -297,10 +320,11 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
       optional: isOptional,
       slots: slots.length > 1 ? slots : [],
       tap,
-      ways: !count && !tap && slots.length <= 1 ? takes : [],
+      // A weapon held can still be taken again in another place, as a Knight Tyrant's second Twin Desecrator Cannon.
+      ways: !tap && slots.length <= 1 && !(count && isOptional) ? takes : [],
       points: count
         ? groups.reduce((total, { choice }) => {
-            const option = choice.options.find((candidate) => candidate.id === choice.chosen)
+            const option = choice.options.find((candidate) => candidate.id === answerOf(choice))
             const gives = option?.points && partsOf(option.name).some((part) => sameWargear(partWeapon(part).name, name))
             return total + (gives ? option.points : 0)
           }, 0)
@@ -314,20 +338,23 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
 export function stepsFor(move: SwapMove, model: LoadoutModel, choices: readonly LoadoutChoice[]): [string, string][] {
   const groups = swapGroupsOf(model, choices)
   const clear = groups.flatMap(({ choice, gone }): [string, string][] =>
-    choice !== move.choice && choice.chosen && overlaps(gone, move.gone) ? [[choice.key, '']] : [],
+    choice !== move.choice && answerOf(choice) && overlaps(gone, move.gone) ? [[choice.key, '']] : [],
   )
   return [...clear, [move.choice.key, move.optionId]]
 }
 
 /** Every group's answer, as a move found it, so an undo can give them back. */
 export const answersOf = (model: LoadoutModel, choices: readonly LoadoutChoice[]) =>
-  new Map(swapGroupsOf(model, choices).map(({ choice }) => [choice.key, choice.chosen]))
+  new Map(swapGroupsOf(model, choices).map(({ choice }) => [choice.key, answerOf(choice)]))
 
 /**
  * The answers that put every group back as it was: those to clear first, so a set given back is not blocked by a swap
  * still standing in its way, then those to give again.
  */
 export function undoSteps(before: ReadonlyMap<string, string>, choices: readonly LoadoutChoice[]): [string, string][] {
-  const changed = [...before].filter(([key, chosen]) => choices.find((choice) => choice.key === key)?.chosen !== chosen)
+  const changed = [...before].filter(([key, chosen]) => {
+    const choice = choices.find((candidate) => candidate.key === key)
+    return choice !== undefined && answerOf(choice) !== chosen
+  })
   return [...changed.filter(([, chosen]) => !chosen), ...changed.filter(([, chosen]) => chosen)]
 }

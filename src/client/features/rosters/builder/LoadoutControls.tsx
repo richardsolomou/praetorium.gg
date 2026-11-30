@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
@@ -184,7 +184,10 @@ export function WargearRow({
         ? {
             role: 'button',
             tabIndex: 0,
-            onClick: onSelect,
+            // A press on a control inside, such as a keyword's tooltip, is that control's alone.
+            onClick: (event: MouseEvent<HTMLLIElement>) => {
+              if ((event.target as Element).closest('a, button, input, [role="button"]') === event.currentTarget) onSelect()
+            },
             onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
               if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
               event.preventDefault()
