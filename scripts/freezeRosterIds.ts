@@ -8,7 +8,7 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { retainedRules } from '../src/core/retainedRosterRules'
 import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
-import { ownUnitInBook } from './lib/bookUnits'
+import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { freezeLegacyIds } from './lib/legacyIdFiles'
 
 /**
@@ -104,13 +104,6 @@ const factionSchema = z.object({
 const manifestSchema = z.object({
   categories: z.array(z.object({ name: z.string(), records: z.array(z.object({ id: z.string(), kind: z.string(), path: z.string() })) })),
 })
-
-/** Names as printed, compared by their letters and digits alone: the sources differ in case, spacing, hyphens and commas. */
-const same = (name: string) =>
-  name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
 
 type VsDetachment = { id: string; name: string; faction: string; enhancements?: string[] }
 
@@ -359,8 +352,8 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           : from && from.id !== book.id
             ? ownUnitInBook(
                 { faction, parent: vs.armies.get(faction)?.parent },
-                { id: unit, legends: vs.legends.has(unit) },
-                (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => named.id),
+                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit) },
+                (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => ({ id: named.id, name: named.name ?? '' })),
               )
             : undefined
         if (scoped) {
