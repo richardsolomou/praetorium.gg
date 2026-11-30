@@ -41,6 +41,11 @@ export type TextFacts = {
   ownWeaponGrant?: GrantedWeaponKeyword
   ledWeaponGrant?: GrantedWeaponKeyword
   invulnerableSave?: string
+  /**
+   * A save only models with these keywords always have, as a Detachment rule gives some of its models; a reader applies it
+   * per model, as `limitedDefences` does a profile's `modelKeywords`, never to a whole unit some of whose models lack them.
+   */
+  invulnerableSaveFor?: { value: string; keywords: string[] }
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
@@ -78,8 +83,12 @@ export type WrittenAbilityGrant =
       condition?: string
       /** Applies only under a further condition the rule's summary alone states, as a distance. */
       conditional?: true
+      /** Applies only while the player has picked this option of the rule, as its combat choices name it. */
+      option?: string
+      /** The keywords of the units it reaches, as a Detachment rule names them. */
+      recipients?: string[]
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true }
+  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 /**
  * An ability a rule gives up to `count` units the player picks as the battle begins, each matching one of `recipients`

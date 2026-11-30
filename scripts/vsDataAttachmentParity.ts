@@ -10,7 +10,15 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { admitsHost, attachmentOf, attachmentPartyOf, attachmentRoles, inArmy, referenceAttachmentOf } from '../src/core/attach'
+import {
+  admitsHost,
+  attachmentOf,
+  attachmentPartyOf,
+  attachmentRoles,
+  inArmy,
+  referenceAttachmentOf,
+  vsDecidesHost,
+} from '../src/core/attach'
 import { type CatalogueIndex, nameOf } from '../src/core/catalogue'
 import { defaultSelection } from '../src/core/expand'
 import { nonMatchedPlayKind, normalizedName } from '../src/core/name'
@@ -36,7 +44,7 @@ const kind = (name: string) => nonMatchedPlayKind(name) ?? 'matched'
 
 /**
  * `readerMissed` and `unhosted` are added pairs that are not VS Data's own reading: the catalogue's reader reads no host
- * for the joiner or prints the host by another name, or the host has no VS Data unit to decide it.
+ * for the joiner or prints the host by another name where VS Data does not decide it, or the host has no VS Data unit.
  */
 type Pairs = { lost: string[]; added: string[]; conditional: string[]; roleChanged: string[]; readerMissed: string[]; unhosted: string[] }
 const vsHosts = new Set((index.attachmentHosts ?? []).map(normalizedName))
@@ -74,6 +82,7 @@ for (const catalogue of index.catalogues.values()) {
       sheet,
     }
   })
+  const hostKeywords = new Map(units.map((unit) => [unit.name, unit.keywords]))
   // Entries sharing a name in one book, as a codex and its allied copy, count once.
   const counted = new Set<string>()
   for (const joiner of units) {
@@ -127,7 +136,12 @@ for (const catalogue of index.catalogues.values()) {
     const found: Pairs = {
       lost: [...was.keys()].filter((host) => !now.has(host)).map((host) => `${was.get(host)} ${host}`),
       added: added.map((host) => `${now.get(host)} ${host}`),
-      readerMissed: added.filter((host) => readsNone || printedOtherwise(host)).map((host) => `${now.get(host)} ${host}`),
+      // Where VS Data decides the host, the builder takes its answer, so the legacy reader missing it is no work.
+      readerMissed: added
+        .filter(
+          (host) => (readsNone || printedOtherwise(host)) && vsDecidesHost(index, joiner.id, host, hostKeywords.get(host)) === undefined,
+        )
+        .map((host) => `${now.get(host)} ${host}`),
       unhosted: added.filter((host) => !vsHosts.has(normalizedName(host))).map((host) => `${now.get(host)} ${host}`),
       conditional: [...was.keys()].filter((host) => now.has(host) && !held.has(host)).map((host) => `${now.get(host)} ${host}`),
       roleChanged: [...was.keys()]

@@ -86,6 +86,15 @@ const awardSchema = z.object({
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
 
+const actionSchema = memberSchema.extend({
+  card: z.string(),
+  starts: z.object({
+    phase: phaseSchema,
+    turn: turnSchema,
+    at: z.literal('start').optional(),
+    fromRound: z.number().int().min(2).optional(),
+  }),
+})
 /** A VS Data mission pack, format 1: what a player decides and scores in one pack. */
 export const vsDataMissionPackSchema = z.object({
   formatVersion: z.literal(1),
@@ -145,6 +154,11 @@ export const vsDataMissionPackSchema = z.object({
         .catch(undefined),
     }),
   ),
+  // When each card's action can be started; one this cannot read is left out rather than failing the pack.
+  actions: z
+    .array(z.unknown())
+    .default([])
+    .transform((actions) => actions.flatMap((action) => actionSchema.safeParse(action).data ?? [])),
 })
 
 const terrainPointSchema = z.object({ x: z.number(), y: z.number() })
@@ -203,7 +217,6 @@ export type VsDataWindow = z.infer<typeof windowSchema>
 export const isUnresolved = (value: unknown): value is { unresolved: string } =>
   Boolean(value && typeof value === 'object' && 'unresolved' in value)
 const countedSchema = z.array(z.tuple([z.string(), z.number().int()]))
-const selectorsSchema = z.object({ selectors: z.array(z.string()) })
 
 const plainBaseSchema = z.union([
   z.enum(['hull', 'unique']),
@@ -295,8 +308,28 @@ export const vsDataUnitSchema = z.object({
   transport: z
     .object({
       loads: z.array(z.array(z.object({ count: z.string(), limit: z.number().int(), selectors: z.array(z.string()) }))).optional(),
-      excluded: z.array(selectorsSchema).optional(),
-      space: z.array(selectorsSchema.partial().extend({ size: z.number().int() })).optional(),
+      // A model is refused where it matches `selectors` (if any) and has more Wounds than `moreWoundsThan` (if any),
+      // unless it matches `except`.
+      excluded: z
+        .array(
+          z
+            .object({
+              selectors: z.array(z.string()).optional(),
+              moreWoundsThan: z.number().int().min(1).optional(),
+              except: z.array(z.string()).optional(),
+            })
+            .refine((entry) => entry.selectors?.length || entry.moreWoundsThan !== undefined, 'An exclusion names selectors or Wounds'),
+        )
+        .optional(),
+      space: z
+        .array(
+          z.object({
+            selectors: z.array(z.string()).optional(),
+            moreWoundsThan: z.number().int().min(1).optional(),
+            size: z.number().int(),
+          }),
+        )
+        .optional(),
       firingDeck: z.number().int().optional(),
     })
     .optional(),

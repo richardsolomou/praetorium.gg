@@ -39,7 +39,6 @@ import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText } from '../../../components/RuleText'
-import { useRuleSummary } from '../../../ruleSummaries'
 import { Blocks, blocksText, RuleSummarySkeleton, RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
 import {
   DatasheetUnit,
@@ -149,7 +148,6 @@ export function FactionDatasheet() {
             transport={sheet.transport}
             profiles={structured.transport}
             abilities={abilities}
-            rules={sheet.keywordRules}
             catalogueId={faction.id}
             entryId={sheet.id}
           />
@@ -597,27 +595,24 @@ export function TransportReference({
   transport,
   profiles,
   abilities,
-  rules,
   catalogueId = '',
   entryId = '',
 }: {
   transport: string | null
   profiles: readonly Pick<DisplayProfile, 'id'>[]
   abilities: readonly Pick<DisplayAbility, 'name'>[]
-  rules: KeywordRule[]
   catalogueId?: string
   entryId?: string
 }) {
   const shown = transport && separateTransport({ transport, abilities })
-  const { summary } = useRuleSummary(shown ?? '')
   const unit = useVsDataUnit(catalogueId, entryId)
   const facts = unit ? unitTransport(unit) : []
-  // A capacity VS Data cannot type, as the Manta's, shows as its summary of the unit's Transport ability instead.
-  const ofUnit = useUnitAbilitySummary('Transport', Boolean(shown) && !summary && !facts.length)
+  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
+  const summary = useUnitAbilitySummary('Transport', Boolean(shown))
   if (!transport && !facts.length) return null
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
   // Only a summary of the rule and VS Data's transport facts are ever shown, so a rule with neither leaves no section.
-  if (!(shown && summary) && !ofUnit && !facts.length) return anchors
+  if (!summary && !facts.length) return anchors
   return (
     <section>
       {anchors}
@@ -628,8 +623,7 @@ export function TransportReference({
             <Runs runs={line} />
           </p>
         ))}
-        {shown && summary ? <RuleText text={shown} rules={rules} className={facts.length ? 'mt-2' : 'mt-0'} /> : null}
-        {ofUnit && !summary ? <RuleSummaryText summary={ofUnit} className="mt-0" /> : null}
+        {summary ? <RuleSummaryText summary={summary} className={facts.length ? 'mt-2' : 'mt-0'} /> : null}
       </div>
     </section>
   )
