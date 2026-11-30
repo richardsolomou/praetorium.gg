@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.282.0 (2026-11-30)
+
+### Minor Changes
+
+- eefe59f: [simulator] Calculate attacks with or against a unit whose attachments break the rules, such as a lone Support character, while still showing which rule it breaks.
+
 ## 0.281.0 (2026-11-30)
 
 ### Minor Changes
