@@ -328,9 +328,10 @@ export function changedDraftSpreadCounts(
  * choices; every choice either pick holds is listed, so one the draft let go of reads 0.
  */
 export function changedDraftVsCounts(current: VsPick, evaluated: VsPick | undefined) {
-  const now = { ...current.options, [VS_MODELS]: current.models }
-  const before = { ...evaluated?.options, [VS_MODELS]: evaluated?.models ?? {} }
-  const filled = (counts: Readonly<Record<string, Readonly<Record<string, number>>>>) =>
+  type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>
+  const now: Counts = { ...current.options, [VS_MODELS]: current.models }
+  const before: Counts = { ...evaluated?.options, [VS_MODELS]: evaluated?.models ?? {} }
+  const filled = (counts: Counts) =>
     Object.fromEntries(
       [...new Set([...Object.keys(now), ...Object.keys(before)])].map((key) => [
         key,
