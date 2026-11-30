@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.284.0 (2026-11-30)
+
+### Minor Changes
+
+- 2cd569a: [rosters] A character whose wargear only swaps weapons, such as a Lieutenant, lists each weapon once, shows what each pick adds and replaces before you press it, and lets you undo the last change.
+
 ## 0.283.8 (2026-11-30)
 
 ### Patch Changes
