@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.65 (2026-11-30)
+
+### Patch Changes
+
+- 08f6c66: [battles] The side panel keeps missions and Stratagems in the same order in every phase.
+
 ## 0.280.64 (2026-11-30)
 
 ### Patch Changes
