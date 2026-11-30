@@ -416,7 +416,7 @@ export function app(): App {
       warm(instance, untilBuilt, () => {
         const { construction } = instance
         return Promise.all([
-          warmPlayedArmies().then(warmDiscoverCounts),
+          Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
           prepareRecentPickers(() => instance.construction === construction),
         ])
       }),
