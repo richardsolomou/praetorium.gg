@@ -28,11 +28,12 @@ const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The most public battles Played counts walk, in the feed's largest pages; past it the counts are left out rather than undercounted. */
 const PLAYED_COUNT_BATTLES = 500
 const PLAYED_COUNT_PAGES = 20
-type ListedArmy = PlayedArmy & { battleId: string; activityAt: number }
+type FieldedArmy = PlayedArmy & { battleId: string }
+type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
   private readonly publicFeedHeld = new Map<string, { until: number; page: Promise<unknown> }>()
-  private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: PlayedArmy }[] | null> } | null = null
+  private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: FieldedArmy }[] | null> } | null = null
 
   constructor(
     private readonly repository: RepositoryPort,
@@ -191,14 +192,14 @@ export class BattleFeedService {
 
   private async walkPlayedArmies(factions: readonly BattleFaction[]) {
     const factionsById = byId(factions)
-    const armies: { seated: readonly string[]; army: PlayedArmy }[] = []
+    const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
     let before: BattlesCursor | undefined
     for (let page = 0; page < PLAYED_COUNT_PAGES; page++) {
       const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null })
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
-          armies.push({ seated, army })
+          armies.push({ seated, army: { ...army, battleId: card.battle.id } })
       }
       if (!nextCursor) return armies
       before = nextCursor
@@ -224,7 +225,7 @@ export class BattleFeedService {
   }
 
   /** The picks each army fielded, read from its battle's log; only the armies a page prices need them. */
-  async playedArmyPicks(armies: readonly ListedArmy[]) {
+  async playedArmyPicks(armies: readonly FieldedArmy[]) {
     if (!armies.length) return []
     const ids = [...new Set(armies.map((army) => army.battleId))]
     const histories = await this.repository.battlesByIds(ids)

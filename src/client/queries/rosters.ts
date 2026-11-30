@@ -29,6 +29,7 @@ import {
   winningList,
   winningLists,
   rosterDiscoveryCounts,
+  discoverCounts,
   factionDatasheets,
   homeRosters,
   loadoutDatasheets,
@@ -52,6 +53,7 @@ import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { byId, chunks } from '../../core/collections'
+import type { DiscoverCountsFilter } from '../../core/discoverCounts'
 import {
   collectionCountsKey,
   collectionKey,
@@ -88,6 +90,15 @@ export const rosterDiscoveryCountsQuery = (view: RosterAudience | 'played') =>
     queryKey: ['roster-discovery-counts', view],
     queryFn: () => rosterDiscoveryCounts({ data: { view } }),
     staleTime: SSR_STALE_TIME,
+  })
+
+/** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
+export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
+  queryOptions({
+    queryKey: ['discover-counts', filter],
+    queryFn: () => discoverCounts({ data: filter }),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   })
 
 /** Recent tournament placings whose lists import cleanly; null lists while the server is still reading them. */

@@ -17,7 +17,8 @@ import { byId, groupBy, uniqueBy } from '../../../core/collections'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
-import { DISCOVERY_COUNT_FACETS, rulesVersionStatus, type DiscoveryCounts } from '../../../core/rosterDiscoveryScope'
+import { DISCOVERY_COUNT_FACETS, rulesVersionStatus } from '../../../core/rosterDiscoveryScope'
+import { DISCOVER_COUNT_FACETS } from '../../../core/discoverCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
@@ -36,6 +37,7 @@ import {
   playedArmiesQuery,
   type QueryData,
   rosterDiscoveryCountsQuery,
+  discoverCountsQuery,
   trendingRostersQuery,
   unitsQuery,
 } from '../../queries'
@@ -61,7 +63,15 @@ import { FactionMark } from '../../components/FactionMark'
 import { battleOutcomeStage } from '../../battleStage'
 import { OwnerLink } from './OwnerLink'
 import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch } from './rosterSearch'
-import { DISCOVER_SOURCES, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters } from './discoveryFilters'
+import {
+  DISCOVER_SOURCES,
+  discoverCountsFilter,
+  discoverSources,
+  discoveryFilter,
+  playedFilter,
+  tournamentFilter,
+  trendingFilters,
+} from './discoveryFilters'
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TopFourSources } from './TopFourSources'
@@ -96,6 +106,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const path = useRouterState({ select: (state) => state.location.href })
   const { data: me } = useQuery(meQuery())
   const indexResult = useQuery(factionIndexQuery())
+  const ready = !search.faction || indexResult.isSuccess
   const factions = indexResult.data?.factions ?? []
   const filter = discoveryFilter(search, factions)
   const facets = facetsOf(search, [...DISCOVER_FACETS, ...DISCOVERY_FACETS])
@@ -164,7 +175,21 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         [...detachments]
           .map(([value, label]) => {
             const points = offeredDetachments.get(value)?.points
-            return { label, value, ...(points == null ? {} : { detail: `${points} DP` }) }
+            const cost = points == null ? null : <span className="text-faint"> · {points} DP</span>
+            return {
+              label,
+              value,
+              ...(cost
+                ? {
+                    content: (
+                      <>
+                        {label}
+                        {cost}
+                      </>
+                    ),
+                  }
+                : {}),
+            }
           })
           .toSorted((left, right) => left.label.localeCompare(right.label)),
       ),
@@ -201,16 +226,23 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
     )
   }
-  const { data: counts } = useQuery({
+  const { data: tabCounts } = useQuery({
     ...rosterDiscoveryCountsQuery(discover ? 'public' : view),
     enabled: !discover && !(view === 'friends' && !me),
   })
+  // Discover counts what each choice would leave beside the other filters; the other tabs count each choice over the whole tab.
+  const { data: discoverTally } = useQuery({
+    ...discoverCountsQuery(discoverCountsFilter(search, factions)),
+    enabled: discover && ready,
+  })
+  const counts: Record<string, Record<string, number> | undefined> | null | undefined = discover ? discoverTally : tabCounts
+  const countedFacets: readonly string[] = discover ? DISCOVER_COUNT_FACETS : DISCOVERY_COUNT_FACETS
   const familyOfSlug = new Map(families.map((faction) => [faction.slug, faction.family]))
-  // Every choice says how many lists the tab holds under it, nought included, so a choice that finds none says so first.
+  // Every choice says how many lists it finds, nought included, so a choice that finds none says so first.
   const counted = counts
     ? dimensions.map((dimension) => {
-        if (!(DISCOVERY_COUNT_FACETS as readonly string[]).includes(dimension.key)) return dimension
-        const tally = counts[dimension.key as keyof DiscoveryCounts] ?? {}
+        if (!countedFacets.includes(dimension.key)) return dimension
+        const tally = counts[dimension.key] ?? {}
         // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
         const byFamily = dimension.key === 'faction' || dimension.key === 'against'
         const keyOf = (value: string) => (byFamily ? (familyOfSlug.get(value) ?? value) : value)
@@ -235,7 +267,6 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const active = Object.values(address).filter(Boolean).length
   const dates = periodSearch(search)
 
-  const ready = !search.faction || indexResult.isSuccess
   // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
   const signedOutFriends = !me && view === 'friends'
   const result = useInfiniteQuery({

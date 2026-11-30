@@ -22,6 +22,8 @@ import { rosterFaction } from '../../shared/rosterFaction'
 import { variantDifferences } from '../rosterDifferences'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
+import { discoverCountsFor } from '../discoverIndex'
+import { discoverCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
 import { copiedArmy } from '../../core/rosterCopies'
@@ -228,6 +230,11 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       )
     }),
   )
+
+/** How many lists Discover holds under each value of its filters beside the others in use, or null while it is too large to count. */
+export const discoverCounts = createServerFn({ method: 'GET' })
+  .validator(discoverCountsSchema)
+  .handler(({ data }) => rpc(async () => discoverCountsFor(data, await currentUserId())))
 
 /**
  * Public rosters, most recently saved first, with their owner's name and whether the current

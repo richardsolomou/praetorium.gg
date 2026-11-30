@@ -578,7 +578,7 @@ function FacetRow({
         </span>
         {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
         <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>
-          {option.label}
+          {option.content ?? option.label}
           {refusal ? <span className="block text-2xs text-faint">{refusal}</span> : null}
         </span>
         {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}

@@ -15,6 +15,15 @@ const listCursor = ({ id, placing, event }: WinningList): TournamentDiscoveryCur
 const compare = (a: TournamentDiscoveryCursor, b: TournamentDiscoveryCursor) =>
   b.date.localeCompare(a.date) || a.placing - b.placing || a.id.localeCompare(b.id)
 
+/** Whether a search finds a list by its name, event, faction, detachments or units. */
+export function matchesTournamentSearch(list: WinningList, faction: Faction | undefined, q: string) {
+  const detachments = faction?.detachments.filter(({ id }) => list.detachmentIds.includes(id)).map(({ name }) => name) ?? []
+  return matchesSearch(
+    [list.name, list.event.name, faction?.displayName, ...detachments, ...list.datasheets.map(({ name }) => name)].join(' '),
+    q,
+  )
+}
+
 export function tournamentDiscoveryPage(
   lists: readonly WinningList[],
   factions: readonly Faction[],
@@ -40,12 +49,7 @@ export function tournamentDiscoveryPage(
       )
     )
       continue
-    if (filter.q) {
-      const faction = indexed.get(list.catalogueId)
-      const detachments = faction?.detachments.filter(({ id }) => list.detachmentIds.includes(id)).map(({ name }) => name) ?? []
-      const text = [list.name, list.event.name, faction?.displayName, ...detachments, ...list.datasheets.map(({ name }) => name)].join(' ')
-      if (!matchesSearch(text, filter.q)) continue
-    }
+    if (filter.q && !matchesTournamentSearch(list, indexed.get(list.catalogueId), filter.q)) continue
     matching.push({ list, cursor })
   }
   const page = matching.sort((a, b) => compare(a.cursor, b.cursor)).slice(0, ROSTER_DISCOVERY_PAGE_SIZE)

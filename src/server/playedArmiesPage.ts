@@ -7,8 +7,23 @@ import { facetActive } from '../core/listFilter'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
+import type { RosterPick } from '../core/roster'
 import { byId } from '../core/collections'
 import { withRosterEngagement } from './rosterEngagement'
+
+/** A played army as a saved roster prices, under the ID its assessment is kept by. */
+export const playedPriceable = <
+  T extends { catalogueId: string; detachmentIds: readonly string[]; playedAt: number; battle: string; player: { id: string } },
+>(
+  army: T,
+  fielded: { picks: readonly RosterPick[]; fieldedAt?: number },
+) => ({
+  ...copiedArmy({ ...army, picks: fielded.picks, playedAt: fielded.fieldedAt ?? army.playedAt }),
+  id: `${army.battle}:${army.player.id}`,
+  updatedAt: army.playedAt,
+  optionalRules: [],
+  borrowedDetachmentId: null,
+})
 
 /**
  * Armies from finished battles anyone may watch, newest first, with their player and whether the
@@ -31,15 +46,7 @@ export async function playedArmiesPage(
     const held = await heldRosterAssessments(priceable)
     const unpriced = armies.filter((_, index) => !held[index])
     const fielded = await instance.service.battleFeedService.playedArmyPicks(unpriced)
-    const priced = await cachedRosterAssessmentsFor(
-      unpriced.map((army, index) => ({
-        ...copiedArmy({ ...army, picks: fielded[index]!.picks, playedAt: fielded[index]!.fieldedAt ?? army.playedAt }),
-        id: `${army.battle}:${army.player.id}`,
-        updatedAt: army.playedAt,
-        optionalRules: [],
-        borrowedDetachmentId: null,
-      })),
-    )
+    const priced = await cachedRosterAssessmentsFor(unpriced.map((army, index) => playedPriceable(army, fielded[index]!)))
     let next = 0
     return held.map((assessment) => assessment ?? priced[next++]!)
   }

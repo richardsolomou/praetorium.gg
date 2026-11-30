@@ -1,5 +1,6 @@
 import type { PlayedArmyFilter, RosterDiscoveryFilter } from '../../../core/rosterDiscovery'
 import type { TrendingFilters } from '../../../core/rosterTrending'
+import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
 import { facetActive, facetMatches } from '../../../core/listFilter'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
@@ -61,6 +62,17 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
     ...(unit ? { unit } : {}),
     ...(owner ? { owner: owner } : {}),
     ...(search.q ? { q: search.q } : {}),
+  }
+}
+
+/** Every filter Discover's address holds, for counting what each choice would leave. */
+export function discoverCountsFilter(search: DiscoverSearch, factions: IndexedFactions): DiscoverCountsFilter {
+  const { source, placing, players } = facetsOf(search, DISCOVER_FACETS)
+  return {
+    ...playedFilter(search, factions),
+    ...(source ? { source } : {}),
+    ...(placing ? { placing } : {}),
+    ...(players ? { players } : {}),
   }
 }
 
