@@ -283,7 +283,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   const actionReminderPhase = actionRemindersEnabled && actionReminderWindow && active?.isViewer
   const activeMissionActionReminders =
     actionReminderPhase && active
-      ? missionActionReminders(active, referenceFor).filter((reminder) => !reminderDismissed(reminder.key, reminderContext))
+      ? missionActionReminders(active, referenceFor, view.round).filter((reminder) => !reminderDismissed(reminder.key, reminderContext))
       : EMPTY_REMINDERS
   const writtenFor = useCallback(
     (side: Side, key: string): StratagemText | undefined => {

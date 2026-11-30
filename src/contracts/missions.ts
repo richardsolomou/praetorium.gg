@@ -1,5 +1,9 @@
-/** An action a mission card names, by its VS Data ID; players read its summary. */
-export type MissionAction = { id: string; name: string }
+/** An action a mission card names, by its VS Data ID, and when its pack says it can be started; players read its summary. */
+export type MissionAction = {
+  id: string
+  name: string
+  starts?: { phase: 'command' | 'movement' | 'shooting' | 'charge' | 'fight'; turn: 'own' | 'opponent' | 'any'; fromRound?: number }
+}
 
 /**
  * What a secondary card lets a player do when it is drawn: put it back and draw another (`redraw`), or discard it and

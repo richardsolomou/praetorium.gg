@@ -3,7 +3,7 @@ import { uniqueBy } from '../core/collections'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
-import type { ReminderTiming } from '../core/reminders'
+import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
 import type { PickedGrant, TextFacts, WrittenAbilityGrant } from '../core/textFacts'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
@@ -253,16 +253,127 @@ const weaponAbilitiesSchema = z
     }),
   )
   .min(1)
-const reminderSchema = z.strictObject({
-  timings: z.array(
-    z.strictObject({
-      at: z.enum(['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end']),
-      phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']).optional(),
-      turn: z.enum(['own', 'opponent', 'any']).optional(),
-      firstRoundOnly: z.literal(true).optional(),
-    }),
-  ),
-  whileDestroyed: z.literal(true).optional(),
+const turnSchema = z.enum(['own', 'opponent', 'any'])
+const timingSchema = z.strictObject({
+  at: z.enum(['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end']),
+  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']).optional(),
+  turn: turnSchema.optional(),
+  firstRoundOnly: z.literal(true).optional(),
+})
+const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: z.literal(true).optional() })
+const reach = { recipientKeywords: selectors.optional(), withinInches: z.int().min(1).optional(), conditional: z.literal(true).optional() }
+const movementTo = z.enum(['unit', 'bearer', 'leader', 'enemy', 'friendly'])
+const movementSchema = z
+  .array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('roll'),
+        to: movementTo,
+        ...reach,
+        roll: z.enum(['advance', 'charge', 'desperate-escape']),
+        modifier: z.int().optional(),
+        reroll: z.literal(true).optional(),
+        fixed: z.int().min(1).optional(),
+        nonCumulative: z.literal(true).optional(),
+      }),
+      z.strictObject({
+        kind: z.literal('allows'),
+        to: movementTo,
+        ...reach,
+        move: z.enum(['advance', 'fall-back']),
+        // oxlint-disable-next-line unicorn/no-thenable -- VS Data names the field; a schema shape is never awaited.
+        then: z.array(z.enum(['shoot', 'charge', 'start-action', 'observe'])).min(1),
+      }),
+      z.strictObject({
+        kind: z.literal('extra-move'),
+        to: z.enum([...movementTo.options, 'embarked']),
+        ...reach,
+        move: z.enum(['normal', 'surge', 'fall-back', 'normal-or-fall-back', 'embark', 'disembark']),
+        distance: z.union([z.int().min(1), diceSchema, z.literal('move')]).optional(),
+        when: z.enum([
+          'after-shooting',
+          'after-enemy-shooting',
+          'enemy-ended-move-within',
+          'fight-phase-end',
+          'movement-phase-end',
+          'opponent-turn-end',
+        ]),
+        enemyWithinInches: z.int().min(1).optional(),
+        turn: turnSchema.optional(),
+        noChargeAfter: z.literal(true).optional(),
+        limit: z.enum(['phase', 'turn', 'battle']).optional(),
+      }),
+      z.strictObject({
+        kind: z.literal('move-over'),
+        to: movementTo,
+        ...reach,
+        ignoresVerticalDistance: z.literal(true).optional(),
+        models: selectors.optional(),
+        excludedModels: selectors.optional(),
+        terrainUpToInches: z.int().min(1).optional(),
+      }),
+      z.strictObject({
+        kind: z.literal('transport'),
+        ...reach,
+        after: z.array(z.enum(['normal', 'advance'])).min(1),
+        as: z.enum(['tactical', 'assault', 'shock']).optional(),
+        disembarkedCan: z.array(z.literal('charge')).min(1).optional(),
+      }),
+    ]),
+  )
+  .min(1)
+/** What sets off a Battle-shock entry: one of a reminder's timings, the unit's own action, or a Command phase's Battle-shock step. */
+const shockTrigger = {
+  timing: timingSchema.optional(),
+  after: z.enum(['shooting', 'fighting', 'charge-move', 'move']).optional(),
+  battleShockStep: z.enum(['own', 'opponent']).optional(),
+}
+const shockReach = {
+  withinInches: z.int().min(1).optional(),
+  recipientKeywords: selectors.optional(),
+  excludedKeywords: selectors.optional(),
+}
+const shockLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional()
+const battleShockSchema = z.strictObject({
+  tests: z
+    .array(
+      z.strictObject({
+        ...shockTrigger,
+        ...shockReach,
+        to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
+        select: z.enum(['one', 'each']).optional(),
+        modifier: z.int().optional(),
+        conditions: z.array(conditionSchema).min(1).optional(),
+        limit: shockLimit,
+      }),
+    )
+    .min(1)
+    .optional(),
+  modifiers: z
+    .array(
+      z.strictObject({
+        ...shockReach,
+        tests: z.array(z.enum(['battle-shock', 'leadership'])).min(1),
+        to: z.enum(['unit', 'led-unit', 'friendly', 'enemy']),
+        conditions: z.array(conditionSchema).min(1).optional(),
+        add: z.int().optional(),
+        reroll: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  clears: z
+    .array(
+      z.strictObject({
+        ...shockTrigger,
+        ...shockReach,
+        to: z.enum(['unit', 'friendly']),
+        limit: shockLimit,
+        cost: z.literal('one-model-destroyed').optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
 })
 const rosterSchema = z.strictObject({
   addsUnits: z
@@ -315,6 +426,8 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
+  movement: orUnresolved(movementSchema).optional(),
+  battleShock: orUnresolved(battleShockSchema).optional(),
   roster: orUnresolved(rosterSchema).optional(),
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
@@ -345,6 +458,8 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'reminder',
+  'movement',
+  'battleShock',
   'roster',
   'attachment',
   'options',
@@ -394,6 +509,48 @@ const appliable = (choices: readonly z.infer<typeof choiceSchema>[]) =>
   !(choices.some((choice) => choice.effects.some(unmodelled)) && !choices.some((choice) => choice.effects.some(changes)))
 
 const TURN: Record<'own' | 'opponent' | 'any', ReminderTiming['turn']> = { own: 'your-turn', opponent: 'opponent-turn', any: 'either' }
+
+const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
+  ({
+    moment: timing.at,
+    phase: timing.phase ?? null,
+    turn: timing.turn ? TURN[timing.turn] : 'either',
+    ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
+  }) as ReminderTiming
+const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
+
+/** The end of what a Battle-shock entry's own unit does: a unit fights in either player's turn, but shoots and moves in its own. */
+const SHOCK_AFTER = {
+  shooting: phaseEnd('shooting', 'your-turn'),
+  fighting: phaseEnd('fight', 'either'),
+  'charge-move': phaseEnd('charge', 'your-turn'),
+  move: phaseEnd('movement', 'your-turn'),
+}
+type VsDataBattleShock = z.infer<typeof battleShockSchema>
+const shockTiming = (entry: NonNullable<VsDataBattleShock['tests'] | VsDataBattleShock['clears']>[number]): ReminderTiming =>
+  entry.timing
+    ? reminderTimingOf(entry.timing)
+    : entry.after
+      ? SHOCK_AFTER[entry.after]
+      : { moment: 'phase-start', phase: 'command', turn: TURN[entry.battleShockStep!] }
+
+/** When a player makes a move a rule allows outside the Movement phase; one made as an enemy ends a move nearby has no set moment. */
+function extraMoveTiming(move: Extract<z.infer<typeof movementSchema>[number], { kind: 'extra-move' }>): ReminderTiming | null {
+  switch (move.when) {
+    case 'after-shooting':
+      return phaseEnd('shooting', TURN[move.turn ?? 'own'])
+    case 'after-enemy-shooting':
+      return phaseEnd('shooting', TURN[move.turn ?? 'opponent'])
+    case 'fight-phase-end':
+      return phaseEnd('fight', TURN[move.turn ?? 'any'])
+    case 'movement-phase-end':
+      return phaseEnd('movement', TURN[move.turn ?? 'any'])
+    case 'opponent-turn-end':
+      return { moment: 'turn-end', phase: null, turn: 'opponent-turn' }
+    case 'enemy-ended-move-within':
+      return null
+  }
+}
 const PROFILE = { ranged: 'Ranged Weapons', melee: 'Melee Weapons' } as const
 const MOVEMENT = {
   'advance-and-charge': 'Advance and charge',
@@ -735,6 +892,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const reserves = blockOf(blocks, 'reserves')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
+  const battleShock = blockOf(blocks, 'battleShock')
+  // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
+  const implied = uniqueBy(
+    [
+      ...[...(battleShock?.tests ?? []), ...(battleShock?.clears ?? [])].map(shockTiming),
+      ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'extra-move' ? (extraMoveTiming(entry) ?? []) : [])),
+    ],
+    (timing) => JSON.stringify(timing),
+  ).slice(0, REMINDER_TIMINGS_MAX)
   const roster = blockOf(blocks, 'roster')
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
@@ -806,19 +972,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(reminder
       ? {
           reminder: {
-            timings: reminder.timings.map(
-              (timing) =>
-                ({
-                  moment: timing.at,
-                  phase: timing.phase ?? null,
-                  turn: timing.turn ? TURN[timing.turn] : 'either',
-                  ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
-                }) as ReminderTiming,
-            ),
+            timings: reminder.timings.map(reminderTimingOf),
             ...(reminder.whileDestroyed ? { whileDestroyed: true } : {}),
           },
         }
-      : {}),
+      : implied.length
+        ? { reminder: { timings: implied } }
+        : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
