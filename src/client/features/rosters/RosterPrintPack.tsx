@@ -75,7 +75,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
         detachments.push({
           ...detail,
           id: detachment!.id,
-          owner: detachmentRulesOwner(input.catalogueId, faction.slug, detachment!.slug),
+          owner: detachmentRulesOwner(input.catalogueId, faction.slug, detachment!.slug, detail.vsDataId),
         })
       }
       const cards = await client.query({
