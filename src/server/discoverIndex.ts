@@ -23,6 +23,7 @@ type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionInd
 type CommunityRow = DiscoverRow & { ownerId: string }
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
+let communityRead: CommunityRow[] | null = null
 /** What each finished battle fielded, which never changes, by `battle:player`. */
 const fielded = new Map<string, { picks: readonly RosterPick[]; fieldedAt?: number }>()
 
@@ -72,11 +73,17 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
   if (!communityHeld || communityHeld.until <= now) {
     const rows = readCommunity(indexed)
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
-    rows.catch(() => {
-      if (communityHeld?.rows === rows) communityHeld = null
-    })
+    rows.then(
+      (read) => {
+        communityRead = read
+      },
+      () => {
+        if (communityHeld?.rows === rows) communityHeld = null
+      },
+    )
   }
-  return communityHeld.rows
+  // Only the first read keeps a reader waiting; after it, the last finished read answers while the next is made.
+  return communityRead ?? communityHeld.rows
 }
 
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {

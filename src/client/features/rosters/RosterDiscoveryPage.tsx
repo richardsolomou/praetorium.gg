@@ -5,7 +5,6 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
-import { Skeleton } from '@/components/ui/skeleton'
 import {
   ROSTER_SEARCH_MAX_LENGTH,
   RULES_VERSION_STATUSES,
@@ -129,7 +128,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     enabled: discover && sources.tournament && (!search.faction || indexResult.isSuccess),
     placeholderData: keepPreviousData,
   })
-  const ranked = useInfiniteQuery({
+  const trendingRows = useInfiniteQuery({
     ...trendingRostersQuery(trendingFilters(search, factions)),
     enabled: discover && search.order === 'trending',
     placeholderData: keepPreviousData,
@@ -413,7 +412,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             )
           }
           summary={
-            (discover ? [result, playedResult, tournament, ranked] : [played ? playedResult : result]).some(
+            (discover ? [result, playedResult, tournament, trendingRows] : [played ? playedResult : result]).some(
               (query) => query.isPlaceholderData,
             )
               ? 'Updating…'
@@ -434,7 +433,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             community={result}
             battles={playedResult}
             tournament={tournament}
-            ranked={ranked}
+            ranked={trendingRows}
             duplicating={duplicate.isPending ? duplicate.variables : null}
             copying={copyPlayed.isPending ? copyPlayed.variables : null}
             onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
@@ -604,7 +603,7 @@ function DiscoverResults({
     mutationFn: async (list: WinningList) =>
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
   })
-  const byId = new Map(factions.map((faction) => [faction.id, faction]))
+  const factionById = new Map(factions.map((faction) => [faction.id, faction]))
   const communityPages = sources.community ? (community.data?.pages ?? []) : []
   const battlePages = sources.played ? (battles.data?.pages ?? []) : []
   const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
@@ -722,7 +721,7 @@ function DiscoverResults({
                 return (
                   <DiscoveredRoster
                     entry={row.entry}
-                    faction={byId.get(row.entry.roster.catalogueId)}
+                    faction={factionById.get(row.entry.roster.catalogueId)}
                     duplicating={duplicating?.roster.id === row.entry.roster.id}
                     disabled={duplicating !== null}
                     onDuplicate={() => onDuplicate(row.entry)}
@@ -735,7 +734,7 @@ function DiscoverResults({
                 return (
                   <PlayedArmyRow
                     army={row.army}
-                    faction={byId.get(row.army.catalogueId)}
+                    faction={factionById.get(row.army.catalogueId)}
                     copying={copying}
                     onCopy={() => onCopy(row.army)}
                     onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
@@ -747,7 +746,7 @@ function DiscoverResults({
                 return (
                   <WinningListCard
                     list={row.list}
-                    faction={byId.get(row.list.catalogueId)}
+                    faction={factionById.get(row.list.catalogueId)}
                     dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
                     opening={importing.isPending && importing.variables.id === row.list.id}
                     disabled={importing.isPending}

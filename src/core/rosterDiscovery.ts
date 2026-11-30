@@ -69,7 +69,7 @@ export const ROSTER_POINTS_BANDS = [
 export const fieldsUnits = (unit: Facet | undefined, catalogueId: string, entryIds: readonly string[]) =>
   facetMatches(
     unit,
-    entryIds.map((id) => currentEntryId(id, catalogueId)),
+    entryIds.map((entryId) => currentEntryId(entryId, catalogueId)),
   )
 
 type RosterAssessmentFilter = { legality?: Facet; points?: Facet }

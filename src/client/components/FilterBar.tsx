@@ -589,6 +589,7 @@ function FacetRow({
                 type="button"
                 aria-disabled="true"
                 aria-pressed={false}
+                aria-label={option.label}
                 aria-describedby={reasonId}
                 onClick={() => setExplaining(true)}
                 className={cn(rowClass, 'cursor-not-allowed opacity-60')}

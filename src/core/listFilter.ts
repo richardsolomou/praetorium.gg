@@ -55,7 +55,7 @@ export function parseFacet(raw: unknown): Facet | undefined {
 export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
-  if (!facet || (!facetActive(facet) && !facet.all)) return undefined
+  if (!facet || (!facet.in.length && !facet.out.length && !facet.all)) return undefined
   // `encodeURIComponent` leaves `*` as it is, and a value starting with one would read as the every-value mark.
   const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A')
   const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')

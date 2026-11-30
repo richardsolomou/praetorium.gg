@@ -40,7 +40,10 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
  */
 export function namedArmyIds(
   q: string,
-  factions: readonly (IndexedFaction & { displayName: string; detachments: readonly { id: string; name: string }[] })[],
+  factions: readonly (Omit<IndexedFaction, 'detachments'> & {
+    displayName: string
+    detachments: readonly { id: string; name: string }[]
+  })[],
 ) {
   const families = new Set(
     factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => currentCatalogueFamilyId(id)),
