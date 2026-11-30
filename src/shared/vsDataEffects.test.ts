@@ -259,6 +259,40 @@ it('answers a keyword question VS Data spells with a typographic apostrophe', ()
   expect(combatReadingFor(facts, rule)!.compiled).not.toBeNull()
 })
 
+it('offers a choice for MOUNTED units only to a unit that is MOUNTED, as Spear Thrust and Sabre Swing gives both', () => {
+  const lance = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LANCE' }
+  const lethal = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        {
+          choices: [
+            { conditions: [{ kind: 'option' }], option: 'LANCE', effects: [lance] },
+            {
+              conditions: [{ kind: 'option' }, { kind: 'for-units', keywords: ['MOUNTED'] }],
+              option: 'LETHAL HITS and LANCE',
+              effects: [lethal, lance],
+            },
+          ],
+          default: 0,
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0 },
+    },
+  }).combat!
+  const options = (keywords: string[]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Rule',
+      source: 'Unit',
+      description: '',
+      scope: 'unit',
+      keywords,
+    })!.compiled!.choices.map((choice) => choice.option)
+  expect([options(['Infantry']), options(['Mounted'])]).toEqual([['LANCE'], ['LANCE', 'LETHAL HITS and LANCE']])
+})
+
 it('reads a weapon ability the attacks lose', () => {
   const lost = { role: 'attacker', attacks: ['ranged'], lostWeaponAbility: 'LETHAL HITS' }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [lost] }], default: 1, roles: ['attacker'] })).combat!
