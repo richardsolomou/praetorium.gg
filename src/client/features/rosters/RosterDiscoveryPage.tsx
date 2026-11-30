@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Copy, Eye, ScrollText, Swords, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -557,7 +557,15 @@ function DiscoverResults({
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
-  const scroll = useDiscoverReloadScroll({ rows: ordered, pending, fetching, canFetch: canFetch && !next.isFetchNextPageError, loadMore })
+  const results = useRef<HTMLElement>(null)
+  const scroll = useDiscoverReloadScroll({
+    container: results,
+    rows: ordered,
+    pending,
+    fetching,
+    canFetch: canFetch && !next.isFetchNextPageError,
+    loadMore,
+  })
   const checking = !rankFirst && tournamentPages.some((page) => page.checking)
   const failures = [
     { label: 'trending lists', enabled: trending, query: ranked },
@@ -567,7 +575,7 @@ function DiscoverResults({
   ].filter(({ enabled, query }) => enabled && query.isError && !query.isFetchNextPageError)
 
   return (
-    <section ref={scroll.container} className="space-y-3">
+    <section ref={results} className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
       {ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
       {failures.map(({ label, query }) => (

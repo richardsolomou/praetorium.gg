@@ -1,23 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useState } from 'react'
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../../../core/rosterDiscovery'
 
 const SCROLL_KEY = 'praetorium.discover-scroll'
 type ScrollPosition = { href: string; top: number; row?: { key: string; index: number } }
 
 export function useDiscoverReloadScroll({
+  container,
   rows,
   pending,
   fetching,
   canFetch,
   loadMore,
 }: {
+  container: RefObject<HTMLElement | null>
   rows: readonly { key: string }[]
   pending: boolean
   fetching: boolean
   canFetch: boolean
   loadMore: () => void
 }) {
-  const container = useRef<HTMLElement>(null)
   const [position, setPosition] = useState<ScrollPosition | null>(null)
   const anchor = position?.row
   const index = anchor ? rows.findIndex(({ key }) => key === anchor.key) : -1
@@ -31,8 +32,8 @@ export function useDiscoverReloadScroll({
         sessionStorage.removeItem(SCROLL_KEY)
         const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
         if (saved && navigation?.type === 'reload') {
-          const position = JSON.parse(saved) as ScrollPosition
-          if (position.href === href && Number.isFinite(position.top) && position.top > 0) setPosition(position)
+          const savedPosition = JSON.parse(saved) as ScrollPosition
+          if (savedPosition.href === href && Number.isFinite(savedPosition.top) && savedPosition.top > 0) setPosition(savedPosition)
         }
       } catch {
         // A browser can disable tab storage.
@@ -40,15 +41,15 @@ export function useDiscoverReloadScroll({
     })
     const remember = () => {
       try {
-        const position: ScrollPosition = { href, top: window.scrollY }
+        const currentPosition: ScrollPosition = { href, top: window.scrollY }
         for (const element of container.current?.querySelectorAll<HTMLElement>('[data-roster-row]') ?? []) {
           const { top, bottom } = element.getBoundingClientRect()
           if (top <= window.innerHeight / 2 && bottom > window.innerHeight / 2) {
-            position.row = { key: element.dataset.rosterRow!, index: Number(element.dataset.index) }
+            currentPosition.row = { key: element.dataset.rosterRow!, index: Number(element.dataset.index) }
             break
           }
         }
-        sessionStorage.setItem(SCROLL_KEY, JSON.stringify(position))
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify(currentPosition))
       } catch {
         // The page still scrolls normally without tab storage.
       }
@@ -58,7 +59,7 @@ export function useDiscoverReloadScroll({
       cancelAnimationFrame(restore)
       window.removeEventListener('pagehide', remember)
     }
-  }, [])
+  }, [container])
 
   useEffect(() => {
     if (!position) return
@@ -86,5 +87,5 @@ export function useDiscoverReloadScroll({
     return () => cancelAnimationFrame(frame)
   }, [position, restoreIndex, anchor, rows.length, pending, fetching, canFetch, loadMore])
 
-  return { container, restoreIndex, finishRestore: () => setPosition(null) }
+  return { restoreIndex, finishRestore: () => setPosition(null) }
 }
