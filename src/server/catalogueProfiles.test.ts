@@ -2254,7 +2254,15 @@ describe('the profile modifiers on a datasheet', () => {
           name: 'Captain Tycho',
           type: 'model',
           profiles: [
-            { id: 'tycho-profile', name: 'Captain Tycho', typeName: 'Unit', characteristics: [{ name: 'Sv', $text: '2+' }, { name: 'Base', $text: '40mm' }] },
+            {
+              id: 'tycho-profile',
+              name: 'Captain Tycho',
+              typeName: 'Unit',
+              characteristics: [
+                { name: 'Sv', $text: '2+' },
+                { name: 'Base', $text: '40mm' },
+              ],
+            },
             { id: 'tycho-save', name: 'Invulnerable Save', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: '4+' }] },
           ],
         },

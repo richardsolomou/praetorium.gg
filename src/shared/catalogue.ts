@@ -1524,7 +1524,7 @@ function bearerSavesOf(
   )
 }
 
-function addGrantedInvulnerableSave(
+export function addGrantedInvulnerableSave(
   values: Datasheet['profiles'][number]['values'],
   owner: readonly string[],
   saves: readonly GrantedInvulnerableSave[],
