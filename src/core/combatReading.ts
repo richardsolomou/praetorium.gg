@@ -15,6 +15,14 @@ export type CombatFacts = {
   readings: Record<string, ReadingNode[]>
   leaves: CombatReading[]
 }
+
+/** Whether any reading of a rule has an effect only the model holding it gains. */
+export const bearerOnlyIn = (combat: CombatFacts | null | undefined) =>
+  Boolean(
+    combat?.leaves.some((leaf) =>
+      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].some((choice) => choice.effects.some((effect) => effect.bearerOnly)),
+    ),
+  )
 /** A placement's tree, its root first: a reading by its place in `leaves`, or a question and the nodes its answers lead to. */
 type ReadingNode = number | [RuleQuestion, number, number]
 

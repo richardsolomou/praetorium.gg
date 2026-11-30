@@ -37,7 +37,11 @@ type ModelProfile = Pick<StructuredDatasheetProfile, 'id' | 'name'> & { values: 
 /** The indexes of the datasheet's model profiles a carrier's models use. */
 export function carrierModelProfiles(carrier: CombatCarrier, profiles: readonly ModelProfile[]) {
   const where = (matches: (profile: ModelProfile) => boolean) => profiles.flatMap((profile, index) => (matches(profile) ? [index] : []))
-  if (!carrier.modelProfileIds) return where((profile) => normalizeCombatKeyword(profile.name) === normalizeCombatKeyword(carrier.name))
+  if (!carrier.modelProfileIds) {
+    const named = where((profile) => normalizeCombatKeyword(profile.name) === normalizeCombatKeyword(carrier.name))
+    // A datasheet printing one profile prints it for every model, as the Corsair Voidreavers' one line is their Felarch's too.
+    return named.length || profiles.length !== 1 ? named : [0]
+  }
   const byId = where((profile) => carrier.modelProfileIds!.includes(profile.id))
   if (byId.length) return byId
   // A datasheet shows equal profiles once, keeping only one of their ids.

@@ -30,3 +30,14 @@ it('shows each of a profile’s saves with the attacks it is against', () =>
     ['6+', 'Against ranged attacks'],
     ['4+', 'Against melee attacks'],
   ]))
+
+it('shows a save only some models bear by those models, apart from the line they share', () =>
+  expect(
+    shownSaves(
+      {
+        profiles: [{ id: 'voidreaver', name: 'Corsair Voidreaver', type: 'Unit', values: [] }],
+        bearerSaves: [{ model: 'Voidreaver Felarch', bearers: 1, value: '4+', source: 'Mistshield' }],
+      },
+      undefined,
+    ).map(({ model, value }) => [model, value]),
+  ).toEqual([['Voidreaver Felarch (Mistshield)', '4+']]))

@@ -142,6 +142,16 @@ describe('combat weapon ownership', () => {
     const [carrier] = combatCarriers({ id: 'gunner' }, data)
     expect(carrierModelProfiles(carrier!, [sheetProfile('kept', 'Trooper', '3')])).toEqual([0])
   })
+  it('finds a VS Data model on the one profile a datasheet prints for every model, though it is named otherwise', () => {
+    const felarch = { name: 'Voidreaver Felarch', models: 1, weapons: [] }
+    expect(carrierModelProfiles(felarch, [sheetProfile('voidreaver', 'Corsair Voidreaver', '1')])).toEqual([0])
+  })
+  it('finds no profile for a VS Data model named for none of several', () => {
+    const felarch = { name: 'Voidreaver Felarch', models: 1, weapons: [] }
+    expect(
+      carrierModelProfiles(felarch, [sheetProfile('voidreaver', 'Corsair Voidreaver', '1'), sheetProfile('other', 'Other', '2')]),
+    ).toEqual([])
+  })
   it('keeps specialists separate and respects pooled and per-model counts', () => {
     expect(
       combatCarriers(
