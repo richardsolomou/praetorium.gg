@@ -888,15 +888,16 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
 describe('the characteristics a VS pick’s wargear changes', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
-  const book = {
+  const bookWith = (entry: Record<string, unknown> = {}) => ({
     ...bookOf({
       selectionEntries: [
         {
           id: 'captain',
           name: 'Captain',
           type: 'unit',
+          ...entry,
           profiles: [
-            { id: 'captain-line', name: 'Captain', typeName: 'Unit', characteristics: [{ name: 'W', $text: '5' }] },
+            { id: 'captain-line', name: 'Captain', typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: '5' }] },
             { ...ability('shield', 'Relic Shield (Captain)'), modifiers: [{ type: 'set' as const, field: 'hidden', value: true }] },
           ],
         },
@@ -923,14 +924,32 @@ describe('the characteristics a VS pick’s wargear changes', () => {
       facts: { [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] } },
       abilities: { records: { byId: { shield: `ability:${shield}` }, bySheet: {} }, names: { [shield]: 'Relic Shield' } },
     },
-  }
+  })
+  const book = bookWith()
+  const captainLine = (shelf: ReturnType<typeof bookWith>, selections: unknown[] = [{ id: 'captain' }]) =>
+    datasheetIn(shelf, 'cat', 'captain', {
+      selections: selections as never,
+      unitSelectionIndex: 0,
+      vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+    })?.profiles.find((profile) => profile.type === 'Unit')?.values
 
   it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
+    expect(captainLine(book)).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
     expect(
-      datasheetIn(book, 'cat', 'captain', {
-        selections: [{ id: 'captain' }],
-        unitSelectionIndex: 0,
-        vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
-      })?.profiles.find((profile) => profile.type === 'Unit')?.values,
-    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+      captainLine(
+        bookWith({
+          selectionEntries: [
+            {
+              id: 'shield-entry',
+              name: 'Relic shield',
+              type: 'upgrade',
+              modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+            },
+          ],
+        }),
+        [{ id: 'captain', selections: [{ id: 'shield-entry' }] }],
+      ),
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
 })

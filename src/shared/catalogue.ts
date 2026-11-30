@@ -1504,9 +1504,12 @@ function withGrantedCharacteristics(
     bearers.some((bearer) => plainQuotes(bearer).toLowerCase() === plainQuotes(model).toLowerCase())
   return values.map((printed) => {
     const kind = datasheetCharacteristicKind(printed.name)
-    // The credit is matched exactly, as the simulator matches it, so a value is never changed twice.
+    // A value the catalogue already changes for the same piece, which it may credit as the wargear is spelt ("Storm
+    // shield", "Regimental standard"), stays as printed, so a value is never changed twice.
     const applied = granted
-      .filter(({ source }) => !printed.modifiers?.includes(source))
+      .filter(
+        ({ source }) => !printed.modifiers?.some((credited) => plainQuotes(credited).toLowerCase() === plainQuotes(source).toLowerCase()),
+      )
       .flatMap(({ source, changes, bearers }) =>
         changes.filter((change) => change.kind === kind && (!change.bearerOnly || bears(bearers))).map((change) => ({ source, change })),
       )
