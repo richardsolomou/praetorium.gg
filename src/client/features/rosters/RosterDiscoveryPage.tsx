@@ -669,7 +669,7 @@ function DiscoverResults({
   return (
     <section ref={results} className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      {pending || ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
+      <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
           <Problem>Could not load {label}.</Problem>
@@ -982,7 +982,8 @@ function DiscoveredRoster({
 
 /** Rows still to come, drawn as a roster row is laid out: its faction mark, name, army and size lines, total, and foot. */
 function DiscoveredRosterSkeleton() {
-  return Array.from({ length: 3 }, (_, index) => (
+  // Enough to fill a tall screen, so no gap opens below them before the lists arrive.
+  return Array.from({ length: 10 }, (_, index) => (
     <div key={index} className={ROSTER_ROW} aria-hidden>
       <div className={ROSTER_ROW_LINK}>
         <div className="flex min-w-0 flex-1 items-start gap-3">
