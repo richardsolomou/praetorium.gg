@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { DAY_MS } from '../core/listFilter'
@@ -6,6 +6,7 @@ import {
   discoverListSchema,
   ROSTER_ENGAGEMENT_DAYS,
   type DiscoverList,
+  type RosterActivity,
   type RosterEngagement,
   type TrendingCursor,
 } from '../core/rosterTrending'
@@ -32,6 +33,9 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
   `)
   const readerKey = (id: string) => createHmac('sha256', secret).update('roster-engagement:').update(id).digest('hex')
   const listKey = (json: string) => createHmac('sha256', secret).update('roster-engagement-list:').update(json).digest('hex')
+  const activitySignature = (key: string) =>
+    createHmac('sha256', secret).update('roster-engagement-activity:').update(key).digest('base64url')
+  const signActivityKey = (key: string) => `${key}.${activitySignature(key)}`
   const save = database.prepare(`
     INSERT INTO roster_engagement (key, reader, action, list, at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (key, reader, action) DO UPDATE SET at = MAX(at, excluded.at)
@@ -60,16 +64,30 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
     ORDER BY reuse DESC, opens DESC, at DESC, key
     LIMIT :batch
   `)
+  function readCounts(keys: readonly string[]) {
+    const rows = counts.all(JSON.stringify(keys), now() - WINDOW_MS) as (RosterEngagement & { key: string })[]
+    const byKey = new Map(rows.map(({ key, ...engagement }) => [key, engagement]))
+    return keys.map((key) => byKey.get(key))
+  }
   return {
     record(list: DiscoverList, reader: string, action: 'open' | 'keep') {
       const json = JSON.stringify(discoverListSchema.parse(list))
       save.run(listKey(json), readerKey(reader), action, json, now())
     },
-    counts(lists: readonly DiscoverList[]) {
+    signActivityKey,
+    readActivity(signedKeys: readonly string[]) {
+      const keys = signedKeys.map((signedKey) => {
+        const [key = '', signature = ''] = signedKey.split('.')
+        const given = Buffer.from(signature)
+        const expected = Buffer.from(activitySignature(key))
+        return given.length === expected.length && timingSafeEqual(given, expected) ? key : ''
+      })
+      return readCounts(keys)
+    },
+    activity(lists: readonly DiscoverList[]) {
       const keys = lists.map((list) => listKey(JSON.stringify(discoverListSchema.parse(list))))
-      const rows = counts.all(JSON.stringify(keys), now() - WINDOW_MS) as (RosterEngagement & { key: string })[]
-      const byKey = new Map(rows.map(({ key, ...engagement }) => [key, engagement]))
-      return keys.map((key) => byKey.get(key))
+      const found = readCounts(keys)
+      return keys.map((key, index) => ({ key: signActivityKey(key), counts: found[index] }))
     },
     removeReader(reader: string) {
       removeReader.run(readerKey(reader))
@@ -102,15 +120,15 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
 }
 
 export function withRosterEngagement<T>(rows: T[], listOf: (row: T) => DiscoverList, enabled = true) {
-  let counts: (RosterEngagement | undefined)[] | undefined
+  let activity: RosterActivity[] | undefined
   if (enabled && rows.length) {
     try {
-      counts = rosterEngagement().counts(rows.map(listOf))
+      activity = rosterEngagement().activity(rows.map(listOf))
     } catch (error) {
       reportServerFailure({ event: 'roster_engagement_read_failed', error })
     }
   }
-  return rows.map((row, index) => ({ ...row, engagement: counts?.[index] }))
+  return rows.map((row, index) => ({ ...row, activity: activity?.[index] }))
 }
 
 export function rosterEngagement() {

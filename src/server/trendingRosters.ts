@@ -120,14 +120,21 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
       }
     }
   }
-  const ranked = rosterEngagement().ranked(before)
+  const engagementStore = rosterEngagement()
+  const ranked = engagementStore.ranked(before)
   const rows = []
   for (let index = 0; index < ranked.length; index += 8) {
     const batch = ranked.slice(index, index + 8)
     const found = await Promise.all(batch.map(({ list }) => read(list)))
     for (const [at, row] of found.entries()) {
       const { cursor, engagement, list } = batch[at]!
-      if (row) rows.push({ ...row, key: discoverListKey(list), at: cursor.at, engagement })
+      if (row)
+        rows.push({
+          ...row,
+          key: discoverListKey(list),
+          at: cursor.at,
+          activity: { key: engagementStore.signActivityKey(cursor.key), counts: engagement },
+        })
       if (rows.length === ROSTER_DISCOVERY_PAGE_SIZE)
         return { rows, nextCursor: index + at + 1 < ranked.length || ranked.length === ENGAGEMENT_BATCH ? cursor : null }
     }

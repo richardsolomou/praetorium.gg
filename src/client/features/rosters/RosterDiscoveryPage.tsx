@@ -64,13 +64,14 @@ import { openWinningImport } from './winningListImport'
 import { TopFourSources } from './TopFourSources'
 import { LoadMore } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
-import { ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterEngagement } from '../../../core/rosterTrending'
-import { RosterActivityCounts } from './RosterActivityCounts'
+import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
+import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
+import { useDiscoverReloadScroll } from './discoverScroll'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
-type Discovered = DiscoveredPage['rosters'][number]
-type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt'>
+type Discovered = Omit<DiscoveredPage['rosters'][number], 'activity'>
+type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
 const RULES_LABEL: Record<RulesVersionStatus, string> = { current: 'Current', archived: 'Archived', preview: 'Preview' }
 const RULES_GROUPS = ungrouped(RULES_VERSION_STATUSES.map((status) => ({ label: RULES_LABEL[status], value: status })))
@@ -442,7 +443,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   )
 }
 
-type DiscoverRow = { key: string; at: number; engagement?: RosterEngagement } & (
+type DiscoverRow = { key: string; at: number; activity?: RosterActivity } & (
   | { source: 'community'; entry: Discovered }
   | { source: 'played'; army: PlayedArmy }
   | { source: 'tournament'; list: WinningList }
@@ -499,7 +500,7 @@ function DiscoverResults({
         source: 'community',
         key: `community:${entry.roster.id}`,
         at: entry.roster.updatedAt,
-        engagement: entry.engagement,
+        activity: entry.activity,
         entry,
       })),
     ),
@@ -508,7 +509,7 @@ function DiscoverResults({
         source: 'played',
         key: `played:${army.battle}:${army.player.id}`,
         at: army.activityAt,
-        engagement: army.engagement,
+        activity: army.activity,
         army,
       })),
     ),
@@ -517,7 +518,7 @@ function DiscoverResults({
         source: 'tournament',
         key: `tournament:${list.id}`,
         at: Date.parse(list.event.date),
-        engagement: list.engagement,
+        activity: list.activity,
         list,
       })),
     ),
@@ -539,6 +540,8 @@ function DiscoverResults({
   const canFetch = rankFirst ? ranked.hasNextPage : before !== -Infinity
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
+  const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
+  useDiscoverReloadScroll({ pending, fetching, canFetch: canFetch && !next.isFetchNextPageError, loadMore })
   const checking = !rankFirst && tournamentPages.some((page) => page.checking)
   const failures = [
     { label: 'trending lists', enabled: trending, query: ranked },
@@ -550,9 +553,7 @@ function DiscoverResults({
   return (
     <section className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      {ordered.some((row) => row.engagement) ? (
-        <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
-      ) : null}
+      {ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
           <Problem>Could not load {label}.</Problem>
@@ -568,7 +569,17 @@ function DiscoverResults({
           <DiscoveredRosterSkeleton />
         </div>
       ) : ordered.length ? (
-        <VirtualRosterRows rows={ordered} rowKey={(row) => row.key}>
+        <VirtualRosterRows
+          rows={ordered}
+          rowKey={(row) => row.key}
+          wrap={(mounted, content) => (
+            <LiveRosterActivity
+              keys={mounted.flatMap(({ activity }) => (activity ? [activity.key] : [])).slice(0, ROSTER_ACTIVITY_BATCH_SIZE)}
+            >
+              {content}
+            </LiveRosterActivity>
+          )}
+        >
           {(row) => {
             switch (row.source) {
               case 'community':
@@ -581,7 +592,7 @@ function DiscoverResults({
                     onDuplicate={() => onDuplicate(row.entry)}
                     onOpen={() => open({ source: 'community', id: row.entry.roster.id })}
                     showSource
-                    engagement={row.engagement}
+                    activity={row.activity}
                   />
                 )
               case 'played':
@@ -593,7 +604,7 @@ function DiscoverResults({
                     onCopy={() => onCopy(row.army)}
                     onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
                     showSource
-                    engagement={row.engagement}
+                    activity={row.activity}
                   />
                 )
               case 'tournament':
@@ -607,7 +618,7 @@ function DiscoverResults({
                     onImport={() => (beforeImport ? beforeImport() : importing.mutate(row.list))}
                     discoverySearch={search}
                     onOpen={() => open({ source: 'tournament', id: row.list.id })}
-                    engagement={row.engagement}
+                    activity={row.activity}
                   />
                 )
             }
@@ -617,7 +628,7 @@ function DiscoverResults({
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
       ) : null}
       {!pending && canFetch ? (
-        <LoadMore loading={fetching} auto={!next.isFetchNextPageError} onLoad={() => void next.fetchNextPage({ cancelRefetch: false })}>
+        <LoadMore loading={fetching} auto={!next.isFetchNextPageError} onLoad={loadMore}>
           {next.isFetchNextPageError ? 'Retry loading more lists' : ordered.length ? 'Show more lists' : 'Search older lists'}
         </LoadMore>
       ) : null}
@@ -717,7 +728,7 @@ function PlayedArmyRow({
   onCopy,
   onOpen,
   showSource = false,
-  engagement,
+  activity,
 }: {
   army: PlayedArmy
   faction?: IndexedFactions[number]
@@ -725,7 +736,7 @@ function PlayedArmyRow({
   onCopy: () => void
   onOpen?: () => void
   showSource?: boolean
-  engagement?: RosterEngagement
+  activity?: RosterActivity
 }) {
   // Frozen armies keep the status their rules version had when they were fielded.
   const faction = indexed && {
@@ -746,7 +757,7 @@ function PlayedArmyRow({
           dateLabel="played"
         />
       </Link>
-      <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource} engagement={engagement}>
+      <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource} activity={activity}>
         <Button variant="ghost" size="sm" disabled={copying !== null} onClick={onCopy} aria-label={`Duplicate ${army.name}`}>
           <Copy /> {copying?.battle === army.battle && copying.player.id === army.player.id ? 'Duplicating…' : 'Duplicate'}
         </Button>
@@ -762,14 +773,14 @@ function PlayedOutcome({
   owner,
   children,
   showSource,
-  engagement,
+  activity,
 }: {
   outcome: PlayedArmy['outcome']
   token: string
   owner: PlayedArmy['player']
   children: ReactNode
   showSource: boolean
-  engagement?: RosterEngagement
+  activity?: RosterActivity
 }) {
   const stage = battleOutcomeStage(outcome.result)
   return (
@@ -796,7 +807,7 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
-        <RosterActivityCounts engagement={engagement} />
+        {showSource ? <RosterActivityCounts activity={activity} /> : null}
         <Link to="/battles/$token" params={{ token }} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
           <Eye /> Open battle
         </Link>
@@ -814,7 +825,7 @@ function DiscoveredRoster({
   onDuplicate,
   onOpen,
   showSource = false,
-  engagement,
+  activity,
 }: {
   entry: Discovered
   faction?: IndexedFactions[number]
@@ -823,7 +834,7 @@ function DiscoveredRoster({
   onDuplicate: () => void
   onOpen?: () => void
   showSource?: boolean
-  engagement?: RosterEngagement
+  activity?: RosterActivity
 }) {
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
@@ -838,7 +849,7 @@ function DiscoveredRoster({
           {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
         </span>
         <span className="ml-auto flex items-center gap-1">
-          <RosterActivityCounts engagement={engagement} />
+          {showSource ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
             <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
           </Button>

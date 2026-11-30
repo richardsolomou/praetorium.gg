@@ -1,21 +1,41 @@
 import { Copy, Eye } from 'lucide-react'
-import type { RosterEngagement } from '../../../core/rosterTrending'
+import { createContext, type ReactNode, useContext } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { RosterActivity, RosterEngagement } from '../../../core/rosterTrending'
+import { discoverActivityCounts } from '../../functions'
 import { countLabel } from '../../text'
+import { useHydrated } from '../../useClientValue'
 
-export function RosterActivityCounts({ engagement }: { engagement?: RosterEngagement }) {
-  if (!engagement || (!engagement.keeps && !engagement.opens)) return null
-  const reused = countLabel(engagement.keeps, 'copy', 'copies')
-  const opened = countLabel(engagement.opens, 'open')
+const LiveCounts = createContext<ReadonlyMap<string, RosterEngagement | null> | null>(null)
+
+export function LiveRosterActivity({ keys, children }: { keys: string[]; children: ReactNode }) {
+  const hydrated = useHydrated()
+  const { data } = useQuery({
+    queryKey: ['discover-activity', keys],
+    queryFn: ({ signal }) => discoverActivityCounts({ data: keys, signal }),
+    enabled: hydrated && keys.length > 0,
+    refetchInterval: 3_000,
+  })
+  const counts = data && new Map(keys.map((key, index) => [key, data[index] ?? null]))
+  return <LiveCounts.Provider value={counts ?? null}>{children}</LiveCounts.Provider>
+}
+
+export function RosterActivityCounts({ activity }: { activity?: RosterActivity }) {
+  const live = useContext(LiveCounts)
+  const counts = activity && (live?.has(activity.key) ? live.get(activity.key) : activity.counts)
+  const { keeps = 0, opens = 0 } = counts ?? {}
+  const reused = countLabel(keeps, 'copy', 'copies')
+  const opened = countLabel(opens, 'open')
   return (
     <span className="inline-flex shrink-0 items-center gap-3 text-dim tabular-nums">
       <span className="inline-flex items-center gap-1.5" title={reused}>
         <Copy className="size-3.5" aria-hidden />
-        <span aria-hidden>{engagement.keeps}</span>
+        <span aria-hidden>{keeps}</span>
         <span className="sr-only">{reused}</span>
       </span>
       <span className="inline-flex items-center gap-1.5" title={opened}>
         <Eye className="size-3.5" aria-hidden />
-        <span aria-hidden>{engagement.opens}</span>
+        <span aria-hidden>{opens}</span>
         <span className="sr-only">{opened}</span>
       </span>
     </span>

@@ -6,10 +6,12 @@ export function VirtualRosterRows<T>({
   rows,
   rowKey,
   children,
+  wrap,
 }: {
   rows: readonly T[]
   rowKey: (row: T) => string
   children: (row: T) => ReactNode
+  wrap?: (rows: readonly T[], content: ReactNode) => ReactNode
 }) {
   const container = useRef<HTMLDivElement>(null)
   const { items, totalSize, virtualizer } = useWindowRows({
@@ -20,7 +22,7 @@ export function VirtualRosterRows<T>({
     initialRect: { width: 1024, height: 900 },
     overscan: 6,
   })
-  return (
+  const content = (
     <div ref={container} className="relative w-full border-y border-edge" style={{ height: totalSize }}>
       {items.map((item) => (
         <div
@@ -35,4 +37,10 @@ export function VirtualRosterRows<T>({
       ))}
     </div>
   )
+  return wrap
+    ? wrap(
+        items.map((item) => rows[item.index]!),
+        content,
+      )
+    : content
 }

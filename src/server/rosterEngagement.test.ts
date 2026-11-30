@@ -61,7 +61,9 @@ it('counts a visitor browser once per requested source and omits lists without a
   store.record(community, 'visitor:first', 'open')
   store.record(tournament, 'player', 'keep')
 
-  const counts = store.counts([tournament, unengaged, community])
+  const activity = store.activity([tournament, unengaged, community])
+  const keys = activity.map(({ key }) => key)
+  const counts = store.readActivity([...keys, keys[0]!.split('.')[0]!])
   database.close()
-  expect(counts).toEqual([{ keeps: 1, opens: 0 }, undefined, { keeps: 0, opens: 1 }])
+  expect(counts).toEqual([{ keeps: 1, opens: 0 }, undefined, { keeps: 0, opens: 1 }, undefined])
 })

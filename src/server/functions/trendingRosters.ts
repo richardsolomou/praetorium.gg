@@ -2,11 +2,18 @@ import { createServerFn } from '@tanstack/react-start'
 import { getCookie, setCookie } from '@tanstack/react-start/server'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { discoverListSchema, ROSTER_ENGAGEMENT_DAYS, trendingPageSchema } from '../../core/rosterTrending'
+import {
+  discoverListSchema,
+  ROSTER_ACTIVITY_BATCH_SIZE,
+  ROSTER_ENGAGEMENT_DAYS,
+  rosterActivityKeySchema,
+  trendingPageSchema,
+} from '../../core/rosterTrending'
 import { DAY_MS } from '../../core/listFilter'
 import { currentUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import { recordRosterEngagement, trendingRosters } from '../trendingRosters'
+import { rosterEngagement } from '../rosterEngagement'
 
 const VISITOR_COOKIE = 'praetorium-discover-visitor'
 const visitorId = z.uuid()
@@ -14,6 +21,16 @@ const visitorId = z.uuid()
 export const discoverTrendingRosters = createServerFn({ method: 'GET' })
   .validator(trendingPageSchema)
   .handler(({ data }) => rpc(async () => trendingRosters(data, await currentUserId())))
+
+export const discoverActivityCounts = createServerFn({ method: 'POST' })
+  .validator(z.array(rosterActivityKeySchema).min(1).max(ROSTER_ACTIVITY_BATCH_SIZE))
+  .handler(({ data }) =>
+    rpc(() =>
+      rosterEngagement()
+        .readActivity(data)
+        .map((counts) => counts ?? null),
+    ),
+  )
 
 export const recordDiscoveryOpen = createServerFn({ method: 'POST' })
   .validator(discoverListSchema)

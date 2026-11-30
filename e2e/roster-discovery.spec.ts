@@ -193,6 +193,8 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   }).toPass({ timeout: 15_000 })
   await expect(first).toHaveCount(0)
   await screenshot(page, `roster-discovery-scrolled.png`)
+  await page.reload()
+  await expect(last).toBeInViewport()
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {

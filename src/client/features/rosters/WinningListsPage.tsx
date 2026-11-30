@@ -23,7 +23,7 @@ import { useClientValue } from '../../useClientValue'
 import { EVENT_SIZE_BANDS, tournamentEventSize } from '../../../core/tournamentDiscovery'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { RosterActivityCounts } from './RosterActivityCounts'
-import type { RosterEngagement } from '../../../core/rosterTrending'
+import type { RosterActivity } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
@@ -322,7 +322,7 @@ export function WinningListCard({
   onImport,
   discoverySearch,
   onOpen,
-  engagement,
+  activity,
 }: {
   list: WinningList
   faction?: RosterSummaryFaction
@@ -332,7 +332,7 @@ export function WinningListCard({
   onImport: () => void
   discoverySearch?: DiscoverSearch
   onOpen?: () => void
-  engagement?: RosterEngagement
+  activity?: RosterActivity
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -375,7 +375,7 @@ export function WinningListCard({
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
         <span className="ml-auto flex items-center gap-1">
-          <RosterActivityCounts engagement={engagement} />
+          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}
           </Button>
