@@ -1151,6 +1151,8 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
       if (scoped && matchesKeywordSelector(scoped.keywords.join(', '), keywordNames))
         granted.set(`${scoped.value}:${name}`, { value: scoped.value, source: name, originIds })
     }
+  // With no save of the walk's to step aside, nothing needs the roster read again without those Detachments.
+  if (!saves.length) return [...granted.values()]
   const keyOf = (save: GrantedInvulnerableSave) => JSON.stringify([save.value, save.source, save.originIds])
   const ids = new Set(read.map(({ id }) => id))
   const walked = new Set(invulnerableSavesInSelectedUnit({ ...context, selections: withoutSelections(selections, ids) }, loaded).map(keyOf))
