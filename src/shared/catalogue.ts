@@ -1110,11 +1110,12 @@ function weaponAbilitiesFromDetachments(
 }
 
 /** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
-function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
+export function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
   const id = loaded.vsRoster?.detachments[detachmentId]
   const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
   if (!rules?.length) return null
   return rules.map((rule) => ({
+    id: rule,
     name: loaded.vsRoster?.abilities?.names[rule] ?? rule,
     facts: vsRecordFactsOf(loaded, `ability:${rule}`),
   }))
