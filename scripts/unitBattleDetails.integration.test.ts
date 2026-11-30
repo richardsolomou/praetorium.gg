@@ -9,17 +9,20 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 it.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
-  'gives every datasheet the battle details the catalogue gives it, from VS Data where VS Data prints its stat lines',
+  'gives every datasheet the battle details the catalogue gives it, but the three units ruled to take VS Data’s wounds',
   () => {
     const { catalogue: loaded } = sharedSnapshot(directory)
     const differing = loaded.factions.flatMap((faction) => {
       const entries = unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })
       const catalogue = new Map(catalogueBattleDetailsIn(loaded, faction.id, entries).map((details) => [details.entryId, details]))
       return unitBattleDetailsIn(loaded, faction.id, entries).flatMap((details) =>
-        JSON.stringify(details) === JSON.stringify(catalogue.get(details.entryId)) ? [] : [`${faction.name}: ${details.entryId}`],
+        JSON.stringify(details) === JSON.stringify(catalogue.get(details.entryId))
+          ? []
+          : [`${loaded.index.definitions.get(details.entryId)?.name} ${details.wounds}W`],
       )
     })
-    expect(differing).toEqual([])
+    // Ruled: each prints one value per model, where the catalogue adds Sir Hekhtur or a storm-shield Terminator.
+    expect([...new Set(differing)].toSorted()).toEqual(['Canis Rex 26W', 'Terminator Assault Squad 3W', 'Wolf Guard Terminators 3W'])
   },
   120_000,
 )

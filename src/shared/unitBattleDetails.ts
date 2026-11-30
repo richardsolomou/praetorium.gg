@@ -3,16 +3,6 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { inBook } from './vsDataPoints'
 
-/**
- * VS Data units whose single stat line leaves out a profile the catalogue prints with other wounds (Sir Hekhtur beside
- * Canis Rex, a storm-shield Terminator): their wounds stay the catalogue's until that is ruled.
- */
-const CATALOGUE_WOUNDS = new Set([
-  'imperial-knights.canis-rex',
-  'space-marines.terminator-assault-squad',
-  'space-wolves.wolf-guard-terminators',
-])
-
 /** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
 function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
@@ -25,7 +15,7 @@ function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string)
  */
 function vsWoundsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const unit = vsUnitOf(loaded, catalogueId, entryId)
-  if (!unit || CATALOGUE_WOUNDS.has(unit)) return undefined
+  if (!unit) return undefined
   if (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.keywords?.includes('TRANSPORT')) return undefined
   const lines = loaded.vsProfiles?.lines[unit]
   if (!lines?.unit.length) return undefined
