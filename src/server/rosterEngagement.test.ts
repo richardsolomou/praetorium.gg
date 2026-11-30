@@ -10,7 +10,7 @@ vi.mock('spacetime:sys@2.2', async (original) => ({ ...(await original<object>()
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 function fixture() {
-  const { host, request } = moduleFetch(env, 'http://localhost', 20 * DAY_MS)
+  const { host, request } = moduleFetch(env, 'https://praetorium.test/api/auth', 20 * DAY_MS)
   const operator = new SpacetimeOperator(MODULE_URL, 'praetorium', 'operator', request)
   const at = (days: number) => host.clock.set(new Timestamp(BigInt(days * DAY_MS) * 1_000n))
   const record = (id: string, reader: string, kept = false) =>
