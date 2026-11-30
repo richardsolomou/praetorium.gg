@@ -14,6 +14,7 @@ import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
 import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
 import { groupRoom } from './lib/groupRoom'
+import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
@@ -474,9 +475,10 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     /**
      * The keys of a divided group that some pick of it, within its options' bounds, would make a unit VS Data's checker
-     * refuses where BSData accepts that pick: options bounded alone can still exceed a limit they share, as Starcannons
-     * and Bright Lances lower each other's. A pick applies each key once for each of its option the pick holds beyond
-     * the first fielding, fewer counting negative.
+     * refuses where BSData accepts that pick at any size both field: options bounded alone can still exceed a limit they
+     * share, as Starcannons and Bright Lances lower each other's, and a limit that grows with the squad, as the Incubi's
+     * one shrine token per five models, accepts a pick only at the larger size. A pick applies each key once for each of
+     * its option the pick holds beyond the first fielding, fewer counting negative.
      */
     const refused = (
       choice: UnitChoice,
@@ -488,16 +490,22 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       const bad = new Set<string>()
       const errorsOf = (built: CatalogueUnit) =>
         evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
-      const fromErrors = new Set(errorsOf(from))
-      const bsdataAccepts = (applied: readonly [string, number][]) => {
-        const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
-        for (const [key, times] of applied) {
-          const id = key.slice(choice.key.length + 1)
-          counts[id] = (counts[id] ?? 0) + times
-        }
-        const built = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, from.size.models)
-        return built !== null && errorsOf(built).every((error) => fromErrors.has(error))
-      }
+      const fieldings = sizes.flatMap((total) => {
+        const at = total === from.size.models ? from : build(state, total)
+        const group = at?.choices.find(({ key }) => key === choice.key)
+        return at && group ? [{ total, group, errors: new Set(errorsOf(at)) }] : []
+      })
+      const bsdataAccepts = (applied: readonly [string, number][]) =>
+        fieldings.some(({ total, group, errors }) => {
+          const counts = Object.fromEntries(group.options.map(({ id, count }) => [id, count]))
+          for (const [key, times] of applied) {
+            const id = key.slice(choice.key.length + 1)
+            counts[id] = (counts[id] ?? 0) + times
+          }
+          if (Object.values(counts).some((n) => n < 0)) return false
+          const built = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, total)
+          return built !== null && errorsOf(built).every((error) => errors.has(error))
+        })
       const options = choice.options.filter((option) => !enhancementIds.has(option.id))
       const shape = (at: number, left: number, applied: [string, number][]) => {
         if (at === options.length) {
@@ -726,14 +734,17 @@ console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegianc
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
 if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
 // Frozen like the other maps: a choice keeps the selections it was first given, a unit its base and floor, and this run
-// only adds. An entry is derived afresh, keeping every key it held, when `units.json` moves its datasheet to another unit,
+// only adds, never a key a reviewed change withdrew. An entry is derived afresh, keeping every key it held, when `units.json` moves its datasheet to another unit,
 // or when a base frozen as unmatched now maps, since no pick translated before; where a moved datasheet's new unit cannot
 // be read, none of its picks translate.
 const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
 const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
+const withdrawn = z
+  .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
+  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
 const differ = (one: unknown, other: unknown) => JSON.stringify(sorted(one)) !== JSON.stringify(sorted(other))
 for (const [entryId, held] of Object.entries(frozen)) {
-  const found = out[entryId]
+  const found = out[entryId] && keepWithdrawn(out[entryId], held, withdrawn[entryId] ?? [])
   const keys = [...Object.keys(held.choices), ...held.unmatched]
   const unit = unitsMap[entryId]
   const opened = found && held.base === 'unmatched' && found.base !== 'unmatched'
