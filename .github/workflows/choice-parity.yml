@@ -3,6 +3,8 @@ name: Choice parity
 # Measures what the builder offers a VS Data pick against the catalogue for any commit, on demand, so a pull request's
 # before-and-after comparison runs here rather than on a contributor's machine. The code under test is checked out at
 # each commit, and both runs sync the snapshot pinned by `catalogue-from` (default `ref`), so the two compare like for like.
+# Dispatch only on this repository's own commits, never a fork's: catalogue:sync runs the ref's code with the snapshot read
+# key. Two commits whose CANONICAL_CATALOGUE_COMPILER_VERSION differ can't share a snapshot, so measure each on its own pin.
 on:
   workflow_dispatch:
     inputs:
