@@ -7,7 +7,9 @@
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
  * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write] [--json <file>]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write] [--json <file>]
+ *
+ * `--unit` compares only the datasheets named, and cannot be combined with `--write`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -60,8 +62,11 @@ const { values, positionals } = parseArgs({
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
     json: { type: 'string' },
+    unit: { type: 'string', multiple: true },
   },
 })
+const only = values.unit && new Set(values.unit)
+if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
@@ -473,6 +478,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
   },
+  {
+    check: 'datasheet',
+    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
+  },
+  {
+    check: 'datasheet',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
+  },
+  {
+    check: 'wargear counts',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
+  },
 ]
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
@@ -692,6 +715,7 @@ for (const [entryId, catalogueId] of listing) {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
     const unitId = inBook(mapped, catalogueId, entryId)!
+    if (only && !only.has(unitId)) continue
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
