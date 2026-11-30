@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { legacyOptionsSchema } from '../core/legacyIds'
-import type { VsPick } from '../core/roster'
-import { type CatalogueIndex, resolve } from '../core/catalogue'
+import { buildUnit, type VsPick } from '../core/roster'
+import { type CatalogueIndex, definitionAndTarget, isAbilityProfile, type Profile, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { isUnitCompositionChoice, unitChoices } from '../core/unitChoices'
@@ -79,7 +79,7 @@ const guarded = new WeakMap<VsRosterWithShell, Map<string, VsShell[string] | und
 
 /**
  * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry has one only where
- * `vsShellRejection` finds no choice it fills that would change the tree's models.
+ * `vsShellRejection` finds no choice it fills that would change the tree's models or abilities.
  */
 export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: string, index: CatalogueIndex) {
   const shell = vsRoster?.shell?.[entryId]
@@ -91,9 +91,10 @@ export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: stri
 }
 
 /**
- * Why placing a partly unmatched entry's shell would change the models its tree fields, while the unmatched choices stay
- * as the tree has them: a choice that arms a model the tree doesn't field, or, among the choices the tree's own
- * selection offers, one that picks a model or sets the squad's size. Undefined where every choice keeps the tree's models.
+ * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched
+ * choices stay as the tree has them: a choice that arms a model the tree doesn't field; among the choices the tree's own
+ * selection offers, one that picks a model or sets the squad's size; or, at any of its sizes, one that changes the
+ * abilities its tree prints. Undefined where every choice keeps the tree's models and abilities.
  */
 export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
   const selection = defaultSelection(entryId, index)
@@ -118,7 +119,46 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, index:
         if (choice && (choice.bundlesModels || isUnitCompositionChoice(choice))) return 'sets the size'
         if (choice?.options.some((option) => option.profile !== undefined)) return 'picks a model'
       }
+  // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
+  const unit = buildUnit(entryId, index)
+  if (!unit) return 'no tree'
+  const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
+  for (const size of sizes) {
+    const tree = buildUnit(entryId, index, size)
+    const plain = tree && abilitiesIn(tree.selection, index)
+    if (plain === null) continue
+    for (const [option, byChoice] of Object.entries(shell))
+      for (const choice of Object.keys(byChoice)) {
+        const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
+        if (!placed || abilitiesIn(placed.selection, index) !== plain) return 'changes its abilities'
+      }
+  }
   return undefined
+}
+
+/** The names of the ability profiles a tree's selections print, in one sorted string. */
+function abilitiesIn(selection: Selection, index: CatalogueIndex) {
+  const names = new Set<string>()
+  const add = (profile: Profile) => {
+    if (isAbilityProfile(profile) && profile.name && !profile.hidden) names.add(profile.name)
+  }
+  const walk = (taken: Selection) => {
+    if ((taken.count ?? 1) <= 0) return
+    const definition = index.definitions.get(taken.id)
+    for (const own of definition ? definitionAndTarget(definition, index) : []) {
+      own.profiles?.forEach(add)
+      own.infoGroups?.forEach((group) => !group.hidden && group.profiles?.forEach(add))
+      for (const link of own.infoLinks ?? []) {
+        const shared = link.hidden || link.type === 'rule' ? undefined : index.shared.get(link.targetId)
+        if (shared && 'profiles' in shared) {
+          if (!shared.hidden) shared.profiles?.forEach(add)
+        } else if (shared) add({ ...shared, name: link.name ?? shared.name })
+      }
+    }
+    taken.selections?.forEach(walk)
+  }
+  walk(selection)
+  return [...names].sort().join('\n')
 }
 
 /**

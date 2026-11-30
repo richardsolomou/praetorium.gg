@@ -52,7 +52,13 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     constraints: between(id, 1, 1),
     selectionEntries: names.map((name) => ({ id: name, name, type: 'upgrade' as const, collective: true })),
   })
-  const model = (id: string, min: number, max: number, groups = [weapons(`${id}-weapons`, [`${id}-spear`, `${id}-axe`])]) => ({
+  const ability = (id: string, name: string) => ({
+    id: `${id}-ability`,
+    name,
+    typeName: 'Abilities',
+    characteristics: [{ name: 'Description', $text: name }],
+  })
+  const model = (id: string, min: number, max: number, groups: object[] = [weapons(`${id}-weapons`, [`${id}-spear`, `${id}-axe`])]) => ({
     id,
     name: id,
     type: 'model' as const,
@@ -73,6 +79,51 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
               name: 'Reavers',
               type: 'unit',
               selectionEntries: [model('reaver', 3, 3), model('blaster', 0, 1, [weapons('blaster-wargear', ['talon', 'grav-talon'])])],
+            },
+            {
+              id: 'jetbike-riders',
+              name: 'Jetbike riders',
+              type: 'unit',
+              selectionEntries: [
+                model('rider', 3, 3, [
+                  {
+                    ...weapons('rider-wargear', ['heat-lance']),
+                    selectionEntries: [
+                      { id: 'heat-lance', name: 'Heat lance', type: 'upgrade', collective: true },
+                      {
+                        id: 'grav-talon',
+                        name: 'Grav-talon',
+                        type: 'upgrade',
+                        collective: true,
+                        profiles: [ability('grav-talon', 'Grav Talon')],
+                      },
+                    ],
+                  },
+                ]),
+              ],
+            },
+            {
+              id: 'overseer',
+              name: 'Overseer',
+              type: 'unit',
+              selectionEntries: [
+                model('overseer', 1, 1, [
+                  weapons('overseer-weapons', ['claws', 'staff']),
+                  {
+                    id: 'overseer-upgrades',
+                    name: 'Upgrades',
+                    constraints: between('overseer-upgrades', 0, 1),
+                    selectionEntries: [
+                      {
+                        id: 'united',
+                        name: 'United in Destruction',
+                        type: 'upgrade',
+                        profiles: [ability('united', 'United in Destruction')],
+                      },
+                    ],
+                  },
+                ]),
+              ],
             },
             {
               id: 'breachers',
@@ -105,4 +156,10 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     expect(shellOf('reavers', 'blaster/blaster-wargear|grav-talon')).toBeUndefined())
 
   it('gives none where a matched choice picks a model', () => expect(shellOf('breachers', 'armsmen|armsman-power')).toBeUndefined())
+
+  it("gives none where a matched choice's wargear brings an ability the tree's own selection lacks", () =>
+    expect(shellOf('jetbike-riders', 'rider/rider-wargear|grav-talon')).toBeUndefined())
+
+  it("gives none where a matched upgrade brings an ability the tree's own selection lacks", () =>
+    expect(shellOf('overseer', 'overseer/overseer-upgrades|united')).toBeUndefined())
 })
