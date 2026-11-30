@@ -7,7 +7,7 @@ import { fieldingReminders } from '../shared/reminderAbilities'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
 import { requireCatalogue } from './requireCatalogue'
-import { unitBattleDetailsIn } from '../shared/catalogue'
+import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 
 import { rosterProblems } from '../core/rosterLegality'
