@@ -1439,6 +1439,13 @@
             }
           }
         },
+        "e969-2f08-ee27-fe1c/56e0-a9ea-52fd-7270/a7f4-14af-04d4-eced|a7f4-14af-04d4-eced": {
+          "options": {
+            "space-wolves.wolf-scouts.wolf-scout-loadout": {
+              "space-wolves.wolf-scouts.instigator-bolt-carbine": 1
+            }
+          }
+        },
         "e969-2f08-ee27-fe1c/56e0-a9ea-52fd-7270/be02-a6da-0789-313c|be02-a6da-0789-313c": {
           "options": {
             "space-wolves.wolf-scouts.wolf-scout-combat-knife-and-plasma-pistol": {
@@ -1482,7 +1489,7 @@
         }
       },
       "unit": "space-wolves.wolf-scouts",
-      "unmatched": ["e969-2f08-ee27-fe1c/56e0-a9ea-52fd-7270/a7f4-14af-04d4-eced|a7f4-14af-04d4-eced"]
+      "unmatched": []
     },
     "1069-10ff-3ba9-873b/1564-6ed2-e6d4-4dbe": {
       "base": {
@@ -24205,8 +24212,22 @@
             }
           }
         },
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|dd81-91f7-2b89-9579": {
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|2a22-87a4-ddd9-c6f8": {
+          "options": {
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": {
+              "astra-militarum.cadian-command-squad.plasma-pistol": 1
+            }
+          }
+        },
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|566e-6598-488c-26a3": {
           "options": {}
+        },
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|dd81-91f7-2b89-9579": {
+          "options": {
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": {
+              "astra-militarum.cadian-command-squad.bolt-pistol": 1
+            }
+          }
         },
         "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/cb4c-a941-fe47-e06d|7888-3dc5-67b2-beb4": {
           "options": {
@@ -24255,10 +24276,7 @@
         }
       },
       "unit": "astra-militarum.cadian-command-squad",
-      "unmatched": [
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|2a22-87a4-ddd9-c6f8",
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|566e-6598-488c-26a3"
-      ]
+      "unmatched": []
     },
     "7761-8028-1bf8-3dd7": {
       "base": "unmatched",
