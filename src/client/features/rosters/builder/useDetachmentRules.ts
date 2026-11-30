@@ -10,10 +10,13 @@ import { detachmentRulesOwner } from '../../../components/UnitFromVsData'
  */
 export const detachmentRuleOwners = (
   catalogueId: string,
-  faction: { slug: string; detachments: readonly { id: string; slug: string }[] } | null | undefined,
+  faction: { slug: string; detachments: readonly { id: string; slug: string; vsDataId?: string }[] } | null | undefined,
 ) =>
   Object.fromEntries(
-    (faction?.detachments ?? []).map((detachment) => [detachment.id, detachmentRulesOwner(catalogueId, faction!.slug, detachment.slug)]),
+    (faction?.detachments ?? []).map((detachment) => [
+      detachment.id,
+      detachmentRulesOwner(catalogueId, faction!.slug, detachment.slug, detachment.vsDataId),
+    ]),
   )
 
 /** The rules of a list's detachments, as the datasheet's ability summary names them. */

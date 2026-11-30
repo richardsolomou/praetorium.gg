@@ -101,19 +101,23 @@ export function RuleText({
   authored = false,
   name,
   abilityId,
+  fallback = null,
 }: {
   text: string
   rules?: KeywordRule[]
   className?: string
   authored?: boolean
+  /** What shows where the rule has no summary and no words of the app's own. */
+  fallback?: ReactNode
   /** The ability's name, which finds its summary through the datasheet around it where its text alone does not. */
   name?: string
   /** The ability's BSData profile id, which VS Data may alias it by. */
   abilityId?: string
 }) {
   // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name.
-  if (hasTextTokens(text) || (!text && name)) return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} />
-  return authored ? <RuleTextBody text={text} rules={rules} className={className} /> : null
+  if (hasTextTokens(text) || (!text && name))
+    return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} fallback={fallback} />
+  return authored ? <RuleTextBody text={text} rules={rules} className={className} /> : fallback
 }
 
 /** A rule VS Data publishes, by its VS Data id in the rules version `catalogueId` is of. */
@@ -140,13 +144,25 @@ export function SummaryByName({ name, className, fallback = null }: { name: stri
   return summary ? <RuleSummaryText summary={summary} className={className} /> : fallback
 }
 
-function SummarizedRule({ text, className, name, abilityId }: { text: string; className?: string; name?: string; abilityId?: string }) {
+function SummarizedRule({
+  text,
+  className,
+  name,
+  abilityId,
+  fallback,
+}: {
+  text: string
+  className?: string
+  name?: string
+  abilityId?: string
+  fallback: ReactNode
+}) {
   const own = useDatasheetAbilitySummary(text, name, abilityId)
   // A core ability a datasheet prints in BSData's words, such as Leader, is VS Data's core ability of that name.
   const core = useAbilitySummary(name && own === null ? { name } : null)
   if (own === undefined || core === undefined) return <RuleSummarySkeleton className={className} />
   const shown = own ?? core
-  return shown ? <RuleSummaryText summary={shown} className={className} /> : null
+  return shown ? <RuleSummaryText summary={shown} className={className} /> : fallback
 }
 
 function RuleTextBody({ text, rules, className }: { text: string; rules: KeywordRule[]; className?: string }) {
