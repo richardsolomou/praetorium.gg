@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.280.62 (2026-11-30)
+
+### Patch Changes
+
+- 0039a6c: [rosters] Haloscreed Battleclade, Brood Brothers Auxilia, Dêlve Assault Shift and Needgârd Oathband rules now show their summary beside battle choices, instead of an empty card.
+- 0039a6c: [rosters] A battle choice's rule card says "No description available." when it has no summary, instead of opening empty.
+
 ## 0.280.61 (2026-11-30)
 
 ### Patch Changes
