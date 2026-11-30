@@ -103,7 +103,7 @@ const releases: Release[] = composition.editions
       },
     ]
   })
-  .toSorted((one, other) => Number(other.base) - Number(one.base))
+  .toSorted((one, other) => Number(other.base) - Number(one.base) || one.name.localeCompare(other.name, undefined, { numeric: true }))
 const current = releases[0]
 if (!current?.base) throw new Error(`${directory} keeps no VS Data release for its current rules version`)
 
