@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.68 (2026-11-30)
+
+### Patch Changes
+
+- a2e7fa3: [rosters] Corsair Voidreavers are now built as the official app prints them, including at most one blaster or shredder for every 5 models.
+
 ## 0.280.67 (2026-11-30)
 
 ### Patch Changes
