@@ -39,7 +39,7 @@ describe.skipIf(!fs.existsSync(directory))('ability reminders', () => {
   // as each phase begins and ends, in either turn.
   it('suggests when a Detachment rule acts from its VS Data record', () => {
     const book = index.find((candidate) => candidate.name === 'Titanicus Traitoris')!
-    const rules = detachmentReference(snapshot.catalogue, snapshot.rules!, book.catalogueId, 'blood-legion')!.rules
+    const rules = detachmentReference(snapshot.catalogue, snapshot.rules, book.catalogueId, 'blood-legion')!.rules
     const rule = rules.find((candidate) => candidate.name === 'Bloodtainted')
     expect(rule?.reminder?.timings.map((timing) => timing.moment).toSorted()).toEqual(['phase-end', 'phase-start'])
   })
