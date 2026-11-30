@@ -26,6 +26,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'death-korps-of-krieg-medi-pack': 'death-korps-medi-pack',
   'demolition-charge': 'demolition-charges',
   'distendible-jaw': 'distensible-jaw',
+  'drone-burst-cannon': 'recon-drone',
   'exo-armour-grenade-launcher': 'exoarmour-grenade-launcher',
   'fires-of-tzeentch': 'fire-of-tzeentch',
   'godhammer-lascannon': 'godhammer-lascannons',
@@ -73,6 +74,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'twin-infernus-incinerators': 'twin-infernus-incinerator',
   'twin-killsaw': 'twin-killsaws',
   'twin-power-fist': 'twin-power-fists',
+  'twin-pulse-carbine': 'gun-drone',
   'zealots-vindicator': 'zealots-vindictor',
 }
 /** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */

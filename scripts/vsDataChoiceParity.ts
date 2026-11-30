@@ -339,6 +339,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.stealth-battlesuits$/,
+    detail: /^homing-beacon:/,
+    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
