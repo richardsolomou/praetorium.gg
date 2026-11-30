@@ -112,8 +112,10 @@ export function vsTakesSteps(
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
   steps: readonly (readonly [string, string])[],
 ): boolean {
-  if (!pick.vs || !unit?.vs) return true
-  let current = pick
+  if (!unit?.vs) return true
+  // A pick still read from the translation it was served is pressed as that translation, as `editedPick` presses it.
+  let current: RosterPick = withHeldVs(pick)
+  if (!current.vs) return true
   for (const [key, optionId] of steps) {
     const next = vsChosen(current, unit, key, optionId)
     if (next === current) return false

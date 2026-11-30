@@ -81,7 +81,7 @@ export function SwapCard({
                   aria-pressed={slot.active}
                   aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
                   onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
-                  className={`rounded-md border px-1 py-0.5 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
+                  className={`rounded-md border px-1 py-0.5 disabled:pointer-events-none disabled:opacity-50 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
                 >
                   {slot.active || !slot.move ? (
                     <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>

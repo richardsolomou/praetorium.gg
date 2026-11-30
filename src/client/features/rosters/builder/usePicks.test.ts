@@ -718,6 +718,15 @@ describe('a VS Data swap pressed step by step', () => {
     ).toBe(false)
   })
 
+  it('refuses such a swap for a pick still read from a translation it was served', () => {
+    const { vs, ...served } = knight(['pistol', 'cannon'])
+    const steps: [string, string][] = [
+      ['host.knight.knight-pistol', ''],
+      ['host.knight.knight-rifle', 'host.sword'],
+    ]
+    expect(vsTakesSteps({ ...served, translatedVs: vs }, { choices, vs: records }, steps)).toBe(false)
+  })
+
   it('takes a swap whose cleared answer frees the cap binding it', () => {
     expect(
       takes(
