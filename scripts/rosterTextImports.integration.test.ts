@@ -27,6 +27,7 @@ import { nameOf, resolve } from '../src/core/catalogue'
 import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
+import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -1458,7 +1459,10 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it('arms the Wolf Guard Pack Leader with the Relic Greataxe the catalogue spells Relic Great Axe', () => {
-    expect(wargear(spaceWolvesOfficial, 'Wolf Guard Terminators')).toContain('1x relic great axe')
+    // In VS Data's spellings, as import parity reads a unit, whether it came in as a catalogue pick or a VS pick.
+    const result = imported(spaceWolvesOfficial)
+    const unit = priced(spaceWolvesOfficial)!.units.find((candidate) => candidate.name === 'Wolf Guard Terminators')!
+    expect(vsSpelledWargear(catalogue, result.catalogueId!, unit, result.units[unit.key]!, null)).toContain('1x relic-greataxe')
   })
 
   it('reads an Eradicator listed with a multi-melta as the Eradicator with Multi-melta', () => {
