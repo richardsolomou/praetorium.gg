@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.280.64 (2026-11-30)
+
+### Patch Changes
+
+- 170af05: [battles] Mirrored World now asks which of its primaries both sides play, agreed or rolled, and scores that one for both.
+- 170af05: [battles] Scrambled Communications now gives each side its opponent's primary, from setup through scoring.
+- 986a8bf: [battles] Blessings of Khorne, Blood Tithe, Combat Drugs, Experimental Augmentations and Try Dat Button! list each option once and let you pick as many together as the rule allows, including options that change no attack.
+
 ## 0.280.63 (2026-11-30)
 
 ### Patch Changes
