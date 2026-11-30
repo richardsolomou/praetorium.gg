@@ -483,7 +483,8 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       from: CatalogueUnit,
     ) => {
       const bad = new Set<string>()
-      const errorsOf = (built: CatalogueUnit) => evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
+      const errorsOf = (built: CatalogueUnit) =>
+        evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
       const fromErrors = new Set(errorsOf(from))
       const bsdataAccepts = (applied: readonly [string, number][]) => {
         const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
@@ -492,7 +493,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           counts[id] = (counts[id] ?? 0) + times
         }
         const built = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, from.size.models)
-        return Boolean(built) && errorsOf(built!).every((error) => fromErrors.has(error))
+        return built !== null && errorsOf(built).every((error) => fromErrors.has(error))
       }
       const options = choice.options.filter((option) => !enhancementIds.has(option.id))
       const shape = (at: number, left: number, applied: [string, number][]) => {
