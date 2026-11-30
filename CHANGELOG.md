@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.6 (2026-11-30)
+
+### Patch Changes
+
+- 7ac24c1: [simulator] Count a wargear bonus a datasheet already shows once, however the catalogue spells its name, as a Storm Shield's extra Wound.
+
 ## 0.285.5 (2026-11-30)
 
 ### Patch Changes
