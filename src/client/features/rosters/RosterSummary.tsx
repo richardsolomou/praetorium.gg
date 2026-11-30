@@ -108,8 +108,9 @@ export function RosterSummary({
   const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id))
 
   return (
-    // A phone puts only the name beside the mark and the total, and the lines under them use the card's whole width from the
-    // mark's edge, as its foot does; a wider screen keeps the mark and the total in columns of their own.
+    // A phone puts only the name beside the mark and the total, whose legality and visibility move to the details line, so
+    // the lines under them use the card's whole width from the mark's edge, as its foot does; a wider screen keeps the mark
+    // and the total in columns of their own.
     <span className={SUMMARY_GRID}>
       <span className={`${SUMMARY_MARK} ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}>
         {faction ? (
@@ -127,7 +128,7 @@ export function RosterSummary({
         visibilityInDetails
         showVisibility={!showLegality}
         legal={showLegality && points != null && !problem}
-        className={`col-start-3 row-start-1 row-span-2 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
+        className={`col-start-3 row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
       />
       <span data-slot="roster-chips" className={SUMMARY_CHIPS}>
         {faction || detachments.length ? (
@@ -140,6 +141,11 @@ export function RosterSummary({
       </span>
       <span data-slot="roster-details" className={SUMMARY_DETAILS}>
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
+        {problem ? (
+          <span className="font-semibold text-destructive sm:hidden">{PROBLEM_LABEL[problem]} · </span>
+        ) : showLegality && points != null ? (
+          <span className="sm:hidden">Legal · </span>
+        ) : null}
         {showLegality || !roster.visibility ? null : <span className="sm:hidden">{VISIBILITY_NAME[roster.visibility]} · </span>}
         {dateLabel} {date(roster.updatedAt)}
       </span>
@@ -160,7 +166,7 @@ const SUMMARY_GRID = 'grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] it
 const SUMMARY_MARK = 'flex size-7 items-center justify-center sm:size-9 sm:self-center'
 const SUMMARY_TITLE = 'min-w-0 self-center text-base leading-tight font-bold break-words text-bone sm:truncate'
 const SUMMARY_CHIPS =
-  'col-span-2 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
+  'col-span-3 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
 const SUMMARY_DETAILS = 'col-span-3 col-start-1 block text-2xs text-faint sm:col-span-1 sm:col-start-2'
 
 /** Text kept invisible under a skeleton, so the placeholder takes the box that text takes in the same type. */
@@ -186,11 +192,11 @@ export function RosterSummarySkeleton() {
       <span className={SUMMARY_TITLE}>
         <SkeletonText>A list name</SkeletonText>
       </span>
-      <span className="col-start-3 row-start-1 row-span-2 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">
+      <span className="col-start-3 row-start-1 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">
         <SkeletonText className="figure ml-auto flex w-fit text-xl leading-none sm:text-2xl">
           2000<span className="text-base">/2000</span>
         </SkeletonText>
-        <SkeletonText className="mt-1 ml-auto flex w-fit text-2xs">Legal</SkeletonText>
+        <SkeletonText className="mt-1 ml-auto flex w-fit text-2xs max-sm:hidden">Legal</SkeletonText>
       </span>
       <span className={SUMMARY_CHIPS}>
         <SkeletonText>Faction · Detachment</SkeletonText>
@@ -243,7 +249,7 @@ function RosterStanding({
   compact?: boolean
   showVisibility?: boolean
   legal?: boolean
-  /** A phone reads the visibility in the details line instead, so the points take one line. */
+  /** A phone reads the legality and visibility in the details line instead, so the points take one line. */
   visibilityInDetails?: boolean
   className?: string
 }) {
@@ -262,9 +268,11 @@ function RosterStanding({
           <span className={`font-bold text-faint ${compact ? 'text-xs' : 'text-base'}`}>/{pointsBudgetOf(roster)}</span>
         </span>
       )}
-      {legal ? <span className="mt-1 block text-2xs whitespace-nowrap text-faint">Legal</span> : null}
+      {legal ? (
+        <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>Legal</span>
+      ) : null}
       {problem || visibility ? (
-        <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${problem || !visibilityInDetails ? 'block' : 'hidden sm:block'}`}>
+        <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>
           {problem ? <span className="font-semibold text-destructive">{PROBLEM_LABEL[problem]}</span> : null}
           {problem && visibility ? <span className={wideOnly}> · </span> : null}
           {visibility ? <span className={wideOnly}>{VISIBILITY_NAME[visibility]}</span> : null}
