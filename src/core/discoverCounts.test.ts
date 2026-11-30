@@ -5,7 +5,7 @@ const row = (detachmentIds: string[], limit = 2000): DiscoverRow => ({
   source: 'community',
   catalogueId: 'orks',
   detachmentIds,
-  loadout: { copies: [], units: [] },
+  units: [],
   limit,
   disposition: null,
   points: null,

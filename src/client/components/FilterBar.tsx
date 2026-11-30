@@ -339,7 +339,7 @@ function FacetPill({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="max-h-[min(26rem,var(--available-height))] w-72 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto"
+          className="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
         >
           <FacetChoices dimension={dimension} facet={facet} onChange={onChange} />
         </PopoverContent>

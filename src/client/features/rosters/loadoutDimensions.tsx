@@ -3,11 +3,9 @@ import { newHosts, newJoiners } from '../../../core/attachmentOptions'
 import { isUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
 import { modelCountChoices } from '../../../core/unitSize'
 import { ALONE, isLoadout, parseUnitLike } from '../../../core/fieldedUnits'
-import type { Facet } from '../../../core/listFilter'
 import { routeSlug } from '../../../core/slug'
 import { countLabel } from '../../../core/text'
 import { wargearKey } from '../../../core/wargearNames'
-import type { FilterDimension } from '../../components/FilterBar'
 import type { SearchableGroup } from '../../components/SearchableSelect'
 
 /** A datasheet the Unit filter offers, under the army it was offered for. */
@@ -31,13 +29,14 @@ type PricedUnit = AttachmentParty & {
   choices: readonly { key: string; name: string; options: readonly { name?: string }[] }[]
 }
 
-/** The datasheets with something to set in the loadout dialog: a size, wargear, an Enhancement, or a unit to attach. */
+/** The datasheets with something to set in the loadout dialog: how many of them, a size, wargear, an Enhancement, or a unit to attach. */
 export function settableUnits(priced: readonly PricedUnit[], offered: readonly OfferedUnit[], catalogueId: string) {
   const picks = priced.map((_, key) => ({ key }))
   const candidates = offered.filter((unit) => unit.catalogueId === catalogueId)
   return priced.flatMap((unit, at) => {
     const others = candidates.filter((other) => other.id !== unit.entryId)
     const settable =
+      (candidates.find((other) => other.id === unit.entryId)?.limit ?? 3) > 1 ||
       modelCountChoices(unit.size).length > 0 ||
       unit.choices.some((choice) => choice.key !== VS_ALLEGIANCE && !(unit.size.options?.length && isUnitCompositionChoice(choice))) ||
       newHosts(others, picks, priced, at).length > 0 ||
@@ -79,6 +78,7 @@ export function loadoutParts(text: string, unitName: (id: string) => string | un
     ...Object.entries(like.wargear).map(([key, count]) => `${named(key)} ×${count}`),
     ...like.enhancements.map(named),
     ...(like.with === undefined ? [] : [like.with === ALONE ? 'on its own' : `with ${unitName(like.with) ?? like.with}`]),
+    ...(like.copies === undefined ? [] : [countLabel(like.copies, 'unit')]),
   ]
 }
 
@@ -107,33 +107,5 @@ export function withLoadouts(groups: readonly SearchableGroup[], values: readonl
   }))
 }
 
-/** How many copies of each datasheet the Unit filter asks for a list takes. */
-export function copiesDimension(chosen: readonly string[], offered: readonly OfferedUnit[]): FilterDimension {
-  const named = new Map(offered.map((unit) => [unit.id, unit]))
-  const units = [...new Set(chosen.map(unitOf))].flatMap((id) => named.get(id) ?? [])
-  return {
-    key: 'copies',
-    label: 'Copies',
-    pinned: true,
-    multiple: true,
-    groups: units.map((unit) => ({
-      label: unit.name,
-      items: Array.from({ length: unit.limit ?? 3 }, (_, index) => ({
-        label: `${unit.name}: ${countLabel(index + 1, 'unit')}`,
-        value: `${unit.id}_${index + 1}`,
-        content: countLabel(index + 1, 'unit'),
-      })),
-    })),
-  }
-}
-
 /** The datasheet a Unit filter value names, with or without a loadout. */
 export const unitOf = (value: string) => (isLoadout(value) ? (parseUnitLike(value)?.entryId ?? value) : value)
-
-/** A Copies filter without the values of units the Unit filter no longer asks for. */
-export function keptCopies(facet: Facet | undefined, units: readonly string[]): Facet | undefined {
-  if (!facet) return undefined
-  const kept = (value: string) => units.map(unitOf).includes(value.slice(0, value.lastIndexOf('_')))
-  const next = { ...facet, in: facet.in.filter(kept), out: facet.out.filter(kept) }
-  return next.in.length || next.out.length ? next : undefined
-}

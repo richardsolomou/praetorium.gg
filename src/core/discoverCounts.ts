@@ -3,7 +3,7 @@ import { currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
-import { LOADOUT_FACETS, unitValues, type ReadLoadout } from './fieldedUnits'
+import { unitValues, type FieldedUnit } from './fieldedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
@@ -23,7 +23,6 @@ export const DISCOVER_COUNT_FACETS = [
   'faction',
   'detachment',
   'unit',
-  ...LOADOUT_FACETS,
   'rules',
   'size',
   'disposition',
@@ -43,7 +42,7 @@ export type DiscoverRow = {
   catalogueId: string
   detachmentIds: readonly string[]
   /** Its units by `readLoadout`, read once per list. */
-  loadout: ReadLoadout
+  units: readonly FieldedUnit[]
   limit: number
   disposition: string | null
   points: number | null
@@ -77,9 +76,7 @@ function valuesOf(
       return row.detachmentIds
     // A loadout is no value a list carries, so only the ones asked for are counted.
     case 'unit':
-      return unitValues(row.loadout, unit)
-    case 'copies':
-      return row.loadout.copies
+      return unitValues(row.units, unit)
     case 'rules': {
       const faction = factions.get(row.catalogueId)
       return faction ? [rulesVersionStatus(faction) ?? ''] : []

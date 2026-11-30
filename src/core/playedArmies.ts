@@ -1,4 +1,3 @@
-import { LOADOUT_FACETS } from './fieldedUnits'
 import { builtDetachments, type Roster } from './battle'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
@@ -116,7 +115,6 @@ const PLAYED_FACETS = [
   'legality',
   'points',
   'unit',
-  ...LOADOUT_FACETS,
 ] as const
 
 export const playedArmyFilterActive = (filter: PlayedArmyFilter) =>

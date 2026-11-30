@@ -91,7 +91,7 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
-import { copiesDimension, keptCopies, loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
+import { loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
@@ -140,8 +140,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
   const addressing = unitAddressing(unique)
   const search = addressing.read(address)
-  const ready =
-    (!search.faction || indexResult.isSuccess) && (!(address.unit || address.copies) || unitLists.every((list) => list.isSuccess))
+  const ready = (!search.faction || indexResult.isSuccess) && (!address.unit || unitLists.every((list) => list.isSuccess))
   const filter = discoveryFilter(search, factions)
   const facets = facetsOf(search, [...DISCOVER_FACETS, ...DISCOVERY_FACETS])
   const { favourites } = useFavouriteFactions(Boolean(me))
@@ -270,7 +269,6 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         offers: (value) => isLoadout(value) || settable.has(value),
       },
     },
-    copiesDimension(chosenUnits, unique),
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
     { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {
@@ -349,8 +347,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         view,
         sort: search.sort,
         ...next,
-        unit: addressing.write('unit', parseFacet(next.unit)),
-        copies: addressing.write('copies', parseFacet(next.copies)),
+        unit: addressing.write(parseFacet(next.unit)),
         order: ranked ? 'trending' : undefined,
       },
       replace: true,
@@ -455,9 +452,8 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
             choose({
               ...search,
               [key]: facetText(facet),
-              // A detachment belongs to the factions chosen, so it goes when they do, and Copies to its units.
+              // A detachment belongs to the factions chosen, so it goes when they do.
               ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
-              ...(key === 'unit' ? { copies: facetText(keptCopies(facets.copies, facet?.in ?? [])) } : {}),
             })
           }
           period={
@@ -625,11 +621,10 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         onOpenChange={(open) => {
           if (!open) setRefining(null)
         }}
-        units={unitGroups}
         offered={unique}
         detachmentsOf={detachmentsOf}
         counting={discover ? discoverCountsFilter(search, factions) : undefined}
-        initial={refining ?? undefined}
+        initial={refining ?? ''}
         onFind={(value) => {
           const unit = facets.unit ?? { in: [], out: [] }
           // A loadout takes the place of the value it refines; a datasheet not chosen yet is chosen with it.

@@ -33,7 +33,6 @@ export const DISCOVERY_FACETS = [
   'legality',
   'points',
   'unit',
-  'copies',
   'owner',
   'result',
   'against',

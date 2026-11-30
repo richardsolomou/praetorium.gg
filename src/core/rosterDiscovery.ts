@@ -41,8 +41,6 @@ const rosterFacets = {
   points: facetSchema,
   /** Current datasheet IDs; the database holds no picks, so this too narrows what it returned. */
   unit: facetSchema,
-  /** How many units of each datasheet a list takes (`LOADOUT_FACETS`), read with its price as the Unit filter's loadouts are. */
-  copies: facetSchema,
 }
 
 export const ROSTER_SEARCH_MAX_LENGTH = 80

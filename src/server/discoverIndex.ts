@@ -27,7 +27,7 @@ let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | nul
 let communityRead: CommunityRow[] | null = null
 /** What each finished battle fielded, which never changes, by `battle:player`. */
 const fielded = new Map<string, { picks: readonly RosterPick[]; fieldedAt?: number }>()
-/** Each tournament list's loadout values, kept while the import that read it is served. */
+/** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
 const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
 
 const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
@@ -57,7 +57,7 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
         ownerId: owner.id,
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
-        loadout: readLoadout(fielded, summary.catalogueId),
+        units: readLoadout(fielded, summary.catalogueId),
         limit: summary.limit,
         disposition: summary.disposition ?? null,
         points,
@@ -108,7 +108,7 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
       source: 'played',
       catalogueId: army.copied.catalogueId,
       detachmentIds: army.copied.detachmentIds,
-      loadout: readLoadout(fielded, army.copied.catalogueId),
+      units: readLoadout(fielded, army.copied.catalogueId),
       limit: army.limit,
       disposition: army.disposition,
       points,
@@ -126,7 +126,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     source: 'tournament',
     catalogueId: list.catalogueId,
     detachmentIds: list.detachmentIds,
-    loadout: remember(tournamentLoadouts, list, () => readLoadout(list.fielded, list.catalogueId)),
+    units: remember(tournamentLoadouts, list, () => readLoadout(list.fielded, list.catalogueId)),
     limit: list.limit,
     disposition: list.disposition,
     points: list.points,

@@ -74,7 +74,7 @@ export const Route = createFileRoute('/rosters/')({
         await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
       // The address names units by slug; the filters read the IDs of the units the chosen factions offer, as the page does.
       const units =
-        address.unit || address.copies
+        address.unit
           ? await Promise.all(
               chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
                 context.queryClient.query({ ...unitsQuery(faction.id), staleTime: 'static' }),
