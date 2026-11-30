@@ -53,6 +53,39 @@ test('loadout controls keep their shape while resized constraints load', async (
   await expect(tesla).toBeEnabled()
 })
 
+test('a VS pick shows its option counts before pricing answers', async ({ page }) => {
+  await openBuilder(page)
+  await add(page, 'Immortals')
+  await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
+  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const tesla = loadout.getByLabel('Tesla carbine count', { exact: true })
+  const gauss = loadout.getByLabel('Gauss blaster count', { exact: true })
+  await expect(tesla).toHaveText('0')
+  await expect(gauss).toHaveText('5')
+  const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'POST') await pricingHeld
+    await route.continue()
+  })
+  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
+  await expect(tesla).not.toHaveText('0', { timeout: 250 })
+  await expect(gauss).toHaveText('0', { timeout: 250 })
+  const drafted = await tesla.innerText()
+  await loadout.getByRole('button', { name: 'Remove Tesla carbine' }).click()
+  await expect(tesla).toHaveText('0', { timeout: 250 })
+  await expect(gauss).toHaveText('5', { timeout: 250 })
+  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
+  await expect(tesla).toHaveText(drafted, { timeout: 250 })
+
+  releasePricing()
+  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await expect(tesla).toHaveText(drafted)
+  await expect(gauss).toHaveText('0')
+  await expect(loadout.getByRole('button', { name: 'Remove Tesla carbine' })).toBeEnabled()
+})
+
 test('a unit duplicates with its configured model count', async ({ page }) => {
   await openBuilder(page)
   await addUnit(page, 'Immortals')
