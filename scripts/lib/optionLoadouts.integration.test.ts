@@ -118,6 +118,12 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(read(entry, dominion, key).status).toBe('differs')
   })
 
+  // VS Data fields Renegade Ogryn Beast Handlers only at 4 models, BSData at 4 to 7; sizes VS Data lacks are not compared.
+  it('reads a base only at the sizes VS Data fields', () => {
+    const handlers = '6587-d4be-c1ff-6ad7'
+    expect(readBase(options[handlers]!, handlers, []).status).toBe('match')
+  })
+
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {
     const key = '88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6'
     const furioso = options['e2d6-f4d8-8388-2312']!

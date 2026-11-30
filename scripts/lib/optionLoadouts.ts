@@ -79,6 +79,12 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return bag
   }
 
+  /** VS Data's models for the unit at a size, as the importer counts them; null at a size VS Data does not field. */
+  const vsFielding = (unit: string, size: number) => {
+    const models = vsModels(definitions, unit, new Map(), size)
+    return models && Object.values(models).reduce((total, n) => total + n, 0) === size ? models : null
+  }
+
   /**
    * A group's counts with one more of an option, in place of another it holds when full (at `room`, the group's own
    * unless the caller sets it); unchanged where the option fills it.
@@ -139,8 +145,8 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       { choices: taken.choices, spreads: taken.spreads },
       (group, option) => base.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
     )
-    // VS Data fields the unit at the pick's size, as the importer counts its models.
-    const models = vsModels(definitions, entry.unit, new Map(), taken.pick.size.models)
+    // VS Data fields the unit at the pick's size, as the importer counts its models, or not at all.
+    const models = vsFielding(entry.unit, taken.pick.size.models)
     if (!reading || !models) return { status: 'unread' }
     const known = vsKnownWargear(definitions, entry.unit)
     const bsdata = written(bsdataBag(taken.pick.selection, known))
@@ -180,7 +186,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
         { choices, spreads },
         (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
       )
-      const models = vsModels(definitions, entry.unit, new Map(), built.size.models)
+      const models = vsFielding(entry.unit, built.size.models)
       if (!reading || !models) continue
       read = true
       const bsdata = bsdataBag(built.selection, known)
