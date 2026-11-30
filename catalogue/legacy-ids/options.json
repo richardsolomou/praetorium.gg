@@ -3288,15 +3288,12 @@
           "options": {}
         },
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|3ef3-5f25-c32b-6555": {
-          "options": {
-            "adepta-sororitas.dominion-squad.dominion-loadout": {
-              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": 1
-            }
-          }
+          "options": {}
         },
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|f7e0-497c-c3-ca00": {
           "options": {
             "adepta-sororitas.dominion-squad.dominion-loadout": {
+              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": -1,
               "adepta-sororitas.dominion-squad.ministorum-flamer": 1
             }
           }
@@ -3304,6 +3301,7 @@
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|fc05-599e-2f63-d4e4": {
           "options": {
             "adepta-sororitas.dominion-squad.dominion-loadout": {
+              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": -1,
               "adepta-sororitas.dominion-squad.meltagun": 1
             }
           }
