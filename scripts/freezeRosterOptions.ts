@@ -13,6 +13,7 @@ import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
 import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
+import { groupRoom } from './lib/groupRoom'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
@@ -424,17 +425,19 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     const made0 = joined(unit.defaults, typeof result.base === 'object' ? result.base.options : {})
     const unmatched = new Set<string>()
     const seen = new Set<string>()
-    /** Whether a group the squad divides holds all it can when first fielded, so taking one more gives one up. */
-    const full = (choice: UnitChoice) => choice.room > 1 && choice.options.reduce((sum, { count }) => sum + count, 0) >= choice.room
+    /** Whether a group the squad divides holds all it can on `from`, so taking one more gives one up. */
+    const full = (from: CatalogueUnit, choice: UnitChoice) =>
+      choice.room > 1 && choice.options.reduce((sum, { count }) => sum + count, 0) >= groupRoom(from, choice)
     /** The option a choice holds when first fielded, which changes nothing: a single pick's, or a full group's. */
-    const ordinary = (choice: UnitChoice, option: Option) => option.id === choice.chosen && (choice.room === 1 || full(choice))
+    const ordinary = (from: CatalogueUnit, choice: UnitChoice, option: Option) =>
+      option.id === choice.chosen && (choice.room === 1 || full(from, choice))
     /**
      * The unit with one more choice made: the option taken, or for a group the squad divides, one more of it, which in
      * a full group takes one from the option the group names as ordinary, else from the first other held.
      */
-    const taking = (state: State, choice: UnitChoice, option: Option): State => {
+    const taking = (from: CatalogueUnit, state: State, choice: UnitChoice, option: Option): State => {
       if (choice.room === 1) return { ...state, choices: { ...state.choices, [choice.key]: option.id } }
-      const given = full(choice)
+      const given = full(from, choice)
         ? (choice.options.find((other) => other.default && other.id !== option.id && other.count > 0) ??
           choice.options.find((other) => other.id !== option.id && other.count > 0))
         : undefined
@@ -580,14 +583,14 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         const readings = options.flatMap((option) => {
           const key = `${choice.key}|${option.id}`
           if (key in result.choices || unmatched.has(key)) return []
-          if (ordinary(choice, option)) return [{ key, option, state, built: from, delta: new Map<string, number>() }]
+          if (ordinary(from, choice, option)) return [{ key, option, state, built: from, delta: new Map<string, number>() }]
           // The reader counts a divided group from its first fielding at the unit's first size, so one only other sizes
           // field must start empty.
           if (choice.room > 1 && !atFirstSize && choice.options.some(({ count }) => count > 0)) {
             unmatched.add(key)
             return []
           }
-          const next = taking(state, choice, option)
+          const next = taking(from, state, choice, option)
           const built = build(next)
           if (!built) {
             unmatched.add(key)
@@ -621,7 +624,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           // the unit already carries.
           const selections = delta.size
             ? translated(owner ?? (isModel(option.id) ? modelsNamed(option.name) : undefined), delta, made)
-            : ordinary(choice, option) || composing || fromBag.has(vsSpelling(option.name, vsKeys))
+            : ordinary(from, choice, option) || composing || fromBag.has(vsSpelling(option.name, vsKeys))
               ? {}
               : null
           if (selections) found.set(key, { options: selections })
@@ -643,7 +646,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         }
         for (const { key, option, state: next, built } of readings) {
           const translation = found.get(key)
-          if (ordinary(choice, option) || (translation && 'allegiance' in translation) || (!composing && depth >= DEPTH)) continue
+          if (ordinary(from, choice, option) || (translation && 'allegiance' in translation) || (!composing && depth >= DEPTH)) continue
           visit(
             built,
             next,
