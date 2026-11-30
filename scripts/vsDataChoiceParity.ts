@@ -836,7 +836,9 @@ for (const [entryId, catalogueId] of listing) {
           // An ability VS Data adds by its record also answers to its name, which a catalogue ability no record files
           // spells alike, as Vox-caster and voxcaster.
           const record = recordOf(ability)
-          return record ? [`ability:${record}`, ...(ability.vsDataId ? [`named:${same(ability.name)}`] : [])] : [`named:${same(ability.name)}`]
+          return record
+            ? [`ability:${record}`, ...(ability.vsDataId ? [`named:${same(ability.name)}`] : [])]
+            : [`named:${same(ability.name)}`]
         })
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
@@ -848,7 +850,9 @@ for (const [entryId, catalogueId] of listing) {
         if (!key.startsWith('characteristic:')) return line
         const profile = line.slice(0, line.indexOf(':') + 1)
         const shown = [...vsReach].filter((other) => other.startsWith(`characteristic:${profile}`))
-        return shown.length ? `${line} (VS builds show ${shown.map((other) => other.slice(other.lastIndexOf(':') + 1)).join(' or ')})` : line
+        return shown.length
+          ? `${line} (VS builds show ${shown.map((other) => other.slice(other.lastIndexOf(':') + 1)).join(' or ')})`
+          : line
       }
       const unreached = [...new Set([{ entryId }, ...optionPicks.map(({ pick }) => pick)].flatMap(reachOf))].filter(
         (key) => !vsReach.has(key),
