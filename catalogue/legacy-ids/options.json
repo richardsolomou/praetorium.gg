@@ -3457,6 +3457,13 @@
         "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|5c3f-2bdd-133e-e307": {
           "options": {}
         },
+        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|bc3e-6309-50bc-0b78": {
+          "options": {
+            "orks.boyz.nob-kustom-choppa": {
+              "orks.boyz.power-klaw": 1
+            }
+          }
+        },
         "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/e360-c9d0-1b56-3550|01ad-a957-628b-a130": {
           "options": {
             "orks.boyz.nob-kombi-skorcha": {
@@ -3476,12 +3483,17 @@
         },
         "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d|4d53-3dd9-b7f7-55dc": {
           "options": {}
+        },
+        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d|f674-1a9a-4c01-0925": {
+          "options": {
+            "orks.boyz.nob-kombi-skorcha-and-kustom-choppa": {
+              "orks.boyz.big-choppa": 1
+            }
+          }
         }
       },
       "unit": "orks.boyz",
       "unmatched": [
-        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|bc3e-6309-50bc-0b78",
-        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d|f674-1a9a-4c01-0925",
         "3d4f-216d-1b28-ee93/80bc-1cce-f5af-1a8c|6fc2-677d-fc5e-9329",
         "3d4f-216d-1b28-ee93/80bc-1cce-f5af-1a8c|ca6b-d75f-c372-64ab",
         "3d4f-216d-1b28-ee93/80bc-1cce-f5af-1a8c|daba-130f-7c6b-5707"
@@ -3545,10 +3557,27 @@
               "thousand-sons.chaos-rhino.inferno-combi-weapon": 1
             }
           }
+        },
+        "e057-b71f-8107-76f4/2ad4-52d2-07b7-0e4e|52f0-3e38-de3f-888a": {
+          "options": {
+            "thousand-sons.chaos-rhino.chaos-rhino-wargear": {
+              "thousand-sons.chaos-rhino.inferno-combi-bolter": 1
+            }
+          }
+        },
+        "e057-b71f-8107-76f4|0624-7c56-316a-8415": {
+          "options": {
+            "thousand-sons.chaos-rhino.chaos-rhino-inferno-combi-bolter-2": {
+              "thousand-sons.chaos-rhino.havoc-launcher": 1
+            },
+            "thousand-sons.chaos-rhino.chaos-rhino-wargear": {
+              "thousand-sons.chaos-rhino.inferno-combi-bolter": 1
+            }
+          }
         }
       },
       "unit": "thousand-sons.chaos-rhino",
-      "unmatched": ["e057-b71f-8107-76f4/2ad4-52d2-07b7-0e4e|52f0-3e38-de3f-888a", "e057-b71f-8107-76f4|0624-7c56-316a-8415"]
+      "unmatched": []
     },
     "19bb-564d-866d-ff13": {
       "choices": {},
@@ -4650,10 +4679,24 @@
             }
           }
         },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4": {
+          "options": {
+            "world-eaters.kratos.hull-guns-two-heavy-bolters": {
+              "world-eaters.kratos.2-lascannon": 1
+            }
+          }
+        },
         "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7": {
           "options": {
             "world-eaters.kratos.sponsons-two-heavy-bolters": {
               "world-eaters.kratos.2-heavy-flamer": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55": {
+          "options": {
+            "world-eaters.kratos.hull-guns-two-heavy-bolters": {
+              "world-eaters.kratos.2-volkite-caliver": 1
             }
           }
         },
@@ -4683,10 +4726,7 @@
         }
       },
       "unit": "world-eaters.kratos",
-      "unmatched": [
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55"
-      ]
+      "unmatched": []
     },
     "20b3-f504-9c79-bc74": {
       "choices": {},
@@ -14710,6 +14750,13 @@
     },
     "4bb5-c50e-a835-38d1": {
       "choices": {
+        "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/91c1-bfac-328f-7dbc|08d5-a902-5838-106e": {
+          "options": {
+            "grey-knights.grey-knights-dreadnought.grey-knights-dreadnought-assault-cannon": {
+              "grey-knights.grey-knights-dreadnought.heavy-plasma-cannon": 1
+            }
+          }
+        },
         "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/91c1-bfac-328f-7dbc|47c4-faf6-43c2-1a3a": {
           "options": {}
         },
@@ -14717,6 +14764,13 @@
           "options": {
             "grey-knights.grey-knights-dreadnought.grey-knights-dreadnought-assault-cannon": {
               "grey-knights.grey-knights-dreadnought.twin-lascannon": 1
+            }
+          }
+        },
+        "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/91c1-bfac-328f-7dbc|d5ee-eb7c-436e-a563": {
+          "options": {
+            "grey-knights.grey-knights-dreadnought.grey-knights-dreadnought-assault-cannon": {
+              "grey-knights.grey-knights-dreadnought.multi-melta": 1
             }
           }
         },
@@ -14737,17 +14791,26 @@
         "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/a1c3-bcb8-6d37-927f|f769-9e86-48d0-9b2c": {
           "options": {}
         },
+        "6aa0-c2d4-7d04-69e7|5cfc-84f3-36c0-5c03": {
+          "options": {
+            "grey-knights.grey-knights-dreadnought.grey-knights-dreadnought-assault-cannon-and-storm-bolter-and-dreadnought-combat-weapon": {
+              "grey-knights.grey-knights-dreadnought.heavy-psycannon-and-storm-bolter-and-nemesis-doomglaive": 1
+            }
+          }
+        },
+        "6aa0-c2d4-7d04-69e7|ad9e-b881-bc39-5b79": {
+          "options": {
+            "grey-knights.grey-knights-dreadnought.grey-knights-dreadnought-assault-cannon-and-storm-bolter-and-dreadnought-combat-weapon": {
+              "grey-knights.grey-knights-dreadnought.heavy-psycannon-and-incinerator-and-nemesis-doomglaive": 1
+            }
+          }
+        },
         "6aa0-c2d4-7d04-69e7|b8bb-18b4-6b7f-9796": {
           "options": {}
         }
       },
       "unit": "grey-knights.grey-knights-dreadnought",
-      "unmatched": [
-        "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/91c1-bfac-328f-7dbc|08d5-a902-5838-106e",
-        "6aa0-c2d4-7d04-69e7/b8bb-18b4-6b7f-9796/91c1-bfac-328f-7dbc|d5ee-eb7c-436e-a563",
-        "6aa0-c2d4-7d04-69e7|5cfc-84f3-36c0-5c03",
-        "6aa0-c2d4-7d04-69e7|ad9e-b881-bc39-5b79"
-      ]
+      "unmatched": []
     },
     "4bc4-284d-9598-a9ec": {
       "choices": {
@@ -15360,6 +15423,13 @@
     },
     "4fb3-5033-9135-e605": {
       "choices": {
+        "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4/c710-8e47-eda1-b9ed/3e2b-7caa-5cb7-c8f1|a100-73bc-87cb-92ff": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-watchmaster-chainsword": {
+              "astra-militarum.death-korps-of-krieg.power-weapon": 1
+            }
+          }
+        },
         "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4/c710-8e47-eda1-b9ed/3e2b-7caa-5cb7-c8f1|c588-2dce-360c-ec98": {
           "options": {}
         },
@@ -15382,6 +15452,13 @@
         },
         "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4|c710-8e47-eda1-b9ed": {
           "options": {}
+        },
+        "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4|ded7-49f8-2797-2b2e": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-watchmaster-chainsword-and-laspistol": {
+              "astra-militarum.death-korps-of-krieg.boltgun-and-close-combat-weapon": 1
+            }
+          }
         },
         "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/4c39-2d84-6e06-46d4/1995-aedc-842d-e9fb|0a2d-d66c-6536-f704": {
           "options": {
@@ -15450,8 +15527,6 @@
       },
       "unit": "astra-militarum.death-korps-of-krieg",
       "unmatched": [
-        "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4/c710-8e47-eda1-b9ed/3e2b-7caa-5cb7-c8f1|a100-73bc-87cb-92ff",
-        "eeb5-da75-458b-3b0/c410-f974-c7c4-8732/3277-5d57-2929-ddb8/fc18-2ed4-59d6-ee75/a35a-538d-ffd0-27f4|ded7-49f8-2797-2b2e",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|0e79-a06b-fae1-0f30",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|16f3-e986-07b4-7ee3",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|1fea-9ec0-9dd4-d46a",
@@ -19962,13 +20037,41 @@
     },
     "6145-8b13-c9cf-a009": {
       "choices": {
+        "c026-c50f-8a3c-f08a/4a9a-ffa9-8f36-86eb|2468-06ef-8baa-e725": {
+          "options": {
+            "imperial-agents.inquisitorial-chimera.inquisitorial-chimera-loadout": {
+              "imperial-agents.inquisitorial-chimera.heavy-bolter-and-heavy-stubber-and-multi-laser": 1
+            }
+          }
+        },
+        "c026-c50f-8a3c-f08a/4a9a-ffa9-8f36-86eb|a23b-cf3d-2384-5397": {
+          "options": {
+            "imperial-agents.inquisitorial-chimera.inquisitorial-chimera-loadout": {
+              "imperial-agents.inquisitorial-chimera.heavy-bolter-and-multi-laser-and-storm-bolter": 1
+            }
+          }
+        },
         "c026-c50f-8a3c-f08a/6d52-1b78-4636-c273|4e51-a46b-66ae-48f8": {
           "options": {}
+        },
+        "c026-c50f-8a3c-f08a/6d52-1b78-4636-c273|c0e9-0ff8-a12a-e567": {
+          "options": {
+            "imperial-agents.inquisitorial-chimera.inquisitorial-chimera-loadout": {
+              "imperial-agents.inquisitorial-chimera.2-heavy-bolter": 1
+            }
+          }
         },
         "c026-c50f-8a3c-f08a/6d52-1b78-4636-c273|dff8-d47e-94ec-056d": {
           "options": {
             "imperial-agents.inquisitorial-chimera.inquisitorial-chimera-loadout": {
               "imperial-agents.inquisitorial-chimera.heavy-bolter-and-heavy-flamer": 1
+            }
+          }
+        },
+        "c026-c50f-8a3c-f08a/f399-bed9-21e5-032d|79d0-2796-17a3-6d4f": {
+          "options": {
+            "imperial-agents.inquisitorial-chimera.inquisitorial-chimera-loadout": {
+              "imperial-agents.inquisitorial-chimera.heavy-flamer-and-multi-laser": 1
             }
           }
         },
@@ -19984,12 +20087,7 @@
         }
       },
       "unit": "imperial-agents.inquisitorial-chimera",
-      "unmatched": [
-        "c026-c50f-8a3c-f08a/4a9a-ffa9-8f36-86eb|2468-06ef-8baa-e725",
-        "c026-c50f-8a3c-f08a/4a9a-ffa9-8f36-86eb|a23b-cf3d-2384-5397",
-        "c026-c50f-8a3c-f08a/6d52-1b78-4636-c273|c0e9-0ff8-a12a-e567",
-        "c026-c50f-8a3c-f08a/f399-bed9-21e5-032d|79d0-2796-17a3-6d4f"
-      ]
+      "unmatched": []
     },
     "6175-44bb-ff39-6469": {
       "choices": {
@@ -22479,6 +22577,13 @@
             }
           }
         },
+        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|0d03-5141-e5a4-05f2": {
+          "options": {
+            "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-autopistol": {
+              "astra-militarum.krieg-combat-engineers.hand-flamer": 1
+            }
+          }
+        },
         "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|15d2-7895-98a0-98f5": {
           "options": {
             "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-autopistol": {
@@ -22498,13 +22603,17 @@
         },
         "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|419d-8ed9-1cbb-0724": {
           "options": {}
+        },
+        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|9c3d-9886-f3d3-4b15": {
+          "options": {
+            "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-trench-club-and-autopistol": {
+              "astra-militarum.krieg-combat-engineers.close-combat-weapon-and-combat-shotgun": 1
+            }
+          }
         }
       },
       "unit": "astra-militarum.krieg-combat-engineers",
-      "unmatched": [
-        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|0d03-5141-e5a4-05f2",
-        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|9c3d-9886-f3d3-4b15"
-      ]
+      "unmatched": []
     },
     "706e-86ff-ae9f-c65f": {
       "choices": {
@@ -26451,16 +26560,33 @@
     },
     "8359-7588-cbb4-d9fb": {
       "choices": {
+        "c41a-af34-ad5b-d11a/8a8a-e8d1-b0c7-1d33|2422-11aa-4998-1d39": {
+          "options": {
+            "emperors-children.chaos-rhino.chaos-rhino-wargear": {
+              "emperors-children.chaos-rhino.combi-bolter": 1
+            }
+          }
+        },
         "c41a-af34-ad5b-d11a/8a8a-e8d1-b0c7-1d33|f695-9924-d71a-de25": {
           "options": {
             "emperors-children.chaos-rhino.chaos-rhino-wargear": {
               "emperors-children.chaos-rhino.combi-weapon": 1
             }
           }
+        },
+        "c41a-af34-ad5b-d11a|adb9-dbb1-e252-4c7e": {
+          "options": {
+            "emperors-children.chaos-rhino.chaos-rhino-combi-bolter": {
+              "emperors-children.chaos-rhino.havoc-launcher": 1
+            },
+            "emperors-children.chaos-rhino.chaos-rhino-wargear": {
+              "emperors-children.chaos-rhino.combi-bolter": 1
+            }
+          }
         }
       },
       "unit": "emperors-children.chaos-rhino",
-      "unmatched": ["c41a-af34-ad5b-d11a/8a8a-e8d1-b0c7-1d33|2422-11aa-4998-1d39", "c41a-af34-ad5b-d11a|adb9-dbb1-e252-4c7e"]
+      "unmatched": []
     },
     "83ad-afe0-9ee9-d7e5": {
       "choices": {},
@@ -28811,6 +28937,13 @@
             }
           }
         },
+        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|8e4b-eb5b-0820-75fe": {
+          "options": {
+            "chaos-space-marines.chaos-terminator-squad.terminator-champion-accursed-weapon": {
+              "chaos-space-marines.chaos-terminator-squad.chainfist": 1
+            }
+          }
+        },
         "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|ae47-0e41-5795-3e64": {
           "options": {}
         },
@@ -28826,6 +28959,13 @@
         },
         "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|0b7e-69b7-c058-ff4f": {
           "options": {}
+        },
+        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|ecc4-4c24-14cf-9d2f": {
+          "options": {
+            "chaos-space-marines.chaos-terminator-squad.terminator-champion-loadout": {
+              "chaos-space-marines.chaos-terminator-squad.paired-accursed-weapons": 1
+            }
+          }
         },
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/26e5-2cdb-5f82-8a8f|1923-7bd-4a79-35be": {
           "options": {}
@@ -28850,8 +28990,6 @@
       },
       "unit": "chaos-space-marines.chaos-terminator-squad",
       "unmatched": [
-        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|8e4b-eb5b-0820-75fe",
-        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|ecc4-4c24-14cf-9d2f",
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/172b-c9e6-b7e-d913|6c85-e1c-a806-70c",
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/172b-c9e6-b7e-d913|b246-7205-e04e-4386",
         "9977-c11-280e-fb88|2b20-3666-aa6a-4659",
@@ -29583,8 +29721,22 @@
         "ccdb-b984-df14-9b54/94ae-c877-fc3a-a82a/fdce-66b7-9c68-d1f0|be25-b3d6-a644-d3d6": {
           "options": {}
         },
+        "ccdb-b984-df14-9b54/c6aa-b3a5-4ff3-e0d3/1591-a4ae-50fb-3c21|667f-2fe-d8c8-c6f7": {
+          "options": {
+            "space-marines.captain.captain-master-crafted-power-weapon": {
+              "space-marines.captain.power-fist": 1
+            }
+          }
+        },
         "ccdb-b984-df14-9b54/c6aa-b3a5-4ff3-e0d3/1591-a4ae-50fb-3c21|e77-5303-12ad-cbde": {
           "options": {}
+        },
+        "ccdb-b984-df14-9b54|1fd4-9cd4-eda6-baad": {
+          "options": {
+            "space-marines.captain.captain-master-crafted-bolter": {
+              "space-marines.captain.relic-shield": 1
+            }
+          }
         },
         "ccdb-b984-df14-9b54|94ae-c877-fc3a-a82a": {
           "options": {
@@ -29600,9 +29752,7 @@
       "unit": "space-marines.captain",
       "unmatched": [
         "ccdb-b984-df14-9b54/94ae-c877-fc3a-a82a/3cda-f42-c3ed-57ed|c964-1cfb-8795-a9a8",
-        "ccdb-b984-df14-9b54/94ae-c877-fc3a-a82a/fdce-66b7-9c68-d1f0|94ea-a08a-b947-949b",
-        "ccdb-b984-df14-9b54/c6aa-b3a5-4ff3-e0d3/1591-a4ae-50fb-3c21|667f-2fe-d8c8-c6f7",
-        "ccdb-b984-df14-9b54|1fd4-9cd4-eda6-baad"
+        "ccdb-b984-df14-9b54/94ae-c877-fc3a-a82a/fdce-66b7-9c68-d1f0|94ea-a08a-b947-949b"
       ]
     },
     "9204-3e94-d0f2-74d": {
@@ -30398,6 +30548,13 @@
     },
     "959a-a3bc-4814-fa9a": {
       "choices": {
+        "2182-e922-8da2-747f/6dc1-2c0b-7af4-f50d/32c3-75ea-6dac-1791|66b0-e7b4-949c-e091": {
+          "options": {
+            "space-marines.captain-with-jump-pack.captain-with-jump-pack-heavy-bolt-pistol": {
+              "space-marines.captain-with-jump-pack.hand-flamer": 1
+            }
+          }
+        },
         "2182-e922-8da2-747f/6dc1-2c0b-7af4-f50d/32c3-75ea-6dac-1791|ac28-c9fe-ef96-b5fe": {
           "options": {}
         },
@@ -30425,16 +30582,19 @@
             }
           }
         },
+        "2182-e922-8da2-747f|6870-d610-1ec4-3582": {
+          "options": {
+            "space-marines.captain-with-jump-pack.captain-with-jump-pack-chainsword-and-heavy-bolt-pistol": {
+              "space-marines.captain-with-jump-pack.relic-shield-and-thunder-hammer": 1
+            }
+          }
+        },
         "2182-e922-8da2-747f|6dc1-2c0b-7af4-f50d": {
           "options": {}
         }
       },
       "unit": "space-marines.captain-with-jump-pack",
-      "unmatched": [
-        "2182-e922-8da2-747f/6dc1-2c0b-7af4-f50d/32c3-75ea-6dac-1791|66b0-e7b4-949c-e091",
-        "2182-e922-8da2-747f|6870-d610-1ec4-3582",
-        "2182-e922-8da2-747f|9d64-0d7a-5f47-1926"
-      ]
+      "unmatched": ["2182-e922-8da2-747f|9d64-0d7a-5f47-1926"]
     },
     "95cc-3f6-f56b-3638": {
       "choices": {
@@ -30516,10 +30676,24 @@
       "choices": {
         "beb9-c4bb-68b9-bed5/9b3f-80d8-ad90-5990|9a2e-2565-fdc4-4e81": {
           "options": {}
+        },
+        "beb9-c4bb-68b9-bed5/9b3f-80d8-ad90-5990|cfe3-a0ee-85c3-cff5": {
+          "options": {
+            "black-templars.execrator.execrator-absolvor-bolt-pistol": {
+              "black-templars.execrator.hand-flamer": 1
+            }
+          }
+        },
+        "beb9-c4bb-68b9-bed5|f7d8-9616-dd48-e3d4": {
+          "options": {
+            "black-templars.execrator.execrator-loadout": {
+              "black-templars.execrator.master-crafted-power-weapon": 1
+            }
+          }
         }
       },
       "unit": "black-templars.execrator",
-      "unmatched": ["beb9-c4bb-68b9-bed5/9b3f-80d8-ad90-5990|cfe3-a0ee-85c3-cff5", "beb9-c4bb-68b9-bed5|f7d8-9616-dd48-e3d4"]
+      "unmatched": []
     },
     "9759-acbf-5109-75a0": {
       "choices": {},
@@ -30582,6 +30756,13 @@
             }
           }
         },
+        "1752-282a-4c3d-d4a5|a1f2-12d9-5a4c-a524": {
+          "options": {
+            "space-marines.lieutenant.lieutenant-bolt-pistol-and-ceramite-fists-and-master-crafted-bolter": {
+              "space-marines.lieutenant.2-master-crafted-power-weapon-and-neo-volkite-pistol": 1
+            }
+          }
+        },
         "1752-282a-4c3d-d4a5|d75b-4769-99e4-2c86": {
           "options": {}
         }
@@ -30590,8 +30771,7 @@
       "unmatched": [
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|00df-1946-78b9-13cb",
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|874b-94c1-15d7-d286",
-        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/bb4a-8d17-2abd-b303|bb4a-8d17-2abd-b303",
-        "1752-282a-4c3d-d4a5|a1f2-12d9-5a4c-a524"
+        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/bb4a-8d17-2abd-b303|bb4a-8d17-2abd-b303"
       ]
     },
     "977e-7c17-5a03-746b": {
@@ -32453,8 +32633,50 @@
         "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|374d-b89b-6a26-46e4": {
           "options": {}
         },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|a7f1-94af-bf64-a0e1": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-volkite-culverin": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-lascannon": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-heavy-flamer": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-volkite-caliver": 1
+            }
+          }
+        },
         "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|6211-a2c4-7e3d-a946": {
           "options": {}
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|6c7d-c96a-7c25-d7f9": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-lascannon": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|a65a-9c08-158a-3b47": {
+          "options": {
+            "space-marines.kratos.kratos-2-heavy-bolter": {
+              "space-marines.kratos.2-autocannon": 1
+            }
+          }
         },
         "ec32-0973-fb6b-ca35|2703-14fd-761b-d9f2": {
           "options": {
@@ -32465,14 +32687,7 @@
         }
       },
       "unit": "space-marines.kratos",
-      "unmatched": [
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|a7f1-94af-bf64-a0e1",
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4",
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|6c7d-c96a-7c25-d7f9",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|a65a-9c08-158a-3b47"
-      ]
+      "unmatched": []
     },
     "a203-f251-2149-a253": {
       "choices": {},
@@ -32640,10 +32855,24 @@
             }
           }
         },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4": {
+          "options": {
+            "chaos-space-marines.kratos.hull-guns-two-heavy-bolters": {
+              "chaos-space-marines.kratos.2-lascannon": 1
+            }
+          }
+        },
         "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7": {
           "options": {
             "chaos-space-marines.kratos.sponsons-two-heavy-bolters": {
               "chaos-space-marines.kratos.2-heavy-flamer": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55": {
+          "options": {
+            "chaos-space-marines.kratos.hull-guns-two-heavy-bolters": {
+              "chaos-space-marines.kratos.2-volkite-caliver": 1
             }
           }
         },
@@ -32678,9 +32907,7 @@
         "b1b7-aa81-a254-dc55|a689-a7b8-9b47-1362",
         "b1b7-aa81-a254-dc55|cb13-6792-cb2e-4702",
         "b1b7-aa81-a254-dc55|e9bb-ae3a-eba6-cbd8",
-        "b1b7-aa81-a254-dc55|f764-31bd-419d-576c",
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55"
+        "b1b7-aa81-a254-dc55|f764-31bd-419d-576c"
       ]
     },
     "a365-c488-23d5-a5e3": {
@@ -37371,16 +37598,33 @@
         "c76c-9c49-101b-a8b8|f764-31bd-419d-576c": {
           "allegiance": "chaos-space-marines.pactbound-zealots.tzeentch"
         },
+        "ea0b-45da-b62b-6f6b/c549-5890-b199-7c77|7f24-12fe-4e5b-8178": {
+          "options": {
+            "chaos-space-marines.chaos-rhino.chaos-rhino-wargear": {
+              "chaos-space-marines.chaos-rhino.combi-bolter": 1
+            }
+          }
+        },
         "ea0b-45da-b62b-6f6b/c549-5890-b199-7c77|c036-8ff5-9af5-5740": {
           "options": {
             "chaos-space-marines.chaos-rhino.chaos-rhino-wargear": {
               "chaos-space-marines.chaos-rhino.combi-weapon": 1
             }
           }
+        },
+        "ea0b-45da-b62b-6f6b|ab9f-1e64-4513-4dbb": {
+          "options": {
+            "chaos-space-marines.chaos-rhino.chaos-rhino-combi-bolter": {
+              "chaos-space-marines.chaos-rhino.havoc-launcher": 1
+            },
+            "chaos-space-marines.chaos-rhino.chaos-rhino-wargear": {
+              "chaos-space-marines.chaos-rhino.combi-bolter": 1
+            }
+          }
         }
       },
       "unit": "chaos-space-marines.chaos-rhino",
-      "unmatched": ["ea0b-45da-b62b-6f6b/c549-5890-b199-7c77|7f24-12fe-4e5b-8178", "ea0b-45da-b62b-6f6b|ab9f-1e64-4513-4dbb"]
+      "unmatched": []
     },
     "bd22-9def-df57-baad": {
       "choices": {},
@@ -38056,10 +38300,24 @@
             }
           }
         },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4": {
+          "options": {
+            "thousand-sons.kratos.hull-guns-two-heavy-bolters": {
+              "thousand-sons.kratos.2-lascannon": 1
+            }
+          }
+        },
         "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7": {
           "options": {
             "thousand-sons.kratos.sponsons-two-heavy-bolters": {
               "thousand-sons.kratos.2-heavy-flamer": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55": {
+          "options": {
+            "thousand-sons.kratos.hull-guns-two-heavy-bolters": {
+              "thousand-sons.kratos.2-volkite-caliver": 1
             }
           }
         },
@@ -38089,10 +38347,7 @@
         }
       },
       "unit": "thousand-sons.kratos",
-      "unmatched": [
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55"
-      ]
+      "unmatched": []
     },
     "bf6c-669e-7c86-b731": {
       "choices": {},
@@ -41451,10 +41706,24 @@
             }
           }
         },
+        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4": {
+          "options": {
+            "death-guard.kratos.hull-guns-two-heavy-bolters": {
+              "death-guard.kratos.2-lascannon": 1
+            }
+          }
+        },
         "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|dd0-912b-332b-7ce7": {
           "options": {
             "death-guard.kratos.sponsons-two-heavy-bolters": {
               "death-guard.kratos.2-heavy-flamer": 1
+            }
+          }
+        },
+        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55": {
+          "options": {
+            "death-guard.kratos.hull-guns-two-heavy-bolters": {
+              "death-guard.kratos.2-volkite-caliver": 1
             }
           }
         },
@@ -41484,10 +41753,7 @@
         }
       },
       "unit": "death-guard.kratos",
-      "unmatched": [
-        "ec32-0973-fb6b-ca35/c69e-57e0-90cc-b94d|cdd-2ca7-be0d-1cd4",
-        "ec32-0973-fb6b-ca35/f69c-a953-7d55-9d15|124f-5c13-e31a-8e55"
-      ]
+      "unmatched": []
     },
     "cd0e-9f43-0d24-02ab": {
       "choices": {
@@ -41802,6 +42068,13 @@
             }
           }
         },
+        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|8e4b-eb5b-0820-75fe": {
+          "options": {
+            "chaos-space-marines.chaos-terminator-squad.terminator-champion-accursed-weapon": {
+              "chaos-space-marines.chaos-terminator-squad.chainfist": 1
+            }
+          }
+        },
         "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|ae47-0e41-5795-3e64": {
           "options": {}
         },
@@ -41817,6 +42090,13 @@
         },
         "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|0b7e-69b7-c058-ff4f": {
           "options": {}
+        },
+        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|ecc4-4c24-14cf-9d2f": {
+          "options": {
+            "chaos-space-marines.chaos-terminator-squad.terminator-champion-loadout": {
+              "chaos-space-marines.chaos-terminator-squad.paired-accursed-weapons": 1
+            }
+          }
         },
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/26e5-2cdb-5f82-8a8f|1923-7bd-4a79-35be": {
           "options": {}
@@ -41841,8 +42121,6 @@
       },
       "unit": "chaos-space-marines.chaos-terminator-squad",
       "unmatched": [
-        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082/0b7e-69b7-c058-ff4f/0f40-bda9-396b-6706|8e4b-eb5b-0820-75fe",
-        "3876-e208-8512-2746/bbc7-c418-7e46-61b0/f3c5-1bd4-3a09-c082|ecc4-4c24-14cf-9d2f",
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/172b-c9e6-b7e-d913|6c85-e1c-a806-70c",
         "9977-c11-280e-fb88/fb50-52da-26d0-b692/172b-c9e6-b7e-d913|b246-7205-e04e-4386",
         "9977-c11-280e-fb88|2b20-3666-aa6a-4659",
@@ -44256,15 +44534,26 @@
             }
           }
         },
+        "83c3-d5a9-bc75-339f/c8e5-e034-e794-c00c/ccbb-d325-f459-7722|726b-9be7-cfa2-64a2": {
+          "options": {
+            "space-marines.outrider-squad.outrider-sergeant-heavy-bolt-pistol": {
+              "space-marines.outrider-squad.plasma-pistol": 1
+            }
+          }
+        },
         "83c3-d5a9-bc75-339f/c8e5-e034-e794-c00c/ccbb-d325-f459-7722|85e6-4cf5-52c3-d04d": {
           "options": {}
+        },
+        "83c3-d5a9-bc75-339f|bdb7-b6f6-3d3c-cc40": {
+          "options": {
+            "space-marines.outrider-squad.outrider-heavy-bolt-pistol": {
+              "space-marines.outrider-squad.plasma-pistol": 1
+            }
+          }
         }
       },
       "unit": "space-marines.outrider-squad",
-      "unmatched": [
-        "83c3-d5a9-bc75-339f/c8e5-e034-e794-c00c/ccbb-d325-f459-7722|726b-9be7-cfa2-64a2",
-        "83c3-d5a9-bc75-339f|bdb7-b6f6-3d3c-cc40"
-      ]
+      "unmatched": []
     },
     "da6d-fc9f-7e1b-c4f8": {
       "base": "unmatched",
@@ -46678,6 +46967,13 @@
             }
           }
         },
+        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|0d03-5141-e5a4-05f2": {
+          "options": {
+            "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-autopistol": {
+              "astra-militarum.krieg-combat-engineers.hand-flamer": 1
+            }
+          }
+        },
         "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|15d2-7895-98a0-98f5": {
           "options": {
             "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-autopistol": {
@@ -46697,13 +46993,17 @@
         },
         "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|419d-8ed9-1cbb-0724": {
           "options": {}
+        },
+        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|9c3d-9886-f3d3-4b15": {
+          "options": {
+            "astra-militarum.krieg-combat-engineers.krieg-engineer-watchmaster-trench-club-and-autopistol": {
+              "astra-militarum.krieg-combat-engineers.close-combat-weapon-and-combat-shotgun": 1
+            }
+          }
         }
       },
       "unit": "astra-militarum.krieg-combat-engineers",
-      "unmatched": [
-        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb/419d-8ed9-1cbb-0724/cb09-d5a5-d565-9517|0d03-5141-e5a4-05f2",
-        "e76c-daaa-80a2-06e3/f684-8e33-c12b-c673/9183-2412-84d9-befb|9c3d-9886-f3d3-4b15"
-      ]
+      "unmatched": []
     },
     "e7d6-b926-8592-d625": {
       "choices": {
