@@ -2,7 +2,7 @@ import { routeSlug } from '../core/slug'
 import { compareText } from '../core/text'
 import type { AwardTrigger, MissionAward } from '../core/scoring'
 import type { MissionSelectionKind } from '../core/missionSelections'
-import type { MissionAction, MissionTwist, WhenDrawn } from '../contracts/missions'
+import type { MissionAction, MissionTwist, PrimaryReplacement, WhenDrawn } from '../contracts/missions'
 import type { Mission, MissionCard } from '../shared/rulesCards'
 import { isUnresolved, type VsDataAward, type VsDataMissionPack, type VsDataWindow } from '../shared/vsData'
 
@@ -79,6 +79,12 @@ function whenDrawnOf(rule: VsDataMissionPack['secondaries'][number]['whenDrawn']
   }
 }
 
+function replacementOf(replacement: NonNullable<VsDataMissionPack['twists'][number]['replacesPrimary']>): PrimaryReplacement {
+  return replacement.with === 'opponents'
+    ? { with: 'opponents' }
+    : { with: 'shared', candidates: replacement.candidates, agreement: replacement.choice.agreement, roll: replacement.choice.roll }
+}
+
 /**
  * Every card, limit and twist of a VS Data mission pack as the battle rules read them, by VS Data ID: players read
  * each one's summary by that ID. A pairing's dispositions are keyed by their name's slug, which battle logs and
@@ -132,6 +138,7 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
       id: twist.id,
       name: twist.name,
       ...(twist.changesPrimary ? { changesPrimary: true } : {}),
+      ...(twist.replacesPrimary ? { replacesPrimary: replacementOf(twist.replacesPrimary) } : {}),
     }))
     if (twists.length) missionTwists.set(packId, twists)
     const fixed = cap(pack.caps.fixedSecondaryPerCard, 'perBattle')

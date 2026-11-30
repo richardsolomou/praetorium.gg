@@ -58,7 +58,7 @@ import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/Bat
 import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
-import { changesPrimary, TwistName } from './MissionTwist'
+import { primaryUnapplied, TwistName } from './MissionTwist'
 import { Report, reportPlayers } from './Report'
 import { SideDot } from './PlayerName'
 import { BattleMinimizeContext } from './BattlePromptDialog'
@@ -704,7 +704,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                           <dt className="text-xs text-dim">Twist</dt>
                           <dd>
                             <TwistName twist={twist} />
-                            {changesPrimary(twist) ? (
+                            {primaryUnapplied(twist, view.settings.twistPrimaries === true) ? (
                               <p className="text-xs text-discarded">Not applied: score the primary this twist gives you.</p>
                             ) : null}
                           </dd>
