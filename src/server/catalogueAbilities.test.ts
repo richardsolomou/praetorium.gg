@@ -884,3 +884,53 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
       ['court', 0],
     ]))
 })
+
+describe('the characteristics a VS pick’s wargear changes', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const shield = 'host.captain.relic-shield'
+  const book = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          profiles: [
+            { id: 'captain-line', name: 'Captain', typeName: 'Unit', characteristics: [{ name: 'W', $text: '5' }] },
+            { ...ability('shield', 'Relic Shield (Captain)'), modifiers: [{ type: 'set' as const, field: 'hidden', value: true }] },
+          ],
+        },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+            model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }) },
+            wargear: { [shield]: record('Relic Shield', { rules: [shield] }) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { captain: 'host.captain' }, enhancements: {} },
+        null,
+        () => 'Captain',
+      ),
+      facts: { [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] } },
+      abilities: { records: { byId: { shield: `ability:${shield}` }, bySheet: {} }, names: { [shield]: 'Relic Shield' } },
+    },
+  }
+
+  it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
+    expect(
+      datasheetIn(book, 'cat', 'captain', {
+        selections: [{ id: 'captain' }],
+        unitSelectionIndex: 0,
+        vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+      })?.profiles.find((profile) => profile.type === 'Unit')?.values,
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+})

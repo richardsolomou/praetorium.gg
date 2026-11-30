@@ -757,8 +757,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     (grant) => JSON.stringify(grant),
   ).filter((shownGrant) => !grants?.abilities?.some((grant) => grant.ability.toLowerCase() === shownGrant.ability.toLowerCase()))
   // A characteristic the rule's own unit always has changed: its own reading's choice with no condition, of which an own
-  // reading holds at most one (all 100 such readings in MFM 1.6), as a datasheet prints it; one some models gain is left to
-  // the simulator.
+  // reading holds at most one, as a datasheet prints it; one some models gain is left to the simulator.
   const always = (own?.choices?.length ? own.choices : (own?.shown?.choices ?? [])).find((choice) => !choice.conditions.length)
   const characteristics = uniqueBy(
     (always?.effects ?? []).flatMap((effect): CharacteristicChange[] => {

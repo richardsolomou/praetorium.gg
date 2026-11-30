@@ -501,7 +501,6 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     : context
       ? invulnerableSavesInSelectedUnit(context, loaded)
       : invulnerableSavesOnDatasheet(root, loaded.index)
-  const grantedCharacteristics = context && !abilitiesOnly ? characteristicsInSelectedUnit(context, loaded) : []
   const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
   const grantedAbilities = context
     ? grantedAbilitiesInAttachedUnit(
@@ -740,6 +739,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }))
 
   const walkedProfiles = [...profiles.values()]
+  const grantedCharacteristics = context && !abilitiesOnly ? characteristicsInSelectedUnit(context, loaded, [...abilities.values()]) : []
   // A stat line VS Data prints for the datasheet replaces the catalogue's, which a roster's modifiers then change.
   const vsLines = vsStatLinesOf(
     loaded.vsProfiles,
@@ -1349,6 +1349,13 @@ export function removedAbilitiesIn(
 }
 
 /**
+ * The sheet's abilities that count at a VS pick's place, each marking the VS Data ability it stands for as shown under
+ * the name the sheet and its combat rule keep it by; a profile the sheet hides stands for nothing.
+ */
+const standingOnSheet = (holding: NonNullable<ReturnType<typeof vsHoldingAt>>, abilities: Datasheet['abilities']) =>
+  abilities.filter((ability) => holding.counts(ability.id, ability.name))
+
+/**
  * A VS pick's own abilities by VS Data's links: a catalogue one standing for an ability its unit links only while the
  * pick holds it, and each one the wargear it carries brings that no catalogue ability stands for, by its VS Data summary
  * (`vsDataId`). A unit's own ability the catalogue prints no profile for stays out: VS Data's unit references also name
@@ -1359,7 +1366,7 @@ function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | u
   // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all.
   const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
-  const kept = abilities.filter((ability) => holding.counts(ability.id))
+  const kept = standingOnSheet(holding, abilities)
   const added = holding
     .unshown()
     .filter(({ ability }) => holding.carried.has(ability))
@@ -1457,16 +1464,15 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
  * The characteristics the wargear a VS pick carries always changes, by the ability that brings each: on every model, or,
  * for a bearer's alone, on the models whose every one bears it.
  */
-function characteristicsInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedCharacteristics[] {
-  const { selections, unitSelectionIndex } = context
-  if (unitSelectionIndex === undefined) return []
-  const holding = vsHoldingAt(loaded, context, unitSelectionIndex)
+function characteristicsInSelectedUnit(
+  context: DatasheetContext,
+  loaded: LoadedCatalogue,
+  abilities: Datasheet['abilities'],
+): GrantedCharacteristics[] {
+  if (context.unitSelectionIndex === undefined) return []
+  const holding = vsHoldingAt(loaded, context, context.unitSelectionIndex)
   if (!holding) return []
-  const { index } = loaded
-  const absent = absentIn(selections, [unitSelectionIndex], index)
-  for (const definition of definitionsInSelections(selections, [unitSelectionIndex], index))
-    for (const source of definitionAndTarget(definition, index))
-      for (const profile of abilityProfilesOf(source, index, absent)) holding.counts(profile.id, profile.name)
+  standingOnSheet(holding, abilities)
   return holding.held().flatMap(({ ability, name, facts }) =>
     holding.carried.has(ability) && facts?.characteristics
       ? [
