@@ -42,6 +42,30 @@ const SORT_GROUPS: { label: string; items: { label: string; value: RosterSort }[
   },
 ]
 
+const DISCOVER_ORDERS = { recent: 'Recent activity', trending: 'Trending' } as const
+
+export function DiscoverSortMenu({ trending, onChange }: { trending: boolean; onChange: (trending: boolean) => void }) {
+  const value = trending ? 'trending' : 'recent'
+  const label = DISCOVER_ORDERS[value]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" aria-label={`Sort: ${label}`} />}>
+        <ArrowDownUp />
+        <span className="max-sm:hidden">{label}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-max whitespace-nowrap">
+        <DropdownMenuRadioGroup value={value} onValueChange={(order) => onChange(order === 'trending')}>
+          {Object.entries(DISCOVER_ORDERS).map(([id, name]) => (
+            <DropdownMenuRadioItem key={id} value={id} closeOnClick>
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** The order a roster list is shown in, for the library and the friends' and public rosters alike. */
 export function RosterSortMenu({ value, onChange }: { value: RosterSort; onChange: (sort: RosterSort) => void }) {
   const label = SORT_GROUPS.flatMap((group) => group.items).find((item) => item.value === value)?.label ?? ''
@@ -171,6 +195,7 @@ export function rosterDetachmentDimension(
     key: 'detachment',
     label: 'Detachment',
     pinned: true,
+    multiple: true,
     groups: ungrouped(
       [...perDetachment]
         .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))

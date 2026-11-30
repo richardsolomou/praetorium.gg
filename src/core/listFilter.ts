@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-/** One filter's choices: a row must carry one of `in`, when there are any, and none of `out`. */
-export type Facet = { in: string[]; out: string[] }
+/** One filter's choices: a row must carry one of `in` (every one of them when `all`), when there are any, and none of `out`. */
+export type Facet = { in: string[]; out: string[]; all?: boolean }
 
 const MAX_FACET_VALUES = 40
 const facetValue = z.string().min(1).max(128)
@@ -13,6 +13,7 @@ export const facetSchema = z
     z.strictObject({
       in: z.array(facetValue).max(MAX_FACET_VALUES).default([]),
       out: z.array(facetValue).max(MAX_FACET_VALUES).default([]),
+      all: z.boolean().optional(),
     }),
   )
   .optional()
@@ -21,7 +22,8 @@ export const facetActive = (facet: Facet | undefined): facet is Facet => Boolean
 
 export function facetMatches(facet: Facet | undefined, values: readonly string[]) {
   if (!facetActive(facet)) return true
-  return (!facet.in.length || facet.in.some((value) => values.includes(value))) && !facet.out.some((value) => values.includes(value))
+  const carries = (value: string) => values.includes(value)
+  return (!facet.in.length || (facet.all ? facet.in.every(carries) : facet.in.some(carries))) && !facet.out.some(carries)
 }
 
 const decoded = (text: string) => {
@@ -33,25 +35,31 @@ const decoded = (text: string) => {
 }
 
 /**
- * Reads the address form: comma-separated, with `!` before an excluded value. A link from before multiple choices is one
- * value, and a lone number stays a number, or the router would write it in quotes.
+ * Reads the address form: comma-separated, with `!` before an excluded value and a leading `*` when a row must carry every
+ * chosen value, kept alone once the last choice is cleared. A link from before multiple choices is one value, and a lone number stays a number, or the router would
+ * write it in quotes.
  */
 export function parseFacet(raw: unknown): Facet | undefined {
   const text = typeof raw === 'number' ? String(raw) : raw
   if (typeof text !== 'string' || !text || text.length > 2_000) return undefined
-  const parts = text.split(',').filter(Boolean).slice(0, MAX_FACET_VALUES)
+  const all = text.startsWith('*')
+  const parts = (all ? text.slice(1) : text).split(',').filter(Boolean).slice(0, MAX_FACET_VALUES)
   const facet = {
     in: parts.filter((part) => !part.startsWith('!')).map(decoded),
     out: parts.filter((part) => part.startsWith('!')).map((part) => decoded(part.slice(1))),
+    ...(all ? { all } : {}),
   }
-  return facetActive(facet) ? facet : undefined
+  return facetActive(facet) || all ? facet : undefined
 }
 
 export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
-  if (!facetActive(facet)) return undefined
-  const text = [...facet.in.map(encodeURIComponent), ...facet.out.map((value) => `!${encodeURIComponent(value)}`)].join(',')
+  if (!facet || (!facet.in.length && !facet.out.length && !facet.all)) return undefined
+  // `encodeURIComponent` leaves `*` as it is, and a value starting with one would read as the every-value mark.
+  const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A')
+  const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')
+  if (facet.all) return `*${text}`
   return /^[1-9]\d*$/.test(text) ? Number(text) : text
 }
 
@@ -91,6 +99,7 @@ export const LIST_FILTER_SCOPES = [
   'battles:group',
   'battles:tournament',
   'rosters:mine',
+  'rosters:discover',
   'rosters:friends',
   'rosters:public',
   'rosters:played',

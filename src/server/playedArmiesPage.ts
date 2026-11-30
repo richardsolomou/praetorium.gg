@@ -2,17 +2,37 @@ import type { z } from 'zod'
 import { app } from './app'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import type { playedArmiesSchema } from '../contracts/schemas'
-import { matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
+import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
+import { facetActive } from '../core/listFilter'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
+import type { RosterPick } from '../core/roster'
 import { byId } from '../core/collections'
+import { withRosterEngagement } from './rosterEngagement'
+
+/** A played army as a saved roster prices, under the ID its assessment is kept by. */
+export const playedPriceable = <
+  T extends { catalogueId: string; detachmentIds: readonly string[]; playedAt: number; battle: string; player: { id: string } },
+>(
+  army: T,
+  fielded: { picks: readonly RosterPick[]; fieldedAt?: number },
+) => ({
+  ...copiedArmy({ ...army, picks: fielded.picks, playedAt: fielded.fieldedAt ?? army.playedAt }),
+  id: `${army.battle}:${army.player.id}`,
+  updatedAt: army.playedAt,
+  optionalRules: [],
+  borrowedDetachmentId: null,
+})
 
 /**
  * Armies from finished battles anyone may watch, newest first, with their player and whether the
  * rules version they were fielded under fields them with today's data. Picks stay on the server.
  */
-export async function playedArmiesPage(viewerId: string | null, { before, ...filter }: z.infer<typeof playedArmiesSchema>) {
+export async function playedArmiesPage(
+  viewerId: string | null,
+  { before, includeEngagement, ...filter }: z.infer<typeof playedArmiesSchema>,
+) {
   const instance = app()
   const [factionIndex, battleFactions] = await Promise.all([instance.factionIndexFor(), instance.battleFactionsFor()])
   const factions = factionIndex?.factions ?? []
@@ -26,15 +46,7 @@ export async function playedArmiesPage(viewerId: string | null, { before, ...fil
     const held = await heldRosterAssessments(priceable)
     const unpriced = armies.filter((_, index) => !held[index])
     const fielded = await instance.service.battleFeedService.playedArmyPicks(unpriced)
-    const priced = await cachedRosterAssessmentsFor(
-      unpriced.map((army, index) => ({
-        ...copiedArmy({ ...army, picks: fielded[index]!.picks, playedAt: fielded[index]!.fieldedAt ?? army.playedAt }),
-        id: `${army.battle}:${army.player.id}`,
-        updatedAt: army.playedAt,
-        optionalRules: [],
-        borrowedDetachmentId: null,
-      })),
-    )
+    const priced = await cachedRosterAssessmentsFor(unpriced.map((army, index) => playedPriceable(army, fielded[index]!)))
     let next = 0
     return held.map((assessment) => assessment ?? priced[next++]!)
   }
@@ -44,11 +56,22 @@ export async function playedArmiesPage(viewerId: string | null, { before, ...fil
     battleFactions,
     playedArmyFilterActive(filter)
       ? async (armies) => {
-          const fit = armies.filter(
+          const scoped = armies.filter(
             (army) =>
               inDiscoveryScope(army.copied, filter, indexed) &&
               matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
           )
+          // Picks are only in each battle's log, so they are read for the armies everything else kept.
+          const fielded = facetActive(filter.unit) ? await instance.service.battleFeedService.playedArmyPicks(scoped) : []
+          const fit = facetActive(filter.unit)
+            ? scoped.filter((army, index) =>
+                fieldsUnits(
+                  filter.unit,
+                  army.copied.catalogueId,
+                  fielded[index]!.picks.map((pick) => pick.entryId),
+                ),
+              )
+            : scoped
           if (!rosterAssessmentFilterActive(filter)) return fit
           const assessments = await assess(fit)
           return fit.filter((_, index) =>
@@ -58,12 +81,17 @@ export async function playedArmiesPage(viewerId: string | null, { before, ...fil
       : undefined,
   )
   const assessments = await assess(page.armies)
+  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
+    ...army,
+    points: assessments[index]!.points,
+    problem: assessments[index]!.verdict.problem,
+  }))
   return {
-    armies: page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
-      ...army,
-      points: assessments[index]!.points,
-      problem: assessments[index]!.verdict.problem,
-    })),
+    armies: await withRosterEngagement(
+      armies,
+      (army) => ({ source: 'played', id: army.battle, playerId: army.player.id }),
+      includeEngagement === true,
+    ),
     nextCursor: page.nextCursor,
   }
 }

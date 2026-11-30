@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, it } from 'vitest'
 import { fieldedDatasheets, finishedLists, importableLists, matchingLists, unitCounts, type WinningList } from './winningLists'
+import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
+import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 
 const list = (
   id: string,
@@ -57,6 +59,23 @@ it('keeps lists no longer legal when asked for them', () => {
   const lists = [list('a', '470a-6daa-9014-12df', []), list('b', '470a-6daa-9014-12df', [], { problem: 'over-limit' })]
 
   expect(matchingLists(lists, '470a-6daa-9014-12df', { includeNoLongerLegal: true }).map(({ id }) => id)).toEqual(['a', 'b'])
+})
+
+it('filters tournament lists before paging and keeps equally dated results past the first page', () => {
+  const lists = [
+    ...Array.from({ length: ROSTER_DISCOVERY_PAGE_SIZE }, (_, index) => list(`other-${index}`, 'x', ['terminators'])),
+    ...Array.from({ length: ROSTER_DISCOVERY_PAGE_SIZE + 1 }, (_, index) =>
+      list(`match-${String(index).padStart(2, '0')}`, 'x', ['outriders']),
+    ),
+  ]
+  const filter = { unit: { in: ['outriders'], out: [] } }
+  const first = tournamentDiscoveryPage(lists, [], { ...filter, before: null })
+  const second = tournamentDiscoveryPage(lists, [], { ...filter, before: first.nextCursor })
+  expect([first.lists.length, second.lists.map(({ id }) => id), second.nextCursor]).toEqual([
+    ROSTER_DISCOVERY_PAGE_SIZE,
+    [`match-${ROSTER_DISCOVERY_PAGE_SIZE}`],
+    null,
+  ])
 })
 
 it("keeps a faction family's lists that took the detachment at the battle size", () => {

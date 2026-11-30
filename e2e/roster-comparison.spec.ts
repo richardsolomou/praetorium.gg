@@ -228,6 +228,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await page.getByRole('button', { name: 'Roster actions', exact: true }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByRole('menuitem')).toHaveText([
+    'Track a battle',
     'Test targets',
     'Grade this roster',
     'Edit roster setup',
@@ -240,6 +241,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Archive',
     'Delete',
   ])
+  await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Grade this roster', exact: true })).toHaveAttribute('aria-disabled', 'true')
   // Grouped under headings; a list with no attached unit has nothing to display differently.

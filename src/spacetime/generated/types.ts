@@ -229,6 +229,15 @@ export const DerivedState = __t.object('DerivedState', {
 })
 export type DerivedState = __Infer<typeof DerivedState>
 
+export const DiscoverActivityRevision = __t.object('DiscoverActivityRevision', {
+  scope: __t.string(),
+  revision: __t.u64(),
+})
+export type DiscoverActivityRevision = __Infer<typeof DiscoverActivityRevision>
+
+export const DiscoverActivitySignal = __t.object('DiscoverActivitySignal', {})
+export type DiscoverActivitySignal = __Infer<typeof DiscoverActivitySignal>
+
 export const EarnedAchievements = __t.object('EarnedAchievements', {
   key: __t.string(),
   userId: __t.string(),
@@ -534,6 +543,22 @@ export const RevokedSession = __t.object('RevokedSession', {
   subject: __t.string(),
 })
 export type RevokedSession = __Infer<typeof RevokedSession>
+
+export const RosterEngagement = __t.object('RosterEngagement', {
+  key: __t.string(),
+  listKey: __t.string(),
+  reader: __t.string(),
+  list: __t.string(),
+  kept: __t.bool(),
+  at: __t.u64(),
+})
+export type RosterEngagement = __Infer<typeof RosterEngagement>
+
+export const RosterEngagementExpiry = __t.object('RosterEngagementExpiry', {
+  hour: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+})
+export type RosterEngagementExpiry = __Infer<typeof RosterEngagementExpiry>
 
 export const RosterFolders = __t.object('RosterFolders', {
   userId: __t.string(),

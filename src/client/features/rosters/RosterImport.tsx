@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { findImportableRosters, importRoster, saveRoster } from '../../functions'
+import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
@@ -44,7 +44,7 @@ const LINK_SITES = new Map([
   ['miniheadquarters', 'Mini Headquarters'],
 ])
 
-type Submission = { file: string; link?: { name: string | null; site: string | null } }
+type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
 
 /** Files the failure as an automatic feedback response carrying the exact input, so it can be reproduced. */
 export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
@@ -109,7 +109,7 @@ export function RosterImport({
   blocked,
   ref,
 }: {
-  onImport?: (imported: MatchedImport) => void
+  onImport?: (imported: MatchedImport, winningId?: string) => void
   blocked?: () => void
   ref?: Ref<{ show: () => void }>
 }) {
@@ -124,7 +124,7 @@ export function RosterImport({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const saveImported = async (imported: MatchedImport) => {
+  const saveImported = async (imported: MatchedImport, tournamentListId?: string) => {
     const defaults = await queryClient.query({ ...playerDefaultsQuery(), staleTime: 'static' })
     const { id } = await saveRoster({
       data: {
@@ -133,15 +133,21 @@ export function RosterImport({
         prep: null,
         visibility: defaults.rosterVisibility,
         source: imported.source,
+        tournamentListId,
       },
     })
     return id
   }
   const keep = useMutation({
     onError: () => posthog.capture('roster_import_save_failed', { reason: 'request' }),
-    mutationFn: saveImported,
-    onSuccess: async (id, imported) => {
-      posthog.capture('roster_import_saved', { source: imported.source, pick_count: imported.units.length })
+    mutationFn: ({ imported, winningId }: { imported: MatchedImport; winningId?: string }) => saveImported(imported, winningId),
+    onSuccess: async (id, { imported, winningId }) => {
+      posthog.capture('roster_import_saved', {
+        source: imported.source,
+        pick_count: imported.units.length,
+        discovery_source: winningId ? 'tournament' : undefined,
+      })
+      if (winningId) void recordDiscoveryCopy({ data: { source: 'tournament', id: winningId } }).catch(() => undefined)
       if (imported.unknown.length || imported.unplaced.length)
         posthog.capture('roster_import_shortfall_accepted', {
           missing_count: imported.unknown.length,
@@ -150,7 +156,7 @@ export function RosterImport({
       await invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
-      await navigate({ to: '/rosters/$id', params: { id } })
+      await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
       toast.success('Roster imported', { description: imported.name })
     },
   })
@@ -257,13 +263,21 @@ export function RosterImport({
 
   // A scanned QR code or another site's import link opens this page with the list in the fragment.
   const hash = useLocation({ select: (location) => location.hash })
+  const winningId = useLocation({ select: (location) => (location.state as { winningImportId?: string }).winningImportId })
   const { mutate: submit, reset: resetSubmit } = bring
   const consumed = useRef<string | null>(null)
   useEffect(() => {
     const scanned = hash.startsWith(CODE_HASH)
     if ((!scanned && !hash.startsWith(LIST_HASH)) || consumed.current === hash) return
     consumed.current = hash
-    void navigate({ to: '.', search: true, hash: '', replace: true, resetScroll: false })
+    void navigate({
+      to: '.',
+      search: true,
+      hash: '',
+      state: (state) => ({ ...state, winningImportId: undefined }),
+      replace: true,
+      resetScroll: false,
+    })
     const params = new URLSearchParams(hash)
     const site = LINK_SITES.get(params.get('src') ?? '') ?? null
     posthog.capture('roster_import_started', scanned ? { input: 'exchange-link' } : { input: 'list-link', from: site ?? 'other' })
@@ -279,19 +293,20 @@ export function RosterImport({
         return
       }
       setRefusal(null)
-      submit({ file, link: { name: params.get('listname')?.trim().slice(0, ROSTER_NAME_MAX_LENGTH) || null, site } })
+      submit({ file, link: { name: params.get('listname')?.trim().slice(0, ROSTER_NAME_MAX_LENGTH) || null, site, winningId } })
     })
-  }, [hash, navigate, resetSubmit, submit])
+  }, [hash, navigate, resetSubmit, submit, winningId])
 
   const accept = (imported: MatchedImport) => {
     if (blocked) {
       setOpen(false)
       return blocked()
     }
-    if (!onImport) return keep.mutate(imported)
-    onImport(imported)
+    if (!onImport) return keep.mutate({ imported, winningId: link?.winningId })
+    onImport(imported, link?.winningId)
     posthog.capture('guest_roster_imported', {
       source: imported.source,
+      discovery_source: link?.winningId ? 'tournament' : undefined,
       pick_count: imported.units.length,
       missing_count: imported.unknown.length,
       unplaced_count: imported.unplaced.length,

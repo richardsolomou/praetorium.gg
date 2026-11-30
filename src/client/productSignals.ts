@@ -48,6 +48,7 @@ const queryFamilies = {
     'public-battles',
     'friend-battles',
     'played-armies',
+    'trending-rosters',
     'roster-folders',
     'achievement-news',
   ],
@@ -71,6 +72,7 @@ const queryFamilies = {
     'player-profile',
     'sealed-event-battles',
     'played-armies',
+    'trending-rosters',
     'battle-groups',
     'saved-roster-plays',
   ],
@@ -81,11 +83,21 @@ const queryFamilies = {
 } as const
 
 const publicQueryFamilies = {
+  'discover-activity': ['discover-activity'],
   collection: ['collection-profile', 'datasheet-photos', 'player-achievements'],
   // An open battle follows its own signal, or polls while it has none, so every command elsewhere does not refetch it.
   battles: ['public-battles', 'friend-battles', 'player-profile', 'sealed-event-battles'],
-  standings: ['standings', 'player-rankings', 'player-achievements', 'group-standings', 'group-league', 'saved-roster-plays'],
-  rosters: ['player-rosters', 'shared-roster', 'roster-access', 'discovered-rosters'],
+  standings: [
+    'standings',
+    'player-rankings',
+    'player-achievements',
+    'group-standings',
+    'group-league',
+    'saved-roster-plays',
+    'played-armies',
+    'trending-rosters',
+  ],
+  rosters: ['player-rosters', 'shared-roster', 'roster-access', 'discovered-rosters', 'trending-rosters'],
   'sealed-events': [
     'sealed-events',
     'sealed-event',

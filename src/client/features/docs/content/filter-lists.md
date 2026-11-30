@@ -3,11 +3,13 @@ Every tab of [Battles](/battles) and [Rosters](/rosters) has a search box and a 
 ![The Rosters page with the Faction filter open, listing Necrons, Blood Angels and Space Marines, each with a ban button beside it.](screenshot:filter-lists-bar 'The ban button rules a value out')
 
 - On Friends and Public, the search finds a roster by its name, its owner, its faction or a detachment. On Played, it also finds an army by the factions it played against: type `vs Orks` for armies that faced Orks.
-- **Choose several values** in one filter to see anything matching any of them.
+- **Choose several values** in one filter to see anything matching any of them. **Detachment** and **Unit** can ask for **All of these** instead, for lists that field every unit you chose or take every detachment you chose from their faction: with two factions chosen, a list of either faction counts when it takes all of its own faction's detachments.
 - Press the **ban** icon beside a value to rule it out. A value you ruled out is struck through.
 - Filters of different kinds combine, so each one you add narrows the list further.
 - **Legality** and **Points** work from each list's current price, on every roster tab.
-- On the roster tabs, the number beside a value is how many lists the whole tab holds with it, whatever other filters you have chosen. Mine lists only the values your rosters use; Friends, Public and Played list every value and show **0** where none match.
+- Once you choose a faction, **Unit** lists the units that faction can take in matched play, its own first and then each faction it can bring allies from, and finds rosters that field the ones you pick, whichever rules version they were built under.
+- On Discover, the number beside a value is how many lists you would see with it alongside the filters you have already chosen, so a value showing **0** finds nothing. With **All of these**, a detachment the builder wouldn't let join the ones you chose is greyed out; tap it to see why. Your choice of **Any of these** or **All of these** stays when you clear the last value.
+- On the other roster tabs, the number beside a value is how many lists the whole tab holds with it, whatever other filters you have chosen. Mine lists only the values your rosters use; Friends, Public and Played list every value and show **0** where none match.
 - On Played, **Against army** finds armies that played that faction under any of its rules versions.
 - **Your army** and **Opposing army** read as a matchup: on Friends and Public, **Army** and **Against army** must be on opposite sides of the table.
 - On a player's profile, **Result**, **Army** and **Opposing army** are read from that player's side. Filtering a tournament's battles doesn't change its rounds or results.

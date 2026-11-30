@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { Crosshair, Swords } from 'lucide-react'
+import { pressedClass } from '../../components/pressedClass'
 
 const selectClass = 'h-9 w-full min-w-0 rounded-lg border border-edge bg-sunken px-2 text-sm text-bone'
 
@@ -78,9 +79,6 @@ export function Toggle({
     <label className="flex items-start gap-2">{content}</label>
   )
 }
-
-export const pressedClass =
-  'h-auto min-h-8 border-edge bg-sunken px-2 py-1 text-xs whitespace-normal text-dim hover:text-bone aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-primary'
 
 export function Chip({
   label,

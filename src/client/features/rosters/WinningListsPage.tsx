@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
-import { Download, ExternalLink, Trophy } from 'lucide-react'
+import { useState } from 'react'
+import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
@@ -20,8 +20,10 @@ import { errorMessage } from '../../queryClient'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel, placingLabel } from '../../text'
 import { useClientValue } from '../../useClientValue'
-import { useWindowRows } from '../../components/useVirtualRows'
-import { cn } from '@/lib/utils'
+import { EVENT_SIZE_BANDS, tournamentEventSize } from '../../../core/tournamentDiscovery'
+import { VirtualRosterRows } from './VirtualRosterRows'
+import { RosterActivityCounts } from './RosterActivityCounts'
+import type { RosterActivity } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
@@ -29,25 +31,25 @@ import { factionFamilies } from './factionFamilies'
 import { peekGuestDraft } from './guestDraft'
 import { useNewRoster } from './newRoster'
 import { RosterImport } from './RosterImport'
-import { ROSTER_ROW, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, RosterSummary, rosterTitle, type RosterSummaryFaction } from './RosterSummary'
+import {
+  ROSTER_ROW,
+  ROSTER_ROW_ACTIONS,
+  ROSTER_ROW_FOOT,
+  ROSTER_ROW_LINK,
+  RosterSummary,
+  rosterTitle,
+  type RosterSummaryFaction,
+} from './RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
 import { RosterViews } from './RosterViews'
 import { TopFourSources } from './TopFourSources'
 import { openWinningImport } from './winningListImport'
-import { WINNING_FACETS, type WinningSearch } from './rosterSearch'
+import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 
-type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
+export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
-const PLACING_GROUPS = ungrouped([1, 2, 3, 4].map((placing) => ({ label: placingLabel(placing), value: String(placing) })))
-const PLAYER_BANDS = [
-  { value: 'small', label: 'Under 30 players', below: 30 },
-  { value: 'medium', label: '30–59 players', below: 60 },
-  { value: 'large', label: '60–99 players', below: 100 },
-  { value: 'major', label: '100 players or more', below: Infinity },
-] as const
-const PLAYERS_GROUPS = ungrouped(PLAYER_BANDS.map(({ value, label }) => ({ label, value })))
-const playersBand = (players: number | null) =>
-  players === null ? 'unknown' : (PLAYER_BANDS.find((band) => players < band.below)?.value ?? 'major')
+export const PLACING_GROUPS = ungrouped([1, 2, 3, 4].map((placing) => ({ label: placingLabel(placing), value: String(placing) })))
+export const PLAYERS_GROUPS = ungrouped(EVENT_SIZE_BANDS.map(({ value, label }) => ({ value, label })))
 const LEGALITY_GROUPS = ungrouped([
   { label: 'Legal today', value: 'legal' },
   { label: 'No longer legal', value: 'outdated' },
@@ -102,7 +104,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       ) &&
       facetMatches(facets.disposition, list.disposition ? [list.disposition] : []) &&
       facetMatches(facets.placing, [String(list.placing)]) &&
-      facetMatches(facets.players, [playersBand(list.event.players)]) &&
+      facetMatches(facets.players, [tournamentEventSize(list.event.players)]) &&
       facetMatches(facets.legality, [legality(list)]) &&
       withinPeriod(Date.parse(list.event.date), bounds) &&
       (!query ||
@@ -143,9 +145,10 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       key: 'detachment',
       label: 'Detachment',
       pinned: true,
+      multiple: true,
       groups: ungrouped(detachmentChoices),
     },
-    { key: 'unit', label: 'Unit', pinned: true, groups: ungrouped(unitChoices) },
+    { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: ungrouped(unitChoices) },
     { key: 'placing', label: 'Placing', pinned: true, groups: PLACING_GROUPS },
     { key: 'players', label: 'Event size', pinned: true, groups: PLAYERS_GROUPS },
     { key: 'legality', label: 'Legality', pinned: true, groups: LEGALITY_GROUPS },
@@ -166,7 +169,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     tally('detachment', ({ detachments }) => detachments.map((detachment) => detachment.slug)),
     tally('unit', ({ list }) => list.datasheets.map((datasheet) => datasheet.id)),
     tally('placing', ({ list }) => [String(list.placing)]),
-    tally('players', ({ list }) => [playersBand(list.event.players)]),
+    tally('players', ({ list }) => [tournamentEventSize(list.event.players)]),
     tally('legality', ({ list }) => [legality(list)]),
     tally('disposition', ({ list }) => (list.disposition ? [list.disposition] : [])),
   ])
@@ -303,49 +306,32 @@ function WinningListRows({
   disabled: boolean
   onImport: (list: WinningList) => void
 }) {
-  const container = useRef<HTMLDivElement>(null)
-  const { items, totalSize, virtualizer } = useWindowRows({
-    list: container,
-    count: shown.length,
-    estimateSize: () => 136,
-    getItemKey: (index) => shown[index]!.list.id,
-    initialRect: { width: 1024, height: 900 },
-    overscan: 6,
-  })
   return (
-    <div ref={container} className="relative w-full border-y border-edge" style={{ height: totalSize }}>
-      {items.map((item) => {
-        const { list, faction } = shown[item.index]!
-        return (
-          <div
-            key={item.key}
-            data-index={item.index}
-            ref={virtualizer.measureElement}
-            className={cn('absolute top-0 left-0 w-full border-edge', item.index && 'border-t')}
-            style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
-          >
-            <WinningListCard
-              list={list}
-              faction={faction}
-              dispositionName={list.disposition ? dispositionName(list.disposition) : undefined}
-              opening={openingId === list.id}
-              disabled={disabled}
-              onImport={() => onImport(list)}
-            />
-          </div>
-        )
-      })}
-    </div>
+    <VirtualRosterRows rows={shown} rowKey={({ list }) => list.id}>
+      {({ list, faction }) => (
+        <WinningListCard
+          list={list}
+          faction={faction}
+          dispositionName={list.disposition ? dispositionName(list.disposition) : undefined}
+          opening={openingId === list.id}
+          disabled={disabled}
+          onImport={() => onImport(list)}
+        />
+      )}
+    </VirtualRosterRows>
   )
 }
 
-function WinningListCard({
+export function WinningListCard({
   list,
   faction,
   dispositionName,
   opening,
   disabled,
   onImport,
+  discoverySearch,
+  onOpen,
+  activity,
 }: {
   list: WinningList
   faction?: RosterSummaryFaction
@@ -353,6 +339,9 @@ function WinningListCard({
   opening: boolean
   disabled: boolean
   onImport: () => void
+  discoverySearch?: DiscoverSearch
+  onOpen?: () => void
+  activity?: RosterActivity
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -363,7 +352,8 @@ function WinningListCard({
         to="/rosters/winning/$listId"
         params={{ listId: list.id }}
         preload={false}
-        state={(state) => ({ ...state, fromWinningLists: true })}
+        onClick={onOpen}
+        state={(state) => ({ ...state, fromWinningLists: true, discoverySearch })}
         className={ROSTER_ROW_LINK}
       >
         <RosterSummary
@@ -374,10 +364,11 @@ function WinningListCard({
           problem={list.problem}
           showLock={false}
           showLegality
-          dateLabel="played"
+          dateLabel={discoverySearch ? 'event' : 'played'}
         />
       </Link>
       <div className={ROSTER_ROW_FOOT}>
+        {discoverySearch ? <span className="chip shrink-0">Tournament top four</span> : null}
         <span className="chip shrink-0">{placingLabel(list.placing)}</span>
         <span className="shrink-0">{list.record}</span>
         {list.event.url ? (
@@ -392,9 +383,12 @@ function WinningListCard({
         {list.reportedPoints !== null && list.reportedPoints !== list.points ? (
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={disabled} onClick={onImport} aria-label={`Import ${title}`}>
-          <Download /> {opening ? 'Opening…' : 'Import'}
-        </Button>
+        <span className={ROSTER_ROW_ACTIONS}>
+          <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
+            <Copy /> {opening ? 'Opening…' : 'Duplicate'}
+          </Button>
+          {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
+        </span>
       </div>
     </article>
   )

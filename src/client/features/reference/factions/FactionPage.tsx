@@ -1,11 +1,11 @@
 import { withArticle } from '../../../text'
 import { RulesVersionLabel } from '../../../components/RulesVersionLabel'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../../favouriteDetachments'
-import { discoveredRostersQuery, factionIndexQuery, factionQuery } from '../../../queries'
+import { factionIndexQuery, factionQuery } from '../../../queries'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from './FavouriteFactionToggle'
 import { FactionMark, factionColour } from '../../../components/FactionMark'
@@ -37,16 +37,6 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const navigate = useNavigate()
   const { date } = useDateFormatting()
   const { favourites } = useFavouriteDetachments()
-  // The rosters page asks for exactly this filter and order, so following the link reuses the answer.
-  const { data: publicRosters } = useInfiniteQuery({
-    ...discoveredRostersQuery(
-      { faction: { in: [faction ? currentCatalogueFamilyId(faction.id) : ''], out: [] } },
-      'public',
-      'updated-desc',
-    ),
-    enabled: Boolean(faction),
-  })
-  const publicArmies = publicRosters?.pages[0]?.total ?? null
   if (!faction) return null
   const editions = index?.factions.filter((entry) => currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(faction.id)) ?? []
   editions.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
@@ -113,12 +103,9 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
               <ChevronRight className="size-4 text-faint" aria-hidden />
             </span>
           </FactionReferenceLink>
-          <Link to="/rosters" search={{ view: 'public', faction: faction.slug }} className={STAT_LINK}>
-            <span className="eyebrow">Public armies</span>
-            <span className="flex items-center gap-2">
-              {publicArmies === null ? null : <span className="figure text-2xl leading-none text-bone sm:text-3xl">{publicArmies}</span>}
-              <ChevronRight className="size-4 text-faint" aria-hidden />
-            </span>
+          <Link to="/rosters" search={{ view: 'discover', faction: faction.slug }} className={STAT_LINK}>
+            <span className="eyebrow">Discover lists</span>
+            <ChevronRight className="size-4 text-faint" aria-hidden />
           </Link>
           <Link to="/data-updates/$catalogueId" params={{ catalogueId: faction.slug }} search={{}} className={STAT_LINK}>
             <span className="eyebrow">Data updates</span>

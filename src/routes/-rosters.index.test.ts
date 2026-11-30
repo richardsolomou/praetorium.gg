@@ -14,3 +14,16 @@ it.each([1, '1', 'yes'])('ignores a new roster request of %j', (value) => {
 it('leaves a new roster request out of the friends and public views', () => {
   expect(validate({ new: true, view: 'public' })).toEqual({ view: 'public' })
 })
+
+it('keeps source, faction and tournament placing filters in Discover', () => {
+  const search = { view: 'discover', source: 'played,tournament', faction: 'orks', placing: 1 }
+  expect(validate(search)).toEqual(search)
+})
+
+it('keeps Trending in the Discover address', () => {
+  expect(validate({ view: 'discover', order: 'trending', source: 'community' })).toEqual({
+    view: 'discover',
+    order: 'trending',
+    source: 'community',
+  })
+})

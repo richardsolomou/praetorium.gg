@@ -247,8 +247,8 @@ test.describe('a touch device', () => {
         document.head.append(Object.assign(document.createElement('style'), { textContent: 'html { font-size: 200% }' })),
       ),
     )
-    await page.goto('/rosters?view=tournament-lists')
-    await expect(page.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Tournament lists' })).toBeInViewport({
+    await page.goto('/rosters?view=discover&source=tournament')
+    await expect(page.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Discover' })).toBeInViewport({
       ratio: 0.99,
     })
   })

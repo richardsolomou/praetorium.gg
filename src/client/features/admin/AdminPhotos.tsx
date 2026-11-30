@@ -13,6 +13,7 @@ import { PhotoLightbox, usePhotoSteps } from '../collection/PhotoLightbox'
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { countLabel } from '../../text'
 import { SectionHeading } from '../../components/SectionHeading'
+import { LoadMore } from '../../components/LoadMore'
 
 type AdminPhoto = {
   photoId: string
@@ -111,7 +112,11 @@ export function AdminPhotos() {
         onView={recentViewer.open}
         onRemove={setRemoving}
       >
-        {hasNextPage ? <LoadMore loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} /> : null}
+        {hasNextPage ? (
+          <LoadMore loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} className="mt-3 w-full">
+            Show more photos
+          </LoadMore>
+        ) : null}
       </PhotoSection>
       {error ? <Problem error={error} /> : null}
       {viewing ? null : confirmRemoval}
@@ -289,21 +294,5 @@ function PhotoSection({
       </ul>
       {children}
     </section>
-  )
-}
-
-/** Loads the next page as it scrolls into view, and on a click where scrolling cannot reach it. */
-function LoadMore({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
-  const [button, setButton] = useState<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!button || loading) return
-    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && onLoad(), { rootMargin: '400px' })
-    observer.observe(button)
-    return () => observer.disconnect()
-  }, [button, loading, onLoad])
-  return (
-    <Button ref={setButton} variant="outline" className="mt-3 w-full" disabled={loading} onClick={onLoad}>
-      {loading ? 'Loading…' : 'Show more photos'}
-    </Button>
   )
 }

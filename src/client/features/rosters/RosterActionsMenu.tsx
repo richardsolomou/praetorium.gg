@@ -14,6 +14,7 @@ import {
   LockOpen,
   Pencil,
   Share2,
+  Swords,
   Trash2,
   Unlink,
 } from 'lucide-react'
@@ -24,6 +25,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuT
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { RosterVisibility } from '../../../core/savedRoster'
+import type { DiscoverList } from '../../../core/rosterTrending'
+import { useNewBattle } from '../battles/NewBattle'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
 import type { AccountReason } from './AccountPrompt'
 import type { ShelfArrangement } from './builder/shelves'
@@ -54,6 +57,7 @@ export function RosterActionsMenu({
   layout,
   setLayout,
   ownsSaved,
+  discoverySource,
   archived,
   visibility,
   variantCount,
@@ -86,6 +90,7 @@ export function RosterActionsMenu({
   layout: RosterLayout
   setLayout: (next: RosterLayout) => void
   ownsSaved: boolean
+  discoverySource?: DiscoverList['source']
   archived?: boolean
   visibility: RosterVisibility
   variantCount: number
@@ -100,6 +105,7 @@ export function RosterActionsMenu({
   onTestTargets: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
+  const battle = useNewBattle()
   const splitItem =
     savedId && variantCount > 1 ? (
       <DropdownMenuItem disabled={splitVariant.isPending} onClick={() => splitVariant.mutate(savedId)}>
@@ -180,9 +186,21 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   ) : null
 
+  const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || gradeItem ? (
+    testTargets || gradeItem || canTrack ? (
       <MenuSection label="Play">
+        {canTrack ? (
+          <DropdownMenuItem
+            disabled={!hasUnits || saving || battle.isPending}
+            onClick={() => {
+              if (guest) onAsk('battle')
+              else battle.mutate({ rosterId: savedId, source: discoverySource ? 'discover-roster' : 'roster' })
+            }}
+          >
+            <Swords /> Track a battle
+          </DropdownMenuItem>
+        ) : null}
         {testTargets}
         {gradeItem}
       </MenuSection>

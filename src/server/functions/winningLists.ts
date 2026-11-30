@@ -3,9 +3,24 @@ import { z } from 'zod'
 import { app } from '../app'
 import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
+import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
+import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
+import { withRosterEngagement } from '../rosterEngagement'
 
 /** Tournament placings whose lists import cleanly, as many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))
+
+export const discoverTournamentLists = createServerFn({ method: 'GET' })
+  .validator(tournamentDiscoverySchema)
+  .handler(({ data }) =>
+    rpc(async () => {
+      const instance = app()
+      const factions = (await instance.factionIndexFor())?.factions ?? []
+      const { lists, checking } = instance.winningLists.lists()
+      const page = tournamentDiscoveryPage(lists ?? [], factions, data)
+      return { ...page, lists: await withRosterEngagement(page.lists, ({ id }) => ({ source: 'tournament', id })), checking }
+    }),
+  )
 
 /** How many of a faction's top-four lists field each datasheet, or null while the first import is still running. */
 export const topFourUnitCounts = createServerFn({ method: 'GET' })

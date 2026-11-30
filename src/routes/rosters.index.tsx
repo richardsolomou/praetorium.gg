@@ -9,11 +9,27 @@ import {
 } from '../contracts/rosterCookies'
 import { keptRosterRows } from '../client/features/rosters/rosterCookie'
 import { requestCookie } from '../server/requestCookie'
-import { DISCOVERY_FACETS, LIBRARY_FACETS, ROSTER_VIEWS, WINNING_FACETS, type RostersSearch } from '../client/features/rosters/rosterSearch'
+import {
+  DISCOVER_FACETS,
+  DISCOVERY_FACETS,
+  LIBRARY_FACETS,
+  ROSTER_VIEWS,
+  WINNING_FACETS,
+  type RostersSearch,
+} from '../client/features/rosters/rosterSearch'
 import { RostersRoute } from '../client/features/rosters/RostersRoute'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
 import { ROSTER_SORTS } from '../core/rosterSort'
-import { discoveredRostersQuery, factionIndexQuery, meQuery, playedArmiesQuery, winningListsQuery } from '../client/queries'
+import {
+  discoveredRostersQuery,
+  discoveredTournamentListsQuery,
+  factionIndexQuery,
+  gameReferencesQuery,
+  meQuery,
+  playedArmiesQuery,
+  trendingRostersQuery,
+  winningListsQuery,
+} from '../client/queries'
 import { pageHead } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
 import { facetSearch, periodSearch, searchText } from '../client/searchParams'
@@ -25,6 +41,8 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
   // `winning` is the tab's former id, which shared links still carry.
   const requested = search.view === 'winning' ? 'tournament-lists' : search.view
   const view = ROSTER_VIEWS.find((known) => known === requested)
+  if (view === 'discover')
+    return { view, ...text, ...facetSearch(search, DISCOVER_FACETS), ...(search.order === 'trending' ? { order: 'trending' } : {}) }
   if (view === 'tournament-lists') return { view, ...text, ...facetSearch(search, WINNING_FACETS), ...periodSearch(search) }
   if (view) {
     const sort = ROSTER_SORTS.find((known) => known !== 'updated-desc' && known === search.sort)
@@ -51,8 +69,29 @@ export const Route = createFileRoute('/rosters/')({
     if (view) {
       const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
       const factions = index?.factions ?? []
-      const { discoveryFilter, playedFilter } = await import('../client/features/rosters/discoveryFilters')
-      if (view === 'tournament-lists') await context.queryClient.query({ ...winningListsQuery(), staleTime: 'static' })
+      const { discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters } =
+        await import('../client/features/rosters/discoveryFilters')
+      if (view === 'discover') {
+        const sources = discoverSources(search)
+        await Promise.allSettled([
+          // Tournament cards name their disposition from these, so they arrive with the lists rather than after them.
+          context.queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }),
+          search.order === 'trending' &&
+            context.queryClient.infiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), staleTime: 'static' }),
+          sources.community &&
+            context.queryClient.infiniteQuery({
+              ...discoveredRostersQuery(discoveryFilter(search, factions), 'public', 'updated-desc', true),
+              staleTime: 'static',
+            }),
+          sources.played &&
+            context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions), true), staleTime: 'static' }),
+          sources.tournament &&
+            context.queryClient.infiniteQuery({
+              ...discoveredTournamentListsQuery(tournamentFilter(search, factions)),
+              staleTime: 'static',
+            }),
+        ])
+      } else if (view === 'tournament-lists') await context.queryClient.query({ ...winningListsQuery(), staleTime: 'static' })
       else if (view === 'played')
         await context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions)), staleTime: 'static' })
       else
@@ -72,33 +111,39 @@ export const Route = createFileRoute('/rosters/')({
   head: ({ match }) =>
     pageHead(
       match.context.origin,
-      match.search.view === 'tournament-lists'
+      match.search.view === 'discover'
         ? {
-            title: 'Top-four Warhammer 40,000 tournament lists',
-            description:
-              'Browse Warhammer 40,000 lists that finished in the top four at tournaments outside Praetorium and are still legal under today’s points, and import one as your own roster.',
-            path: '/rosters?view=tournament-lists',
+            title: 'Discover Warhammer 40,000 army lists',
+            description: 'Browse community rosters, armies from finished Praetorium battles, and top-four tournament lists in one place.',
+            path: '/rosters?view=discover',
           }
-        : match.search.view === 'played'
+        : match.search.view === 'tournament-lists'
           ? {
-              title: 'Played Warhammer 40,000 army lists',
+              title: 'Top-four Warhammer 40,000 tournament lists',
               description:
-                'Browse Warhammer 40,000 armies from finished public battles, filter them by faction, detachment and rules version, and copy one to edit.',
-              path: '/rosters?view=played',
+                'Browse Warhammer 40,000 lists that finished in the top four at tournaments outside Praetorium and are still legal under today’s points, and import one as your own roster.',
+              path: '/rosters?view=tournament-lists',
             }
-          : match.search.view === 'public'
+          : match.search.view === 'played'
             ? {
-                title: 'Public Warhammer 40,000 army lists',
+                title: 'Played Warhammer 40,000 army lists',
                 description:
-                  'Browse Warhammer 40,000 army lists other players published, filter them by faction, detachment and rules version, and duplicate one to edit.',
-                path: '/rosters?view=public',
+                  'Browse Warhammer 40,000 armies from finished public battles, filter them by faction, detachment and rules version, and copy one to edit.',
+                path: '/rosters?view=played',
               }
-            : {
-                title: 'Warhammer 40,000 army builder',
-                description:
-                  'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
-                path: '/rosters',
-              },
+            : match.search.view === 'public'
+              ? {
+                  title: 'Public Warhammer 40,000 army lists',
+                  description:
+                    'Browse Warhammer 40,000 army lists other players published, filter them by faction, detachment and rules version, and duplicate one to edit.',
+                  path: '/rosters?view=public',
+                }
+              : {
+                  title: 'Warhammer 40,000 army builder',
+                  description:
+                    'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
+                  path: '/rosters',
+                },
     ),
   component: RosterLibraryRoute,
 })

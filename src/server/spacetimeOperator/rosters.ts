@@ -4,6 +4,7 @@ import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/ro
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryCursorSchema, type RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import type { RosterPointsMark } from '../../core/rosterPointsMarks'
 import type { SpacetimeBase } from './client'
+import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
 // Module results drop fields this build does not know, so a replica still on the previous build keeps
 // reading after a newer module appends a column or result field.
@@ -86,6 +87,22 @@ type SaveRosterInput = {
 
 export function withRosters<B extends SpacetimeBase>(Base: B) {
   return class RosterOperations extends Base {
+    async recordRosterEngagement(listKey: string, reader: string, list: string, kept: boolean) {
+      await this.call('record_roster_engagement', [listKey, reader, list, kept])
+    }
+
+    async deleteRosterEngagement(reader: string) {
+      await this.call('delete_roster_engagement', [reader])
+    }
+
+    async rosterEngagementCounts(keys: string[]) {
+      return this.read('roster_engagement_counts', [keys], z.array(rosterEngagementSchema.nullable()))
+    }
+
+    async rankedRosterActivity(before: TrendingCursor | null) {
+      return this.read('ranked_roster_activity', [JSON.stringify(before)], z.array(rankedRosterEngagementSchema))
+    }
+
     async roster(id: string) {
       return (await this.read('roster_by_id', [id], rosterRow.nullable())) ?? undefined
     }

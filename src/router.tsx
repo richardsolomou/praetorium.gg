@@ -8,6 +8,7 @@ import { completedRouteRecovery, reloadStaleBuild, reportRouteError, routeRecove
 import { prefersReducedMotion } from './client/useMediaQuery'
 import { siteOrigin } from './server/requestOrigin'
 import { routeTree } from './routeTree.gen'
+import type { DiscoverList } from './core/rosterTrending'
 
 export function getRouter() {
   const queryClient = createQueryClient()
@@ -77,6 +78,9 @@ export function getRouter() {
 }
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    discoverySource?: DiscoverList['source']
+  }
   interface Register {
     router: ReturnType<typeof getRouter>
   }

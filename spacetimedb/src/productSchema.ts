@@ -1013,7 +1013,20 @@ const syncReceipts = table(
   },
 )
 
+const rosterEngagement = table(
+  { name: 'roster_engagement' },
+  {
+    key: t.string().primaryKey(),
+    listKey: t.string().index('btree'),
+    reader: t.string().index('btree'),
+    list: t.string(),
+    kept: t.bool(),
+    at: t.u64(),
+  },
+)
+
 export const productTables = {
+  rosterEngagement,
   syncReceipts,
   rosterSync,
   userOnboarding,

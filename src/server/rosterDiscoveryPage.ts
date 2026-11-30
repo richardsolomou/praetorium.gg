@@ -1,7 +1,9 @@
 import type { z } from 'zod'
 import type { rosterDiscoverySchema } from '../contracts/schemas'
 import { byId } from '../core/collections'
+import { facetActive } from '../core/listFilter'
 import {
+  fieldsUnits,
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
@@ -10,13 +12,14 @@ import {
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { app } from './app'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
+import { withRosterEngagement } from './rosterEngagement'
 
-/** How many full pages a legality or points filter prices at most in one read; every roster costs a pricing the first time. */
-const ASSESSED_DISCOVERY_READS = 4
+/** How many full pages a filter the database cannot answer reads at most in one go; a legality or points filter prices every roster the first time. */
+const NARROWED_DISCOVERY_READS = 4
 
 /** One page of the rosters an audience holds, each priced and checked against the current data. */
 export async function discoverRosterPage(
-  { audience, sort, before, ...filter }: z.output<typeof rosterDiscoverySchema>,
+  { audience, sort, before, includeEngagement, ...filter }: z.output<typeof rosterDiscoverySchema>,
   viewerId: string | null,
 ) {
   const instance = app()
@@ -26,10 +29,11 @@ export async function discoverRosterPage(
   const namedOwnerIds = filter.q ? await instance.service.rosterService.ownerIdsNamed(filter.q, viewerId) : []
   const indexed = byId(factions)
   const assessed = rosterAssessmentFilterActive(filter)
+  const narrowed = assessed || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
   let cursor = before
-  for (let walked = 0; walked < (assessed ? ASSESSED_DISCOVERY_READS : 1); walked++) {
+  for (let walked = 0; walked < (narrowed ? NARROWED_DISCOVERY_READS : 1); walked++) {
     const page = await instance.service.rosterService.discoverRosters({
       ...scope,
       sizes: filter.size,
@@ -42,9 +46,17 @@ export async function discoverRosterPage(
       viewerId,
       sort,
       before: cursor,
-      limit: assessed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
+      limit: narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
     })
-    const shown = page.rosters.filter(({ summary }) => inDiscoveryScope(summary, filter, indexed))
+    const shown = page.rosters.filter(
+      ({ summary, priceable }) =>
+        inDiscoveryScope(summary, filter, indexed) &&
+        fieldsUnits(
+          filter.unit,
+          priceable.catalogueId,
+          priceable.picks.map((pick) => pick.entryId),
+        ),
+    )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, verdict } = assessments[index]!
@@ -52,13 +64,14 @@ export async function discoverRosterPage(
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.
-    total = assessed ? null : page.total
+    total = narrowed ? null : page.total
     cursor = page.nextCursor
     if (!cursor || found.length >= ROSTER_DISCOVERY_PAGE_SIZE) break
   }
   const last = found.length > ROSTER_DISCOVERY_PAGE_SIZE ? found[ROSTER_DISCOVERY_PAGE_SIZE - 1]!.priceable : null
+  const rosters = found.slice(0, ROSTER_DISCOVERY_PAGE_SIZE).map(({ entry }) => entry)
   return {
-    rosters: found.slice(0, ROSTER_DISCOVERY_PAGE_SIZE).map(({ entry }) => entry),
+    rosters: await withRosterEngagement(rosters, ({ roster }) => ({ source: 'community', id: roster.id }), includeEngagement === true),
     total,
     nextCursor: last ? { at: last.updatedAt, id: last.id, name: last.name, limit: last.limit, createdAt: last.createdAt } : cursor,
   }

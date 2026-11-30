@@ -18,6 +18,7 @@ import { mutationRpc, rpc } from '../rpc'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { captureWrite } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
+import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
@@ -105,7 +106,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
         fingerprint: hash('sha256', JSON.stringify({ roster: data.roster, deleted: data.deleted })),
       })
       if (result.outcome === 'applied') {
-        if (result.lifecycle === 'created')
+        if (result.lifecycle === 'created') {
           await captureRosterCreated(
             instance,
             player.id,
@@ -114,7 +115,11 @@ export const syncRoster = createServerFn({ method: 'POST' })
               ? { delivery: 'sync', variant: Boolean(data.roster.baseRosterId) }
               : { delivery: 'sync' },
           )
-        else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync')
+          if (data.roster.tournamentListId)
+            await recordRosterEngagement({ source: 'tournament', id: data.roster.tournamentListId }, player.id, 'keep', data.roster)
+          else if (data.roster.copiedFromRosterId)
+            await recordRosterEngagement({ source: 'community', id: data.roster.copiedFromRosterId }, player.id, 'keep', data.roster)
+        } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync')
         return result
       }
       const { cause, ...answer } = result

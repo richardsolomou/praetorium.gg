@@ -5,6 +5,8 @@ import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
+import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
+import type { TrendingCursor, TrendingFilters } from '../../core/rosterTrending'
 import {
   collection,
   collectionCounts,
@@ -20,11 +22,14 @@ import {
   datasheetOfferedBy,
   discoverRosters,
   discoverPlayedArmies,
+  discoverTournamentLists,
+  discoverTrendingRosters,
   topFourUnitCounts,
   topFourUnitLists,
   winningList,
   winningLists,
   rosterDiscoveryCounts,
+  discoverCounts,
   factionDatasheets,
   homeRosters,
   loadoutDatasheets,
@@ -48,6 +53,7 @@ import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { byId, chunks } from '../../core/collections'
+import type { DiscoverCountsFilter } from '../../core/discoverCounts'
 import {
   collectionCountsKey,
   collectionKey,
@@ -73,8 +79,10 @@ export const unitLoadoutsQuery = () =>
   queryOptions({ queryKey: unitLoadoutsKey(), queryFn: () => unitLoadouts(), staleTime: SSR_STALE_TIME })
 
 /** Never saved for offline reading: a battle whose player narrows its audience must leave the page on the next read. */
-export const playedArmiesQuery = (filter: PlayedArmyFilter) =>
-  battleFeedQuery(['played-armies', filter], (before) => discoverPlayedArmies({ data: { ...filter, before } }))
+export const playedArmiesQuery = (filter: PlayedArmyFilter, includeEngagement?: true) =>
+  battleFeedQuery(['played-armies', filter, ...(includeEngagement ? ['engagement'] : [])], (before) =>
+    discoverPlayedArmies({ data: { ...filter, before, includeEngagement } }),
+  )
 
 /** How many lists each filter choice of a discovery tab finds, over the whole tab; filters never change it, so it is read once per tab. */
 export const rosterDiscoveryCountsQuery = (view: RosterAudience | 'played') =>
@@ -82,6 +90,15 @@ export const rosterDiscoveryCountsQuery = (view: RosterAudience | 'played') =>
     queryKey: ['roster-discovery-counts', view],
     queryFn: () => rosterDiscoveryCounts({ data: { view } }),
     staleTime: SSR_STALE_TIME,
+  })
+
+/** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
+export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
+  queryOptions({
+    queryKey: ['discover-counts', filter],
+    queryFn: () => discoverCounts({ data: filter }),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   })
 
 /** Recent tournament placings whose lists import cleanly; null lists while the server is still reading them. */
@@ -92,6 +109,25 @@ export const winningListsQuery = () =>
     staleTime: SSR_STALE_TIME,
     // The first import after a deploy or rules change takes minutes, so an open tab picks up lists as they are checked.
     refetchInterval: (query) => (query.state.data?.checking ? 15_000 : false),
+  })
+
+export const discoveredTournamentListsQuery = (filter: TournamentDiscoveryFilter) =>
+  infiniteQueryOptions({
+    queryKey: ['discovered-tournament-lists', filter],
+    queryFn: ({ pageParam }) => discoverTournamentLists({ data: { ...filter, before: pageParam } }),
+    initialPageParam: null as TournamentDiscoveryCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
+    refetchInterval: (query) => (query.state.data?.pages.some((page) => page.checking) ? 15_000 : false),
+  })
+
+export const trendingRostersQuery = (filters: TrendingFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['trending-rosters', filters],
+    queryFn: ({ pageParam }) => discoverTrendingRosters({ data: { ...filters, before: pageParam } }),
+    initialPageParam: null as TrendingCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
   })
 
 /** Where the top-four lists come from: placings at tournaments outside Praetorium. */
@@ -127,11 +163,18 @@ export const winningListQuery = (id: string) =>
   })
 
 /** Never saved for offline reading: a roster made private must leave the page on the next read. */
-export const discoveredRostersQuery = (filter: RosterDiscoveryFilter, audience: RosterAudience, sort: RosterSort) =>
+export const discoveredRostersQuery = (
+  filter: RosterDiscoveryFilter,
+  audience: RosterAudience,
+  sort: RosterSort,
+  includeEngagement?: true,
+) =>
   infiniteQueryOptions({
-    queryKey: ['discovered-rosters', audience, sort, filter],
+    queryKey: ['discovered-rosters', audience, sort, filter, ...(includeEngagement ? ['engagement'] : [])],
     queryFn: ({ pageParam }) =>
-      discoverRosters({ data: { ...filter, audience, sort, before: pageParam } }).then(requirePage('roster discovery read')),
+      discoverRosters({ data: { ...filter, audience, sort, before: pageParam, includeEngagement } }).then(
+        requirePage('roster discovery read'),
+      ),
     initialPageParam: null as RosterDiscoveryCursor | null,
     getNextPageParam: (page) => page.nextCursor,
     staleTime: SSR_STALE_TIME,

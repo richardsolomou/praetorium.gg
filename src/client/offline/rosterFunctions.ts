@@ -233,8 +233,9 @@ export async function saveRoster(
     requireReviewedRoster(saved, { ...saveRosterSchema.parse(args.data), picks: args.data.picks.map(withHeldVs) })
     return { id: args.data.id, updatedAt: answer.version }
   }
+  const { tournamentListId, ...content } = saveRosterSchema.parse(args.data)
   const input = {
-    ...saveRosterSchema.parse(args.data),
+    ...content,
     id: args.data.id ?? crypto.randomUUID(),
     baseRosterId: (args.data as RosterInput & { baseRosterId?: string | null }).baseRosterId ?? null,
     copiedFromRosterId: (args.data as RosterInput & { copiedFromRosterId?: string | null }).copiedFromRosterId ?? null,
@@ -286,6 +287,7 @@ export async function saveRoster(
       detachmentIds: args.data.detachmentIds,
       borrowedDetachmentId: args.data.borrowedDetachmentId ?? null,
       picks: args.data.picks,
+      tournamentListId,
     },
     resource,
     {
