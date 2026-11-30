@@ -38,7 +38,7 @@ it.skipIf(!read)(
   'freezes a Chaos Rhino’s Transport ability in place of its printed rule',
   () => {
     const rhino = pairs().find(({ details }) => details.entryId === 'bd1-b506-69be-d983')?.details
-    expect(rhino?.transportAbility).toBe('chaos-space-marines.chaos-rhino.transport.shared')
+    expect(read!.vsRoster?.abilities?.names[rhino?.transportAbility ?? '']?.toLowerCase()).toBe('transport')
   },
   120_000,
 )
