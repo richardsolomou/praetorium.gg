@@ -52,6 +52,7 @@ export function wargearOf(selection: Selection, index: CatalogueIndex, carriers 
     }
   }
 
-  walk(selection, carriers, fieldedPerStored(index.definitions.get(selection.id), index, selection.count ?? 1, carriers, 1))
+  // A total the selection itself holds stands as written, whatever `carriers` a caller asks for; one in a kit below it scales.
+  walk(selection, carriers, 1)
   return [...found].map(([name, count]) => ({ name, count }))
 }
