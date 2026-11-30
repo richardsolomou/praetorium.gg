@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.283.6 (2026-11-30)
+
+### Patch Changes
+
+- 2653f51: [rosters] Importing an official-app list now gives each unit the wargear, squad size and Enhancement the list prints, where the old reading counted a weapon or a model wrong.
+- 54a2bc5: [rosters] Importing a New Recruit list now gives each unit the wargear, Chaos mark and Enhancement the list prints, where the old reading counted a weapon wrong or left a mark unread.
+
 ## 0.283.5 (2026-11-30)
 
 ### Patch Changes
