@@ -67,7 +67,49 @@ const rowsOf = (answers: Record<string, string> = {}) => {
 }
 const said = (move: SwapRow['tap']) => move && { gains: move.gains.map((gain) => gain.name), losses: move.losses.map((loss) => loss.name) }
 
+/** A Lokhust Lord's wargear group: two pieces, either of which comes on top of what the model holds. */
+const addOn = (chosen = '', room = 1): LoadoutChoice => ({
+  ...group('gear', 'wargear', ['Nanoscarab Amulet', 'Resurrection Orb'], chosen),
+  room,
+  addsOnly: true,
+})
+const withAddOn = (chosen = '', room = 1) => {
+  const { model, choices } = lieutenant()
+  const gear = addOn(chosen, room)
+  const rows = [...model.rows, ...gear.options.map((option) => ({ choiceKey: 'gear', optionId: option.id, name: option.name }))]
+  return { model: { ...model, rows }, choices: [...choices, gear] }
+}
+const addOnRow = (chosen: string, name: string) => {
+  const { model, choices } = withAddOn(chosen)
+  return weaponSwaps(model, choices, weapons).find((row) => row.name === name)!
+}
+
 describe('weapon swaps', () => {
+  it('reads a character whose other group only adds wargear', () => {
+    const { model, choices } = withAddOn()
+    expect(drawsAsSwaps(model, choices)).toBe(true)
+  })
+
+  it('keeps the counted card for an add-on with room for several', () => {
+    const { model, choices } = withAddOn('', 2)
+    expect(drawsAsSwaps(model, choices)).toBe(false)
+  })
+
+  it('lists an add-on piece as optional wargear', () => {
+    expect([addOnRow('', 'Resurrection Orb').band, addOnRow('', 'Resurrection Orb').optional]).toEqual(['Wargear', true])
+  })
+
+  it('takes one add-on piece in place of the other', () => {
+    expect(said(addOnRow('Nanoscarab Amulet', 'Resurrection Orb').tap)).toEqual({
+      gains: ['Resurrection Orb'],
+      losses: ['Nanoscarab Amulet'],
+    })
+  })
+
+  it('puts an add-on piece down without taking another', () => {
+    expect(said(addOnRow('Resurrection Orb', 'Resurrection Orb').tap)).toEqual({ gains: [], losses: ['Resurrection Orb'] })
+  })
+
   it('reads a character whose groups name the weapons they replace, and nothing else', () => {
     const { model, choices } = lieutenant()
     expect(drawsAsSwaps(model, choices)).toBe(true)

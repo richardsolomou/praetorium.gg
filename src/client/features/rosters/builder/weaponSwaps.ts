@@ -101,7 +101,8 @@ export function swapGroupsOf(model: LoadoutModel, choices: readonly LoadoutChoic
 }
 
 /**
- * Whether a card reads as weapon swaps: one model, and every group an either-or named for the weapons it replaces.
+ * Whether a card reads as weapon swaps: one model, and every group an either-or named for the weapons it replaces, or
+ * one that replaces nothing, as a Lokhust Lord's Nanoscarab Amulet or Resurrection Orb, whose pieces are optional wargear.
  * Squads, models that are themselves an option, and groups named some other way keep the card that counts each row.
  */
 export function drawsAsSwaps(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
@@ -112,7 +113,7 @@ export function drawsAsSwaps(model: LoadoutModel, choices: readonly LoadoutChoic
     groups.length > 0 &&
     groups.every(
       ({ choice, gone }) =>
-        gone.length > 0 &&
+        (gone.length > 0 || choice.addsOnly) &&
         choice.ownSlot &&
         choice.room <= 1 &&
         !choice.carried &&
@@ -239,7 +240,14 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
   const groups = swapGroupsOf(model, choices)
   const { now, moves } = movesFrom(model, groups)
   const starting = new Set(model.fixed.map((piece) => wargearKey(piece.name)))
-  const optional = new Set(groups.flatMap(({ choice }) => [...extrasOf(choice)]))
+  // An add-on group's pieces only ever come on top; so do the extras another group's options join to a weapon.
+  const optional = new Set(
+    groups.flatMap(({ choice }) =>
+      choice.addsOnly
+        ? choice.options.flatMap((option) => partsOf(option.name).map((part) => wargearKey(partWeapon(part).name)))
+        : [...extrasOf(choice)],
+    ),
+  )
 
   // A weapon put down without taking another is offered first; then going back to what the model starts with.
   const rank = (move: SwapMove) =>
@@ -260,7 +268,8 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
     const key = wargearKey(partWeapon(name).name)
     if (!order.includes(key)) order.push(key)
   }
-  for (const { choice, gone } of [...groups].sort((left, right) => left.gone.length - right.gone.length)) {
+  const swaps = groups.filter(({ choice }) => !choice.addsOnly)
+  for (const { choice, gone } of [...swaps].sort((left, right) => left.gone.length - right.gone.length)) {
     gone.forEach(place)
     const extras = extrasOf(choice)
     const parts = choice.options.flatMap((option) => partsOf(option.name))
@@ -268,6 +277,8 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
     parts.filter((part) => extras.has(wargearKey(partWeapon(part).name))).forEach(place)
   }
   for (const piece of model.fixed) place(piece.name)
+  // What an add-on group gives comes after everything the model holds.
+  for (const { choice } of groups) if (choice.addsOnly) choice.options.flatMap((option) => partsOf(option.name)).forEach(place)
   const names = new Map<string, string>()
   for (const piece of model.fixed) names.set(wargearKey(piece.name), piece.name)
   for (const { choice } of groups)

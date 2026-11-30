@@ -119,6 +119,13 @@ export const definitions = vsDataDefinitions({
         replaces: { 'host.rifle': 1 },
         choices: ['host.sword', 'host.pistol'],
       }),
+      'host.captain.captain-wargear': record('Captain wargear', {
+        unit: 'host.captain',
+        carrier: 'host.captain.captain',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.orb', 'host.amulet'],
+      }),
       'host.squad.trooper-rifle': record('Trooper rifle', {
         unit: 'host.squad',
         carrier: 'host.squad.trooper',
@@ -137,6 +144,8 @@ export const definitions = vsDataDefinitions({
       'host.sword': record('Sword', {}),
       'host.pistol': record('Pistol', {}),
       'host.cannon': record('Cannon', {}),
+      'host.orb': record('Orb', {}),
+      'host.amulet': record('Amulet', {}),
     },
   },
 })
