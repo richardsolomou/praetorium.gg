@@ -28,6 +28,7 @@ import {
   missedMoments,
   type BuiltRoster,
   undrawnSecondaries,
+  refereeSeat,
 } from './battle'
 import { battleUnitCounts } from './attachedUnits'
 import { isPracticeSeat, playedSeatName } from './newBattle'
@@ -192,6 +193,10 @@ export type BattleView = {
   sealedEventToken: string | null
   eventToken: string | null
   groupId: string | null
+  /** The group organizer refereeing the battle without a seat; absent from views an older server drew. */
+  referee?: { id: PlayerId; name: string } | null
+  /** The viewer referees the battle, so this device plays every army; absent from views an older server drew. */
+  refereeing?: boolean
   /** The earlier moments a missed action may still be recorded for, oldest first; absent from older servers. */
   missedMoments?: BattleMoment[]
   /** The latest active command any seated player may take back. */
@@ -209,7 +214,7 @@ export type BattleView = {
  * answer, and it is easier to hold to when it has a file of its own.
  *
  * Cards, lists and points are public to both players. Only each player's personal
- * reminders and unit notes are held back here.
+ * reminders and unit notes are held back here, from a referee too, who sits in no seat.
  */
 
 export function battleView(
@@ -217,7 +222,10 @@ export function battleView(
   players: readonly { id: PlayerId; name: string; image?: string | null; colour?: string | null; automated?: boolean }[],
   state: BattleState,
   viewerId: PlayerId,
+  /** The referee's name, which only the account database knows. */
+  refereeName: string | null = null,
 ): BattleView {
+  const refereeing = refereeSeat(state, viewerId) !== null
   const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
   const creatorSide = state.players.find((player) => player.id === players[0]?.id)?.side ?? 0
   const seats = state.players.map((player) => ({ side: player.side, army: player.roster?.name }))
@@ -260,7 +268,7 @@ export function battleView(
             openMissionSelections(state, player).map((prompt) => ({
               ...prompt,
               playerId: player.id,
-              canChoose: playsSide(state, viewerId, prompt.chooserSide),
+              canChoose: refereeing || playsSide(state, viewerId, prompt.chooserSide),
               units: missionUnitCandidates(
                 state,
                 prompt.kind === 'punishment' ? (opposingSide(state, player.side) ?? -1) : player.side,
@@ -353,6 +361,8 @@ export function battleView(
     sealedEventToken: state.sealedEventToken,
     eventToken: state.eventToken,
     groupId: state.groupId,
+    referee: state.refereeId ? { id: state.refereeId, name: refereeName ?? 'Referee' } : null,
+    refereeing,
     missedMoments: state.settings.manual ? [] : missedMoments(state),
     undoable: state.undoable?.seq ?? null,
     undoableDraw:

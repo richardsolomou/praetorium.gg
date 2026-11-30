@@ -1,4 +1,4 @@
-import type { BattleSettings } from './battle'
+import type { BattleSettings, PlayerId } from './battle'
 
 export const PLAYERS_PER_BATTLE = 2
 const TEAM_BATTLE_PLAYERS = 3
@@ -36,4 +36,20 @@ export function stillFilling(state: {
   players: readonly { side: number; roster: unknown }[]
 }) {
   return state.status === 'setup' && (openPlaces(state).some(Boolean) || state.players.some((player) => !player.roster))
+}
+
+type Seating = { refereeId: PlayerId | null; players: readonly { id: PlayerId; side: number }[] }
+
+/**
+ * The seat a battle's referee acts from: the first player on the first side, who opened it. Their commands are logged
+ * as that seat's, naming the army they act for as any seat acting for another does, so the fold needs no new actor.
+ */
+export function refereeSeat(state: Seating, userId: PlayerId): PlayerId | null {
+  if (state.refereeId !== userId || state.players.some((player) => player.id === userId)) return null
+  return state.players.find((player) => player.side === 0)?.id ?? null
+}
+
+/** Who a battle records `userId`'s commands as: their own seat, the opener's seat for its referee, or nobody. */
+export function actingSeat(state: Seating, userId: PlayerId): PlayerId | null {
+  return state.players.some((player) => player.id === userId) ? userId : refereeSeat(state, userId)
 }

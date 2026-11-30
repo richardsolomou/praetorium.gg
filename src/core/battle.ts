@@ -80,7 +80,7 @@ import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } fr
 import { flooredPicks } from './printedDefaults'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
-export { battleCapacity, openPlaces, stillFilling } from './battleSeats'
+export { actingSeat, battleCapacity, openPlaces, refereeSeat, stillFilling } from './battleSeats'
 export {
   DETACHMENTS_MAX,
   DEFAULT_GAME_LIMIT,
@@ -576,6 +576,8 @@ export type Command =
   | ({ kind: 'detach-roster' } & OnBehalfOf)
   /** The group whose table this battle counts on, by internal id since every battle is public and a group's token is its invite. */
   | { kind: 'set-battle-group'; groupId: string | null }
+  /** A group organizer who keeps the whole game from their own device without a seat; only battle creation sends it. */
+  | { kind: 'appoint-referee'; refereeId: PlayerId }
   | {
       kind: 'lock-sealed-event-rosters'
       sealedEventToken: string
@@ -766,6 +768,8 @@ export type RefusalCode =
   | 'nothing-to-undo'
   | 'out-of-range'
   | 'practice-concession'
+  | 'referee-appointed'
+  | 'referee-seated'
   | 'reserves-over-limit'
   | 'roster-format-mismatch'
   | 'invalid-army-points'
@@ -938,6 +942,8 @@ export type BattleState = {
   beforeReport: ReportedFrom | null
   eventToken: string | null
   groupId: string | null
+  /** The account refereeing the battle without a seat, which acts from its opener's seat (`refereeSeat`). */
+  refereeId: PlayerId | null
   settings: BattleSettings
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
   players: PlayerState[]
@@ -1031,6 +1037,7 @@ export function applyEntry(state: BattleState, entry: LoggedCommand) {
   if (
     entry.command.kind === 'begin-battle' ||
     entry.command.kind === 'lock-sealed-event-rosters' ||
+    entry.command.kind === 'appoint-referee' ||
     entry.command.kind === 'fix-battlefield' ||
     entry.command.kind === 'fix-clock'
   )
@@ -1128,6 +1135,7 @@ export function emptyBattle(
     beforeReport: null,
     eventToken: null,
     groupId: null,
+    refereeId: null,
     settings: { ...DEFAULT_SETTINGS },
     result: null,
     players: playerIds.map((id, index) => freshPlayer(id, playerSides?.[index] ?? index, automatedPlayerIds.includes(id))),
@@ -1335,6 +1343,13 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.players.some((candidate) => isGuestSeat(candidate.id) || isPracticeSeat(candidate)))
         return refuse('group-ineligible', 'only members playing each other can count for a group')
       return null
+    case 'appoint-referee':
+      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      if (state.refereeId) return refuse('referee-appointed', 'this battle already has a referee')
+      if (!state.groupId) return refuse('group-ineligible', 'only a group game has a referee')
+      return state.players.some((candidate) => candidate.id === command.refereeId)
+        ? refuse('referee-seated', 'a referee does not play in the battle')
+        : null
     case 'lock-sealed-event-rosters':
       if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
       if (state.sealedEventToken) return refuse('sealed-event-sealed', 'the rosters are already sealed')
@@ -1891,6 +1906,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     }
     case 'set-battle-group':
       state.groupId = command.groupId
+      return
+    case 'appoint-referee':
+      state.refereeId = command.refereeId
       return
     case 'lock-sealed-event-rosters': {
       state.sealedEventToken = command.sealedEventToken
