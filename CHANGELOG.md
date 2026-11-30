@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.1 (2026-11-30)
+
+### Patch Changes
+
+- 104d217: [rosters] Discover lists and roster pickers load faster, especially after an update.
+
 ## 0.285.0 (2026-11-30)
 
 ### Minor Changes
