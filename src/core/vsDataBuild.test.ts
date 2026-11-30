@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { vsBuiltUnit } from './vsDataBuild'
+import { vsAbilityId, vsBuiltUnit } from './vsDataBuild'
+import { vsAbilityBearers } from './vsDataRoster'
 import { vsDataDefinitions } from './vsDataConstruction'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data })
@@ -37,7 +38,7 @@ const definitions = vsDataDefinitions({
       sword: record('Sword', {}),
       rifle: record('Rifle', {}),
       plasma: record('Plasma gun', {}),
-      icon: record('Icon', {}),
+      icon: record('Icon', { rules: ['squad.banner'] }),
       token: record('Token', {}),
       'fist-and-gun': record('Fist and gun', { includes: { fist: 1, gun: 1 } }),
       fist: record('Fist', {}),
@@ -103,4 +104,23 @@ describe('a VS pick built by VS Data', () => {
   it('steps by one model where it fields every size between its smallest and largest', () => {
     expect(vsBuiltUnit(definitions, 'walker', { models: { 'walker.walker': 2 }, options: {} }).size.options).toBeUndefined()
   })
+})
+
+describe('wargear an option gives some of a unit’s models', () => {
+  const iconned = squad({ 'squad.icon': { icon: 1 } })
+
+  it('gives the ability it brings to the carrier bearing it', () =>
+    expect(iconned.carriers.find((carrier) => carrier.weapons.some((weapon) => weapon.name === 'Icon'))?.abilities).toEqual({
+      [vsAbilityId('squad.banner')]: 1,
+    }))
+
+  it('gives it to no other carrier', () =>
+    expect(
+      iconned.carriers.filter((carrier) => !carrier.weapons.some((weapon) => weapon.name === 'Icon')).map((carrier) => carrier.abilities),
+    ).toEqual([undefined, undefined]))
+
+  it('counts its bearers among the models of their kind', () =>
+    expect(
+      vsAbilityBearers(definitions, iconned.unit, 'squad.banner').map(({ model, bearers, models }) => [model.id, bearers, models]),
+    ).toEqual([['squad.trooper', 1, 9]]))
 })

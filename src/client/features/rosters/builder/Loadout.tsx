@@ -210,7 +210,9 @@ export function Loadout({
             {header}
             <div className="space-y-1.5">
               {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
-              {profile ? <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile] }} look="panel" /> : null}
+              {profile ? (
+                <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
+              ) : null}
               <BattleChoices
                 choices={battle.choices}
                 chosen={battle.chosen}

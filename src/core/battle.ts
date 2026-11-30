@@ -482,6 +482,13 @@ export type BattleSettings = {
   missionPackId: string | null
   terrainLayoutId: string | null
   twistId: string | null
+  /**
+   * The battle plays the primaries its twist gives the players. Absent in a battle set up before Praetorium applied them,
+   * whose players recorded their own primaries, so its log folds as it was played.
+   */
+  twistPrimaries?: true
+  /** The primary both sides play under a twist that gives them one shared primary, which they agreed on or rolled for. */
+  twistPrimaryId?: string
   teamBattle: boolean
   playerCount: 2 | 3 | 4
   /** How many players each side seats, set while the table is still filling; absent where the seats were filled at creation. */
@@ -543,6 +550,8 @@ export type Command =
       missionPackId: string | null
       terrainLayoutId: string | null
       twistId: string | null
+      twistPrimaries?: boolean
+      twistPrimaryId?: string | null
       teamBattle?: boolean
       playerCount?: 2 | 3 | 4
       /** How many players each side seats, which the battle's open places are counted from. */
@@ -743,6 +752,7 @@ export type RefusalCode =
   | 'missing-terrain'
   | 'mission-cards-mismatch'
   | 'mission-cards-unprepared'
+  | 'twist-primary-unchosen'
   | 'no-active-secondaries'
   | 'no-roster'
   | 'not-end-of-turn'
@@ -1763,6 +1773,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         missionPackId: command.missionPackId,
         terrainLayoutId: command.terrainLayoutId,
         twistId: command.twistId,
+        ...(command.twistId && command.twistPrimaries ? { twistPrimaries: true as const } : {}),
+        ...(command.twistId && command.twistPrimaryId ? { twistPrimaryId: command.twistPrimaryId } : {}),
         teamBattle: command.teamBattle ?? false,
         playerCount: battleCapacity({ ...command, places }),
         ...(places ? { places } : {}),
@@ -1801,6 +1813,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         state.settings.terrainLayoutId = null
       }
       state.settings.twistId = null
+      delete state.settings.twistPrimaries
+      delete state.settings.twistPrimaryId
       for (const seat of state.players) Object.assign(seat, freshPlayer(seat.id, seat.side, seat.automated))
       inferBattleSize(state)
       return

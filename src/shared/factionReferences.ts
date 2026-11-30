@@ -233,8 +233,10 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = detachmentPoints(loaded, faction.id, detachment.id, reference)
             const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment.name)?.enhancements ?? []
+            const vsDataId = loaded.vsRoster?.detachments[detachment.id]
             return {
               id: detachment.id,
+              ...(vsDataId ? { vsDataId } : {}),
               slug: routeSlug(detachment.name),
               name: detachment.name,
               referenceRoute: referenceDetachmentRoute(loaded, rules, faction, detachment),

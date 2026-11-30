@@ -1,5 +1,41 @@
 # praetorium
 
+## 0.280.65 (2026-11-30)
+
+### Patch Changes
+
+- 08f6c66: [battles] The side panel keeps missions and Stratagems in the same order in every phase.
+
+## 0.280.64 (2026-11-30)
+
+### Patch Changes
+
+- 170af05: [battles] Mirrored World now asks which of its primaries both sides play, agreed or rolled, and scores that one for both.
+- 170af05: [battles] Scrambled Communications now gives each side its opponent's primary, from setup through scoring.
+- 986a8bf: [battles] Blessings of Khorne, Blood Tithe, Combat Drugs, Experimental Augmentations and Try Dat Button! list each option once and let you pick as many together as the rule allows, including options that change no attack.
+
+## 0.280.63 (2026-11-30)
+
+### Patch Changes
+
+- 4bf404b: [rosters] A model's wargear invulnerable save, such as a Corsair Voidreaver Felarch's Mistshield, now shows on that model alone, on its datasheet, in its loadout and in the simulator.
+
+## 0.280.62 (2026-11-30)
+
+### Patch Changes
+
+- 0039a6c: [rosters] Haloscreed Battleclade, Brood Brothers Auxilia, Dêlve Assault Shift and Needgârd Oathband rules now show their summary beside battle choices, instead of an empty card.
+- 0039a6c: [rosters] A battle choice's rule card says "No description available." when it has no summary, instead of opening empty.
+
+## 0.280.61 (2026-11-30)
+
+### Patch Changes
+
+- ed3fdf1: [rosters] The Node and Prime Organism and the Proteus and Spectrus Kill Teams [Legends] show Burrowing Claws or a Jump Pack only when they take one.
+- 59d26e2: [rosters] Abilities from optional wargear, such as the Wulfen's Death Totem, show only when a model takes it.
+- 59d26e2: [rosters] Abilities from wargear a unit swaps away, such as a Crucible Hordeboss's Thunderous Dakkastorm once it takes another upgrade, no longer show after the swap.
+- f0ab53f: [rosters] Units now show the abilities of the wargear they take, such as a Daemon unit's icon or instrument, a Custodian Wardens' Vexilla or Lychguard's dispersion shields.
+
 ## 0.280.60 (2026-11-30)
 
 ### Patch Changes

@@ -507,11 +507,12 @@ const keywordNames = (keywords: readonly string[]) =>
 export function vsHeldAbilities(definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> {
   const bound = choiceBound(definitions, picked.unit)
   const own = (definitions.get('unit', picked.unit)?.data.abilities ?? []).filter((id) => !bound.has(id))
-  const carriedRules = [...carried(definitions, picked)].flatMap(([id, n]) =>
-    n > 0 ? (definitions.get('wargear', id)?.data.rules ?? []) : [],
-  )
-  return new Set([...own, ...carriedRules, ...(picked.enhancement ? [picked.enhancement] : [])])
+  return new Set([...own, ...vsCarriedAbilities(definitions, picked), ...(picked.enhancement ? [picked.enhancement] : [])])
 }
+
+/** The abilities the wargear a picked unit carries brings (`rules`). */
+export const vsCarriedAbilities = (definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> =>
+  new Set([...carried(definitions, picked)].flatMap(([id, n]) => (n > 0 ? (definitions.get('wargear', id)?.data.rules ?? []) : [])))
 
 /**
  * The abilities VS Data's links decide for a unit: its own, those the wargear it can take brings, and every Enhancement.
@@ -539,11 +540,15 @@ const choiceBound = (definitions: VsDataDefinitions, unit: string): ReadonlySet<
   })
 
 /**
- * The models of a picked unit that carry wargear bringing `ability`: those fielded with it that the options they carry
- * leave it to, and the carriers of the options it takes. An option that names no carrier gives none, as VS Data does
- * not say which model takes it.
+ * The models of a picked unit that bear wargear bringing `ability`, each with how many of its models bear it: those
+ * fielded with it that the options they carry leave it to, and the carriers of the options it takes. An option that
+ * names no carrier gives none, as VS Data does not say which model takes it.
  */
-export function vsAbilityCarriers(definitions: VsDataDefinitions, picked: VsRosterUnit, ability: string): Definition<'model'>[] {
+export function vsAbilityBearers(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  ability: string,
+): { model: Definition<'model'>; bearers: number; models: number }[] {
   const seen = new Map<string, boolean>()
   const brings = (id: string): boolean => {
     const known = seen.get(id)
@@ -560,13 +565,19 @@ export function vsAbilityCarriers(definitions: VsDataDefinitions, picked: VsRost
     .flatMap((option) => Object.entries(picked.options?.[option.id] ?? {}).flatMap(([id, n]) => (n > 0 ? [{ option, id, n }] : [])))
   const replacedOn = (model: string, id: string) =>
     taken.reduce((sum, { option, n }) => sum + (option.data.carrier === model ? n * (option.data.replaces?.[id] ?? 0) : 0), 0)
-  const fielded = definitions
-    .modelsOf(picked.unit)
-    .filter((model) =>
-      Object.entries(model.data.wargear).some(([id, n]) => brings(id) && n * (counts.get(model.id) ?? 0) > replacedOn(model.id, id)),
-    )
-  const optioned = taken.flatMap(({ option, id }) => (option.data.carrier && brings(id) ? [option.data.carrier] : []))
-  return [...new Set([...fielded.map((model) => model.id), ...optioned])].flatMap((id) => definitions.get('model', id) ?? [])
+  const bearers = new Map<string, number>()
+  const bear = (model: string, n: number) => bearers.set(model, (bearers.get(model) ?? 0) + n)
+  for (const model of definitions.modelsOf(picked.unit)) {
+    const count = counts.get(model.id) ?? 0
+    for (const [id, n] of Object.entries(model.data.wargear))
+      if (n > 0 && brings(id)) bear(model.id, Math.ceil(Math.max(0, n * count - replacedOn(model.id, id)) / n))
+  }
+  for (const { option, id, n } of taken) if (option.data.carrier && brings(id)) bear(option.data.carrier, n)
+  return [...bearers].flatMap(([id, n]) => {
+    const model = definitions.get('model', id)
+    const models = counts.get(id) ?? 0
+    return model && n > 0 ? [{ model, bearers: Math.min(n, models), models }] : []
+  })
 }
 const linkedAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 const boundAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()

@@ -14,10 +14,24 @@ export type WhenDrawn = {
   noEnemy?: { entity: 'model' | 'unit'; characteristic: 'wounds' | 'starting-strength'; min: number }
 }
 
+/**
+ * The primary a twist gives both players in place of their own: each the other's (`opponents`), or one of `candidates`,
+ * by the pack's primary IDs, that they agree on or roll for (`shared`).
+ */
+export type PrimaryReplacement =
+  | { with: 'opponents' }
+  | {
+      with: 'shared'
+      candidates: string[]
+      agreement: boolean
+      roll: { die: string; results: { roll: number; primary: string }[]; reroll: number[] }
+    }
+
 /** An optional twist a pack offers, by its VS Data ID; players read its summary. */
 export type MissionTwist = {
   id: string
   name: string
   /** Whether it rewrites the Primary Mission cards. */
   changesPrimary?: boolean
+  replacesPrimary?: PrimaryReplacement
 }

@@ -120,7 +120,31 @@ export const vsDataMissionPackSchema = z.object({
       ).optional(),
     }),
   ),
-  twists: z.array(memberSchema.extend({ changesPrimary: z.boolean() })),
+  twists: z.array(
+    memberSchema.extend({
+      changesPrimary: z.boolean(),
+      // A replacement this reader does not know is left out, so the twist stays one the table plays by its summary.
+      replacesPrimary: z
+        .discriminatedUnion('with', [
+          z.object({ players: z.literal('both'), with: z.literal('opponents') }),
+          z.object({
+            players: z.literal('both'),
+            with: z.literal('shared'),
+            candidates: z.array(z.string()).min(1),
+            choice: z.object({
+              agreement: z.boolean(),
+              roll: z.object({
+                die: z.string(),
+                results: z.array(z.object({ roll: z.number().int(), primary: z.string() })),
+                reroll: z.array(z.number().int()),
+              }),
+            }),
+          }),
+        ])
+        .optional()
+        .catch(undefined),
+    }),
+  ),
 })
 
 const terrainPointSchema = z.object({ x: z.number(), y: z.number() })

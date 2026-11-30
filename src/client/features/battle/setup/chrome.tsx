@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { SideNames } from '../PlayerName'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Shuffle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { prefersReducedMotion, useMediaQuery } from '../../../useMediaQuery'
@@ -171,6 +171,31 @@ export function SetupSidePanel({
  */
 export const CHOSEN = 'border-parchment/70 bg-parchment/5'
 export const CHOOSABLE = 'border-edge hover:border-runner'
+
+/** Picks one of `options` uniformly, for a question the table may settle at random rather than choose. */
+export function SelectRandom<T>({
+  options,
+  disabled,
+  onSelect,
+}: {
+  options: readonly T[]
+  disabled: boolean
+  onSelect: (option: T) => void
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={disabled || !options.length}
+      onClick={() => {
+        const option = options[Math.floor(Math.random() * options.length)]
+        if (option !== undefined) onSelect(option)
+      }}
+    >
+      <Shuffle /> Select random
+    </Button>
+  )
+}
 
 /** The battle size control, which the roster chooser hands focus to when no list fits the size. */
 export const BATTLE_SIZE_CONTROL = 'battle-size'
