@@ -34,6 +34,7 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
@@ -438,9 +439,16 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'simulator',
-    units: /^adepta-sororitas\.paragon-warsuits$/,
+    units:
+      /^(adepta-sororitas\.paragon-warsuits|aeldari\.shining-spears|(chaos-daemons|death-guard)\.plague-drones|leagues-of-votann\.einhyr-hearthguard)$/,
     detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the same weapons, grouped 2 and 1 where BSData merges all 3, which the simulator rounds apart',
+    why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
+  },
+  {
+    check: 'simulator',
+    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
   },
 ]
 /**
@@ -628,6 +636,16 @@ for (const faction of loaded.factions) {
     if (!unitId) continue
     const own = definitions.get('unit', unitId)!.data.faction === book
     if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
+  }
+}
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+for (const faction of loaded.factions) {
+  const book = bookOf(faction.id)
+  if (!book) continue
+  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+    const unit = inBook(mapped, faction.id, entryId)
+    const data = unit ? definitions.get('unit', unit)!.data : undefined
+    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, faction.id)
   }
 }
 
