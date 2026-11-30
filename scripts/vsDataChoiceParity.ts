@@ -339,6 +339,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
+    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle):/,
+    why: 'the app (build 995) offers up to three from the list and, apart from it, the main weapon swapped for one more, the two choices VS Data has, so four in all as BSData counts in one',
+  },
+  {
+    check: 'wargear counts',
     units: /^tau-empire\.stealth-battlesuits$/,
     detail: /^homing-beacon:/,
     why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
