@@ -7,7 +7,9 @@
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
  * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write] [--json <file>]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write] [--json <file>]
+ *
+ * `--unit` compares only the datasheets named, and cannot be combined with `--write`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -58,8 +60,11 @@ const { values, positionals } = parseArgs({
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
     json: { type: 'string' },
+    unit: { type: 'string', multiple: true },
   },
 })
+const only = values.unit && new Set(values.unit)
+if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
@@ -669,6 +674,7 @@ for (const [entryId, catalogueId] of listing) {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
     const unitId = inBook(mapped, catalogueId, entryId)!
+    if (only && !only.has(unitId)) continue
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
