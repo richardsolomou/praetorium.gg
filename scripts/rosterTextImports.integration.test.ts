@@ -494,7 +494,7 @@ Grey Knights Terminator Squad (185 Points)
 ◦ 1x Nemesis force weapon
 `
     const { definitions } = catalogue.index
-    const fielded = Object.values(imported(file).units[0]!.spreads).flatMap((spread) =>
+    const fielded = Object.values(imported(file).units[0]!.spreads ?? {}).flatMap((spread) =>
       Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
     )
     expect(fielded).toContain('1x Terminator')
@@ -546,7 +546,7 @@ Created with newrecruit.eu v36.47`,
   ])('fields Khorne Berzerkers with eviscerators and plasma pistols from %s', (_source, file) => {
     const { definitions } = catalogue.index
     const unit = imported(file).units[0]!
-    const fielded = Object.values(unit.spreads).flatMap((spread) =>
+    const fielded = Object.values(unit.spreads ?? {}).flatMap((spread) =>
       Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
     )
     expect(fielded).toEqual(['2x Khorne Berzerker w/ eviscerator and plasma pistol'])
@@ -814,7 +814,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
       1x Thunder hammer`,
       ),
     ).units[0]!
-    const fists = Object.values(unit.spreads).flatMap((spread) =>
+    const fists = Object.values(unit.spreads ?? {}).flatMap((spread) =>
       Object.entries(spread).flatMap(([id, count]) =>
         nameOf(definitions.get(id)!, definitions) === 'Power Fist & Storm Bolter' ? [count] : [],
       ),
@@ -1186,8 +1186,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
 
   // A second read over the unit as first picked must not keep the first read's loadouts as defaults beside its own.
   it('fields Storm Guardians whose special weapons several loadouts share', () => {
-    const { definitions } = catalogue.index
-    const unit = imported(`Guardians (100 points)
+    const held = wargear(
+      `Guardians (100 points)
 
 Aeldari
 Warhost (1 Detachment Points)
@@ -1207,11 +1207,17 @@ Storm Guardians (100 points)
 • 1x Close combat weapon
 1x Serpent shield
 
-Exported with App Version: v2.8.1 (149), Data Version: v995`).units[0]!
-    const fielded = Object.values(unit.spreads).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
+Exported with App Version: v2.8.1 (149), Data Version: v995`,
+      'Storm Guardians',
     )
-    expect(fielded).toEqual(['2x Storm Guardian with Flamer', '2x Storm Guardian with Fusion Gun & Power Sword'])
+    expect(held.toSorted()).toEqual([
+      '1x serpent shield',
+      '2x flamer',
+      '2x fusion gun',
+      '2x power sword',
+      '6x shuriken pistol',
+      '9x close combat weapon',
+    ])
   })
 
   it('reads an option named with a comma that ListForge short text lists among the items, as "1 mauler chainblade, 7 chainblades"', () => {
