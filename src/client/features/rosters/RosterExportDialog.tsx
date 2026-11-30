@@ -9,6 +9,7 @@ import { Choice } from '../../components/Choice'
 import { nativeBridgeVersion } from '../../nativeBridge'
 import { exportRoster } from '../../functions'
 import { Problem } from '../../components/Problem'
+import { useRuleSummaries } from '../../ruleSummaries'
 import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
@@ -153,6 +154,7 @@ function describedAbilities(file: Document) {
         owner: unit.getAttribute('entryId') ?? '',
         name: ability.getAttribute('name') ?? '',
         id: ability.getAttribute('id') ?? undefined,
+        text: description.textContent ?? '',
       }
     }),
   )
@@ -180,13 +182,14 @@ function TabletopExport({
   const parsed = useMemo(() => (file ? new DOMParser().parseFromString(file.text, 'application/xml') : null), [file])
   const abilities = useMemo(() => (parsed ? describedAbilities(parsed) : []), [parsed])
   const catalogueId = parsed?.querySelector('force')?.getAttribute('catalogueId') ?? ''
+  const printed = useRuleSummaries(abilities.map((ability) => ability.text))
   const units = useQuery({ ...ruleUnitsQuery(catalogueEditionId(catalogueId)), enabled: Boolean(catalogueId) })
   const bookUnits = useMemo(() => (units.data ? unitsInBook(units.data, catalogueId) : null), [units.data, catalogueId])
   const core = useQuery(ruleAbilitySummariesQuery())
-  const ready = Boolean(parsed) && !(catalogueId && units.isPending) && !core.isPending
+  const ready = Boolean(parsed) && !printed.pending && !(catalogueId && units.isPending) && !core.isPending
   // As a datasheet shows them (`datasheetAbilitySummary`), else the core ability so named.
-  const summaryOf = ({ owner, name: ability, id }: (typeof abilities)[number]) =>
-    datasheetAbilitySummary(bookUnits, owner, id, [], ability) ??
+  const summaryOf = ({ owner, name: ability, id, text }: (typeof abilities)[number]) =>
+    datasheetAbilitySummary(bookUnits, owner, id, printed.recordsOf(text), ability) ??
     abilityKeysNamed(ability)
       .map((key) => core.data?.[key])
       .find(Boolean) ??

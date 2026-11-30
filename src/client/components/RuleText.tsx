@@ -7,7 +7,7 @@ import { Keyword, type KeywordRule } from './Keyword'
 import { RuleMarkup } from './RuleMarkup'
 import { useAbilitySummary, useRuleSummaries } from '../ruleSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { DatasheetUnit, useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
+import { useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
 import { hasTextTokens } from '../../core/sourceText'
 
 const noRules: KeywordRule[] = []
@@ -157,9 +157,7 @@ function SummarizedRule({
   abilityId?: string
   fallback: ReactNode
 }) {
-  // A rule with no datasheet around it, or one its caller names by neither name nor id, as an Enhancement the simulator
-  // lists, is still read by its words.
-  const worded = useRuleSummaries([useContext(DatasheetUnit) && (name || abilityId) ? '' : text])
+  const worded = useRuleSummaries([text])
   const own = useDatasheetAbilitySummary(name, abilityId, worded.recordsOf(text))
   // A core ability a datasheet prints in BSData's words, such as Leader, is VS Data's core ability of that name.
   const core = useAbilitySummary(name && own === null ? { name } : null)

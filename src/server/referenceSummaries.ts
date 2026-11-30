@@ -94,7 +94,7 @@ export function ruleSummaryFinder(
   }
   /** `useDatasheetAbilitySummary`. */
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined) =>
-    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text && !(owner && (name || id)) ? printed(text) : [], name)
+    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
 
   return {
     printed: (text: string) => printed(text)[0]?.summary ?? null,
