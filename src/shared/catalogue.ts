@@ -825,6 +825,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, profile.name),
             grantedCharacteristics,
             profile.name,
+            annotation,
           )
         : baseValues
     const displayedValues = weapon
@@ -1499,19 +1500,23 @@ function withGrantedCharacteristics(
   values: Datasheet['profiles'][number]['values'],
   granted: readonly GrantedCharacteristics[],
   model: string,
+  annotation: string,
 ) {
-  const bears = (bearers: readonly string[]) =>
-    bearers.some((bearer) => plainQuotes(bearer).toLowerCase() === plainQuotes(model).toLowerCase())
+  const same = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
+  // A line the catalogue annotates with a piece, as "Bullgryn (Brute shield)", is that piece's bearers', so another
+  // piece's bearers' change is not theirs.
+  const bears = (bearers: readonly string[], source: string) =>
+    bearers.some((bearer) => same(bearer, model)) && (!annotation || same(annotation, source))
   return values.map((printed) => {
     const kind = datasheetCharacteristicKind(printed.name)
     // A value the catalogue already changes for the same piece, which it may credit as the wargear is spelt ("Storm
     // shield", "Regimental standard"), stays as printed, so a value is never changed twice.
     const applied = granted
-      .filter(
-        ({ source }) => !printed.modifiers?.some((credited) => plainQuotes(credited).toLowerCase() === plainQuotes(source).toLowerCase()),
-      )
+      .filter(({ source }) => !printed.modifiers?.some((credited) => same(credited, source)))
       .flatMap(({ source, changes, bearers }) =>
-        changes.filter((change) => change.kind === kind && (!change.bearerOnly || bears(bearers))).map((change) => ({ source, change })),
+        changes
+          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(bearers, source)))
+          .map((change) => ({ source, change })),
       )
       // A set goes before an add, as VS Data defines.
       .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))

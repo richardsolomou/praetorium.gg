@@ -936,6 +936,25 @@ describe('the characteristics a VS pick’s wargear changes', () => {
   it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
     expect(captainLine(book)).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
 
+  it('keeps a bearer’s change off a line the catalogue annotates for another piece', () =>
+    expect(
+      captainLine(
+        bookWith({
+          selectionEntries: [
+            {
+              id: 'storm-entry',
+              name: 'Storm shield',
+              type: 'upgrade',
+              modifiers: [
+                { type: 'set' as const, value: 'Storm shield', field: 'annotation', scope: 'parent', affects: 'self.profiles.Unit' },
+              ],
+            },
+          ],
+        }),
+        [{ id: 'captain', selections: [{ id: 'storm-entry' }] }],
+      ),
+    ).toEqual([{ name: 'W', value: '5' }]))
+
   it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
     expect(
       captainLine(
