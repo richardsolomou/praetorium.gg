@@ -21,7 +21,7 @@ it('ranks recent reuse first and breaks ties with unique opens', () => {
     store.record(list('one-open'), 'same-reader', 'open')
   }
 
-  const ranked = store.ranked(null).map(({ list, engagement: { keeps, opens } }) => [list.id, keeps, opens])
+  const ranked = store.ranked(null).map(({ list: target, engagement: { keeps, opens } }) => [target.id, keeps, opens])
   database.close()
   expect(ranked).toEqual([
     ['recent-with-open', 1, 1],
@@ -49,4 +49,19 @@ it('keeps the ranking window fixed across cursor pages', () => {
     unique: 50,
     current: [],
   })
+})
+
+it('counts a visitor browser once per requested source and omits lists without activity', () => {
+  const database = new DatabaseSync(':memory:')
+  const store = rosterEngagementStore(database, 'test-secret', () => 20 * DAY_MS)
+  const community = { source: 'community', id: 'a'.repeat(32) } as const
+  const tournament = { source: 'tournament', id: community.id } as const
+  const unengaged = { source: 'community', id: 'unengaged' } as const
+  store.record(community, 'visitor:first', 'open')
+  store.record(community, 'visitor:first', 'open')
+  store.record(tournament, 'player', 'keep')
+
+  const counts = store.counts([tournament, unengaged, community])
+  database.close()
+  expect(counts).toEqual([{ keeps: 1, opens: 0 }, undefined, { keeps: 0, opens: 1 }])
 })

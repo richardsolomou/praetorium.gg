@@ -22,6 +22,8 @@ import { countLabel, placingLabel } from '../../text'
 import { useClientValue } from '../../useClientValue'
 import { EVENT_SIZE_BANDS, tournamentEventSize } from '../../../core/tournamentDiscovery'
 import { VirtualRosterRows } from './VirtualRosterRows'
+import { RosterActivityCounts } from './RosterActivityCounts'
+import type { RosterEngagement } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
@@ -330,7 +332,7 @@ export function WinningListCard({
   onImport: () => void
   discoverySearch?: DiscoverSearch
   onOpen?: () => void
-  engagement?: string
+  engagement?: RosterEngagement
 }) {
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
@@ -354,7 +356,6 @@ export function WinningListCard({
           showLock={false}
           showLegality
           dateLabel={discoverySearch ? 'event' : 'played'}
-          engagement={engagement}
         />
       </Link>
       <div className={ROSTER_ROW_FOOT}>
@@ -373,9 +374,12 @@ export function WinningListCard({
         {list.reportedPoints !== null && list.reportedPoints !== list.points ? (
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={disabled} onClick={onImport} aria-label={`Import ${title}`}>
-          <Download /> {opening ? 'Opening…' : 'Import'}
-        </Button>
+        <span className="ml-auto flex items-center gap-1">
+          <RosterActivityCounts engagement={engagement} tournament />
+          <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Import ${title}`}>
+            <Download /> {opening ? 'Opening…' : 'Import'}
+          </Button>
+        </span>
       </div>
     </article>
   )

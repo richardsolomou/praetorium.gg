@@ -39,6 +39,11 @@ export function PrivacyPolicy() {
           the site stops offering it to you.
         </p>
         <p>
+          Discover shows aggregate opens, copies and imports from the last 14 days. A first-party cookie counts each signed-out browser once
+          per list it opens. For signed-in activity we use a keyed hash of your account ID, which we remove on account deletion. The records
+          behind these counts stay in Praetorium.
+        </p>
+        <p>
           If you connect an AI assistant or another app over MCP, we store that app’s authorization, access grants and refresh tokens. You
           can revoke its access from your profile’s security settings.
         </p>

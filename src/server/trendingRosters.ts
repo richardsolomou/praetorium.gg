@@ -124,7 +124,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
   const rows = []
   for (let index = 0; index < ranked.length; index += 8) {
     const batch = ranked.slice(index, index + 8)
-    const found = await Promise.all(batch.map(({ list }) => (filters[list.source] ? read(list) : null)))
+    const found = await Promise.all(batch.map(({ list }) => read(list)))
     for (const [at, row] of found.entries()) {
       const { cursor, engagement, list } = batch[at]!
       if (row) rows.push({ ...row, key: discoverListKey(list), at: cursor.at, engagement })

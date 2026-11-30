@@ -10,13 +10,14 @@ import {
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { app } from './app'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
+import { withRosterEngagement } from './rosterEngagement'
 
 /** How many full pages a legality or points filter prices at most in one read; every roster costs a pricing the first time. */
 const ASSESSED_DISCOVERY_READS = 4
 
 /** One page of the rosters an audience holds, each priced and checked against the current data. */
 export async function discoverRosterPage(
-  { audience, sort, before, ...filter }: z.output<typeof rosterDiscoverySchema>,
+  { audience, sort, before, includeEngagement, ...filter }: z.output<typeof rosterDiscoverySchema>,
   viewerId: string | null,
 ) {
   const instance = app()
@@ -57,8 +58,9 @@ export async function discoverRosterPage(
     if (!cursor || found.length >= ROSTER_DISCOVERY_PAGE_SIZE) break
   }
   const last = found.length > ROSTER_DISCOVERY_PAGE_SIZE ? found[ROSTER_DISCOVERY_PAGE_SIZE - 1]!.priceable : null
+  const rosters = found.slice(0, ROSTER_DISCOVERY_PAGE_SIZE).map(({ entry }) => entry)
   return {
-    rosters: found.slice(0, ROSTER_DISCOVERY_PAGE_SIZE).map(({ entry }) => entry),
+    rosters: withRosterEngagement(rosters, ({ roster }) => ({ source: 'community', id: roster.id }), includeEngagement === true),
     total,
     nextCursor: last ? { at: last.updatedAt, id: last.id, name: last.name, limit: last.limit, createdAt: last.createdAt } : cursor,
   }

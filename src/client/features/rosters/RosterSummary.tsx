@@ -79,7 +79,6 @@ export function RosterSummary({
   showLegality = false,
   updates,
   dateLabel = 'updated',
-  engagement,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -99,7 +98,6 @@ export function RosterSummary({
   updates?: RosterUpdates
   /** What the date in the details line marks; a sealed copy names when it was sealed. */
   dateLabel?: string
-  engagement?: string
   /** The owner's own battles with this list; absent where only the owner could know them. */
 }) {
   const { date } = useDateFormatting()
@@ -147,7 +145,6 @@ export function RosterSummary({
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
         {showLegality || !roster.visibility ? null : <span className="sm:hidden">{VISIBILITY_NAME[roster.visibility]} · </span>}
         {dateLabel} {date(roster.updatedAt)}
-        {engagement ? <span className="whitespace-nowrap"> · {engagement}</span> : null}
       </span>
       {differences ? (
         <span className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1">

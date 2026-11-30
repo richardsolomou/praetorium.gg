@@ -7,12 +7,16 @@ import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/roste
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
 import { byId } from '../core/collections'
+import { withRosterEngagement } from './rosterEngagement'
 
 /**
  * Armies from finished battles anyone may watch, newest first, with their player and whether the
  * rules version they were fielded under fields them with today's data. Picks stay on the server.
  */
-export async function playedArmiesPage(viewerId: string | null, { before, ...filter }: z.infer<typeof playedArmiesSchema>) {
+export async function playedArmiesPage(
+  viewerId: string | null,
+  { before, includeEngagement, ...filter }: z.infer<typeof playedArmiesSchema>,
+) {
   const instance = app()
   const [factionIndex, battleFactions] = await Promise.all([instance.factionIndexFor(), instance.battleFactionsFor()])
   const factions = factionIndex?.factions ?? []
@@ -58,12 +62,17 @@ export async function playedArmiesPage(viewerId: string | null, { before, ...fil
       : undefined,
   )
   const assessments = await assess(page.armies)
+  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
+    ...army,
+    points: assessments[index]!.points,
+    problem: assessments[index]!.verdict.problem,
+  }))
   return {
-    armies: page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
-      ...army,
-      points: assessments[index]!.points,
-      problem: assessments[index]!.verdict.problem,
-    })),
+    armies: withRosterEngagement(
+      armies,
+      (army) => ({ source: 'played', id: army.battle, playerId: army.player.id }),
+      includeEngagement === true,
+    ),
     nextCursor: page.nextCursor,
   }
 }

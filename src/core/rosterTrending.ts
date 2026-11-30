@@ -3,6 +3,7 @@ import { playedArmyFilterSchema, rosterDiscoveryFilterSchema } from './rosterDis
 import { tournamentDiscoveryFilterSchema, tournamentListIdSchema } from './tournamentDiscovery'
 
 export const ROSTER_ENGAGEMENT_DAYS = 14
+export type RosterEngagement = { keeps: number; opens: number }
 
 const id = z.string().min(1).max(128)
 export const discoverListSchema = z.discriminatedUnion('source', [

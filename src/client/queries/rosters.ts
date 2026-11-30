@@ -77,8 +77,10 @@ export const unitLoadoutsQuery = () =>
   queryOptions({ queryKey: unitLoadoutsKey(), queryFn: () => unitLoadouts(), staleTime: SSR_STALE_TIME })
 
 /** Never saved for offline reading: a battle whose player narrows its audience must leave the page on the next read. */
-export const playedArmiesQuery = (filter: PlayedArmyFilter) =>
-  battleFeedQuery(['played-armies', filter], (before) => discoverPlayedArmies({ data: { ...filter, before } }))
+export const playedArmiesQuery = (filter: PlayedArmyFilter, includeEngagement?: true) =>
+  battleFeedQuery(['played-armies', filter, ...(includeEngagement ? ['engagement'] : [])], (before) =>
+    discoverPlayedArmies({ data: { ...filter, before, includeEngagement } }),
+  )
 
 /** How many lists each filter choice of a discovery tab finds, over the whole tab; filters never change it, so it is read once per tab. */
 export const rosterDiscoveryCountsQuery = (view: RosterAudience | 'played') =>
@@ -150,11 +152,18 @@ export const winningListQuery = (id: string) =>
   })
 
 /** Never saved for offline reading: a roster made private must leave the page on the next read. */
-export const discoveredRostersQuery = (filter: RosterDiscoveryFilter, audience: RosterAudience, sort: RosterSort) =>
+export const discoveredRostersQuery = (
+  filter: RosterDiscoveryFilter,
+  audience: RosterAudience,
+  sort: RosterSort,
+  includeEngagement?: true,
+) =>
   infiniteQueryOptions({
-    queryKey: ['discovered-rosters', audience, sort, filter],
+    queryKey: ['discovered-rosters', audience, sort, filter, ...(includeEngagement ? ['engagement'] : [])],
     queryFn: ({ pageParam }) =>
-      discoverRosters({ data: { ...filter, audience, sort, before: pageParam } }).then(requirePage('roster discovery read')),
+      discoverRosters({ data: { ...filter, audience, sort, before: pageParam, includeEngagement } }).then(
+        requirePage('roster discovery read'),
+      ),
     initialPageParam: null as RosterDiscoveryCursor | null,
     getNextPageParam: (page) => page.nextCursor,
     staleTime: SSR_STALE_TIME,

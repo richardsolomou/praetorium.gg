@@ -2,7 +2,13 @@ import { createHmac } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { DAY_MS } from '../core/listFilter'
-import { discoverListSchema, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type TrendingCursor } from '../core/rosterTrending'
+import {
+  discoverListSchema,
+  ROSTER_ENGAGEMENT_DAYS,
+  type DiscoverList,
+  type RosterEngagement,
+  type TrendingCursor,
+} from '../core/rosterTrending'
 import { globalSingleton } from '../lib/globalSingleton'
 import { reportServerFailure } from './serverTelemetry'
 
@@ -25,12 +31,19 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
     CREATE INDEX IF NOT EXISTS roster_engagement_reader ON roster_engagement (reader);
   `)
   const readerKey = (id: string) => createHmac('sha256', secret).update('roster-engagement:').update(id).digest('hex')
+  const listKey = (json: string) => createHmac('sha256', secret).update('roster-engagement-list:').update(json).digest('hex')
   const save = database.prepare(`
     INSERT INTO roster_engagement (key, reader, action, list, at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (key, reader, action) DO UPDATE SET at = MAX(at, excluded.at)
   `)
   const removeReader = database.prepare('DELETE FROM roster_engagement WHERE reader = ?')
   const expire = database.prepare('DELETE FROM roster_engagement WHERE at <= ?')
+  const counts = database.prepare(`
+    SELECT key, COUNT(CASE WHEN action = 'keep' THEN 1 END) AS keeps, COUNT(CASE WHEN action = 'open' THEN 1 END) AS opens
+    FROM roster_engagement
+    WHERE key IN (SELECT value FROM json_each(?)) AND at > ?
+    GROUP BY key
+  `)
   const read = database.prepare(`
     WITH counts AS (
       SELECT key, MAX(list) AS list,
@@ -50,8 +63,13 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
   return {
     record(list: DiscoverList, reader: string, action: 'open' | 'keep') {
       const json = JSON.stringify(discoverListSchema.parse(list))
-      const key = createHmac('sha256', secret).update('roster-engagement-list:').update(json).digest('hex')
-      save.run(key, readerKey(reader), action, json, now())
+      save.run(listKey(json), readerKey(reader), action, json, now())
+    },
+    counts(lists: readonly DiscoverList[]) {
+      const keys = lists.map((list) => listKey(JSON.stringify(discoverListSchema.parse(list))))
+      const rows = counts.all(JSON.stringify(keys), now() - WINDOW_MS) as (RosterEngagement & { key: string })[]
+      const byKey = new Map(rows.map(({ key, ...engagement }) => [key, engagement]))
+      return keys.map((key) => byKey.get(key))
     },
     removeReader(reader: string) {
       removeReader.run(readerKey(reader))
@@ -80,6 +98,21 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
         list: discoverListSchema.parse(JSON.parse(list)),
       }))
     },
+  }
+}
+
+export function withRosterEngagement<T>(
+  rows: T[],
+  listOf: (row: T) => DiscoverList,
+  enabled = true,
+): (T & { engagement?: RosterEngagement })[] {
+  if (!enabled || !rows.length) return rows
+  try {
+    const counts = rosterEngagement().counts(rows.map(listOf))
+    return rows.map((row, index) => ({ ...row, engagement: counts[index] }))
+  } catch (error) {
+    reportServerFailure({ event: 'roster_engagement_read_failed', error })
+    return rows
   }
 }
 

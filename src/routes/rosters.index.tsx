@@ -77,11 +77,11 @@ export const Route = createFileRoute('/rosters/')({
             context.queryClient.infiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), staleTime: 'static' }),
           sources.community &&
             context.queryClient.infiniteQuery({
-              ...discoveredRostersQuery(discoveryFilter(search, factions), 'public', 'updated-desc'),
+              ...discoveredRostersQuery(discoveryFilter(search, factions), 'public', 'updated-desc', true),
               staleTime: 'static',
             }),
           sources.played &&
-            context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions)), staleTime: 'static' }),
+            context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions), true), staleTime: 'static' }),
           sources.tournament &&
             context.queryClient.infiniteQuery({
               ...discoveredTournamentListsQuery(tournamentFilter(search, factions)),

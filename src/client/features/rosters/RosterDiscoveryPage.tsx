@@ -64,7 +64,8 @@ import { openWinningImport } from './winningListImport'
 import { TopFourSources } from './TopFourSources'
 import { LoadMore } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
-import { ROSTER_ENGAGEMENT_DAYS, type DiscoverList } from '../../../core/rosterTrending'
+import { ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterEngagement } from '../../../core/rosterTrending'
+import { RosterActivityCounts } from './RosterActivityCounts'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -195,12 +196,12 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
   const signedOutFriends = !me && view === 'friends'
   const result = useInfiniteQuery({
-    ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort),
+    ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort, discover || undefined),
     enabled: !played && (!discover || sources.community) && !signedOutFriends && ready,
     placeholderData: discover ? undefined : keepPreviousData,
   })
   const playedResult = useInfiniteQuery({
-    ...playedArmiesQuery(playedFilter(search, factions)),
+    ...playedArmiesQuery(playedFilter(search, factions), discover || undefined),
     enabled: (played || (discover && sources.played)) && ready,
     placeholderData: discover ? undefined : keepPreviousData,
   })
@@ -316,7 +317,6 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
           <DiscoverResults
             key={JSON.stringify(search)}
             search={search}
-            signedIn={Boolean(me)}
             factions={factions}
             dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
             community={result}
@@ -442,7 +442,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   )
 }
 
-type DiscoverRow = { key: string; at: number; engagement?: { keeps: number; opens: number } } & (
+type DiscoverRow = { key: string; at: number; engagement?: RosterEngagement } & (
   | { source: 'community'; entry: Discovered }
   | { source: 'played'; army: PlayedArmy }
   | { source: 'tournament'; list: WinningList }
@@ -450,7 +450,6 @@ type DiscoverRow = { key: string; at: number; engagement?: { keeps: number; open
 
 function DiscoverResults({
   search,
-  signedIn,
   factions,
   dispositionName,
   community,
@@ -463,7 +462,6 @@ function DiscoverResults({
   beforeImport,
 }: {
   search: DiscoverSearch
-  signedIn: boolean
   factions: IndexedFactions
   dispositionName: (id: string) => string | undefined
   community: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
@@ -480,7 +478,7 @@ function DiscoverResults({
   const trending = search.order === 'trending'
   const ranked = useInfiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), enabled: trending })
   const open = (list: DiscoverList) => {
-    if (signedIn) void recordDiscoveryOpen({ data: list }).catch(() => undefined)
+    void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
   const importing = useMutation({
     mutationFn: async (list: WinningList) =>
@@ -501,6 +499,7 @@ function DiscoverResults({
         source: 'community',
         key: `community:${entry.roster.id}`,
         at: entry.roster.updatedAt,
+        engagement: entry.engagement,
         entry,
       })),
     ),
@@ -509,6 +508,7 @@ function DiscoverResults({
         source: 'played',
         key: `played:${army.battle}:${army.player.id}`,
         at: army.activityAt,
+        engagement: army.engagement,
         army,
       })),
     ),
@@ -517,6 +517,7 @@ function DiscoverResults({
         source: 'tournament',
         key: `tournament:${list.id}`,
         at: Date.parse(list.event.date),
+        engagement: list.engagement,
         list,
       })),
     ),
@@ -549,8 +550,8 @@ function DiscoverResults({
   return (
     <section className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      {trending && rankedRows.length ? (
-        <p className="text-xs text-dim">Activity from signed-in players in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
+      {ordered.some((row) => row.engagement) ? (
+        <p className="text-xs text-dim">Copies, imports and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       ) : null}
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
@@ -569,18 +570,6 @@ function DiscoverResults({
       ) : ordered.length ? (
         <VirtualRosterRows rows={ordered} rowKey={(row) => row.key}>
           {(row) => {
-            const engagement =
-              row.engagement &&
-              [
-                row.engagement.keeps
-                  ? row.source === 'tournament'
-                    ? countLabel(row.engagement.keeps, 'import')
-                    : countLabel(row.engagement.keeps, 'copy', 'copies')
-                  : '',
-                row.engagement.opens ? countLabel(row.engagement.opens, 'open') : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
             switch (row.source) {
               case 'community':
                 return (
@@ -592,7 +581,7 @@ function DiscoverResults({
                     onDuplicate={() => onDuplicate(row.entry)}
                     onOpen={() => open({ source: 'community', id: row.entry.roster.id })}
                     showSource
-                    engagement={engagement}
+                    engagement={row.engagement}
                   />
                 )
               case 'played':
@@ -604,7 +593,7 @@ function DiscoverResults({
                     onCopy={() => onCopy(row.army)}
                     onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
                     showSource
-                    engagement={engagement}
+                    engagement={row.engagement}
                   />
                 )
               case 'tournament':
@@ -618,7 +607,7 @@ function DiscoverResults({
                     onImport={() => (beforeImport ? beforeImport() : importing.mutate(row.list))}
                     discoverySearch={search}
                     onOpen={() => open({ source: 'tournament', id: row.list.id })}
-                    engagement={engagement}
+                    engagement={row.engagement}
                   />
                 )
             }
@@ -632,11 +621,7 @@ function DiscoverResults({
           {next.isFetchNextPageError ? 'Retry loading more lists' : ordered.length ? 'Show more lists' : 'Search older lists'}
         </LoadMore>
       ) : null}
-      {checking ? (
-        <p role="status" className="text-xs text-dim">
-          Checking tournament lists…
-        </p>
-      ) : null}
+      {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
       {sources.tournament ? (
         <p className="text-xs text-dim">
           Tournament list sources: <TopFourSources />.
@@ -740,7 +725,7 @@ function PlayedArmyRow({
   onCopy: () => void
   onOpen?: () => void
   showSource?: boolean
-  engagement?: string
+  engagement?: RosterEngagement
 }) {
   // Frozen armies keep the status their rules version had when they were fielded.
   const faction = indexed && {
@@ -759,10 +744,9 @@ function PlayedArmyRow({
           showLock={false}
           showLegality
           dateLabel="played"
-          engagement={engagement}
         />
       </Link>
-      <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource}>
+      <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource} engagement={engagement}>
         <Button variant="ghost" size="sm" disabled={copying !== null} onClick={onCopy} aria-label={`Duplicate ${army.name}`}>
           <Copy /> {copying?.battle === army.battle && copying.player.id === army.player.id ? 'Duplicating…' : 'Duplicate'}
         </Button>
@@ -778,12 +762,14 @@ function PlayedOutcome({
   owner,
   children,
   showSource,
+  engagement,
 }: {
   outcome: PlayedArmy['outcome']
   token: string
   owner: PlayedArmy['player']
   children: ReactNode
   showSource: boolean
+  engagement?: RosterEngagement
 }) {
   const stage = battleOutcomeStage(outcome.result)
   return (
@@ -809,7 +795,8 @@ function PlayedOutcome({
       <span className="min-w-0 truncate">
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
-      <span className="ml-auto flex items-center gap-1">
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        <RosterActivityCounts engagement={engagement} />
         <Link to="/battles/$token" params={{ token }} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
           <Eye /> Open battle
         </Link>
@@ -836,31 +823,26 @@ function DiscoveredRoster({
   onDuplicate: () => void
   onOpen?: () => void
   showSource?: boolean
-  engagement?: string
+  engagement?: RosterEngagement
 }) {
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
   return (
     <article data-discovered-roster={title} className={ROSTER_ROW}>
       <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK} onClick={onOpen}>
-        <RosterSummary
-          roster={roster}
-          faction={faction}
-          points={entry.points}
-          problem={entry.problem}
-          showLock={false}
-          showLegality
-          engagement={engagement}
-        />
+        <RosterSummary roster={roster} faction={faction} points={entry.points} problem={entry.problem} showLock={false} showLegality />
       </Link>
       <div className={ROSTER_ROW_FOOT}>
         {showSource ? <span className="chip shrink-0">Community</span> : null}
         <span className="min-w-0 truncate">
           {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
         </span>
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
-          <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
-        </Button>
+        <span className="ml-auto flex items-center gap-1">
+          <RosterActivityCounts engagement={engagement} />
+          <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
+            <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
+          </Button>
+        </span>
       </div>
     </article>
   )

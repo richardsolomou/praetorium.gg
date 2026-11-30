@@ -5,6 +5,7 @@ import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
 import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
 import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
+import { withRosterEngagement } from '../rosterEngagement'
 
 /** Tournament placings whose lists import cleanly, as many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))
@@ -16,7 +17,8 @@ export const discoverTournamentLists = createServerFn({ method: 'GET' })
       const instance = app()
       const factions = (await instance.factionIndexFor())?.factions ?? []
       const { lists, checking } = instance.winningLists.lists()
-      return { ...tournamentDiscoveryPage(lists ?? [], factions, data), checking }
+      const page = tournamentDiscoveryPage(lists ?? [], factions, data)
+      return { ...page, lists: withRosterEngagement(page.lists, ({ id }) => ({ source: 'tournament', id })), checking }
     }),
   )
 
