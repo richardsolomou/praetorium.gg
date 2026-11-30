@@ -4,7 +4,7 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
 import type { ReminderTiming } from '../core/reminders'
-import type { PickedGrant, TextFacts, WrittenAbilityGrant } from '../core/textFacts'
+import type { CharacteristicChange, PickedGrant, TextFacts, WrittenAbilityGrant } from '../core/textFacts'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
@@ -756,6 +756,20 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     }),
     (grant) => JSON.stringify(grant),
   ).filter((shownGrant) => !grants?.abilities?.some((grant) => grant.ability.toLowerCase() === shownGrant.ability.toLowerCase()))
+  // A characteristic the rule's own unit always has changed: its own reading's choice with no condition, as a datasheet
+  // prints it; one some models gain is left to the simulator.
+  const always = (own?.choices?.length ? own.choices : (own?.shown?.choices ?? [])).find((choice) => !choice.conditions.length)
+  const characteristics = uniqueBy(
+    (always?.effects ?? []).flatMap((effect): CharacteristicChange[] => {
+      if (effect.modelKeywords || effect.excludedModelKeywords) return []
+      const bearer = effect.bearerOnly ? { bearerOnly: true as const } : {}
+      return [
+        ...(effect.unitStat ? [{ ...effect.unitStat, ...bearer }] : []),
+        ...(effect.wounds !== undefined ? [{ kind: 'wounds' as const, add: effect.wounds, ...bearer }] : []),
+      ]
+    }),
+    (change) => JSON.stringify(change),
+  )
   const unreadCombat = blocks.combat !== undefined && !combat
   const references = blockOf(blocks, 'references')
   const weaponGrants = weaponAbilities.flatMap((grant) =>
@@ -802,6 +816,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
       ? { invulnerableSave: `${invulnerableSave.roll}+` }
       : {}),
+    ...(characteristics.length ? { characteristics } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(reminder
       ? {

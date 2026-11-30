@@ -20,6 +20,13 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  * as a Leader's claims, are read from the words as the token is made (`definitionFactsOf`).
  * Both travel with the data, so both sides answer from the same facts.
  */
+export type CharacteristicChange = {
+  kind: 'movement' | 'toughness' | 'wounds' | 'leadership' | 'objective-control'
+  set?: number
+  add?: number
+  bearerOnly?: true
+}
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
@@ -41,6 +48,8 @@ export type TextFacts = {
   ownWeaponGrant?: GrantedWeaponKeyword
   ledWeaponGrant?: GrantedWeaponKeyword
   invulnerableSave?: string
+  /** The characteristics a rule always changes on its own unit, or on its bearer alone, as a Relic Shield's extra wound. */
+  characteristics?: CharacteristicChange[]
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
