@@ -92,8 +92,8 @@ export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: stri
 
 /**
  * Why placing a partly unmatched entry's shell would change the models its tree fields, while the unmatched choices stay
- * as the tree has them: a choice the tree's own selection doesn't offer, one that picks a model or sets the squad's
- * size, or one that arms a model the tree doesn't field. Undefined where every choice keeps the tree's models.
+ * as the tree has them: a choice that arms a model the tree doesn't field, or, among the choices the tree's own
+ * selection offers, one that picks a model or sets the squad's size. Undefined where every choice keeps the tree's models.
  */
 export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
   const selection = defaultSelection(entryId, index)
@@ -113,11 +113,10 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, index:
   for (const byChoice of Object.values(shell))
     for (const held of Object.values(byChoice))
       for (const [key] of held) {
-        const choice = choices.get(key)
-        if (!choice) return 'not offered'
-        if (choice.bundlesModels || isUnitCompositionChoice(choice)) return 'sets the size'
-        if (choice.options.some((option) => option.profile !== undefined)) return 'picks a model'
         if (key.split('/').some(isUnfieldedModel)) return 'arms an unfielded model'
+        const choice = choices.get(key)
+        if (choice && (choice.bundlesModels || isUnitCompositionChoice(choice))) return 'sets the size'
+        if (choice?.options.some((option) => option.profile !== undefined)) return 'picks a model'
       }
   return undefined
 }
