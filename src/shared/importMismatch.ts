@@ -132,7 +132,7 @@ export function unmatchedDetachmentReason(
     stated,
     options.flatMap((option) => storedNames(names.detachmentNames, reach, option.id) ?? [option.name]),
   )
-  const faction = factionOf(reach, catalogueId)
+  const faction = factionOf(reach, catalogueId, names)
   return near ? `no ${faction} detachment is called that; the closest is "${near}"` : `no ${faction} detachment is called that`
 }
 
@@ -155,7 +155,8 @@ export function unplacedChoiceReason(
   }
   if (factionNames(reach, catalogueId, names).has(normalized(stated))) return 'this datasheet does not offer it'
   return (
-    removedReason(stated, 'enhancement', catalogueId, removed) ?? `nothing in the ${factionOf(reach, catalogueId)} catalogue is called that`
+    removedReason(stated, 'enhancement', catalogueId, removed) ??
+    `nothing in the ${factionOf(reach, catalogueId, names)} catalogue is called that`
   )
 }
 
@@ -174,7 +175,7 @@ export const attachmentReason = (target: string, imported: boolean) =>
   imported ? `every ${target} in this list is already led` : `this list has no ${target}`
 
 /** A book's name in a reason: its newest frozen name, or the catalogue's where the rules carry none. */
-const factionOf = (reach: ImportReach, catalogueId: string, names: ImportNames = NO_IMPORT_NAMES) =>
+const factionOf = (reach: ImportReach, catalogueId: string, names: ImportNames) =>
   factionDisplayName(frozenBookNames(names.bookNames, catalogueId, () => catalogueNames(reach, catalogueId)).at(-1) ?? catalogueId)
 
 /**
