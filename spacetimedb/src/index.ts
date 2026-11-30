@@ -1,15 +1,5 @@
 import { ScheduleAt } from 'spacetimedb'
-import {
-  Range,
-  SenderError,
-  schema,
-  table,
-  t,
-  type InferSchema,
-  type ProcedureCtx,
-  type ReducerCtx,
-  type ViewCtx,
-} from 'spacetimedb/server'
+import { SenderError, schema, table, t, type InferSchema, type ProcedureCtx, type ReducerCtx, type ViewCtx } from 'spacetimedb/server'
 import {
   discoverListSchema,
   rankRosterEngagement,
@@ -426,8 +416,10 @@ export const expireRosterEngagement = spacetime.reducer(
   { onSchedule: rosterEngagementExpiry },
   { timer: rosterEngagementExpiry.rowType },
   (ctx) => {
-    const expired = new Range<bigint>(null, { tag: 'included', value: nowMs(ctx) - engagementWindow })
-    if (ctx.db.rosterEngagement.at.delete(expired)) touchPublic(ctx, 'discover-activity')
+    const cutoff = nowMs(ctx) - engagementWindow
+    const expired = Array.from(ctx.db.rosterEngagement.iter()).filter((row) => row.at <= cutoff)
+    for (const row of expired) ctx.db.rosterEngagement.key.delete(row.key)
+    if (expired.length) touchPublic(ctx, 'discover-activity')
   },
 )
 
@@ -456,8 +448,15 @@ export const rankedRosterActivity = spacetime.procedure({ before: t.string() }, 
     const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
     const at = nowMs(tx)
     const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
-    const since = new Range<bigint>({ tag: 'excluded', value: BigInt(asOf) - engagementWindow })
-    return productJson(rankRosterEngagement(tx.db.rosterEngagement.at.filter(since), asOf, cursor))
+    // The table holds little beyond the window, as expired rows are deleted hourly, so a scan costs about what a range would.
+    const since = BigInt(asOf) - engagementWindow
+    return productJson(
+      rankRosterEngagement(
+        Array.from(tx.db.rosterEngagement.iter()).filter((row) => row.at > since),
+        asOf,
+        cursor,
+      ),
+    )
   }),
 )
 

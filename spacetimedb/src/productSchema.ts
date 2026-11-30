@@ -1021,7 +1021,7 @@ const rosterEngagement = table(
     reader: t.string().index('btree'),
     list: t.string(),
     kept: t.bool(),
-    at: t.u64().index('btree'),
+    at: t.u64(),
   },
 )
 
