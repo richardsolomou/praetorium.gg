@@ -914,12 +914,28 @@ describe('the characteristics a VS pick’s wargear changes', () => {
             faction: { host: record('Host', {}) },
             unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
             model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }) },
-            wargear: { [shield]: record('Relic Shield', { rules: [shield] }), 'host.captain.storm-shield': record('Storm Shield', {}) },
+            wargear: {
+              [shield]: record('Relic Shield', { rules: [shield] }),
+              'host.captain.storm-shield': record('Storm Shield', {}),
+              'host.captain.thunder-hammer': record('Thunder Hammer', {}),
+              'host.captain.relic-shield-and-thunder-hammer': record('Relic Shield and Thunder Hammer', {
+                includes: { [shield]: 1, 'host.captain.thunder-hammer': 1 },
+              }),
+            },
             'roster-option': {
               'host.captain.shield-swap': record('Shield swap', {
                 unit: 'host.captain',
                 carrier: 'host.captain.captain',
                 choices: ['host.captain.storm-shield'],
+                choose: { min: 0, max: 1 },
+                per: 'carrier',
+                replaces: { [shield]: 1 },
+              }),
+              // A bundle still holding the shield, so it takes nothing of the shield's from its bearer.
+              'host.captain.hammer-swap': record('Hammer swap', {
+                unit: 'host.captain',
+                carrier: 'host.captain.captain',
+                choices: ['host.captain.relic-shield-and-thunder-hammer'],
                 choose: { min: 0, max: 1 },
                 per: 'carrier',
                 replaces: { [shield]: 1 },
