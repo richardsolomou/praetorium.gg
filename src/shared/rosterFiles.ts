@@ -56,6 +56,7 @@ import {
   appSpellingsOf,
   datasheetName,
   exportRuleset,
+  type FrozenDatasheetNames,
   vsDatasheetName,
   vsDetachmentName,
   vsEnhancementName,
@@ -2344,7 +2345,7 @@ export function exportRosterFile(
     text:
       data.format === 'ros'
         ? battleScribeRoster(data, loaded, rules, priced)
-        : toGwText(readableRoster(data, loaded, priced, dispositionNames), version) +
+        : toGwText(readableRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version) +
           gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
@@ -2360,7 +2361,12 @@ export function exportRosterFile(
 }
 
 /** A priced unit by the English names VS Data gives its datasheet, Enhancements and wargear, the catalogue's where it gives none. */
-function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: LoadedCatalogue, catalogueId: string): T {
+function vsNamedUnit<T extends ExportPrice['units'][number]>(
+  unit: T,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  frozen: FrozenDatasheetNames | undefined,
+): T {
   const enhancements = new Map(
     unit.choices
       .filter((choice) => choice.kind)
@@ -2376,7 +2382,7 @@ function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: Lo
   const wargear = vsWargearNames(loaded, catalogueId, unit.entryId)
   return {
     ...unit,
-    name: vsDatasheetName(loaded, catalogueId, unit.entryId) ?? unit.name,
+    name: vsDatasheetName(loaded, catalogueId, unit.entryId, frozen) ?? unit.name,
     enhancements: unit.enhancements.map(enhancement),
     upgrades: unit.upgrades.map(enhancement),
     wargear: unit.wargear.map((piece) => ({ ...piece, name: wargear(piece.name) })),
@@ -2384,15 +2390,20 @@ function vsNamedUnit<T extends ExportPrice['units'][number]>(unit: T, loaded: Lo
 }
 
 /** A priced list by name, points, loadout and attachment, as the readable export prints it, in VS Data's English names. */
-export function readableRoster(data: ExportRosterInput, loaded: LoadedCatalogue, price: ExportPrice, dispositionNames: string[]) {
-  const faction = loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId
+export function readableRoster(
+  data: ExportRosterInput,
+  loaded: LoadedCatalogue,
+  price: ExportPrice,
+  dispositionNames: string[],
+  frozen?: FrozenDatasheetNames,
+) {
   const priced = {
     ...price,
     detachments: price.detachments.map((detachment) => ({
       ...detachment,
       name: vsDetachmentName(loaded, detachment.id) ?? detachment.name,
     })),
-    units: price.units.map((unit) => vsNamedUnit(unit, loaded, data.catalogueId)),
+    units: price.units.map((unit) => vsNamedUnit(unit, loaded, data.catalogueId, frozen)),
   }
   const keyedPicks = data.units.map((pick, key) => ({ ...pick, key }))
   const unitsByPick = data.units.map((pick, index) => {
@@ -2401,7 +2412,9 @@ export function readableRoster(data: ExportRosterInput, loaded: LoadedCatalogue,
   })
   return {
     name: data.name,
-    faction: vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(faction),
+    faction:
+      vsFactionName(loaded, data.catalogueId) ??
+      factionDisplayName(loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId),
     detachments: priced.detachments.map(({ name, points }) => ({ name, points })),
     dispositions: dispositionNames,
     size: battleSizeTitle(data.limit),
