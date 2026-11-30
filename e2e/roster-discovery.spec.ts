@@ -195,6 +195,11 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   await screenshot(page, `roster-discovery-scrolled.png`)
   await page.reload()
   await expect(last).toBeInViewport()
+  const gaps = await page.locator('[data-roster-row]').evaluateAll((rows) => {
+    const bounds = rows.map((row) => row.getBoundingClientRect())
+    return bounds.slice(1).map((row, index) => row.top - bounds[index]!.bottom)
+  })
+  expect(gaps).toEqual(gaps.map(() => 0))
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {

@@ -25,7 +25,6 @@ export function useDiscoverReloadScroll({
   const restoreIndex = index >= 0 ? index : undefined
 
   useEffect(() => {
-    const href = window.location.href
     const restore = requestAnimationFrame(() => {
       try {
         const saved = sessionStorage.getItem(SCROLL_KEY)
@@ -33,7 +32,8 @@ export function useDiscoverReloadScroll({
         const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
         if (saved && navigation?.type === 'reload') {
           const savedPosition = JSON.parse(saved) as ScrollPosition
-          if (savedPosition.href === href && Number.isFinite(savedPosition.top) && savedPosition.top > 0) setPosition(savedPosition)
+          if (savedPosition.href === window.location.href && Number.isFinite(savedPosition.top) && savedPosition.top > 0)
+            setPosition(savedPosition)
         }
       } catch {
         // A browser can disable tab storage.
@@ -41,7 +41,7 @@ export function useDiscoverReloadScroll({
     })
     const remember = () => {
       try {
-        const currentPosition: ScrollPosition = { href, top: window.scrollY }
+        const currentPosition: ScrollPosition = { href: window.location.href, top: window.scrollY }
         for (const element of container.current?.querySelectorAll<HTMLElement>('[data-roster-row]') ?? []) {
           const { top, bottom } = element.getBoundingClientRect()
           if (top <= window.innerHeight / 2 && bottom > window.innerHeight / 2) {

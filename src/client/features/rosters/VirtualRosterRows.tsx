@@ -26,6 +26,9 @@ export function VirtualRosterRows<T>({
     initialRect: { width: 1024, height: 900 },
     overscan: 6,
   })
+  const margin = virtualizer.options.scrollMargin
+  const before = Math.max(0, (items[0]?.start ?? margin) - margin)
+  const after = Math.max(0, totalSize - ((items.at(-1)?.end ?? margin) - margin))
   useEffect(() => {
     if (restoreIndex === undefined) return
     const frame = requestAnimationFrame(() => {
@@ -35,15 +38,14 @@ export function VirtualRosterRows<T>({
     return () => cancelAnimationFrame(frame)
   }, [restoreIndex, onRestored, virtualizer])
   const content = (
-    <div ref={container} className="relative w-full border-y border-edge" style={{ height: totalSize }}>
+    <div ref={container} className="w-full border-y border-edge" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
       {items.map((item) => (
         <div
           key={item.key}
           data-index={item.index}
           data-roster-row={item.key}
           ref={virtualizer.measureElement}
-          className={cn('absolute top-0 left-0 w-full border-edge', item.index && 'border-t')}
-          style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
+          className={cn('border-edge', item.index && 'border-t')}
         >
           {children(rows[item.index]!)}
         </div>
