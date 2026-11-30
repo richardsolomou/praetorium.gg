@@ -34,10 +34,10 @@ function soleVsFaction(loaded: LoadedCatalogue, catalogueId: string) {
   const filed = loaded.vsRoster?.books
   const id = filed?.[bookOf(catalogueId)]
   if (!id) return undefined
-  const books = isEarlier(loaded)
+  const counted = isEarlier(loaded)
     ? loaded.factions.map((faction) => bookOf(faction.id))
     : Object.keys(filed).filter((book) => namedBooks.has(book))
-  return books.filter((book) => filed[book] === id).length <= 1 ? id : undefined
+  return counted.filter((book) => filed[book] === id).length <= 1 ? id : undefined
 }
 
 export const vsFactionName = (loaded: LoadedCatalogue, catalogueId: string) =>
