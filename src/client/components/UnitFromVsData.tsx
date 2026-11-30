@@ -138,9 +138,19 @@ export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBl
     option.choose.max > 1
       ? [`up to ${option.choose.max} of `, ...listed(option.choices, 'and', comma)]
       : listed(option.choices, 'or', comma)
-  const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and')] : []
+  const routes = (option.via ?? []).flatMap((via) => [
+    ', or of a ',
+    ...listed(via.choices),
+    ' it takes in place of ',
+    ...listed(counted(via.replaces), 'and'),
+  ])
+  const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
   const limits = (option.caps ?? []).map((cap) =>
-    line(`At most ${cap.max} `, ...listed(cap.choices), `${cap.perModels ? ` for every ${cap.perModels} models` : ''}.`),
+    line(
+      `At most ${cap.max} `,
+      ...listed(cap.choices),
+      `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
+    ),
   )
   return [
     { paragraph: line(`${who} ${option.choose.min ? 'takes' : 'can take'} `, how, instead, '.') },
