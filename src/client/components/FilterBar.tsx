@@ -54,6 +54,8 @@ export type FilterDimension = {
   multiple?: boolean
   /** Why no row could carry this value beside `others` as well, when asking for all of them. */
   refuse?: (value: string, others: readonly string[]) => string | null
+  /** Why this value cannot be chosen however the others are matched, such as when no list has it beside the other filters. */
+  unavailable?: (value: string) => string | null
 }
 
 const SEARCHABLE_FROM = 8
@@ -528,7 +530,7 @@ function FacetChoices({
                 option={option}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
-                refusal={included.includes(option.value) ? null : refusalOf(option.value)}
+                refusal={included.includes(option.value) ? null : (dimension.unavailable?.(option.value) ?? refusalOf(option.value))}
                 onInclude={() => toggleIn(option.value)}
                 onExclude={() => toggleOut(option.value)}
               />
@@ -552,7 +554,7 @@ function FacetRow({
   option: SearchableOption
   included: boolean
   excluded: boolean
-  /** Why it cannot join the values already chosen; it stays readable, with the reason under its name. */
+  /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
   refusal: string | null
   onInclude: () => void
   onExclude: () => void

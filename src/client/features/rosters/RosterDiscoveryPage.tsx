@@ -262,7 +262,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const counts: Record<string, Record<string, number> | undefined> | null | undefined = discover ? discoverTally : tabCounts
   const countedFacets: readonly string[] = discover ? DISCOVER_COUNT_FACETS : DISCOVERY_COUNT_FACETS
   const familyOfSlug = new Map(families.map((faction) => [faction.slug, faction.family]))
-  // Every choice says how many lists it finds, nought included, so a choice that finds none says so first.
+  // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen.
   const counted = counts
     ? dimensions.map((dimension) => {
         if (!countedFacets.includes(dimension.key)) return dimension
@@ -272,6 +272,8 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         const keyOf = (value: string) => (byFamily ? (familyOfSlug.get(value) ?? value) : value)
         return {
           ...dimension,
+          unavailable: (value: string) =>
+            tally[keyOf(value)] ? null : discover ? 'No lists match this beside your other filters.' : 'No lists have this.',
           groups: dimension.groups.map((group) => ({
             ...group,
             items: group.items.map((item) => ({ ...item, detail: String(tally[keyOf(item.value)] ?? 0) })),
