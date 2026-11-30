@@ -1139,6 +1139,30 @@ describe('the profile modifiers on a datasheet', () => {
     )
   })
 
+  it('marks a Feel No Pain a model gives itself only under one of its rule’s options as not always held', () => {
+    const text = 'Pick Shield Wall: this model has the Feel No Pain 5+ ability'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [{ id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+        ],
+      },
+      {
+        [text]: {
+          grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'bearer', named: true, option: 'Shield Wall', conditional: true }] },
+        },
+      },
+    )
+    expect(datasheetIn(book, 'cat', 'protector', { selections: [{ id: 'protector' }], unitSelectionIndex: 0 })?.abilities).toContainEqual(
+      expect.objectContaining({ name: 'Feel No Pain 5+*', condition: 'while Shield Wall is chosen' }),
+    )
+  })
+
   it('grants Stealth from a companion whose own unit has Stealth', () => {
     const book = bookWithFacts(
       {
