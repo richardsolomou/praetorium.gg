@@ -94,7 +94,7 @@ export function ruleSummaryFinder(
   }
   /** `useDatasheetAbilitySummary`. */
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined) =>
-    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
+    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text && !(owner && (name || id)) ? printed(text) : [], name)
 
   return {
     printed: (text: string) => printed(text)[0]?.summary ?? null,
@@ -105,9 +105,7 @@ export function ruleSummaryFinder(
     },
     /** `KeywordRuleSummary`. */
     keywordRule(rule: { name: string; description: string | null }, owner?: SummaryOwner) {
-      return (
-        keyword(rule.name) ?? owned(rule.description ?? '', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
-      )
+      return keyword(rule.name) ?? owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
     /** `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. */
     byId: (catalogueId: string, id: string) => {
