@@ -47,6 +47,12 @@ it('lets a unit whose catalogue figure is starred be a defender', () => {
   expect(combatTarget(projected.selected, 10).error).toBeNull()
 })
 
+it('puts a save where the catalogue’s profile holds its column, before the base size', () => {
+  const dreadnought = { ...model('Dreadnought'), values: [...model('Dreadnought').values, { name: 'InSv', value: '' }, { name: 'Base', value: '60mm' }] }
+  const projected = combatant([dreadnought], [{ profile: 'dreadnought', roll: 4 }])
+  expect(projected.selected.profiles[0]!.values.map((value) => value.name)).toEqual(['T', 'Sv', 'W', 'InSv', 'Base'])
+})
+
 it('puts a model’s own save on that model only', () => {
   const projected = combatant([model('Ibram Gaunt'), model('Tanith Ghost')], [{ profile: 'gaunt', model: 'Ibram Gaunt', roll: 5 }])
   expect(projected.selected.profiles.map((profile) => profile.values.find((value) => value.name === 'InSv')?.value)).toEqual([
