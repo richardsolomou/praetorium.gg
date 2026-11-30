@@ -33,6 +33,16 @@ export const definitions = vsDataDefinitions({
         ],
       }),
       'host.captain': record('Captain', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }),
+      // Two caps of one sword that share the rifle's swap, as a Space Marines Captain's do.
+      'host.knight': record('Knight', {
+        faction: 'host',
+        keywords: ['INFANTRY', 'CHARACTER'],
+        sizes: [1],
+        optionGroups: [
+          { max: 1, options: [{ option: 'host.knight.knight-pistol' }, { option: 'host.knight.knight-rifle' }] },
+          { max: 1, options: [{ option: 'host.knight.knight-rifle' }, { option: 'host.knight.knight-cannon' }] },
+        ],
+      }),
       'host.command': record('Command Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
       'host.brood': record('Brood', { faction: 'host', keywords: [], sizes: [10] }),
       'host.veterans': record('Veterans', {
@@ -59,6 +69,12 @@ export const definitions = vsDataDefinitions({
         },
       }),
       'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
+      'host.knight.knight': record('Knight', {
+        unit: 'host.knight',
+        min: 1,
+        max: 1,
+        wargear: { 'host.pistol': 1, 'host.rifle': 1, 'host.cannon': 1 },
+      }),
       'host.command.guard': record('Guard', { unit: 'host.command', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
       'host.command.commander': record('Commander', {
         unit: 'host.command',
@@ -126,6 +142,19 @@ export const definitions = vsDataDefinitions({
         choose: { min: 0, max: 1 },
         choices: ['host.orb', 'host.amulet'],
       }),
+      ...Object.fromEntries(
+        ['pistol', 'rifle', 'cannon'].map((weapon) => [
+          `host.knight.knight-${weapon}`,
+          record(`Knight ${weapon}`, {
+            unit: 'host.knight',
+            carrier: 'host.knight.knight',
+            per: 'carrier',
+            choose: { min: 0, max: 1 },
+            replaces: { [`host.${weapon}`]: 1 },
+            choices: ['host.sword'],
+          }),
+        ]),
+      ),
       'host.squad.trooper-rifle': record('Trooper rifle', {
         unit: 'host.squad',
         carrier: 'host.squad.trooper',

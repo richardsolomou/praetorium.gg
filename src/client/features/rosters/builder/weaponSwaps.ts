@@ -200,16 +200,8 @@ function movesFrom(model: LoadoutModel, groups: readonly SwapGroup[]) {
     for (const answer of ['', ...choice.options.map((option) => option.id)]) {
       if (answer === answerOf(choice)) continue
       const next = new Map(groups.map((group) => [group.choice.key, answerOf(group.choice)]))
-      let clears = false
       for (const other of groups)
-        if (other.choice !== choice && answerOf(other.choice) && overlaps(other.gone, gone)) {
-          next.set(other.choice.key, '')
-          clears = true
-        }
-      // An option's `max` counts the caps it shares with the other groups' answers as they stand, as the counted card's
-      // + does; a move that also puts another answer down may free that room, so only a move that doesn't is held to it.
-      const option = choice.options.find((candidate) => candidate.id === answer)
-      if (option && !option.count && option.max < 1 && !clears) continue
+        if (other.choice !== choice && answerOf(other.choice) && overlaps(other.gone, gone)) next.set(other.choice.key, '')
       next.set(choice.key, answer)
       const { gains, losses } = differ(
         now,
@@ -255,9 +247,16 @@ const bandOf = (name: string, weapons: readonly WeaponProfileData[]): SwapBand =
  * Every weapon the card's model can hold, once, in the datasheet's order within ranged, melee and other wargear, and
  * what a tap on each would do from the picks as they stand.
  */
-export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice[], weapons: readonly WeaponProfileData[]): SwapRow[] {
+export function weaponSwaps(
+  model: LoadoutModel,
+  choices: readonly LoadoutChoice[],
+  weapons: readonly WeaponProfileData[],
+  /** Whether the unit takes a move's steps, pressed in order; one it would refuse part of is not offered. */
+  takes: (steps: [string, string][]) => boolean = () => true,
+): SwapRow[] {
   const groups = swapGroupsOf(model, choices)
-  const { now, moves } = movesFrom(model, groups)
+  const { now, moves: found } = movesFrom(model, groups)
+  const moves = found.filter((move) => takes(stepsFor(move, model, choices)))
   const starting = new Set(model.fixed.map((piece) => wargearKey(piece.name)))
   // An add-on group's pieces only ever come on top; so do the extras another group's options join to a weapon.
   const optional = new Set(

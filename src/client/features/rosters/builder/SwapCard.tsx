@@ -27,6 +27,7 @@ export function SwapCard({
   abilities,
   rules,
   onChoose,
+  takes,
   controlsDisabled = false,
   points,
 }: {
@@ -36,11 +37,13 @@ export function SwapCard({
   abilities: Datasheet['abilities']
   rules: Datasheet['keywordRules']
   onChoose: (key: string, optionId: string) => void
+  /** Whether the unit takes a move's steps, pressed in order, so a move it would refuse part of is not offered. */
+  takes?: (steps: [string, string][]) => boolean
   controlsDisabled?: boolean
   /** The unit's price as last priced. */
   points: number
 }) {
-  const rows = weaponSwaps(model, choices, weapons)
+  const rows = weaponSwaps(model, choices, weapons, takes)
   // The last change, shown under the weapon it came from until the next one.
   const [change, setChange] = useState<Change | null>(null)
 

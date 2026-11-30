@@ -94,6 +94,34 @@ function vsEdited<T extends RosterPick>(
   return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
 }
 
+/** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
+function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
+  const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
+  return vsEdited(pick, unit?.vs, (definitions, picked, held) => {
+    const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
+    return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
+  })
+}
+
+/**
+ * Whether a VS Data pick takes every step of a swap, each pressed as `choose` presses it: a step its checker refuses would
+ * leave the swap half made, as a Captain putting down a pistol for a Relic Shield whose other cap is still full.
+ */
+export function vsTakesSteps(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  steps: readonly (readonly [string, string])[],
+): boolean {
+  if (!pick.vs || !unit?.vs) return true
+  let current = pick
+  for (const [key, optionId] of steps) {
+    const next = vsChosen(current, unit, key, optionId)
+    if (next === current) return false
+    current = next
+  }
+  return true
+}
+
 const takenOf = (options: VsPick['options']) =>
   Object.entries(options)
     .flatMap(([option, choices]) => Object.entries(choices).flatMap(([choice, n]) => (n > 0 ? [`${option}/${choice}=${n}`] : [])))
@@ -468,11 +496,7 @@ export function pickEditor(
             const { allegiance: _previous, ...rest } = vs
             return { ...pick, vs: optionId ? { ...rest, allegiance: optionId } : rest }
           }
-          const ids = context.units[index]?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-          return vsEdited(pick, context.units[index]?.vs, (definitions, picked, held) => {
-            const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
-            return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
-          })
+          return vsChosen(pick, context.units[index], key, optionId)
         }
         const choices = { ...pick.choices }
         if (optionId) choices[key] = optionId

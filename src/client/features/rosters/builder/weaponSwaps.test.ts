@@ -113,30 +113,11 @@ describe('weapon swaps', () => {
     expect(drawsWith(addOn({ options: ['2 Bolt Pistol', 'Resurrection Orb'] }))).toBe(false)
   })
 
-  it('offers nothing for an add-on piece a shared cap leaves no room for', () => {
-    const { model, choices } = withAddOn({
-      ...addOn({ options: ['Grav-pistol'] }),
-      options: [{ id: 'Grav-pistol', name: 'Grav-pistol', points: 0, count: 0, min: 0, max: 0 }],
-    })
-    const row = weaponSwaps(model, choices, weapons).find((candidate) => candidate.name === 'Grav-pistol')!
+  it('offers no move whose steps the unit refuses', () => {
+    const { model, choices } = lieutenant()
+    const refused = weaponSwaps(model, choices, weapons, (steps) => !steps.some(([, id]) => id === 'Plasma Pistol'))
+    const row = refused.find((candidate) => candidate.name === 'Plasma Pistol')!
     expect([row.tap, row.ways]).toEqual([null, []])
-  })
-
-  it('offers nothing for a swap a cap shared with another group leaves no room for', () => {
-    const { model, choices } = lieutenant({ pistol: 'Heavy Bolt Pistol' })
-    const capped = choices.map((choice) =>
-      choice.key === 'bolter' ? { ...choice, options: choice.options.map((option) => ({ ...option, max: 0 })) } : choice,
-    )
-    const row = weaponSwaps(model, capped, weapons).find((candidate) => candidate.name === 'Plasma Pistol')!
-    expect([row.tap, row.ways]).toEqual([null, []])
-  })
-
-  it('offers a capped swap whose move puts down the answer holding the cap', () => {
-    const { model, choices } = lieutenant({ all: 'Master-crafted Power Weapon and Neo-volkite Pistol and Power Fist' })
-    const capped = choices.map((choice) =>
-      choice.key === 'pistol' ? { ...choice, options: choice.options.map((option) => ({ ...option, max: 0 })) } : choice,
-    )
-    expect(weaponSwaps(model, capped, weapons).find((row) => row.name === 'Heavy Bolt Pistol')?.tap).not.toBeNull()
   })
 
   it('lists an add-on piece under wargear', () => {
