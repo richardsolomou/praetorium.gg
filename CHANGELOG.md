@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.283.0 (2026-11-30)
+
+### Minor Changes
+
+- 68c17f4: [battles] A group organizer can now referee a game between other members: everyone is seated at once and can join in from their phones, while the organizer can run every side from theirs.
+
+### Patch Changes
+
+- eedce0c: [battles] A counted scoring award no longer squeezes its wording into one word per line on a phone.
+
 ## 0.282.0 (2026-11-30)
 
 ### Minor Changes
