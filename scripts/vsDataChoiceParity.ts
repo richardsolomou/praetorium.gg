@@ -266,6 +266,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'datasheet',
+    units: /^adeptus-custodes\.(allarus-custodians|custodian-wardens)$/,
+    detail: /^characteristics or abilities differ with (Allarus Custodians|Custodian Wardens):[^ ]*\/3\/4\+ \(VS builds show [^ )]*\/2\/4\+\), which no VS build reaches$/,
+    why: 'the app (build 995) prints OC 2 on Allarus Custodians and Custodian Wardens, as VS Data records; the catalogue’s OC 3 is stale',
+  },
+  {
+    check: 'datasheet',
     units: /^genestealer-cults\.achilles-ridgerunners$/,
     detail:
       /^characteristics or abilities differ with genestealer-cults\.achilles-ridgerunners\.spotter with genestealer-cults\.achilles-ridgerunners\.survey-augur, which loses Survey Augur$/,
