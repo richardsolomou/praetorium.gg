@@ -107,13 +107,24 @@ export function swapGroupsOf(model: LoadoutModel, choices: readonly LoadoutChoic
  */
 export function drawsAsSwaps(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
   const groups = swapGroupsOf(model, choices)
+  const pieces = (choice: LoadoutChoice) => choice.options.flatMap((option) => partsOf(option.name).map((part) => partWeapon(part).name))
+  // An add-on's pieces get a row of their own each, so one the model holds or another group gives, as a Chaos Rhino's
+  // second Combi-bolter, keeps the counted card.
+  const addOn = (choice: LoadoutChoice) =>
+    choice.addsOnly &&
+    choice.optional &&
+    !pieces(choice).some(
+      (name) =>
+        model.fixed.some((piece) => sameWargear(piece.name, name)) ||
+        groups.some((other) => other.choice !== choice && overlaps(pieces(other.choice), [name])),
+    )
   return (
     modelCount(model, choices) === 1 &&
     model.members.every((member) => !member.choiceKey) &&
     groups.length > 0 &&
     groups.every(
       ({ choice, gone }) =>
-        (gone.length > 0 || choice.addsOnly) &&
+        (gone.length > 0 || addOn(choice)) &&
         choice.ownSlot &&
         choice.room <= 1 &&
         !choice.carried &&
