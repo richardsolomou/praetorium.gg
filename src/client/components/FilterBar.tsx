@@ -493,8 +493,10 @@ function FacetChoices({
           clearLabel="Clear"
         />
       ) : null}
-      {dimension.multiple && included.length > 1 ? (
+      {dimension.multiple ? (
+        // Always drawn, so choosing a second value never pushes the list down; it only matters from two.
         <ToggleGroup
+          disabled={included.length < 2}
           value={[all ? 'all' : 'any']}
           onValueChange={(value) => {
             if (value[0]) write(included, excluded, value[0] === 'all')
@@ -567,7 +569,7 @@ function FacetRow({
         </span>
         {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
         <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.label}</span>
-        {option.detail ? <span className="readout text-2xs text-faint">{option.detail}</span> : null}
+        {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
       </button>
       <button
         type="button"

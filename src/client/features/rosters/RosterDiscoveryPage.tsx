@@ -27,6 +27,7 @@ import {
   discoveredRostersQuery,
   discoveredTournamentListsQuery,
   factionIndexQuery,
+  factionQuery,
   friendshipsQuery,
   gameReferencesQuery,
   invalidateSavedRosters,
@@ -111,6 +112,11 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
   )
   const detachments = new Map(chosenFactions.flatMap((faction) => faction.detachments.map(({ id, name }) => [id, name] as const)))
+  const detachmentPoints = new Map(
+    useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) }).flatMap(({ data }) =>
+      (data?.detachments ?? []).map(({ id, points }) => [id, points] as const),
+    ),
+  )
   // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
   // Crucible datasheets would bury the units lists field.
   const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
@@ -143,7 +149,12 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       pinned: true,
       multiple: true,
       groups: ungrouped(
-        [...detachments].map(([value, label]) => ({ label, value })).toSorted((left, right) => left.label.localeCompare(right.label)),
+        [...detachments]
+          .map(([value, label]) => {
+            const points = detachmentPoints.get(value)
+            return { label, value, ...(points == null ? {} : { detail: `${points} DP` }) }
+          })
+          .toSorted((left, right) => left.label.localeCompare(right.label)),
       ),
     },
     { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: unitGroups },
