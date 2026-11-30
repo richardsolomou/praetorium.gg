@@ -137,7 +137,13 @@ export function CombatantCard({
   const stepped = Boolean(battleUnit || !unit || unit.size.resizable)
   const unready = !pick ? 'Choose a unit first' : !ready ? 'Loading the unit…' : undefined
   const busy = optimizer.busy ? 'Wait for the optimization to finish' : unready
-  const unscored = unready ?? (optimizer.enabled ? undefined : 'Choose a defender first')
+  const unscored =
+    unready ??
+    (optimizer.enabled
+      ? undefined
+      : combatant.sheets.data?.attachmentErrors.length
+        ? 'Fix the attachments to optimize'
+        : 'Choose a defender first')
   const warmLoadout = (index: number) => {
     const memberPick = picks.positioned[index]
     if (ready && memberPick)

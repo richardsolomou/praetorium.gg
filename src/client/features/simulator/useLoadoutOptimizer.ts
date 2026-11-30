@@ -77,8 +77,10 @@ export function useLoadoutOptimizer(combatant: Combatant) {
     setBusy(false)
     setProgress(0)
   }
+  // The simulator calculates an illegal pairing as set up, but the search only walks legal loadouts and refuses one it starts from.
+  const illegal = Boolean(combatant.sheets.data?.attachmentErrors.length)
   const optimize = async (mode: LoadoutOptimizationMode = 'combined') => {
-    if (!context?.scoring || !combatant.ready || active.current || combatant.battleUnit) return
+    if (!context?.scoring || !combatant.ready || illegal || active.current || combatant.battleUnit) return
     const controller = new AbortController()
     const workers: Worker[] = []
     const started = performance.now()
@@ -307,7 +309,7 @@ export function useLoadoutOptimizer(combatant: Combatant) {
   }
   return {
     available: Boolean(context) && !combatant.battleUnit,
-    enabled: Boolean(context?.scoring) && combatant.ready,
+    enabled: Boolean(context?.scoring) && combatant.ready && !illegal,
     busy,
     progress,
     error,

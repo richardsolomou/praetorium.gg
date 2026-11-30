@@ -7,6 +7,7 @@ import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import { readableCombatant } from './readableRules'
+import { hasUnloadedMember } from './attachmentProblems'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
 import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
 import type { RosterOwner } from './rosterOwners'
@@ -278,7 +279,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
           models: battleUnit ? models : unit.size.models,
           damage,
           carriers: survivors ?? [],
-          allocationRequired: !survivors || Boolean(sheets.data.attachmentErrors.length),
+          // An illegal pairing, such as a Support unit standing alone, is still worked out as set up: the card shows the broken rule.
+          allocationRequired: !survivors || hasUnloadedMember(sheets.data.attachmentErrors),
           rules: activeRules,
           ruleChoices,
           appliedDefenceSources: appliedDefenceSources(readable?.rules ?? []),

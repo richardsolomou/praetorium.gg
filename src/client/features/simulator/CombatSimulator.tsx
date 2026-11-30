@@ -15,6 +15,7 @@ import type { RosterNavigation } from './SideUnitPicker'
 import { RosterCombatComparison } from './RosterCombatComparison'
 import { parseUnitChoice, SINGLE_UNIT, unitChoiceId } from './MatchupSidePicker'
 import { type Combatant, type CombatRoster, useCombatant } from './useCombatant'
+import { hasUnloadedMember } from './attachmentProblems'
 import { attachedUnit } from '../../../core/attachedUnits'
 import {
   decodeSimulatorState,
@@ -476,8 +477,8 @@ export function CombatSimulatorMatchup({
       pending={!attacker.ready || !defender.ready}
       failed={failed}
       invalidAttachments={{
-        attacker: Boolean(attacker.sheets.data?.attachmentErrors.length),
-        defender: Boolean(defender.sheets.data?.attachmentErrors.length),
+        attacker: hasUnloadedMember(attacker.sheets.data?.attachmentErrors),
+        defender: hasUnloadedMember(defender.sheets.data?.attachmentErrors),
       }}
       inDialog={inDialog}
       loadoutSpace={attacker.loadoutSpace}
