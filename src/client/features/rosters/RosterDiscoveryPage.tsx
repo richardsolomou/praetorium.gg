@@ -557,7 +557,7 @@ function DiscoverResults({
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
-  useDiscoverReloadScroll({ pending, fetching, canFetch: canFetch && !next.isFetchNextPageError, loadMore })
+  const scroll = useDiscoverReloadScroll({ rows: ordered, pending, fetching, canFetch: canFetch && !next.isFetchNextPageError, loadMore })
   const checking = !rankFirst && tournamentPages.some((page) => page.checking)
   const failures = [
     { label: 'trending lists', enabled: trending, query: ranked },
@@ -567,7 +567,7 @@ function DiscoverResults({
   ].filter(({ enabled, query }) => enabled && query.isError && !query.isFetchNextPageError)
 
   return (
-    <section className="space-y-3">
+    <section ref={scroll.container} className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
       {ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
       {failures.map(({ label, query }) => (
@@ -585,7 +585,13 @@ function DiscoverResults({
           <DiscoveredRosterSkeleton />
         </div>
       ) : ordered.length ? (
-        <VirtualRosterRows rows={ordered} rowKey={(row) => row.key} wrap={wrapDiscoverRows}>
+        <VirtualRosterRows
+          rows={ordered}
+          rowKey={(row) => row.key}
+          wrap={wrapDiscoverRows}
+          restoreIndex={scroll.restoreIndex}
+          onRestored={scroll.finishRestore}
+        >
           {(row) => {
             switch (row.source) {
               case 'community':
