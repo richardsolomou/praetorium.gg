@@ -45,6 +45,8 @@ export type CombatRule = {
   reading?: CombatReading
   /** The ability profile of the wargear whose holders the rule's bearer-only effects reach. */
   heldBy?: string
+  /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
+  vsDataId?: string
 }
 /**
  * What a rule's words decide in combat for one placement: the compiled choices, or the choices

@@ -547,11 +547,20 @@ function rosterCombatRules(
         if (!granted(rule) && !typed.some((other) => JSON.stringify(other.facts!.combat) === JSON.stringify(rule.facts!.combat)))
           typed.push(rule)
       for (const rule of typed) {
-        // Its card's words still give the summary every rule label reads, though its effects come from VS Data.
-        const description = cards.find((card) => reads(card, rule))?.description ?? ''
+        // Its card's words still give the summary every rule label reads, though its effects come from VS Data; one no card
+        // prints shows VS Data's summary by its id.
+        const description = cards.find((card) => reads(card, rule))?.description
         const { name, facts } = rule
         add(
-          { id: `detachment:${option.id}:${name}`, name, source: option.name, description, scope: 'detachment', appliedAs },
+          {
+            id: `detachment:${option.id}:${name}`,
+            name,
+            source: option.name,
+            description: description ?? '',
+            scope: 'detachment',
+            appliedAs,
+            ...(description ? {} : { vsDataId: rule.id }),
+          },
           { origin: 'listed' },
           undefined,
           facts,

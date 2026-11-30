@@ -113,7 +113,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                     side={side}
                     rule={rule}
                     unit={unitOf(holder)}
-                    owners={{ abilities: holder?.sheet?.abilities ?? [] }}
+                    owners={{ abilities: holder?.sheet?.abilities ?? [], catalogueId: combatant.catalogueId }}
                     rules={combatant.sheets.data?.selected?.keywordRules}
                   />
                 )
