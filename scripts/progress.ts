@@ -210,15 +210,15 @@ const pairs = (release: Release): Row | null => {
 // A pair's host after its role, as the parity lists it ("leads Intercessor Squad").
 const hostOf = (pair: string) => pair.slice(pair.indexOf(' ') + 1)
 const settledPairs = (release: Release): Row | null => {
-  const agreeing = pairs(release)
-  if (!agreeing || !release.attachments) return null
+  const measured = pairs(release)
+  if (!measured || !release.attachments) return null
   const open = Object.entries(release.attachments.attachments).reduce((total, [key, found]) => {
     const joiner = key.slice(key.indexOf(' / ') + ' / '.length)
     const unsettledAdded = new Set([...found.readerMissed, ...found.unhosted]).size
     const unruledLost = found.lost.filter((pair) => !ruled.has(`${joiner}\u0000${hostOf(pair)}`)).length
     return total + unsettledAdded + unruledLost
   }, 0)
-  return { kind: '', done: agreeing.total - open, total: agreeing.total }
+  return { kind: '', done: measured.total - open, total: measured.total }
 }
 const transports = (release: Release): Row | null =>
   release.attachments
