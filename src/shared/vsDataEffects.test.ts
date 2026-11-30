@@ -316,3 +316,8 @@ it('keeps a save only units with some keywords have apart from one the whole uni
 it('shows no invulnerable save on the datasheet when it holds against ranged attacks alone', () => {
   expect(textFactsOfVsData({ invulnerableSave: { roll: 4, against: 'ranged' } }).invulnerableSave).toBeUndefined()
 })
+
+it('gives a list the destroyed models a rule returns', () => {
+  const entries = [{ kind: 'return', to: 'target', models: { dice: 1, sides: 3, bonus: 3 }, upTo: true }]
+  expect(textFactsOfVsData({ restores: { entries } }).restores).toEqual(entries)
+})

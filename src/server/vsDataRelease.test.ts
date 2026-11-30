@@ -666,6 +666,16 @@ it('keeps each record’s effect blocks beside its summaries, naming the rules t
   })
 })
 
+it('keeps the destroyed models a Stratagem returns', () => {
+  fs.rmSync(directory, { recursive: true })
+  const restores = { entries: [{ kind: 'return', to: 'target', models: { dice: 1, sides: 3, bonus: 3 }, upTo: true }] }
+  const stratagem = { ...record, data: { ruleType: 'stratagem', facts: { format: 'vs-data-facts', version: '1', fields: { restores } } } }
+  writeFiles(directory, vsDataReleaseFiles([stratagem]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].restores).toEqual(restores)
+})
+
 it('holds back an effect block Praetorium cannot read as unresolved', () => {
   fs.rmSync(directory, { recursive: true })
   const fields = { reminder: { timings: [{ at: 'turn-start', turn: 'own', during: 'the battle' }] } }

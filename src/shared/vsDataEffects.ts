@@ -264,6 +264,55 @@ const reminderSchema = z.strictObject({
   ),
   whileDestroyed: z.literal(true).optional(),
 })
+const restoreCount = z.union([z.int().min(1), diceSchema])
+const restoreConditions = z
+  .array(z.union([conditionSchema, z.strictObject({ kind: z.literal('below-starting-strength') })]))
+  .min(1)
+const restoresSchema = z.strictObject({
+  entries: z
+    .array(
+      z.strictObject({
+        kind: z.enum(['return', 'revive', 'new-unit']),
+        to: z.enum(['unit', 'led-unit', 'friendly', 'target', 'self']),
+        when: z
+          .strictObject({
+            phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
+            turn: z.enum(['own', 'opponent', 'any']),
+            start: z.literal(true).optional(),
+          })
+          .optional(),
+        after: z.literal('kill').optional(),
+        destroyed: z.literal(true).optional(),
+        withinInches: z.int().min(1).optional(),
+        recipientKeywords: selectors.optional(),
+        excludedKeywords: selectors.optional(),
+        select: z.literal('one').optional(),
+        models: restoreCount.optional(),
+        upTo: z.literal(true).optional(),
+        all: z.literal(true).optional(),
+        modelKeywords: selectors.optional(),
+        excludedModelKeywords: selectors.optional(),
+        modelNames: z.array(z.string().min(1)).min(1).optional(),
+        bodyguard: z.literal(true).optional(),
+        wounds: z.union([z.literal('full'), z.int().min(1)]).optional(),
+        conditions: restoreConditions.optional(),
+        roll: z.strictObject({ min: z.int().min(2).max(6) }).optional(),
+        limit: z.enum(['once-per-phase', 'once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+        instead: z
+          .array(
+            z.strictObject({
+              conditions: restoreConditions,
+              models: restoreCount.optional(),
+              upTo: z.literal(true).optional(),
+              all: z.literal(true).optional(),
+            }),
+          )
+          .min(1)
+          .optional(),
+      }),
+    )
+    .min(1),
+})
 const rosterSchema = z.strictObject({
   addsUnits: z
     .array(z.strictObject({ unit: z.string().min(1), trigger: z.enum(['shooting', 'kill']), shared: z.boolean() }))
@@ -315,6 +364,7 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
+  restores: orUnresolved(restoresSchema).optional(),
   roster: orUnresolved(rosterSchema).optional(),
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
@@ -345,6 +395,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'reminder',
+  'restores',
   'roster',
   'attachment',
   'options',
@@ -742,6 +793,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const reserves = blockOf(blocks, 'reserves')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
+  const restores = blockOf(blocks, 'restores')
   const roster = blockOf(blocks, 'roster')
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
@@ -832,6 +884,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
+    ...(restores ? { restores: restores.entries } : {}),
     ...(attachment?.units
       ? {
           attachment: {

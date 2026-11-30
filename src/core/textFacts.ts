@@ -11,6 +11,37 @@ import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
  */
 export type VsRecordFacts = Readonly<Record<string, TextFacts>>
 
+/** A count of models: a number, or dice (`dice` × D`sides` + `bonus`). */
+type RestoreCount = number | { dice: number; sides: 3 | 6; bonus: number }
+/**
+ * Destroyed models a rule brings back, or the rule's own model set back up, or a destroyed unit added again: one entry of
+ * VS Data's `restores` block, read as VS Data's rule facts format describes it.
+ */
+export type Restore = {
+  kind: 'return' | 'revive' | 'new-unit'
+  to: 'unit' | 'led-unit' | 'friendly' | 'target' | 'self'
+  when?: { phase: 'command' | 'movement' | 'shooting' | 'charge' | 'fight' | 'any'; turn: 'own' | 'opponent' | 'any'; start?: true }
+  after?: 'kill'
+  destroyed?: true
+  withinInches?: number
+  recipientKeywords?: string[]
+  excludedKeywords?: string[]
+  select?: 'one'
+  models?: RestoreCount
+  upTo?: true
+  all?: true
+  modelKeywords?: string[]
+  excludedModelKeywords?: string[]
+  modelNames?: string[]
+  bodyguard?: true
+  wounds?: 'full' | number
+  /** VS Data's conditions, as its combat choices give them, and `below-starting-strength` for the receiving unit. */
+  conditions?: ({ kind: string } & Readonly<Record<string, unknown>>)[]
+  roll?: { min: number }
+  limit?: 'once-per-phase' | 'once-per-turn' | 'once-per-round' | 'once-per-battle'
+  instead?: { conditions: ({ kind: string } & Readonly<Record<string, unknown>>)[]; models?: RestoreCount; upTo?: true; all?: true }[]
+}
+
 /**
  * What the roster rules read from a rules text, kept beside its token.
  *
@@ -54,6 +85,8 @@ export type TextFacts = {
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /** The destroyed models the rule brings back, as VS Data's `restores` block states them. */
+  restores?: Restore[]
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
