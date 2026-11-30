@@ -303,7 +303,9 @@ function standing(present: readonly Selection[], option: { id: string; definitio
 /**
  * Some of a model selection's bodies, from `offset`, as a selection of their own. A count the
  * selection stores for all its bodies, as a squad's collective chainswords are, is shared out
- * rather than copied, so splitting five marines by pistol still leaves five chainswords.
+ * rather than copied, so splitting five marines by pistol still leaves five chainswords. Gear the
+ * data puts on every body goes to each part by its bodies, since a model grown by its count can
+ * still store the smaller squad's total, which shared out would leave a body without it.
  */
 function part(model: Selection, offset: number, count: number, index: CatalogueIndex): Selection {
   const bodies = model.count ?? 1
@@ -318,7 +320,8 @@ function part(model: Selection, offset: number, count: number, index: CatalogueI
         const definition = index.definitions.get(child.id)
         if (!definition || resolve(definition, index).type === 'model') return [child]
         if (!storesUnitTotal(definition, holder, index)) return [within(child)]
-        const held = share(child.count ?? 1)
+        const each = requiredCount(definition, index)
+        const held = each > 0 ? each * count : share(child.count ?? 1)
         return held > 0 ? [{ ...child, count: held }] : []
       }),
     }
