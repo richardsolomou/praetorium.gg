@@ -86,6 +86,18 @@ const awardSchema = z.object({
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
 
+const actionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  card: z.string(),
+  aliases: z.array(z.string()).optional(),
+  starts: z.object({
+    phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']),
+    turn: z.enum(['own', 'opponent', 'any']),
+    at: z.literal('start').optional(),
+    fromRound: z.number().int().min(2).optional(),
+  }),
+})
 /** A VS Data mission pack, format 1: what a player decides and scores in one pack. */
 export const vsDataMissionPackSchema = z.object({
   formatVersion: z.literal(1),
@@ -145,6 +157,11 @@ export const vsDataMissionPackSchema = z.object({
         .catch(undefined),
     }),
   ),
+  // When a card's action can be started; an action this reader cannot read is left out, so its reminder keeps the default.
+  actions: z
+    .array(z.unknown())
+    .default([])
+    .transform((actions) => actions.flatMap((action) => actionSchema.safeParse(action).data ?? [])),
 })
 
 const terrainPointSchema = z.object({ x: z.number(), y: z.number() })
