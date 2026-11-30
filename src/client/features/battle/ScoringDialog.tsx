@@ -359,8 +359,8 @@ function AwardRow({
 }) {
   const limit = award.trigger.timing === 'end-of-battle' ? Math.min(awardLimit(award) ?? 100, 100) : awardLimit(award)
 
-  return (
-    <div className="flex items-center gap-3 px-3 py-2">
+  const condition = (
+    <>
       {join ? (
         <span className="shrink-0 text-2xs text-faint" aria-label={join === 'or' ? 'Alternative objective' : 'Additional objective'}>
           {join}
@@ -375,8 +375,14 @@ function AwardRow({
           </span>
         ) : null}
       </span>
-      {counted(award) ? (
-        <>
+    </>
+  )
+  // A count's stepper and total would leave its wording one word wide on a phone, so they take a line of their own.
+  if (counted(award))
+    return (
+      <div className="space-y-2 px-3 py-2">
+        <div className="flex items-center gap-3">{condition}</div>
+        <div className="flex items-center justify-end gap-3">
           <Stepper
             label={`${card.name}: ${award.per?.replaceAll('-', ' ') ?? 'times scored'}`}
             count={times}
@@ -390,17 +396,20 @@ function AwardRow({
             touch
           />
           <span className={`${VP} min-h-8 ${times > 0 ? tone.mark : 'border-edge text-dim'}`}>{awardTotal(award, times)} VP</span>
-        </>
-      ) : (
-        <Chip
-          label={`${award.vp} VP`}
-          chosen={times > 0}
-          pending={pending}
-          ariaLabel={`${card.name} plus ${award.vp}`}
-          tone={tone}
-          onPress={() => onAnswer(times > 0 ? 0 : 1)}
-        />
-      )}
+        </div>
+      </div>
+    )
+  return (
+    <div className="flex items-center gap-3 px-3 py-2">
+      {condition}
+      <Chip
+        label={`${award.vp} VP`}
+        chosen={times > 0}
+        pending={pending}
+        ariaLabel={`${card.name} plus ${award.vp}`}
+        tone={tone}
+        onPress={() => onAnswer(times > 0 ? 0 : 1)}
+      />
     </div>
   )
 }
