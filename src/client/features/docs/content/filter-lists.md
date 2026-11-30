@@ -5,6 +5,7 @@ Every tab of [Battles](/battles) and [Rosters](/rosters) has a search box and a 
 - On Friends and Public, the search finds a roster by its name, its owner, its faction or a detachment. On Played, it also finds an army by the factions it played against: type `vs Orks` for armies that faced Orks.
 - **Choose several values** in one filter to see anything matching any of them. **Detachment** and **Unit** can ask for **All of these** instead, for lists that field every unit you chose or take every detachment you chose from their faction: with two factions chosen, a list of either faction counts when it takes all of its own faction's detachments.
 - Press the **ban** icon beside a value to rule it out. A value you ruled out is struck through.
+- What you have chosen or ruled out is listed first, under **Chosen**, each time you open a filter.
 - Filters of different kinds combine, so each one you add narrows the list further.
 - **Legality** and **Points** work from each list's current price, on every roster tab.
 - Once you choose a faction, **Unit** lists the units that faction can take in matched play, its own first and then each faction it can bring allies from, and finds rosters that field the ones you pick, whichever rules version they were built under.

@@ -479,8 +479,10 @@ function FacetChoices({
     write(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
   const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
   const allRefused = included.some((value) => refusalOf(value, true))
+  // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
+  const [held] = useState(() => new Set([...included, ...excluded]))
   const seen = new Set<string>()
-  const groups = dimension.groups
+  const groups = [{ label: 'Chosen', items: optionsOf(dimension.groups).filter((option) => held.has(option.value)) }, ...dimension.groups]
     .map((group) => ({
       ...group,
       items: group.items.filter((option) => {
