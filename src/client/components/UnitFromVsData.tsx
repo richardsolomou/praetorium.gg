@@ -169,6 +169,8 @@ export function unitTransport(unit: VsDataUnit): Line[] {
   const transport = unit.transport
   if (!transport) return []
   const selectors = (names: readonly string[]) => listed(names.map(bold))
+  const moreWounds = (wounds: number | undefined) =>
+    wounds === undefined ? '' : ` with more than ${wounds} Wound${wounds === 1 ? '' : 's'}`
   const loads = (transport.loads ?? []).map((load) =>
     line(
       ...listed(
@@ -182,10 +184,20 @@ export function unitTransport(unit: VsDataUnit): Line[] {
   )
   return [
     ...(loads.length ? [line('Carries ', ...listed(loads), '.')] : []),
-    ...(transport.excluded ?? []).map((excluded) => line('Cannot carry ', selectors(excluded.selectors), ' models.')),
+    ...(transport.excluded ?? []).map(({ selectors: named, moreWoundsThan, except }) =>
+      line(
+        'Cannot carry ',
+        ...(named?.length ? [...selectors(named), ' models'] : ['models']),
+        moreWounds(moreWoundsThan),
+        ...(except?.length ? [', except ', ...selectors(except), ' models'] : []),
+        '.',
+      ),
+    ),
     ...(transport.space ?? []).map((space) =>
       line(
-        space.selectors?.length ? [...selectors(space.selectors), ' models take'] : 'Each model takes',
+        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
+        moreWounds(space.moreWoundsThan),
+        space.selectors?.length ? ' take' : ' takes',
         ` the space of ${space.size} models.`,
       ),
     ),
