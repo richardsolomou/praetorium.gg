@@ -30670,16 +30670,6 @@
     },
     "9770-3a56-619e-f390": {
       "choices": {
-        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|874b-94c1-15d7-d286": {
-          "options": {
-            "space-marines.lieutenant.lieutenant-bolt-pistol-and-ceramite-fists-and-master-crafted-bolter": {
-              "space-marines.lieutenant.2-master-crafted-power-weapon-and-neo-volkite-pistol": -1
-            },
-            "space-marines.lieutenant.lieutenant-bolt-pistol-and-master-crafted-bolter": {
-              "space-marines.lieutenant.master-crafted-power-weapon-and-neo-volkite-pistol": 1
-            }
-          }
-        },
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|b9ae-4969-6cee-ac83": {
           "options": {}
         },
@@ -30741,6 +30731,7 @@
       "unit": "space-marines.lieutenant",
       "unmatched": [
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|00df-1946-78b9-13cb",
+        "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/0f0f-6c54-d0a0-fa2a|874b-94c1-15d7-d286",
         "1752-282a-4c3d-d4a5/a1f2-12d9-5a4c-a524/bb4a-8d17-2abd-b303|bb4a-8d17-2abd-b303",
         "1752-282a-4c3d-d4a5|a1f2-12d9-5a4c-a524"
       ]
