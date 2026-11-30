@@ -115,6 +115,12 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const tournament = useInfiniteQuery({
     ...discoveredTournamentListsQuery(tournamentFilter(search, factions)),
     enabled: discover && sources.tournament && (!search.faction || indexResult.isSuccess),
+    placeholderData: keepPreviousData,
+  })
+  const ranked = useInfiniteQuery({
+    ...trendingRostersQuery(trendingFilters(search, factions)),
+    enabled: discover && search.order === 'trending',
+    placeholderData: keepPreviousData,
   })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' && Boolean(me) })
   const families = factionFamilies(factions)
@@ -123,22 +129,50 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     (faction) =>
       chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
   )
-  const detachments = new Map(chosenFactions.flatMap((faction) => faction.detachments.map(({ id, name }) => [id, name] as const)))
-  const factionDetails = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) }).flatMap(({ data }) =>
-    data ? [data] : [],
+  const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
+  // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
+  const offeredDetachments = byId(
+    chosenFactions.flatMap((faction, index) => {
+      const detail = details[index]?.data
+      const priced = byId(detail?.detachments ?? [])
+      return faction.detachments.map(({ id, name }) => ({
+        ...priced.get(id),
+        id,
+        name,
+        faction: faction.displayName,
+        battleSizes: detail?.battleSizes,
+      }))
+    }),
   )
-  const offeredDetachments = byId(factionDetails.flatMap((faction) => faction.detachments))
-  const battleSizes = factionDetails[0]?.battleSizes
   // A list at any battle size the filter allows could take a combination, so it is refused only when every one refuses
-  // it, with the reason the largest gives.
+  // it, with the reason the largest gives. A list is one faction's, so only that faction's choices limit it.
   const sizeLimits = facets.size?.in.length ? facets.size.in.map(Number) : GAME_SIZES.map(({ limit }) => limit)
   const refuseDetachment = (value: string, others: readonly string[]) => {
     const detachment = offeredDetachments.get(value)
-    const chosen = others.flatMap((id) => offeredDetachments.get(id) ?? [])
+    const chosen = others.flatMap((id) => offeredDetachments.get(id) ?? []).filter((other) => other.faction === detachment?.faction)
     if (!detachment || !chosen.length) return null
-    const refusals = sizeLimits.map((limit) => detachmentRefusal(detachment, chosen, limit, [], battleSizes))
+    const refusals = sizeLimits.map((limit) => detachmentRefusal(detachment, chosen, limit, [], detachment.battleSizes))
     return refusals.every(Boolean) ? refusals.at(-1)!.reason : null
   }
+  const detachmentGroups = [...groupBy(offeredDetachments.values(), (detachment) => detachment.faction)].map(([label, offered]) => ({
+    label,
+    items: offered
+      .toSorted((left, right) => (left.points ?? Infinity) - (right.points ?? Infinity) || left.name.localeCompare(right.name))
+      .map(({ id, name, points }) => ({
+        label: name,
+        value: id,
+        ...(points == null
+          ? {}
+          : {
+              content: (
+                <>
+                  {name}
+                  <span className="text-faint"> · {points} DP</span>
+                </>
+              ),
+            }),
+      })),
+  }))
   // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
   // Crucible datasheets would bury the units lists field.
   const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
@@ -171,28 +205,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       pinned: true,
       multiple: true,
       refuse: refuseDetachment,
-      groups: ungrouped(
-        [...detachments]
-          .map(([value, label]) => {
-            const points = offeredDetachments.get(value)?.points
-            const cost = points == null ? null : <span className="text-faint"> · {points} DP</span>
-            return {
-              label,
-              value,
-              ...(cost
-                ? {
-                    content: (
-                      <>
-                        {label}
-                        {cost}
-                      </>
-                    ),
-                  }
-                : {}),
-            }
-          })
-          .toSorted((left, right) => left.label.localeCompare(right.label)),
-      ),
+      groups: detachmentGroups,
     },
     { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: unitGroups },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
@@ -272,12 +285,12 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const result = useInfiniteQuery({
     ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort, discover || undefined),
     enabled: !played && (!discover || sources.community) && !signedOutFriends && ready,
-    placeholderData: discover ? undefined : keepPreviousData,
+    placeholderData: keepPreviousData,
   })
   const playedResult = useInfiniteQuery({
     ...playedArmiesQuery(playedFilter(search, factions), discover || undefined),
     enabled: (played || (discover && sources.played)) && ready,
-    placeholderData: discover ? undefined : keepPreviousData,
+    placeholderData: keepPreviousData,
   })
   const shown = result.data?.pages.flatMap((page) => page.rosters) ?? []
   const total = result.data?.pages[0]?.total ?? null
@@ -386,7 +399,9 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             )
           }
           summary={
-            (played ? playedResult : result).isPlaceholderData
+            (discover ? [result, playedResult, tournament, ranked] : [played ? playedResult : result]).some(
+              (query) => query.isPlaceholderData,
+            )
               ? 'Updating…'
               : !discover && !played && active > 0 && total !== null
                 ? countLabel(total, 'roster')
@@ -406,6 +421,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             community={result}
             battles={playedResult}
             tournament={tournament}
+            ranked={ranked}
             duplicating={duplicate.isPending ? duplicate.variables : null}
             copying={copyPlayed.isPending ? copyPlayed.variables : null}
             onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
@@ -544,6 +560,7 @@ function DiscoverResults({
   community,
   battles,
   tournament,
+  ranked,
   duplicating,
   copying,
   onDuplicate,
@@ -556,6 +573,7 @@ function DiscoverResults({
   community: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
   battles: ReturnType<typeof useInfiniteQuery<QueryData<typeof playedArmiesQuery>>>
   tournament: ReturnType<typeof useInfiniteQuery<QueryData<typeof discoveredTournamentListsQuery>>>
+  ranked: ReturnType<typeof useInfiniteQuery<QueryData<typeof trendingRostersQuery>>>
   duplicating: Discovered | null
   copying: PlayedArmy | null
   onDuplicate: (entry: Discovered) => void
@@ -565,7 +583,6 @@ function DiscoverResults({
   const navigate = useNavigate()
   const sources = discoverSources(search)
   const trending = search.order === 'trending'
-  const ranked = useInfiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), enabled: trending })
   const open = (list: DiscoverList) => {
     posthog.capture('roster_discovery_opened', { source: list.source, order: trending ? 'trending' : 'recent' })
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
@@ -626,7 +643,9 @@ function DiscoverResults({
   const fetching = rankFirst
     ? ranked.isFetching
     : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
-  const canFetch = rankFirst ? ranked.hasNextPage : before !== -Infinity
+  // Rows still showing the last filters' results hold their place until the new ones arrive, so they load no more.
+  const updating = [community, battles, tournament, ranked].some((query) => query.isPlaceholderData)
+  const canFetch = !updating && (rankFirst ? ranked.hasNextPage : before !== -Infinity)
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
@@ -650,7 +669,7 @@ function DiscoverResults({
   return (
     <section ref={results} className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      {ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
+      {pending || ordered.length ? <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p> : null}
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
           <Problem>Could not load {label}.</Problem>
