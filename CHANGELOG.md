@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.284.1 (2026-11-30)
+
+### Patch Changes
+
+- c1e4d14: [simulator] A Stratagem or Detachment rule shows its own summary: the Adeptus Custodes' Martial Mastery now has one, and Armour of Contempt in Tactical Brethren shows that Detachment's.
+- 3414188: [reference] Crucible datasheets spell weapon keywords and explain them as matched-play datasheets do.
+
 ## 0.284.0 (2026-11-30)
 
 ### Minor Changes
