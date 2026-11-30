@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.283.2 (2026-11-30)
+
+### Patch Changes
+
+- facb4bc: [rosters] Dark Reapers, Dragon Knights, Fire Dragons, Howling Banshees, Striking Scorpions, Swooping Hawks, Warp Spiders and Wraithblades are now built as the official app prints them.
+- facb4bc: [rosters] Cadian Shock Troops, Catachan Jungle Fighters, Death Korps of Krieg, Krieg Combat Engineers, Tempestus Scions and the Militarum Tempestus Command Squad are now built as the official app prints them.
+- facb4bc: [rosters] Chaos Bikers, Chosen, Nemesis Claw, Possessed, Deathshroud Terminators, Plague Marines, Infractors, Tormentors, Rubric Marines, Tzaangors and Khorne Berzerkers are now built as the official app prints them.
+- facb4bc: [rosters] Sanctifiers, Zephyrim Squads, Infiltrator Squads, Spectrus Kill Teams, Aquila and Deathwatch Kill Teams, Inquisitorial Agents and Subductor Squads are now built as the official app prints them.
+- facb4bc: [rosters] Hellions, Incubi, Reavers, Acolyte Hybrids with Autopistols, the Hekaton Land Fortress, Hernkyn Pioneers, Canoptek Macrocytes and Lychguard are now built as the official app prints them.
+
 ## 0.283.1 (2026-11-30)
 
 ### Patch Changes
