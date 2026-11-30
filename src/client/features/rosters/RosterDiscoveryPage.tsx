@@ -11,12 +11,11 @@ import {
   type RosterAudience,
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
-import { facetMatches, facetText } from '../../../core/listFilter'
+import { facetText, parseFacet } from '../../../core/listFilter'
 import { byId, groupBy, uniqueBy } from '../../../core/collections'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
-import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
-import { DISCOVERY_COUNT_FACETS, rulesVersionStatus } from '../../../core/rosterDiscoveryScope'
+import { DISCOVERY_COUNT_FACETS } from '../../../core/rosterDiscoveryScope'
 import { DISCOVER_COUNT_FACETS } from '../../../core/discoverCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
@@ -74,6 +73,7 @@ import { battleOutcomeStage } from '../../battleStage'
 import { OwnerLink } from './OwnerLink'
 import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch } from './rosterSearch'
 import {
+  chosenFactionsOf,
   DISCOVER_SOURCES,
   discoverCountsFilter,
   discoverSources,
@@ -94,6 +94,7 @@ import { shortName } from './builder/factions'
 import { copiesDimension, keptCopies, loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
+import { unitAddressing } from './unitAddress'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -112,38 +113,51 @@ const RESULT_GROUPS = ungrouped([
 ])
 
 /** Other players' public rosters, a signed-in player's friends' public rosters, or armies from finished public battles. */
-export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | 'played' | 'discover'; search: DiscoverSearch }) {
+export function RosterDiscoveryPage({ view, search: address }: { view: RosterAudience | 'played' | 'discover'; search: DiscoverSearch }) {
   const discover = view === 'discover'
-  const sources = discoverSources(search)
-  const trending = discover && search.order === 'trending'
+  const sources = discoverSources(address)
+  const trending = discover && address.order === 'trending'
   const played = view === 'played'
   const navigate = useNavigate()
   const path = useRouterState({ select: (state) => state.location.href })
   const { data: me } = useQuery(meQuery())
   const indexResult = useQuery(factionIndexQuery())
-  const ready = !search.faction || indexResult.isSuccess
   const factions = indexResult.data?.factions ?? []
+  const chosenFactions = chosenFactionsOf(discoveryFilter(address, factions), factions)
+  // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
+  // Crucible datasheets would bury the units lists field.
+  const unitLists = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) })
+  const offered = unitLists.flatMap(({ data = [] }, index) =>
+    data
+      .filter((unit) => !unit.nonMatchedPlay)
+      .map((unit) => ({
+        ...unit,
+        catalogueId: chosenFactions[index]!.id,
+        from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
+      })),
+  )
+  const unique = uniqueBy(offered, (unit) => unit.id)
+  // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
+  const addressing = unitAddressing(unique)
+  const search = addressing.read(address)
+  const ready =
+    (!search.faction || indexResult.isSuccess) && (!(address.unit || address.copies) || unitLists.every((list) => list.isSuccess))
   const filter = discoveryFilter(search, factions)
   const facets = facetsOf(search, [...DISCOVER_FACETS, ...DISCOVERY_FACETS])
   const { favourites } = useFavouriteFactions(Boolean(me))
   const { data: references } = useQuery(gameReferencesQuery())
   const tournament = useInfiniteQuery({
     ...discoveredTournamentListsQuery(tournamentFilter(search, factions)),
-    enabled: discover && sources.tournament && (!search.faction || indexResult.isSuccess),
+    enabled: discover && sources.tournament && ready,
     placeholderData: keepPreviousData,
   })
   const trendingRows = useInfiniteQuery({
     ...trendingRostersQuery(trendingFilters(search, factions)),
-    enabled: discover && search.order === 'trending',
+    enabled: discover && search.order === 'trending' && ready,
     placeholderData: keepPreviousData,
   })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' && Boolean(me) })
   const families = factionFamilies(factions)
-  const chosenFamilies = new Set(filter.faction?.in ?? [])
-  const chosenFactions = factions.filter(
-    (faction) =>
-      chosenFamilies.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
-  )
   const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
   // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
   const offeredDetachments = byId(
@@ -188,20 +202,8 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
             }),
       })),
   }))
-  // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
-  // Crucible datasheets would bury the units lists field.
-  const offered = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) }).flatMap(({ data = [] }, index) =>
-    data
-      .filter((unit) => !unit.nonMatchedPlay)
-      .map((unit) => ({
-        ...unit,
-        catalogueId: chosenFactions[index]!.id,
-        from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
-      })),
-  )
   const chosenUnits = facets.unit?.in ?? []
   const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
-  const unique = uniqueBy(offered, (unit) => unit.id)
   const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
   // The Detachments chosen for one faction, which offer its Enhancements.
   const detachmentsOf = (catalogueId: string) =>
@@ -339,15 +341,23 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       })
     : dimensions
   const sort = search.sort ?? 'updated-desc'
+  // Filters are read by unit ID and written back by slug.
   const choose = (next: DiscoverSearch, ranked = trending) =>
     void navigate({
       to: '/rosters',
-      search: { view, sort: search.sort, ...next, order: ranked ? 'trending' : undefined },
+      search: {
+        view,
+        sort: search.sort,
+        ...next,
+        unit: addressing.write('unit', parseFacet(next.unit)),
+        copies: addressing.write('copies', parseFacet(next.copies)),
+        order: ranked ? 'trending' : undefined,
+      },
       replace: true,
       resetScroll: false,
     })
-  const { sort: _sort, order: _order, ...address } = search
-  const active = Object.values(address).filter(Boolean).length
+  const { sort: _sort, order: _order, ...filtersAddress } = address
+  const active = Object.values(filtersAddress).filter(Boolean).length
   const dates = periodSearch(search)
 
   // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
@@ -459,7 +469,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
                 }
               : undefined
           }
-          address={address}
+          address={filtersAddress}
           onApply={(next) => choose(next)}
           sort={
             discover ? (
@@ -487,7 +497,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
 
         {discover ? (
           <DiscoverResults
-            search={search}
+            search={address}
             factions={factions}
             dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
             community={result}
