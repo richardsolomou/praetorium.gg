@@ -196,14 +196,21 @@ export function rosterCombatant(
   if (!described) return null
   const sheet = withVsKeywords(loaded, data, context, data.pickIndex, described)
   const members = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)].filter((index) => !data.inactivePicks?.includes(index))
-  const projectionErrors: { entryId: string; entryName: string; message: string }[] = []
+  // `unloaded` marks a member whose datasheet is missing, which no estimate can stand in for; a rule the pairing breaks
+  // still leaves every member's datasheet readable.
+  const projectionErrors: { entryId: string; entryName: string; message: string; unloaded: true }[] = []
   const companions = members
     .filter((index) => index !== data.pickIndex)
     .flatMap((pickIndex) => {
       const pick = data.picks[pickIndex]!
       const unit = context.unitSelections.find((candidate) => candidate.pickIndex === pickIndex)
       const unavailable = () => {
-        projectionErrors.push({ entryId: pick.entryId, entryName: pick.entryId, message: 'attached unit could not be loaded' })
+        projectionErrors.push({
+          entryId: pick.entryId,
+          entryName: pick.entryId,
+          message: 'attached unit could not be loaded',
+          unloaded: true,
+        })
         return []
       }
       if (!unit) return unavailable()

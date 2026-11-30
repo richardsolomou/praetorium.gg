@@ -60,6 +60,11 @@ const currentRules = (rules: Record<string, number>) =>
     ]),
   )
 
+/** Whether an attached member's datasheet could not be loaded, the one attachment problem a calculation cannot work around. */
+export function hasUnloadedMember(errors: readonly { message: string; unloaded?: true }[] | undefined) {
+  return Boolean(errors?.some((error) => error.unloaded))
+}
+
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | null) {
   const [catalogueId, setCatalogueId] = useState(roster?.catalogueId ?? initial?.catalogueId ?? '')
@@ -278,7 +283,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
           models: battleUnit ? models : unit.size.models,
           damage,
           carriers: survivors ?? [],
-          allocationRequired: !survivors || Boolean(sheets.data.attachmentErrors.length),
+          // An illegal pairing, such as a Support unit standing alone, is still worked out as set up: the card shows the broken rule.
+          allocationRequired: !survivors || hasUnloadedMember(sheets.data.attachmentErrors),
           rules: activeRules,
           ruleChoices,
           appliedDefenceSources: appliedDefenceSources(readable?.rules ?? []),

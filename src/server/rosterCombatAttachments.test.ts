@@ -139,7 +139,7 @@ it('reports illegal attachments restored from a link', () => {
 it('reports an attached member that cannot be projected instead of omitting it silently', () => {
   expect(
     rosterCombatant(loaded, null, { ...request, picks: [...request.picks, { entryId: 'missing', attachedTo: 0 }] })?.attachmentErrors,
-  ).toContainEqual({ entryId: 'missing', entryName: 'missing', message: 'attached unit could not be loaded' })
+  ).toContainEqual({ entryId: 'missing', entryName: 'missing', message: 'attached unit could not be loaded', unloaded: true })
 })
 
 const characterRules = {
