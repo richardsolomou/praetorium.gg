@@ -8,10 +8,9 @@ import type { Datasheet, DatasheetRelationship } from '../../../../contracts/cat
 import { datasheetQuery, type Fielded } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfiles'
-import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
+import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
-import { useRuleSummary } from '../../../ruleSummaries'
 import { DatasheetUnit, datasheetUnit, unitTransport, useUnitAbilitySummary, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
@@ -146,7 +145,7 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} rules={sheet.keywordRules} catalogueId={catalogueId} entryId={sheet.id} />
+      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} />
       {sheet.referenceRoute ? (
         <div className="border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
@@ -363,23 +362,12 @@ export function AbilitySummary({
 }
 
 /** A transport's VS Data facts and its rule's summary, shown only where there is either, so neither leaves an empty section. */
-function TransportRule({
-  text,
-  rules,
-  catalogueId,
-  entryId,
-}: {
-  text: string | null
-  rules: KeywordRule[]
-  catalogueId: string
-  entryId: string
-}) {
-  const { summary } = useRuleSummary(text ?? '')
+function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
   const unit = useVsDataUnit(catalogueId, entryId)
   const facts = unit ? unitTransport(unit) : []
-  // A capacity VS Data cannot type, as the Manta's, shows as its summary of the unit's Transport ability instead.
-  const ofUnit = useUnitAbilitySummary('Transport', Boolean(text) && !summary && !facts.length)
-  if (!(text && summary) && !ofUnit && !facts.length) return null
+  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
+  const summary = useUnitAbilitySummary('Transport', Boolean(text))
+  if (!summary && !facts.length) return null
   return (
     <section>
       <h2 className="rubric">Transport</h2>
@@ -389,8 +377,7 @@ function TransportRule({
             <Runs runs={line} />
           </p>
         ))}
-        {text && summary ? <RuleText text={text} rules={rules} /> : null}
-        {ofUnit && !summary ? <RuleSummaryText summary={ofUnit} /> : null}
+        {summary ? <RuleSummaryText summary={summary} /> : null}
       </div>
     </section>
   )
