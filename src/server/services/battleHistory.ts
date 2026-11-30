@@ -11,12 +11,14 @@ export function isSeated(seats: BattleSeats, userId: string) {
   return seats.players.some((player) => player.id === userId)
 }
 
-/** The seat `userId`'s commands are recorded as: their own, or the opener's for the battle's referee; null for anyone else. */
+/**
+ * The seat `userId`'s commands are recorded as: their own, or the opener's for the battle's referee; null for anyone else.
+ * The service also checks a referee still organizes the battle's group.
+ */
 export function actingSeatIn(history: BattleHistory, userId: string): string | null {
   if (isSeated(history, userId)) return userId
-  // Only a battle whose log names them as its referee needs folding to answer.
-  const named = history.log.some(({ command }) => command.kind === 'appoint-referee' && command.refereeId === userId)
-  return named ? refereeSeat(foldHistory(history), userId) : null
+  // `refereeId` as the fold keeps it, read without folding: the core accepts one `appoint-referee`, in setup, and never undoes it.
+  return refereeSeat({ refereeId: refereeIdIn(history), players: history.players }, userId)
 }
 
 /** Who referees the battle, as its log names them. */

@@ -49,13 +49,13 @@ export async function submittedBattleCommand(
 
 /**
  * The list a sender fields: their own or a friend's loan, or as the battle's referee the public list of the player they
- * field it for. Whatever a referee fields for a player carries that player's alerts, as if the player had chosen it, and
- * no notes but the player's own, since only the player reads the seat's owner-only data.
+ * field it for. Whatever a referee fields for a player, named or the seat they act from, carries that player's alerts, as
+ * if the player had chosen it, and no notes but the player's own, since only the player reads the seat's owner-only data.
  */
 async function fieldedRoster(userId: string, token: string, rosterId: string, playerId?: string) {
-  if (!playerId || playerId === userId || !(await app().service.refereesPlayer(token, userId, playerId)))
-    return rosterForUse(userId, rosterId, { lent: true })
+  const player = playerId === userId ? null : await app().service.refereeFieldsFor(token, userId, playerId)
+  if (!player) return rosterForUse(userId, rosterId, { lent: true })
   const row = await app().repository.roster(rosterId)
-  if (row?.userId === playerId && row.visibility === 'public') return rosterForUse(playerId, rosterId)
-  return rosterForUse(userId, rosterId, { lent: true, for: playerId })
+  if (row?.userId === player && row.visibility === 'public') return rosterForUse(player, rosterId)
+  return rosterForUse(userId, rosterId, { lent: true, for: player })
 }

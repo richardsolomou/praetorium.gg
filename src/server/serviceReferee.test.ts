@@ -57,6 +57,16 @@ it('shows the referee the battle as the one refereeing it', async () => {
   ])
 })
 
+it('stops treating a referee who no longer organizes the group as one', async () => {
+  const { service, organizers, token } = await refereed()
+  organizers.delete(REFEREE)
+  const screen = await service.screen(token, REFEREE)
+  await expect(
+    service.submit(token, REFEREE, screen.kind === 'unavailable' ? -1 : screen.view.seq, roster('Ultramarines')),
+  ).rejects.toMatchObject({ status: 403 })
+  expect(screen.kind).toBe('spectator')
+})
+
 it('refuses a command from someone who neither plays nor referees', async () => {
   const { service, token } = await refereed()
   await expect(service.submit(token, 'member', 2, roster('Ultramarines'))).rejects.toMatchObject({ status: 403 })

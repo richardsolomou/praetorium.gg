@@ -1,6 +1,6 @@
 import { attachedUnits, attachedUnitList } from './attachedUnits'
 import type { BattleState, Command, PlayerState, Secondary } from './battle'
-import { opposingSide, playsSide, refuse, sameSide } from './battlePrimitives'
+import { answersForSide, opposingSide, refuse, sameSide } from './battlePrimitives'
 import { uniqueBy } from './collections'
 
 export const MISSION_SELECTION_KINDS = [
@@ -277,7 +277,8 @@ export function missionSelectionRefusal(state: BattleState, by: string, player: 
   const prompt = missionSelectionPrompts(state, player, card).find((candidate) => candidate.kind === kind)
   if (!prompt || prompt.occurrence !== command.occurrence)
     return refuse('mission-selection-timing', 'that mission selection is not due now')
-  if (!playsSide(state, by, prompt.chooserSide)) return refuse('mission-selection-owner', 'that mission choice belongs to the other side')
+  if (!answersForSide(state, by, prompt.chooserSide))
+    return refuse('mission-selection-owner', 'that mission choice belongs to the other side')
   if (state.pendingSettlement) return refuse('mission-selection-timing', 'settle the previous turn before choosing mission targets')
   const previous = player.missionSelections.find((saved) => sameOccurrence(saved, prompt))
   if (previous && kind !== 'beacon')

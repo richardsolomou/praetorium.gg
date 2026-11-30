@@ -309,10 +309,16 @@ export class PraetoriumService {
     return battle
   }
 
-  /** Whether `userId` referees this battle and `playerId` plays in it, so the referee may field that player's public lists. */
-  async refereesPlayer(token: string, userId: string, playerId: string) {
+  /**
+   * The seated player the battle's referee fields a list for: the one they name, or else the seat they act from. Null
+   * when the sender is seated or doesn't referee, so they field lists as any player does.
+   */
+  async refereeFieldsFor(token: string, userId: string, playerId?: string) {
     const history = await mustFindBattle(this.repository, token)
-    return !isSeated(history, userId) && isSeated(history, playerId) && actingSeatIn(history, userId) !== null
+    if (isSeated(history, userId)) return null
+    const actor = await this.actingSeat(history, userId)
+    const player = playerId ?? actor
+    return actor && player && isSeated(history, player) ? player : null
   }
 
   /**
@@ -578,7 +584,7 @@ export class PraetoriumService {
 
   private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
     // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
-    const viewerId = userId && actingSeatIn(history, userId) ? userId : SPECTATOR_ID
+    const viewerId = userId && (await this.actingSeat(history, userId)) ? userId : SPECTATOR_ID
     const refereeName = await this.refereeName(history)
     if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName)
     const screen = this.battleScreen(history, viewerId, rules, refereeName)
@@ -876,9 +882,19 @@ export class PraetoriumService {
   /** The battle and the seat its log records `userId` acting from: their own, or for its referee the opener's. */
   private async mustAct(token: string, userId: string) {
     const history = await mustFindBattle(this.repository, token)
-    const actor = actingSeatIn(history, userId)
+    const actor = await this.actingSeat(history, userId)
     if (!actor) throw new Response('you are not in this battle', { status: 403 })
     return { history, actor }
+  }
+
+  /** `actingSeatIn`, for a referee only while they still organize the group their game counts for. */
+  private async actingSeat(history: BattleHistory, userId: string) {
+    const actor = actingSeatIn(history, userId)
+    if (!actor || actor === userId) return actor
+    // The group stays the one the game was refereed for, as the core refuses changing it once a referee is appointed.
+    const { current } = await this.repository.battleGroups(history.battle.id)
+    const organizes = current && (await this.groupService.groupWithLeague(current.token, userId))?.group.organizer
+    return organizes ? actor : null
   }
 
   /** The referee's name, which only the account database holds, for a battle that has one. */

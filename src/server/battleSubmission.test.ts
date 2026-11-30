@@ -26,8 +26,8 @@ async function withList(owner: string, visibility: Visibility) {
     catalogueFor: async () => catalogue,
     rulesFor: async () => rules,
   } as never)
-  return (sender: string, playerId: string) =>
-    submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, playerId })
+  return (sender: string, playerId?: string) =>
+    submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) })
 }
 
 it('lets the referee field a seated player’s public list for them', async () => {
@@ -43,6 +43,11 @@ it.each(['unlisted', 'private'] as const)('keeps a player’s %s list closed to 
 it('keeps a player’s public list closed to the other player, who does not referee', async () => {
   const field = await withList(ANNA, 'public')
   await expect(field(BEN, ANNA)).rejects.toMatchObject({ status: 403 })
+})
+
+it('fields a list the referee sends without naming a player for the seat they act from, without their notes', async () => {
+  const fielded = await (await withList(REFEREE, 'private'))(REFEREE)
+  expect([JSON.stringify(fielded).includes('Owner note'), fielded.kind === 'attach-roster' && fielded.roster.name]).toEqual([false, 'Army'])
 })
 
 it('leaves the referee’s notes off a list they field for a player, as a player’s own list keeps theirs', async () => {

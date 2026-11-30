@@ -202,9 +202,10 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     const priced = calculateRosterPrice(savedRosterPriceInput(capturedRoster), catalogue, selected.rules)
     const problem = priced && rosterUseError(priced, capturedRoster)
     if (!priced || problem) throw new Error(problem || 'Army data is unavailable.')
-    // A referee's list fielded for a player carries neither the referee's alerts nor the list's notes, which are owner-only;
-    // the service freezes the player's own alerts onto it as it syncs.
-    const forPlayer = Boolean(command.playerId && command.playerId !== owner.id && refereeSeat(state, owner.id))
+    // A referee holds no seat, so every list they field is for a player, named or the seat they act from. It carries
+    // neither the referee's alerts nor the list's notes, which are owner-only; the service freezes the player's own alerts
+    // onto it as it syncs.
+    const forPlayer = refereeSeat(state, owner.id) !== null
     const fielded = rosterSnapshot(
       {
         ...capturedRoster,

@@ -23,3 +23,11 @@ export function playsSide(state: BattleState, viewerId: PlayerId | null, side: n
   const players = sidePlayers(state, side)
   return players.some((player) => player.id === viewerId) || (players.length > 0 && players.every((player) => player.automated))
 }
+
+/**
+ * Whether seat `by` may answer for `side`: as `playsSide`, or any seat of a refereed battle, since its referee's commands
+ * are recorded as its opener's and the log cannot tell them apart.
+ */
+export function answersForSide(state: BattleState, by: PlayerId, side: number): boolean {
+  return playsSide(state, by, side) || (state.refereeId !== null && state.players.some((player) => player.id === by))
+}

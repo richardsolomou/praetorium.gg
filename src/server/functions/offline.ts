@@ -203,13 +203,9 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               { outcome: 'refused' as const, message: 'You do not own the captured roster.' },
               'roster-not-owned',
             )
-          // A referee's list fielded for a player carries that player's alerts and none of the list's notes, as online.
-          const fieldedFor =
-            command.playerId &&
-            command.playerId !== player.id &&
-            (await instance.service.refereesPlayer(data.token, player.id, command.playerId))
-              ? command.playerId
-              : null
+          // A referee's list fielded for a player, named or the seat they act from, carries that player's alerts and none of
+          // the list's notes, as online.
+          const fieldedFor = await instance.service.refereeFieldsFor(data.token, player.id, command.playerId)
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }
           const catalogue = await instance.catalogueFor(draft.catalogueId)

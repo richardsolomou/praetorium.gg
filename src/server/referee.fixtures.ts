@@ -17,6 +17,8 @@ const NAMED = new Map([REFEREE, ANNA, BEN, 'member', 'stranger'].map((id) => [id
  * names, refusing anything `validate` refuses for that sender.
  */
 export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 'member'] } = {}) {
+  // Who organizes the group as each request reads it, so a test can demote someone after the battle starts.
+  const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
   const append = (token: string, by: string, command: Command) => {
     const history = battles.get(token)!
@@ -36,7 +38,7 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       members: members.map((userId) => ({
         userId,
         status: 'accepted',
-        role: admins.includes(userId) ? 'admin' : 'member',
+        role: organizers.has(userId) ? 'admin' : 'member',
         name: userId,
         image: null,
       })),
@@ -56,6 +58,7 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       }
       return battles.get(input.token)!.battle
     },
+    battleGroups: async () => ({ current: { id: 'group-id', token: 'group', name: 'Group', visibility: 'public' }, options: [] }),
     battleHistoryByToken: async (token: string) => structuredClone(battles.get(token)),
     battleByToken: async (token: string) => structuredClone(battles.get(token)),
     submit: async (
@@ -80,7 +83,7 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
     () => 0,
     { notify: (sent: unknown[]) => void notices.push(...sent) } as never,
   )
-  return { service, battles, notices }
+  return { service, battles, notices, organizers }
 }
 
 /** A battle the referee set up between Anna and Ben. */

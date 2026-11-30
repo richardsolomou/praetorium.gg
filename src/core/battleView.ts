@@ -1,4 +1,4 @@
-import { opposingSide, sameSide, playsSide } from './battlePrimitives'
+import { answersForSide, opposingSide, sameSide } from './battlePrimitives'
 import {
   BATTLE_ROUNDS,
   type BattleEndReason,
@@ -268,7 +268,7 @@ export function battleView(
             openMissionSelections(state, player).map((prompt) => ({
               ...prompt,
               playerId: player.id,
-              canChoose: refereeing || playsSide(state, viewerId, prompt.chooserSide),
+              canChoose: refereeing || answersForSide(state, viewerId, prompt.chooserSide),
               units: missionUnitCandidates(
                 state,
                 prompt.kind === 'punishment' ? (opposingSide(state, player.side) ?? -1) : player.side,

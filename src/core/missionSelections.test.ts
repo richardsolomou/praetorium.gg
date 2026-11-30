@@ -18,8 +18,9 @@ const guard = { key: 'guards', name: 'Burden of Trust', selection: 'guards' as c
 const target = { key: 'target', name: 'A Tempting Target', selection: 'tempting-target' as const }
 const beacon = { key: 'beacon', name: 'Beacon', selection: 'beacon' as const }
 
-function history(extra: [string, Command][] = []): LoggedCommand[] {
+function history(extra: [string, Command][] = [], opening: [string, Command][] = []): LoggedCommand[] {
   return log(
+    ...opening,
     [ALICE, builtRoster('Alice', ['Squad', 'Second squad'])],
     [BOB, attachedRoster()],
     [
@@ -63,6 +64,22 @@ describe('source-backed mission selections', () => {
 
   it('refuses the opposing side choosing condemned units', () => {
     expect(commandRefusal(state(), BOB, { ...condemn, playerId: ALICE })?.code).toBe('mission-selection-owner')
+  })
+
+  it('lets either seat of a refereed battle record the other side’s choice, as its referee acts from one seat', () => {
+    const refereed = reduceBattle(
+      PLAYERS,
+      history(
+        [],
+        [
+          [ALICE, { kind: 'set-battle-group', groupId: 'group' }],
+          [ALICE, { kind: 'appoint-referee', refereeId: 'referee' }],
+        ],
+      ),
+    )
+    const [prompt] = openMissionSelections(refereed, refereed.players[0]!)
+    const selection = { kind: 'punishment' as const, units: [{ ...enemy, rosterSeq: 4 }], fallback: false, qualified: true }
+    expect(commandRefusal(refereed, BOB, { ...condemn, occurrence: prompt!.occurrence, selection, playerId: ALICE })).toBeNull()
   })
 
   it('refuses a friendly unit as a condemned enemy', () => {
