@@ -437,7 +437,8 @@ test('the first character added is the warlord, which its unit editor can hand o
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
   }
-  await expect(loadout.getByRole('listitem', { name: 'Voidscythe', exact: true })).toBeVisible()
+  // A weapon the Overlord can take is pressed to take it.
+  await expect(loadout.getByRole('button', { name: 'Voidscythe', exact: true })).toBeVisible()
   const stats = await profile.boundingBox()
   const lastStat = await profile.locator(':scope > div').last().boundingBox()
   expect(stats).not.toBeNull()
