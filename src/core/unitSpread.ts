@@ -320,6 +320,7 @@ function part(model: Selection, offset: number, count: number, index: CatalogueI
         const definition = index.definitions.get(child.id)
         if (!definition || resolve(definition, index).type === 'model') return [child]
         if (!storesUnitTotal(definition, holder, index)) return [within(child)]
+        // A static minimum here is per body: no current entry's is a unit total or set by a modifier.
         const each = requiredCount(definition, index)
         const held = each > 0 ? each * count : share(child.count ?? 1)
         return held > 0 ? [{ ...child, count: held }] : []
