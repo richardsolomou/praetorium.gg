@@ -65,26 +65,33 @@ export function HoverTooltip({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent
-        role="tooltip"
-        side="bottom"
-        sideOffset={6}
-        className="z-50 block max-h-[min(18rem,calc(100vh-1rem))] w-66 max-w-[calc(100vw-1rem)] overflow-hidden p-0 text-left"
-      >
-        <strong className="block border-b border-edge px-2.5 py-1.5 text-xs font-semibold text-bone">{title}</strong>
-        {body ? (
-          <div className="max-h-56 overflow-y-auto px-2.5 py-1.5 font-rules text-xs text-dim">
-            {typeof body === 'string' ? (
-              <Suspense fallback={null}>
-                <RuleText text={body} className="mt-0 text-xs" authored />
-              </Suspense>
-            ) : (
-              body
-            )}
-          </div>
-        ) : null}
-        {note ? <span className="eyebrow block border-t border-edge px-2.5 py-1 text-faint">{note}</span> : null}
-      </TooltipContent>
+      <TooltipCard title={title} body={body} note={note} />
     </Tooltip>
+  )
+}
+
+/** A tooltip's card: its title, the rule or words it explains, and a note under them. */
+export function TooltipCard({ title, body, note }: { title: string; body?: ReactNode; note?: string }) {
+  return (
+    <TooltipContent
+      role="tooltip"
+      side="bottom"
+      sideOffset={6}
+      className="z-50 block max-h-[min(18rem,calc(100vh-1rem))] w-66 max-w-[calc(100vw-1rem)] overflow-hidden p-0 text-left"
+    >
+      <strong className="block border-b border-edge px-2.5 py-1.5 text-xs font-semibold text-bone">{title}</strong>
+      {body ? (
+        <div className="max-h-56 overflow-y-auto px-2.5 py-1.5 font-rules text-xs text-dim">
+          {typeof body === 'string' ? (
+            <Suspense fallback={null}>
+              <RuleText text={body} className="mt-0 text-xs" authored />
+            </Suspense>
+          ) : (
+            body
+          )}
+        </div>
+      ) : null}
+      {note ? <span className="eyebrow block border-t border-edge px-2.5 py-1 text-faint">{note}</span> : null}
+    </TooltipContent>
   )
 }

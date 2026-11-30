@@ -58,6 +58,17 @@ it('reads how many of a rule’s options a player applies together', () => {
   expect(facts.combat!.leaves[0]!.picks).toBe(2)
 })
 
+it('reads the summary VS Data gives each option of a rule', () => {
+  const option = (name: string) => ({ option: name, conditions: [{ kind: 'option' }], effects: [reroll] })
+  const facts = textFactsOfVsData({
+    combat: {
+      ...combat({ choices: [option('TAKE AIM!'), option('FIX BAYONETS!')], default: 0 }).combat,
+      optionSummaries: { 'TAKE AIM!': 'Ranged attacks get +1 BS.' },
+    },
+  })
+  expect(facts.combat!.leaves[0]!.optionSummaries).toEqual({ 'TAKE AIM!': 'Ranged attacks get +1 BS.' })
+})
+
 it('reads a combat block VS Data holds back as not calculated', () => {
   const unread = textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }).combat!
   expect(unread.leaves[unread.readings['nearby:0:1']![0] as number]).toEqual({

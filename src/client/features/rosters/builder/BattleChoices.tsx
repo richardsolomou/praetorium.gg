@@ -9,7 +9,10 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
 import { readableRules } from '../../simulator/readableRules'
 import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
-import { HoverTooltip } from '../../../components/HoverTooltip'
+import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
+import { RuleSummaryText } from '../../../components/RuleSummaryText'
+import { summaryBlocks } from '../../../../core/summaryMarkdown'
 import { pressedClass } from '../../simulator/CombatControls'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
@@ -189,11 +192,23 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label }) => (
-                    <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
-                      {short.get(label)}
-                    </ToggleGroupItem>
-                  ))}
+                  {options.map(({ label, summary }) => {
+                    const chip = <ToggleGroupItem value={label} aria-label={label} className={smallChip} />
+                    // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
+                    return summary ? (
+                      <Tooltip key={label}>
+                        <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
+                        <TooltipCard
+                          title={label}
+                          body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
+                        />
+                      </Tooltip>
+                    ) : (
+                      <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
+                        {short.get(label)}
+                      </ToggleGroupItem>
+                    )
+                  })}
                 </ToggleGroup>
                 <span className="text-xs text-faint">
                   {selected ? 'The same for every unit you pick it on' : limit > 1 ? `Up to ${limit} at once` : 'One at a time'}
