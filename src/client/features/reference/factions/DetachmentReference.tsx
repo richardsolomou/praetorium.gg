@@ -56,7 +56,7 @@ export function DetachmentReference({
       />
     )
 
-  const owner = faction ? detachmentRulesOwner(catalogueId, faction.slug, slug) : null
+  const owner = faction ? detachmentRulesOwner(catalogueId, faction.slug, slug, detachment.vsDataId) : null
   return (
     <DatasheetUnit.Provider value={owner}>
       <div id="summary">

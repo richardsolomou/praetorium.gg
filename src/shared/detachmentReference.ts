@@ -97,9 +97,11 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     description: upgradeDescription(described.get(descriptionKey(option.name, upgrade.name)) ?? null, upgrade.description),
     ...vsDataIdOf(upgrade.vsDataId),
   }))
+  const vsDataId = loaded.vsRoster?.detachments[option.id]
   return {
     ...detail,
     name: option.name,
+    ...(vsDataId ? { vsDataId } : {}),
     points: detachmentPoints(loaded, catalogueId, option.id, reference),
     dispositions: (detail?.dispositions ?? (option.disposition ? [option.disposition] : [])).map(
       (disposition) => rules.dispositions?.get(disposition) ?? disposition,

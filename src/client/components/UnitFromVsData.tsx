@@ -37,10 +37,13 @@ const unitIn = (units: VsDataUnits | null | undefined, entryId: string) =>
  */
 export const DatasheetUnit = createContext<string | null>(null)
 export const datasheetUnit = (catalogueId: string, entryId: string) => `${catalogueId}#${entryId}`
-/** A detachment as the owner of its rules, enhancements and upgrades: VS Data names them `<faction>.<detachment>.<name>`. */
-export const detachmentRulesOwner = (catalogueId: string, factionSlug: string, detachmentSlug: string) =>
-  // By the name the rest give a detachment BSData spells otherwise, as its unfinished "Deathwatch Support (ITS NOT READY)".
-  `${catalogueId}#@${factionSlug}.${routeSlug(canonicalDetachmentName(detachmentSlug))}`
+/**
+ * A detachment as the owner of its rules, enhancements and upgrades: VS Data names them `<faction>.<detachment>.<name>`,
+ * by its own id where the catalogue knows it, as BSData's "Haloscreed Battleclade" is VS Data's `haloscreed-battle-clade`.
+ */
+export const detachmentRulesOwner = (catalogueId: string, factionSlug: string, detachmentSlug: string, vsDataId?: string) =>
+  // Else by the name the rest give a detachment BSData spells otherwise, as its unfinished "Deathwatch Support (ITS NOT READY)".
+  `${catalogueId}#@${vsDataId ?? `${factionSlug}.${routeSlug(canonicalDetachmentName(detachmentSlug))}`}`
 /** The catalogue a `DatasheetUnit` owner is in, whose rules version its records are read in. */
 export const ownerCatalogueId = (owner: string) => owner.slice(0, owner.indexOf('#'))
 /** A faction as the owner of its army rules: VS Data names them `<faction>.<name>`. */
