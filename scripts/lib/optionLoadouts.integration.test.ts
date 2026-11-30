@@ -16,9 +16,11 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
   const loaded = loadCatalogue(editionDirectory(source, edition), edition.edition)!
   const { read } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
 
-  it('reads two Sergeants holding their default laspistol and chainsword as BSData does, its laspistol collective', () => {
+  // fieldedCount reads the collective laspistol in each Sergeant's bundle as the unit's one; once the core reads it per
+  // Sergeant, this key matches.
+  it('tells the collective laspistols of two Sergeants, which the core counts as one, from a map fault', () => {
     const key = 'a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|9142-cd28-1254-6c47'
-    expect(read(options['7b5-9080-f871-aff9']!, '7b5-9080-f871-aff9', key).status).toBe('match')
+    expect(read(options['7b5-9080-f871-aff9']!, '7b5-9080-f871-aff9', key).status).toBe('core-count')
   })
 
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {

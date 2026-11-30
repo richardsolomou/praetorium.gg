@@ -24,7 +24,7 @@ const definitions = vsDefinitionsOf(loaded)
 if (!definitions) throw new Error(`${edition.edition.id} has no VS Data definitions`)
 const { read, unsure } = optionLoadouts(loaded.index, definitions)
 
-const tally = { first: 0, match: 0, unread: 0, differs: 0 }
+const tally = { first: 0, match: 0, unread: 0, differs: 0, 'core-count': 0 }
 const differing: string[] = []
 const guessed: string[] = []
 for (const [mapKey, entry] of Object.entries(entries)) {
@@ -35,13 +35,13 @@ for (const [mapKey, entry] of Object.entries(entries)) {
     if (entry.base === 'unmatched') continue
     const reading = read(entry, mapKey, key)
     tally[reading.status]++
-    if (reading.status === 'differs')
-      differing.push([entry.unit, mapKey, key, `VS Data: ${reading.vs}`, `BSData: ${reading.bsdata}`].join('\t'))
+    if (reading.status === 'differs' || reading.status === 'core-count')
+      differing.push([reading.status, entry.unit, mapKey, key, `VS Data: ${reading.vs}`, `BSData: ${reading.bsdata}`].join('\t'))
   }
 }
-const checked = tally.first + tally.match + tally.unread + tally.differs
+const checked = tally.first + tally.match + tally.unread + tally.differs + tally['core-count']
 console.log(
-  `${checked} mapped keys: ${tally.first} in the first fielding, ${tally.match} opened and matching, ${tally.unread} opened and unread, ${tally.differs} differing`,
+  `${checked} mapped keys: ${tally.first} in the first fielding, ${tally.match} opened and matching, ${tally.unread} opened and unread, ${tally.differs} differing, ${tally['core-count']} differing only by the core's collective count`,
 )
 for (const line of differing) console.log(line)
 console.log(`${guessed.length} unsure, passing a required group with no default`)

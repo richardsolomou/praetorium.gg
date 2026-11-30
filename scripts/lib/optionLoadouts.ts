@@ -11,7 +11,7 @@ import { vsKnownWargear, vsSpelling, vsWargear } from '../../src/shared/wargearS
 
 type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
-export type KeyReading = { status: 'first' | 'match' | 'unread' } | { status: 'differs'; vs: string; bsdata: string }
+export type KeyReading = { status: 'first' | 'match' | 'unread' } | { status: 'differs' | 'core-count'; vs: string; bsdata: string }
 
 const add = (bag: Bag, name: string, n: number) => {
   const total = (bag.get(name) ?? 0) + n
@@ -26,11 +26,11 @@ const written = (bag: Bag) =>
 
 /**
  * A selection with each collective entry counted for every copy of the entries above its nearest entry, groups between
- * them read through: BSData writes a collective entry's count as the total across that entry's count alone (three
- * Wardens' three spears, eighteen Shock Troopers' eighteen lasguns), so one in a bundle each of two Sergeants holds is
- * written once, which `wargearOf` reads as a unit total. A collective entry's count is already such a total, so what it
- * holds counts as one copy of it. `outer` multiplies the counts of the entries above `nearest`, the count of the entry
- * `selection` is or sits in.
+ * them read through, as BattleScribe stores it: a collective entry's count is the total across that entry's count alone
+ * (three Wardens' three spears, eighteen Shock Troopers' eighteen lasguns), and what a collective entry holds counts as
+ * one copy of it. `fieldedCount` reads every collective count as the unit's total instead, so two Sergeants' laspistols,
+ * one in each Sergeant's bundle, read as one; this reading tells that core miscount from a map fault. `outer` multiplies
+ * the counts of the entries above `nearest`, the count of the entry `selection` is or sits in.
  */
 function perCarrier(selection: Selection, index: CatalogueIndex, outer = 1, nearest = selection.count ?? 1): Selection {
   return {
@@ -54,12 +54,14 @@ function perCarrier(selection: Selection, index: CatalogueIndex, outer = 1, near
  * Reads mapped `options.json` keys for the loadout gate (`scripts/checkOptionLoadouts.ts`): a key whose choice is in its
  * datasheet's first fielding passes, as the reader counts its spreads from there; any other is read through the map for a
  * BSData pick that takes it, its choice opened by the option above it, and the VS Data wargear that gives is compared with
- * BSData's for the same pick through the reviewed spellings. A pick the map leaves unread falls back to the catalogue.
+ * BSData's for the same pick as players see it (`wargearOf`), through the reviewed spellings. A key that differs only by
+ * `fieldedCount`'s collective miscount is a `core-count` case, not a map fault. A pick the map leaves unread falls back to
+ * the catalogue.
  */
 export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinitions) {
-  const bsdataBag = (built: CatalogueUnit, known: ReadonlySet<string>) => {
+  const bsdataBag = (selection: Selection, known: ReadonlySet<string>) => {
     const bag: Bag = new Map()
-    for (const { name, count } of wargearOf(perCarrier(built.selection, index), index)) add(bag, vsSpelling(name, known), count)
+    for (const { name, count } of wargearOf(selection, index)) add(bag, vsSpelling(name, known), count)
     return bag
   }
   const vsBag = (unit: string, models: Record<string, number>, selections: Record<string, Record<string, number>>) => {
@@ -110,9 +112,10 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const models = pick && vsModels(definitions, entry.unit, new Map(), pick.size.models)
     if (!pick || !reading || !models) return { status: 'unread' }
     const known = vsKnownWargear(definitions, entry.unit)
-    const bsdata = written(bsdataBag(pick, known))
+    const bsdata = written(bsdataBag(pick.selection, known))
     const vs = written(vsBag(entry.unit, models, reading.selections))
-    return bsdata === vs ? { status: 'match' } : { status: 'differs', vs, bsdata }
+    if (bsdata === vs) return { status: 'match' }
+    return { status: written(bsdataBag(perCarrier(pick.selection, index), known)) === vs ? 'core-count' : 'differs', vs, bsdata }
   }
 
   /** A group a pick must make among several options that names no default, which the builder fills with the first. */
