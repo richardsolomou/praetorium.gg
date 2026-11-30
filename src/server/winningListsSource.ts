@@ -22,6 +22,13 @@ const read = async (file: string) => {
   }
 }
 
+const safeKey = (key: string) => {
+  if (key !== 'events.json' && !key.startsWith('lists/') && !key.startsWith('miniheadquarters/')) return null
+  const normalized = path.posix.normalize(key)
+  if (normalized !== key || normalized.startsWith('../') || normalized.includes('/../')) return null
+  return normalized
+}
+
 async function filesUnder(directory: string, prefix = ''): Promise<string[]> {
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => [])
   const files = await Promise.all(
@@ -35,17 +42,31 @@ async function filesUnder(directory: string, prefix = ''): Promise<string[]> {
 }
 
 export async function publishWinningListsSource(directory: string, objects: WinningListsObjects) {
+  const remoteRaw = await objects.get(MANIFEST).catch(() => null)
+  const remote = (() => {
+    if (!remoteRaw) return {} as Record<string, string>
+    try {
+      return (JSON.parse(new TextDecoder().decode(remoteRaw)) as Manifest).files ?? {}
+    } catch {
+      return {} as Record<string, string>
+    }
+  })()
   const files = (await filesUnder(directory)).filter((file) => file !== MANIFEST && !file.endsWith('.tmp'))
   const manifest: Manifest = { files: {} }
   for (const file of files.toSorted()) {
-    const bytes = await fs.readFile(path.join(directory, file))
-    const key = file === 'events.json' || file.startsWith('lists/') || file.startsWith('miniheadquarters/') ? file : null
+    const key = safeKey(file)
     if (!key) continue
-    manifest.files[key] = await sha256(bytes)
+    const bytes = await fs.readFile(path.join(directory, file))
+    const hash = await sha256(bytes)
+    manifest.files[key] = hash
+    if (remote[key] === hash) continue
     const contentType = key.endsWith('.json') ? jsonType : textType
     await objects.put(key, bytes, contentType)
   }
-  await objects.put(MANIFEST, new TextEncoder().encode(JSON.stringify(manifest)), jsonType)
+  const encoded = new TextEncoder().encode(JSON.stringify(manifest))
+  if (!remoteRaw || (await sha256(remoteRaw)) !== (await sha256(encoded))) {
+    await objects.put(MANIFEST, encoded, jsonType)
+  }
   return manifest
 }
 
@@ -55,11 +76,13 @@ export async function pullWinningListsSource(directory: string, objects: Winning
   const manifest = JSON.parse(new TextDecoder().decode(raw)) as Manifest
   await fs.mkdir(directory, { recursive: true })
   for (const [key, hash] of Object.entries(manifest.files ?? {})) {
-    const file = path.join(directory, key)
+    const safe = safeKey(key)
+    if (!safe) continue
+    const file = path.join(directory, safe)
     const local = await read(file)
     if (local && (await sha256(local)) === hash) continue
-    const bytes = await objects.get(key)
-    if (!bytes) throw new Error(`Winning lists R2 object missing: ${key}`)
+    const bytes = await objects.get(safe)
+    if (!bytes) throw new Error(`Winning lists R2 object missing: ${safe}`)
     await fs.mkdir(path.dirname(file), { recursive: true })
     await replaceFile(file, (temporary) => fs.writeFile(temporary, bytes))
   }

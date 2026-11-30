@@ -115,7 +115,7 @@ const importedFile = (directory: string, id: string) => path.join(directory, 'im
  * index each time, Mini Headquarters' events the cache does not hold, and only the lists the cache does not hold, one
  * at a time. A Mini Headquarters failure still keeps 40k Stats' placings and the events it already cached.
  */
-export async function refreshWinningLists(directory: string, objects?: WinningListsObjects | null) {
+export async function refreshWinningLists(directory: string, objects?: WinningListsObjects | null, options: { publish?: boolean } = {}) {
   if (objects) await pullWinningListsSource(directory, objects).catch(() => undefined)
   const response = await fetchWithRetry(`${SOURCE}/data/reports/topfour.json`, { headers: HEADERS })
   if (!response.ok) throw new Error(`40k Stats placings answered ${response.status}`)
@@ -133,7 +133,7 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
   const french = await miniHeadquartersEvents(directory, (id, text) => writeWhole(listFile(directory, id), text))
   const all = [...placings, ...events.parse(french.events)].toSorted((left, right) => right.date.localeCompare(left.date))
   await writeWhole(eventsFile(directory), JSON.stringify(all))
-  if (objects) await publishWinningListsSource(directory, objects).catch(() => undefined)
+  if (objects && options.publish) await publishWinningListsSource(directory, objects).catch(() => undefined)
   if (french.failure) throw french.failure
 }
 
