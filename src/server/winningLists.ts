@@ -18,6 +18,8 @@ import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
 import { assumeWarlord } from '../shared/rosterFiles'
 import { datasheetName } from '../shared/vsDataNames'
+import { pullWinningListsSource, publishWinningListsSource } from './winningListsSource'
+import type { WinningListsObjects } from './winningListsR2'
 
 const SOURCE = 'https://40kstats.tabletopbattles.com'
 const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
@@ -113,7 +115,8 @@ const importedFile = (directory: string, id: string) => path.join(directory, 'im
  * index each time, Mini Headquarters' events the cache does not hold, and only the lists the cache does not hold, one
  * at a time. A Mini Headquarters failure still keeps 40k Stats' placings and the events it already cached.
  */
-export async function refreshWinningLists(directory: string) {
+export async function refreshWinningLists(directory: string, objects?: WinningListsObjects | null) {
+  if (objects) await pullWinningListsSource(directory, objects).catch(() => undefined)
   const response = await fetchWithRetry(`${SOURCE}/data/reports/topfour.json`, { headers: HEADERS })
   if (!response.ok) throw new Error(`40k Stats placings answered ${response.status}`)
   const placings = events.parse(await response.json())
@@ -130,6 +133,7 @@ export async function refreshWinningLists(directory: string) {
   const french = await miniHeadquartersEvents(directory, (id, text) => writeWhole(listFile(directory, id), text))
   const all = [...placings, ...events.parse(french.events)].toSorted((left, right) => right.date.localeCompare(left.date))
   await writeWhole(eventsFile(directory), JSON.stringify(all))
+  if (objects) await publishWinningListsSource(directory, objects).catch(() => undefined)
   if (french.failure) throw french.failure
 }
 
@@ -347,7 +351,12 @@ export function unitLists(lists: readonly WinningList[], catalogueId: string, en
  * The importable lists, read again in the background whenever the cache or the catalogue changes. A reader gets the
  * last finished answer, even one from an earlier revision, or the lists found so far before any import has finished.
  */
-export function winningListsStore(directory: string, catalogue: () => LoadedCatalogue | null, onError: (error: unknown) => void) {
+export function winningListsStore(
+  directory: string,
+  catalogue: () => LoadedCatalogue | null,
+  onError: (error: unknown) => void,
+  objects: WinningListsObjects | null = null,
+) {
   let shown: { lists: WinningList[]; revision: string; version: number; complete: boolean; current: boolean } | null = null
   let version = 0
   let running: Promise<void> | null = null
@@ -376,10 +385,14 @@ export function winningListsStore(directory: string, catalogue: () => LoadedCata
   const loadFinished = () => {
     if (shown) return Promise.resolve()
     const reading = version
-    return (loadingFinished ??= finishedLists(directory)
-      .then((finished) => {
-        if (finished && !shown) shown = { ...finished, lists: finished.lists.map(named), version: reading, complete: true }
-      })
+    return (loadingFinished ??= (async () => {
+      let finished = await finishedLists(directory)
+      if (!finished && objects) {
+        await pullWinningListsSource(directory, objects).catch(onError)
+        finished = await finishedLists(directory)
+      }
+      if (finished && !shown) shown = { ...finished, lists: finished.lists.map(named), version: reading, complete: true }
+    })()
       .catch(onError)
       .finally(() => {
         loadingFinished = null
@@ -433,7 +446,7 @@ export function winningListsStore(directory: string, catalogue: () => LoadedCata
       return shown?.complete ? unitLists(shown.lists, catalogueId, entryId) : null
     },
     refresh: async () => {
-      await refreshWinningLists(directory)
+      await refreshWinningLists(directory, objects)
       version++
       read()
     },

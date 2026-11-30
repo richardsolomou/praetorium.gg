@@ -51,6 +51,7 @@ import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/fa
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
 import { winningListsStore, type WinningListsStore } from './winningLists'
+import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -490,6 +491,7 @@ export function app(): App {
         path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'winning-lists'),
         () => instance.catalogue(),
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
+        winningListsObjects(process.env),
       ),
       ready: startup.ready,
     }
