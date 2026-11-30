@@ -2,9 +2,17 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { buildIndex } from '../core/catalogue'
+import type { CatalogueIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { fieldedDatasheets, finishedLists, importableLists, matchingLists, unitCounts, winningListsStore, type WinningList } from './winningLists'
+import {
+  fieldedDatasheets,
+  finishedLists,
+  importableLists,
+  matchingLists,
+  unitCounts,
+  winningListsStore,
+  type WinningList,
+} from './winningLists'
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 
@@ -138,7 +146,7 @@ it("reads the last finished import's lists while a newer revision's import is pa
 })
 
 const loadedCatalogue = (revision: string): LoadedCatalogue => ({
-  index: buildIndex([], revision),
+  index: { revision, definitions: new Map(), pointsTypeId: 'pts' } as unknown as CatalogueIndex,
   characteristicNames: new Map(),
   datacards: {
     factions: new Map(),
