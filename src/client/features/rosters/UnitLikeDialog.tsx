@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '../../components/Dialog'
 import { pressedClass } from '../../components/pressedClass'
+import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
 import { Stepper } from '../../components/Stepper'
 import { discoverCountsQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
@@ -35,6 +36,8 @@ const LIMIT = 2_000
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The Unit filter's choices, any of which the loadout can be of. */
+  units: SearchableGroup[]
   offered: readonly OfferedUnit[]
   /** The Detachments chosen for a faction, which offer its Enhancements. */
   detachmentsOf: (catalogueId: string) => string[]
@@ -51,12 +54,11 @@ type Props = {
  * holding everything changed from the unit as it is first added, each part of which the player can let go.
  */
 export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
-  const name = props.offered.find((unit) => unit.id === unitOf(props.initial))?.name
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader className="py-3">
-          <DialogTitle>{name ? `${name} loadout` : 'Unit loadout'}</DialogTitle>
+          <DialogTitle>Loadout</DialogTitle>
           <DialogDescription>Lists match when they field a unit with what you change here.</DialogDescription>
         </DialogHeader>
         {open ? <UnitLikeBuilder {...props} onDone={() => onOpenChange(false)} /> : null}
@@ -87,6 +89,7 @@ const merged = (whole: Fielded, part: Partial<Fielded> = {}): Fielded => ({
 })
 
 function UnitLikeBuilder({
+  units,
   offered,
   detachmentsOf,
   counting,
@@ -94,7 +97,8 @@ function UnitLikeBuilder({
   onFind,
   onDone,
 }: Omit<Props, 'open' | 'onOpenChange'> & { onDone: () => void }) {
-  const entryId = unitOf(initial)
+  // The unit the loadout starts from, until the player picks another; its first member is whichever datasheet stays.
+  const [base, setBase] = useState(() => unitOf(initial))
   // A loadout being edited is replayed through the edits a player makes, once each unit it starts from is priced.
   const [restoring, setRestoring] = useState<(UnitLike & { applied?: boolean }) | null>(() =>
     isLoadout(initial) ? parseUnitLike(initial) : null,
@@ -108,10 +112,11 @@ function UnitLikeBuilder({
   const [copiesAsked, setCopiesAsked] = useState<boolean | null>(null)
   /** Whose loadout the panel shows: the unit, or the unit joined to it. */
   const [shown, setShown] = useState(0)
+  const picks = usePicks([])
+  const entryId = picks.positioned[0]?.entryId ?? base
   const chosen = offered.find((unit) => unit.id === entryId)
   const catalogueId = chosen?.catalogueId ?? ''
   const detachmentIds = useMemo(() => (catalogueId ? detachmentsOf(catalogueId) : []), [catalogueId, detachmentsOf])
-  const picks = usePicks([])
   const { resetPicks } = picks
   // The empty list's limits say how many of each unit it may take and what a unit VS Data fields starts as.
   const empty = useQuery({ ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [], [], null, [], true), enabled: Boolean(catalogueId) })
@@ -121,12 +126,16 @@ function UnitLikeBuilder({
     [empty.data],
   )
   const firstOf = (id: string) => ({ entryId: id, catalogueId, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })
-  const first = useMemo(() => (entryId && empty.data ? firstOf(entryId) : null), [catalogueId, empty.data, entryId, firstPicks])
-  useEffect(() => {
-    resetPicks(first ? [first] : [])
+  const first = useMemo(() => (empty.data ? firstOf(base) : null), [catalogueId, empty.data, base, firstPicks])
+  const restart = () => {
     setDropped(new Set())
     setSizeAsked({})
     setAlone(false)
+    setShown(0)
+  }
+  useEffect(() => {
+    resetPicks(first ? [first] : [])
+    restart()
   }, [first, resetPicks])
   const price = useQuery({
     ...priceQuery(catalogueId, detachmentIds, null, LIMIT, picks.positioned),
@@ -167,9 +176,37 @@ function UnitLikeBuilder({
     over: null,
     reason: null,
   })
-  const hosts = unit && !partner ? newHosts(candidates, picks.picks, priced, 0).map(asChoice) : []
-  const joiners = unit && !partner ? newJoiners(candidates, picks.picks, priced, 0).map(asChoice) : []
+  // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
+  const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
+  const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0).map(asChoice) : []
+  const joiners = unit ? newJoiners(candidates, alonePicks, priced.slice(0, 1), 0).map(asChoice) : []
   const own = picks.picks[0]?.key
+  const attach = (id: string) => {
+    if (own === undefined) return
+    if (hosts.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joinedBy: own })
+    else if (joiners.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joins: own })
+  }
+  /** Starts the loadout over from another datasheet. */
+  const chooseUnit = (id: string) => {
+    setRestoring(null)
+    setBase(id)
+    resetPicks([firstOf(id)])
+    restart()
+  }
+  /** Takes a member out; without its first member the loadout is its other one's. */
+  const remove = (index: number) => {
+    edit.drop(index)
+    restart()
+  }
+  const replacePartner = (id: string) => {
+    edit.drop(1)
+    attach(id)
+    // The first member keeps whether its size is asked for; the new one starts over.
+    setSizeAsked(sizeAsked[0] === undefined ? {} : { 0: sizeAsked[0] })
+  }
+  const partnerChoices = [...hosts, ...joiners].flatMap((choice) =>
+    choice.kind === 'new' ? [{ label: choice.name, value: choice.entryId }] : [],
+  )
 
   /** Replays what a loadout asks of one member through the edits its own controls make. */
   const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
@@ -206,11 +243,7 @@ function UnitLikeBuilder({
         setCopiesAsked(true)
       }
       if (restoring.with === ALONE) setAlone(true)
-      else if (restoring.with) {
-        const id = restoring.with
-        if (hosts.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joinedBy: own })
-        else if (joiners.some((choice) => choice.kind === 'new' && choice.entryId === id)) edit.add(id, { joins: own })
-      }
+      else if (restoring.with) attach(restoring.with)
       setRestoring(restoring.partner && restoring.with !== ALONE ? { ...restoring, applied: true } : null)
       return
     }
@@ -311,7 +344,16 @@ function UnitLikeBuilder({
         <div className="space-y-1" aria-label="Unit members">
           {members.map((member) => (
             <div key={member.index} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate text-bone">{member.name}</span>
+              <div className="min-w-40 flex-1 [&_[data-slot=combobox-trigger]>span]:truncate">
+                <SearchableSelect
+                  ariaLabel={member.index ? 'Attached unit' : 'Unit'}
+                  groups={member.index ? [{ label: 'Attached unit', items: partnerChoices }] : units}
+                  value={member.index ? (partner?.id ?? '') : entryId}
+                  onValueChange={member.index ? replacePartner : chooseUnit}
+                  placeholder={member.name}
+                  searchPlaceholder={member.index ? 'Find leaders and support…' : 'Find unit…'}
+                />
+              </div>
               {member.unit && member.unit.size.max > member.unit.size.min ? (
                 <UnitSizeStepper name={member.name} size={member.unit.size} onResize={(step) => edit.resize(member.index, step)} />
               ) : null}
@@ -327,16 +369,8 @@ function UnitLikeBuilder({
                   <Settings className="size-4" aria-hidden />
                 </Button>
               ) : null}
-              {member.index > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Detach ${member.name}`}
-                  onClick={() => {
-                    setShown(0)
-                    edit.drop(member.index)
-                  }}
-                >
+              {members.length > 1 ? (
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${member.name}`} onClick={() => remove(member.index)}>
                   <X className="size-4" aria-hidden />
                 </Button>
               ) : null}

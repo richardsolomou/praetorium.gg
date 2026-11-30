@@ -621,6 +621,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         onOpenChange={(open) => {
           if (!open) setRefining(null)
         }}
+        units={unitGroups}
         offered={unique}
         detachmentsOf={detachmentsOf}
         counting={discover ? discoverCountsFilter(search, factions) : undefined}
