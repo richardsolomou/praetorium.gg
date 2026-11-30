@@ -26,11 +26,13 @@ export type VsRosterWithShell = VsRosterData & {
   allegiances?: Record<string, string>
 }
 
-export function vsShellOf(units: z.infer<typeof legacyOptionsSchema>['units']): { shell: VsShell; partial: Record<string, true> } {
+export function vsShellOf(
+  units: z.infer<typeof legacyOptionsSchema>['units'],
+): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
   const shell: VsShell = {}
-  const partial: Record<string, true> = {}
+  const partialShell: Record<string, true> = {}
   for (const [entryId, entry] of Object.entries(units)) {
-    if (entry.unmatched.length) partial[entryId] = true
+    if (entry.unmatched.length) partialShell[entryId] = true
     for (const [held, mapped] of Object.entries(entry.choices)) {
       if (!('options' in mapped)) continue
       const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
@@ -48,7 +50,7 @@ export function vsShellOf(units: z.infer<typeof legacyOptionsSchema>['units']): 
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
-  return { shell, partial }
+  return { shell, partialShell }
 }
 
 /**
@@ -76,22 +78,26 @@ export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: stri
 const guarded = new WeakMap<VsRosterWithShell, Map<string, VsShell[string] | undefined>>()
 
 /**
- * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry has one only when
- * every choice it fills keeps the models the tree's own selection fields: none picks a model, sets the squad's size, or
- * arms a model the unit doesn't field, since placing it would add that model while the unmatched choices stay as the tree has them.
+ * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry has one only where
+ * `vsShellRejection` finds no choice it fills that would change the tree's models.
  */
 export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: string, index: CatalogueIndex) {
   const shell = vsRoster?.shell?.[entryId]
   if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
   let byEntry = guarded.get(vsRoster)
   if (!byEntry) guarded.set(vsRoster, (byEntry = new Map()))
-  if (!byEntry.has(entryId)) byEntry.set(entryId, keepsModels(shell, entryId, index) ? shell : undefined)
+  if (!byEntry.has(entryId)) byEntry.set(entryId, vsShellRejection(shell, entryId, index) ? undefined : shell)
   return byEntry.get(entryId)
 }
 
-function keepsModels(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
+/**
+ * Why placing a partly unmatched entry's shell would change the models its tree fields, while the unmatched choices stay
+ * as the tree has them: a choice the tree's own selection doesn't offer, one that picks a model or sets the squad's
+ * size, or one that arms a model the tree doesn't field. Undefined where every choice keeps the tree's models.
+ */
+export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
   const selection = defaultSelection(entryId, index)
-  if (!selection) return false
+  if (!selection) return 'no tree'
   const fielded = new Set<string>()
   const field = (taken: Selection) => {
     if ((taken.count ?? 1) <= 0) return
@@ -104,20 +110,16 @@ function keepsModels(shell: VsShell[string], entryId: string, index: CatalogueIn
     const definition = index.definitions.get(id)
     return !!definition && resolve(definition, index).type === 'model' && !fielded.has(id)
   }
-  return Object.values(shell).every((byChoice) =>
-    Object.values(byChoice).every((held) =>
-      held.every(([key]) => {
+  for (const byChoice of Object.values(shell))
+    for (const held of Object.values(byChoice))
+      for (const [key] of held) {
         const choice = choices.get(key)
-        return (
-          !!choice &&
-          !choice.bundlesModels &&
-          !isUnitCompositionChoice(choice) &&
-          choice.options.every((option) => option.profile === undefined) &&
-          !key.split('/').some(isUnfieldedModel)
-        )
-      }),
-    ),
-  )
+        if (!choice) return 'not offered'
+        if (choice.bundlesModels || isUnitCompositionChoice(choice)) return 'sets the size'
+        if (choice.options.some((option) => option.profile !== undefined)) return 'picks a model'
+        if (key.split('/').some(isUnfieldedModel)) return 'arms an unfielded model'
+      }
+  return undefined
 }
 
 /**

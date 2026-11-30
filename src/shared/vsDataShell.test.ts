@@ -95,8 +95,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
   )
   const partly = (key: string) => ({ unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } })
   const shellOf = (entryId: string, key: string) => {
-    const { shell: built, partial } = vsShellOf({ [entryId]: partly(key) })
-    return vsShellIn({ shell: built, partialShell: partial } as Parameters<typeof vsShellIn>[0], entryId, index)
+    return vsShellIn(vsShellOf({ [entryId]: partly(key) }) as Parameters<typeof vsShellIn>[0], entryId, index)
   }
 
   it('keeps one whose matched choice arms a model the unit fields', () =>

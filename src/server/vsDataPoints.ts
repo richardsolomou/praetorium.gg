@@ -102,7 +102,7 @@ export function vsRosterDefinitionsIn(directory: string, index: CatalogueIndex, 
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base && shell ? { shell: shell.shell, partialShell: shell.partial } : {}),
+    ...(found.entry.base ? shell : {}),
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }
