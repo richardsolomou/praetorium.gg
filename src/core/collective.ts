@@ -74,7 +74,8 @@ export function fieldedCount(
 
 /**
  * What the totals a selection holds scale by: how many of it the unit fields for each one stored. A group holds no
- * count of its own, so it passes its holder's on, as does a selection storing none.
+ * count of its own, so it passes its holder's on; a selection storing none, as a model kind a refit left at 0×, holds
+ * no one's.
  */
 export function fieldedPerStored(
   definition: Definition | undefined,
@@ -83,7 +84,8 @@ export function fieldedPerStored(
   fielded: number,
   inherited: number,
 ): number {
-  return !definition || resolve(definition, index).type === undefined || stored <= 0 ? inherited : fielded / stored
+  if (!definition || resolve(definition, index).type === undefined) return inherited
+  return stored > 0 ? fielded / stored : 0
 }
 
 /**

@@ -324,4 +324,28 @@ describe('the wargear a unit is carrying', () => {
     }
     expect(wargearOf(selection, index)).toContainEqual({ name: collective, count: models })
   })
+
+  // A refit can leave a model kind at 0×, as a squad of three no longer holding its plain model; what that kind stores,
+  // collective weapons too, is no one's.
+  it('counts no collective weapon a model kind left at none holds', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'plain',
+              name: 'Pioneer',
+              type: 'model',
+              selectionEntries: [{ id: 'beamer', name: 'Ion beamer', type: 'upgrade', collective: true }],
+            },
+          ],
+        },
+      ],
+    })
+    const selection = { id: 'squad', selections: [{ id: 'plain', count: 0, selections: [{ id: 'beamer', count: 3 }] }] }
+    expect(wargearOf(selection, index)).toEqual([])
+  })
 })
