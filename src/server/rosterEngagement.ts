@@ -101,19 +101,16 @@ export function rosterEngagementStore(database: DatabaseSync, secret: string, no
   }
 }
 
-export function withRosterEngagement<T>(
-  rows: T[],
-  listOf: (row: T) => DiscoverList,
-  enabled = true,
-): (T & { engagement?: RosterEngagement })[] {
-  if (!enabled || !rows.length) return rows
-  try {
-    const counts = rosterEngagement().counts(rows.map(listOf))
-    return rows.map((row, index) => ({ ...row, engagement: counts[index] }))
-  } catch (error) {
-    reportServerFailure({ event: 'roster_engagement_read_failed', error })
-    return rows
+export function withRosterEngagement<T>(rows: T[], listOf: (row: T) => DiscoverList, enabled = true) {
+  let counts: (RosterEngagement | undefined)[] | undefined
+  if (enabled && rows.length) {
+    try {
+      counts = rosterEngagement().counts(rows.map(listOf))
+    } catch (error) {
+      reportServerFailure({ event: 'roster_engagement_read_failed', error })
+    }
   }
+  return rows.map((row, index) => ({ ...row, engagement: counts?.[index] }))
 }
 
 export function rosterEngagement() {
