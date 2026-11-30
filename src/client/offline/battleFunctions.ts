@@ -23,7 +23,7 @@ import { rosterSnapshot } from '../../core/rosterSnapshot'
 import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
-import { unitBattleDetailsIn } from '../../shared/catalogue'
+import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
