@@ -28,7 +28,15 @@ import {
   vsUnitToggles,
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
-import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
+import {
+  carried,
+  modelCounts,
+  type VsRosterUnit,
+  vsAbilityBearers,
+  vsCarriedAbilities,
+  vsHeldAbilities,
+  vsLinkedAbilities,
+} from '../src/core/vsDataRoster'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -44,9 +52,10 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
-import { raisedLines, reachesRaised } from './lib/raisedLines'
-import { same } from '../src/shared/vsDataModelNames'
-import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
+import { type Raise, raisedLines, reachesRaised } from './lib/raisedLines'
+import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
+import { wargearKey } from '../src/core/wargearNames'
+import { leaves, vsKeySpelling, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
@@ -956,18 +965,34 @@ for (const [entryId, catalogueId] of listing) {
       )
       // A characteristic a carried wargear's rule always changes, as a Banner's OC, reaches the line the catalogue prints
       // apart for it under the model's name and the wargear's ("Terminator (Ancient's Banner)").
+      const unitWords = words(definitions.get('unit', unitId)?.name ?? '')
       const raised = builds.map((unit) => {
         const sheet = combatSheet(vsPickOf(unit))
-        const changes = [...vsCarriedAbilities(definitions, unit)].flatMap(
-          (id) => vsRecordFactsOf(loaded, `ability:${id}`)?.characteristics ?? [],
+        const held = [...carried(definitions, unit)].flatMap(([id, n]) =>
+          n > 0 ? [definitions.get('wargear', id)].flatMap((w) => w ?? []) : [],
         )
-        return raisedLines(sheet ? unitLines(sheet) : [], changes)
+        const raises = [...vsCarriedAbilities(definitions, unit)].flatMap((ability): Raise[] => {
+          const changes = vsRecordFactsOf(loaded, `ability:${ability}`)?.characteristics ?? []
+          if (!changes.length) return []
+          const pieces = held.filter((wargear) => wargear.data.rules?.includes(ability)).map((wargear) => wargear.name)
+          // A bearer's change reaches only the lines of the models bearing the wargear; one no model is named to bear stays open.
+          const bearing = new Set(
+            vsAbilityBearers(definitions, unit, ability).flatMap(({ model, bearers }) => (bearers > 0 ? [model.id] : [])),
+          )
+          const models = definitions.modelsOf(unit.unit)
+          const bears = bearing.size
+            ? (name: string) => (modelsNamed(models, unitWords, name) ?? []).some((id) => bearing.has(id))
+            : undefined
+          return changes.map((change) => ({ change, pieces, ...(bears ? { bears } : {}) }))
+        })
+        const pieceKeys = new Set(raises.flatMap(({ pieces }) => pieces.map((piece) => wargearKey(piece))))
+        return { reached: raisedLines(sheet ? unitLines(sheet) : [], raises), spelling: (key: string) => vsKeySpelling(key, pieceKeys) }
       })
       const raisedReached = new Set(
         catalogueBuilds.flatMap((pick) => {
           const sheet = combatSheet(pick)
           return (sheet ? unitLines(sheet) : []).flatMap((line) =>
-            raised.some((reached) => reachesRaised(reached, line))
+            raised.some(({ reached, spelling }) => reachesRaised(reached, line, spelling))
               ? [`characteristic:${line.name}:${line.values.map((value) => value.value).join('/')}`]
               : [],
           )
