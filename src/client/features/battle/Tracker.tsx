@@ -185,7 +185,8 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
     () => ({ round: view.round, activePlayerId: view.activePlayerId, phase: view.phase }),
     [view.activePlayerId, view.phase, view.round],
   )
-  const actionReminderWindow = view.phase === 'shooting' && !view.advanceRequested
+  // A mission action reminds at the start of the phase its pack starts it in, so any phase can hold one.
+  const actionReminderWindow = !view.advanceRequested
   const keepCurrentActionReminders = useCallback(
     (prompts: readonly ReminderPrompt[]) =>
       keepReminders(
@@ -283,7 +284,9 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   const actionReminderPhase = actionRemindersEnabled && actionReminderWindow && active?.isViewer
   const activeMissionActionReminders =
     actionReminderPhase && active
-      ? missionActionReminders(active, referenceFor, view.round).filter((reminder) => !reminderDismissed(reminder.key, reminderContext))
+      ? missionActionReminders(active, referenceFor, view.round, view.phase).filter(
+          (reminder) => !reminderDismissed(reminder.key, reminderContext),
+        )
       : EMPTY_REMINDERS
   const writtenFor = useCallback(
     (side: Side, key: string): StratagemText | undefined => {
