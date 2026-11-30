@@ -896,6 +896,14 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
     // A save BSData shows only under the Detachment, which VS Data's reading of it replaces.
     infoLinks: [{ id: `${id}-save-link`, targetId: 'shield-save', type: 'profile' as const }],
   })
+  const modelOf = (id: string, name: string, keyword: number) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+    categoryLinks: [{ id: `${id}-keyword`, targetId: `keyword-${keyword}`, name: keyword ? 'Infantry' : 'Vehicle' }],
+    profiles: [{ id: `${id}-profile`, name, typeName: 'Unit', characteristics: [{ name: 'T', $text: '9' }] }],
+  })
   const book = {
     ...bookOf({
       categoryEntries: [
@@ -930,7 +938,16 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
           ],
         },
       ],
-      selectionEntries: [unitOf('walker', 'Walker', 0), unitOf('trooper', 'Trooper', 1)],
+      selectionEntries: [
+        unitOf('walker', 'Walker', 0),
+        unitOf('trooper', 'Trooper', 1),
+        {
+          id: 'convoy',
+          name: 'Convoy',
+          type: 'unit',
+          selectionEntries: [modelOf('tank', 'Tank', 0), modelOf('crew', 'Crew', 1)],
+        },
+      ],
     }),
   }
   const vsRoster = vsRosterData(
@@ -967,4 +984,16 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
 
   it("gives no save to a unit without its keywords, leaving out the catalogue's for the same Detachment", () =>
     expect(saveOf('trooper')).toBeUndefined())
+
+  const convoySaves = () =>
+    datasheetIn(loaded, 'cat', 'convoy', {
+      selections: [{ id: 'shield' }, { id: 'convoy', selections: [{ id: 'tank' }, { id: 'crew' }] }],
+      unitSelectionIndex: 1,
+    })?.profiles.map((profile) => [profile.name, profile.values.find((value) => value.name === 'InSv')?.value ?? null])
+
+  it('gives the save only to the models holding its keywords', () =>
+    expect(convoySaves()).toEqual([
+      ['Tank', '5+'],
+      ['Crew', null],
+    ]))
 })

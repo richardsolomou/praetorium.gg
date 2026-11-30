@@ -1045,15 +1045,9 @@ type GrantedInvulnerableSave = {
 }
 type BearerGroup = { model: string; bearers: number; models: number }
 
-/** The unit's shown keywords, as a Detachment rule's selectors match them. */
-const unitKeywordNames = (
-  selections: readonly Selection[],
-  unitSelectionIndex: number,
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  selectedKeywordIds?: readonly string[],
-) =>
-  (selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }))
+/** Shown keywords by category id, as a Detachment rule's selectors match them. */
+const selectorNamesOf = (ids: readonly string[], loaded: LoadedCatalogue) =>
+  ids
     .flatMap((id) => {
       const category = loaded.index.categories.get(id)
       const name = category?.name && withoutFactionPrefix(category.name)
@@ -1075,7 +1069,10 @@ function weaponAbilitiesFromDetachments(
   if (unitSelectionIndex === undefined) return []
   const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
   if (!optionIds.size) return []
-  const keywordNames = unitKeywordNames(selections, unitSelectionIndex, loaded, catalogueId, selectedKeywordIds)
+  const keywordNames = selectorNamesOf(
+    selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }),
+    loaded,
+  )
   const found = new Map<string, GrantedWeaponAbility>()
   const selectedDefinitions = definitionsInSelections(
     selections,
@@ -1140,16 +1137,27 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
     return rules && !rules.some(({ facts }) => facts?.invulnerableSave) ? [{ id: selected.id, rules }] : []
   })
   if (!read.length) return saves
-  const keywordNames = unitKeywordNames(selections, unitSelectionIndex, loaded, catalogueId, context.keywordIds)
+  // A save's keywords name the models that gain it, so it lands only on the profiles of models holding them; a datasheet
+  // that is itself its one model has no models below it, and takes the save on its own profiles.
+  const held = unitKeywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId })
   const definition = loaded.index.definitions.get(unit.id)
-  const originIds = [unit.id, ...(definition && 'targetId' in definition && definition.targetId ? [definition.targetId] : [])]
-  // One rule gives a unit its save once.
+  const unitIds = [unit.id, ...(definition && 'targetId' in definition && definition.targetId ? [definition.targetId] : [])]
+  const models = held.models.length
+    ? held.models.map((model) => ({ name: model.name, keywords: selectorNamesOf(model.keywords, loaded) }))
+    : [{ name: '', keywords: selectorNamesOf(held.keywords, loaded) }]
+  // One rule gives a model its save once.
   const granted = new Map<string, GrantedInvulnerableSave>()
   for (const { rules } of read)
     for (const { name, facts } of rules) {
       const scoped = facts?.invulnerableSaveFor
-      if (scoped && matchesKeywordSelector(scoped.keywords.join(', '), keywordNames))
-        granted.set(`${scoped.value}:${name}`, { value: scoped.value, source: name, originIds })
+      const reached = scoped ? models.filter((model) => matchesKeywordSelector(scoped.keywords.join(', '), model.keywords)) : []
+      if (scoped && reached.length)
+        granted.set(
+          `${scoped.value}:${name}`,
+          held.models.length
+            ? { value: scoped.value, source: name, originIds: [], models: reached.map((model) => model.name) }
+            : { value: scoped.value, source: name, originIds: unitIds },
+        )
     }
   // With no save of the walk's to step aside, nothing needs the roster read again without those Detachments.
   if (!saves.length) return [...granted.values()]
