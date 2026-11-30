@@ -36,14 +36,15 @@ import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { vsFirstPickOf } from './vsDataPicks'
-import { battleSizesOf, buildPick, savedVersionOf, vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickPrices } from './vsDataBuild'
+import { battleSizesOf, buildPick, savedVersionOf, vsDefinitionsOf, vsOwnSelections, vsPickKeywordsFor, vsPickPrices } from './vsDataBuild'
 import {
   contextualAbilityNamesIn,
+  datasheetConstructionFactsIn,
   datasheetIn,
+  keywordsIn,
   modelLinesOf,
   offeredPicksIn,
   removedAbilitiesIn,
-  toughnessOf,
   vsEnhancementGrantsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
@@ -86,7 +87,7 @@ import { heldWargear, replacementKey, type ReplacementSource } from './heldWarge
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry } from './vsDataPoints'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import type { PriceInput } from '../contracts/schemas'
 
@@ -827,18 +828,17 @@ function calculateRoster(
   const pointCaps = pointCapResult.errors.filter(
     (error) => !(pointCapResult.counted.get(error) ?? []).every((selection) => allyLimited.has(keyOf.get(selection) ?? -1)),
   )
-  // Keywords and Toughness are only inputs to King of the Colosseum's construction rules.
-  // Projecting every contextual datasheet for an ordinary roster would revisit the whole roster once per unit.
-  const vsUnits = vsUnitsOf(data, picked)
+  // Only King of the Colosseum's construction rules need contextual datasheet stats.
+  const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
         // A VS pick's keywords are VS Data's, given by its Detachment as the War Dogs' BATTLELINE in a Houndpack Lance;
         // its Toughness is the datasheet's printed one either way.
-        const vsKeywords = unit.vs ? vsPickKeywords(loaded, data, vsUnits, unit.key) : null
+        const vsKeywords = vsKeywordsAt(unit.key)
         const sheet = vsKeywords
-          ? datasheetIn(loaded, catalogueId, unit.entryId)
-          : datasheetIn(loaded, catalogueId, unit.entryId, {
+          ? datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId)
+          : datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId, {
               selections,
               unitSelectionIndex: placeOf(unit),
               keywordIds: keywordsFor(catalogueId, placeOf(unit) ?? -1),
@@ -847,7 +847,7 @@ function calculateRoster(
           entryId: unit.entryId,
           name: unit.name,
           keywords: vsKeywords ?? sheet?.keywords ?? [],
-          toughness: toughnessOf(sheet?.profiles ?? []),
+          toughness: sheet?.toughness ?? null,
           warlord: hasWarlordToggle(unit.toggles),
         }
       })
@@ -878,14 +878,12 @@ function calculateRoster(
   // What each pick holds of its own, which its attachments ask about: a VS pick's from VS Data, with no catalogue tree.
   const ownSelectionsOf = (unit: (typeof picked)[number]) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
   // A VS pick's keywords are VS Data's, with the keyword naming its datasheet from the printed datasheet.
-  const unitKeywordsOf = (unit: (typeof picked)[number]) =>
-    unit.vs
-      ? vsKeywordsWithName(
-          unit,
-          vsPickKeywords(loaded, data, vsUnits, unit.key),
-          datasheetIn(loaded, catalogueOfUnit(unit), unit.entryId)?.keywords ?? [],
-        )
-      : keywordNamesOf(unit)
+  const unitKeywordsOf = (unit: (typeof picked)[number]) => {
+    if (!unit.vs) return keywordNamesOf(unit)
+    const catalogueId = catalogueOfUnit(unit)
+    const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
+    return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
+  }
   const pickedSelections = data.units.map((_, key) => {
     const unit = pickedByKey.get(key)
     return unit && ownSelectionsOf(unit)
