@@ -79,6 +79,7 @@ import {
   factionOfDatasheets,
   chapterOfDatasheets,
   enhancementDetachment,
+  type ImportReach,
   vsEnhancementOption,
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
@@ -96,6 +97,30 @@ import { calculateRosterPrice, unavailablePriceSelections } from './pricing'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
+
+const reaches = new WeakMap<LoadedCatalogue, ImportReach>()
+
+/**
+ * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
+ * beneath them, and the catalogue's own names, which they read only where the rules carry no frozen names.
+ */
+export const importReachOf = (loaded: LoadedCatalogue): ImportReach =>
+  remember(reaches, loaded, () => ({
+    ...(loaded.edition ? { edition: loaded.edition } : {}),
+    factions: loaded.factions,
+    detachments: loaded.detachments,
+    ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
+    datasheets: loaded.index.datasheets,
+    entriesOf: (catalogueId) => {
+      const ids: string[] = []
+      eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => ids.push(definition.id))
+      return ids
+    },
+    catalogueName: (id) => {
+      const definition = loaded.index.definitions.get(id)
+      return definition ? nameOf(definition, loaded.index.definitions) : loaded.index.catalogues.get(id)?.name
+    },
+  }))
 
 /** Which tool or layout wrote an imported text, as `roster_imported` and `roster_import_failed` report it. */
 export type RosterTextFormat =
@@ -202,11 +227,11 @@ export function importRosterUnitFaction(file: string, loaded: LoadedCatalogue, n
 const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames) => {
   const units = parsed.units.map((unit) => unit.name)
   const id =
-    factionOfDatasheets(units, loaded, names) ??
+    factionOfDatasheets(units, importReachOf(loaded), names) ??
     (parsed.defaultLoadouts
       ? factionOfDatasheets(
           units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
-          loaded,
+          importReachOf(loaded),
           names,
         )
       : null)
@@ -535,7 +560,7 @@ function importTextRoster(
   )
   // A list can state a chapter's parent faction, whose units then name the chapter.
   const names = parsed.units.map((unit) => unit.name)
-  const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, loaded, appNames) : null
+  const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, importReachOf(loaded), appNames) : null
   const faction =
     loaded && (loaded.factions.find((candidate) => candidate.id === chapterId) ?? stated ?? unitFaction(parsed, loaded, appNames))
   if (!loaded || !faction) {
@@ -577,7 +602,7 @@ function importTextRoster(
       parsed.units.flatMap((unit) =>
         unit.selections.flatMap((selection) => {
           const [, name] = selection.name.match(/^Enhancements?:\s*(.+)$/i) ?? []
-          return enhancementDetachment(upgradeName(name ?? '').trim(), loaded, faction.id, appNames) ?? []
+          return enhancementDetachment(upgradeName(name ?? '').trim(), importReachOf(loaded), faction.id, appNames) ?? []
         }),
       ),
     ),
@@ -589,7 +614,7 @@ function importTextRoster(
       : enhancementDetachments()
   const unknown: UnmatchedName[] = parts
     .filter((part) => !known(part))
-    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, loaded, appNames, removed) }))
+    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, importReachOf(loaded), appNames, removed) }))
   for (const line of unread)
     if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
   const detachmentIds = detachments.map((detachment) => detachment.id)
@@ -671,7 +696,10 @@ function importTextRoster(
         ? variants[0]!
         : { entryId: guessed ?? null, unit: listed }
     if (!entryId) {
-      unknown.push({ name: label(unit, sourceIndex), reason: unmatchedDatasheetReason(unit.name, faction.id, loaded, appNames, removed) })
+      unknown.push({
+        name: label(unit, sourceIndex),
+        reason: unmatchedDatasheetReason(unit.name, faction.id, importReachOf(loaded), appNames, removed),
+      })
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
@@ -1172,7 +1200,7 @@ function textRosterPick(
   // The official app can spell an Enhancement or upgrade otherwise, as Path of the Outcast's "Assassins' Eye" is BSData's
   // "Assassin's Eye"; VS Data names it by the catalogue option it stands for.
   const appEnhancement = (label: string) => {
-    const option = loaded.index.definitions.get(vsEnhancementOption(label, loaded, detachmentIds) ?? '')
+    const option = loaded.index.definitions.get(vsEnhancementOption(label, importReachOf(loaded), detachmentIds) ?? '')
     const name = option && normalized(nameOf(option, loaded.index.definitions))
     return name && (respelled.get(spellingKey(name)) ?? name)
   }
@@ -1704,7 +1732,7 @@ function textRosterPick(
       const label = labels.get(name) ?? name
       const reason = placed.has(name)
         ? DROPPED_REASON
-        : unplacedChoiceReason(label, { loaded, catalogueId, detachmentIds, names: appNames, removed })
+        : unplacedChoiceReason(label, { reach: importReachOf(loaded), catalogueId, detachmentIds, names: appNames, removed })
       return { name: label, reason }
     })
   // A lone line nothing in the catalogue answers to is the player's note, not wargear the unit lost.
