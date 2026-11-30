@@ -92,6 +92,7 @@ const entrySchema = z.object({
 const detachmentSchema = z.object({ data: z.object({ faction: z.string(), enhancements: z.array(z.string()).optional() }) })
 const unitSchema = z.object({
   data: z.object({
+    legends: z.boolean().optional(),
     allegiances: z
       .array(z.object({ choices: z.array(z.string()), required: z.boolean().optional(), detachment: z.string().optional() }))
       .optional(),
@@ -172,19 +173,16 @@ function readRelease(directory: string) {
       .filter((record) => record.kind === 'detachment')
       .map((record) => [record.id, detachmentSchema.parse(read(record.path)).data] as const),
   )
+  const unitRecords = manifest
+    .filter((record) => record.kind === 'unit')
+    .map((record) => [record.id, unitSchema.parse(read(record.path)).data] as const)
+  const legends = new Set(unitRecords.flatMap(([id, unit]) => (unit.legends ? [id] : [])))
   const allegiances = new Map(
-    manifest
-      .filter((record) => record.kind === 'unit')
-      // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
-      .map(
-        (record) =>
-          [
-            record.id,
-            (unitSchema.parse(read(record.path)).data.allegiances ?? [])
-              .filter((offer) => offer.required && !offer.detachment)
-              .flatMap(({ choices }) => choices),
-          ] as const,
-      ),
+    // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
+    unitRecords.map(
+      ([id, unit]) =>
+        [id, (unit.allegiances ?? []).filter((offer) => offer.required && !offer.detachment).flatMap(({ choices }) => choices)] as const,
+    ),
   )
   const armies = new Map(
     manifest
@@ -231,6 +229,7 @@ function readRelease(directory: string) {
     unitNames,
     allegiances,
     armies,
+    legends,
   }
 }
 
@@ -360,7 +359,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           : from && from.id !== book.id
             ? ownUnitInBook(
                 { faction, parent: vs.armies.get(faction)?.parent },
-                unit,
+                { id: unit, legends: vs.legends.has(unit) },
                 (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => named.id),
               )
             : undefined
