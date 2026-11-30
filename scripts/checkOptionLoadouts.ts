@@ -42,7 +42,7 @@ const { read, unsure, confirm, readBase } = optionLoadouts(loaded.index, definit
 /** Base differences where VS Data is right and BSData wrong, each with the card that shows it (build and names only). */
 const RULED: Ruling[] = []
 
-const tally = { first: 0, match: 0, unread: 0, differs: 0, 'core-count': 0 }
+const tally = { match: 0, fielded: 0, unread: 0, differs: 0, 'core-count': 0 }
 const bases = { match: 0, unread: 0, differs: 0, 'core-count': 0, ruled: 0 }
 const differingBases: string[] = []
 const differing: string[] = []
@@ -69,23 +69,26 @@ for (const [mapKey, entry] of Object.entries(entries)) {
   }
   for (const [key, translation] of Object.entries(entry.choices)) {
     if (!('options' in translation)) continue
-    if (Object.keys(translation.options).length && unsure(key)) {
+    if (unsure(key)) {
       const recorded = confirmations[mapKey]?.[key]
       stale.delete(`${mapKey}\t${key}`)
       const { reading, firstFills } = recorded ? confirm(entry, mapKey, key) : { reading: { status: 'unread' as const }, firstFills: {} }
       if (stillConfirmed(recorded, reading, firstFills)) confirmed++
       else guessed.push([entry.unit, mapKey, key, ...(recorded ? ['recorded, but no longer confirmed'] : [])].join('\t'))
     }
-    if (entry.base === 'unmatched') continue
     const reading = read(entry, mapKey, key)
     tally[reading.status]++
     if (reading.status === 'differs' || reading.status === 'core-count')
-      differing.push([reading.status, entry.unit, mapKey, key, `VS Data: ${reading.vs}`, `BSData: ${reading.bsdata}`].join('\t'))
+      differing.push(
+        [reading.status, entry.unit, mapKey, key, `${reading.size} models`, `VS Data: ${reading.vs}`, `BSData: ${reading.bsdata}`].join(
+          '\t',
+        ),
+      )
   }
 }
-const checked = tally.first + tally.match + tally.unread + tally.differs + tally['core-count']
+const checked = tally.match + tally.fielded + tally.unread + tally.differs + tally['core-count']
 console.log(
-  `${checked} mapped keys: ${tally.first} in the first fielding, ${tally.match} opened and matching, ${tally.unread} opened and unread, ${tally.differs} differing, ${tally['core-count']} differing only by the core's collective count`,
+  `${checked} mapped keys: ${tally.match} matching, ${tally.fielded} the fielding's own option (read with the base), ${tally.unread} unread, ${tally.differs} differing, ${tally['core-count']} differing only by the core's collective count`,
 )
 for (const line of differing) console.log(line)
 console.log(

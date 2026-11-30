@@ -14,7 +14,7 @@ const options = legacyOptionsSchema.parse(rawOptions).units
 describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the options loadout gate', () => {
   const edition = readCatalogueComposition(source)!.editions.find((candidate) => candidate.base)!
   const loaded = loadCatalogue(editionDirectory(source, edition), edition.edition)!
-  const { read, confirm, readBase } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
+  const { read, confirm, readBase, unsure } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
 
   // fieldedCount reads the collective laspistol in each Sergeant's bundle as the unit's one; once the core reads it per
   // Sergeant, this key matches.
@@ -122,6 +122,38 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
   it('reads a base only at the sizes VS Data fields', () => {
     const handlers = '6587-d4be-c1ff-6ad7'
     expect(readBase(options[handlers]!, handlers, []).status).toBe('match')
+  })
+
+  const withKey = (mapKey: string, key: string, value: Record<string, Record<string, number>>) => ({
+    ...options[mapKey]!,
+    choices: { ...options[mapKey]!.choices, [key]: { options: value } },
+  })
+
+  it('reads a key the first fielding offers, as the Chaos Biker Champion chainsword mapped to nothing', () => {
+    const bikers = '90c7-ee07-eb33-7df4'
+    const key = '949e-a880-28b3-bc9b/f645-cac3-1ad6-e9b4/4a22-5287-4358-314f|3bad-55f3-c2d1-65aa'
+    expect(read(withKey(bikers, key, {}), bikers, key).status).toBe('differs')
+  })
+
+  it('reads a key of an entry whose base stays unmatched, as the Novitiate flamer mapped to nothing', () => {
+    const novitiates = '5a25-df80-8da1-cad9'
+    const key = '8918-877c-c5da-24ac|e575-fde2-a41b-f778'
+    expect(read(withKey(novitiates, key, {}), novitiates, key).status).toBe('differs')
+  })
+
+  it('does not confirm a key whose option already fills its group, which its pick leaves unchanged', () => {
+    const tzaangors = '1ba0-1223-9d11-a596'
+    const key = '4e4e-d54e-2597-521e|5b9-7d59-48fd-b485'
+    const wrong = withKey(tzaangors, key, { 'thousand-sons.tzaangors.tzaangor-blades': { 'thousand-sons.tzaangors.autopistol': 1 } })
+    expect(confirm(wrong, tzaangors, key).reading.status).not.toBe('match')
+  })
+
+  it('calls a key unsure where it passes a group the builder guesses, though it maps to nothing', () => {
+    expect(unsure('cd88-5a62-bbb7-eb2a/69a7-c81b-197a-68af/562f-efdd-36e3-881d|b684-2f1c-016f-4369')).toBe(true)
+  })
+
+  it('calls a key sure where no group it passes is guessed', () => {
+    expect(unsure('949e-a880-28b3-bc9b/f645-cac3-1ad6-e9b4/4a22-5287-4358-314f|3bad-55f3-c2d1-65aa')).toBe(false)
   })
 
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {
