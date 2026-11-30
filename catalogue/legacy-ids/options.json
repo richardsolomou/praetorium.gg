@@ -46649,26 +46649,6 @@
             }
           }
         },
-        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6": {
-          "options": {
-            "blood-angels.furioso-dreadnought.furioso-dreadnought-storm-bolter": {
-              "blood-angels.furioso-dreadnought.heavy-flamer": 1
-            }
-          }
-        },
-        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|fa86-4631-b0dc-edfb": {
-          "options": {}
-        },
-        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|46c7-1b00-3027-c45e": {
-          "options": {}
-        },
-        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|6c6d-591d-bd33-fbec": {
-          "options": {
-            "blood-angels.furioso-dreadnought.furioso-dreadnought-storm-bolter": {
-              "blood-angels.furioso-dreadnought.heavy-flamer": 1
-            }
-          }
-        },
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1|28d7-3dc4-b3be-bfed": {
           "options": {}
         },
@@ -46689,6 +46669,10 @@
       },
       "unit": "blood-angels.furioso-dreadnought",
       "unmatched": [
+        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6",
+        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|fa86-4631-b0dc-edfb",
+        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|46c7-1b00-3027-c45e",
+        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|6c6d-591d-bd33-fbec",
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|9108-e325-d982-a7e9",
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1|e9ce-473d-365-aa3f"
       ]
@@ -49638,20 +49622,6 @@
               "genestealer-cults.neophyte-hybrids.cult-icon": 1
             }
           }
-        },
-        "72c1-ad8a-b2ea-3193|9346-d64d-f46-e19f": {
-          "options": {
-            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-hybrid-firearm": {
-              "genestealer-cults.neophyte-hybrids.webber": 1
-            }
-          }
-        },
-        "72c1-ad8a-b2ea-3193|ab27-9a21-6d9c-ae53": {
-          "options": {
-            "genestealer-cults.neophyte-hybrids.neophyte-hybrid-hybrid-firearm": {
-              "genestealer-cults.neophyte-hybrids.mining-laser": 1
-            }
-          }
         }
       },
       "unit": "genestealer-cults.neophyte-hybrids",
@@ -49661,7 +49631,9 @@
         "72c1-ad8a-b2ea-3193/9346-d64d-f46-e19f/b755-8c54-5db9-14c4|f642-371e-2513-c0de",
         "72c1-ad8a-b2ea-3193/ab27-9a21-6d9c-ae53/5c0d-5bb7-1ded-b8e2|6398-16e6-57f8-ba3c",
         "72c1-ad8a-b2ea-3193/ab27-9a21-6d9c-ae53/5c0d-5bb7-1ded-b8e2|9e21-6f04-5705-6543",
-        "72c1-ad8a-b2ea-3193/ab27-9a21-6d9c-ae53/5c0d-5bb7-1ded-b8e2|b4d6-8179-468-d4c2"
+        "72c1-ad8a-b2ea-3193/ab27-9a21-6d9c-ae53/5c0d-5bb7-1ded-b8e2|b4d6-8179-468-d4c2",
+        "72c1-ad8a-b2ea-3193|9346-d64d-f46-e19f",
+        "72c1-ad8a-b2ea-3193|ab27-9a21-6d9c-ae53"
       ]
     },
     "f447-d30c-2276-1762": {
