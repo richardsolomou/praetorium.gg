@@ -298,18 +298,20 @@ export const vsDataUnitSchema = z.object({
       // unless it matches `except`.
       excluded: z
         .array(
-          z.object({
-            selectors: z.array(z.string()).optional(),
-            moreWoundsThan: z.number().int().nonnegative().optional(),
-            except: z.array(z.string()).optional(),
-          }),
+          z
+            .object({
+              selectors: z.array(z.string()).optional(),
+              moreWoundsThan: z.number().int().min(1).optional(),
+              except: z.array(z.string()).optional(),
+            })
+            .refine((entry) => entry.selectors?.length || entry.moreWoundsThan !== undefined, 'An exclusion names selectors or Wounds'),
         )
         .optional(),
       space: z
         .array(
           z.object({
             selectors: z.array(z.string()).optional(),
-            moreWoundsThan: z.number().int().nonnegative().optional(),
+            moreWoundsThan: z.number().int().min(1).optional(),
             size: z.number().int(),
           }),
         )

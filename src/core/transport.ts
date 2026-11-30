@@ -106,7 +106,7 @@ export const printedTransportSchema = z.object({
     .array(
       z.object({
         keywords: printedText.optional(),
-        moreWoundsThan: z.number().int().nonnegative().max(1_000).optional(),
+        moreWoundsThan: z.number().int().positive().max(1_000).optional(),
         except: printedText.optional(),
       }),
     )

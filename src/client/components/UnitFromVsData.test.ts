@@ -37,6 +37,24 @@ it('names the units an exclusion excepts', () => {
   ])
 })
 
+it('reads an exclusion by Wounds alone', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: { excluded: [{ moreWoundsThan: 3, except: ['CHARACTER'] }] },
+  })
+  expect(unitTransport(unit)).toEqual([
+    [{ text: 'Cannot carry models with more than 3 Wounds, except ' }, { text: 'CHARACTER', bold: true }, { text: ' models.' }],
+  ])
+})
+
+it('refuses an exclusion naming neither selectors nor Wounds', () => {
+  expect(
+    vsDataUnitSchema.safeParse({ sizes: [], models: [], options: [], transport: { excluded: [{ except: ['CHARACTER'] }] } }).success,
+  ).toBe(false)
+})
+
 it('names the Wounds above which a model takes more space', () => {
   const unit = vsDataUnitSchema.parse({
     sizes: [],
