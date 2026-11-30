@@ -132,10 +132,10 @@ const effectKinds = (release: Release, id: string) =>
   Object.keys(release.effects[`ability:${id}`] ?? {}).filter((kind) => kind !== 'references')
 /**
  * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
- * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments` and `combat` by `rosterCombatRules`. A PR that
- * moves another kind adds it here.
+ * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules` and
+ * `reminder` by `detachmentReference`. A PR that moves another kind adds it here.
  */
-const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat'])
+const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat', 'reminder'])
 
 /** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
 function datasheets(release: Release): Item[] {
