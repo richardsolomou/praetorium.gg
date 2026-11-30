@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { createBattleSchema, createSealedEventSchema } from '../contracts/schemas'
+import type { createBattleSchema, createSealedEventSchema, refereeBattleSchema } from '../contracts/schemas'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { globalSingleton } from '../lib/globalSingleton'
 import { app } from './app'
@@ -30,6 +30,18 @@ export function captureBattleCreated(userId: string, data: z.output<typeof creat
     casual: data.casual,
     manual: data.manual,
   })
+}
+
+/** A refereed game is created whole, so it counts as created at once, tagged so refereed games can be counted apart. */
+export async function refereeGroupBattle(refereeId: string, data: z.output<typeof refereeBattleSchema>) {
+  const result = await app().service.refereeBattle(refereeId, data)
+  captureMutation(refereeId, 'battle_created', {
+    battle_id: result.battleId,
+    limit: null,
+    player_count: data.sides.flat().length,
+    refereed: true,
+  })
+  return result
 }
 
 /** Starts a draft, or hands back the creator's untouched one; only a new draft is counted. */

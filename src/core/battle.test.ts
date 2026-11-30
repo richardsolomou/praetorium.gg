@@ -19,6 +19,7 @@ import {
   sideWarlord,
   sideDispositionChoices,
   validate,
+  actingSeat,
 } from './battle'
 import { battleView } from './battleView'
 import { guestSeatId } from './newBattle'
@@ -1228,5 +1229,47 @@ describe('group battles', () => {
 
   it('forgets the group when its choice is undone', () => {
     expect(reduceBattle(PLAYERS, log([ALICE, group], [ALICE, { kind: 'undo', target: 1 }])).groupId).toBeNull()
+  })
+})
+
+describe('refereed battles', () => {
+  const group: Command = { kind: 'set-battle-group', groupId: 'group' }
+  const appoint: Command = { kind: 'appoint-referee', refereeId: CAROL }
+  const refereed = (...after: [string, Command][]) => reduceBattle(PLAYERS, log([ALICE, group], [ALICE, appoint], ...after))
+
+  it('lets the referee act from the seat that opened the battle', () => {
+    const state = refereed()
+    expect([actingSeat(state, CAROL), actingSeat(state, BOB), actingSeat(state, 'stranger')]).toEqual([ALICE, BOB, null])
+  })
+
+  it('records commands the referee sends for the other army as that army’s', () => {
+    const state = refereed([ALICE, roster('Ultramarines')], [ALICE, { ...roster('Death Guard'), playerId: BOB } as Command])
+    expect(state.players.map((player) => player.roster?.name)).toEqual(['Ultramarines', 'Death Guard'])
+  })
+
+  it('keeps its referee through an undo', () => {
+    expect(commandRefusal(refereed(), ALICE, { kind: 'undo', target: 2 })?.code).toBe('nothing-to-undo')
+  })
+
+  it('refuses a second referee', () => {
+    expect(commandRefusal(refereed(), ALICE, { kind: 'appoint-referee', refereeId: 'dave' })?.code).toBe('referee-appointed')
+  })
+
+  it('refuses a referee who plays in the battle', () => {
+    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group])), ALICE, { kind: 'appoint-referee', refereeId: BOB })?.code).toBe(
+      'referee-seated',
+    )
+  })
+
+  it('refuses a referee outside a group game', () => {
+    expect(commandRefusal(reduceBattle(PLAYERS, []), ALICE, appoint)?.code).toBe('group-ineligible')
+  })
+
+  it.each([null, 'other-group'])('keeps a refereed game on its group rather than moving it to %s', (groupId) => {
+    expect(commandRefusal(refereed(), BOB, { kind: 'set-battle-group', groupId })?.code).toBe('referee-group-locked')
+  })
+
+  it('refuses a referee once the battle has started', () => {
+    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group], ...started())), ALICE, appoint)?.code).toBe('battle-started')
   })
 })

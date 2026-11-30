@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
 import type { BattleView } from '../../../core/battleView'
+import { takesPart } from '../../sides'
 import { meQuery, onboardingQuery } from '../../queries'
 import { subscribeStoredValues } from '../../storedValue'
 import { useHydrated } from '../../useClientValue'
@@ -22,7 +23,7 @@ const ACTION = 'max-sm:h-11'
  * not push the page down after hydration; a dismissal is read in the browser only.
  */
 export function SpectatorInvite({ view, className }: { view: BattleView; className?: string }) {
-  const seated = view.players.some((player) => player.isViewer)
+  const seated = takesPart(view)
   const { data: me } = useQuery(meQuery())
   const { data: progress } = useQuery({ ...onboardingQuery(), enabled: Boolean(me) && !seated })
   // The restored offline cache can hold progress the server render lacked.

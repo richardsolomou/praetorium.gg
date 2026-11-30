@@ -227,6 +227,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('reset-setup') }),
   z.object({ kind: z.literal('set-battle-group'), groupId: id.nullable() }),
+  z.object({ kind: z.literal('appoint-referee'), refereeId: id }),
   z.object({ kind: z.literal('detach-roster'), playerId: id.optional() }),
   z.object({
     kind: z.literal('lock-sealed-event-rosters'),

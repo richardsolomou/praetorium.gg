@@ -6,4 +6,6 @@ export type BattleWorkspace = {
   log: LoggedCommand[]
   serverSeq: number
   serverNow: number
+  /** Who referees the battle, which the log names only by id. */
+  refereeName?: string
 }

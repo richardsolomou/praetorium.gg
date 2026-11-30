@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createBattle, createSealedEventBattle, type openGroup } from '../../functions'
+import { createBattle, createSealedEventBattle, refereeBattle, type openGroup } from '../../functions'
 import { groupKey, groupLeagueKey, groupsKey } from '../../queries'
 import { AFTER_WRITE } from '../../productSignals'
 import { formatList } from '../../text'
@@ -44,6 +44,16 @@ export function usePlayGroupGame(token: string, sealedLists: string | null = nul
         ? createSealedEventBattle({ data: { token: sealedLists, opponentId: players.opponentIds[0]!, missionPackId, fixtureKey: fixture } })
         : createBattle({ data: { ...players, fixture, groupToken: token, missionPackId } })
     },
+    onSuccess: ({ token: battleToken }) => openBattle(battleToken),
+  })
+}
+
+/** An organizer seats other members on both sides and referees their game, which then opens on their device. */
+export function useRefereeGroupGame(token: string) {
+  const { defaultMissionPackId, openBattle } = useStartBattle()
+  return useMutation({
+    mutationFn: async (sides: [string[], string[]]) =>
+      refereeBattle({ data: { groupToken: token, sides, missionPackId: await defaultMissionPackId() } }),
     onSuccess: ({ token: battleToken }) => openBattle(battleToken),
   })
 }

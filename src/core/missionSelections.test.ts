@@ -18,8 +18,9 @@ const guard = { key: 'guards', name: 'Burden of Trust', selection: 'guards' as c
 const target = { key: 'target', name: 'A Tempting Target', selection: 'tempting-target' as const }
 const beacon = { key: 'beacon', name: 'Beacon', selection: 'beacon' as const }
 
-function history(extra: [string, Command][] = []): LoggedCommand[] {
+function history(extra: [string, Command][] = [], opening: [string, Command][] = []): LoggedCommand[] {
   return log(
+    ...opening,
     [ALICE, builtRoster('Alice', ['Squad', 'Second squad'])],
     [BOB, attachedRoster()],
     [
@@ -63,6 +64,40 @@ describe('source-backed mission selections', () => {
 
   it('refuses the opposing side choosing condemned units', () => {
     expect(commandRefusal(state(), BOB, { ...condemn, playerId: ALICE })?.code).toBe('mission-selection-owner')
+  })
+
+  describe('a refereed battle', () => {
+    const appointed: [string, Command][] = [
+      [ALICE, { kind: 'set-battle-group', groupId: 'group' }],
+      [ALICE, { kind: 'appoint-referee', refereeId: 'referee' }],
+    ]
+    const drawnTarget: [string, Command] = [ALICE, { kind: 'draw-secondary', secondary: target }]
+    /** Alice's Tempting Target, which Bob's side chooses, answered by `by`. */
+    const temptingTarget = (battle: ReturnType<typeof reduceBattle>, by: string) => {
+      const prompt = openMissionSelections(battle, battle.players[0]!).find((candidate) => candidate.kind === 'tempting-target')
+      return commandRefusal(battle, by, {
+        kind: 'select-mission',
+        cardKey: target.key,
+        occurrence: prompt!.occurrence,
+        selection: { kind: 'tempting-target', objective: { key: 'c', name: 'Centre' } },
+        playerId: ALICE,
+      })?.code
+    }
+
+    it('lets the opener’s seat, which its referee acts from, answer the other side’s choice', () => {
+      const refereed = reduceBattle(PLAYERS, history([drawnTarget], appointed))
+      const unrefereed = reduceBattle(PLAYERS, history([drawnTarget]))
+      expect([temptingTarget(refereed, ALICE), temptingTarget(unrefereed, ALICE)]).toEqual([undefined, 'mission-selection-owner'])
+    })
+
+    it('still refuses the other seat answering the opener’s choice', () => {
+      const refereed = reduceBattle(PLAYERS, history([], appointed))
+      const [prompt] = openMissionSelections(refereed, refereed.players[0]!)
+      const selection = { kind: 'punishment' as const, units: [{ ...enemy, rosterSeq: 4 }], fallback: false, qualified: true }
+      expect(commandRefusal(refereed, BOB, { ...condemn, occurrence: prompt!.occurrence, selection, playerId: ALICE })?.code).toBe(
+        'mission-selection-owner',
+      )
+    })
   })
 
   it('refuses a friendly unit as a condemned enemy', () => {

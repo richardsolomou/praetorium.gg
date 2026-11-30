@@ -34,7 +34,7 @@ import {
 } from './reminderDismissals'
 import { parseSeenMoment, passedMoments, reminderMomentStorageKey, sameSeenMoment, type SeenMoment } from './reminderMoments'
 import { armyRulesRequest, writtenStratagem } from './sideRules'
-import { formatName, lostMissionCards, type Side, type SideMission, sides } from '../../sides'
+import { formatName, lostMissionCards, sideName, type Side, type SideMission, sides } from '../../sides'
 import { asSecondary, battleSizeText } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
@@ -340,15 +340,17 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   )
   const guidesFor = (side: Side) => guidesBySide.get(side.index) ?? view.guides
   /** Which panel a narrow screen is showing, in the order the columns sit on a wide one. */
-  const shown = (side: Side) => (side.isViewer ? 'yours' : 'theirs')
-  const theirs = table.find((side) => !side.isViewer)
+  // A referee has no side of their own, so the first side's panel stands where a player's own would.
+  const home = yours ?? table[0]
+  const shown = (side: Side) => (side === home ? 'yours' : 'theirs')
+  const theirs = table.find((side) => side !== home)
   const swipe = useSwipe((step) => {
     const views = oneSided ? VIEWS.slice(0, 2) : VIEWS
     const next = views[views.indexOf(focus) + step]
     if (next) setFocus(next)
   })
   // The side whose tab is open spends from the bar, so one phone running both sides reaches either.
-  const spender = (focus === 'theirs' ? theirs : yours) ?? table[0]
+  const spender = (focus === 'theirs' ? theirs : home) ?? table[0]
   const settlementRound = view.settlementRound
   const turnKey = `${view.round}-${view.activePlayerId ?? ''}`
   const turnDraftKey = JSON.stringify([view.token, turnKey])
@@ -614,14 +616,14 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
           <Tabs value={focus} onValueChange={(value) => setFocus(value as Focus)} className="battle-focus-tabs lg:hidden">
             <TabsList className={`grid w-full ${oneSided ? 'grid-cols-2' : 'grid-cols-3'}`}>
               <TabsTrigger value="yours">
-                {yours ? <SideDot side={yours.index} /> : null}
-                Your side
+                {home ? <SideDot side={home.index} /> : null}
+                {yours || !home ? 'Your side' : <span className="truncate">{sideName(home)}</span>}
               </TabsTrigger>
               <TabsTrigger value="battle">Battle</TabsTrigger>
               {oneSided ? null : (
                 <TabsTrigger value="theirs">
                   {theirs ? <SideDot side={theirs.index} /> : null}
-                  Opponent
+                  {yours || !theirs ? 'Opponent' : <span className="truncate">{sideName(theirs)}</span>}
                 </TabsTrigger>
               )}
             </TabsList>
@@ -683,7 +685,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                         <Fact label="Tracking" value="Manual" />
                       ) : (
                         <>
-                          <Fact label="Mission" value={yours?.mission?.name ?? 'Matched play'} />
+                          <Fact label="Mission" value={home?.mission?.name ?? 'Matched play'} />
                           <Fact label="Mission pack" value={missionPack?.name ?? 'Not chosen'} />
                           <BattlefieldFact view={view} deployment={deployment} objectives />
                           <Fact
@@ -694,6 +696,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                       )}
                       <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
                       <Fact label="Format" value={formatName(table)} />
+                      {view.referee ? <Fact label="Referee" value={view.refereeing ? 'You' : view.referee.name} /> : null}
                       {/*
                        * A twist changes one rule for the whole battle, so it is not enough to
                        * name it: the sentence it changes has to be readable from the table

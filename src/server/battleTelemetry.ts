@@ -18,6 +18,7 @@ function gameKind(view: BattleView) {
     limit: view.settings.limit,
     manual: Boolean(view.settings.manual),
     sealed_event: view.sealedEventToken !== null,
+    refereed: Boolean(view.referee),
     round: view.round,
   }
 }

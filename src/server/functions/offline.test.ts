@@ -9,6 +9,8 @@ import { SyncEngine } from '../../client/offline/syncEngine'
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
   hasBattleOperation: vi.fn(),
+  // A seated player, not a referee, syncs these lists.
+  refereeFieldsFor: async () => null,
   ownRoster: vi.fn(),
   submitWithWorkspace: vi.fn(),
   battleWorkspace: vi.fn(),

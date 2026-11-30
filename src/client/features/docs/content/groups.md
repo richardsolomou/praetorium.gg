@@ -22,6 +22,16 @@ The owner can pick admins from the members in **Edit group**, in the group page'
 
 You can also pick the group under **Record for a group** in a battle's **Tracking** step. It only shows when everyone in the battle is a member, and you can change it until the battle starts. Games with a guest or where you play both sides can't count, and neither can manually tracked games.
 
+### Referee a game
+
+An organizer can referee a game between other members: a duel, solo vs pair, or doubles. No player has to open the app, but any of them can. In **New game**, turn on **Referee a game between members**, pick the format and who plays on each side, and press **Start battle**.
+
+Every player is seated straight away, gets a notice, and can join in from their phone at any time to play their own side. You can run every side from yours: choose each army's list, from your own lists or that player's public ones, make each side's choices, and record the whole game. The game counts for the group, the leaderboard and each player's record as if they had tracked it themselves, and its battle shows who refereed it.
+
+You never see a player's ability alerts or unit notes, and their private or unlisted lists stay closed to you. A refereed game keeps counting for the group it was set up for.
+
+The game isn't listed among your own battles, so find it again under **Battles** on the group page.
+
 Ratings work as on the site-wide [leaderboard](/leaderboard): everyone starts at 1000, beating a higher-rated player gains more, a concession is a loss, and allies share their side's result, rated on their average. Group games still count on the site-wide leaderboard too.
 
 ## The group page

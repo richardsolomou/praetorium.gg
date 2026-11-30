@@ -27,6 +27,8 @@ export const noticeSubjectSchema = z.union([
     sealedEvent: z.boolean(),
     /** The link an invited friend joins through, while their place is open. */
     invite: token.optional(),
+    /** Set up by a group organizer who referees it rather than plays. */
+    refereed: z.boolean().optional(),
   }),
   z.object({ kind: z.enum(['friend-requested', 'friend-accepted']) }),
   z.object({ kind: z.enum(SEALED_EVENT_KINDS), sealedEventToken: token, eventToken: token.optional() }),
@@ -118,10 +120,12 @@ export function noticeMessage(notice: StoredNotice, names: { actor?: string; sea
   switch (notice.kind) {
     case 'battle-created':
       if (notice.invite) return { title: 'Battle invite', body: `${actor} invited you to a battle.`, path: battleInvitePath(notice.invite) }
+      if (notice.refereed)
+        return { title: 'New battle', body: `${actor} set up a battle for you and is refereeing it.`, path: battlePath(notice.battleToken) }
       return {
         title: 'New battle',
         body: `${actor} started ${notice.sealedEvent ? 'a sealed-roster battle' : 'a battle'} with you.`,
-        path: `/battles/${encodeURIComponent(notice.battleToken)}`,
+        path: battlePath(notice.battleToken),
       }
     case 'friend-requested':
       return { title: 'Friend request', body: `${actor} wants to be friends.`, path: '/friends' }
@@ -207,6 +211,8 @@ function rosterPointsMessage(rosters: readonly (RosterPointsChange & { id: strin
     path: '/rosters',
   }
 }
+
+const battlePath = (battleToken: string) => `/battles/${encodeURIComponent(battleToken)}`
 
 /** Where a battle's link joins it. */
 export function battleInvitePath(invite: string) {

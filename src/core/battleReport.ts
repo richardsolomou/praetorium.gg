@@ -155,6 +155,8 @@ function describe(
       return 'The rosters are sealed for this battle'
     case 'set-battle-group':
       return command.groupId ? 'The battle counts for a group' : 'The battle no longer counts for a group'
+    case 'appoint-referee':
+      return 'A group organizer referees this battle'
     case 'set-prep': {
       const parts = [
         command.primary ? `${command.primary.name} as the primary` : null,

@@ -1,5 +1,6 @@
 import { sameMissionId } from '../../../../core/legacyIds'
 import { SideNames } from '../PlayerName'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
@@ -154,12 +155,15 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     return () => clearInterval(timer)
   }, [watching, openCount, queryClient, view.token])
   const format = rosterBattleFormat(view)
-  const youHaveAnArmy = Boolean(yours?.armies.find((army) => army.isViewer)?.roster)
+  // A referee plays every army, so the steps a player answers for their own open once any army has its list.
+  const youHaveAnArmy = view.refereeing
+    ? table.some((side) => side.armies.some((army) => army.roster))
+    : Boolean(yours?.armies.find((army) => army.isViewer)?.roster)
   /** Your own army while it has no list, which the bar offers to choose before anything else it can do. */
   const yourArmy = view.sealedEventToken ? undefined : yours?.armies.find((army) => army.isViewer && !army.roster)
   // A place the viewer plays brings nothing on its own, so its list is one of the ones this table still owes.
-  const owed = table.flatMap((side) => side.armies).filter((army) => (army.isViewer || army.automated) && !army.roster)
-  const awaited = table.flatMap((side) => side.armies).filter((army) => !army.isViewer && !army.automated && !army.roster)
+  const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
+  const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
   const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
   const leaderless = table.filter((side) => side.warlordChoices.length > 1 && !side.warlord)
   const missingCards = table.filter((side) => !missionCardsReady(side))
@@ -475,6 +479,20 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             {sizeLine ? (
               <p className={cn('relative text-center text-xs', sizeProblem ? 'text-discarded' : 'text-dim')}>{sizeLine}</p>
             ) : null}
+            {view.referee ? (
+              <p className="relative text-center text-xs text-dim">
+                {view.refereeing ? (
+                  'You’re refereeing: choose each army’s list and run any side from here. The players can join in from their phones.'
+                ) : (
+                  <>
+                    Refereed by{' '}
+                    <Link to="/users/$userId" params={{ userId: view.referee.id }} className="text-bone hover:underline">
+                      {view.referee.name}
+                    </Link>
+                  </>
+                )}
+              </p>
+            ) : null}
           </SetupHeader>
 
           <ol className="mt-10">
@@ -508,7 +526,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             <SpineStep
               {...step('opponent')}
               number={2}
-              name={watching || view.players.length + openCount > 2 ? 'Players' : 'Opponent'}
+              name={watching || view.refereeing || view.players.length + openCount > 2 ? 'Players' : 'Opponent'}
               needed={openCount > 0 && !draft?.invite && !playingAll}
               hint={
                 playingAll

@@ -128,7 +128,10 @@ export function FormatStep({
           />
         )}
       </div>
-      {view.sealedEventToken || manual ? null : <GroupChoice view={view} send={send} disabled={busy} className="sm:col-span-2" />}
+      {/* A refereed game keeps the group it was set up for. */}
+      {view.sealedEventToken || manual || view.referee ? null : (
+        <GroupChoice view={view} send={send} disabled={busy} className="sm:col-span-2" />
+      )}
     </div>
   )
 }

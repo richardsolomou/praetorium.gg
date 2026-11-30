@@ -15,7 +15,8 @@ import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
 import { battleView } from '../../core/battleView'
-import { commandArmy, type Command } from '../../core/battle'
+import { actingSeat, commandArmy, refereeSeat, type Command } from '../../core/battle'
+import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { battleClock } from '../../core/battleClock'
 import { battleReport as foldReport } from '../../core/battleReport'
 import { battleLogThroughSeq, battleTimeline } from '../../core/battleReplay'
@@ -68,12 +69,13 @@ export function workspaceScreen(
   const rules = localRules()?.rules
   const state = localBattleState(workspace.players, workspace.log)
   if (rules) hydrateAuthoritativeAwards(state, rules)
-  const view = battleView(workspace.battle, workspace.players, state, viewerId)
+  const view = battleView(workspace.battle, workspace.players, state, viewerId, workspace.refereeName ?? null)
   const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
     side,
     mission: rules ? resolvedMissionForSide(state, rules, side) : null,
   }))
-  const viewerSide = workspace.players.find((player) => player.id === viewerId)?.side
+  // A referee's mission is the side they act from, the opener's, as the service draws it.
+  const viewerSide = state.players.find((player) => player.id === actingSeat(state, viewerId))?.side
   const report = state.status === 'finished' ? workspaceReport(workspace, rules) : []
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
@@ -200,10 +202,16 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     const priced = calculateRosterPrice(savedRosterPriceInput(capturedRoster), catalogue, selected.rules)
     const problem = priced && rosterUseError(priced, capturedRoster)
     if (!priced || problem) throw new Error(problem || 'Army data is unavailable.')
-    const roster = rosterSnapshot(
+    // A referee holds no seat, so every list they field is for a player, named or the seat they act from. It carries
+    // neither the referee's alerts nor the list's notes, which are owner-only; the service freezes the player's own alerts
+    // onto it as it syncs.
+    const forPlayer = refereeSeat(state, owner.id) !== null
+    const fielded = rosterSnapshot(
       {
         ...capturedRoster,
-        reminders: fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
+        reminders: forPlayer
+          ? []
+          : fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
       },
       priced,
       unitBattleDetailsIn(
@@ -212,6 +220,7 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
+    const roster = forPlayer ? rosterWithoutUnitNotes(fielded) : fielded
     command =
       command.kind === 'attach-saved-roster'
         ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }
@@ -248,16 +257,20 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, owner.id) }
 }
 
-/** Checks `submitted` against `workspace` and appends it the way the service records it, or names the rules data refusing it. */
+/**
+ * Checks `submitted` against `workspace` and appends it the way the service records it, or names the rules data refusing
+ * it. A referee's command is recorded as the opener's seat, as the service records it.
+ */
 function appendOnDevice(
   workspace: BattleWorkspace,
-  viewerId: string,
+  sender: string,
   submitted: unknown,
   rules: LoadedRules,
   recordedAt: number,
   randomIndex: (limit: number) => number,
 ) {
   const state = localBattleState(workspace.players, workspace.log)
+  const viewerId = actingSeat(state, sender) ?? sender
   let command = commandSchema.parse(submitted)
   hydrateAuthoritativeAwards(state, rules)
   if (command.kind === 'set-prep')

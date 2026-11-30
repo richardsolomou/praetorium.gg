@@ -7,6 +7,7 @@ import { parseStored, readStoredValue, writeStoredValue } from '../../storedValu
 import type { BattleView } from '../../../core/battleView'
 import { scoringDraftSchema, scoringMoment } from '../../../core/scoringDraft'
 import type { ScoringAnswers } from './ScoringDialog'
+import { takesPart } from '../../sides'
 
 /** How long after the last press the answers are sent, so a run of presses is one write. */
 const SAVE_DELAY_MS = 600
@@ -39,7 +40,7 @@ const viewScoringMoment = (view: BattleView) =>
  * as the battle leaves the moment it was pressed for.
  */
 export function useScoringDrafts(view: BattleView) {
-  const viewerId = view.players.some((player) => player.isViewer) ? view.viewerId : null
+  const viewerId = takesPart(view) ? view.viewerId : null
   const moment = viewScoringMoment(view)
   const key = viewerId ? storageKey(viewerId, view.token) : null
   // Only while a scoring prompt can be open, so the commands of the rest of the game fetch nothing.

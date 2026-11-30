@@ -7,15 +7,17 @@ import { ROSTER_ROW, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummar
 import { OwnerLink } from './OwnerLink'
 
 export type LentRoster = Awaited<ReturnType<typeof rostersLentToMe>>[number]
+/** A list someone else saved, with who lent it where it was lent. */
+type OthersRoster = Pick<LentRoster, 'summary' | 'points' | 'problem'> & { owner?: LentRoster['owner'] }
 
-/** Rosters friends have lent this player: links in the library, choices when fielding an army. */
+/** Rosters friends have lent this player, or a player's public lists for their referee: links in the library, choices when fielding an army. */
 export function LentRosterList({
   rosters,
   selectedId = null,
   disabled = false,
   onChoose,
 }: {
-  rosters: readonly LentRoster[]
+  rosters: readonly OthersRoster[]
   selectedId?: string | null
   disabled?: boolean
   onChoose?: (roster: SavedRoster) => void
@@ -53,9 +55,11 @@ export function LentRosterList({
                 {content}
               </Link>
             )}
-            <p className={`${ROSTER_ROW_FOOT} truncate`}>
-              Lent by <OwnerLink owner={owner} />
-            </p>
+            {owner ? (
+              <p className={`${ROSTER_ROW_FOOT} truncate`}>
+                Lent by <OwnerLink owner={owner} />
+              </p>
+            ) : null}
           </li>
         )
       })}
