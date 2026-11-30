@@ -950,7 +950,7 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
     vsRoster: {
       ...vsRoster,
       facts: { 'ability:host.shield.ward': { invulnerableSaveFor: { value: '5+', keywords: ['VEHICLE'] } } },
-      abilities: { records: {}, names: { 'host.shield.ward': 'Ward' } },
+      abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
     },
   } as typeof book
   const saveOf = (entryId: string) =>
