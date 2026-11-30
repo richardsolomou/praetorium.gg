@@ -7,6 +7,7 @@ import { compareText, sameText } from '../core/text'
 import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { MfmIndex } from './mfm'
+import type { VsRosterData } from './vsDataLegality'
 import type { VsLoaded } from './vsLoaded'
 import type { TextFacts } from '../core/textFacts'
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
