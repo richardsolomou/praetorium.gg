@@ -43,6 +43,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
 import { ROSTER_SORTS } from '../core/rosterSort'
+import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
 import { recentMatchupSchema } from '../core/recentMatchups'
 import { simulatorPairing } from './simulatorState'
@@ -558,6 +559,7 @@ export const rosterContentSchema = z
 
 export const saveRosterSchema = rosterContentSchema
   .extend({
+    tournamentListId: tournamentListIdSchema.optional(),
     // Kept out of the content a review compares, as a stored row reads back without it.
     printedDefaults: z
       .literal(true)

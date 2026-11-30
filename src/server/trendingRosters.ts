@@ -1,0 +1,136 @@
+import type { z } from 'zod'
+import { byId } from '../core/collections'
+import { facetMatches } from '../core/listFilter'
+import { matchesPlayedArmy } from '../core/playedArmies'
+import { copiedArmy } from '../core/rosterCopies'
+import { matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
+import type { RosterPick } from '../core/roster'
+import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
+import { discoverListKey, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
+import { matchesSearch } from '../core/text'
+import { app } from './app'
+import { ENGAGEMENT_BATCH, rosterEngagement } from './rosterEngagement'
+import { cachedRosterAssessmentsFor } from './rosterPrices'
+import { reportServerFailure } from './serverTelemetry'
+import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
+
+type RosterComposition = { catalogueId: string; picks: readonly RosterPick[] }
+
+function sameComposition(saved: RosterComposition, catalogueId: string, picks: readonly RosterPick[]) {
+  if (saved.catalogueId !== catalogueId || saved.picks.length !== picks.length) return false
+  const units = (roster: readonly RosterPick[]) => roster.map(({ entryId }) => entryId).sort()
+  const original = units(picks)
+  return units(saved.picks).every((id, index) => id === original[index])
+}
+
+export async function recordRosterEngagement(list: DiscoverList, reader: string, action: 'open' | 'keep', saved?: RosterComposition) {
+  try {
+    const instance = app()
+    if (list.source === 'community') {
+      const found = await instance.service.rosterService.discoverRoster(list.id, reader)
+      if (!found || (saved && !sameComposition(saved, found.priceable.catalogueId, found.priceable.picks))) return
+    } else if (list.source === 'played') {
+      if (!(await instance.service.battleFeedService.playedArmy(list.id, list.playerId, { viewerId: reader }))) return
+    } else if (saved) {
+      const found = await instance.winningLists.list(list.id)
+      if (!found || !sameComposition(saved, found.list.catalogueId, found.units)) return
+    } else if (!instance.winningLists.lists().lists?.some(({ id }) => id === list.id)) {
+      return
+    }
+    rosterEngagement().record(list, reader, action)
+  } catch (error) {
+    reportServerFailure({ event: 'roster_engagement_failed', error })
+  }
+}
+
+export async function trendingRosters({ before, ...filters }: z.output<typeof trendingPageSchema>, viewerId: string | null) {
+  const instance = app()
+  const factions = (await instance.factionIndexFor())?.factions ?? []
+  const indexed = byId(factions)
+  const { community, played, tournament } = filters
+  const tournamentLists = byId(tournament ? (instance.winningLists.lists().lists ?? []) : [])
+  const named = community?.q ? namedArmyIds(community.q, factions) : null
+  const owners = community?.q ? await instance.service.rosterService.ownerIdsNamed(community.q, viewerId) : []
+  const battleFactions = played ? byId(await instance.battleFactionsFor()) : undefined
+  const playedFilter = played?.against ? { ...played, against: againstFamilies(played.against, factions) } : played
+  const now = Date.now()
+  const read = async (target: DiscoverList) => {
+    switch (target.source) {
+      case 'community': {
+        if (!community) return null
+        const found = await instance.service.rosterService.discoverRoster(target.id, viewerId)
+        if (!found) return null
+        const { summary: roster, owner, priceable } = found
+        if (
+          !inDiscoveryScope(roster, community, indexed) ||
+          !facetMatches(community.size, [String(roster.limit)]) ||
+          !facetMatches(community.disposition, roster.disposition ? [roster.disposition] : []) ||
+          (community.q &&
+            !matchesSearch(roster.name, community.q) &&
+            !owners.includes(owner.id) &&
+            !named?.namedCatalogueIds?.includes(roster.catalogueId) &&
+            !roster.detachmentIds.some((id) => named?.namedDetachmentIds?.includes(id)))
+        )
+          return null
+        const { points, verdict } = (await cachedRosterAssessmentsFor([priceable]))[0]!
+        const problem = verdict.problem
+        return matchesRosterAssessment(community, { points, problem })
+          ? { source: 'community' as const, entry: { roster, owner, points, problem } }
+          : null
+      }
+      case 'played': {
+        if (!playedFilter) return null
+        const found = await instance.service.battleFeedService.playedArmy(target.id, target.playerId, {
+          viewerId,
+          factions: battleFactions,
+        })
+        if (
+          !found ||
+          !inDiscoveryScope(found.copied, playedFilter, indexed) ||
+          !matchesPlayedArmy(
+            found,
+            playedFilter,
+            now,
+            (indexed.get(found.catalogueId) ?? indexed.get(found.copied.catalogueId))?.displayName,
+          )
+        )
+          return null
+        const { points, verdict } = (
+          await cachedRosterAssessmentsFor([
+            {
+              ...copiedArmy({ ...found, playedAt: found.fieldedAt ?? found.playedAt }),
+              id: `${found.battle}:${found.player.id}`,
+              updatedAt: found.playedAt,
+              optionalRules: [],
+              borrowedDetachmentId: null,
+            },
+          ])
+        )[0]!
+        const problem = verdict.problem
+        const { copied: _copied, picks: _picks, fieldedAt: _fieldedAt, ...army } = found
+        return matchesRosterAssessment(playedFilter, { points, problem })
+          ? { source: 'played' as const, army: { ...army, points, problem } }
+          : null
+      }
+      case 'tournament': {
+        const list = tournamentLists.get(target.id)
+        return tournament && list && tournamentDiscoveryPage([list], factions, { ...tournament, before: null }).lists.length
+          ? { source: 'tournament' as const, list }
+          : null
+      }
+    }
+  }
+  const ranked = rosterEngagement().ranked(before)
+  const rows = []
+  for (let index = 0; index < ranked.length; index += 8) {
+    const batch = ranked.slice(index, index + 8)
+    const found = await Promise.all(batch.map(({ list }) => (filters[list.source] ? read(list) : null)))
+    for (const [at, row] of found.entries()) {
+      const { cursor, engagement, list } = batch[at]!
+      if (row) rows.push({ ...row, key: discoverListKey(list), at: cursor.at, engagement })
+      if (rows.length === ROSTER_DISCOVERY_PAGE_SIZE)
+        return { rows, nextCursor: index + at + 1 < ranked.length || ranked.length === ENGAGEMENT_BATCH ? cursor : null }
+    }
+  }
+  return { rows, nextCursor: ranked.length === ENGAGEMENT_BATCH ? ranked.at(-1)!.cursor : null }
+}

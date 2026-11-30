@@ -6,7 +6,8 @@ Publication is named sharing; there is no anonymous archive of private game stat
 
 - Battles (screen, replay, feed, metadata) and profiles are public. Spectators read a battle but get no controls to change it.
 - Rosters start public. Sharing a private roster makes it unlisted; private revokes every shared read.
-- Discovery shows only public rosters and drops them on the next read after a privacy change or deletion. The Played tab shows frozen armies from finished non-practice battles.
+- Discover shows public saved rosters, frozen armies from finished public non-practice battles, and top-four lists from external tournaments. It drops saved rosters on the next read after a privacy change or deletion.
+- Discover ranks trending lists using the last 14 days of signed-in opens and completed copies and imports, deduplicated per account and action. Copies and imports halve in weight every three days, and opens break ties. The server keeps a keyed hash to deduplicate activity and removes it on account deletion. Ranking records stay in Praetorium.
 - Lent rosters go to chosen friends, read-only, without notes or preparation; revoking, unfriending, or deletion ends the loan.
 - Seated players read each other's battle rosters without personal reminders.
 - Saved loadouts, ability alerts, and unit notes are owner-only: never in exports, exchange codes, discovery, or copies.

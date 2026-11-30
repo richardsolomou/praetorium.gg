@@ -13,17 +13,19 @@ import {
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
 import { facetMatches, facetText } from '../../../core/listFilter'
+import { uniqueBy } from '../../../core/collections'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { DISCOVERY_COUNT_FACETS, rulesVersionStatus, type DiscoveryCounts } from '../../../core/rosterDiscoveryScope'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
-import { copyPlayedArmy, copyRoster } from '../../functions'
+import { copyPlayedArmy, copyRoster, recordDiscoveryOpen, winningList } from '../../functions'
 import { toast } from 'sonner'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import {
   discoveredRostersQuery,
+  discoveredTournamentListsQuery,
   factionIndexQuery,
   friendshipsQuery,
   gameReferencesQuery,
@@ -32,11 +34,12 @@ import {
   playedArmiesQuery,
   type QueryData,
   rosterDiscoveryCountsQuery,
+  trendingRostersQuery,
 } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
-import { RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
+import { DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
 import { FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
@@ -54,13 +57,19 @@ import { Problem } from '../../components/Problem'
 import { FactionMark } from '../../components/FactionMark'
 import { battleOutcomeStage } from '../../battleStage'
 import { OwnerLink } from './OwnerLink'
-import { DISCOVERY_FACETS, type RosterDiscoverySearch } from './rosterSearch'
-import { discoveryFilter, playedFilter } from './discoveryFilters'
+import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch } from './rosterSearch'
+import { DISCOVER_SOURCES, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters } from './discoveryFilters'
+import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
+import { openWinningImport } from './winningListImport'
+import { TopFourSources } from './TopFourSources'
+import { LoadMore } from '../../components/LoadMore'
+import { VirtualRosterRows } from './VirtualRosterRows'
+import { ROSTER_ENGAGEMENT_DAYS, type DiscoverList } from '../../../core/rosterTrending'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
 type Discovered = DiscoveredPage['rosters'][number]
-type PlayedArmy = QueryData<typeof playedArmiesQuery>['armies'][number]
+type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt'>
 
 const RULES_LABEL: Record<RulesVersionStatus, string> = { current: 'Current', archived: 'Archived', preview: 'Preview' }
 const RULES_GROUPS = ungrouped(RULES_VERSION_STATUSES.map((status) => ({ label: RULES_LABEL[status], value: status })))
@@ -72,7 +81,10 @@ const RESULT_GROUPS = ungrouped([
 ])
 
 /** Other players' public rosters, a signed-in player's friends' public rosters, or armies from finished public battles. */
-export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | 'played'; search: RosterDiscoverySearch }) {
+export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | 'played' | 'discover'; search: DiscoverSearch }) {
+  const discover = view === 'discover'
+  const sources = discoverSources(search)
+  const trending = discover && search.order === 'trending'
   const played = view === 'played'
   const navigate = useNavigate()
   const path = useRouterState({ select: (state) => state.location.href })
@@ -80,9 +92,13 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
   const filter = discoveryFilter(search, factions)
-  const facets = facetsOf(search, DISCOVERY_FACETS)
+  const facets = facetsOf(search, [...DISCOVER_FACETS, ...DISCOVERY_FACETS])
   const { favourites } = useFavouriteFactions(Boolean(me))
   const { data: references } = useQuery(gameReferencesQuery())
+  const tournament = useInfiniteQuery({
+    ...discoveredTournamentListsQuery(tournamentFilter(search, factions)),
+    enabled: discover && sources.tournament && (!search.faction || indexResult.isSuccess),
+  })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' && Boolean(me) })
   const families = factionFamilies(factions)
   const chosenFamilies = new Set(filter.faction?.in ?? [])
@@ -95,6 +111,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
   )
   const dimensions: FilterDimension[] = [
+    ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
     {
       key: 'detachment',
@@ -122,14 +139,28 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
           },
         ]
       : []),
-    ...(played
+    ...(played || discover
       ? [
-          { key: 'result', label: 'Result', groups: RESULT_GROUPS, pinned: true },
-          { key: 'against', label: 'Against army', groups: factionGroups, pinned: true },
+          { key: 'result', label: 'Battle result', groups: RESULT_GROUPS, pinned: played },
+          { key: 'against', label: 'Against army', groups: factionGroups, pinned: played },
         ]
       : []),
   ]
-  const { data: counts } = useQuery({ ...rosterDiscoveryCountsQuery(view), enabled: !(view === 'friends' && !me) })
+  if (discover) {
+    dimensions.push(
+      { key: 'placing', label: 'Tournament placing', groups: PLACING_GROUPS },
+      { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
+      {
+        key: 'unit',
+        label: 'Tournament unit',
+        groups: ungrouped(tournament.data?.pages[0]?.units ?? []),
+      },
+    )
+  }
+  const { data: counts } = useQuery({
+    ...rosterDiscoveryCountsQuery(discover ? 'public' : view),
+    enabled: !discover && !(view === 'friends' && !me),
+  })
   const familyOfSlug = new Map(families.map((faction) => [faction.slug, faction.family]))
   // Every choice says how many lists the tab holds under it, nought included, so a choice that finds none says so first.
   const counted = counts
@@ -149,9 +180,14 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       })
     : dimensions
   const sort = search.sort ?? 'updated-desc'
-  const choose = (next: RosterDiscoverySearch) =>
-    void navigate({ to: '/rosters', search: { view, sort: search.sort, ...next }, replace: true, resetScroll: false })
-  const { sort: _sort, ...address } = search
+  const choose = (next: DiscoverSearch, ranked = trending) =>
+    void navigate({
+      to: '/rosters',
+      search: { view, sort: search.sort, ...next, order: ranked ? 'trending' : undefined },
+      replace: true,
+      resetScroll: false,
+    })
+  const { sort: _sort, order: _order, ...address } = search
   const active = Object.values(address).filter(Boolean).length
   const dates = periodSearch(search)
 
@@ -159,14 +195,14 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   // A visitor has no friends to list, so their Friends tab says what an account adds instead of asking.
   const signedOutFriends = !me && view === 'friends'
   const result = useInfiniteQuery({
-    ...discoveredRostersQuery(filter, played ? 'public' : view, sort),
-    enabled: !played && !signedOutFriends && ready,
-    placeholderData: keepPreviousData,
+    ...discoveredRostersQuery(filter, view === 'friends' ? 'friends' : 'public', sort),
+    enabled: !played && (!discover || sources.community) && !signedOutFriends && ready,
+    placeholderData: discover ? undefined : keepPreviousData,
   })
   const playedResult = useInfiniteQuery({
     ...playedArmiesQuery(playedFilter(search, factions)),
-    enabled: played && ready,
-    placeholderData: keepPreviousData,
+    enabled: (played || (discover && sources.played)) && ready,
+    placeholderData: discover ? undefined : keepPreviousData,
   })
   const shown = result.data?.pages.flatMap((page) => page.rosters) ?? []
   const total = result.data?.pages[0]?.total ?? null
@@ -205,7 +241,11 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       <PageHeader
         title="Rosters"
         introduction
-        description="Build, import, organize, and share your armies, or find one your friends and other players made public."
+        description={
+          discover
+            ? 'Explore community rosters, armies fielded in battles, and top-four tournament lists.'
+            : 'Build, import, organize, and share your armies, or find one your friends and other players made public.'
+        }
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
@@ -221,7 +261,13 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
           label="Roster"
           query={search.q ?? ''}
           onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-          placeholder={played ? 'Search armies, players, factions, opponents…' : 'Search rosters, players, factions, detachments…'}
+          placeholder={
+            discover
+              ? 'Search lists…'
+              : played
+                ? 'Search armies, players, factions, opponents…'
+                : 'Search rosters, players, factions, detachments…'
+          }
           maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
           dimensions={counted}
           value={facets}
@@ -245,7 +291,9 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
           address={address}
           onApply={(next) => choose(next)}
           sort={
-            played ? null : (
+            discover ? (
+              <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
+            ) : played ? null : (
               <RosterSortMenu
                 value={sort}
                 onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
@@ -255,7 +303,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
           summary={
             (played ? playedResult : result).isPlaceholderData
               ? 'Updating…'
-              : !played && active > 0 && total !== null
+              : !discover && !played && active > 0 && total !== null
                 ? countLabel(total, 'roster')
                 : null
           }
@@ -264,7 +312,23 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         {copyPlayed.isError ? <Problem>Could not copy that army: {errorMessage(copyPlayed.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
 
-        {played ? (
+        {discover ? (
+          <DiscoverResults
+            key={JSON.stringify(search)}
+            search={search}
+            signedIn={Boolean(me)}
+            factions={factions}
+            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+            community={result}
+            battles={playedResult}
+            tournament={tournament}
+            duplicating={duplicate.isPending ? duplicate.variables : null}
+            copying={copyPlayed.isPending ? copyPlayed.variables : null}
+            onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
+            onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+            beforeImport={another}
+          />
+        ) : played ? (
           <PlayedArmies
             result={playedResult}
             factions={factions}
@@ -378,6 +442,210 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   )
 }
 
+type DiscoverRow = { key: string; at: number; engagement?: { keeps: number; opens: number } } & (
+  | { source: 'community'; entry: Discovered }
+  | { source: 'played'; army: PlayedArmy }
+  | { source: 'tournament'; list: WinningList }
+)
+
+function DiscoverResults({
+  search,
+  signedIn,
+  factions,
+  dispositionName,
+  community,
+  battles,
+  tournament,
+  duplicating,
+  copying,
+  onDuplicate,
+  onCopy,
+  beforeImport,
+}: {
+  search: DiscoverSearch
+  signedIn: boolean
+  factions: IndexedFactions
+  dispositionName: (id: string) => string | undefined
+  community: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
+  battles: ReturnType<typeof useInfiniteQuery<QueryData<typeof playedArmiesQuery>>>
+  tournament: ReturnType<typeof useInfiniteQuery<QueryData<typeof discoveredTournamentListsQuery>>>
+  duplicating: Discovered | null
+  copying: PlayedArmy | null
+  onDuplicate: (entry: Discovered) => void
+  onCopy: (army: PlayedArmy) => void
+  beforeImport?: () => void
+}) {
+  const navigate = useNavigate()
+  const sources = discoverSources(search)
+  const trending = search.order === 'trending'
+  const ranked = useInfiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), enabled: trending })
+  const open = (list: DiscoverList) => {
+    if (signedIn) void recordDiscoveryOpen({ data: list }).catch(() => undefined)
+  }
+  const importing = useMutation({
+    mutationFn: async (list: WinningList) =>
+      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
+  })
+  const byId = new Map(factions.map((faction) => [faction.id, faction]))
+  const communityPages = sources.community ? (community.data?.pages ?? []) : []
+  const battlePages = sources.played ? (battles.data?.pages ?? []) : []
+  const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
+  const communityBefore = communityPages.at(-1)?.nextCursor?.at ?? -Infinity
+  const battleBefore = battlePages.at(-1)?.nextCursor?.at ?? -Infinity
+  const tournamentCursor = tournamentPages.at(-1)?.nextCursor
+  const tournamentBefore = tournamentCursor ? Date.parse(tournamentCursor.date) : -Infinity
+  const before = Math.max(communityBefore, battleBefore, tournamentBefore)
+  const rows: DiscoverRow[] = [
+    ...communityPages.flatMap((page) =>
+      page.rosters.map((entry): DiscoverRow => ({
+        source: 'community',
+        key: `community:${entry.roster.id}`,
+        at: entry.roster.updatedAt,
+        entry,
+      })),
+    ),
+    ...battlePages.flatMap((page) =>
+      page.armies.map((army): DiscoverRow => ({
+        source: 'played',
+        key: `played:${army.battle}:${army.player.id}`,
+        at: army.activityAt,
+        army,
+      })),
+    ),
+    ...tournamentPages.flatMap((page) =>
+      page.lists.map((list): DiscoverRow => ({
+        source: 'tournament',
+        key: `tournament:${list.id}`,
+        at: Date.parse(list.event.date),
+        list,
+      })),
+    ),
+  ]
+  const rankedRows = trending ? (ranked.data?.pages.flatMap((page) => page.rows) ?? []) : []
+  const rankFirst = trending && (ranked.isPending || ranked.hasNextPage)
+  // Finish reading the ranked pages before appending unranked rows, so new pages cannot insert ahead of them.
+  // Wait for any pages that could still insert rows at or above the newest unread time.
+  const visible = rankFirst
+    ? rankedRows
+    : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
+  const ordered = uniqueBy(visible, (row) => row.key)
+  const pending = rankFirst
+    ? ranked.isPending
+    : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
+  const fetching = rankFirst
+    ? ranked.isFetching
+    : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
+  const canFetch = rankFirst ? ranked.hasNextPage : before !== -Infinity
+  // Continue the source with the newest unread activity. A sparse page still advances its cursor.
+  const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
+  const checking = !rankFirst && tournamentPages.some((page) => page.checking)
+  const failures = [
+    { label: 'trending lists', enabled: trending, query: ranked },
+    { label: 'community rosters', enabled: !rankFirst && sources.community, query: community },
+    { label: 'battles', enabled: !rankFirst && sources.played, query: battles },
+    { label: 'tournament lists', enabled: !rankFirst && sources.tournament, query: tournament },
+  ].filter(({ enabled, query }) => enabled && query.isError && !query.isFetchNextPageError)
+
+  return (
+    <section className="space-y-3">
+      <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
+      {trending && rankedRows.length ? (
+        <p className="text-xs text-dim">Activity from signed-in players in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
+      ) : null}
+      {failures.map(({ label, query }) => (
+        <div key={label} className="flex items-center gap-3">
+          <Problem>Could not load {label}.</Problem>
+          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+            Try again
+          </Button>
+        </div>
+      ))}
+      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {pending ? (
+        <div aria-busy="true" className={ROSTER_ROWS}>
+          <output className="sr-only">Loading lists…</output>
+          <DiscoveredRosterSkeleton />
+        </div>
+      ) : ordered.length ? (
+        <VirtualRosterRows rows={ordered} rowKey={(row) => row.key}>
+          {(row) => {
+            const engagement =
+              row.engagement &&
+              [
+                row.engagement.keeps
+                  ? row.source === 'tournament'
+                    ? countLabel(row.engagement.keeps, 'import')
+                    : countLabel(row.engagement.keeps, 'copy', 'copies')
+                  : '',
+                row.engagement.opens ? countLabel(row.engagement.opens, 'open') : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            switch (row.source) {
+              case 'community':
+                return (
+                  <DiscoveredRoster
+                    entry={row.entry}
+                    faction={byId.get(row.entry.roster.catalogueId)}
+                    duplicating={duplicating?.roster.id === row.entry.roster.id}
+                    disabled={duplicating !== null}
+                    onDuplicate={() => onDuplicate(row.entry)}
+                    onOpen={() => open({ source: 'community', id: row.entry.roster.id })}
+                    showSource
+                    engagement={engagement}
+                  />
+                )
+              case 'played':
+                return (
+                  <PlayedArmyRow
+                    army={row.army}
+                    faction={byId.get(row.army.catalogueId)}
+                    copying={copying}
+                    onCopy={() => onCopy(row.army)}
+                    onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
+                    showSource
+                    engagement={engagement}
+                  />
+                )
+              case 'tournament':
+                return (
+                  <WinningListCard
+                    list={row.list}
+                    faction={byId.get(row.list.catalogueId)}
+                    dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
+                    opening={importing.isPending && importing.variables.id === row.list.id}
+                    disabled={importing.isPending}
+                    onImport={() => (beforeImport ? beforeImport() : importing.mutate(row.list))}
+                    discoverySearch={search}
+                    onOpen={() => open({ source: 'tournament', id: row.list.id })}
+                    engagement={engagement}
+                  />
+                )
+            }
+          }}
+        </VirtualRosterRows>
+      ) : !canFetch && !checking && !failures.length ? (
+        <NoFilterMatches>No lists match these filters</NoFilterMatches>
+      ) : null}
+      {!pending && canFetch ? (
+        <LoadMore loading={fetching} auto={!next.isFetchNextPageError} onLoad={() => void next.fetchNextPage({ cancelRefetch: false })}>
+          {next.isFetchNextPageError ? 'Retry loading more lists' : ordered.length ? 'Show more lists' : 'Search older lists'}
+        </LoadMore>
+      ) : null}
+      {checking ? (
+        <p role="status" className="text-xs text-dim">
+          Checking tournament lists…
+        </p>
+      ) : null}
+      {sources.tournament ? (
+        <p className="text-xs text-dim">
+          Tournament list sources: <TopFourSources />.
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
 /**
  * Armies as their finished battles fielded them, under the rules version recorded then.
  *
@@ -426,44 +694,15 @@ function PlayedArmies({
           <>
             {armies.length ? null : <NoFilterMatches>None of the battles searched so far match.</NoFilterMatches>}
             <div className={`${ROSTER_ROWS} empty:hidden`}>
-              {armies.map((army) => {
-                const indexed = factions.find((faction) => faction.id === army.catalogueId)
-                // Frozen armies keep the status their rules version had when they were fielded.
-                const faction = indexed && {
-                  ...indexed,
-                  edition:
-                    indexed.edition && army.edition
-                      ? { ...indexed.edition, name: army.edition.name, status: army.edition.status }
-                      : indexed.edition,
-                }
-                const key = `${army.battle}:${army.player.id}`
-                return (
-                  <article key={key} data-played-army={army.name} className={ROSTER_ROW}>
-                    <Link to="/rosters/$id" params={{ id: army.player.id }} search={{ battle: army.battle }} className={ROSTER_ROW_LINK}>
-                      <RosterSummary
-                        roster={{ ...army, updatedAt: army.playedAt }}
-                        faction={faction}
-                        points={army.points}
-                        problem={army.problem}
-                        showLock={false}
-                        showLegality
-                        dateLabel="played"
-                      />
-                    </Link>
-                    <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={copying !== null}
-                        onClick={() => onCopy(army)}
-                        aria-label={`Duplicate ${army.name}`}
-                      >
-                        <Copy /> {copying && `${copying.battle}:${copying.player.id}` === key ? 'Duplicating…' : 'Duplicate'}
-                      </Button>
-                    </PlayedOutcome>
-                  </article>
-                )
-              })}
+              {armies.map((army) => (
+                <PlayedArmyRow
+                  key={`${army.battle}:${army.player.id}`}
+                  army={army}
+                  faction={factions.find((faction) => faction.id === army.catalogueId)}
+                  copying={copying}
+                  onCopy={() => onCopy(army)}
+                />
+              ))}
             </div>
             {result.hasNextPage ? (
               <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
@@ -486,21 +725,70 @@ function PlayedArmies({
   )
 }
 
+function PlayedArmyRow({
+  army,
+  faction: indexed,
+  copying,
+  onCopy,
+  onOpen,
+  showSource = false,
+  engagement,
+}: {
+  army: PlayedArmy
+  faction?: IndexedFactions[number]
+  copying: PlayedArmy | null
+  onCopy: () => void
+  onOpen?: () => void
+  showSource?: boolean
+  engagement?: string
+}) {
+  // Frozen armies keep the status their rules version had when they were fielded.
+  const faction = indexed && {
+    ...indexed,
+    edition:
+      indexed.edition && army.edition ? { ...indexed.edition, name: army.edition.name, status: army.edition.status } : indexed.edition,
+  }
+  return (
+    <article data-played-army={army.name} className={ROSTER_ROW}>
+      <Link to="/rosters/$id" params={{ id: army.player.id }} search={{ battle: army.battle }} className={ROSTER_ROW_LINK} onClick={onOpen}>
+        <RosterSummary
+          roster={{ ...army, updatedAt: army.playedAt }}
+          faction={faction}
+          points={army.points}
+          problem={army.problem}
+          showLock={false}
+          showLegality
+          dateLabel="played"
+          engagement={engagement}
+        />
+      </Link>
+      <PlayedOutcome outcome={army.outcome} token={army.battle} owner={army.player} showSource={showSource}>
+        <Button variant="ghost" size="sm" disabled={copying !== null} onClick={onCopy} aria-label={`Duplicate ${army.name}`}>
+          <Copy /> {copying?.battle === army.battle && copying.player.id === army.player.id ? 'Duplicating…' : 'Duplicate'}
+        </Button>
+      </PlayedOutcome>
+    </article>
+  )
+}
+
 /** How the battle went for the army's side, drawn as its battle card draws it, with who played it, the way into the battle, and `children` beside it. */
 function PlayedOutcome({
   outcome,
   token,
   owner,
   children,
+  showSource,
 }: {
   outcome: PlayedArmy['outcome']
   token: string
   owner: PlayedArmy['player']
   children: ReactNode
+  showSource: boolean
 }) {
   const stage = battleOutcomeStage(outcome.result)
   return (
     <div data-played-outcome className={ROSTER_ROW_FOOT}>
+      {showSource ? <span className="chip shrink-0">Battle</span> : null}
       <span className={`chip ${stage.tint}`}>{stage.name}</span>
       <span className="figure text-lg leading-none font-bold">
         <span className="text-side-a">{outcome.score}</span>
@@ -519,7 +807,7 @@ function PlayedOutcome({
         </span>
       ) : null}
       <span className="min-w-0 truncate">
-        By <OwnerLink owner={owner} />
+        {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className="ml-auto flex items-center gap-1">
         <Link to="/battles/$token" params={{ token }} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
@@ -537,23 +825,38 @@ function DiscoveredRoster({
   duplicating,
   disabled,
   onDuplicate,
+  onOpen,
+  showSource = false,
+  engagement,
 }: {
   entry: Discovered
   faction?: IndexedFactions[number]
   duplicating: boolean
   disabled: boolean
   onDuplicate: () => void
+  onOpen?: () => void
+  showSource?: boolean
+  engagement?: string
 }) {
   const { roster, owner } = entry
   const title = rosterTitle(roster, faction)
   return (
     <article data-discovered-roster={title} className={ROSTER_ROW}>
-      <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK}>
-        <RosterSummary roster={roster} faction={faction} points={entry.points} problem={entry.problem} showLock={false} showLegality />
+      <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK} onClick={onOpen}>
+        <RosterSummary
+          roster={roster}
+          faction={faction}
+          points={entry.points}
+          problem={entry.problem}
+          showLock={false}
+          showLegality
+          engagement={engagement}
+        />
       </Link>
       <div className={ROSTER_ROW_FOOT}>
+        {showSource ? <span className="chip shrink-0">Community</span> : null}
         <span className="min-w-0 truncate">
-          By <OwnerLink owner={owner} />
+          {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
         </span>
         <Button variant="ghost" size="sm" className="ml-auto" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
           <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}

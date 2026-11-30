@@ -29,7 +29,7 @@ async function addNotedUnit(page: Page) {
 }
 
 async function filterTo(page: Page, choices: { faction: string; detachment: string; rules: string }) {
-  await expect(page.getByRole('heading', { name: /^Public rosters\b/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
   for (const [filter, label, option] of [
     ['faction', 'Faction', choices.faction],
     ['detachment', 'Detachment', choices.detachment],
@@ -68,15 +68,15 @@ test('a published army is found, duplicated and edited without changing it, and 
   const reader = await (await browser.newContext({ viewport })).newPage()
   await signUp(reader, uniqueName('Finder'))
   await reader.goto('/rosters')
-  await reader.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Public', exact: true }).click()
-  await expect(reader).toHaveURL(/\/rosters\?view=public$/)
+  await reader.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Discover', exact: true }).click()
+  await expect(reader).toHaveURL(/\/rosters\?view=discover$/)
   await filterTo(reader, { faction: 'Necrons', detachment: 'Awakened Dynasty', rules: 'Current' })
   await expect(reader).toHaveURL(/faction=necrons/)
   // Other tests publish Necrons armies meanwhile, and only these filters keep this one on the first page.
   const filtered = reader.url()
   const card = reader.locator(`[data-discovered-roster="${armyName}"]`)
   // The owner is named by a link behind their avatar, whose initial would otherwise run into the name.
-  await expect(card).toContainText('By')
+  await expect(card).toContainText('Shared by')
   await expect(card.getByRole('link', { name: ownerName, exact: true })).toBeVisible()
   await expect(card).toContainText('Awakened Dynasty')
   await expect(card).toContainText('Legal')
@@ -103,25 +103,26 @@ test('a published army is found, duplicated and edited without changing it, and 
   expect((await product.roster(copyId))?.picks).not.toContain(NOTE)
   expect(await product.roster(sourceId)).toEqual(source)
 
-  await reader.goto(filtered)
-  await expect(card).toBeVisible()
+  const trending = new URL(filtered)
+  trending.searchParams.set('order', 'trending')
+  trending.searchParams.set('q', armyName)
+  await reader.goto(trending.toString())
+  await expect(card).toContainText('1 copy')
   await setRosterAccess(owner, 'Private', 'private')
   await expect(card).toHaveCount(0)
   await reader.reload()
-  await expect(reader.getByRole('heading', { name: /^Public rosters\b/ })).toBeVisible()
+  await expect(reader.getByRole('heading', { name: 'Trending' })).toBeVisible()
   await expect(card).toHaveCount(0)
   await reader.goto(`/rosters/${copyId}`)
   await expect(reader.getByLabel('List name')).toHaveValue('Edited copy')
   await expect(reader.locator('[data-roster-copied-from]')).toHaveCount(0)
 })
 
-test('a faction page leads to its public armies, a filter none match explains how armies are listed, and the filter sheet narrows them (phone)', async ({
-  browser,
-}) => {
+test('a faction page leads to Discover and the public roster filter sheet still narrows armies (phone)', async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: PHONE })).newPage()
   await page.goto('/factions/necrons')
-  await page.getByRole('link', { name: 'Public armies' }).click()
-  await expect(page).toHaveURL(/\/rosters\?view=public&faction=necrons$/)
+  await page.getByRole('link', { name: 'Discover lists' }).click()
+  await expect(page).toHaveURL(/\/rosters\?view=discover&faction=necrons$/)
   await page.goto('/rosters?view=public&rules=preview&faction=necrons')
   await expect(page.getByText('No public rosters match these filters')).toBeVisible()
   await expectNoHorizontalOverflow(page.locator('main'))
@@ -140,19 +141,19 @@ test('a faction page leads to its public armies, a filter none match explains ho
   await expect(page.getByRole('button', { name: 'Filters, 1 in use' })).toBeVisible()
 })
 
-test('the old discovery address keeps its filters on the public rosters', async ({ page }) => {
+test('the old discovery address keeps its filters in Discover', async ({ page }) => {
   await page.goto('/rosters/discover?faction=necrons&rules=current')
-  await expect(page.getByRole('heading', { name: 'Public rosters', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
   const search = new URL(page.url()).searchParams
   expect([new URL(page.url()).pathname, search.get('view'), search.get('faction'), search.get('rules')]).toEqual([
     '/rosters',
-    'public',
+    'discover',
     'necrons',
     'current',
   ])
 })
 
-test('a long list of public armies scrolls to Show more', async ({ browser }) => {
+test('Trending keeps unranked rosters and loads more of them on scroll', async ({ browser }) => {
   const viewport = { width: 1440, height: 900 }
   const publisher = await (await browser.newContext({ viewport })).newPage()
   const account = await signUp(publisher, uniqueName('Prolific publisher'))
@@ -160,6 +161,7 @@ test('a long list of public armies scrolls to Show more', async ({ browser }) =>
   const product = await productOperator()
   const source = (await product.roster('preview-necrons-cursed-skyshroud'))!
   const prefix = uniqueName('Scrolled army')
+  const now = Date.now() - 25
   for (let index = 0; index < 25; index += 1) {
     await product.saveRoster({
       ...source,
@@ -168,27 +170,26 @@ test('a long list of public armies scrolls to Show more', async ({ browser }) =>
       name: `${prefix} ${index}`,
       automaticName: false,
       visibility: 'public',
-      now: Date.now(),
+      now: now + index,
     })
   }
 
   // A visitor, since a player's own rosters stay off the public list.
   const page = await (await browser.newContext({ viewport })).newPage()
-  await page.goto('/rosters?view=public')
-  const more = page.getByRole('button', { name: 'Show more rosters' })
-  await expect(more).toBeAttached()
+  await page.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: prefix })}`)
+  await page.getByRole('button', { name: 'Sort: Recent activity' }).click()
+  await page.getByRole('menuitemradio', { name: 'Trending' }).click()
+  await expect(page.getByRole('heading', { name: 'Trending', exact: true })).toBeVisible()
+  const first = page.locator(`[data-discovered-roster="${prefix} 24"]`)
+  const last = page.locator(`[data-discovered-roster="${prefix} 0"]`)
+  await expect(first).toBeInViewport()
   await page.mouse.move(720, 400)
   await expect(async () => {
     await page.mouse.wheel(0, 20_000)
-    await expect(more).toBeInViewport({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-  await screenshot(page, `roster-discovery-scrolled.png`)
-  const seeded = page.locator(`[data-discovered-roster^="${prefix} "]`)
-  // The last page removes the button, so a slow page must not be asked for again.
-  await expect(async () => {
-    if (await more.isVisible()) await more.click({ timeout: 1_000 })
-    await expect(seeded).toHaveCount(25, { timeout: 2_000 })
+    await expect(last).toBeInViewport({ timeout: 1_000 })
   }).toPass({ timeout: 15_000 })
+  await expect(first).toHaveCount(0)
+  await screenshot(page, `roster-discovery-scrolled.png`)
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {

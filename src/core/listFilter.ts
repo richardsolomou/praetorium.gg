@@ -91,6 +91,7 @@ export const LIST_FILTER_SCOPES = [
   'battles:group',
   'battles:tournament',
   'rosters:mine',
+  'rosters:discover',
   'rosters:friends',
   'rosters:public',
   'rosters:played',

@@ -1,13 +1,46 @@
 import type { PlayedArmyFilter, RosterDiscoveryFilter } from '../../../core/rosterDiscovery'
-import { facetActive } from '../../../core/listFilter'
+import type { TrendingFilters } from '../../../core/rosterTrending'
+import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
+import { facetActive, facetMatches } from '../../../core/listFilter'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import type { factionIndexQuery, QueryData } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
-import { DISCOVERY_FACETS, type RosterDiscoverySearch } from './rosterSearch'
+import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch, type RosterDiscoverySearch } from './rosterSearch'
 
 // Apart from the address parsing, because reading retired rules versions needs their whole table.
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
+
+export const DISCOVER_SOURCES = [
+  { value: 'community', label: 'Community' },
+  { value: 'played', label: 'Battle' },
+  { value: 'tournament', label: 'Tournament top four' },
+] as const
+
+export function discoverSources(search: DiscoverSearch) {
+  const { source, placing, players, unit, result, against } = facetsOf(search, DISCOVER_FACETS)
+  const tournamentOnly = placing?.in.length || players?.in.length || unit?.in.length
+  const playedOnly = result?.in.length || against?.in.length
+  return {
+    community: facetMatches(source, ['community']) && !tournamentOnly && !playedOnly,
+    played: facetMatches(source, ['played']) && !tournamentOnly,
+    tournament: facetMatches(source, ['tournament']) && !playedOnly,
+  }
+}
+
+export function tournamentFilter(search: DiscoverSearch, factions: IndexedFactions): TournamentDiscoveryFilter {
+  const { placing, players, unit } = facetsOf(search, DISCOVER_FACETS)
+  return { ...discoveryFilter(search, factions), placing, players, unit }
+}
+
+export function trendingFilters(search: DiscoverSearch, factions: IndexedFactions): TrendingFilters {
+  const sources = discoverSources(search)
+  return {
+    community: sources.community ? discoveryFilter(search, factions) : undefined,
+    played: sources.played ? playedFilter(search, factions) : undefined,
+    tournament: sources.tournament ? tournamentFilter(search, factions) : undefined,
+  }
+}
 
 /** The filter the page's address asks for, read against the faction index. An address can name any rules version of a faction. */
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {

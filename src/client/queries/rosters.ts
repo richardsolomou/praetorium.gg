@@ -5,6 +5,8 @@ import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
+import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
+import type { TrendingCursor, TrendingFilters } from '../../core/rosterTrending'
 import {
   collection,
   collectionCounts,
@@ -20,6 +22,8 @@ import {
   datasheetOfferedBy,
   discoverRosters,
   discoverPlayedArmies,
+  discoverTournamentLists,
+  discoverTrendingRosters,
   topFourUnitCounts,
   topFourUnitLists,
   winningList,
@@ -92,6 +96,25 @@ export const winningListsQuery = () =>
     staleTime: SSR_STALE_TIME,
     // The first import after a deploy or rules change takes minutes, so an open tab picks up lists as they are checked.
     refetchInterval: (query) => (query.state.data?.checking ? 15_000 : false),
+  })
+
+export const discoveredTournamentListsQuery = (filter: TournamentDiscoveryFilter) =>
+  infiniteQueryOptions({
+    queryKey: ['discovered-tournament-lists', filter],
+    queryFn: ({ pageParam }) => discoverTournamentLists({ data: { ...filter, before: pageParam } }),
+    initialPageParam: null as TournamentDiscoveryCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
+    refetchInterval: (query) => (query.state.data?.pages.some((page) => page.checking) ? 15_000 : false),
+  })
+
+export const trendingRostersQuery = (filters: TrendingFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['trending-rosters', filters],
+    queryFn: ({ pageParam }) => discoverTrendingRosters({ data: { ...filters, before: pageParam } }),
+    initialPageParam: null as TrendingCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: SSR_STALE_TIME,
   })
 
 /** Where the top-four lists come from: placings at tournaments outside Praetorium. */

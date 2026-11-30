@@ -235,7 +235,12 @@ function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType
           {winning?.of ? (
             <Link
               to="/rosters"
-              search={{ view: 'tournament-lists', faction: faction.slug, ...(winning.lists.length ? { unit: sheet.id } : {}) }}
+              search={{
+                view: 'discover',
+                source: 'tournament',
+                faction: faction.slug,
+                ...(winning.lists.length ? { unit: sheet.id } : {}),
+              }}
               className={linkClass}
             >
               {winning.lists.length
@@ -308,10 +313,10 @@ function TopFourLists({
       </ul>
       <Link
         to="/rosters"
-        search={{ view: 'tournament-lists', faction: faction.slug, unit: entryId }}
+        search={{ view: 'discover', source: 'tournament', faction: faction.slug, unit: entryId }}
         className="mt-2 inline-block text-sm text-dim underline decoration-runner-hi underline-offset-4 hover:text-bone"
       >
-        {lists.length > SHOWN_LISTS ? `All ${countLabel(lists.length, 'list')}` : 'Open in Tournament lists'}
+        {lists.length > SHOWN_LISTS ? `All ${countLabel(lists.length, 'list')}` : 'Discover tournament lists'}
       </Link>
     </section>
   )

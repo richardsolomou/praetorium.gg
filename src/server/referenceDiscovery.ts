@@ -19,7 +19,7 @@ const PUBLIC_PAGES = [
   '/tournaments',
   '/tournaments/sample',
   '/rosters',
-  '/rosters?view=public',
+  '/rosters?view=discover',
   '/rules',
   '/simulator',
   '/apps',

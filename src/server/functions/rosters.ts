@@ -34,6 +34,7 @@ import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlay
 import { playedBattle } from '../standingsRefresh'
 import { reportServerFailure } from '../serverTelemetry'
 import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from '../rosterStatus'
+import { recordRosterEngagement } from '../trendingRosters'
 import {
   copyRosterSchema,
   exportRosterSchema,
@@ -398,7 +399,9 @@ export const saveRoster = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      const { id, updatedAt } = await rosterActions.save(userId, data)
+      const { tournamentListId, ...roster } = data
+      const { id, updatedAt, created } = await rosterActions.save(userId, roster)
+      if (created && tournamentListId) await recordRosterEngagement({ source: 'tournament', id: tournamentListId }, userId, 'keep', roster)
       return { id, updatedAt }
     }),
   )
@@ -415,7 +418,7 @@ export const discoverPlayedArmies = createServerFn({ method: 'GET' })
 async function playedArmyCopy(data: { token: string; playerId: string }) {
   const army = await app().service.battleFeedService.playedArmy(data.token, data.playerId)
   if (!army) throw new Response('That army is no longer available to copy.', { status: 404 })
-  const copy = copiedArmy(army)
+  const copy = copiedArmy({ ...army, playedAt: army.fieldedAt ?? army.playedAt })
   return rosterContentSchema.parse({
     name: `Copy of ${army.name}`.slice(0, ROSTER_NAME_MAX_LENGTH),
     catalogueId: copy.catalogueId,
@@ -442,6 +445,7 @@ export const copyPlayedArmy = createServerFn({ method: 'POST' })
       const roster = { ...(await playedArmyCopy(data)), visibility: rosterVisibility, printedDefaults: true as const }
       const saved = await saveOwnedRoster(userId, roster)
       await captureRosterCreated(instance, userId, roster, { played: true })
+      await recordRosterEngagement({ source: 'played', id: data.token, playerId: data.playerId }, userId, 'keep')
       return { id: saved.id }
     }),
   )
@@ -455,7 +459,10 @@ export const copyRoster = createServerFn({ method: 'POST' })
   .validator(copyRosterSchema)
   .handler(({ data }) =>
     mutationRpc(async () => {
-      return rosterActions.copy(await requireUserId(), data)
+      const userId = await requireUserId()
+      const copied = await rosterActions.copy(userId, data)
+      if (!data.variant) await recordRosterEngagement({ source: 'community', id: data.id }, userId, 'keep')
+      return copied
     }),
   )
 

@@ -20,6 +20,7 @@ import {
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
 import { createSqliteAuth } from './sqliteAuth'
+import { rosterEngagement } from './rosterEngagement'
 import { SqliteAccountRepository } from './accountRepository'
 import { localAuthDatabase } from './localAuthDatabase'
 import { recordServerStart } from './serverStartRecord'
@@ -414,7 +415,10 @@ export function app(): App {
     const authOptions = {
       environment: process.env,
       email,
-      deleteUserData: (userId: string) => operator.deleteUserData(userId),
+      deleteUserData: async (userId: string) => {
+        rosterEngagement().removeReader(userId)
+        await operator.deleteUserData(userId)
+      },
       revokeSessionAccess: (sessionId: string) => operator.revokeSession(sessionId),
       endStandingAccess: async (userId: string) => {
         const [devices, browsers] = await Promise.all([operator.pushTargets([userId]), operator.webPushTargets([userId])])
