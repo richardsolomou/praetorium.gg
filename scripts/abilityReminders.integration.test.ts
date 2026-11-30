@@ -41,7 +41,8 @@ describe.skipIf(!fs.existsSync(directory))('ability reminders', () => {
     const book = index.find((candidate) => candidate.name === 'Titanicus Traitoris')!
     const rules = detachmentReference(snapshot.catalogue, snapshot.rules, book.catalogueId, 'blood-legion')!.rules
     const rule = rules.find((candidate) => candidate.name === 'Bloodtainted')
-    expect(rule?.reminder?.timings.map((timing) => timing.moment).toSorted()).toEqual(['phase-end', 'phase-start'])
+    const timings = rule && 'reminder' in rule ? rule.reminder.timings : []
+    expect(timings.map((timing) => timing.moment).toSorted()).toEqual(['phase-end', 'phase-start'])
   })
 
   it('shows a Detachment rule a datasheet prints, which grants itself to its units, once', () => {
