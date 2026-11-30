@@ -1117,10 +1117,10 @@ function weaponAbilitiesFromDetachments(
 }
 
 /**
- * The unit's invulnerable saves with its Detachments' read from VS Data. For each selected Detachment VS Data names rules
- * for, a save the catalogue's walk brings only under that Detachment steps aside, and those rules' keyword-limited saves
- * take its place in the list, so a profile shows the save the walk showed wherever the two agree. A Detachment whose rule
- * gives a save to every unit, which most likely means the units it names, keeps the walk's reading, as any other does.
+ * The unit's invulnerable saves with those its Detachments' VS Data rules give: a rule's save for the models holding its
+ * keywords. The catalogue's own reading of saves takes none from a Detachment, so these follow the unit's own, which a
+ * profile shows first. A Detachment whose rule gives a save to every unit, which most likely means the units it names,
+ * gives none here until VS Data says which.
  */
 function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: LoadedCatalogue, catalogueId: string) {
   const saves = invulnerableSavesInSelectedUnit(context, loaded)
@@ -1128,15 +1128,17 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
   const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
-  const read = definitionsInSelections(
+  const scoped = definitionsInSelections(
     selections,
     selections.map((_, index) => index),
     loaded.index,
   ).flatMap((selected) => {
     const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, selected.id) : null
-    return rules && !rules.some(({ facts }) => facts?.invulnerableSave) ? [{ id: selected.id, rules }] : []
+    if (!rules || rules.some(({ facts }) => facts?.invulnerableSave)) return []
+    return rules.flatMap(({ name, facts }) => (facts?.invulnerableSaveFor ? [{ name, save: facts.invulnerableSaveFor }] : []))
   })
-  if (!read.length) return saves
+  // Reading the unit's models' keywords is a roster evaluation, so it waits for a save that needs it.
+  if (!scoped.length) return saves
   // A save's keywords name the models that gain it, so it lands only on the profiles of models holding them; a datasheet
   // that is itself its one model has no models below it, and takes the save on its own profiles.
   const held = unitKeywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId })
@@ -1147,42 +1149,18 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
     : [{ name: '', keywords: selectorNamesOf(held.keywords, loaded) }]
   // One rule gives a model its save once.
   const granted = new Map<string, GrantedInvulnerableSave>()
-  for (const { rules } of read)
-    for (const { name, facts } of rules) {
-      const scoped = facts?.invulnerableSaveFor
-      const reached = scoped ? models.filter((model) => matchesKeywordSelector(scoped.keywords.join(', '), model.keywords)) : []
-      if (scoped && reached.length)
-        granted.set(
-          `${scoped.value}:${name}`,
-          held.models.length
-            ? { value: scoped.value, source: name, originIds: [], models: reached.map((model) => model.name) }
-            : { value: scoped.value, source: name, originIds: unitIds },
-        )
-    }
-  // With no save of the walk's to step aside, nothing needs the roster read again without those Detachments.
-  if (!saves.length) return [...granted.values()]
-  const keyOf = (save: GrantedInvulnerableSave) => JSON.stringify([save.value, save.source, save.originIds])
-  const ids = new Set(read.map(({ id }) => id))
-  const walked = new Set(invulnerableSavesInSelectedUnit({ ...context, selections: withoutSelections(selections, ids) }, loaded).map(keyOf))
-  const kept: GrantedInvulnerableSave[] = []
-  let placed = false
-  for (const save of saves) {
-    if (walked.has(keyOf(save))) kept.push(save)
-    else if (!placed) {
-      kept.push(...granted.values())
-      placed = true
-    }
+  for (const { name, save } of scoped) {
+    const reached = models.filter((model) => matchesKeywordSelector(save.keywords.join(', '), model.keywords))
+    if (reached.length)
+      granted.set(
+        `${save.value}:${name}`,
+        held.models.length
+          ? { value: save.value, source: name, originIds: [], models: reached.map((model) => model.name) }
+          : { value: save.value, source: name, originIds: unitIds },
+      )
   }
-  return placed ? kept : [...kept, ...granted.values()]
+  return [...saves, ...granted.values()]
 }
-
-/** The roster without the selections of `ids`, each top-level one left in place empty so indexes into it still hold. */
-const withoutSelections = (selections: readonly Selection[], ids: ReadonlySet<string>): Selection[] =>
-  selections.map((selection) => (ids.has(selection.id) ? { id: '' } : withoutNested(selection, ids)))
-const withoutNested = (selection: Selection, ids: ReadonlySet<string>): Selection =>
-  selection.selections
-    ? { ...selection, selections: selection.selections.filter((child) => !ids.has(child.id)).map((child) => withoutNested(child, ids)) }
-    : selection
 
 /** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
 export function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
