@@ -1,5 +1,5 @@
 import { type CatalogueIndex, type Definition, type Profile as CatalogueProfile, resolve } from '../core/catalogue'
-import { fieldedCount } from '../core/collective'
+import { fieldedCount, fieldedPerStored } from '../core/collective'
 import type { Datasheet, DatasheetCharacteristicKind } from '../core/datasheet'
 import { datasheetCharacteristicKindOf } from '../core/datasheetStructure'
 import type { Selection } from '../core/evaluate'
@@ -109,27 +109,29 @@ function unitXml(selection: Selection, sheet: Datasheet, points: number, nicknam
       return [statProfileXml(profile)]
     })
   // BattleScribe numbers a choice by the unit's total and writes no groups, so a group's choices sit under its holder.
-  const children = (node: Selection, carried: number): string[] => {
+  const children = (node: Selection, carried: number, perStored: number): string[] => {
     const holder = index.definitions.get(node.id)
     return (node.selections ?? []).flatMap((child) => {
       const definition = index.definitions.get(child.id)
-      const count = fieldedCount(definition, holder, index, child.count ?? 1, carried)
+      const stored = child.count ?? 1
+      const count = fieldedCount(definition, holder, index, stored, carried, perStored)
+      const within = fieldedPerStored(definition, index, stored, count, perStored)
       const type = definition && resolve(definition, index).type
-      if (!definition || !type) return children(child, count)
+      if (!definition || !type) return children(child, count, within)
       if (count < 1) return []
       return [
         selectionXml(
           { entryId: child.id, name: nameIn(definition, index, child.id), number: count, type },
           profilesOf(definition),
           [],
-          children(child, count),
+          children(child, count, within),
         ),
       ]
     })
   }
   const root = index.definitions.get(selection.id)!
   const own = profilesOf(root)
-  const nested = children(selection, 1)
+  const nested = children(selection, 1, 1)
   // A statline no model choice carries, such as the one most squads keep on the unit, is the unit's.
   const unplaced = [...printed.values()].filter((profile) => profile.type === 'Unit' && !placed.has(profile.id)).map(statProfileXml)
   const { profiles: described, rules } = abilitiesXml([...sheet.abilities, ...(sheet.enhancements ?? [])])

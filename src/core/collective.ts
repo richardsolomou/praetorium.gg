@@ -1,12 +1,14 @@
 /**
- * Whether the one number a selection stores is the unit's total or one model's share.
+ * How many of a selection the unit fields from the one number it stores.
  *
- * A `collective` weapon under a squad of ten is ten weapons stored as one number, and
- * so is every option of a group that holds a collective one: the group is one capacity
- * the squad divides. Everything else stores what a single model holds, and is counted
- * once for every model holding it. Every reader of a count — the evaluator pricing a
- * selection or scaling a per-model constraint, the expander filling a requirement, the
- * choices offering room, the wargear list adding up pieces — asks this one question here.
+ * Most entries store what a single holder holds, and are counted once for every holder.
+ * A `collective` weapon, and every option of a group that holds one, stores BattleScribe's
+ * total instead: its immediate holder's number times its share of each. Under a squad of
+ * ten models that is ten weapons stored as one number; under a kit each of two sergeants
+ * takes, stored once, it is one sergeant's weapon, and the unit fields two. Every reader of
+ * a count — the evaluator pricing a selection or scaling a per-model constraint, the
+ * expander filling a requirement, the choices offering room, the wargear list adding up
+ * pieces — asks these questions here.
  */
 
 import { type CatalogueIndex, type Definition, definitionAndTarget, resolve } from './catalogue'
@@ -55,15 +57,33 @@ export function storesUnitTotal(definition: Definition, holder: Definition | und
   return resolve(definition, index).type !== undefined && Boolean(holder && isCollectiveGroup(holder, index))
 }
 
-/** How many of a child the unit fields: its stored number, once for each holder above it unless that number is already the unit's total. */
+/**
+ * How many of a child the unit fields: its stored number once for each of the `holders` above it, or, where that number
+ * is a total, scaled by how many of its holder the unit fields for each one stored (`perStored`, from `fieldedPerStored`).
+ */
 export function fieldedCount(
   definition: Definition | undefined,
   holder: Definition | undefined,
   index: CatalogueIndex,
   stored: number,
   holders: number,
+  perStored: number,
 ): number {
-  return definition && storesUnitTotal(definition, holder, index) ? stored : holders * stored
+  return definition && storesUnitTotal(definition, holder, index) ? stored * perStored : holders * stored
+}
+
+/**
+ * What the totals a selection holds scale by: how many of it the unit fields for each one stored. A group holds no
+ * count of its own, so it passes its holder's on, as does a selection storing none.
+ */
+export function fieldedPerStored(
+  definition: Definition | undefined,
+  index: CatalogueIndex,
+  stored: number,
+  fielded: number,
+  inherited: number,
+): number {
+  return !definition || resolve(definition, index).type === undefined || stored <= 0 ? inherited : fielded / stored
 }
 
 /**
