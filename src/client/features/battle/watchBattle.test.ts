@@ -151,7 +151,7 @@ describe('watch battle snapshot', () => {
     )
   })
 
-  it('describes rules it holds only as tokens in the plain text the phone gives it', () => {
+  it('describes an alert held only as a token by the plain text the phone gives it, and never prints an award’s token', () => {
     const rule = '⟦0000abcd:plain:0123456789abcdef⟧'
     const command = builtRoster('Army', [])
     if (command.kind !== 'attach-roster') throw new Error('Expected roster')
@@ -183,12 +183,12 @@ describe('watch battle snapshot', () => {
     const snapshot = project(
       value,
       [{ reminders, moment: 'Start of your Command phase', context: { round: 1, activePlayerId: ALICE, phase: 'command' } }],
-      (text) => (text === rule ? 'Hold the centre.' : null),
+      () => null,
       (reminder) => (reminder.description === rule ? 'Hold the centre.' : null),
     )
     expect([snapshot?.reminders[0]?.description, snapshot?.objectives[0]?.summary]).toEqual([
       'Hold the centre.',
-      'End of your turn · Any battle round: 3 VP. Hold the centre.',
+      'End of your turn · Any battle round: 3 VP.',
     ])
   })
 

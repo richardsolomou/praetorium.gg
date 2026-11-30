@@ -4,8 +4,6 @@ import { TEXT_HOMES_MAX } from '../contracts/schemas'
 import { abilityKeysNamed, recordsPrinting, tokensAtHome, wholeRuleTokens } from '../shared/ruleSummaries'
 import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery, textHomesQuery } from './queries/references'
 
-type SummaryLookup = { summary: RuleSummary | null; pending: boolean }
-
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 
 /**
@@ -34,12 +32,6 @@ export function useRuleSummaries(texts: readonly string[]) {
     return named.length ? recordsPrinting(tokensAtHome(named, ofFile, homes.data), ofFile) : []
   }
   return { pending, recordsOf, summaryOf: (text: string): RuleSummary | null => recordsOf(text)[0]?.summary ?? null }
-}
-
-/** The VS Data summary of the rule a text prints, and whether that is still being asked. */
-export function useRuleSummary(text: string): SummaryLookup {
-  const { pending, summaryOf } = useRuleSummaries([text])
-  return pending ? { summary: null, pending } : { summary: summaryOf(text), pending }
 }
 
 type MissionKind = 'mission-card' | 'mission-award' | 'mission-action' | 'mission-twist'
