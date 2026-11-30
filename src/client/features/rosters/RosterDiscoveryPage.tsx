@@ -22,7 +22,7 @@ import { DISCOVER_COUNT_FACETS } from '../../../core/discoverCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
-import { copyPlayedArmy, copyRoster, recordDiscoveryOpen, winningList } from '../../functions'
+import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen, winningList } from '../../functions'
 import { toast } from 'sonner'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import {
@@ -324,6 +324,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         guest: !me,
         discovery_source: discover ? 'community' : undefined,
       })
+      void recordDiscoveryCopy({ data: { source: 'community', id: entry.roster.id } }).catch(() => undefined)
       await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'community' } : {} })
       toast.success("You're editing the copy. The original is unchanged.")
@@ -341,6 +342,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
         guest: !me,
         discovery_source: discover ? 'played' : undefined,
       })
+      void recordDiscoveryCopy({ data: { source: 'played', id: army.battle, playerId: army.player.id } }).catch(() => undefined)
       await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'played' } : {} })
     },

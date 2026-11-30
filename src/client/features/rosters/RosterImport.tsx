@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { findImportableRosters, importRoster, saveRoster } from '../../functions'
+import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
@@ -147,6 +147,7 @@ export function RosterImport({
         pick_count: imported.units.length,
         discovery_source: winningId ? 'tournament' : undefined,
       })
+      if (winningId) void recordDiscoveryCopy({ data: { source: 'tournament', id: winningId } }).catch(() => undefined)
       if (imported.unknown.length || imported.unplaced.length)
         posthog.capture('roster_import_shortfall_accepted', {
           missing_count: imported.unknown.length,
