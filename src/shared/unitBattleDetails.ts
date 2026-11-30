@@ -5,6 +5,14 @@ import { vsDefinitionsOf } from './vsDataBuild'
 import { vsUnitOf } from './vsDataProfiles'
 
 type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
+/** What a battle freezes of a fielded datasheet, from VS Data or the catalogue. */
+type BattleDetails = {
+  entryId: string
+  wounds?: number
+  transportRule?: string
+  transportAbility?: string
+  transportCapacity?: PrintedTransport
+}
 
 /** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
 function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
@@ -36,7 +44,7 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
  * What a battle keeps of each fielded datasheet: its wounds, and a transport's capacity and rule, from VS Data where it
  * prints them, and the catalogue datasheet's details otherwise.
  */
-export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string, entryIds: readonly string[]) {
+export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string, entryIds: readonly string[]): BattleDetails[] {
   const unique = [...new Set(entryIds)]
   const read = new Map(unique.map((entryId) => [entryId, vsDetailsOf(loaded, catalogueId, entryId)]))
   const fromCatalogue = unique.filter((entryId) => read.get(entryId) === undefined)
