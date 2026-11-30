@@ -7,7 +7,6 @@ import { routeSlug } from '../../core/slug'
 import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shared/vsData'
 import { ruleUnitsQuery } from '../queries/references'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
-import { useRuleSummaries } from '../ruleSummaries'
 import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
 
 /** What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none. */
@@ -62,15 +61,18 @@ export function useUnitAbilitySummary(name: string | undefined, enabled: boolean
 
 /**
  * The summary of a rule a datasheet or detachment around it prints, by `datasheetAbilitySummary`: the record its BSData
- * id is, then one its printed text names, then its owner's own record of its name. Undefined while asked for, null where
- * there is none.
+ * id is, then one of the records its words name (`printed`, as its caller read them), then its owner's own record of its
+ * name. Undefined while asked for, null where there is none.
  */
-export function useDatasheetAbilitySummary(text: string, name: string | undefined, id?: string): RuleSummary | null | undefined {
-  const { pending, recordsOf } = useRuleSummaries([text])
+export function useDatasheetAbilitySummary(
+  name: string | undefined,
+  id?: string,
+  printed: readonly { id: string; summary: RuleSummary }[] = [],
+): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const units = useVsDataUnits(catalogueId, Boolean(subject && name))
-  if (pending || units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, id, recordsOf(text), name)
+  if (units === undefined) return undefined
+  return datasheetAbilitySummary(units, subject, id, printed, name)
 }
 
 /**
