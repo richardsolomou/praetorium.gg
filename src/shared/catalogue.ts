@@ -588,7 +588,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     group.profiles?.forEach((profile) => addProfile(profile, 'rule', [...lineage, group.id], [group.id]))
     group.infoLinks?.forEach((link) => addRule(link, 'core'))
   }
-  /** `weaponsOnly` keeps an unchosen option's weapons on the sheet without its abilities. */
+  const holding =
+    selectedUnit && context?.unitSelectionIndex !== undefined ? vsHoldingAt(loaded, context, context.unitSelectionIndex) : null
+  const unchosenAbility = (weaponsOnly: boolean, profile: Profile) =>
+    weaponsOnly && isAbilityProfile(profile) && !holding?.owns(profile.id)
+  /** `weaponsOnly` keeps an unchosen option's weapons on the sheet without its abilities, but for a VS pick's own. */
   const addProfiles = (
     definition: Definition,
     lineage: string[],
@@ -598,7 +602,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   ) => {
     const owner = definitionTokens(definition)
     definition.profiles?.forEach((profile) => {
-      if (weaponsOnly && isAbilityProfile(profile)) return
+      if (unchosenAbility(weaponsOnly, profile)) return
       addProfile(
         profile,
         kind,
@@ -618,7 +622,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       if (!shared) continue
       if (
         'characteristics' in shared &&
-        (!weaponsOnly || !isAbilityProfile(shared)) &&
+        !unchosenAbility(weaponsOnly, shared) &&
         // A link hidden outright is never shown; one a roster condition hides stays, as a Weirdboy's Wurrband powers do.
         !(link.hidden && !flattenedModifiers([link]).some((modifier) => modifier.field === 'hidden'))
       ) {
@@ -1279,17 +1283,28 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
   const linked = vsLinkedAbilities(definitions, picked.unit)
   const sheet = context.selections[at]?.id
   const shown = new Set<string>()
+  const abilityOf = (profileId: string) => {
+    const record = vsDataRecordOfBsdata(links.records, profileId, sheet)
+    // A profile filed as a core keyword rule, as a Damaged bracket, stands for the unit's own record named for it.
+    const core = record?.startsWith('core-ability:') ? record.slice('core-ability:'.length) : undefined
+    return core
+      ? [...linked].find((id) => id.slice(id.lastIndexOf('.') + 1) === core)
+      : record?.startsWith('ability:')
+        ? record.slice('ability:'.length)
+        : undefined
+  }
   return {
+    /**
+     * Whether a profile stands for one of the unit's own abilities, which the pick holds whatever wargear it takes, as
+     * the Thunderhawk Gunship's cluster bombs the catalogue prints only under an option.
+     */
+    owns: (profileId: string) => {
+      const ability = abilityOf(profileId)
+      return Boolean(ability && held.has(ability) && !carried.has(ability) && ability !== picked.enhancement)
+    },
     /** Whether a profile at this place counts, marking the VS Data ability it stands for as shown. */
     counts: (profileId: string) => {
-      const record = vsDataRecordOfBsdata(links.records, profileId, sheet)
-      // A profile filed as a core keyword rule, as a Damaged bracket, stands for the unit's own record named for it.
-      const core = record?.startsWith('core-ability:') ? record.slice('core-ability:'.length) : undefined
-      const ability = core
-        ? [...linked].find((id) => id.slice(id.lastIndexOf('.') + 1) === core)
-        : record?.startsWith('ability:')
-          ? record.slice('ability:'.length)
-          : undefined
+      const ability = abilityOf(profileId)
       if (!ability || !linked.has(ability)) return true
       if (!held.has(ability)) return false
       shown.add(ability)
