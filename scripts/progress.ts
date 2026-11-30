@@ -110,6 +110,14 @@ if (!current?.base) throw new Error(`${directory} keeps no VS Data release for i
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
+/** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
+const effectKinds = (release: Release, id: string) =>
+  Object.keys(release.effects[`ability:${id}`] ?? {}).filter((kind) => kind !== 'references')
+/**
+ * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
+ * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`. A PR that moves another kind adds it here.
+ */
+const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities'])
 
 /** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
 function datasheets(release: Release): Item[] {
@@ -142,7 +150,7 @@ function agreeing(release: Release, check: string): Item[] | null {
   })
 }
 
-/** Detachments a list reads from VS Data, done once each of their rules has effect blocks the app plays from. */
+/** Detachments a list reads from VS Data, done once each of their rules has effect blocks VS Data types. */
 function detachments(release: Release): Item[] {
   const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
   return release.definitions.all('detachment').map((detachment) => {
@@ -153,6 +161,31 @@ function detachments(release: Release): Item[] {
       : missing.length
         ? `no VS Data effect blocks for ${missing.join(', ')}`
         : undefined
+    return { name: detachment.name, done: !reason, reason }
+  })
+}
+
+/**
+ * Detachments whose rules reach players through VS Data: each rule carries effect blocks, and every kind of them is read by
+ * the rule's own ID through the Detachment's `rules`, not by its card's text with the catalogue's reading to fall back on.
+ */
+function detachmentsReached(release: Release): Item[] {
+  const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
+  return release.definitions.all('detachment').map((detachment) => {
+    const rules = (detachment.data as { rules?: string[] }).rules ?? []
+    const empty = rules.filter((rule) => !effectKinds(release, rule).length)
+    const unread = [...new Set(rules.flatMap((rule) => effectKinds(release, rule)))].filter(
+      (kind) => !DETACHMENT_KINDS_READ_BY_ID.has(kind),
+    )
+    const reason = !read.has(detachment.id)
+      ? 'no catalogue Detachment reads it yet'
+      : !rules.length
+        ? 'VS Data names no rules for it'
+        : empty.length
+          ? `no VS Data effect blocks for ${empty.join(', ')}`
+          : unread.length
+            ? `its ${unread.toSorted().join(', ')} still read from card text`
+            : undefined
     return { name: detachment.name, done: !reason, reason }
   })
 }
@@ -203,7 +236,8 @@ const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Datasheets built as VS picks', of: (release) => rowOf('', datasheets(release)) },
   { kind: 'Datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet')) },
   { kind: 'Datasheets the simulator fights alike', of: (release) => nullableRow(agreeing(release, 'simulator')) },
-  { kind: 'Detachments with rules and grants from VS Data', of: (release) => rowOf('', detachments(release)) },
+  { kind: 'Detachments whose rules VS Data types', of: (release) => rowOf('', detachments(release)) },
+  { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
   { kind: 'Enhancements priced and checked by VS Data', of: (release) => rowOf('', enhancements(release)) },
   { kind: 'Stratagems with VS Data effects', of: (release) => rowOf('', stratagems(release)) },
   { kind: 'Attachment pairs that agree', of: pairs },
