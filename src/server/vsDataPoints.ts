@@ -5,7 +5,6 @@ import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { 
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'json' }
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { type CatalogueIndex, nameOf } from '../core/catalogue'
 import { legacyIdsSchema, legacyOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
@@ -14,6 +13,7 @@ import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
+import { legacyImportIds } from './legacyNames'
 import { shareRecords } from './sharedJson'
 
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
@@ -30,12 +30,10 @@ const ids: VsDataIds = {
  * A rules version's VS Data prices, from the construction file its own release keeps beside its summaries in the
  * snapshot `directory` is, or is under for a rules version; null where the snapshot has none.
  */
-export function vsPointsIn(directory: string, index: CatalogueIndex, editionId?: string): VsPointsIndex | null {
+export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
   if (!found) return null
-  return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, (entryId) =>
-    nameIn(index, entryId),
-  )
+  return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
 }
 
 /**
@@ -46,7 +44,7 @@ export function vsPointsIn(directory: string, index: CatalogueIndex, editionId?:
  */
 export function vsProfilesIn(
   directory: string,
-  index: CatalogueIndex,
+  nameOf: EntryName,
   glossary: readonly string[],
   editionId?: string,
   reads: (entry: CatalogueComposition['editions'][number]) => boolean = (entry) => Boolean(entry.base),
@@ -55,16 +53,23 @@ export function vsProfilesIn(
   if (!found || !reads(found.entry)) return null
   const definitions = vsDataDefinitions(found.construction)
   const edition = found.entry.base ? null : found.entry.edition.id
-  const name = (entryId: string) => nameIn(index, entryId)
   return {
-    ...vsProfilesIndex(definitions, ids.units, edition, glossary, name),
+    ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf),
     transports: vsTransportsIndex(definitions, ids.units, edition),
   }
 }
 
-const nameIn = (index: CatalogueIndex, entryId: string) => {
-  const definition = index.definitions.get(entryId)
-  return definition && nameOf(definition, index.definitions)
+/** A BSData entry's name in a rules version, or undefined where it names none. */
+export type EntryName = (entryId: string) => string | undefined
+
+/**
+ * Entry names frozen from the catalogue (`catalogue/legacy-ids/*-names.json`): a rules version's own spelling where the
+ * freeze keyed one under it, otherwise the base version's, in its newest spelling.
+ */
+export function frozenNameIn(editionId?: string): EntryName {
+  const { datasheetNames, entryNames } = legacyImportIds
+  const newest = (key: string) => (datasheetNames.get(key) ?? entryNames.get(key))?.at(-1)
+  return (entryId) => (editionId ? newest(`${editionId}~${entryId}`) : undefined) ?? newest(entryId)
 }
 
 /** A rules version's own construction file, read from the snapshot `directory` is, or is under for a rules version. */
@@ -92,11 +97,11 @@ const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
  * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
  * the options map covers.
  */
-export function vsRosterDefinitionsIn(directory: string, index: CatalogueIndex, editionId?: string): VsRosterWithShell | null {
+export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, editionId?: string): VsRosterWithShell | null {
   const found = constructionIn(directory, editionId)
   if (!found) return null
   const edition = found.entry.base ? null : found.entry.edition.id
-  const data = vsRosterData(found.construction, ids, edition, (entryId) => nameIn(index, entryId))
+  const data = vsRosterData(found.construction, ids, edition, nameOf)
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
   if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
   return {

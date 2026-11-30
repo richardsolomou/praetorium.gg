@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../src/core/datasheetStructure'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
-import { vsProfilesIn } from '../src/server/vsDataPoints'
+import { frozenNameIn, vsProfilesIn } from '../src/server/vsDataPoints'
 import { datasheetIn } from '../src/shared/catalogue'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { comparableValue as comparable, vsStatLinesOf } from '../src/shared/vsDataProfiles'
@@ -40,7 +40,7 @@ for (const entry of composition.editions) {
   const target = editionDirectory(directory, entry)
   const read = loadCatalogue(target, entry.edition, { snapshotDirectory: directory })
   // Every rules version's lines, including those datasheets do not read yet.
-  const vsProfiles = read && vsProfilesIn(target, read.index, read.keywords ?? [], entry.edition.id, () => true)
+  const vsProfiles = read && vsProfilesIn(target, frozenNameIn(entry.edition.id), read.keywords ?? [], entry.edition.id, () => true)
   const loaded = read && vsProfiles ? { ...read, vsProfiles } : null
   if (!loaded) {
     console.log(`${entry.edition.id}: no VS Data stat lines`)
