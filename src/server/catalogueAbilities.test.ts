@@ -914,7 +914,17 @@ describe('the characteristics a VS pick’s wargear changes', () => {
             faction: { host: record('Host', {}) },
             unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
             model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }) },
-            wargear: { [shield]: record('Relic Shield', { rules: [shield] }) },
+            wargear: { [shield]: record('Relic Shield', { rules: [shield] }), 'host.captain.storm-shield': record('Storm Shield', {}) },
+            'roster-option': {
+              'host.captain.shield-swap': record('Shield swap', {
+                unit: 'host.captain',
+                carrier: 'host.captain.captain',
+                choices: ['host.captain.storm-shield'],
+                choose: { min: 0, max: 1 },
+                per: 'carrier',
+                replaces: { [shield]: 1 },
+              }),
+            },
           },
         },
         { books: { cat: 'host' }, detachments: {}, units: { captain: 'host.captain' }, enhancements: {} },
@@ -936,24 +946,31 @@ describe('the characteristics a VS pick’s wargear changes', () => {
   it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
     expect(captainLine(book)).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
 
-  it('keeps a bearer’s change off a line the catalogue annotates for another piece', () =>
-    expect(
-      captainLine(
-        bookWith({
-          selectionEntries: [
-            {
-              id: 'storm-entry',
-              name: 'Storm shield',
-              type: 'upgrade',
-              modifiers: [
-                { type: 'set' as const, value: 'Storm shield', field: 'annotation', scope: 'parent', affects: 'self.profiles.Unit' },
-              ],
-            },
-          ],
-        }),
-        [{ id: 'captain', selections: [{ id: 'storm-entry' }] }],
-      ),
-    ).toEqual([{ name: 'W', value: '5' }]))
+  const annotatedFor = (piece: string) =>
+    captainLine(
+      bookWith({
+        selectionEntries: [
+          {
+            id: 'piece-entry',
+            name: piece,
+            type: 'upgrade',
+            modifiers: [{ type: 'set' as const, value: piece, field: 'annotation', scope: 'parent', affects: 'self.profiles.Unit' }],
+          },
+        ],
+      }),
+      [{ id: 'captain', selections: [{ id: 'piece-entry' }] }],
+    )
+
+  it('keeps a bearer’s change off a line annotated for a piece taken in place of its own', () =>
+    expect(annotatedFor('Storm shield')).toEqual([{ name: 'W', value: '5' }]))
+
+  it('keeps a bearer’s change on a line annotated for a piece beside its own', () =>
+    expect(annotatedFor('Burrowing claws')).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  it('keeps a bearer’s change on a line annotated for a bundle holding its own piece', () =>
+    expect(annotatedFor('Relic Shield and Thunder Hammer')).toEqual([
+      { name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] },
+    ]))
 
   it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
     expect(

@@ -66,6 +66,7 @@ import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsAbilityId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
@@ -1319,6 +1320,8 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
     /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
     bearers: (ability: string) =>
       vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({ model: model.name, bearers, models })),
+    /** The pieces an option offers in place of the wargear that brings an ability, by name. */
+    displacing: (ability: string) => displacingPieces(definitions, picked.unit, ability),
   }
 }
 
@@ -1485,13 +1488,34 @@ function characteristicsInSelectedUnit(
               .bearers(ability)
               .filter((group) => group.bearers === group.models)
               .map((group) => group.model),
+            displacedBy: holding.displacing(ability),
           },
         ]
       : [],
   )
 }
 
-type GrantedCharacteristics = { source: string; changes: readonly CharacteristicChange[]; bearers: readonly string[] }
+type GrantedCharacteristics = {
+  source: string
+  changes: readonly CharacteristicChange[]
+  bearers: readonly string[]
+  /** The pieces taken in place of the wargear that brings the change. */
+  displacedBy: readonly string[]
+}
+
+/** The pieces an option offers in place of wargear that brings `ability`, and what each includes, by name. */
+function displacingPieces(definitions: VsDataDefinitions, unit: string, ability: string) {
+  const brings = (id: string): boolean => {
+    const wargear = definitions.get('wargear', id)?.data
+    return (wargear?.rules?.includes(ability) ?? false) || Object.keys(wargear?.includes ?? {}).some(brings)
+  }
+  const pieces = definitions
+    .optionsOf(unit)
+    .filter((option) => Object.keys(option.data.replaces ?? {}).some(brings))
+    .flatMap((option) => option.data.choices.flatMap((id) => [id, ...Object.keys(definitions.get('wargear', id)?.data.includes ?? {})]))
+    .filter((id) => !brings(id))
+  return [...new Set(pieces.map((id) => definitions.get('wargear', id)?.name ?? id))]
+}
 
 /**
  * A model's characteristics with what its unit's wargear changes, credited to the ability, so the simulator, which
@@ -1504,20 +1528,20 @@ function withGrantedCharacteristics(
   annotation: string,
 ) {
   const same = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
-  // A line the catalogue annotates with a piece, as "Bullgryn (Brute shield)", is that piece's bearers', so another
-  // piece's bearers' change is not theirs.
-  const bears = (bearers: readonly string[], source: string) =>
-    bearers.some((bearer) => same(bearer, model)) && (!annotation || same(annotation, source))
+  // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
+  // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it.
+  const bears = ({ bearers, displacedBy }: GrantedCharacteristics) =>
+    bearers.some((bearer) => same(bearer, model)) && !(annotation && displacedBy.some((piece) => same(piece, annotation)))
   return values.map((printed) => {
     const kind = datasheetCharacteristicKind(printed.name)
     // A value the catalogue already changes for the same piece, which it may credit as the wargear is spelt ("Storm
     // shield", "Regimental standard"), stays as printed, so a value is never changed twice.
     const applied = granted
       .filter(({ source }) => !printed.modifiers?.some((credited) => same(credited, source)))
-      .flatMap(({ source, changes, bearers }) =>
-        changes
-          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(bearers, source)))
-          .map((change) => ({ source, change })),
+      .flatMap((grant) =>
+        grant.changes
+          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(grant)))
+          .map((change) => ({ source: grant.source, change })),
       )
       // A set goes before an add, as VS Data defines.
       .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))
