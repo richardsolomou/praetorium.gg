@@ -11,7 +11,7 @@ import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedComba
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
-import { datasheetIn, datasheetAbilitiesIn } from './catalogue'
+import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
@@ -508,11 +508,28 @@ function rosterCombatRules(
       )
     }
     for (const option of options) {
+      // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
+      const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
+      // A rule VS Data types for the Detachment plays by its own facts rather than its card's words; one it publishes no effect
+      // blocks for keeps its card's reading below.
+      const typed = (vsDetachmentRules(loaded, option.id) ?? []).filter(({ facts }) =>
+        Object.keys(facts ?? {}).some((kind) => kind !== 'references'),
+      )
+      for (const { name, facts } of typed)
+        add(
+          { id: `detachment:${option.id}:${name}`, name, source: option.name, description: '', scope: 'detachment', appliedAs },
+          { origin: 'listed' },
+          undefined,
+          facts,
+        )
+      const read = (rule: { name: string; vsDataId?: string }) =>
+        typed.some(({ id, name }) => (rule.vsDataId ? rule.vsDataId === id : sameRuleName(rule.name, name)))
       // A card's words are withheld as tokens; where a rules version records nothing for them, the catalogue's own copy of
       // the same rule, where it has one, records what they decide.
       let copies: NonNullable<ReturnType<typeof detachmentCatalogueDetail>>['rules'] | undefined
       const catalogued = () => (copies ??= detachmentCatalogueDetail(loaded, data.catalogueId, option.id, [])?.rules ?? [])
       for (const rule of detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []) {
+        if (read(rule)) continue
         const unrecorded = rule.description && hasTextTokens(rule.description) && recordedCombat(rule.description) === undefined
         const judgeable = unrecorded
           ? catalogued().find(
@@ -531,8 +548,7 @@ function rosterCombatRules(
               source: option.name,
               description,
               scope: 'detachment',
-              // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
-              appliedAs: [option.name, ...detachmentEnhancementNames(loaded, option.name)],
+              appliedAs,
             },
             { origin: 'listed' },
           )
