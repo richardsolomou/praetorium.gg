@@ -893,12 +893,32 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
     type: 'unit' as const,
     categoryLinks: [{ id: `${id}-keyword`, targetId: `keyword-${keyword}`, name: keyword ? 'Infantry' : 'Vehicle' }],
     profiles: [{ id: `${id}-profile`, name, typeName: 'Unit', characteristics: [{ name: 'T', $text: '9' }] }],
+    // A save BSData shows only under the Detachment, which VS Data's reading of it replaces.
+    infoLinks: [{ id: `${id}-save-link`, targetId: 'shield-save', type: 'profile' as const }],
   })
   const book = {
     ...bookOf({
       categoryEntries: [
         { id: 'keyword-0', name: 'Vehicle' },
         { id: 'keyword-1', name: 'Infantry' },
+      ],
+      sharedProfiles: [
+        {
+          id: 'shield-save',
+          name: 'Invulnerable Save',
+          typeName: 'Abilities',
+          characteristics: [{ name: 'Description', $text: '4+' }],
+          modifiers: [
+            {
+              type: 'set',
+              field: 'hidden',
+              value: true,
+              conditions: [
+                { type: 'lessThan', value: 1, field: 'selections', scope: 'force', childId: 'shield', includeChildSelections: true },
+              ],
+            },
+          ],
+        },
       ],
       sharedSelectionEntries: [
         {
@@ -945,5 +965,6 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
   it('gives a unit holding its keywords the save', () =>
     expect(saveOf('walker')).toEqual({ name: 'InSv', value: '5+', baseValue: '', modifiers: ['Ward'] }))
 
-  it('gives no save to a unit without its keywords', () => expect(saveOf('trooper')).toBeUndefined())
+  it("gives no save to a unit without its keywords, leaving out the catalogue's for the same Detachment", () =>
+    expect(saveOf('trooper')).toBeUndefined())
 })

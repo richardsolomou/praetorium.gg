@@ -133,7 +133,7 @@ const effectKinds = (release: Release, id: string) =>
 /**
  * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
  * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
- * `reminder` by `detachmentReference` and `invulnerableSave` by `invulnerableSavesFromDetachments`. A PR that moves another
+ * `reminder` by `detachmentReference` and `invulnerableSave` by `invulnerableSavesWithDetachments`. A PR that moves another
  * kind adds it here.
  */
 const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat', 'reminder', 'invulnerableSave'])
