@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.285.0 (2026-11-30)
+
+### Minor Changes
+
+- db8dc75: [rosters] Discover's Unit filter can ask how a unit was fielded, and how many units like it a list takes, built with the roster builder's own controls.
+
+### Patch Changes
+
+- b87c585: [app] A filter lists the values you have selected or ruled out first.
+- 46d3d2f: [simulator] A unit picker centres its faction mark and unit name in the field.
+
 ## 0.284.1 (2026-11-30)
 
 ### Patch Changes
