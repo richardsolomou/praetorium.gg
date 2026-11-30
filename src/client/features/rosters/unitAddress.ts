@@ -7,11 +7,11 @@ import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../c
  * A value naming no unit offered, as one saved by ID, is read as it is.
  */
 export function unitAddressing(units: readonly { id: string; slug: string }[]) {
-  const idsOf = new Map<string, string[]>()
-  for (const { id, slug } of units) idsOf.set(slug, [...(idsOf.get(slug) ?? []), id])
-  const slugOf = new Map(units.map(({ id, slug }) => [id, slug]))
-  const id = (slug: string) => idsOf.get(slug)?.[0] ?? slug
-  const slug = (id: string) => slugOf.get(id) ?? id
+  const idsBySlug = new Map<string, string[]>()
+  for (const unit of units) idsBySlug.set(unit.slug, [...(idsBySlug.get(unit.slug) ?? []), unit.id])
+  const slugById = new Map(units.map((unit) => [unit.id, unit.slug]))
+  const idOf = (slug: string) => idsBySlug.get(slug)?.[0] ?? slug
+  const slugOf = (id: string) => slugById.get(id) ?? id
 
   type Built = { models?: number; wargear: Record<string, number>; enhancements: string[] }
   /** Reads a part of what a unit carries into `into`, or says it is no such part. */
@@ -32,16 +32,16 @@ export function unitAddressing(units: readonly { id: string; slug: string }[]) {
     let partnered = false
     const like: { with?: string; copies?: number } = {}
     for (const part of parts) {
-      const units = /^units-(\d+)$/.exec(part)
+      const copies = /^units-(\d+)$/.exec(part)
       if (part === ALONE) like.with = ALONE
-      else if (units) like.copies = Number(units[1])
+      else if (copies) like.copies = Number(copies[1])
       else if (part.startsWith('with-')) {
         const rest = part.slice('with-'.length)
         if (carried(rest, partner)) partnered = true
-        else like.with = id(rest)
+        else like.with = idOf(rest)
       } else carried(part, own)
     }
-    return unitLikeText({ entryId: id(unit!), ...own, ...like, ...(partnered ? { partner } : {}) })
+    return unitLikeText({ entryId: idOf(unit!), ...own, ...like, ...(partnered ? { partner } : {}) })
   }
   const carriedAddress = ({ models, wargear, enhancements }: Fielded) => [
     ...(models === undefined ? [] : [`size-${models}`]),
@@ -50,18 +50,18 @@ export function unitAddressing(units: readonly { id: string; slug: string }[]) {
   ]
   const loadoutAddress = (like: UnitLike) =>
     [
-      slug(like.entryId),
+      slugOf(like.entryId),
       ...carriedAddress(like),
-      ...(like.with === undefined ? [] : [like.with === ALONE ? ALONE : `with-${slug(like.with)}`]),
+      ...(like.with === undefined ? [] : [like.with === ALONE ? ALONE : `with-${slugOf(like.with)}`]),
       ...(like.partner ? carriedAddress(like.partner).map((part) => `with-${part}`) : []),
       ...(like.copies === undefined ? [] : [`units-${like.copies}`]),
     ].join('.')
 
   /** The Unit filter's values the filters read: a datasheet's every ID, or a loadout. */
-  const unitIds = (address: string) => (address.includes('.') ? [loadoutOf(address)] : (idsOf.get(address) ?? [address]))
+  const unitIds = (address: string) => (address.includes('.') ? [loadoutOf(address)] : (idsBySlug.get(address) ?? [address]))
   const unitAddress = (value: string) => {
     const like = isLoadout(value) ? parseUnitLike(value) : null
-    return like ? loadoutAddress(like) : slug(value)
+    return like ? loadoutAddress(like) : slugOf(value)
   }
   const mapped = (facet: Facet | undefined, each: (value: string) => string[]): Facet | undefined =>
     facet && { ...facet, in: [...new Set(facet.in.flatMap(each))], out: [...new Set(facet.out.flatMap(each))] }

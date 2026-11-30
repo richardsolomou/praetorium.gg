@@ -123,7 +123,7 @@ function UnitLikeBuilder({
   const entryId = picks.positioned[0]?.entryId ?? base
   const chosen = offered.find((unit) => unit.id === entryId)
   const catalogueId = chosen?.catalogueId ?? ''
-  const detachmentIds = useMemo(() => (catalogueId ? detachmentsOf(catalogueId) : []), [catalogueId, detachmentsOf])
+  const detachmentIds = catalogueId ? detachmentsOf(catalogueId) : []
   const { resetPicks } = picks
   // The empty list's limits say how many of each unit it may take and what a unit VS Data fields starts as.
   const empty = useQuery({ ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [], [], null, [], true), enabled: Boolean(catalogueId) })
@@ -133,27 +133,27 @@ function UnitLikeBuilder({
     [empty.data],
   )
   const firstOf = (id: string) => ({ entryId: id, catalogueId, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })
-  const first = useMemo(() => (empty.data ? firstOf(base) : null), [catalogueId, empty.data, base, firstPicks])
   const restart = () => {
     setDropped(new Set())
     setSizeAsked({})
     setAlone(false)
     setShown(0)
   }
+  const startable = Boolean(empty.data)
   useEffect(() => {
-    resetPicks(first ? [first] : [])
-    restart()
-  }, [first, resetPicks])
+    resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+    setDropped(new Set())
+    setSizeAsked({})
+    setAlone(false)
+    setShown(0)
+  }, [base, catalogueId, firstPicks, startable, resetPicks])
   const price = useQuery({
     ...priceQuery(catalogueId, detachmentIds, null, LIMIT, picks.positioned),
     enabled: picks.picks.length > 0,
     placeholderData: keepPreviousData,
   })
   const priced = price.data?.units ?? []
-  const edit = useMemo(
-    () => pickEditor(picks.setPicks, { catalogueId, units: priced, limits, firstPicks }, picks.allocateKey),
-    [catalogueId, firstPicks, limits, picks.allocateKey, picks.setPicks, priced],
-  )
+  const edit = pickEditor(picks.setPicks, { catalogueId, units: priced, limits, firstPicks }, picks.allocateKey)
 
   // Each member as it is now and as it is first added, which says what the player changed.
   const partnerPick = picks.positioned[1]
@@ -235,6 +235,8 @@ function UnitLikeBuilder({
     }
   }
   const settled = !price.isFetching
+  // Each step waits for the price of the last; listing every value it reads would re-run it just the same.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!restoring || !unit || !settled || own === undefined) return
     // Size first, since it sets how much wargear a unit has room for.
@@ -462,7 +464,7 @@ function UnitLikeBuilder({
           {!partner && memberOptions ? (
             <ToggleGroup
               value={[alone ? 'alone' : 'any']}
-              onValueChange={(value) => value[0] && setAlone(value[0] === 'alone')}
+              onValueChange={(picked) => picked[0] && setAlone(picked[0] === 'alone')}
               variant="outline"
               size="sm"
               spacing={1}

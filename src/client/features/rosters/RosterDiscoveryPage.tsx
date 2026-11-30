@@ -182,9 +182,9 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     const refusals = sizeLimits.map((limit) => detachmentRefusal(detachment, chosen, limit, [], detachment.battleSizes))
     return refusals.every(Boolean) ? refusals.at(-1)!.reason : null
   }
-  const detachmentGroups = [...groupBy(offeredDetachments.values(), (detachment) => detachment.faction)].map(([label, offered]) => ({
+  const detachmentGroups = [...groupBy(offeredDetachments.values(), (detachment) => detachment.faction)].map(([label, detachments]) => ({
     label,
-    items: offered
+    items: detachments
       .toSorted((left, right) => (left.points ?? Infinity) - (right.points ?? Infinity) || left.name.localeCompare(right.name))
       .map(({ id, name, points }) => ({
         label: name,

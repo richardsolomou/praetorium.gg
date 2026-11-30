@@ -49,15 +49,15 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
     const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
-    for (const [index, { summary, owner, priceable }] of rosters.entries()) {
-      const { points, verdict, fielded } = assessments[index]!
+    for (const [index, { summary, owner }] of rosters.entries()) {
+      const { points, verdict, fielded: built } = assessments[index]!
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
         ownerId: owner.id,
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
-        units: readLoadout(fielded, summary.catalogueId),
+        units: readLoadout(built, summary.catalogueId),
         limit: summary.limit,
         disposition: summary.disposition ?? null,
         points,
@@ -102,13 +102,13 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
   const picked = armies.map((army) => fielded.get(keyOf(army))!)
   const assessments = await cachedRosterAssessmentsFor(armies.map((army, index) => playedPriceable(army, picked[index]!)))
   return armies.map((army, index): DiscoverRow => {
-    const { points, verdict, fielded } = assessments[index]!
+    const { points, verdict, fielded: built } = assessments[index]!
     const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
     return {
       source: 'played',
       catalogueId: army.copied.catalogueId,
       detachmentIds: army.copied.detachmentIds,
-      units: readLoadout(fielded, army.copied.catalogueId),
+      units: readLoadout(built, army.copied.catalogueId),
       limit: army.limit,
       disposition: army.disposition,
       points,

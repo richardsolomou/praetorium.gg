@@ -131,7 +131,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<ty
         const assessment = {
           verdict: rosterVerdict(roster, priced),
           points: priced?.points ?? null,
-          fielded: fieldedUnits(roster.picks, (position) => builtAt.get(position)),
+          fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
         }
         values[index] = assessment
         rosterVerdictCache.set(key, assessment)

@@ -76,10 +76,9 @@ export async function playedArmiesPage(
           if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
           const assessments = await assess(fit)
           return fit.filter((army, index) => {
-            const { points, verdict, fielded } = assessments[index]!
+            const { points, verdict, fielded: built } = assessments[index]!
             return (
-              matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
-              fieldsLoadout(filter, army.copied.catalogueId, fielded)
+              matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, army.copied.catalogueId, built)
             )
           })
         }
