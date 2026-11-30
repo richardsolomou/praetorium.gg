@@ -7,6 +7,7 @@ import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import { readableCombatant } from './readableRules'
+import { hasUnloadedMember } from './attachmentProblems'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
 import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
 import type { RosterOwner } from './rosterOwners'
@@ -59,11 +60,6 @@ const currentRules = (rules: Record<string, number>) =>
       value,
     ]),
   )
-
-/** Whether an attached member's datasheet could not be loaded, the one attachment problem a calculation cannot work around. */
-export function hasUnloadedMember(errors: readonly { message: string; unloaded?: true }[] | undefined) {
-  return Boolean(errors?.some((error) => error.unloaded))
-}
 
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | null) {

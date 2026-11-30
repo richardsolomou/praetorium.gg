@@ -14,7 +14,8 @@ import { CombatBuffControls } from './CombatBuffControls'
 import type { RosterNavigation } from './SideUnitPicker'
 import { RosterCombatComparison } from './RosterCombatComparison'
 import { parseUnitChoice, SINGLE_UNIT, unitChoiceId } from './MatchupSidePicker'
-import { type Combatant, type CombatRoster, hasUnloadedMember, useCombatant } from './useCombatant'
+import { type Combatant, type CombatRoster, useCombatant } from './useCombatant'
+import { hasUnloadedMember } from './attachmentProblems'
 import { attachedUnit } from '../../../core/attachedUnits'
 import {
   decodeSimulatorState,
