@@ -83,6 +83,7 @@ const queryFamilies = {
 } as const
 
 const publicQueryFamilies = {
+  'discover-activity': ['discover-activity'],
   collection: ['collection-profile', 'datasheet-photos', 'player-achievements'],
   // An open battle follows its own signal, or polls while it has none, so every command elsewhere does not refetch it.
   battles: ['public-battles', 'friend-battles', 'player-profile', 'sealed-event-battles'],

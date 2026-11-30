@@ -1,5 +1,22 @@
 import { ScheduleAt } from 'spacetimedb'
-import { SenderError, schema, table, t, type InferSchema, type ProcedureCtx, type ReducerCtx, type ViewCtx } from 'spacetimedb/server'
+import {
+  Range,
+  SenderError,
+  schema,
+  table,
+  t,
+  type InferSchema,
+  type ProcedureCtx,
+  type ReducerCtx,
+  type ViewCtx,
+} from 'spacetimedb/server'
+import {
+  discoverListSchema,
+  rankRosterEngagement,
+  ROSTER_ACTIVITY_BATCH_SIZE,
+  ROSTER_ENGAGEMENT_WINDOW,
+  trendingCursor,
+} from '../../src/core/rosterTrending'
 import { detachmentIds, ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../src/core/savedRoster'
 import { migrateStoredRoster } from '../../src/core/savedRosterMigrations'
 import { lockedRosterRefusal, storedRosterContent } from '../../src/core/rosterLock'
@@ -216,6 +233,8 @@ const watchedBattles = table(
   },
 )
 
+const rosterEngagementExpiry = table({ name: 'roster_engagement_expiry' }, { hour: t.u64().primaryKey(), scheduledAt: t.scheduleAt() })
+
 const spacetime = schema(
   {
     settings,
@@ -226,6 +245,7 @@ const spacetime = schema(
     accessExpiry,
     revocationExpiry,
     watchedBattles,
+    rosterEngagementExpiry,
     ...productTables,
   },
   { env: { AUTH_ISSUER: t.string(), AUTH_AUDIENCE: t.string(), OPERATOR_IDENTITY: t.string() } },
@@ -345,7 +365,16 @@ function touchProduct(ctx: Context, userId: string, ...scopes: ProductScope[]) {
   if (scopes.some((scope) => ACHIEVEMENT_SCOPES.has(scope))) recheckAchievements(ctx, userId)
 }
 
-type PublicScope = 'collection' | 'battles' | 'rosters' | 'sealed-events' | 'groups' | 'invites' | 'standings' | 'opponents'
+type PublicScope =
+  | 'collection'
+  | 'battles'
+  | 'rosters'
+  | 'sealed-events'
+  | 'groups'
+  | 'invites'
+  | 'standings'
+  | 'opponents'
+  | 'discover-activity'
 
 type ScopeRevision = { scope: string; revision: bigint }
 
@@ -364,6 +393,73 @@ function bumpRevision(
 function touchPublic(ctx: Context, scope: PublicScope) {
   bumpRevision(ctx.db.publicRevisions, scope)
 }
+
+const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
+const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
+const hourMs = 3_600_000n
+
+export const recordRosterEngagement = spacetime.reducer(
+  { listKey: t.string(), reader: t.string(), list: t.string(), kept: t.bool() },
+  (ctx, { listKey, reader, list, kept }) => {
+    requireOperator(ctx)
+    if (!engagementKey.safeParse(listKey).success || !engagementKey.safeParse(reader).success || list.length > 400)
+      throw new SenderError('Invalid roster engagement')
+    decodePayload(discoverListSchema, list, 'Invalid discovery list')
+    const at = nowMs(ctx)
+    const key = JSON.stringify([listKey, reader, kept])
+    const held = ctx.db.rosterEngagement.key.find(key)
+    if (held) ctx.db.rosterEngagement.key.update({ ...held, at })
+    else ctx.db.rosterEngagement.insert({ key, listKey, reader, list, kept, at })
+    if (!held || held.at <= at - engagementWindow) touchPublic(ctx, 'discover-activity')
+    const hour = (at + engagementWindow + hourMs - 1n) / hourMs
+    if (!ctx.db.rosterEngagementExpiry.hour.find(hour))
+      ctx.db.rosterEngagementExpiry.insert({ hour, scheduledAt: ScheduleAt.time(hour * hourMs * 1_000n) })
+  },
+)
+
+export const deleteRosterEngagement = spacetime.reducer({ reader: t.string() }, (ctx, { reader }) => {
+  requireOperator(ctx)
+  if (ctx.db.rosterEngagement.reader.delete(reader)) touchPublic(ctx, 'discover-activity')
+})
+
+export const expireRosterEngagement = spacetime.reducer(
+  { onSchedule: rosterEngagementExpiry },
+  { timer: rosterEngagementExpiry.rowType },
+  (ctx) => {
+    const expired = new Range<bigint>(null, { tag: 'included', value: nowMs(ctx) - engagementWindow })
+    if (ctx.db.rosterEngagement.at.delete(expired)) touchPublic(ctx, 'discover-activity')
+  },
+)
+
+export const rosterEngagementCounts = spacetime.procedure({ keys: t.array(t.string()) }, t.string(), (ctx, { keys }) =>
+  operatorTx(ctx, (tx) => {
+    if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
+      throw new SenderError('Invalid roster engagement keys')
+    const cutoff = nowMs(tx) - engagementWindow
+    return productJson(
+      keys.map((key) => {
+        let keeps = 0
+        let opens = 0
+        for (const row of tx.db.rosterEngagement.listKey.filter(key)) {
+          if (row.at <= cutoff) continue
+          if (row.kept) keeps++
+          else opens++
+        }
+        return keeps || opens ? { keeps, opens } : null
+      }),
+    )
+  }),
+)
+
+export const rankedRosterActivity = spacetime.procedure({ before: t.string() }, t.string(), (ctx, { before }) =>
+  operatorTx(ctx, (tx) => {
+    const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
+    const at = nowMs(tx)
+    const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
+    const since = new Range<bigint>({ tag: 'excluded', value: BigInt(asOf) - engagementWindow })
+    return productJson(rankRosterEngagement(tx.db.rosterEngagement.at.filter(since), asOf, cursor))
+  }),
+)
 
 /** A battle's log or seats changed: its feeds refetch, and `battleChanges` hands it to the leaderboard again. */
 function touchBattle(ctx: Context, battleId: string) {
@@ -1063,7 +1159,16 @@ export const myAdminSignals = spacetime.view(
 export const publicProductSignals = spacetime.view(
   { name: 'public_product_signals', public: true },
   t.array(t.row('PublicProductSignal', { scope: t.string().primaryKey(), revision: t.u64() })),
-  (ctx) => Array.from(ctx.db.publicRevisions.iter(), ({ scope, revision }) => ({ scope, revision })),
+  (ctx) => Array.from(ctx.db.publicRevisions.iter()).filter(({ scope }) => scope !== 'discover-activity'),
+)
+
+export const discoverActivitySignal = spacetime.view(
+  { name: 'discover_activity_signal', public: true },
+  t.array(t.row('DiscoverActivityRevision', { scope: t.string().primaryKey(), revision: t.u64() })),
+  (ctx) => {
+    const row = ctx.db.publicRevisions.scope.find('discover-activity')
+    return row ? [row] : []
+  },
 )
 
 export const watchBattle = spacetime.reducer({ battleId: t.string() }, (ctx, { battleId }) => {

@@ -1,10 +1,11 @@
 import { Copy, Eye } from 'lucide-react'
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, type ReactNode, useContext, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { RosterActivity, RosterEngagement } from '../../../core/rosterTrending'
 import { discoverActivityCounts } from '../../functions'
 import { countLabel } from '../../text'
 import { useHydrated } from '../../useClientValue'
+import { liveProductRefresh } from '../../liveProductRefresh'
 
 const LiveCounts = createContext<ReadonlyMap<string, RosterEngagement | null> | null>(null)
 
@@ -14,10 +15,10 @@ export function LiveRosterActivity({ keys, children }: { keys: string[]; childre
     queryKey: ['discover-activity', keys],
     queryFn: ({ signal }) => discoverActivityCounts({ data: keys, signal }),
     enabled: hydrated && keys.length > 0,
-    refetchInterval: 3_000,
+    refetchInterval: () => (liveProductRefresh() ? false : 20_000),
   })
-  const counts = data && new Map(keys.map((key, index) => [key, data[index] ?? null]))
-  return <LiveCounts.Provider value={counts ?? null}>{children}</LiveCounts.Provider>
+  const counts = useMemo(() => (data ? new Map(keys.map((key, index) => [key, data[index] ?? null])) : null), [data, keys])
+  return <LiveCounts.Provider value={counts}>{children}</LiveCounts.Provider>
 }
 
 export function RosterActivityCounts({ activity }: { activity?: RosterActivity }) {

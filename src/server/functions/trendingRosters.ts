@@ -13,7 +13,7 @@ import { DAY_MS } from '../../core/listFilter'
 import { currentUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import { recordRosterEngagement, trendingRosters } from '../trendingRosters'
-import { rosterEngagement } from '../rosterEngagement'
+import { readRosterActivity } from '../rosterEngagement'
 
 const VISITOR_COOKIE = 'praetorium-discover-visitor'
 const visitorId = z.uuid()
@@ -24,13 +24,7 @@ export const discoverTrendingRosters = createServerFn({ method: 'GET' })
 
 export const discoverActivityCounts = createServerFn({ method: 'POST' })
   .validator(z.array(rosterActivityKeySchema).min(1).max(ROSTER_ACTIVITY_BATCH_SIZE))
-  .handler(({ data }) =>
-    rpc(() =>
-      rosterEngagement()
-        .readActivity(data)
-        .map((counts) => counts ?? null),
-    ),
-  )
+  .handler(({ data }) => rpc(() => readRosterActivity(data)))
 
 export const recordDiscoveryOpen = createServerFn({ method: 'POST' })
   .validator(discoverListSchema)

@@ -68,7 +68,7 @@ export async function playedArmiesPage(
     problem: assessments[index]!.verdict.problem,
   }))
   return {
-    armies: withRosterEngagement(
+    armies: await withRosterEngagement(
       armies,
       (army) => ({ source: 'played', id: army.battle, playerId: army.player.id }),
       includeEngagement === true,

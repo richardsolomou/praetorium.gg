@@ -18,7 +18,7 @@ export const discoverTournamentLists = createServerFn({ method: 'GET' })
       const factions = (await instance.factionIndexFor())?.factions ?? []
       const { lists, checking } = instance.winningLists.lists()
       const page = tournamentDiscoveryPage(lists ?? [], factions, data)
-      return { ...page, lists: withRosterEngagement(page.lists, ({ id }) => ({ source: 'tournament', id })), checking }
+      return { ...page, lists: await withRosterEngagement(page.lists, ({ id }) => ({ source: 'tournament', id })), checking }
     }),
   )
 

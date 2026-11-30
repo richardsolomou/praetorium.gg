@@ -42,11 +42,13 @@ import ClearCollectionPhotoDeletionsReducer from './clear_collection_photo_delet
 import DeleteAbilityReminderReducer from './delete_ability_reminder_reducer'
 import DeletePushTokensReducer from './delete_push_tokens_reducer'
 import DeleteRosterReducer from './delete_roster_reducer'
+import DeleteRosterEngagementReducer from './delete_roster_engagement_reducer'
 import DeleteUserDataReducer from './delete_user_data_reducer'
 import DeleteWebPushSubscriptionsReducer from './delete_web_push_subscriptions_reducer'
 import ForgetMatchupReducer from './forget_matchup_reducer'
 import KeepCollectionPhotoReducer from './keep_collection_photo_reducer'
 import QueueCollectionPhotoDeletionReducer from './queue_collection_photo_deletion_reducer'
+import RecordRosterEngagementReducer from './record_roster_engagement_reducer'
 import RegisterPracticeOpponentReducer from './register_practice_opponent_reducer'
 import RegisterPushTokenReducer from './register_push_token_reducer'
 import RegisterWebPushSubscriptionReducer from './register_web_push_subscription_reducer'
@@ -159,6 +161,7 @@ import * as ProductStatsProcedure from './product_stats_procedure'
 import * as PushEnabledProcedure from './push_enabled_procedure'
 import * as PushRostersProcedure from './push_rosters_procedure'
 import * as PushTargetsProcedure from './push_targets_procedure'
+import * as RankedRosterActivityProcedure from './ranked_roster_activity_procedure'
 import * as RatingChangesProcedure from './rating_changes_procedure'
 import * as RatingsBeforeProcedure from './ratings_before_procedure'
 import * as RecentMatchupsByUserProcedure from './recent_matchups_by_user_procedure'
@@ -172,6 +175,7 @@ import * as ReplaceGuestInviteProcedure from './replace_guest_invite_procedure'
 import * as ReplaceRosterPointsMarksProcedure from './replace_roster_points_marks_procedure'
 import * as RequestFriendProcedure from './request_friend_procedure'
 import * as RosterByIdProcedure from './roster_by_id_procedure'
+import * as RosterEngagementCountsProcedure from './roster_engagement_counts_procedure'
 import * as RosterFoldersByUserProcedure from './roster_folders_by_user_procedure'
 import * as RosterGroupByUserProcedure from './roster_group_by_user_procedure'
 import * as RosterLoansByRosterProcedure from './roster_loans_by_roster_procedure'
@@ -219,6 +223,7 @@ import * as UsableRosterProcedure from './usable_roster_procedure'
 import * as WebPushTargetsProcedure from './web_push_targets_procedure'
 
 // Import all table schema definitions
+import DiscoverActivitySignalRow from './discover_activity_signal_table'
 import MyAdminSignalsRow from './my_admin_signals_table'
 import MyBattleSignalsRow from './my_battle_signals_table'
 import MyProductSignalsRow from './my_product_signals_table'
@@ -230,6 +235,14 @@ import PublicProductSignalsRow from './public_product_signals_table'
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  discoverActivitySignal: __table(
+    {
+      name: 'discover_activity_signal',
+      indexes: [],
+      constraints: [],
+    },
+    DiscoverActivitySignalRow,
+  ),
   myAdminSignals: __table(
     {
       name: 'my_admin_signals',
@@ -290,11 +303,13 @@ const reducersSchema = __reducers(
   __reducerSchema('delete_ability_reminder', DeleteAbilityReminderReducer),
   __reducerSchema('delete_push_tokens', DeletePushTokensReducer),
   __reducerSchema('delete_roster', DeleteRosterReducer),
+  __reducerSchema('delete_roster_engagement', DeleteRosterEngagementReducer),
   __reducerSchema('delete_user_data', DeleteUserDataReducer),
   __reducerSchema('delete_web_push_subscriptions', DeleteWebPushSubscriptionsReducer),
   __reducerSchema('forget_matchup', ForgetMatchupReducer),
   __reducerSchema('keep_collection_photo', KeepCollectionPhotoReducer),
   __reducerSchema('queue_collection_photo_deletion', QueueCollectionPhotoDeletionReducer),
+  __reducerSchema('record_roster_engagement', RecordRosterEngagementReducer),
   __reducerSchema('register_practice_opponent', RegisterPracticeOpponentReducer),
   __reducerSchema('register_push_token', RegisterPushTokenReducer),
   __reducerSchema('register_web_push_subscription', RegisterWebPushSubscriptionReducer),
@@ -425,6 +440,7 @@ const proceduresSchema = __procedures(
   __procedureSchema('push_enabled', PushEnabledProcedure.params, PushEnabledProcedure.returnType),
   __procedureSchema('push_rosters', PushRostersProcedure.params, PushRostersProcedure.returnType),
   __procedureSchema('push_targets', PushTargetsProcedure.params, PushTargetsProcedure.returnType),
+  __procedureSchema('ranked_roster_activity', RankedRosterActivityProcedure.params, RankedRosterActivityProcedure.returnType),
   __procedureSchema('rating_changes', RatingChangesProcedure.params, RatingChangesProcedure.returnType),
   __procedureSchema('ratings_before', RatingsBeforeProcedure.params, RatingsBeforeProcedure.returnType),
   __procedureSchema('recent_matchups_by_user', RecentMatchupsByUserProcedure.params, RecentMatchupsByUserProcedure.returnType),
@@ -438,6 +454,7 @@ const proceduresSchema = __procedures(
   __procedureSchema('replace_roster_points_marks', ReplaceRosterPointsMarksProcedure.params, ReplaceRosterPointsMarksProcedure.returnType),
   __procedureSchema('request_friend', RequestFriendProcedure.params, RequestFriendProcedure.returnType),
   __procedureSchema('roster_by_id', RosterByIdProcedure.params, RosterByIdProcedure.returnType),
+  __procedureSchema('roster_engagement_counts', RosterEngagementCountsProcedure.params, RosterEngagementCountsProcedure.returnType),
   __procedureSchema('roster_folders_by_user', RosterFoldersByUserProcedure.params, RosterFoldersByUserProcedure.returnType),
   __procedureSchema('roster_group_by_user', RosterGroupByUserProcedure.params, RosterGroupByUserProcedure.returnType),
   __procedureSchema('roster_loans_by_roster', RosterLoansByRosterProcedure.params, RosterLoansByRosterProcedure.returnType),

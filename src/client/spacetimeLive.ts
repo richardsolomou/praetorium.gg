@@ -226,19 +226,21 @@ export function useSpacetimeLiveProduct(config: RealtimeConfig | null, signedIn:
   const queryClient = useQueryClient()
   const [subscribed, setSubscribed] = useState(false)
   const enabled = Boolean(config)
-  const { refresh, refreshPublic } = useMemo(() => {
+  const { refresh, refreshPublic, refreshActivity } = useMemo(() => {
     const invalidate = batchedInvalidation(queryClient)
     return {
       refresh: coalescedBy(SIGNAL_WINDOW_MS, (scope?: string) => void invalidate(productFamilies(scope))),
       refreshPublic: coalescedBy(SIGNAL_WINDOW_MS, (scope?: string) => void invalidate(publicProductFamilies(scope))),
+      refreshActivity: coalescedBy(500, () => void invalidate(publicProductFamilies('discover-activity'))),
     }
   }, [queryClient])
   useEffect(
     () => () => {
       refresh.cancel()
       refreshPublic.cancel()
+      refreshActivity.cancel()
     },
-    [refresh, refreshPublic],
+    [refresh, refreshPublic, refreshActivity],
   )
   // Either the signals or the fallback refresh below keeps product data current, so feeds need no timer of their own.
   useEffect(() => {
@@ -256,7 +258,12 @@ export function useSpacetimeLiveProduct(config: RealtimeConfig | null, signedIn:
   useEffect(() => {
     if (!config) return
     // Revisions seen by earlier connections, so a reconnect refreshes only what changed while it was away.
-    const seen = { product: new Map<string, bigint>(), admin: new Map<string, bigint>(), public: new Map<string, bigint>() }
+    const seen = {
+      product: new Map<string, bigint>(),
+      admin: new Map<string, bigint>(),
+      public: new Map<string, bigint>(),
+      activity: new Map<string, bigint>(),
+    }
     let synced = false
     const catchUp = (
       revisions: Map<string, bigint>,
@@ -299,12 +306,15 @@ export function useSpacetimeLiveProduct(config: RealtimeConfig | null, signedIn:
             const product = signal(seen.product, refresh, signedIn)
             const admin = signal(seen.admin, refreshAdmin, signedIn)
             const publicSignal = signal(seen.public, refreshPublic)
+            const activitySignal = signal(seen.activity, refreshActivity)
             current.db.myProductSignals.onInsert((_context, row) => product(row))
             current.db.myProductSignals.onUpdate((_context, _old, row) => product(row))
             current.db.myAdminSignals.onInsert((_context, row) => admin(row))
             current.db.myAdminSignals.onUpdate((_context, _old, row) => admin(row))
             current.db.publicProductSignals.onInsert((_context, row) => publicSignal(row))
             current.db.publicProductSignals.onUpdate((_context, _old, row) => publicSignal(row))
+            current.db.discoverActivitySignal.onInsert((_context, row) => activitySignal(row))
+            current.db.discoverActivitySignal.onUpdate((_context, _old, row) => activitySignal(row))
             current
               .subscriptionBuilder()
               .onApplied(() => {
@@ -319,12 +329,19 @@ export function useSpacetimeLiveProduct(config: RealtimeConfig | null, signedIn:
                 if (signedIn) catchUp(seen.product, current.db.myProductSignals.iter(), refresh, first)
                 if (signedIn) catchUp(seen.admin, current.db.myAdminSignals.iter(), refreshAdmin, first)
                 catchUp(seen.public, current.db.publicProductSignals.iter(), refreshPublic, first)
+                catchUp(seen.activity, current.db.discoverActivitySignal.iter(), refreshActivity, first)
               })
               .onError((context) => failed(new Error(context.event?.message || 'Product subscription failed')))
               .subscribe(
                 signedIn
-                  ? [tables.mySession, tables.myProductSignals, tables.myAdminSignals, tables.publicProductSignals]
-                  : [tables.publicProductSignals],
+                  ? [
+                      tables.mySession,
+                      tables.myProductSignals,
+                      tables.myAdminSignals,
+                      tables.publicProductSignals,
+                      tables.discoverActivitySignal,
+                    ]
+                  : [tables.publicProductSignals, tables.discoverActivitySignal],
               )
           })
           .build()
@@ -335,7 +352,7 @@ export function useSpacetimeLiveProduct(config: RealtimeConfig | null, signedIn:
       // Host-issued anonymous tokens do not expire; issuing another creates a different identity.
       expires: signedIn,
     })
-  }, [config, queryClient, refresh, refreshAdmin, refreshPublic, signedIn])
+  }, [config, queryClient, refresh, refreshAdmin, refreshPublic, refreshActivity, signedIn])
 
   useEffect(() => {
     if (!enabled || subscribed) return

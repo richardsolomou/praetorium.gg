@@ -163,6 +163,9 @@ test('each home page action a visitor takes opens its tool without an account', 
   await page.goto('/')
   await expect(page.getByRole('link', { name: /Test your matchups/ })).toHaveAttribute('href', '/simulator')
   await expect(page.getByRole('link', { name: 'Browse factions' })).toHaveAttribute('href', '/factions')
+  await followLink(page.getByRole('link', { name: 'Discover armies', exact: true }), /\/rosters\?view=discover/)
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
+  await page.goto('/')
   await followLink(page.getByRole('link', { name: 'Build an army', exact: true }), '/rosters')
   await expect(page.getByRole('dialog', { name: 'Create roster' })).toBeVisible()
 

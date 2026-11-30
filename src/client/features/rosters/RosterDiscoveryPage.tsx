@@ -220,9 +220,14 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     mutationFn: (entry: Discovered) =>
       me ? copyRoster({ data: { id: entry.roster.id, variant: false } }) : copyRosterToDevice(entry.roster.id),
     onSuccess: async ({ id }, entry) => {
-      posthog.capture('roster_duplicated', { unit_count: entry.roster.unitCount, discovered: true, guest: !me })
+      posthog.capture('roster_duplicated', {
+        unit_count: entry.roster.unitCount,
+        discovered: true,
+        guest: !me,
+        discovery_source: discover ? 'community' : undefined,
+      })
       await invalidateSavedRosters(queryClient)
-      await navigate({ to: '/rosters/$id', params: { id } })
+      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'community' } : {} })
       toast.success("You're editing the copy. The original is unchanged.")
     },
   })
@@ -232,9 +237,14 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       return me ? copyPlayedArmy({ data }) : copyPlayedArmyToDevice(data)
     },
     onSuccess: async ({ id }, army) => {
-      posthog.capture('roster_duplicated', { unit_count: army.unitCount, played: true, guest: !me })
+      posthog.capture('roster_duplicated', {
+        unit_count: army.unitCount,
+        played: true,
+        guest: !me,
+        discovery_source: discover ? 'played' : undefined,
+      })
       await invalidateSavedRosters(queryClient)
-      await navigate({ to: '/rosters/$id', params: { id } })
+      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'played' } : {} })
     },
   })
 
@@ -449,6 +459,11 @@ type DiscoverRow = { key: string; at: number; activity?: RosterActivity } & (
   | { source: 'tournament'; list: WinningList }
 )
 
+function wrapDiscoverRows(rows: readonly DiscoverRow[], content: ReactNode) {
+  const keys = rows.flatMap(({ activity }) => (activity ? [activity.key] : [])).slice(0, ROSTER_ACTIVITY_BATCH_SIZE)
+  return <LiveRosterActivity keys={keys}>{content}</LiveRosterActivity>
+}
+
 function DiscoverResults({
   search,
   factions,
@@ -479,6 +494,7 @@ function DiscoverResults({
   const trending = search.order === 'trending'
   const ranked = useInfiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), enabled: trending })
   const open = (list: DiscoverList) => {
+    posthog.capture('roster_discovery_opened', { source: list.source, order: trending ? 'trending' : 'recent' })
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
   const importing = useMutation({
@@ -569,17 +585,7 @@ function DiscoverResults({
           <DiscoveredRosterSkeleton />
         </div>
       ) : ordered.length ? (
-        <VirtualRosterRows
-          rows={ordered}
-          rowKey={(row) => row.key}
-          wrap={(mounted, content) => (
-            <LiveRosterActivity
-              keys={mounted.flatMap(({ activity }) => (activity ? [activity.key] : [])).slice(0, ROSTER_ACTIVITY_BATCH_SIZE)}
-            >
-              {content}
-            </LiveRosterActivity>
-          )}
-        >
+        <VirtualRosterRows rows={ordered} rowKey={(row) => row.key} wrap={wrapDiscoverRows}>
           {(row) => {
             switch (row.source) {
               case 'community':
@@ -808,7 +814,12 @@ function PlayedOutcome({
       </span>
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {showSource ? <RosterActivityCounts activity={activity} /> : null}
-        <Link to="/battles/$token" params={{ token }} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
+        <Link
+          to="/battles/$token"
+          params={{ token }}
+          className={buttonClass({ variant: 'ghost', size: 'sm' })}
+          onClick={showSource ? () => posthog.capture('roster_discovery_battle_opened') : undefined}
+        >
           <Eye /> Open battle
         </Link>
         {children}

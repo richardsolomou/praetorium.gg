@@ -17,13 +17,15 @@ export function useDiscoverReloadScroll({
 
   useEffect(() => {
     const href = window.location.href
+    let restore: number | undefined
     try {
       const saved = sessionStorage.getItem(SCROLL_KEY)
       sessionStorage.removeItem(SCROLL_KEY)
       const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
       if (saved && navigation?.type === 'reload') {
         const position = JSON.parse(saved) as { href: string; top: number }
-        if (position.href === href && Number.isFinite(position.top) && position.top > 0) setTop(position.top)
+        if (position.href === href && Number.isFinite(position.top) && position.top > 0)
+          restore = requestAnimationFrame(() => setTop(position.top))
       }
     } catch {
       // A browser can disable tab storage.
@@ -36,7 +38,10 @@ export function useDiscoverReloadScroll({
       }
     }
     window.addEventListener('pagehide', remember)
-    return () => window.removeEventListener('pagehide', remember)
+    return () => {
+      if (restore !== undefined) cancelAnimationFrame(restore)
+      window.removeEventListener('pagehide', remember)
+    }
   }, [])
 
   useEffect(() => {

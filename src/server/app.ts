@@ -20,7 +20,7 @@ import {
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
 import { createSqliteAuth } from './sqliteAuth'
-import { rosterEngagement } from './rosterEngagement'
+import { rosterReaderKey } from './rosterEngagement'
 import { SqliteAccountRepository } from './accountRepository'
 import { localAuthDatabase } from './localAuthDatabase'
 import { recordServerStart } from './serverStartRecord'
@@ -416,7 +416,7 @@ export function app(): App {
       environment: process.env,
       email,
       deleteUserData: async (userId: string) => {
-        rosterEngagement().removeReader(userId)
+        await operator.deleteRosterEngagement(rosterReaderKey(userId))
         await operator.deleteUserData(userId)
       },
       revokeSessionAccess: (sessionId: string) => operator.revokeSession(sessionId),

@@ -60,7 +60,7 @@ export async function discoverRosterPage(
   const last = found.length > ROSTER_DISCOVERY_PAGE_SIZE ? found[ROSTER_DISCOVERY_PAGE_SIZE - 1]!.priceable : null
   const rosters = found.slice(0, ROSTER_DISCOVERY_PAGE_SIZE).map(({ entry }) => entry)
   return {
-    rosters: withRosterEngagement(rosters, ({ roster }) => ({ source: 'community', id: roster.id }), includeEngagement === true),
+    rosters: await withRosterEngagement(rosters, ({ roster }) => ({ source: 'community', id: roster.id }), includeEngagement === true),
     total,
     nextCursor: last ? { at: last.updatedAt, id: last.id, name: last.name, limit: last.limit, createdAt: last.createdAt } : cursor,
   }

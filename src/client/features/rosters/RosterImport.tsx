@@ -109,7 +109,7 @@ export function RosterImport({
   blocked,
   ref,
 }: {
-  onImport?: (imported: MatchedImport) => void
+  onImport?: (imported: MatchedImport, winningId?: string) => void
   blocked?: () => void
   ref?: Ref<{ show: () => void }>
 }) {
@@ -141,8 +141,12 @@ export function RosterImport({
   const keep = useMutation({
     onError: () => posthog.capture('roster_import_save_failed', { reason: 'request' }),
     mutationFn: ({ imported, winningId }: { imported: MatchedImport; winningId?: string }) => saveImported(imported, winningId),
-    onSuccess: async (id, { imported }) => {
-      posthog.capture('roster_import_saved', { source: imported.source, pick_count: imported.units.length })
+    onSuccess: async (id, { imported, winningId }) => {
+      posthog.capture('roster_import_saved', {
+        source: imported.source,
+        pick_count: imported.units.length,
+        discovery_source: winningId ? 'tournament' : undefined,
+      })
       if (imported.unknown.length || imported.unplaced.length)
         posthog.capture('roster_import_shortfall_accepted', {
           missing_count: imported.unknown.length,
@@ -151,7 +155,7 @@ export function RosterImport({
       await invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
-      await navigate({ to: '/rosters/$id', params: { id } })
+      await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
       toast.success('Roster imported', { description: imported.name })
     },
   })
@@ -298,9 +302,10 @@ export function RosterImport({
       return blocked()
     }
     if (!onImport) return keep.mutate({ imported, winningId: link?.winningId })
-    onImport(imported)
+    onImport(imported, link?.winningId)
     posthog.capture('guest_roster_imported', {
       source: imported.source,
+      discovery_source: link?.winningId ? 'tournament' : undefined,
       pick_count: imported.units.length,
       missing_count: imported.unknown.length,
       unplaced_count: imported.unplaced.length,

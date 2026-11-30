@@ -58,6 +58,8 @@ const UNREACHED = new Set([
   'lend_roster',
   'migrate_product_data',
   'ratings_before',
+  'ranked_roster_activity',
+  'roster_engagement_counts',
   'reject_friend',
   'remove_calendar_feed',
   'remove_battle',

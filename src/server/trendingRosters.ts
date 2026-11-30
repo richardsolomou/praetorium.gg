@@ -6,10 +6,10 @@ import { copiedArmy } from '../core/rosterCopies'
 import { matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import type { RosterPick } from '../core/roster'
 import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
-import { discoverListKey, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
+import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
 import { matchesSearch } from '../core/text'
 import { app } from './app'
-import { ENGAGEMENT_BATCH, rosterEngagement } from './rosterEngagement'
+import { saveRosterEngagement, signRosterActivityKey } from './rosterEngagement'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
@@ -37,7 +37,7 @@ export async function recordRosterEngagement(list: DiscoverList, reader: string,
     } else if (!instance.winningLists.lists().lists?.some(({ id }) => id === list.id)) {
       return
     }
-    rosterEngagement().record(list, reader, action)
+    await saveRosterEngagement(list, reader, action === 'keep')
   } catch (error) {
     reportServerFailure({ event: 'roster_engagement_failed', error })
   }
@@ -120,8 +120,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
       }
     }
   }
-  const engagementStore = rosterEngagement()
-  const ranked = engagementStore.ranked(before)
+  const ranked = await instance.repository.rankedRosterActivity(before)
   const rows = []
   for (let index = 0; index < ranked.length; index += 8) {
     const batch = ranked.slice(index, index + 8)
@@ -133,11 +132,11 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           ...row,
           key: discoverListKey(list),
           at: cursor.at,
-          activity: { key: engagementStore.signActivityKey(cursor.key), counts: engagement },
+          activity: { key: signRosterActivityKey(cursor.key), counts: engagement },
         })
       if (rows.length === ROSTER_DISCOVERY_PAGE_SIZE)
-        return { rows, nextCursor: index + at + 1 < ranked.length || ranked.length === ENGAGEMENT_BATCH ? cursor : null }
+        return { rows, nextCursor: index + at + 1 < ranked.length || ranked.length === ROSTER_ACTIVITY_BATCH_SIZE ? cursor : null }
     }
   }
-  return { rows, nextCursor: ranked.length === ENGAGEMENT_BATCH ? ranked.at(-1)!.cursor : null }
+  return { rows, nextCursor: ranked.length === ROSTER_ACTIVITY_BATCH_SIZE ? ranked.at(-1)!.cursor : null }
 }
