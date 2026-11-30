@@ -29,7 +29,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice, vsWithMost } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -612,10 +612,7 @@ function vsLeast(picked: VsRosterUnit) {
 
 /**
  * The VS Data unit's reach, from its first fielding and from no choice taken: a choice the first fielding makes, as the
- * two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player lets it go. A
- * wargear several options of one carrier offer, as a Commander's up-to-three list and its main weapon's swap, reaches what
- * taking it in each of them in turn gives (`vsWithMost`), within their caps and option groups: what BSData's one choice
- * for that model offers. Options of other models stay apart, as BSData's choices for each model do.
+ * two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player lets it go.
  */
 function vsReach(picked: VsRosterUnit) {
   const reach = reached()
@@ -623,12 +620,10 @@ function vsReach(picked: VsRosterUnit) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
     for (const option of vsUnitOptions(definitions, unit))
-      for (const choice of option.choices) {
-        const most = Math.max(choice.most, carried(definitions, vsWithMost(definitions, unit, choice.id, option.carrier)).get(choice.id) ?? 0)
+      for (const choice of option.choices)
         for (const [key, k] of keysOf(choice.id))
           if (held.has(key)) reach.names.add(key)
-          else offer(reach, key, k * most)
-      }
+          else offer(reach, key, k * choice.most)
   }
   return reach
 }
