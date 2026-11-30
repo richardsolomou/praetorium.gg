@@ -1017,6 +1017,7 @@ function DiscoveredRosterSkeleton() {
       <div className={ROSTER_ROW_FOOT}>
         <SkeletonText className="chip shrink-0">Tournament top four</SkeletonText>
         <SkeletonText>Shared at an event by a player</SkeletonText>
+        <SkeletonText>Fielded by a player</SkeletonText>
         <span className={ROSTER_ROW_ACTIONS}>
           <SkeletonText>
             <Button variant="ghost" size="sm" tabIndex={-1}>

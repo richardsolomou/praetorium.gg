@@ -33,9 +33,9 @@ export type RosterProblem = 'over-limit' | 'not-legal'
 export const ROSTER_ROWS = 'divide-y divide-edge border-y border-edge'
 export const ROSTER_ROW = 'px-1 py-1.5 hover:bg-raised'
 export const ROSTER_ROW_LINK = 'flex min-w-0 p-1'
-/** Starts under the summary's name, past its faction mark. */
-export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-11 text-xs text-dim sm:pl-13'
-/** The foot's counts and buttons: a line of their own on a phone, counts under the name and buttons at the edge; trailing the foot beyond. */
+/** Starts where the summary's lines do: at the faction mark's edge on a phone, under the name beyond. */
+export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-1 text-xs text-dim sm:pl-13'
+/** The foot's buttons and counts: a line of their own on a phone; trailing the foot beyond. */
 export const ROSTER_ROW_ACTIONS = 'flex w-full flex-wrap items-center justify-end gap-1 sm:ml-auto sm:w-auto'
 
 export const PROBLEM_LABEL: Record<RosterProblem, string> = { 'over-limit': 'Over limit', 'not-legal': 'Not legal' }
@@ -108,7 +108,8 @@ export function RosterSummary({
   const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id))
 
   return (
-    // A phone puts the name beside the points and gives the army and details lines the full width beneath; a wider screen keeps the points in a column of their own.
+    // A phone puts only the name beside the mark and the total, and the lines under them use the card's whole width from the
+    // mark's edge, as its foot does; a wider screen keeps the mark and the total in columns of their own.
     <span className={SUMMARY_GRID}>
       <span className={`${SUMMARY_MARK} ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}>
         {faction ? (
@@ -126,7 +127,7 @@ export function RosterSummary({
         visibilityInDetails
         showVisibility={!showLegality}
         legal={showLegality && points != null && !problem}
-        className={`col-start-3 row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
+        className={`col-start-3 row-start-1 row-span-2 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
       />
       <span data-slot="roster-chips" className={SUMMARY_CHIPS}>
         {faction || detachments.length ? (
@@ -143,7 +144,7 @@ export function RosterSummary({
         {dateLabel} {date(roster.updatedAt)}
       </span>
       {differences ? (
-        <span className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1">
+        <span className={SUMMARY_CHIPS}>
           <span className="flex shrink-0 items-center gap-1">
             <CornerDownRight className="size-3.5 text-faint" aria-hidden />
             Variant of {differences.baseName}
@@ -156,10 +157,11 @@ export function RosterSummary({
 }
 
 const SUMMARY_GRID = 'grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-left'
-const SUMMARY_MARK = 'row-span-2 flex size-7 items-center justify-center sm:size-9 sm:self-center'
+const SUMMARY_MARK = 'flex size-7 items-center justify-center sm:size-9 sm:self-center'
 const SUMMARY_TITLE = 'min-w-0 self-center text-base leading-tight font-bold break-words text-bone sm:truncate'
-const SUMMARY_CHIPS = 'col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1'
-const SUMMARY_DETAILS = 'col-span-2 col-start-2 block text-2xs text-faint sm:col-span-1'
+const SUMMARY_CHIPS =
+  'col-span-2 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
+const SUMMARY_DETAILS = 'col-span-3 col-start-1 block text-2xs text-faint sm:col-span-1 sm:col-start-2'
 
 /** Text kept invisible under a skeleton, so the placeholder takes the box that text takes in the same type. */
 export function SkeletonText({ children, className }: { children: ReactNode; className?: string }) {
@@ -184,15 +186,15 @@ export function RosterSummarySkeleton() {
       <span className={SUMMARY_TITLE}>
         <SkeletonText>A list name</SkeletonText>
       </span>
-      <span className="col-start-3 row-start-1 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">
+      <span className="col-start-3 row-start-1 row-span-2 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">
         <SkeletonText className="figure ml-auto flex w-fit text-xl leading-none sm:text-2xl">
           2000<span className="text-base">/2000</span>
         </SkeletonText>
         <SkeletonText className="mt-1 ml-auto flex w-fit text-2xs">Legal</SkeletonText>
       </span>
       <span className={SUMMARY_CHIPS}>
-        <SkeletonText>Faction Name · Detachment Name</SkeletonText>
-        <SkeletonText className={OUTLINE_TAG}>Take and Hold</SkeletonText>
+        <SkeletonText>Faction · Detachment</SkeletonText>
+        <SkeletonText className={cn(OUTLINE_TAG, 'max-sm:hidden')}>Take and Hold</SkeletonText>
       </span>
       <span className={SUMMARY_DETAILS}>
         <SkeletonText>Strike Force · 12 units · updated 30 Nov 2026</SkeletonText>
