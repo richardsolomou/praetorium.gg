@@ -28,4 +28,4 @@ jobs:
         uses: devcontainers/ci@v0.3
         with:
           push: never
-          runCmd: just dev
+          runCmd: just dev || { tail -n 200 data-dev/dev.log; exit 1; }
