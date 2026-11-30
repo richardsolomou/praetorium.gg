@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.280.68 (2026-11-30)
+
+### Patch Changes
+
+- a2e7fa3: [rosters] Corsair Voidreavers are now built as the official app prints them, including at most one blaster or shredder for every 5 models.
+
+## 0.280.67 (2026-11-30)
+
+### Patch Changes
+
+- 7ff6bcb: [battles] Battle choices such as Blessings of Khorne and the Orders now show what each option does when you point at its chip.
+- db3f172: [reference] In earlier rules versions, Brother Corbulo, Captain Tycho, Chaplain Cassius, Ferren Areios and Gabriel Seth no longer list Inner Circle Companions or Deathwatch Veterans among the units they can lead.
+- db3f172: [rosters] Ferren Areios, Chaplain Cassius and the Imperial Space Marine no longer join units their datasheets don't list: Ferren Areios no longer leads Vanguard Veteran Squads, Inner Circle Companions or Deathwatch Veterans, and Cassius and the Imperial Space Marine no longer join a Vanguard Veteran Squad with Jump Packs.
+
+## 0.280.66 (2026-11-30)
+
+### Patch Changes
+
+- 9aabfa4: [battles] A battle choice that combines two options names them the way it names each one.
+
 ## 0.280.65 (2026-11-30)
 
 ### Patch Changes

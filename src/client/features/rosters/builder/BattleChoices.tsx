@@ -4,6 +4,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type BattleChoice, battleChoiceActive, battleChoices, battleChoiceSheet, togetherLabel } from '../../../../core/battleChoices'
 import { uniqueBy } from '../../../../core/collections'
 import type { ActiveCombatRule } from '../../../../core/combatRules'
+import { combatTextKey } from '../../../../core/combatRuleCompiler'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
@@ -76,9 +77,13 @@ export function useBattleChoices({
   const lineUp = picks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name))
-  const pickOf = (choice: BattleChoice) =>
+  const pickOf = (choice: BattleChoice) => {
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
-    choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
+    const saved =
+      choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
+    // A pick saved under an option's earlier spelling, as a combined option's before it was unshouted, is that option.
+    return saved?.map((label) => choice.options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
+  }
   const picked = useStableValue<Record<string, readonly string[]>>(
     Object.fromEntries(choices.flatMap((choice) => (pickOf(choice)?.length ? [[choice.rule.name, pickOf(choice)!]] : []))),
   )

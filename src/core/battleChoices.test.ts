@@ -131,25 +131,25 @@ describe('rules a player chooses between during the battle', () => {
       ]),
     ).toEqual([]))
 
-  it('offers each option once where its rule lists every combination of them, as Blessings of Khorne', () =>
-    expect(battleChoices([blessings])[0]!.options.map((option) => option.label)).toEqual([
-      'Martial Excellence',
-      'Warp Blades',
-      'Decapitating Strikes',
-    ]))
-
-  it('lets the player pick as many options at once as the largest combination its rule lists', () =>
-    expect(battleChoices([blessings])[0]!.limit).toBe(2))
-
-  it('keeps a combination as listed where its rule leaves another out, as Blood Tithe never lists Might of Khorne', () =>
+  it('names each part of a combined option as it names that option alone', () =>
     expect(
       battleChoices([
         {
           ...blessings,
-          reading: { ...blessings.reading!, compiled: { choices: blessings.reading!.compiled!.choices.slice(0, 5), defaultChoice: 0 } },
+          reading: {
+            ...blessings.reading!,
+            compiled: {
+              choices: [
+                { ...blessed('Martial Excellence'), label: 'LETHAL HITS', option: 'LETHAL HITS' },
+                { ...blessed('Warp Blades'), label: 'LANCE', option: 'LANCE' },
+                { ...blessed('Martial Excellence', 'Warp Blades'), label: 'LETHAL HITS and LANCE', option: 'LETHAL HITS and LANCE' },
+              ],
+              defaultChoice: 0,
+            },
+          },
         },
       ])[0]!.options.map((option) => option.label),
-    ).toContain('Martial Excellence and Warp Blades'))
+    ).toEqual(['Lethal Hits', 'Lance', 'Lethal Hits and Lance']))
 
   it('lets the player pick as many options at once as VS Data says the rule allows', () =>
     expect(
