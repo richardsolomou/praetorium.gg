@@ -825,7 +825,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         ? withGrantedCharacteristics(
             addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, profile.name),
             grantedCharacteristics,
-            profile.name,
+            changedName.value,
             annotation,
           )
         : baseValues

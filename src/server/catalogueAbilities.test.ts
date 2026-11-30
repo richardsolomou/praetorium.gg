@@ -888,7 +888,7 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
 describe('the characteristics a VS pick’s wargear changes', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
-  const bookWith = (entry: Record<string, unknown> = {}) => ({
+  const bookWith = (entry: Record<string, unknown> = {}, line = 'Captain') => ({
     ...bookOf({
       selectionEntries: [
         {
@@ -897,7 +897,7 @@ describe('the characteristics a VS pick’s wargear changes', () => {
           type: 'unit',
           ...entry,
           profiles: [
-            { id: 'captain-line', name: 'Captain', typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: '5' }] },
+            { id: 'captain-line', name: line, typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: '5' }] },
             { ...ability('shield', 'Relic Shield (Captain)'), modifiers: [{ type: 'set' as const, field: 'hidden', value: true }] },
           ],
         },
@@ -987,6 +987,26 @@ describe('the characteristics a VS pick’s wargear changes', () => {
     expect(annotatedFor('Relic Shield and Thunder Hammer')).toEqual([
       { name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] },
     ]))
+
+  it('changes a line the catalogue renames for the bearer, by the name it prints', () =>
+    expect(
+      captainLine(
+        bookWith(
+          {
+            selectionEntries: [
+              {
+                id: 'rank-entry',
+                name: 'Rank',
+                type: 'upgrade',
+                modifiers: [{ type: 'set' as const, value: 'Captain', field: 'name', scope: 'parent', affects: 'self.profiles.Unit' }],
+              },
+            ],
+          },
+          'Veteran',
+        ),
+        [{ id: 'captain', selections: [{ id: 'rank-entry' }] }],
+      ),
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
 
   it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
     expect(
