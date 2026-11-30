@@ -36,6 +36,8 @@ export type Army = {
   isViewer: boolean
   /** An army at a place its creator plays, or a guest's: nobody signs in to it, so the table plays it. */
   automated: boolean
+  /** Whether this device plays the army: the viewer's own, one the table plays, or every army for the battle's referee. */
+  played: boolean
   roster: ViewPlayer['roster']
   /** The saved list this army came from, when it came from one. */
   rosterId: string | null
@@ -122,17 +124,18 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
     const seated = view.players.filter((player) => player.side === index)
     const captain = seated[0]
     if (!captain) return []
+    const armies = seated.map((player) => toArmy(player, view.refereeing === true))
     // The side's, not each seat's: the domain already folded it, and summing the
     // copies every seat carries would pay an allied pair twice.
     const paintedPoints = captain.paintedPoints
     return [
       {
         index,
-        armies: seated.map(toArmy),
+        armies,
         captain,
         isViewer: seated.some((player) => player.isViewer),
         automated: seated.every((player) => player.automated),
-        played: seated.some((player) => player.isViewer) || seated.every((player) => player.automated),
+        played: armies.some((army) => army.isViewer) || armies.every((army) => army.played),
         isActive: captain.isActive,
         cp: captain.cp,
         canGainCp: captain.canGainCp,
@@ -198,9 +201,14 @@ export function formatName(table: readonly { armies: readonly unknown[] }[]): st
     .join('v')
 }
 
+/** Whether the viewer takes part in the battle: from a seat, or as its referee. */
+export function takesPart(view: Pick<BattleView, 'players' | 'refereeing'>): boolean {
+  return view.refereeing === true || view.players.some((player) => player.isViewer)
+}
+
 /** Any player at the table may settle setup choices for either side. */
-export function canWritePrep(view: Pick<BattleView, 'players' | 'viewerId'>): boolean {
-  return view.players.some((player) => player.id === view.viewerId)
+export function canWritePrep(view: Pick<BattleView, 'players' | 'viewerId' | 'refereeing'>): boolean {
+  return view.refereeing === true || view.players.some((player) => player.id === view.viewerId)
 }
 
 /** A fixed hand short of its cards, which is the side's own to finish rather than cards still being recorded. */
@@ -229,7 +237,7 @@ export function missionCardsReady(
   return side.secondaryMode === 'fixed' ? side.secondaries.length === FIXED_SECONDARIES && side.secondaryDeckReady : side.secondaryDeckReady
 }
 
-function toArmy(player: ViewPlayer): Army {
+function toArmy(player: ViewPlayer, refereeing: boolean): Army {
   // The frozen points travel on the player's units, not under `built`.
   const units = player.roster?.built ? player.units : undefined
   return {
@@ -238,6 +246,7 @@ function toArmy(player: ViewPlayer): Army {
     playerImage: player.image,
     isViewer: player.isViewer,
     automated: player.automated,
+    played: refereeing || player.isViewer || player.automated,
     roster: player.roster,
     rosterId: player.roster?.id ?? null,
     units: player.units,

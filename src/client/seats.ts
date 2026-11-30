@@ -23,6 +23,12 @@ const SEATS: Record<'1v1' | SoloPairRole | '2v2', readonly Seat[]> = {
   ],
 }
 
+/** The two players a referee seats against each other, neither of them the referee. */
+export const REFEREED_SEATS: readonly Seat[] = [
+  { id: 'first', label: 'First player', placeholder: 'Choose a player', side: 'yours', at: 0 },
+  { id: 'second', label: 'Second player', placeholder: 'Choose a player', side: 'theirs', at: 0 },
+]
+
 /**
  * Which seats a shape asks the player being seated to fill.
  *

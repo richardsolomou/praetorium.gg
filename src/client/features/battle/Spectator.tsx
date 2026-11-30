@@ -16,7 +16,7 @@ import { deploymentFor } from '../../battleSummary'
 import { replayPreloadBatches } from '../../replayPrefetch'
 import { missionCardsByKey } from './missionDeck'
 import { battleGroupsQuery, battleReplayKey, deploymentsQuery, gameReferencesQuery, meQuery, replayAtQuery } from '../../queries'
-import { formatName, sides, type Side, type SideMission } from '../../sides'
+import { formatName, sides, takesPart, type Side, type SideMission } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { PlayerName } from './PlayerName'
 import { PlayerRatingChange } from './PlayerRatingChange'
@@ -52,7 +52,7 @@ const ignoreCommand = (_command: Command) => {}
 export function useSpectated(view: BattleView, table: Side[]) {
   const captured = useRef(false)
   useEffect(() => {
-    if (captured.current || view.players.some((player) => player.isViewer)) return
+    if (captured.current || takesPart(view)) return
     captured.current = true
     posthog.capture('battle_spectated', {
       status: view.status,
@@ -197,6 +197,7 @@ export function Spectator({
                 </>
               )}
               <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
+              {view.referee ? <Fact label="Referee" value={view.referee.name} /> : null}
             </dl>
             {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
             {currentView.status === 'finished' ? null : <SpectatorInvite view={currentView} className="border-t border-edge pt-3" />}

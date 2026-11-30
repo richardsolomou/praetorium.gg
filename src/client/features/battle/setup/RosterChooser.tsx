@@ -16,13 +16,14 @@ import type { SavedRoster } from '../../rosters/rosterLibrary'
 import type { RosterProblem } from '../../rosters/RosterSummary'
 import { BATTLE_SIZE_CONTROL } from './chrome'
 
-/** The lists an army may field in a battle: your own, and those friends lent you. */
+/** The lists an army may field in a battle: your own, those friends lent you, and for a referee the player's public lists. */
 export function RosterChooser({
   open,
   onOpenChange,
   forArmy,
   rosters,
   lent,
+  playerLists = [],
   savedCount,
   requiredLimit,
   orSmaller,
@@ -38,6 +39,8 @@ export function RosterChooser({
   rosters: SavedRoster[]
   /** Rosters friends have lent this player, which they may field as their own army. */
   lent: LentRoster[]
+  /** The public lists of the player a referee chooses for, which the referee may field for them. */
+  playerLists?: Pick<LentRoster, 'summary' | 'points' | 'problem'>[]
   savedCount: number
   requiredLimit: number | null
   /** Whether a list built for a smaller size fits too, as it does in a team battle. */
@@ -51,6 +54,8 @@ export function RosterChooser({
 }) {
   const changingSize = useRef(false)
   const filter = useRosterChoiceFilter({ rosters, lent })
+  // A referee chooses for a player, who brings their own lists; a place the table plays brings the viewer's.
+  const forPlayer = forArmy && !forArmy.isViewer && !forArmy.automated ? forArmy.playerName : null
   return (
     <Dialog
       open={open}
@@ -64,15 +69,24 @@ export function RosterChooser({
     >
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle className="text-2xl">{forArmy?.automated ? 'Choose a roster' : 'Choose your roster'}</DialogTitle>
+          <DialogTitle className="text-2xl">
+            {forPlayer ? `Choose ${forPlayer}’s roster` : forArmy?.automated ? 'Choose a roster' : 'Choose your roster'}
+          </DialogTitle>
           <DialogDescription>
             {/* Nobody signs in to a place the table plays, so the army it brings comes from the viewer's lists. */}
             {forArmy?.automated ? 'One of your own lists, for a place you play. ' : ''}
+            {forPlayer ? `One of ${forPlayer}’s public lists, or one of yours. ` : ''}
             {requiredLimit === null ? 'Your rosters.' : `Rosters built for ${pointsLabel(requiredLimit)}${orSmaller ? ' or fewer' : ''}.`}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           {error ? <Problem>{error}</Problem> : null}
+          {playerLists.length && forPlayer ? (
+            <>
+              <SectionHeading title={`${forPlayer}’s public rosters`} count={playerLists.length} className="mb-0" />
+              <LentRosterList rosters={playerLists} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+            </>
+          ) : null}
           {loading ? null : filter.bar}
           {filter.failed ? (
             <Problem>Some rosters’ points and legality could not be checked, so this filter leaves them out.</Problem>

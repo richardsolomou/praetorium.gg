@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
-import { seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
+import { REFEREED_SEATS, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
 import { Choice } from '../../components/Choice'
 import { SeatRows, seatOption } from '../../components/Seats'
 import { disambiguatedPlayerLabels } from '../../playerLabels'
@@ -48,7 +48,7 @@ import { SectionHeading } from '../../components/SectionHeading'
 import { accessSummary, OrganizerLinks, VisibilityIcon } from '../sealedEvents/EventAccess'
 import { SealedEventSettingsDialog } from '../sealedEvents/SealedEventSettingsDialog'
 import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
-import { leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
+import { leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, useRefereeGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague } from './GroupLeague'
@@ -342,37 +342,49 @@ function GroupScreen({
 
 function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
   const play = usePlayGroupGame(group.token)
+  const referee = useRefereeGroupGame(group.token)
   const refresh = useGroupRefresh(group.token)
   const opponents = group.members.filter((member) => member.status === 'accepted' && member.userId !== viewerId)
   const [creating, setCreating] = useState<'battle' | 'hidden' | null>(null)
   const [hidden, setHidden] = useState(false)
+  // An organizer may seat two other members and keep the game for them, so it needs two members besides them.
+  const [refereeing, setRefereeing] = useState(false)
+  const canReferee = group.organizer && opponents.length >= 2
   // A shape is offered only when the group has enough other members to fill it.
   const shapes = TABLE_SHAPES.filter((candidate) => seatsFor(candidate).length <= opponents.length)
   const [shape, setShape] = useState<TableShape>('1v1')
   const [role, setRole] = useState<SoloPairRole>('solo')
   const [picked, setPicked] = useState<Record<string, string>>({})
-  const seats = seatsFor(shape, role)
+  const [first = null, second = null] = REFEREED_SEATS.map((seat) => picked[seat.id] ?? null)
+  const seats = refereeing ? REFEREED_SEATS : seatsFor(shape, role)
   // A duel starts against the first member, as most groups have only a few.
-  const seatedIn = (seat: Seat) => picked[seat.id] ?? (shape === '1v1' ? (opponents[0]?.userId ?? null) : null)
+  const seatedIn = (seat: Seat) => picked[seat.id] ?? (shape === '1v1' && !refereeing ? (opponents[0]?.userId ?? null) : null)
   const players = seatedPlayers(seats, seatedIn)
   const seated = seats.every(seatedIn)
   const labels = disambiguatedPlayerLabels(opponents.map((member) => ({ id: member.userId, name: member.name })))
   return (
     <>
-      <Button data-onboarding="group-new-game" onClick={() => (play.reset(), setHidden(false), setCreating('battle'))}>
+      <Button
+        data-onboarding="group-new-game"
+        onClick={() => (play.reset(), referee.reset(), setHidden(false), setRefereeing(false), setCreating('battle'))}
+      >
         <Plus /> New game
       </Button>
       <BattleChooserDialog
         open={creating === 'battle'}
         title="New game"
         description="Play other members for the group leaderboard."
-        pending={play.isPending}
-        error={play.error}
+        pending={play.isPending || referee.isPending}
+        error={play.error ?? referee.error}
         ready={hidden || seated}
         fit
         onClose={() => setCreating(null)}
         onStart={() =>
-          hidden ? setCreating('hidden') : play.mutate({ opponentIds: players.opponentIds, allyId: players.allyId ?? undefined })
+          hidden
+            ? setCreating('hidden')
+            : refereeing && first && second
+              ? referee.mutate([first, second])
+              : play.mutate({ opponentIds: players.opponentIds, allyId: players.allyId ?? undefined })
         }
         action={
           hidden ? (
@@ -382,7 +394,7 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
           ) : undefined
         }
       >
-        {group.organizer ? (
+        {group.organizer && !refereeing ? (
           <div className="space-y-1.5">
             <label htmlFor="group-game-hidden" className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium">Hide lists until everyone has sealed</span>
@@ -395,9 +407,28 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
             </p>
           </div>
         ) : null}
+        {canReferee && !hidden ? (
+          <div className="space-y-1.5">
+            <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Referee a game between two members</span>
+              <Switch
+                id="group-game-referee"
+                checked={refereeing}
+                disabled={referee.isPending}
+                onCheckedChange={(next) => (setRefereeing(next), setPicked({}))}
+              />
+            </label>
+            {refereeing ? (
+              <p className="text-sm text-dim">
+                You keep the whole game on your device. Both players are seated now, and the game counts for the group as if
+                they had played it.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {hidden ? null : opponents.length ? (
           <>
-            {shapes.length > 1 ? (
+            {shapes.length > 1 && !refereeing ? (
               <Choice
                 label="Battle format"
                 value={shape}
@@ -407,7 +438,7 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
                 onChange={(next) => (setShape(next), setPicked({}))}
               />
             ) : null}
-            {shape === '2v1' ? (
+            {shape === '2v1' && !refereeing ? (
               <Choice
                 label="Your role"
                 value={role}

@@ -16,7 +16,7 @@ import {
 import { fitsBattleSize, pointsBudgetOf, type Command } from '../../../../core/battle'
 import { type BattleView } from '../../../../core/battleView'
 import { errorMessage } from '../../../queryClient'
-import { rostersLentToMeQuery, savedRosterSummariesQuery, type QueryData } from '../../../queries'
+import { playerRostersQuery, rostersLentToMeQuery, savedRosterSummariesQuery, type QueryData } from '../../../queries'
 import { type Army, type Side, sideName } from '../../../sides'
 import { rosterWaivers, WaiverConfirmDialog } from '../../../components/FormatWaivers'
 import { CHOOSABLE, CHOSEN } from './chrome'
@@ -33,9 +33,9 @@ type Props = {
   problem: string | null
 }
 
-/** Whether this reader picks the list for an army: their own, or one at a place the table plays, outside a sealed event. */
+/** Whether this reader picks the list for an army this device plays, outside a sealed event. */
 export function canChooseFor(view: BattleView, army: Army) {
-  return !view.sealedEventToken && (army.isViewer || army.automated)
+  return !view.sealedEventToken && army.played
 }
 
 /** Choosing the list for an army, opened from its card in the face-off by `useHistoryDialog('choose-roster')`. */
@@ -67,6 +67,16 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
     fitsBattleSize({ ...view.settings, limit: chooserLimit }, roster)
   const eligible = saved.filter(fits)
   const lent = (lentQuery.data ?? []).filter(({ summary }) => fits(summary))
+  // A referee may field the player's own public lists for them, which the server checks again.
+  const player = view.refereeing && choosing && !choosing.automated ? choosing.playerId : null
+  const published = useQuery({ ...playerRostersQuery(player ?? ''), enabled: player !== null })
+  const playerLists = player
+    ? (published.data?.rosters ?? []).filter(fits).map((summary) => ({
+        summary,
+        points: published.data?.totals.find((total) => total.id === summary.id)?.points ?? null,
+        problem: null,
+      }))
+    : []
   const attach = async (savedRoster: SavedRoster) => {
     if (choosing && (await attachRoster({ kind: 'attach-saved-roster', rosterId: savedRoster.id, playerId: choosing.playerId })))
       closeChooser()
@@ -85,6 +95,7 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
         forArmy={choosing}
         rosters={eligible}
         lent={lent}
+        playerLists={playerLists}
         savedCount={saved.length}
         requiredLimit={chooserLimit}
         orSmaller={team}

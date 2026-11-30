@@ -15,7 +15,7 @@ import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
 import { battleView } from '../../core/battleView'
-import { commandArmy, type Command } from '../../core/battle'
+import { actingSeat, commandArmy, type Command } from '../../core/battle'
 import { battleClock } from '../../core/battleClock'
 import { battleReport as foldReport } from '../../core/battleReport'
 import { battleLogThroughSeq, battleTimeline } from '../../core/battleReplay'
@@ -68,7 +68,7 @@ export function workspaceScreen(
   const rules = localRules()?.rules
   const state = localBattleState(workspace.players, workspace.log)
   if (rules) hydrateAuthoritativeAwards(state, rules)
-  const view = battleView(workspace.battle, workspace.players, state, viewerId)
+  const view = battleView(workspace.battle, workspace.players, state, viewerId, workspace.refereeName ?? null)
   const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
     side,
     mission: rules ? resolvedMissionForSide(state, rules, side) : null,
@@ -248,16 +248,20 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, owner.id) }
 }
 
-/** Checks `submitted` against `workspace` and appends it the way the service records it, or names the rules data refusing it. */
+/**
+ * Checks `submitted` against `workspace` and appends it the way the service records it, or names the rules data refusing
+ * it. A referee's command is recorded as the opener's seat, as the service records it.
+ */
 function appendOnDevice(
   workspace: BattleWorkspace,
-  viewerId: string,
+  sender: string,
   submitted: unknown,
   rules: LoadedRules,
   recordedAt: number,
   randomIndex: (limit: number) => number,
 ) {
   const state = localBattleState(workspace.players, workspace.log)
+  const viewerId = actingSeat(state, sender) ?? sender
   let command = commandSchema.parse(submitted)
   hydrateAuthoritativeAwards(state, rules)
   if (command.kind === 'set-prep')
