@@ -7,23 +7,24 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withoutRemovedKeywords } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
-export const vsDefinitionsOf = (loaded: LoadedCatalogue): VsDataDefinitions | null =>
+export const vsDefinitionsOf = (loaded: VsLoaded): VsDataDefinitions | null =>
   loaded.vsRoster ? vsRosterDefinitions(loaded.vsRoster) : null
 
 /** The battle sizes the loaded rules version records, which a list's format rules read. */
-export const battleSizesOf = (loaded: LoadedCatalogue): BattleSize[] =>
+export const battleSizesOf = (loaded: VsLoaded): BattleSize[] =>
   vsDefinitionsOf(loaded)
     ?.all('battle-size')
     .map((size) => size.data) ?? []
 
 /** The VS Data unit a datasheet entry is in a list of `catalogueId`, where VS Data defines it in the current rules version and checks it. */
-export function vsUnitIdOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string | undefined {
+export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: string): string | undefined {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
   return id && definitions?.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined
@@ -241,10 +242,25 @@ export function vsPickKeywords(
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
 ): string[] | null {
-  const definitions = vsDefinitionsOf(loaded)
-  const built = units[position]?.vs
-  if (!definitions || !built || !definitions.get('unit', built.unit.unit)) return null
-  return countedKeywordsOf(definitions, vsRosterOf(loaded, definitions, list, units).roster, built.unit).map(keywordName)
+  return vsPickKeywordsFor(loaded, list, units)(position)
+}
+
+/** Reuses the VS Data roster when reading keywords for more than one pick. */
+export function vsPickKeywordsFor(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  let definitions: VsDataDefinitions | null | undefined
+  let roster: VsRoster | undefined
+  return (position) => {
+    const built = units[position]?.vs
+    if (!built) return null
+    definitions ??= vsDefinitionsOf(loaded)
+    if (!definitions?.get('unit', built.unit.unit)) return null
+    roster ??= vsRosterOf(loaded, definitions, list, units).roster
+    return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+  }
 }
 
 /** The keywords only some of a VS pick's fielded models have beyond the unit's, with the models that have each set. */

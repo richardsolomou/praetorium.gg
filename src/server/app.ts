@@ -51,6 +51,7 @@ import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/fa
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
 import { winningListsStore, type WinningListsStore } from './winningLists'
+import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -416,7 +417,7 @@ export function app(): App {
       warm(instance, untilBuilt, () => {
         const { construction } = instance
         return Promise.all([
-          warmPlayedArmies().then(warmDiscoverCounts),
+          Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
           prepareRecentPickers(() => instance.construction === construction),
         ])
       }),
@@ -490,6 +491,7 @@ export function app(): App {
         path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'winning-lists'),
         () => instance.catalogue(),
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
+        winningListsObjects(process.env),
       ),
       ready: startup.ready,
     }

@@ -11,17 +11,36 @@
 
 import { countLabel, plainQuotes, plainDashes } from '../core/text'
 import { cachedIn, remember } from '../core/collections'
-import { type CatalogueIndex, nameOf } from '../core/catalogue'
-import { eachDefinition } from '../core/definitions'
 import type { UnitSize } from '../core/unitSize'
-import type { LoadedCatalogue } from './catalogueIndex'
-import { cardName } from './datacards'
+import { cardName } from './cardName'
 import type { VsRosterData } from './vsDataLegality'
 import { factionDisplayName } from './factionNames'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
 import { editionFamilyId } from '../core/catalogueEdition'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, storedNames, type ImportNames } from './importNames'
 import { inBook } from './vsDataPoints'
+
+/**
+ * What import reasons and faction inference read of a rules version. The stored IDs each book reaches, its datasheets and
+ * every entry beneath them, and its Detachment options are list building's; every name is VS Data's or the frozen names
+ * BSData gave an ID. `catalogueName` is the catalogue's own name for an ID, read only where the rules carry no frozen
+ * names, as a list read without rules is.
+ */
+export type ImportReach<Option extends { id: string; name: string } = { id: string; name: string }> = {
+  edition?: { id: string }
+  factions: readonly { id: string }[]
+  detachments: ReadonlyMap<string, { options: readonly Option[] }>
+  vsRoster?: VsRosterData
+  datasheets: ReadonlyMap<string, Iterable<string>>
+  entriesOf: (catalogueId: string) => readonly string[]
+  catalogueName: (id: string) => string | undefined
+}
+
+/** The catalogue's own name of an ID as a list of names, none where it has no name. */
+const catalogueNames = (reach: ImportReach, id: string): readonly string[] => {
+  const name = reach.catalogueName(id)
+  return name === undefined ? [] : [name]
+}
 
 /** What each faction's data updates removed and never brought back, by name: an older list can still name it. */
 export type RemovedNames = ReadonlyMap<string, ReadonlyMap<string, { kind: 'datasheet' | 'detachment' | 'enhancement'; at: number }>>
@@ -84,36 +103,36 @@ export function unmatchedFactionReason(stated: string, availableNames: readonly 
 export function unmatchedDatasheetReason(
   stated: string,
   catalogueId: string,
-  loaded: LoadedCatalogue,
+  reach: ImportReach,
   names: ImportNames,
   removed: RemovedNames = NO_REMOVALS,
 ): string {
-  const faction = factionOf(loaded, catalogueId, names)
-  const other = otherFaction(stated, catalogueId, loaded, names)
+  const faction = factionOf(reach, catalogueId, names)
+  const other = otherFaction(stated, catalogueId, reach, names)
   if (other) return `a ${other} datasheet, not ${faction}`
   const gone = removedReason(stated, 'datasheet', catalogueId, removed)
   if (gone) return gone
-  const near = closestName(stated, datasheetNames(loaded, catalogueId, names))
+  const near = closestName(stated, datasheetNames(reach, catalogueId, names))
   if (near) return `no ${faction} datasheet is called that; the closest is "${near}"`
-  if (factionNames(loaded, catalogueId, names).has(normalized(stated))) return `${faction} has this, but not as a datasheet`
+  if (factionNames(reach, catalogueId, names).has(normalized(stated))) return `${faction} has this, but not as a datasheet`
   return `no ${faction} datasheet is called that`
 }
 
 export function unmatchedDetachmentReason(
   stated: string,
   catalogueId: string,
-  loaded: LoadedCatalogue,
+  reach: ImportReach,
   names: ImportNames,
   removed: RemovedNames = NO_REMOVALS,
 ): string {
   const gone = removedReason(stated, 'detachment', catalogueId, removed)
   if (gone) return gone
-  const options = loaded.detachments.get(catalogueId)?.options ?? []
+  const options = reach.detachments.get(catalogueId)?.options ?? []
   const near = closestName(
     stated,
-    options.flatMap((option) => storedNames(names.detachmentNames, loaded, option.id) ?? [option.name]),
+    options.flatMap((option) => storedNames(names.detachmentNames, reach, option.id) ?? [option.name]),
   )
-  const faction = factionOf(loaded, catalogueId)
+  const faction = factionOf(reach, catalogueId, names)
   return near ? `no ${faction} detachment is called that; the closest is "${near}"` : `no ${faction} detachment is called that`
 }
 
@@ -125,19 +144,19 @@ export function unmatchedDetachmentReason(
  */
 export function unplacedChoiceReason(
   stated: string,
-  where: { loaded: LoadedCatalogue; catalogueId: string; detachmentIds: readonly string[]; names: ImportNames; removed?: RemovedNames },
+  where: { reach: ImportReach; catalogueId: string; detachmentIds: readonly string[]; names: ImportNames; removed?: RemovedNames },
 ): string {
-  const { loaded, catalogueId, detachmentIds, names, removed = NO_REMOVALS } = where
-  const detachment = enhancementDetachment(stated, loaded, catalogueId, names)
+  const { reach, catalogueId, detachmentIds, names, removed = NO_REMOVALS } = where
+  const detachment = enhancementDetachment(stated, reach, catalogueId, names)
   if (detachment) {
     return detachmentIds.includes(detachment.id)
       ? 'this datasheet cannot take that enhancement'
       : `an enhancement of the ${detachment.name} detachment`
   }
-  if (factionNames(loaded, catalogueId, names).has(normalized(stated))) return 'this datasheet does not offer it'
+  if (factionNames(reach, catalogueId, names).has(normalized(stated))) return 'this datasheet does not offer it'
   return (
     removedReason(stated, 'enhancement', catalogueId, removed) ??
-    `nothing in the ${factionOf(loaded, catalogueId)} catalogue is called that`
+    `nothing in the ${factionOf(reach, catalogueId, names)} catalogue is called that`
   )
 }
 
@@ -156,11 +175,8 @@ export const attachmentReason = (target: string, imported: boolean) =>
   imported ? `every ${target} in this list is already led` : `this list has no ${target}`
 
 /** A book's name in a reason: its newest frozen name, or the catalogue's where the rules carry none. */
-const factionOf = (loaded: LoadedCatalogue, catalogueId: string, names: ImportNames = NO_IMPORT_NAMES) =>
-  factionDisplayName(
-    frozenBookNames(names.bookNames, catalogueId, () => [loaded.index.catalogues.get(catalogueId)?.name ?? catalogueId]).at(-1) ??
-      catalogueId,
-  )
+const factionOf = (reach: ImportReach, catalogueId: string, names: ImportNames) =>
+  factionDisplayName(frozenBookNames(names.bookNames, catalogueId, () => catalogueNames(reach, catalogueId)).at(-1) ?? catalogueId)
 
 /**
  * The factions whose datasheets hold this name, when they are not the one being
@@ -168,19 +184,19 @@ const factionOf = (loaded: LoadedCatalogue, catalogueId: string, names: ImportNa
  * the wrong book is as likely to belong to either. Books holding it under a name BSData gave it answer first, since a
  * VS Data name can also reach the Legends copy a book holds of another faction's unit.
  */
-function otherFaction(stated: string, catalogueId: string, loaded: LoadedCatalogue, names: ImportNames): string | null {
+function otherFaction(stated: string, catalogueId: string, reach: ImportReach, names: ImportNames): string | null {
   const holding = (spellings: ImportNames) =>
-    (datasheetFactions(loaded, spellings).get(normalized(stated)) ?? []).filter((id) => id !== catalogueId)
+    (datasheetFactions(reach, spellings).get(normalized(stated)) ?? []).filter((id) => id !== catalogueId)
   const named = holding({ ...names, datasheets: NO_IMPORT_NAMES.datasheets })
-  const elsewhere = (named.length ? named : holding(names)).map((id) => factionOf(loaded, id, names)).filter(Boolean)
+  const elsewhere = (named.length ? named : holding(names)).map((id) => factionOf(reach, id, names)).filter(Boolean)
   return elsewhere.length ? elsewhere.slice(0, 2).join(' or ') : null
 }
 
 const enhancementNameCache = new WeakMap<VsRosterData, Map<string, ReadonlyMap<string, string>>>()
 
 /** The official app's name for each Enhancement a stored Detachment has in VS Data, by the catalogue option standing for it. */
-function vsEnhancementNames(loaded: LoadedCatalogue, detachmentId: string): ReadonlyMap<string, string> {
-  const data = loaded.vsRoster
+function vsEnhancementNames(reach: ImportReach, detachmentId: string): ReadonlyMap<string, string> {
+  const data = reach.vsRoster
   const detachment = data?.detachments[detachmentId]
   if (!data || !detachment) return new Map()
   return cachedIn(enhancementNameCache, data, detachmentId, () => {
@@ -195,62 +211,56 @@ function vsEnhancementNames(loaded: LoadedCatalogue, detachmentId: string): Read
 }
 
 /** The catalogue option of the list's Detachments' Enhancement the official app names so, if any is. */
-export function vsEnhancementOption(stated: string, loaded: LoadedCatalogue, detachmentIds: readonly string[]) {
+export function vsEnhancementOption(stated: string, reach: ImportReach, detachmentIds: readonly string[]) {
   const wanted = cardName(stated)
   if (!wanted) return undefined
   for (const detachment of detachmentIds)
-    for (const [option, name] of vsEnhancementNames(loaded, detachment)) if (cardName(name) === wanted) return option
+    for (const [option, name] of vsEnhancementNames(reach, detachment)) if (cardName(name) === wanted) return option
   return undefined
 }
 
 /** Which detachment of this faction has an enhancement by that name, as the official app or BSData spells it, if any does. */
-export function enhancementDetachment(stated: string, loaded: LoadedCatalogue, catalogueId: string, names: ImportNames) {
-  const options = loaded.detachments.get(catalogueId)?.options ?? []
+export function enhancementDetachment<Option extends { id: string; name: string }>(
+  stated: string,
+  reach: ImportReach<Option>,
+  catalogueId: string,
+  names: ImportNames,
+) {
+  const options = reach.detachments.get(catalogueId)?.options ?? []
   const wanted = cardName(stated)
   if (!wanted) return null
   return (
     options.find((option) =>
-      [...vsEnhancementNames(loaded, option.id)].some(
-        ([id, name]) => cardName(name) === wanted || entryNames(loaded, names, id).some((own) => cardName(own) === wanted),
+      [...vsEnhancementNames(reach, option.id)].some(
+        ([id, name]) => cardName(name) === wanted || entryNames(reach, names, id).some((own) => cardName(own) === wanted),
       ),
     ) ?? null
   )
 }
 
 /** BSData's names for an entry, the catalogue's own where the frozen names lack it, as for one an upstream refresh added. */
-function entryNames(loaded: LoadedCatalogue, names: ImportNames, id: string): readonly string[] {
-  const definition = loaded.index.definitions.get(id)
-  return (
-    storedNames(names.datasheetNames, loaded, id) ??
-    storedNames(names.entryNames, loaded, id) ??
-    (definition ? [nameOf(definition, loaded.index.definitions)] : [])
-  )
+function entryNames(reach: ImportReach, names: ImportNames, id: string): readonly string[] {
+  return storedNames(names.datasheetNames, reach, id) ?? storedNames(names.entryNames, reach, id) ?? catalogueNames(reach, id)
 }
 
-const factionNameCache = new WeakMap<ImportNames['entryNames'], WeakMap<CatalogueIndex, Map<string, Set<string>>>>()
+const factionNameCache = new WeakMap<ImportNames['entryNames'], WeakMap<ImportReach, Map<string, Set<string>>>>()
 
 /**
  * Every name reachable from the datasheets a faction offers, wargear and enhancements
  * included. Reading the catalogue a definition was declared in would miss both, since
  * a book reaches most of its range through a library it imports.
  */
-function factionNames(loaded: LoadedCatalogue, catalogueId: string, names: ImportNames): ReadonlySet<string> {
+function factionNames(reach: ImportReach, catalogueId: string, names: ImportNames): ReadonlySet<string> {
   return cachedIn(
     remember(factionNameCache, names.entryNames, () => new WeakMap()),
-    loaded.index,
+    reach,
     catalogueId,
-    () => {
-      const found = new Set<string>()
-      eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => {
-        for (const name of entryNames(loaded, names, definition.id)) found.add(normalized(name))
-      })
-      return found
-    },
+    () => new Set(reach.entriesOf(catalogueId).flatMap((id) => entryNames(reach, names, id).map(normalized))),
   )
 }
 
 const datasheetFactionCache = new WeakMap<
-  CatalogueIndex,
+  ImportReach,
   WeakMap<ImportNames['datasheetNames'], WeakMap<ImportNames['datasheets'], Map<string, string[]>>>
 >()
 
@@ -258,17 +268,14 @@ const datasheetFactionCache = new WeakMap<
  * Which factions offer a datasheet under each name a list can give it, the names BSData gave it as frozen and VS Data's,
  * for a name this one does not hold.
  */
-function datasheetFactions(loaded: LoadedCatalogue, names: ImportNames): ReadonlyMap<string, readonly string[]> {
-  const byFrozen = remember(datasheetFactionCache, loaded.index, () => new WeakMap())
+function datasheetFactions(reach: ImportReach, names: ImportNames): ReadonlyMap<string, readonly string[]> {
+  const byFrozen = remember(datasheetFactionCache, reach, () => new WeakMap())
   const byPrinted = remember(byFrozen, names.datasheetNames, () => new WeakMap())
   return remember(byPrinted, names.datasheets, () => {
     const found = new Map<string, string[]>()
-    for (const [catalogueId, entries] of loaded.index.datasheets) {
+    for (const [catalogueId, entries] of reach.datasheets) {
       for (const id of entries) {
-        const own = frozenNames(names.datasheetNames, loaded, id, () => {
-          const definition = loaded.index.definitions.get(id)
-          return definition ? [nameOf(definition, loaded.index.definitions)] : []
-        })
+        const own = frozenNames(names.datasheetNames, reach, id, () => catalogueNames(reach, id))
         for (const name of new Set([...own, ...(inBook(names.datasheets, catalogueId, id) ?? [])].map(normalized))) {
           const factions = found.get(name) ?? []
           if (!factions.includes(catalogueId)) factions.push(catalogueId)
@@ -286,11 +293,11 @@ function datasheetFactions(loaded: LoadedCatalogue, names: ImportNames): Readonl
  * The official app translates the faction's name but prints datasheets in English, so a
  * list whose faction is named in another language still says which army it is.
  */
-export function factionOfDatasheets(names: readonly string[], loaded: LoadedCatalogue, spellings: ImportNames): string | null {
-  const factions = new Set(loaded.factions.map((faction) => faction.id))
+export function factionOfDatasheets(names: readonly string[], reach: ImportReach, spellings: ImportNames): string | null {
+  const factions = new Set(reach.factions.map((faction) => faction.id))
   const counts = new Map<string, number>()
   for (const name of names)
-    for (const id of datasheetFactions(loaded, spellings).get(normalized(name)) ?? [])
+    for (const id of datasheetFactions(reach, spellings).get(normalized(name)) ?? [])
       if (factions.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
   const most = Math.max(0, ...counts.values())
   const leaders = [...counts].filter(([, count]) => count === most)
@@ -305,21 +312,21 @@ export function factionOfDatasheets(names: readonly string[], loaded: LoadedCata
 export function chapterOfDatasheets(
   names: readonly string[],
   catalogueId: string,
-  loaded: LoadedCatalogue,
+  reach: ImportReach,
   spellings: ImportNames,
 ): string | null {
   const offering = names.flatMap((name) => {
-    const ids = datasheetFactions(loaded, spellings).get(normalized(name))
+    const ids = datasheetFactions(reach, spellings).get(normalized(name))
     return ids?.length ? [ids] : []
   })
   const own = offering.filter((ids) => ids.includes(catalogueId)).length
   if (!own || own === offering.length) return null
-  const candidates = loaded.factions.filter((faction) => faction.id !== catalogueId && offering.every((ids) => ids.includes(faction.id)))
+  const candidates = reach.factions.filter((faction) => faction.id !== catalogueId && offering.every((ids) => ids.includes(faction.id)))
   return candidates.length === 1 ? candidates[0]!.id : null
 }
 
-function datasheetNames(loaded: LoadedCatalogue, catalogueId: string, names: ImportNames): string[] {
-  return [...(loaded.index.datasheets.get(catalogueId) ?? [])].flatMap((id) => entryNames(loaded, names, id))
+function datasheetNames(reach: ImportReach, catalogueId: string, names: ImportNames): string[] {
+  return [...(reach.datasheets.get(catalogueId) ?? [])].flatMap((id) => entryNames(reach, names, id))
 }
 
 /**

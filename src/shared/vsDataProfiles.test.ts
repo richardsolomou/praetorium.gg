@@ -2,14 +2,14 @@ import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { bookOf } from '../server/catalogue.fixtures'
 import { datasheetIn } from './catalogue'
-import { type PrintedProfile, vsProfilesIndex, vsStatLinesOf } from './vsDataProfiles'
+import { type PrintedProfile, vsProfilesIndex, vsStatLinesOf, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const STATS = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
 const RIFLE = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: 0, damage: 1 }
 
-function indexOf(definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>) {
+function indexOf(definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>, datasheet = 'Squad') {
   return vsProfilesIndex(
     vsDataDefinitions({
       release: 'test',
@@ -29,7 +29,7 @@ function indexOf(definitions: Record<string, Record<string, { name: string; data
     { entry: unit },
     null,
     ['Rapid Fire', 'Assault'],
-    () => 'Squad',
+    () => datasheet,
   )
 }
 
@@ -43,6 +43,40 @@ it('reads each mode of a weapon by its wargear and mode, as a datasheet prints t
     },
   })
   expect(vsStatLinesOf(index, 'book', 'entry', 'Squad', [printed('➤ Rifle - overcharge', 'Ranged Weapons')])[0]?.strength).toBe('7')
+})
+
+const CRUCIBLE = 'Squad [Crucible]'
+const crucibleIndex = () =>
+  indexOf(
+    {
+      'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) },
+      'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['ASSAULT'] }) },
+    },
+    CRUCIBLE,
+  )
+const crucibleProfiles = (strength: string) => [
+  printed('Squad', 'Unit', { movement: '6"', toughness: '4', save: '3+', wounds: '2', leadership: '6+', 'objective-control': '2' }),
+  printed('Rifle', 'Ranged Weapons', {
+    range: '24"',
+    attacks: '2',
+    'ballistic-skill': '3+',
+    strength,
+    'armour-penetration': '0',
+    damage: '1',
+    keywords: 'assault',
+  }),
+]
+
+it('prints a Crucible datasheet’s VS Data lines where every value agrees with the catalogue’s', () => {
+  expect(vsStatLinesOf(crucibleIndex(), 'book', 'entry', CRUCIBLE, crucibleProfiles('4'))[1]?.keywords).toBe('Assault')
+})
+
+it('keeps every catalogue line of a Crucible datasheet where one VS Data value differs', () => {
+  expect(vsStatLinesOf(crucibleIndex(), 'book', 'entry', CRUCIBLE, crucibleProfiles('5'))).toEqual([null, null])
+})
+
+it('reads a Crucible datasheet’s lines only beside its printed profiles', () => {
+  expect(vsUnitOf(crucibleIndex(), 'book', 'entry')).toBeUndefined()
 })
 
 it('keeps the catalogue’s lines where it prints two models apart that one VS Data line describes', () => {

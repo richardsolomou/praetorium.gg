@@ -1,12 +1,12 @@
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf } from './vsDataBuild'
-import { inBook } from './vsDataPoints'
+import { vsUnitOf } from './vsDataProfiles'
 
 /** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
-function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
-  return inBook(loaded.vsProfiles?.units, owner, entryId) ?? inBook(loaded.vsProfiles?.units, catalogueId, entryId)
+  return vsUnitOf(loaded.vsProfiles, owner, entryId) ?? vsUnitOf(loaded.vsProfiles, catalogueId, entryId)
 }
 
 /**
@@ -14,7 +14,7 @@ function vsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string)
  * the unit is a transport, whose printed rule only the catalogue holds.
  */
 function vsWoundsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const unit = vsUnitOf(loaded, catalogueId, entryId)
+  const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
   if (!unit) return undefined
   if (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.keywords?.includes('TRANSPORT')) return undefined
   const lines = loaded.vsProfiles?.lines[unit]

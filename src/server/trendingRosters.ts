@@ -1,3 +1,4 @@
+import { fieldsLoadout } from '../core/fieldedUnits'
 import type { z } from 'zod'
 import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
@@ -77,9 +78,9 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
             !roster.detachmentIds.some((id) => named?.namedDetachmentIds?.includes(id)))
         )
           return null
-        const { points, verdict } = (await cachedRosterAssessmentsFor([priceable]))[0]!
+        const { points, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
         const problem = verdict.problem
-        return matchesRosterAssessment(community, { points, problem })
+        return matchesRosterAssessment(community, { points, problem }) && fieldsLoadout(community, priceable.catalogueId, fielded)
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }
@@ -105,7 +106,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           )
         )
           return null
-        const { points, verdict } = (
+        const { points, verdict, fielded } = (
           await cachedRosterAssessmentsFor([
             {
               ...copiedArmy({ ...found, playedAt: found.fieldedAt ?? found.playedAt }),
@@ -118,7 +119,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         )[0]!
         const problem = verdict.problem
         const { copied: _copied, picks: _picks, fieldedAt: _fieldedAt, ...army } = found
-        return matchesRosterAssessment(playedFilter, { points, problem })
+        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, found.copied.catalogueId, fielded)
           ? { source: 'played' as const, army: { ...army, points, problem } }
           : null
       }

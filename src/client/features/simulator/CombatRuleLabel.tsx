@@ -22,6 +22,12 @@ export type CombatRuleOwners = {
 export const ownAbility = ({ kind, source }: Pick<Datasheet['abilities'][number], 'kind' | 'source'>) =>
   kind === 'wargear' || kind === 'datasheet' || (kind !== 'upgrade' && !source)
 
+/** A rule id's kind and the id it holds, which may itself hold a colon. */
+const ruleKind = (id: string) => {
+  const at = id.indexOf(':')
+  return at < 0 ? [id, undefined] : [id.slice(0, at), id.slice(at + 1)]
+}
+
 /**
  * What finds a combat rule's summary as its datasheet finds it: the unit's own ability by its BSData id and name, an army
  * rule by its name, and a detachment rule by its name under the detachment. An enhancement or a granted ability, which
@@ -31,7 +37,7 @@ export function combatRuleLookup(
   { id, name }: Pick<CombatRule, 'id' | 'name'>,
   owners: CombatRuleOwners,
 ): { name?: string; abilityId?: string; owner?: string } {
-  const [kind, held] = id.split(':')
+  const [kind, held] = ruleKind(id)
   if (kind === 'unit')
     return owners.abilities.some((ability) => ability.id === held && ownAbility(ability)) ? { name, abilityId: held } : {}
   if (kind === 'army') return { name }
@@ -52,11 +58,23 @@ export function CombatRuleSummary({
   rules?: KeywordRule[]
   className?: string
 }) {
-  if (!rule.description && rule.vsDataId && owners.catalogueId)
-    return <SummaryById catalogueId={owners.catalogueId} id={rule.vsDataId} className={className} fallback={NO_DESCRIPTION} />
   const { owner, ...lookup } = combatRuleLookup(rule, owners)
   const text = <RuleText text={rule.description} rules={rules} className={className} fallback={NO_DESCRIPTION} {...lookup} />
-  return owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
+  const worded = owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
+  // A Stratagem is its VS Data record by its id, and a Detachment rule by its card's; one VS Data publishes no summary for
+  // still reads as its words do.
+  const [kind, held] = ruleKind(rule.id)
+  const vsDataId = rule.vsDataId ?? (kind === 'stratagem' ? held : undefined)
+  if (vsDataId && owners.catalogueId)
+    return (
+      <SummaryById
+        catalogueId={owners.catalogueId}
+        id={vsDataId}
+        className={className}
+        fallback={rule.description ? worded : NO_DESCRIPTION}
+      />
+    )
+  return worded
 }
 
 export function CombatRuleLabel({
