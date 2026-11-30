@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.280.63 (2026-11-30)
+
+### Patch Changes
+
+- 4bf404b: [rosters] A model's wargear invulnerable save, such as a Corsair Voidreaver Felarch's Mistshield, now shows on that model alone, on its datasheet, in its loadout and in the simulator.
+
 ## 0.280.62 (2026-11-30)
 
 ### Patch Changes
