@@ -67,7 +67,7 @@ const verdictSchema = z
         models: z.number().int().nullable(),
         wargear: z.record(z.string(), z.number()),
         enhancements: z.array(z.string()),
-        with: z.array(z.string()),
+        unit: z.number().int(),
       }),
     ),
     points: z.number(),

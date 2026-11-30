@@ -1,4 +1,4 @@
-import { ALONE, isLoadout, parseUnitLike, unitLikeText, type UnitLike } from '../../../core/fieldedUnits'
+import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitLike } from '../../../core/fieldedUnits'
 import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../core/listFilter'
 
 /**
@@ -13,36 +13,47 @@ export function unitAddressing(units: readonly { id: string; slug: string }[]) {
   const id = (slug: string) => idsOf.get(slug)?.[0] ?? slug
   const slug = (id: string) => slugOf.get(id) ?? id
 
+  type Built = { models?: number; wargear: Record<string, number>; enhancements: string[] }
+  /** Reads a part of what a unit carries into `into`, or says it is no such part. */
+  const carried = (part: string, into: Built) => {
+    const size = /^size-(\d+)$/.exec(part)
+    const piece = /^(.+)-x(\d+)$/.exec(part)
+    if (size) into.models = Number(size[1])
+    else if (piece) into.wargear[piece[1]!] = Number(piece[2])
+    else if (part.startsWith('enhancement-')) into.enhancements.push(part.slice('enhancement-'.length))
+    else return false
+    return true
+  }
+  // The unit joined to it is named `with-<slug>`, and what it carries follows in parts of its own after `with-`.
   const loadoutOf = (address: string) => {
     const [unit, ...parts] = address.split('.')
-    const like: {
-      entryId: string
-      models?: number
-      wargear: Record<string, number>
-      enhancements: string[]
-      with?: string
-      copies?: number
-    } = { entryId: id(unit!), wargear: {}, enhancements: [] }
+    const own: Built = { wargear: {}, enhancements: [] }
+    const partner: Built = { wargear: {}, enhancements: [] }
+    let partnered = false
+    const like: { with?: string; copies?: number } = {}
     for (const part of parts) {
-      const piece = /^(.+)-x(\d+)$/.exec(part)
-      const size = /^size-(\d+)$/.exec(part)
       const units = /^units-(\d+)$/.exec(part)
       if (part === ALONE) like.with = ALONE
       else if (units) like.copies = Number(units[1])
-      else if (size) like.models = Number(size[1])
-      else if (piece) like.wargear[piece[1]!] = Number(piece[2])
-      else if (part.startsWith('with-')) like.with = id(part.slice('with-'.length))
-      else if (part.startsWith('enhancement-')) like.enhancements.push(part.slice('enhancement-'.length))
+      else if (part.startsWith('with-')) {
+        const rest = part.slice('with-'.length)
+        if (carried(rest, partner)) partnered = true
+        else like.with = id(rest)
+      } else carried(part, own)
     }
-    return unitLikeText(like)
+    return unitLikeText({ entryId: id(unit!), ...own, ...like, ...(partnered ? { partner } : {}) })
   }
+  const carriedAddress = ({ models, wargear, enhancements }: Fielded) => [
+    ...(models === undefined ? [] : [`size-${models}`]),
+    ...Object.entries(wargear).map(([key, count]) => `${key}-x${count}`),
+    ...enhancements.map((enhancement) => `enhancement-${enhancement}`),
+  ]
   const loadoutAddress = (like: UnitLike) =>
     [
       slug(like.entryId),
-      ...(like.models === undefined ? [] : [`size-${like.models}`]),
-      ...Object.entries(like.wargear).map(([key, count]) => `${key}-x${count}`),
-      ...like.enhancements.map((enhancement) => `enhancement-${enhancement}`),
+      ...carriedAddress(like),
       ...(like.with === undefined ? [] : [like.with === ALONE ? ALONE : `with-${slug(like.with)}`]),
+      ...(like.partner ? carriedAddress(like.partner).map((part) => `with-${part}`) : []),
       ...(like.copies === undefined ? [] : [`units-${like.copies}`]),
     ].join('.')
 

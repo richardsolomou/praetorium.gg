@@ -20,7 +20,14 @@ const fielded = fieldedUnits(picks, (position) => units[position])
 const fields = (like: UnitLike) => fieldsLoadout({ unit: { in: [unitLikeText(like)], out: [] } }, 'necrons', fielded)
 
 test('a unit like this reads back from its address form', () => {
-  const like = { entryId: 'immortals', models: 10, wargear: { 'tesla-carbine': 5 }, enhancements: ['dread-majesty'], with: ALONE, copies: 2 }
+  const like = {
+    entryId: 'immortals',
+    models: 10,
+    wargear: { 'tesla-carbine': 5 },
+    enhancements: ['dread-majesty'],
+    with: ALONE,
+    copies: 2,
+  }
   expect(parseUnitLike(unitLikeText(like))).toEqual(like)
 })
 
@@ -34,6 +41,12 @@ test('one unit must fit every part, not one unit each', () => {
 
 test('the lord with an Enhancement is not the one leading destroyers', () => {
   expect(fields({ entryId: 'lord', enhancements: ['dread-majesty'], with: 'destroyers', wargear: {} })).toBe(false)
+})
+
+test('the unit joined to it must carry what is asked of it', () => {
+  expect(
+    fields({ entryId: 'lord', wargear: {}, enhancements: [], with: 'destroyers', partner: { models: 3, wargear: {}, enhancements: [] } }),
+  ).toBe(false)
 })
 
 test('copies counts exactly the units that fit the rest of the loadout', () => {

@@ -10,10 +10,9 @@ export type FieldedUnit = {
   models: number | null
   wargear: Readonly<Record<string, number>>
   enhancements: readonly string[]
-  /** The datasheets it forms one unit with. */
-  with: readonly string[]
+  /** The position of the pick it plays as one unit with: its own, or the bodyguard's it joined. */
+  unit: number
 }
-
 
 /** A unit's `with` when it forms its unit alone. */
 export const ALONE = 'alone'
@@ -40,70 +39,86 @@ export function fieldedUnits(
       models: unit?.size.models ?? null,
       wargear,
       enhancements: [...(unit?.enhancements ?? []), ...(unit?.upgrades ?? [])].map(routeSlug),
-      with: picks.flatMap((other, at) => (at !== position && hosts[at] === hosts[position] ? [other.entryId] : [])),
+      unit: hosts[position]!,
     }
   })
 }
 
+/** What a unit carries, each part also met by more, as ten tesla carbines meet a unit asked for with five. */
+export type Fielded = { models?: number; wargear: Readonly<Record<string, number>>; enhancements: readonly string[] }
+
 /**
- * A unit a list must field: its datasheet and only what the player asked for, each part also met by more, as ten tesla
- * carbines meet a unit asked for with five; with `copies`, exactly that many of its units must fit.
+ * A unit a list must field: its datasheet and only what the player asked for; with `copies`, exactly that many of its
+ * units must fit.
  */
-export type UnitLike = {
+export type UnitLike = Fielded & {
   entryId: string
-  models?: number
-  wargear: Readonly<Record<string, number>>
-  enhancements: readonly string[]
   /** A datasheet it forms one unit with, or `ALONE`. */
   with?: string
+  /** What the datasheet it forms one unit with carries. */
+  partner?: Fielded
   copies?: number
 }
 
+const fieldedText = (prefix: string, { models, wargear, enhancements }: Fielded) => [
+  ...(models === undefined ? [] : [`${prefix}m${models}`]),
+  ...Object.entries(wargear).map(([key, count]) => `${prefix}w${key}~${count}`),
+  ...enhancements.map((slug) => `${prefix}e${slug}`),
+]
+
 // Datasheet IDs, wargear keys and slugs hold no `_` or `~`.
-export function unitLikeText({ entryId, models, wargear, enhancements, with: partner, copies }: UnitLike) {
+export function unitLikeText(like: UnitLike) {
   return [
-    entryId,
-    ...(models === undefined ? [] : [`m${models}`]),
-    ...Object.entries(wargear).map(([key, count]) => `w${key}~${count}`),
-    ...enhancements.map((slug) => `e${slug}`),
-    ...(partner === undefined ? [] : [`a${partner}`]),
-    ...(copies === undefined ? [] : [`c${copies}`]),
+    like.entryId,
+    ...fieldedText('', like),
+    ...(like.with === undefined ? [] : [`a${like.with}`]),
+    ...(like.partner ? fieldedText('p', like.partner) : []),
+    ...(like.copies === undefined ? [] : [`c${like.copies}`]),
   ].join('_')
 }
 
 export function parseUnitLike(text: string): UnitLike | null {
   const [entryId, ...parts] = text.split('_')
   if (!entryId) return null
-  const like: { entryId: string; models?: number; wargear: Record<string, number>; enhancements: string[]; with?: string; copies?: number } =
-    { entryId, wargear: {}, enhancements: [] }
+  type Built = { models?: number; wargear: Record<string, number>; enhancements: string[] }
+  const own: Built = { wargear: {}, enhancements: [] }
+  const partner: Built = { wargear: {}, enhancements: [] }
+  let partnered = false
+  const like: { with?: string; copies?: number } = {}
   for (const part of parts) {
-    const value = part.slice(1)
-    if (part[0] === 'm' && Number(value) > 0) like.models = Number(value)
-    else if (part[0] === 'w') {
+    const ofPartner = part[0] === 'p'
+    const into = ofPartner ? partner : own
+    const kind = ofPartner ? part[1] : part[0]
+    const value = part.slice(ofPartner ? 2 : 1)
+    partnered ||= ofPartner
+    if (kind === 'm' && Number(value) > 0) into.models = Number(value)
+    else if (kind === 'w') {
       const [key, count] = value.split('~')
-      if (key && Number(count) > 0) like.wargear[key] = Number(count)
-    } else if (part[0] === 'e' && value) like.enhancements.push(value)
-    else if (part[0] === 'a' && value) like.with = value
-    else if (part[0] === 'c' && Number(value) > 0) like.copies = Number(value)
+      if (key && Number(count) > 0) into.wargear[key] = Number(count)
+    } else if (kind === 'e' && value) into.enhancements.push(value)
+    else if (!ofPartner && kind === 'a' && value) like.with = value
+    else if (!ofPartner && kind === 'c' && Number(value) > 0) like.copies = Number(value)
     else return null
   }
-  return like
+  return { entryId, ...own, ...like, ...(partnered ? { partner } : {}) }
 }
 
 /** A list's units read once for the loadout filters, as current datasheets whatever rules version it was built under. */
 export const readLoadout = (units: readonly FieldedUnit[], catalogueId: string): readonly FieldedUnit[] =>
-  units.map((unit) => ({
-    ...unit,
-    entryId: currentEntryId(unit.entryId, catalogueId),
-    with: unit.with.map((other) => currentEntryId(other, catalogueId)),
-  }))
+  units.map((unit) => ({ ...unit, entryId: currentEntryId(unit.entryId, catalogueId) }))
 
-const fitsLike = (like: UnitLike, unit: FieldedUnit) =>
-  unit.entryId === like.entryId &&
-  (like.models === undefined || unit.models === like.models) &&
-  Object.entries(like.wargear).every(([key, count]) => (unit.wargear[key] ?? 0) >= count) &&
-  like.enhancements.every((slug) => unit.enhancements.includes(slug)) &&
-  (like.with === undefined || (like.with === ALONE ? !unit.with.length : unit.with.includes(like.with)))
+const carries = (fielded: Fielded, unit: FieldedUnit) =>
+  (fielded.models === undefined || unit.models === fielded.models) &&
+  Object.entries(fielded.wargear).every(([key, count]) => (unit.wargear[key] ?? 0) >= count) &&
+  fielded.enhancements.every((slug) => unit.enhancements.includes(slug))
+
+const fitsLike = (like: UnitLike, unit: FieldedUnit, units: readonly FieldedUnit[]) => {
+  if (unit.entryId !== like.entryId || !carries(like, unit)) return false
+  const joined = units.filter((other) => other !== unit && other.unit === unit.unit)
+  if (like.with === undefined) return true
+  if (like.with === ALONE) return !joined.length
+  return joined.some((other) => other.entryId === like.with && (!like.partner || carries(like.partner, other)))
+}
 
 /** A Unit filter value asking how its datasheet was fielded, rather than a bare datasheet ID. */
 export const isLoadout = (value: string) => value.includes('_')
@@ -115,7 +130,7 @@ export function likesFitted(units: readonly FieldedUnit[], likes: readonly strin
   return likes.filter((text) => {
     const like = parseUnitLike(text)
     if (!like) return false
-    const fitting = units.filter((unit) => fitsLike(like, unit)).length
+    const fitting = units.filter((unit) => fitsLike(like, unit, units)).length
     return like.copies === undefined ? fitting > 0 : fitting === like.copies
   })
 }

@@ -2,7 +2,7 @@ import type { Attachment, AttachmentLimits, AttachmentParty } from '../../../cor
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
 import { isUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
 import { modelCountChoices } from '../../../core/unitSize'
-import { ALONE, isLoadout, parseUnitLike } from '../../../core/fieldedUnits'
+import { ALONE, isLoadout, parseUnitLike, type Fielded } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
 import { countLabel } from '../../../core/text'
 import { wargearKey } from '../../../core/wargearNames'
@@ -73,11 +73,17 @@ export function loadoutParts(text: string, unitName: (id: string) => string | un
   const like = parseUnitLike(text)
   if (!like) return []
   const named = (slug: string) => names.get(slug) ?? spelled(slug)
+  const carried = ({ models, wargear, enhancements }: Fielded) => [
+    ...(models === undefined ? [] : [countLabel(models, 'model')]),
+    ...Object.entries(wargear).map(([key, count]) => `${named(key)} ×${count}`),
+    ...enhancements.map(named),
+  ]
+  const partner = like.partner ? carried(like.partner).join(', ') : ''
   return [
-    ...(like.models === undefined ? [] : [countLabel(like.models, 'model')]),
-    ...Object.entries(like.wargear).map(([key, count]) => `${named(key)} ×${count}`),
-    ...like.enhancements.map(named),
-    ...(like.with === undefined ? [] : [like.with === ALONE ? 'on its own' : `with ${unitName(like.with) ?? like.with}`]),
+    ...carried(like),
+    ...(like.with === undefined
+      ? []
+      : [like.with === ALONE ? 'on its own' : `with ${unitName(like.with) ?? like.with}${partner ? ` (${partner})` : ''}`]),
     ...(like.copies === undefined ? [] : [countLabel(like.copies, 'unit')]),
   ]
 }
