@@ -41,7 +41,10 @@ export type TextFacts = {
   ownWeaponGrant?: GrantedWeaponKeyword
   ledWeaponGrant?: GrantedWeaponKeyword
   invulnerableSave?: string
-  /** A save only units with these keywords always have, as a Detachment rule gives some of its units. */
+  /**
+   * A save only models with these keywords always have, as a Detachment rule gives some of its models; a reader applies it
+   * per model, as `limitedDefences` does a profile's `modelKeywords`, never to a whole unit some of whose models lack them.
+   */
   invulnerableSaveFor?: { value: string; keywords: string[] }
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string

@@ -676,12 +676,12 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
 function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
-  const condition = {
+  const qualifiers = {
     ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
   }
-  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...condition }
+  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...qualifiers }
   return {
     written: grant.ability,
     recipient: grant.to,
@@ -689,7 +689,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.whileAttached ? { attached: true } : {}),
     ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
     ...(grant.linked ? { linked: true } : {}),
-    ...condition,
+    ...qualifiers,
   }
 }
 /** A keyword a rule gives, shown as an ability of that name. */
