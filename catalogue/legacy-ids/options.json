@@ -46135,17 +46135,6 @@
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/28d7-3dc4-b3be-bfed/7c19-8ddf-be7c-79c2|c6d4-1e2-e431-dddc": {
           "options": {}
         },
-        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|63b8-2670-2ea8-fcb3": {
-          "options": {
-            "blood-angels.furioso-dreadnought.furioso-dreadnought-heavy-frag-cannon-and-furioso-fist": {
-              "blood-angels.furioso-dreadnought.blood-talons-and-heavy-flamer": -1,
-              "blood-angels.furioso-dreadnought.blood-talons-and-meltagun": 1
-            },
-            "blood-angels.furioso-dreadnought.furioso-dreadnought-storm-bolter": {
-              "blood-angels.furioso-dreadnought.heavy-flamer": 1
-            }
-          }
-        },
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1|28d7-3dc4-b3be-bfed": {
           "options": {}
         },
@@ -46166,6 +46155,7 @@
       },
       "unit": "blood-angels.furioso-dreadnought",
       "unmatched": [
+        "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|63b8-2670-2ea8-fcb3",
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6",
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|fa86-4631-b0dc-edfb",
         "88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/e9ce-473d-365-aa3f/c91e-8c98-c270-48c9|46c7-1b00-3027-c45e",
