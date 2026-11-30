@@ -159,6 +159,8 @@ export type CombatRuleChoice = {
   armyWide?: true
   /** The keyword the units a player selects gain, as Halo Override: only they have an army-wide option picked for it. */
   selected?: string
+  /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
+  units?: { keywords: string[]; excludedKeywords?: string[] }
 }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {

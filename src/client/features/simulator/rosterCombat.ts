@@ -1,5 +1,4 @@
 import type { RosterPick } from '../../../core/roster'
-import { readableCombatant } from './readableRules'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 import type { combatantDatasheet } from '../../functions'
@@ -53,11 +52,10 @@ export function sealedCombatRoster(roster: { built?: Omit<BuiltRoster, 'units'> 
 }
 
 export function rosterCombatSnapshot(
-  combatant: ProjectedCombatant,
+  data: ProjectedCombatant,
   picks: readonly RosterPick[],
   live?: { units: NonNullable<CombatRoster['battle']>['units']; pickIndex: number },
 ): CombatantSnapshot {
-  const data = readableCombatant(combatant)
   const selections = combatRuleSelections(
     [...data.rules, ...data.companions.flatMap((member) => member.rules)],
     live
