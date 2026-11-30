@@ -46,7 +46,7 @@ export function trendingFilters(search: DiscoverSearch, factions: IndexedFaction
 
 /** The filter the page's address asks for, read against the faction index. An address can name any rules version of a faction. */
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {
-  const { faction, detachment, rules, size, disposition, legality, points, unit, copies, owner } = facetsOf(search, DISCOVERY_FACETS)
+  const { faction, detachment, rules, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
     const named = factions.find((entry) => entry.slug === slug)
     return named ? [currentCatalogueFamilyId(named.id)] : []
@@ -61,7 +61,6 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
     ...(legality ? { legality } : {}),
     ...(points ? { points } : {}),
     ...(unit ? { unit } : {}),
-    ...(copies ? { copies } : {}),
     ...(owner ? { owner: owner } : {}),
     ...(search.q ? { q: search.q } : {}),
   }
