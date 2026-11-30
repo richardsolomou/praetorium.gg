@@ -472,13 +472,13 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     check: 'datasheet',
     units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
     detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: 'the app (build 995) gives Watcher in the Dark’s Feel No Pain 4+ once per battle, after a mortal wound, against mortal wounds until the phase ends, which BSData prints as a standing ability',
+    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
   },
   {
     check: 'datasheet',
     units: /^adepta-sororitas\.canoness$/,
     detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: 'the app (build 995) limits the Null Rod’s Feel No Pain 4+ to mortal wounds and Psychic Attacks, which BSData prints as a Feel No Pain against all damage',
+    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
   },
   {
     check: 'wargear counts',
