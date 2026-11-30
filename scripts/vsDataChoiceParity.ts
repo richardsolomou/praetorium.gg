@@ -44,6 +44,8 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
+import { raisedLines } from './lib/raisedLines'
+import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { same } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
@@ -898,7 +900,27 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => !reachedByVs.has(key) && !bearerLines.has(key))
+      // A characteristic VS Data's rule for a carried wargear changes on its bearer, as a Relic Shield's Wounds, reaches the
+      // raised line the catalogue prints for it.
+      const raised = new Set(
+        [first, ...takes.map((take) => take.once)].flatMap((unit) => {
+          const sheet = combatSheet(vsPickOf(unit))
+          const carriedFacts = [...vsCarriedAbilities(definitions, unit)].map((id) => vsRecordFactsOf(loaded, `ability:${id}`)?.combat)
+          return sheet ? [...raisedLines(unitLines(sheet), carriedFacts)] : []
+        }),
+      )
+      const raisedReached = new Set(
+        catalogueBuilds.flatMap((pick) => {
+          const sheet = combatSheet(pick)
+          return (sheet ? unitLines(sheet) : []).flatMap((line) => {
+            const values = line.values.map((value) => value.value).join('/')
+            return raised.has(values) ? [`characteristic:${line.name}:${values}`] : []
+          })
+        }),
+      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter(
+        (key) => !reachedByVs.has(key) && !bearerLines.has(key) && !raisedReached.has(key),
+      )
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
