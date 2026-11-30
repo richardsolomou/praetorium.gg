@@ -4,15 +4,16 @@ name: Choice parity
 # before-and-after comparison runs here rather than on a contributor's machine. The code under test is checked out at
 # each commit, and both runs sync the snapshot pinned by `catalogue-from` (default `ref`), so the two compare like for like.
 # Dispatch only on this repository's own commits, never a fork's: catalogue:sync runs the ref's code with the snapshot read
-# key. Two commits whose CANONICAL_CATALOGUE_COMPILER_VERSION differ can't share a snapshot, so measure each on its own pin.
+# key. Pin the newer commit's snapshot: older code reads a newer snapshot, but a snapshot's summaries come from the
+# compiler that packed it.
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit, branch or tag to measure
+        description: Full commit SHA, branch or tag to measure
         required: true
       base:
-        description: Second commit to measure on the same snapshot (optional)
+        description: Second full commit SHA, branch or tag, measured on the same snapshot (needs dbe8b2749 or later)
         required: false
         default: ''
       edition:
@@ -20,7 +21,7 @@ on:
         required: true
         default: mfm-1-6
       catalogue-from:
-        description: Commit whose catalogue.json pin both runs sync (default ref)
+        description: Full commit SHA, branch or tag whose catalogue.json pin both runs sync (default ref)
         required: false
         default: ''
 
@@ -37,7 +38,9 @@ jobs:
         env:
           REF: ${{ inputs.ref }}
           BASE: ${{ inputs.base }}
-        run: echo "refs=$(jq -cn --arg ref "$REF" --arg base "$BASE" '[$ref, $base] | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "refs=$(jq -cn --arg ref "$REF" --arg base "$BASE" \
+            '[{name: "ref", ref: $ref}, {name: "base", ref: $base}] | map(select(.ref != ""))')" >> "$GITHUB_OUTPUT"
 
   parity:
     needs: refs
@@ -46,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+        include: ${{ fromJSON(needs.refs.outputs.refs) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,9 +72,10 @@ jobs:
         run: |
           mkdir -p data-dev/choice-parity
           git rev-parse HEAD > data-dev/choice-parity/commit.txt
+          cp catalogue.json data-dev/choice-parity/catalogue.json
           pnpm exec tsx scripts/vsDataChoiceParity.ts --edition "$EDITION" --list --json data-dev/choice-parity/choice.json > data-dev/choice-parity/list.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: choice-parity-${{ strategy.job-index }}
+          name: choice-parity-${{ matrix.name }}
           path: data-dev/choice-parity/
           retention-days: 7
