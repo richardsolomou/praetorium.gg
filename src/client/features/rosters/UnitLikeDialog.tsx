@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -66,7 +66,7 @@ export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-type Part = { id: string; label: string; like: Partial<UnitLike> }
+type Part = { id: string; label: string; like: Partial<UnitLike>; asked: boolean; ask: (asked: boolean) => void }
 
 function UnitLikeBuilder({
   units,
@@ -82,6 +82,8 @@ function UnitLikeBuilder({
   const [restoring, setRestoring] = useState(() => (initial && isLoadout(initial) ? parseUnitLike(initial) : null))
   const [alone, setAlone] = useState(false)
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set())
+  // Whether the unit's size is asked for: by default only once it differs from the size the unit is added at.
+  const [sizeAsked, setSizeAsked] = useState<boolean | null>(null)
   const chosen = offered.find((unit) => unit.id === entryId)
   const catalogueId = chosen?.catalogueId ?? ''
   const detachmentIds = useMemo(() => (catalogueId ? detachmentsOf(catalogueId) : []), [catalogueId, detachmentsOf])
@@ -101,6 +103,7 @@ function UnitLikeBuilder({
   useEffect(() => {
     resetPicks(first ? [first] : [])
     setDropped(new Set())
+    setSizeAsked(null)
     setAlone(false)
   }, [first, resetPicks])
   const choose = (value: string) => {
@@ -140,9 +143,10 @@ function UnitLikeBuilder({
   useEffect(() => {
     if (!restoring || !unit || !settled || own === undefined) return
     // Size first, since it sets how much wargear the unit has room for.
-    if (restoring.models !== undefined && unit.size.models !== restoring.models) {
+    if (restoring.models !== undefined) {
       const models = restoring.models
-      edit.resize(0, () => models)
+      setSizeAsked(true)
+      if (unit.size.models !== models) edit.resize(0, () => models)
       setRestoring({ ...restoring, models: undefined })
       return
     }
@@ -169,10 +173,20 @@ function UnitLikeBuilder({
     setRestoring(null)
   })
 
+  const droppable = (id: string) => ({
+    asked: !dropped.has(id),
+    ask: (asked: boolean) => setDropped(new Set(asked ? [...dropped].filter((held) => held !== id) : [...dropped, id])),
+  })
   const parts: Part[] = []
   if (unit && start) {
-    if (unit.size.models !== start.size.models)
-      parts.push({ id: 'models', label: countLabel(unit.size.models, 'model'), like: { models: unit.size.models } })
+    if (modelCountChoices(unit.size).length)
+      parts.push({
+        id: 'models',
+        label: countLabel(unit.size.models, 'model'),
+        like: { models: unit.size.models },
+        asked: sizeAsked ?? unit.size.models !== start.size.models,
+        ask: setSizeAsked,
+      })
     // Wargear the unit starts without is what was chosen; more of what it starts with only follows its size.
     const carried = new Set(start.wargear.map((piece) => wargearKey(piece.name)))
     const chosenWargear = new Map<string, { name: string; count: number }>()
@@ -181,13 +195,13 @@ function UnitLikeBuilder({
       if (!carried.has(key)) chosenWargear.set(key, { name: piece.name, count: (chosenWargear.get(key)?.count ?? 0) + piece.count })
     }
     for (const [key, { name, count }] of chosenWargear)
-      parts.push({ id: `w:${key}`, label: `${name} ×${count}`, like: { wargear: { [key]: count } } })
+      parts.push({ id: `w:${key}`, label: `${name} ×${count}`, like: { wargear: { [key]: count } }, ...droppable(`w:${key}`) })
     for (const name of [...unit.enhancements, ...unit.upgrades])
-      parts.push({ id: `e:${name}`, label: name, like: { enhancements: [routeSlug(name)] } })
-    if (partner) parts.push({ id: 'with', label: `With ${partner.name}`, like: { with: partner.id } })
-    else if (alone) parts.push({ id: 'with', label: 'On its own', like: { with: ALONE } })
+      parts.push({ id: `e:${name}`, label: name, like: { enhancements: [routeSlug(name)] }, ...droppable(`e:${name}`) })
+    if (partner) parts.push({ id: 'with', label: `With ${partner.name}`, like: { with: partner.id }, ...droppable('with') })
+    else if (alone) parts.push({ id: 'with', label: 'On its own', like: { with: ALONE }, ...droppable('with') })
   }
-  const kept = parts.filter((part) => !dropped.has(part.id))
+  const kept = parts.filter((part) => part.asked)
   const like = kept.reduce<UnitLike>(
     (whole, { like: part }) => ({
       ...whole,
@@ -286,7 +300,7 @@ function UnitLikeBuilder({
                 </>
               ) : null}
             </div>
-            {detachmentIds.length ? null : (
+            {detachmentIds.length || !unit?.keywords.some((keyword) => keyword.toLowerCase() === 'character') ? null : (
               <p className="text-xs text-dim">Choose a Detachment in the filters to pick an Enhancement for it.</p>
             )}
             <Loadout
@@ -297,6 +311,7 @@ function UnitLikeBuilder({
               picks={picks.positioned}
               pickIndex={0}
               embedded
+              controlsOnly
               controlsDisabled={!ready}
               onChoose={(key, id) => edit.choose(0, key, id)}
               onSpread={(key, update) => edit.spread(0, key, update)}
@@ -310,21 +325,31 @@ function UnitLikeBuilder({
             <span className="text-dim">Searching for</span>
             <span className="chip">{chosen?.name}</span>
             {parts.map((part) =>
-              dropped.has(part.id) ? null : (
+              part.asked ? (
                 <span key={part.id} className="chip inline-flex items-center gap-1">
                   {part.label}
                   <button
                     type="button"
                     aria-label={`Don't ask for ${part.label}`}
-                    onClick={() => setDropped(new Set([...dropped, part.id]))}
+                    onClick={() => part.ask(false)}
                     className="text-faint hover:text-bone"
                   >
                     <X className="size-3.5" aria-hidden />
                   </button>
                 </span>
+              ) : (
+                <button
+                  key={part.id}
+                  type="button"
+                  onClick={() => part.ask(true)}
+                  className="chip inline-flex items-center gap-1 border-dashed text-dim hover:text-bone"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  {part.label}
+                </button>
               ),
             )}
-            {parts.length ? null : <span className="text-dim">any loadout. Change the unit above to ask for more.</span>}
+            {kept.length ? null : <span className="text-dim">any loadout</span>}
           </div>
         ) : null}
         <div className="flex justify-end gap-2">

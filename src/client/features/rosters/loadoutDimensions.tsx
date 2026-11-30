@@ -1,4 +1,7 @@
-import type { Attachment, AttachmentLimits } from '../../../core/attach'
+import type { Attachment, AttachmentLimits, AttachmentParty } from '../../../core/attach'
+import { newHosts, newJoiners } from '../../../core/attachmentOptions'
+import { isUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
+import { modelCountChoices } from '../../../core/unitSize'
 import { ALONE, isLoadout, parseUnitLike } from '../../../core/fieldedUnits'
 import type { Facet } from '../../../core/listFilter'
 import { routeSlug } from '../../../core/slug'
@@ -19,6 +22,28 @@ export type OfferedUnit = {
   attachmentCategories?: readonly string[]
   unattachable?: true
   search: { keywords: readonly string[] } | null
+}
+
+/** Every unit an army offers, priced as one list, which says what each can be set to. */
+type PricedUnit = AttachmentParty & {
+  entryId: string
+  size: { min: number; max: number; options?: readonly number[] }
+  choices: readonly { key: string; name: string; options: readonly { name?: string }[] }[]
+}
+
+/** The datasheets with something to set in the loadout dialog: a size, wargear, an Enhancement, or a unit to attach. */
+export function settableUnits(priced: readonly PricedUnit[], offered: readonly OfferedUnit[], catalogueId: string) {
+  const picks = priced.map((_, key) => ({ key }))
+  const candidates = offered.filter((unit) => unit.catalogueId === catalogueId)
+  return priced.flatMap((unit, at) => {
+    const others = candidates.filter((other) => other.id !== unit.entryId)
+    const settable =
+      modelCountChoices(unit.size).length > 0 ||
+      unit.choices.some((choice) => choice.key !== VS_ALLEGIANCE && !(unit.size.options?.length && isUnitCompositionChoice(choice))) ||
+      newHosts(others, picks, priced, at).length > 0 ||
+      newJoiners(others, picks, priced, at).length > 0
+    return settable ? [unit.entryId] : []
+  })
 }
 
 /** Names for the wargear and Enhancement slugs a unit like this is written in, from priced units of its datasheet. */

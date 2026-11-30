@@ -91,8 +91,8 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
-import { copiesDimension, keptCopies, loadoutNames, loadoutParts, withLoadouts } from './loadoutDimensions'
-import { isLoadout, parseUnitLike } from '../../../core/fieldedUnits'
+import { copiesDimension, keptCopies, loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
+import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
@@ -201,7 +201,6 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
   )
   const chosenUnits = facets.unit?.in ?? []
   const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
-  const likes = unitValues.filter(isLoadout)
   const unique = uniqueBy(offered, (unit) => unit.id)
   const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
   // The Detachments chosen for one faction, which offer its Enhancements.
@@ -209,25 +208,25 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
     (facets.detachment?.in ?? []).filter((id) =>
       chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
     )
-  // Loadouts name their wargear and Enhancements as a price of their datasheets spells them.
-  const likedUnits = likes.flatMap((text) => parseUnitLike(text)?.entryId ?? [])
-  const likeNames = loadoutNames(
-    useQueries({
-      queries: chosenFactions.map((faction) => {
-        const picks = unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction && likedUnits.includes(unit.id))
-        return {
-          ...priceQuery(
-            faction.id,
-            detachmentsOf(faction.id),
-            null,
-            2_000,
-            picks.map(({ id }) => ({ entryId: id })),
-          ),
-          enabled: picks.length > 0,
-        }
-      }),
-    }).flatMap(({ data }) => data?.units ?? []),
-  )
+  // Every unit each army offers, priced as one list: what each can be set to, and how a loadout names its wargear and
+  // Enhancements. An allied unit prices only within its own army, so it has no loadout to set.
+  const armies = useQueries({
+    queries: chosenFactions.map((faction) => {
+      const picks = unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
+      return {
+        ...priceQuery(
+          faction.id,
+          detachmentsOf(faction.id),
+          null,
+          2_000,
+          picks.map(({ id }) => ({ entryId: id })),
+        ),
+        enabled: picks.length > 0,
+      }
+    }),
+  })
+  const settable = new Set(armies.flatMap(({ data }, index) => (data ? settableUnits(data.units, unique, chosenFactions[index]!.id) : [])))
+  const likeNames = loadoutNames(armies.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
   const own = new Set(chosenFactions.map((faction) => faction.displayName))
@@ -266,6 +265,7 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
       edit: {
         label: (option) => (isLoadout(option.value) ? `Edit loadout: ${option.label}` : `Set a loadout for ${option.label}`),
         onEdit: setRefining,
+        offers: (value) => isLoadout(value) || settable.has(value),
       },
     },
     copiesDimension(chosenUnits, unique),

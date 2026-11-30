@@ -56,8 +56,8 @@ export type FilterDimension = {
   refuse?: (value: string, others: readonly string[]) => string | null
   /** Why this value cannot be chosen however the others are matched, such as when no list has it beside the other filters. */
   unavailable?: (value: string) => string | null
-  /** A button beside each value that refines it, as a unit's loadout refines the unit. */
-  edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void }
+  /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
+  edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
 }
 
 const SEARCHABLE_FROM = 8
@@ -617,7 +617,7 @@ function FacetRow({
           {choice}
         </button>
       )}
-      {edit ? (
+      {edit?.offers(option.value) ? (
         <button
           type="button"
           aria-label={edit.label(option)}
