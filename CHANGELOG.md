@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.2 (2026-11-30)
+
+### Patch Changes
+
+- aeac2b8: [rosters] Tournament lists stay ready right after an update even when their saved details change shape, instead of waiting for the first visitor or re-import.
+
 ## 0.285.1 (2026-11-30)
 
 ### Patch Changes
