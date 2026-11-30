@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { battleSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { useDateFormatting } from '../../dates'
@@ -108,19 +109,15 @@ export function RosterSummary({
 
   return (
     // A phone puts the name beside the points and gives the army and details lines the full width beneath; a wider screen keeps the points in a column of their own.
-    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-left">
-      <span
-        className={`row-span-2 flex size-7 items-center justify-center sm:size-9 ${differences ? 'sm:row-span-4' : 'sm:row-span-3'} sm:self-center`}
-      >
+    <span className={SUMMARY_GRID}>
+      <span className={`${SUMMARY_MARK} ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}>
         {faction ? (
           <FactionMark faction={faction} className="size-7 sm:size-9" />
         ) : factionLoading ? (
           <Skeleton className="size-7 sm:size-8" />
         ) : null}
       </span>
-      <span className="min-w-0 self-center text-base leading-tight font-bold break-words text-bone sm:truncate">
-        {rosterTitle(roster, faction, label)}
-      </span>
+      <span className={SUMMARY_TITLE}>{rosterTitle(roster, faction, label)}</span>
       <RosterStanding
         roster={roster}
         points={points}
@@ -131,10 +128,7 @@ export function RosterSummary({
         legal={showLegality && points != null && !problem}
         className={`col-start-3 row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
       />
-      <span
-        data-slot="roster-chips"
-        className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1"
-      >
+      <span data-slot="roster-chips" className={SUMMARY_CHIPS}>
         {faction || detachments.length ? (
           <span className="min-w-0">{[faction?.displayName, ...detachments].filter(Boolean).join(' · ')}</span>
         ) : null}
@@ -143,7 +137,7 @@ export function RosterSummary({
         {showLock && roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
       </span>
-      <span data-slot="roster-details" className="col-span-2 col-start-2 block text-2xs text-faint sm:col-span-1">
+      <span data-slot="roster-details" className={SUMMARY_DETAILS}>
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
         {showLegality || !roster.visibility ? null : <span className="sm:hidden">{VISIBILITY_NAME[roster.visibility]} · </span>}
         {dateLabel} {date(roster.updatedAt)}
@@ -157,6 +151,52 @@ export function RosterSummary({
           <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
         </span>
       ) : null}
+    </span>
+  )
+}
+
+const SUMMARY_GRID = 'grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-left'
+const SUMMARY_MARK = 'row-span-2 flex size-7 items-center justify-center sm:size-9 sm:self-center'
+const SUMMARY_TITLE = 'min-w-0 self-center text-base leading-tight font-bold break-words text-bone sm:truncate'
+const SUMMARY_CHIPS = 'col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1'
+const SUMMARY_DETAILS = 'col-span-2 col-start-2 block text-2xs text-faint sm:col-span-1'
+
+/** Text kept invisible under a skeleton, so the placeholder takes the box that text takes in the same type. */
+export function SkeletonText({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cn('relative inline-flex max-w-full', className)}>
+      <span className="invisible">{children}</span>
+      <Skeleton className="absolute inset-0" />
+    </span>
+  )
+}
+
+/**
+ * A roster summary still loading, laid out by the same grid and type as `RosterSummary`, so the real one lands in place.
+ * Its sample text runs as long as a typical list's, so it wraps where theirs does on a phone.
+ */
+export function RosterSummarySkeleton() {
+  return (
+    <span className={SUMMARY_GRID} aria-hidden>
+      <span className={`${SUMMARY_MARK} sm:row-span-3`}>
+        <Skeleton className="size-7 sm:size-9" />
+      </span>
+      <span className={SUMMARY_TITLE}>
+        <SkeletonText>A list name</SkeletonText>
+      </span>
+      <span className="col-start-3 row-start-1 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">
+        <SkeletonText className="figure ml-auto flex w-fit text-xl leading-none sm:text-2xl">
+          2000<span className="text-base">/2000</span>
+        </SkeletonText>
+        <SkeletonText className="mt-1 ml-auto flex w-fit text-2xs">Legal</SkeletonText>
+      </span>
+      <span className={SUMMARY_CHIPS}>
+        <SkeletonText>Faction Name · Detachment Name</SkeletonText>
+        <SkeletonText className={OUTLINE_TAG}>Take and Hold</SkeletonText>
+      </span>
+      <span className={SUMMARY_DETAILS}>
+        <SkeletonText>Strike Force · 12 units · updated 30 Nov 2026</SkeletonText>
+      </span>
     </span>
   )
 }

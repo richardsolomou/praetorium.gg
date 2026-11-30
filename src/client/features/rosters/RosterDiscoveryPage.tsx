@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Copy, Eye, ScrollText, Swords, Users } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -52,7 +52,17 @@ import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
 import { RosterImport } from './RosterImport'
 import { SectionHeading } from '../../components/SectionHeading'
-import { ROSTER_ROW, ROSTER_ROW_ACTIONS, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from './RosterSummary'
+import {
+  ROSTER_ROW,
+  ROSTER_ROW_ACTIONS,
+  ROSTER_ROW_FOOT,
+  ROSTER_ROW_LINK,
+  ROSTER_ROWS,
+  RosterSummary,
+  RosterSummarySkeleton,
+  rosterTitle,
+  SkeletonText,
+} from './RosterSummary'
 import { RosterViews } from './RosterViews'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
@@ -87,6 +97,8 @@ type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
 type Discovered = Omit<DiscoveredPage['rosters'][number], 'activity'>
 type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
+/** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
+const SCREEN_ROWS = 10
 const RULES_LABEL: Record<RulesVersionStatus, string> = { current: 'Current', archived: 'Archived', preview: 'Preview' }
 const RULES_GROUPS = ungrouped(RULES_VERSION_STATUSES.map((status) => ({ label: RULES_LABEL[status], value: status })))
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
@@ -414,7 +426,6 @@ export function RosterDiscoveryPage({ view, search }: { view: RosterAudience | '
 
         {discover ? (
           <DiscoverResults
-            key={JSON.stringify(search)}
             search={search}
             factions={factions}
             dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
@@ -636,7 +647,7 @@ function DiscoverResults({
   const visible = rankFirst
     ? rankedRows
     : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
-  const ordered = uniqueBy(visible, (row) => row.key)
+  const merged = uniqueBy(visible, (row) => row.key)
   const pending = rankFirst
     ? ranked.isPending
     : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
@@ -649,6 +660,17 @@ function DiscoverResults({
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
+  // The feeds merge by date, so a new answer can show only its newest few rows until each feed reads further. The rows on
+  // screen stay until the new ones fill a screen, or are all there are, so the list never shrinks to a row and regrows.
+  const filled = !pending && !updating && (merged.length >= SCREEN_ROWS || !canFetch)
+  const mergedKey = merged.map((row) => row.key).join(' ')
+  const [held, setHeld] = useState({ key: '', rows: [] as DiscoverRow[] })
+  if (filled && held.key !== mergedKey) setHeld({ key: mergedKey, rows: merged })
+  const ordered = filled ? merged : held.rows
+  const filling = !filled && !pending && !updating && canFetch && !fetching && !next.isFetchNextPageError
+  useEffect(() => {
+    if (filling) void next.fetchNextPage({ cancelRefetch: false })
+  }, [filling, next])
   const results = useRef<HTMLElement>(null)
   const scroll = useDiscoverReloadScroll({
     container: results,
@@ -679,7 +701,7 @@ function DiscoverResults({
         </div>
       ))}
       {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
-      {pending ? (
+      {pending || (!filled && !ordered.length) ? (
         <div aria-busy="true" className={ROSTER_ROWS}>
           <output className="sr-only">Loading lists…</output>
           <DiscoveredRosterSkeleton />
@@ -739,7 +761,7 @@ function DiscoverResults({
       ) : !canFetch && !checking && !failures.length ? (
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
       ) : null}
-      {!pending && canFetch ? (
+      {filled && canFetch ? (
         next.isFetchNextPageError ? (
           <Button variant="outline" onClick={loadMore}>
             Retry loading more lists
@@ -980,32 +1002,24 @@ function DiscoveredRoster({
   )
 }
 
-/** Rows still to come, drawn as a roster row is laid out: its faction mark, name, army and size lines, total, and foot. */
+/** Rows still to come, laid out as a roster row is, so the lists land where their placeholders stood. */
 function DiscoveredRosterSkeleton() {
-  // Enough to fill a tall screen, so no gap opens below them before the lists arrive.
-  return Array.from({ length: 10 }, (_, index) => (
+  return Array.from({ length: SCREEN_ROWS }, (_, index) => (
     <div key={index} className={ROSTER_ROW} aria-hidden>
       <div className={ROSTER_ROW_LINK}>
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Skeleton className="size-7 shrink-0 sm:size-9" />
-          <div className="min-w-0 flex-1 space-y-2 py-0.5">
-            <Skeleton className="h-4 w-2/5" />
-            <Skeleton className="h-3.5 w-3/5" />
-            <Skeleton className="h-3 w-1/2" />
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            <Skeleton className="h-6 w-24" />
-            <Skeleton className="h-3 w-10" />
-          </div>
-        </div>
+        <RosterSummarySkeleton />
       </div>
       <div className={ROSTER_ROW_FOOT}>
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-3 w-28" />
-        <div className={ROSTER_ROW_ACTIONS}>
-          <Skeleton className="mr-auto h-4 w-16 sm:mr-0" />
-          <Skeleton className="h-8 w-24" />
-        </div>
+        <SkeletonText className="chip shrink-0">Tournament top four</SkeletonText>
+        <SkeletonText>Shared at an event by a player</SkeletonText>
+        <span className={ROSTER_ROW_ACTIONS}>
+          <SkeletonText className="mr-auto sm:mr-0">0 copies 0 opens</SkeletonText>
+          <SkeletonText>
+            <Button variant="ghost" size="sm" tabIndex={-1}>
+              <Copy /> Duplicate
+            </Button>
+          </SkeletonText>
+        </span>
       </div>
     </div>
   ))
