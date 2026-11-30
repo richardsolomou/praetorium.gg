@@ -7,8 +7,8 @@ import { addItems, fromWtcText } from './wtcText'
 const footer = /^(?:```\w*|(?:App: \S+ \| )?Data: v\d+|Created with Warscribe\b.*|(?:https?:\/\/)?40k\.warscribe\.app\/?)$/i
 const frame = /^═{3,}$/
 const section = /^[A-Z][A-Z -]*[A-Z](?: ·{2,} [\d,]+)?$/
-const dottedUnit = /^(.+?)(?: \((\d+) models?\))? ·{2,} [\d,]+(\s+★ Warlord)?$/
-const pricedUnit = /^(.+?) \([\d,]+ points\)(?: \[(\d+) models?\])?$/
+const dottedUnit = /^(?<name>.+?)(?: \((?<models>\d+) models?\))? ·{2,} (?<points>[\d,]+)(?<warlord>\s+★ Warlord)?$/
+const pricedUnit = /^(?<name>.+?) \((?<points>[\d,]+) points\)(?: \[(?<models>\d+) models?\])?$/
 
 /** A Warscribe share link names its detachments and wargear by Warscribe's private ids, so only its text export can be read. */
 export const isWarscribeLink = (input: string) => /^(?:https?:\/\/)?(?:[\w-]+\.)?warscribe\.app(?:[/?#]\S*)?$/i.test(input.trim())
@@ -131,7 +131,15 @@ function withUnits(lines: readonly string[], unitLine: RegExp, setup: Omit<TextR
     }
     const unit = line.match(unitLine)
     if (unit) {
-      current = { name: unit[1]!.trim(), models: Number(unit[2] ?? 1), selections: [], leading: null, warlord: Boolean(unit[3]) }
+      const { name, models, points, warlord } = unit.groups!
+      current = {
+        name: name!.trim(),
+        models: Number(models ?? 1),
+        points: printedNumber(points!),
+        selections: [],
+        leading: null,
+        warlord: Boolean(warlord),
+      }
       units.push(current)
       continue
     }

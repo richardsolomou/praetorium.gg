@@ -2,7 +2,7 @@ import { attachGroups, type AttachedGroup, type TextRoster, type TextRosterUnit 
 import { printedNumber } from './text'
 
 const rule = /^─{10,}$/
-const unitLine = /^(?:└\s*(?:Leads|Supports):\s*)?(.+?)(?:\s+×(\d+))?(?:\s+(?:\((\d[\d,]*) pts\)|—\s+\d[\d,]* pts))?((?:\s+·\s+[^·]+)*)$/
+const unitLine = /^(?:└\s*(?:Leads|Supports):\s*)?(.+?)(?:\s+×(\d+))?(?:\s+(?:\((\d[\d,]*) pts\)|—\s+(\d[\d,]*) pts))?((?:\s+·\s+[^·]+)*)$/
 
 const codex = /\s*\(Codex\)(?=,|$)/gi
 
@@ -72,9 +72,10 @@ export function fromWarmindText(input: string): TextRoster | null {
       // Warmind marks a codex datasheet, as "Trajann Valoris (Codex)".
       name: unit[1]!.trim().replace(codex, ''),
       models: Number(unit[2] ?? 1),
+      ...((unit[3] ?? unit[4]) ? { points: printedNumber((unit[3] ?? unit[4])!) } : {}),
       selections: [],
       leading: null,
-      warlord: /·\s*Warlord\b/.test(unit[4] ?? ''),
+      warlord: /·\s*Warlord\b/.test(unit[5] ?? ''),
     }
     units.push(current)
     if (trimmed.startsWith('└')) {

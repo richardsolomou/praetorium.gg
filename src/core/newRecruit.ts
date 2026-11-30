@@ -3,7 +3,7 @@ import { plainQuotes, printedNumber } from './text'
 import { defaultListName, type TextRoster, type TextRosterUnit, WTC_SECTION } from './textRoster'
 import { GAME_SIZES } from './battle'
 
-const unitHeader = /^(?:Char\d+:\s*)?(\d+)x\s+(.+?)\s+\(\d[\d,]*\s*(?:pts?|points?)\)(?::\s*(.*))?$/i
+const unitHeader = /^(?:Char\d+:\s*)?(\d+)x\s+(.+?)\s+\((\d[\d,]*)\s*(?:pts?|points?)\)(?::\s*(.*))?$/i
 const modelLine = /^[•*]\s*(\d+)x\s+([^:]+?)(?::\s*(.*))?$/
 
 /** A New Recruit link, which opens the list in New Recruit and carries none of it. */
@@ -240,12 +240,13 @@ export function newRecruitUnits(lines: readonly string[], native = false) {
       current = {
         name: header[2]!.trim(),
         models: Number(header[1]!),
+        points: printedNumber(header[3]!),
         selections: [],
         leading: null,
         leader: null,
         warlord: false,
       }
-      addDetails(current, header[3] ?? '', 1)
+      addDetails(current, header[4] ?? '', 1)
       units.push(current)
       continue
     }

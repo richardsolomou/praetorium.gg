@@ -397,8 +397,15 @@ TOTAL ARMY POINTS: 600pts`
 
     it('reads model counts and skips the closing points total', () => {
       expect(fromBattleBaseText(handEdited)?.units).toEqual([
-        { name: 'Lokhust Lord', models: 1, leading: null, warlord: true, selections: [{ name: "Lord's blade", count: 1 }] },
-        { name: 'Lokhust Destroyers', models: 6, leading: null, warlord: false, selections: [{ name: 'Gauss cannon', count: 6 }] },
+        { name: 'Lokhust Lord', models: 1, points: 70, leading: null, warlord: true, selections: [{ name: "Lord's blade", count: 1 }] },
+        {
+          name: 'Lokhust Destroyers',
+          models: 6,
+          points: 170,
+          leading: null,
+          warlord: false,
+          selections: [{ name: 'Gauss cannon', count: 6 }],
+        },
       ])
     })
   })

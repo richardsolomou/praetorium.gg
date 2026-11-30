@@ -59,6 +59,7 @@ Mission: Purge the Foe
       name: 'Overlord',
       models: null,
       defaultSize: true,
+      points: 90,
       selections: [
         { name: 'Enhancement: Destroyer Ankh', count: 1 },
         { name: 'Staff of light', count: 1 },
@@ -68,6 +69,14 @@ Mission: Purge the Foe
       attachedToEntry: 1,
       noteOrWargear: 'Staff of light',
     },
-    { name: 'Immortals', models: 5, selections: [{ name: 'Tesla carbine', count: 5 }], leading: null, warlord: false, entry: 1 },
+    {
+      name: 'Immortals',
+      models: 5,
+      points: 65,
+      selections: [{ name: 'Tesla carbine', count: 5 }],
+      leading: null,
+      warlord: false,
+      entry: 1,
+    },
   ])
 })

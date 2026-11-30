@@ -37,6 +37,8 @@ export function fromListForgeSimpleText(input: string): TextRoster | null {
     const row = line.match(/^(\S.*?) \((\d[\d,]*) pts\)$/i)
     if (!row || line.includes(':')) return null
     const members: TextRosterUnit[] = []
+    // A row prices one unit only where it holds one, as "Hive Tyrant (230 pts)" does and "2x Zoanthropes" or a group does not.
+    const alone = /^(?!\d+x)[^+]*$/i.test(row[1]!) ? { points: printedNumber(row[2]!) } : {}
     for (const member of row[1]!.split(' + ')) {
       const [, copies, size, label] = member.match(/^(?:(\d+)x\s*)?(?:(\d+)\s+)?(\S.*?)$/i) ?? []
       const name = label?.replace(/ - Warlord$/i, '')
@@ -45,7 +47,7 @@ export function fromListForgeSimpleText(input: string): TextRoster | null {
       const models = size ? Number(size) : null
       if (count < 1 || units.length + count > 100 || (models !== null && (!Number.isSafeInteger(models) || models < 1))) return null
       for (let i = 0; i < count; i++) {
-        const unit: TextRosterUnit = { name, models, defaultSize: true, selections: [], leading: null, warlord: name !== label }
+        const unit: TextRosterUnit = { name, models, defaultSize: true, selections: [], leading: null, warlord: name !== label, ...alone }
         members.push(unit)
         units.push(unit)
       }
@@ -127,22 +129,22 @@ export function fromListForgeShortText(input: string): TextRoster | null {
   const units: TextRosterUnit[] = []
   const groups: AttachedGroup[] = []
   for (const line of body) {
-    const members = line
-      .match(unitHeader)![1]!
-      .split(' + ')
-      .map((member) => {
-        const [, copies, name, items] = member.match(/^(?:(\d+)x\s+)?([^:]+?)(?::\s*(.*))?$/)!
-        const unit: TextRosterUnit = { name: name!.trim(), selections: [], leading: null, warlord: false }
-        // A comma inside brackets is part of the item, as "Drakolithe (Once per battle, per token)".
-        for (const item of items ? items.split(/,\s+(?![^()]*\))/) : []) {
-          // A counted model's own wargear can follow it in brackets, as "6x Kataphron Destroyer (Kataphron plasma culverin &
-          // Cognis flamer)"; other brackets qualify the item, as "Furious Assault (Upgrade)".
-          const [, count, piece, carried] = item.match(/^(\d+)x\s+(.+?)\s+\(([^()]+)\)$/) ?? item.match(/^(?:(\d+)x\s+)?(.+)$/)!
-          addItem(unit, piece!, Number(count ?? 1))
-          for (const held of carried?.split(/\s+&\s+/) ?? []) addItem(unit, held, Number(count ?? 1), piece)
-        }
-        return { unit, copies: Number(copies ?? 1) }
-      })
+    const [, row, price] = line.match(unitHeader)!
+    const listed = row!.split(' + ')
+    const members = listed.map((member) => {
+      const [, copies, name, items] = member.match(/^(?:(\d+)x\s+)?([^:]+?)(?::\s*(.*))?$/)!
+      const alone = listed.length === 1 && !copies ? { points: printedNumber(price!) } : {}
+      const unit: TextRosterUnit = { name: name!.trim(), selections: [], leading: null, warlord: false, ...alone }
+      // A comma inside brackets is part of the item, as "Drakolithe (Once per battle, per token)".
+      for (const item of items ? items.split(/,\s+(?![^()]*\))/) : []) {
+        // A counted model's own wargear can follow it in brackets, as "6x Kataphron Destroyer (Kataphron plasma culverin &
+        // Cognis flamer)"; other brackets qualify the item, as "Furious Assault (Upgrade)".
+        const [, count, piece, carried] = item.match(/^(\d+)x\s+(.+?)\s+\(([^()]+)\)$/) ?? item.match(/^(?:(\d+)x\s+)?(.+)$/)!
+        addItem(unit, piece!, Number(count ?? 1))
+        for (const held of carried?.split(/\s+&\s+/) ?? []) addItem(unit, held, Number(count ?? 1), piece)
+      }
+      return { unit, copies: Number(copies ?? 1) }
+    })
     for (const { unit, copies } of members) for (let copy = 0; copy < copies; copy++) units.push(copy ? structuredClone(unit) : unit)
     if (members.length > 1) groups.push(bodyguardLast(members.map(({ unit }) => unit)))
   }
@@ -236,7 +238,7 @@ function readBody(lines: readonly string[]): Pick<TextRoster, 'units' | 'unread'
     }
     if (header) {
       top = null
-      current = { name: header[1]!.trim(), selections: [], leading: null, warlord: false }
+      current = { name: header[1]!.trim(), selections: [], leading: null, warlord: false, points: printedNumber(header[2]!) }
       units.push(current)
       members?.push(current)
       continue

@@ -193,6 +193,7 @@ Roster entry: 1`)
       {
         name: 'Test Leader',
         models: 1,
+        points: 60,
         entry: 1,
         leading: null,
         leader: null,

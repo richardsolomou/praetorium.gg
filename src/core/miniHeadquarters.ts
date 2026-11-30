@@ -8,7 +8,7 @@ const disposition = field('Disposition')
 const detachmentHeading = field('Détachements')
 const warlordField = field('Seigneur de guerre')
 /** "Infanterie 3 : 10 Véroleux [65pts] wargear", indented with "|" when the unit is attached to the one above. */
-const unitLine = /^(\|\s*)?[^\d:|]+?\s\d+\s*:\s*(?:\[(?:Meneur|Appui)\]\s*)?(?:(\d+)\s+)?(.+?)\s*\[\d+\s*pts?\](.*)$/i
+const unitLine = /^(\|\s*)?[^\d:|]+?\s\d+\s*:\s*(?:\[(?:Meneur|Appui)\]\s*)?(?:(\d+)\s+)?(.+?)\s*\[(?<points>\d+)\s*pts?\](.*)$/i
 const warlordMark = /[[(]\s*Seigneur de guerre\s*[\])]|\bSeigneur de guerre\s*$/i
 const enhancement = /^Optimisations?\s*:\s*(.+)$/i
 const separator = /^[+-]{6,}$/
@@ -56,12 +56,13 @@ export function fromMiniHeadquartersText(input: string): TextRoster | null {
     if (!line || separator.test(line) || detachments.includes(line)) continue
     const unit = raw.match(unitLine)
     if (unit) {
-      const rest = unit[4]!
+      const rest = unit[5]!
       current = {
         name: unit[3]!.replace(warlordMark, '').trim(),
         selections: [],
         leading: null,
         warlord: warlordMark.test(unit[3]!) || warlordMark.test(rest),
+        points: Number(unit.groups!.points),
         ...(unit[2] ? { models: Number(unit[2]) } : {}),
       }
       units.push(current)

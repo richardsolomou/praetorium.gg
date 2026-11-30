@@ -47,7 +47,14 @@ export function fromWarOrganText(input: string): TextRoster | null {
     }
     const unit = trimmed.match(unitLine)
     if (unit) {
-      current = { name: unit[1]!, selections: [], leading: null, warlord: false, ...(group ? { group } : {}) }
+      current = {
+        name: unit[1]!,
+        selections: [],
+        leading: null,
+        warlord: false,
+        points: printedNumber(unit[3]!),
+        ...(group ? { group } : {}),
+      }
       const nickname = unit[2] && textNickname(unit[2])
       if (nickname) current.nickname = nickname
       units.push(current)

@@ -128,6 +128,7 @@ function officialUnits(lines: readonly string[]) {
         selections: [],
         leading: null,
         warlord: false,
+        points: printedNumber(header[2]!),
         ...(sized ? { models: Number(sized[1]) } : {}),
       }
       units.push(current)

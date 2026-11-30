@@ -3,7 +3,7 @@ import { printedNumber } from './text'
 
 const total = /^(\d[\d,]*)\/(\d[\d,]*) pts$/
 const priced = /^(.+?) \[\d[\d,]* pts\]$/
-const unitLine = /^(.+?) \[\d[\d,]* pts\](?: \((\d+) models?\))?( - Warlord)?$/
+const unitLine = /^(.+?) \[(\d[\d,]*) pts\](?: \((\d+) models?\))?( - Warlord)?$/
 const counted = /^(\d+)×\s*(.+)$/
 const italic = /^\*(.+)\*$/
 
@@ -51,12 +51,13 @@ export function fromFortyKAppText(input: string): TextRoster | null {
         label: unit[1]!,
         unit: {
           name: unit[1]!,
-          models: unit[2] ? Number(unit[2]) : null,
+          models: unit[3] ? Number(unit[3]) : null,
           // It prints no count for a lone model, nor for a character's fixed retinue, as Canis Rex's Sir Hekhtur.
-          ...(unit[2] ? {} : { defaultSize: true }),
+          ...(unit[3] ? {} : { defaultSize: true }),
+          points: printedNumber(unit[2]!),
           selections: [],
           leading: null,
-          warlord: !!unit[3],
+          warlord: !!unit[4],
         },
         notes: [],
       }

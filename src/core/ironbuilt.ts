@@ -61,7 +61,7 @@ export function fromIronbuiltText(input: string): TextRoster | null {
       // A unit that no "↳ Attached to:" led into ends its group.
       if (group && group.length && !leading) close()
       leading = false
-      current = { name: unit[1]!.trim(), selections: [], leading: null, warlord: Boolean(unit[2]) }
+      current = { name: unit[1]!.trim(), selections: [], leading: null, warlord: Boolean(unit[2]), points: printedNumber(unit[3]!) }
       units.push(current)
       group?.push(current)
       continue

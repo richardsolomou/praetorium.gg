@@ -178,8 +178,16 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
     if (isUnit(line)) {
       // BattleBase prints a unit's size after its name, as "Intercessor Squad x5".
-      const [, name, models] = price(line)!.name.match(/^(.*?)(?:\s+x(\d+))?$/)!
-      current = { name: name!, selections: [], leading: null, warlord: false, ...(models ? { models: Number(models) } : {}) }
+      const priced = price(line)!
+      const [, name, models] = priced.name.match(/^(.*?)(?:\s+x(\d+))?$/)!
+      current = {
+        name: name!,
+        selections: [],
+        leading: null,
+        warlord: false,
+        points: priced.points,
+        ...(models ? { models: Number(models) } : {}),
+      }
       modelLine = model = undefined
       units.push(current)
       group?.push(current)
