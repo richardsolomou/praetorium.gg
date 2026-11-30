@@ -745,7 +745,7 @@ function DiscoverResults({
             Retry loading more lists
           </Button>
         ) : (
-          <MoreLists loading={fetching} onLoad={loadMore} />
+          <MoreLists loading={fetching} onLoad={loadMore} first={!ordered.length} />
         )
       ) : null}
       {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
@@ -1012,11 +1012,12 @@ function DiscoveredRosterSkeleton() {
 }
 
 /** The lists still to load, as rows the feed asks for once they come within reach of the screen. */
-function MoreLists({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () => void; first: boolean }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
   return (
-    <div ref={setRows} aria-busy={loading} className="divide-y divide-edge border-b border-edge">
+    // Below loaded rows they share the list's rule; on their own they draw the divider the first row would.
+    <div ref={setRows} aria-busy={loading} className={first ? ROSTER_ROWS : 'divide-y divide-edge border-b border-edge'}>
       <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>
