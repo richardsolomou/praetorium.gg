@@ -5,7 +5,15 @@ import { remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
-import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE, vsWithSpread } from '../../../../core/unitChoices'
+import {
+  isUnitCompositionChoice,
+  VS_ALLEGIANCE,
+  VS_ENHANCEMENT,
+  VS_MODELS,
+  VS_UPGRADE,
+  vsModelKinds,
+  vsWithSpread,
+} from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
 import type { VsRosterUnit } from '../../../../core/vsDataRoster'
 import { vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
@@ -113,6 +121,14 @@ export function draftModels(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | unde
   if (!pick.vs || !records) return pick.models
   const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
   return vsUnitSize(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
+}
+
+/** A VS pick's kinds of model as drafted, each with the wargear its options leave it, as its price will draw them. */
+export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined) {
+  const records = unit?.vs
+  if (!pick.vs || !records) return undefined
+  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  return vsModelKinds(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
 }
 
 /**

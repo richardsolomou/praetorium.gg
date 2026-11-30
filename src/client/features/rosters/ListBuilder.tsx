@@ -18,7 +18,7 @@ import { errorMessage } from '../../queryClient'
 import { useStoredValue, writeStoredValue } from '../../storedValue'
 import { DatasheetPanel } from './builder/DatasheetPanel'
 import { Loadout } from './builder/Loadout'
-import { changedDraftSpreadCounts, withDraftSpreadCounts } from './builder/loadoutModel'
+import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
 import { Picker, type PickerFilter } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
@@ -27,7 +27,7 @@ import { useRosterPanes } from './builder/useRosterPanes'
 import { UnitAnnotations } from './builder/UnitAnnotations'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
-import { canAddCopy, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
+import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -543,6 +543,8 @@ export function ListBuilder({
       ? {
           ...selectedUnit,
           size: { ...selectedUnit.size, models: selectedModels ?? selectedUnit.size.models },
+          // A VS pick's model cards are drawn from its draft too, so wargear a press replaces leaves them at once.
+          models: (pricePending && draftModelKinds(selectedPick, selectedUnit)) || selectedUnit.models,
           // Pending counts build on the draft; the evaluated allocation wins once
           // it arrives because changing one group can rebalance another.
           choices: withDraftSpreadCounts(
@@ -550,7 +552,11 @@ export function ListBuilder({
               ...choice,
               chosen: Object.hasOwn(selectedPick.choices ?? {}, choice.key) ? (selectedPick.choices?.[choice.key] ?? '') : choice.chosen,
             })),
-            pricePending ? changedDraftSpreadCounts(selectedPick.spreads, evaluatedPick?.spreads) : undefined,
+            !pricePending
+              ? undefined
+              : selectedPick.vs && selectedUnit.vs
+                ? changedDraftVsCounts(selectedPick.vs, evaluatedPick?.vs)
+                : changedDraftSpreadCounts(selectedPick.spreads, evaluatedPick?.spreads),
           ),
           toggles: selectedUnit.toggles.map((toggle) => ({
             ...toggle,
