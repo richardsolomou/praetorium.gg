@@ -12,6 +12,11 @@ import { vsKnownWargear, vsSpelling, vsWargear } from '../../src/shared/wargearS
 type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
 export type KeyReading = { status: 'first' | 'match' | 'unread' } | { status: 'differs' | 'core-count'; vs: string; bsdata: string }
+export type BaseReading =
+  | { status: 'match' | 'unread' }
+  | { status: 'differs' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
+/** A difference a base may keep: the map key of its entry, a pattern for `BaseReading.detail`, and the card that shows it. */
+export type Ruling = { entry: string; detail: RegExp; why: string }
 
 const add = (bag: Bag, name: string, n: number) => {
   const total = (bag.get(name) ?? 0) + n
@@ -149,6 +154,49 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return index.definitions.has(entryId) ? buildUnit(entryId, index) : null
   }
 
+  /**
+   * A mapped `base` read for BSData's first fielding at every size the datasheet takes: its choices through the map, the
+   * VS Data gear that gives against BSData's, through the reviewed spellings. The first size that differs is reported
+   * with the difference, VS Data's count less BSData's for each item, which a ruling for the entry may excuse.
+   */
+  const readBase = (entry: Entry, mapKey: string, rulings: readonly Ruling[]): BaseReading => {
+    const entryId = datasheetOf(mapKey)
+    const first = baseOf(mapKey)
+    if (!first || entry.base === 'unmatched') return { status: 'unread' }
+    const known = vsKnownWargear(definitions, entry.unit)
+    const sizes = first.size.options ?? Array.from({ length: first.size.max - first.size.min + 1 }, (_, i) => first.size.min + i)
+    let read = false
+    for (const size of sizes) {
+      const built = buildUnit(entryId, index, size)
+      if (!built) continue
+      const choices: Record<string, string> = {}
+      const spreads: Record<string, Record<string, number>> = {}
+      for (const choice of built.choices)
+        if (choice.room > 1) spreads[choice.key] = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
+        else if (choice.chosen) choices[choice.key] = choice.chosen
+      const reading = legacyOptionSelections(
+        entry,
+        { choices, spreads },
+        (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
+      )
+      const models = vsModels(definitions, entry.unit, new Map(), built.size.models)
+      if (!reading || !models) continue
+      read = true
+      const bsdata = bsdataBag(built.selection, known)
+      const vs = vsBag(entry.unit, models, reading.selections)
+      const difference: Bag = new Map(vs)
+      for (const [name, n] of bsdata) add(difference, name, -n)
+      if (!difference.size) continue
+      const detail = [...difference]
+        .toSorted(([a], [b]) => a.localeCompare(b))
+        .map(([name, n]) => `${n > 0 ? '+' : ''}${n}x ${name}`)
+        .join(', ')
+      const ruling = rulings.find((candidate) => candidate.entry === mapKey && candidate.detail.test(detail))
+      return { status: ruling ? 'ruled' : 'differs', size, vs: written(vs), bsdata: written(bsdata), detail, why: ruling?.why }
+    }
+    return { status: read ? 'match' : 'unread' }
+  }
+
   const read = (entry: Entry, mapKey: string, key: string): KeyReading => {
     const base = baseOf(mapKey)
     if (!base || base.choices.some((choice) => choice.key === key.slice(0, key.lastIndexOf('|')))) return { status: 'first' }
@@ -203,7 +251,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return { reading: compare(entry, base, taken), firstFills }
   }
 
-  return { read, unsure, confirm }
+  return { read, unsure, confirm, readBase }
 }
 
 /**

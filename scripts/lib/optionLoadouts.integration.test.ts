@@ -14,7 +14,7 @@ const options = legacyOptionsSchema.parse(rawOptions).units
 describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the options loadout gate', () => {
   const edition = readCatalogueComposition(source)!.editions.find((candidate) => candidate.base)!
   const loaded = loadCatalogue(editionDirectory(source, edition), edition.edition)!
-  const { read, confirm } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
+  const { read, confirm, readBase } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
 
   // fieldedCount reads the collective laspistol in each Sergeant's bundle as the unit's one; once the core reads it per
   // Sergeant, this key matches.
@@ -70,6 +70,36 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
 
     it('reads her storm bolter key, which her model key already gives, matching BSData', () => {
       expect(confirm(entry, dominion, `${weapon}3ef3-5f25-c32b-6555`).reading.status).toBe('match')
+    })
+  })
+
+  // BSData's Novitiate Superior lacks the close combat weapon VS Data gives her (build 995 card), so her first fielding,
+  // read with no base, differs by it at every size.
+  describe('a base', () => {
+    const novitiates = '5a25-df80-8da1-cad9'
+    const { base: _, ...unbased } = options[novitiates]!
+    const ruling = { entry: novitiates, detail: /^\+1x close-combat-weapon$/, why: 'fixture' }
+
+    it('reads differing where its first fielding differs from BSData', () => {
+      expect(readBase(unbased, novitiates, []).status).toBe('differs')
+    })
+
+    it('reads ruled where a ruling names its entry and difference', () => {
+      expect(readBase(unbased, novitiates, [ruling]).status).toBe('ruled')
+    })
+
+    it('still reads differing where its difference is not the ruled one', () => {
+      const wrong = {
+        ...unbased,
+        base: {
+          options: {
+            'adepta-sororitas.sisters-novitiate-squad.sister-novitiate-autogun': {
+              'adepta-sororitas.sisters-novitiate-squad.ministorum-flamer': 1,
+            },
+          },
+        },
+      }
+      expect(readBase(wrong, novitiates, [ruling]).status).toBe('differs')
     })
   })
 
