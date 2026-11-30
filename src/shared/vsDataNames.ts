@@ -49,12 +49,13 @@ const frozenSharedNamesOf = new WeakMap<FrozenDatasheetNames, WeakMap<LoadedCata
 /**
  * The VS Data unit names that differently named datasheets read as: one Soul Grinder for BSData's four god-named ones, or
  * a Legends datasheet VS Data names as the current one. Each datasheet is named as BSData last named it, from the frozen
- * names where they are given for the current rules version, else from the catalogue.
+ * names where they are given for the current rules version and hold it, else from the catalogue.
  */
 function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
   const frozen = isEarlier(loaded) ? undefined : given
   const nameOfDatasheet = (entryId: string) => {
-    if (frozen?.size) return frozen.get(entryId)?.at(-1)
+    const named = frozen?.get(entryId)?.at(-1)
+    if (named) return named
     const definition = loaded.index.definitions.get(entryId)
     return definition && nameOf(definition, loaded.index.definitions)
   }
