@@ -1,5 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { discoverListSchema, type DiscoverList, type RosterActivity } from '../core/rosterTrending'
+import { chunks } from '../core/collections'
+import {
+  discoverListSchema,
+  type DiscoverList,
+  ROSTER_ACTIVITY_BATCH_SIZE,
+  type RosterActivity,
+  type RosterEngagement,
+} from '../core/rosterTrending'
 import { app } from './app'
 import { reportServerFailure } from './serverTelemetry'
 
@@ -32,16 +39,16 @@ export async function readRosterActivity(signedKeys: readonly string[]) {
 }
 
 export async function withRosterEngagement<T>(rows: T[], listOf: (row: T) => DiscoverList, enabled = true) {
-  let activity: RosterActivity[] | undefined
-  if (enabled && rows.length) {
-    const keys = rows.map((row) => listKey(JSON.stringify(discoverListSchema.parse(listOf(row)))))
+  const keys = enabled ? rows.map((row) => listKey(JSON.stringify(discoverListSchema.parse(listOf(row))))) : []
+  let counts: (RosterEngagement | null)[] = []
+  if (keys.length) {
     try {
-      const counts = await app().repository.rosterEngagementCounts(keys)
-      activity = keys.map((key, index) => ({ key: signRosterActivityKey(key), counts: counts[index] ?? undefined }))
+      const repository = app().repository
+      counts = (await Promise.all(chunks(keys, ROSTER_ACTIVITY_BATCH_SIZE).map((batch) => repository.rosterEngagementCounts(batch)))).flat()
     } catch (error) {
       reportServerFailure({ event: 'roster_engagement_read_failed', error })
-      activity = keys.map((key) => ({ key: signRosterActivityKey(key) }))
     }
   }
-  return rows.map((row, index) => ({ ...row, activity: activity?.[index] }))
+  const activity: RosterActivity[] = keys.map((key, index) => ({ key: signRosterActivityKey(key), counts: counts[index] ?? undefined }))
+  return rows.map((row, index) => ({ ...row, activity: activity[index] }))
 }
