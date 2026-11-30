@@ -28322,8 +28322,7 @@
         "a4d6-8fd0-9492-c5c1/4d0f-ad58-f3e3-917a/a4fd-9d0d-095a-4c66|322b-f689-2267-a949": {
           "options": {
             "astra-militarum.tempestus-aquilons.tempestus-aquilon-hot-shot-lascarbine": {
-              "astra-militarum.tempestus-aquilons.melta-carbine": 1,
-              "astra-militarum.tempestus-aquilons.plasma-carbine": -1
+              "astra-militarum.tempestus-aquilons.melta-carbine": 1
             }
           }
         },
@@ -45887,7 +45886,6 @@
         "6dd7-c429-9056-8e88/c24e-b34f-1f45-d364/56c9-3035-1e3-8d4f/a68b-43f6-f795-b743|83b6-d9d6-af32-514c": {
           "options": {
             "adepta-sororitas.battle-sisters-squad.battle-sister-loadout": {
-              "adepta-sororitas.battle-sisters-squad.meltagun": -1,
               "adepta-sororitas.battle-sisters-squad.ministorum-flamer": 1
             }
           }
@@ -45898,8 +45896,7 @@
         "6dd7-c429-9056-8e88/c24e-b34f-1f45-d364/56c9-3035-1e3-8d4f/a68b-43f6-f795-b743|ed5f-bf03-c63f-c957": {
           "options": {
             "adepta-sororitas.battle-sisters-squad.battle-sister-loadout": {
-              "adepta-sororitas.battle-sisters-squad.artificer-crafted-storm-bolter": 1,
-              "adepta-sororitas.battle-sisters-squad.meltagun": -1
+              "adepta-sororitas.battle-sisters-squad.artificer-crafted-storm-bolter": 1
             }
           }
         },
