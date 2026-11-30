@@ -891,5 +891,5 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   compactVsDataRelease(directory, file)
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
-  expect(compact.missionPacks[0].actions).toEqual([action])
+  expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
 })
