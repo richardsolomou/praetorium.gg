@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.3 (2026-11-30)
+
+### Patch Changes
+
+- fdf614e: [rosters] Cached tournament list source data in R2 so new servers can load tournament lists before the upstream refresh finishes.
+
 ## 0.285.2 (2026-11-30)
 
 ### Patch Changes
