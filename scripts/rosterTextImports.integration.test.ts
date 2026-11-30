@@ -305,6 +305,12 @@ Warboss - Warlord (100 pts)
     const held = priced(file)?.units.find((candidate) => candidate.name === unit)?.wargear ?? []
     return held.map((piece) => `${piece.count}x ${piece.name.toLowerCase()}`)
   }
+  // In VS Data's spellings, as import parity reads a unit, whether it came in as a catalogue pick or a VS pick.
+  const vsWargear = (file: string, name: string) => {
+    const result = imported(file)
+    const unit = priced(file)!.units.find((candidate) => candidate.name === name)!
+    return vsSpelledWargear(catalogue, result.catalogueId!, unit, result.units[unit.key]!, null)
+  }
 
   it('arms each heavy-weapon Terminator with one melee weapon', () => {
     const file = official(
@@ -545,12 +551,9 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`,
 Created with newrecruit.eu v36.47`,
     ],
   ])('fields Khorne Berzerkers with eviscerators and plasma pistols from %s', (_source, file) => {
-    const { definitions } = catalogue.index
-    const unit = imported(file).units[0]!
-    const fielded = Object.values(unit.spreads ?? {}).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
+    expect(vsWargear(file, 'Khorne Berzerkers')).toEqual(
+      expect.arrayContaining(['2x khornate-eviscerator', '3x plasma-pistol', '7x bolt-pistol', '8x chainblade']),
     )
-    expect(fielded).toEqual(['2x Khorne Berzerker w/ eviscerator and plasma pistol'])
   })
 
   const officialApp = (faction: string, unit: string) => `Imported (2,000 Points)
@@ -1459,10 +1462,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it('arms the Wolf Guard Pack Leader with the Relic Greataxe the catalogue spells Relic Great Axe', () => {
-    // In VS Data's spellings, as import parity reads a unit, whether it came in as a catalogue pick or a VS pick.
-    const result = imported(spaceWolvesOfficial)
-    const unit = priced(spaceWolvesOfficial)!.units.find((candidate) => candidate.name === 'Wolf Guard Terminators')!
-    expect(vsSpelledWargear(catalogue, result.catalogueId!, unit, result.units[unit.key]!, null)).toContain('1x relic-greataxe')
+    expect(vsWargear(spaceWolvesOfficial, 'Wolf Guard Terminators')).toContain('1x relic-greataxe')
   })
 
   it('reads an Eradicator listed with a multi-melta as the Eradicator with Multi-melta', () => {
