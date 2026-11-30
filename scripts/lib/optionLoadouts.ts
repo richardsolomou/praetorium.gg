@@ -74,35 +74,40 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return bag
   }
 
+  /** A group's counts with one more of an option, in place of another it holds when full; unchanged where the option fills it. */
+  const oneMore = (choice: CatalogueUnit['choices'][number], optionId: string) => {
+    const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
+    const held = Object.values(counts).reduce((total, n) => total + n, 0)
+    const given = held >= choice.room ? choice.options.find(({ id, count }) => id !== optionId && count > 0) : undefined
+    if (held < choice.room || given) {
+      if (given) counts[given.id]!--
+      counts[optionId] = (counts[optionId] ?? 0) + 1
+    }
+    return counts
+  }
+
   /**
-   * The BSData pick that takes a key, on the unit it is made on: its first fielding, or with the option above its choice
-   * taken where the first fielding does not field it. A group of several takes one more of the option, in place of another
-   * it holds when full; an option that already fills the group is the unit as it is.
+   * The BSData pick that takes a key, on the unit it is made on: the option its choice sits under is taken first where
+   * the first fielding holds none of it (a choice another opens, or a model a squad fields none of, which a real pick's
+   * squad spread fields), then the key's option, one more of it in a group of several.
    */
   const taking = (entryId: string, base: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
     const optionId = key.slice(key.lastIndexOf('|') + 1)
-    const opener = base.choices.some((choice) => choice.key === choiceKey)
-      ? undefined
-      : base.choices
-          .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
-          .find(({ choice, option }) => choiceKey.startsWith(`${choice.key}/${option.id}/`))
-    const choices: Record<string, string> = opener ? { [opener.choice.key]: opener.option.id } : {}
-    const from = opener ? buildUnit(entryId, index, undefined, choices) : base
+    const parent = base.choices
+      .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
+      .find(({ choice, option }) => choiceKey.startsWith(`${choice.key}/${option.id}/`))
+    const choices: Record<string, string> = {}
+    const spreads: Record<string, Record<string, number>> = {}
+    if (parent && parent.choice.room === 1 && parent.choice.chosen !== parent.option.id) choices[parent.choice.key] = parent.option.id
+    else if (parent && parent.choice.room > 1 && parent.option.count === 0)
+      spreads[parent.choice.key] = oneMore(parent.choice, parent.option.id)
+    const opened = Object.keys(choices).length + Object.keys(spreads).length > 0
+    const from = opened ? buildUnit(entryId, index, undefined, choices, { spreads }) : base
     const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
     if (!choice) return null
-    const spreads: Record<string, Record<string, number>> = {}
     if (choice.room === 1) choices[choiceKey] = optionId
-    else {
-      const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
-      const held = Object.values(counts).reduce((total, n) => total + n, 0)
-      const given = held >= choice.room ? choice.options.find(({ id, count }) => id !== optionId && count > 0) : undefined
-      if (held < choice.room || given) {
-        if (given) counts[given.id]!--
-        counts[optionId] = (counts[optionId] ?? 0) + 1
-      }
-      spreads[choiceKey] = counts
-    }
+    else spreads[choiceKey] = oneMore(choice, optionId)
     const pick = buildUnit(entryId, index, undefined, choices, { spreads })
     return pick && { pick, choices, spreads }
   }
@@ -158,7 +163,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   /**
    * An unsure key's reading for the pick that takes it, wherever its choice sits, and what the builder filled each guessed
    * group with on the way: every such group on the choice's path or within the option, by its ID, as the options it holds
-   * in the pick, sorted and joined by commas.
+   * in the pick, sorted and joined by commas, and the copies of a group several models hold joined by semicolons.
    */
   const confirm = (entry: Entry, mapKey: string, key: string) => {
     const base = baseOf(mapKey)
@@ -166,17 +171,20 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     if (!base || !taken) return { reading: { status: 'unread' } as KeyReading, firstFills: {} }
     const optionId = key.slice(key.lastIndexOf('|') + 1)
     const path = new Set(key.slice(0, key.lastIndexOf('|')).split('/'))
-    const firstFills: Record<string, string> = {}
+    const copies: Record<string, string[]> = {}
     const walk = (node: Selection, within: boolean) => {
       const definition = index.definitions.get(node.id)
       if (definition && (within || path.has(node.id)) && guessing(definition))
-        firstFills[node.id] = (node.selections ?? [])
-          .map((child) => child.id)
-          .toSorted()
-          .join(',')
+        (copies[node.id] ??= []).push(
+          (node.selections ?? [])
+            .map((child) => child.id)
+            .toSorted()
+            .join(','),
+        )
       for (const child of node.selections ?? []) walk(child, within || node.id === optionId)
     }
     walk(taken.pick.selection, false)
+    const firstFills = Object.fromEntries(Object.entries(copies).map(([group, fills]) => [group, fills.toSorted().join(';')]))
     return { reading: compare(entry, base, taken), firstFills }
   }
 
@@ -187,7 +195,11 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
  * Whether a key recorded in `catalogue/legacy-ids/options-confirmed.json` stays confirmed: its reading still matches
  * BSData's gear, and the builder still fills every guessed group it was confirmed with (`recorded`) as it did then.
  */
-export function stillConfirmed(recorded: Readonly<Record<string, string>> | undefined, reading: KeyReading, found: Readonly<Record<string, string>>) {
+export function stillConfirmed(
+  recorded: Readonly<Record<string, string>> | undefined,
+  reading: KeyReading,
+  found: Readonly<Record<string, string>>,
+) {
   return (
     recorded !== undefined &&
     reading.status === 'match' &&
