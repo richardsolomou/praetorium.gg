@@ -22,20 +22,32 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
  * A unit's invulnerable saves: VS Data's typed ones, with the attacks and model each is for and its condition, and the
  * catalogue's figure where VS Data has none, named by model where the datasheet has several.
  */
-export function shownSaves(sheet: Pick<Datasheet, 'profiles'>, typed: readonly VsDataInvulnerableSave[] | undefined): ShownSave[] {
+export function shownSaves(
+  sheet: Pick<Datasheet, 'profiles' | 'bearerSaves'>,
+  typed: readonly VsDataInvulnerableSave[] | undefined,
+): ShownSave[] {
   const models = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const saveOf = (profile: (typeof models)[number]) =>
     profile.values.find((characteristic) => datasheetCharacteristicKind(characteristic.name) === 'invulnerable-save')
+  // A save only the models bearing some wargear gain is shown by those models, as no profile is theirs alone.
+  const borne = (sheet.bearerSaves ?? []).map(({ model, value, source }) => ({
+    key: `bearer:${model}:${source}`,
+    model: `${model} (${source})`,
+    value,
+  }))
   // A save the roster grants, as an enhancement does, is the catalogue's to show, as VS Data types only the datasheet's.
-  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length)) return typed.map(vsDataSaveShown)
-  return models.flatMap((profile) => {
-    const value = saveOf(profile)?.value
-    return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
-  })
+  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length)) return [...typed.map(vsDataSaveShown), ...borne]
+  return [
+    ...models.flatMap((profile) => {
+      const value = saveOf(profile)?.value
+      return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
+    }),
+    ...borne,
+  ]
 }
 
 /** The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place. */
-export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'profiles'>) {
+export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'profiles' | 'bearerSaves'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
   return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId))?.invulnerableSaves)
@@ -107,7 +119,13 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
 }
 
 /** The saves of the datasheet inside `DatasheetUnit`, for a view that has no other use for VS Data's unit. */
-export function DatasheetSaves({ sheet, look }: { sheet: Pick<Datasheet, 'id' | 'profiles'>; look?: keyof typeof LOOKS | 'print' }) {
+export function DatasheetSaves({
+  sheet,
+  look,
+}: {
+  sheet: Pick<Datasheet, 'id' | 'profiles' | 'bearerSaves'>
+  look?: keyof typeof LOOKS | 'print'
+}) {
   const saves = useInvulnerableSaves(sheet)
   return saves.length ? <InvulnerableSaves saves={saves} look={look} /> : null
 }

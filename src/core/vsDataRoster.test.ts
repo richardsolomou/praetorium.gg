@@ -6,7 +6,7 @@ import {
   keywordsOf,
   priceVsRoster,
   type VsRoster,
-  vsAbilityCarriers,
+  vsAbilityBearers,
   vsHeldAbilities,
   vsNameLimitUnheld,
   vsUnitAllowance,
@@ -446,9 +446,9 @@ describe('vsHeldAbilities', () => {
   })
 })
 
-describe('vsAbilityCarriers', () => {
-  const carriers = (picked: Parameters<typeof vsAbilityCarriers>[1], ability: string) =>
-    vsAbilityCarriers(definitions, picked, ability).map((model) => model.id)
+describe('vsAbilityBearers', () => {
+  const carriers = (picked: Parameters<typeof vsAbilityBearers>[1], ability: string) =>
+    vsAbilityBearers(definitions, picked, ability).map(({ model }) => model.id)
 
   it('finds the model fielded with the wargear that brings an ability', () => {
     expect(carriers({ unit: 'host.captain', models: { 'host.captain.captain': 1 } }, 'host.captain.ward')).toEqual(['host.captain.captain'])

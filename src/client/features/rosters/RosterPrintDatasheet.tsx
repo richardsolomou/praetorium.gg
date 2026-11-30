@@ -30,7 +30,7 @@ const statsOf = (profile: Profile) => profile.values.filter((value) => datasheet
  */
 export function RosterPrintDatasheet({ sheet }: { sheet: Datasheet }) {
   const { unit, ranged, melee } = datasheetProfilesByKind(sheet)
-  const saves = useInvulnerableSaves({ id: sheet.id, profiles: unit })
+  const saves = useInvulnerableSaves({ id: sheet.id, profiles: unit, bearerSaves: sheet.bearerSaves })
   // The printed save stands for the catalogue's ability writing it out.
   const listed = sheet.abilities.filter((ability) => !saves.length || !isWrittenInvulnerableSave(ability.name))
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')

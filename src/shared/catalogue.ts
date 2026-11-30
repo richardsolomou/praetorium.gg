@@ -66,7 +66,9 @@ import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
-import { type VsRosterUnit, vsAbilityCarriers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
+import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
+import { vsAbilityId } from '../core/vsDataBuild'
+import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
 import { rulesNamed } from './catalogueRules'
@@ -442,6 +444,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     profiles: walked.profiles,
     abilities: walked.abilities,
     ...(walked.enhancements.length ? { enhancements: walked.enhancements } : {}),
+    ...(walked.bearerSaves.length ? { bearerSaves: walked.bearerSaves } : {}),
     composition: vsCompositionOf(loaded, catalogueId, entryId) ?? details?.composition ?? [],
     ...(details?.modelCount ? { modelCount: details.modelCount } : {}),
     loadout: details?.loadout ?? null,
@@ -847,6 +850,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     modelKeywords,
     catalogueOptions,
     profiles: uniqueProfiles(displayProfiles),
+    bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
         // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
@@ -1028,8 +1032,18 @@ const abilitySignature = (ability: Datasheet['abilities'][number]) =>
   JSON.stringify({ id: ability.id, name: ability.name, source: ability.source, description: ability.description, kind: ability.kind })
 
 type GrantedWeaponAbility = { keyword: string; source: string; profileTypes: readonly string[] }
-/** A save on the models whose definitions are `originIds`, or, for one VS Data holds that no profile shows, on its carriers by name. */
-type GrantedInvulnerableSave = { value: string; source: string; originIds: readonly string[]; models?: readonly string[] }
+/**
+ * A save on the models whose definitions are `originIds`, or, for one VS Data holds that no profile shows, on the profiles
+ * named for its carriers (`models`); one only its bearers gain lists them (`bearers`), each kept off a line it shares.
+ */
+type GrantedInvulnerableSave = {
+  value: string
+  source: string
+  originIds: readonly string[]
+  models?: readonly string[]
+  bearers?: readonly BearerGroup[]
+}
+type BearerGroup = { model: string; bearers: number; models: number }
 
 /**
  * The weapon abilities the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
@@ -1288,8 +1302,9 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
         .map((ability) => ({ ability, name: links.names[ability] ?? ability, facts: vsRecordFactsOf(loaded, `ability:${ability}`) })),
     /** The abilities the wargear the pick carries brings. */
     carried,
-    /** The names of the models carrying the wargear that brings an ability. */
-    carriers: (ability: string) => vsAbilityCarriers(definitions, picked, ability).map((model) => model.name),
+    /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
+    bearers: (ability: string) =>
+      vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({ model: model.name, bearers, models })),
   }
 }
 
@@ -1337,7 +1352,7 @@ function vsSheetAbilities(loaded: LoadedCatalogue, context: DatasheetContext | u
     .unshown()
     .filter(({ ability }) => holding.carried.has(ability))
     .map(({ ability, name }): Datasheet['abilities'][number] => ({
-      id: `vs:${ability}`,
+      id: vsAbilityId(ability),
       name,
       description: null,
       kind: 'wargear',
@@ -1409,9 +1424,20 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
     index,
     holding?.counts,
   )
-  for (const { ability, name, facts } of holding?.unshown() ?? [])
-    if (facts?.invulnerableSave)
-      saves.push({ value: facts.invulnerableSave, source: name, originIds: [], models: holding!.carriers(ability) })
+  for (const { ability, name, facts } of holding?.unshown() ?? []) {
+    if (!facts?.invulnerableSave) continue
+    const groups = holding!.bearers(ability)
+    // A save only its bearers gain lands on a profile only where every model it stands for bears the wargear.
+    const bearer = bearerOnlyIn(facts.combat)
+    const whole = bearer ? groups.filter((group) => group.bearers === group.models) : groups
+    saves.push({
+      value: facts.invulnerableSave,
+      source: name,
+      originIds: [],
+      models: whole.map((group) => group.model),
+      ...(bearer ? { bearers: groups } : {}),
+    })
+  }
   return saves
 }
 
@@ -1478,6 +1504,23 @@ function definitionsInSelections(
     if (selection) visit(selection)
   }
   return [...found.values()]
+}
+
+/**
+ * The saves only some of a unit's models gain, on the models bearing the wargear that brings them: each bearer group no
+ * profile is that group's alone, as a Felarch's Mistshield beside the Voidreavers' one line, never shown on a shared line.
+ */
+function bearerSavesOf(
+  saves: readonly GrantedInvulnerableSave[],
+  profiles: readonly Datasheet['profiles'][number][],
+): NonNullable<Datasheet['bearerSaves']> {
+  const named = (model: string) =>
+    profiles.some((profile) => profile.type === 'Unit' && plainQuotes(profile.name).toLowerCase() === plainQuotes(model).toLowerCase())
+  return saves.flatMap(({ value, source, bearers }) =>
+    (bearers ?? []).flatMap((group) =>
+      group.bearers === group.models && named(group.model) ? [] : [{ model: group.model, bearers: group.bearers, value, source }],
+    ),
+  )
 }
 
 function addGrantedInvulnerableSave(
