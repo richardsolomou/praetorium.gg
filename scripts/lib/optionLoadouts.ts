@@ -14,7 +14,7 @@ type Entry = LegacyOptions[string]
 export type KeyReading = { status: 'first' | 'match' | 'unread' } | { status: 'differs' | 'core-count'; vs: string; bsdata: string }
 export type BaseReading =
   | { status: 'match' | 'unread' }
-  | { status: 'differs' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
+  | { status: 'differs' | 'core-count' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
 /** A difference a base may keep: the map key of its entry, a pattern for `BaseReading.detail`, and the card that shows it. */
 export type Ruling = { entry: string; detail: RegExp; why: string }
 
@@ -157,7 +157,8 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   /**
    * A mapped `base` read for BSData's first fielding at every size the datasheet takes: its choices through the map, the
    * VS Data gear that gives against BSData's, through the reviewed spellings. The first size that differs is reported
-   * with the difference, VS Data's count less BSData's for each item, which a ruling for the entry may excuse.
+   * with the difference, VS Data's count less BSData's for each item, which a ruling for the entry may excuse; one that
+   * differs only by `fieldedCount`'s collective miscount is a `core-count` case.
    */
   const readBase = (entry: Entry, mapKey: string, rulings: readonly Ruling[]): BaseReading => {
     const entryId = datasheetOf(mapKey)
@@ -192,14 +193,24 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
         .map(([name, n]) => `${n > 0 ? '+' : ''}${n}x ${name}`)
         .join(', ')
       const ruling = rulings.find((candidate) => candidate.entry === mapKey && candidate.detail.test(detail))
-      return { status: ruling ? 'ruled' : 'differs', size, vs: written(vs), bsdata: written(bsdata), detail, why: ruling?.why }
+      const status = ruling
+        ? 'ruled'
+        : written(bsdataBag(perCarrier(built.selection, index), known)) === written(vs)
+          ? 'core-count'
+          : 'differs'
+      return { status, size, vs: written(vs), bsdata: written(bsdata), detail, why: ruling?.why }
     }
     return { status: read ? 'match' : 'unread' }
   }
 
   const read = (entry: Entry, mapKey: string, key: string): KeyReading => {
     const base = baseOf(mapKey)
-    if (!base || base.choices.some((choice) => choice.key === key.slice(0, key.lastIndexOf('|')))) return { status: 'first' }
+    const choiceKey = key.slice(0, key.lastIndexOf('|'))
+    // A choice under a model the first fielding fields none of is listed there but read only once a pick fields her.
+    const unfielded = base?.choices.some((choice) =>
+      choice.options.some((option) => !option.count && choiceKey.startsWith(`${choice.key}/${option.id}/`)),
+    )
+    if (!base || (!unfielded && base.choices.some((choice) => choice.key === choiceKey))) return { status: 'first' }
     const taken = taking(datasheetOf(mapKey), base, key)
     return taken ? compare(entry, base, taken) : { status: 'unread' }
   }
