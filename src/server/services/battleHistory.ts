@@ -1,4 +1,4 @@
-import { reduceBattle } from '../../core/battle'
+import { reduceBattle, refereeSeat } from '../../core/battle'
 import { battleFoldArgs } from '../../core/offlineBattle'
 import type { BattleHistory, BattleSeats, RepositoryPort } from '../spacetimeRepository'
 
@@ -9,6 +9,20 @@ export function mayWatch(history: BattleSeats) {
 
 export function isSeated(seats: BattleSeats, userId: string) {
   return seats.players.some((player) => player.id === userId)
+}
+
+/** The seat `userId`'s commands are recorded as: their own, or the opener's for the battle's referee; null for anyone else. */
+export function actingSeatIn(history: BattleHistory, userId: string): string | null {
+  if (isSeated(history, userId)) return userId
+  // Only a battle whose log names them as its referee needs folding to answer.
+  const named = history.log.some(({ command }) => command.kind === 'appoint-referee' && command.refereeId === userId)
+  return named ? refereeSeat(foldHistory(history), userId) : null
+}
+
+/** Who referees the battle, as its log names them. */
+export function refereeIdIn(history: BattleHistory): string | null {
+  for (const { command } of history.log) if (command.kind === 'appoint-referee') return command.refereeId
+  return null
 }
 
 export function foldHistory({ players, log }: BattleHistory) {

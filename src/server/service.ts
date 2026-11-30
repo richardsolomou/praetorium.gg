@@ -57,7 +57,7 @@ import { BattleFeedService } from './services/battleFeedService'
 import { StandingsService } from './services/standingsService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
-import { foldHistory, mayWatch, mustFindBattle, isSeated, reportScore } from './services/battleHistory'
+import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
 import type { BattleCard, BattleHistory, RepositoryPort } from './spacetimeRepository'
@@ -94,6 +94,8 @@ type SpectatorScreen = {
 type BattleScreen = SeatedScreen | SpectatorScreen | { kind: 'unavailable' }
 
 const SPECTATOR_ID = ''
+
+type RefereeBattleInput = { groupToken: string; playerIds: [string, string]; missionPackId: string | null }
 
 /**
  * What a command answers: what happened to it, and what the battle now is.
@@ -167,8 +169,15 @@ export class PraetoriumService {
     return this.repository.registerWebPushSubscription({ userId, subscription, now: this.clock() })
   }
 
-  /** `quiet` skips telling the invited players, for a battle an organizer starts only to record its score. */
-  async createBattle(userId: string, input?: string | CreateBattleInput, quiet = false) {
+  /**
+   * `quiet` skips telling the invited players, for a battle an organizer starts on their behalf. `refereeId` appoints a
+   * group organizer who referees it from no seat, which only `refereeBattle` checks and asks for.
+   */
+  async createBattle(
+    userId: string,
+    input?: string | CreateBattleInput,
+    { quiet = false, refereeId }: { quiet?: boolean; refereeId?: string } = {},
+  ) {
     const settings =
       typeof input === 'object' ? { ...input, limit: input.limit ?? null } : { limit: null, missionPackId: null, manual: false }
     const { allyIds, opponentIds, invited } = newBattleSeats(input)
@@ -225,6 +234,7 @@ export class PraetoriumService {
           ...(settings.manual ? { manual: true } : {}),
         },
         ...(group ? [{ kind: 'set-battle-group' as const, groupId: group.id }] : []),
+        ...(refereeId ? [{ kind: 'appoint-referee' as const, refereeId }] : []),
         ...(fixture && league?.clockLimitMinutes ? [{ kind: 'fix-clock' as const, minutes: league.clockLimitMinutes }] : []),
       ],
       now: offlineContext.getStore()?.createdAt ?? this.clock(),
@@ -257,7 +267,11 @@ export class PraetoriumService {
             fixtureKey,
             true,
           )
-        : await this.createBattle(fixture.aId, { opponentIds: [fixture.bId], missionPackId, groupToken, fixture: fixtureKey }, true)
+        : await this.createBattle(
+            fixture.aId,
+            { opponentIds: [fixture.bId], missionPackId, groupToken, fixture: fixtureKey },
+            { quiet: true },
+          )
       ).token
     await reportScore(this.repository, {
       token,
@@ -267,6 +281,30 @@ export class PraetoriumService {
       organizer: true,
       now: this.clock(),
     })
+  }
+
+  /**
+   * A group organizer seats two other members against each other and referees the game from their own device. Joining
+   * a group is consent to play its members, so the players are seated straight away and told, as for any group game.
+   */
+  async refereeBattle(refereeId: string, { groupToken, playerIds, missionPackId }: RefereeBattleInput) {
+    const { group = null } = (await this.groupService.groupWithLeague(groupToken, refereeId)) ?? {}
+    if (!group?.organizer) throw new Response('only the group’s organizers can referee a game', { status: 403 })
+    const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
+    const [first, second] = playerIds
+    if (first === second || playerIds.some((id) => id === refereeId || !members.has(id)))
+      throw new Response('a referee seats two other members of the group', { status: 403 })
+    const battle = await this.createBattle(first, { opponentIds: [second], missionPackId, groupToken }, { quiet: true, refereeId })
+    this.notifier.notify([
+      { kind: 'battle-created', actorId: refereeId, recipientIds: playerIds, battleToken: battle.token, sealedEvent: false, refereed: true },
+    ])
+    return battle
+  }
+
+  /** Whether `userId` referees this battle and `playerId` plays in it, so the referee may field that player's public lists. */
+  async refereesPlayer(token: string, userId: string, playerId: string) {
+    const history = await mustFindBattle(this.repository, token)
+    return !isSeated(history, userId) && isSeated(history, playerId) && actingSeatIn(history, userId) !== null
   }
 
   /**
@@ -329,14 +367,14 @@ export class PraetoriumService {
 
   /** Keeps the unconfirmed answers to a side's scoring prompt, unless the battle has already left the moment they answer. */
   async saveScoringDraft(token: string, userId: string, draft: ScoringDraft) {
-    const seats = await this.mustSeat(token, userId)
-    return this.repository.saveScoringDraft(seats.battle.id, userId, draft)
+    const { history, actor } = await this.mustAct(token, userId)
+    return this.repository.saveScoringDraft(history.battle.id, actor, draft)
   }
 
   /** What has been pressed on each side's scoring prompt open now and not yet confirmed. */
   async scoringDrafts(token: string, userId: string) {
-    const seats = await this.mustSeat(token, userId)
-    return this.repository.scoringDrafts(seats.battle.id)
+    const { history } = await this.mustAct(token, userId)
+    return this.repository.scoringDrafts(history.battle.id)
   }
 
   /** Whether a battle is still a draft, and to a seated player the link and the friends invited through it. */
@@ -531,9 +569,11 @@ export class PraetoriumService {
   }
 
   private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
-    const viewerId = userId && isSeated(history, userId) ? userId : SPECTATOR_ID
-    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules)
-    const screen = this.battleScreen(history, viewerId, rules)
+    // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
+    const viewerId = userId && actingSeatIn(history, userId) ? userId : SPECTATOR_ID
+    const refereeName = await this.refereeName(history)
+    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName)
+    const screen = this.battleScreen(history, viewerId, rules, refereeName)
     // Everyone else either watches or is told no. Nobody arrives here to sit down:
     // the seats were filled when the battle was created.
     if (!mayWatch(history)) return { kind: 'unavailable' }
@@ -552,7 +592,7 @@ export class PraetoriumService {
   async liveBattle(token: string): Promise<{ view: BattleView; clock: BattleClock } | null> {
     const history = await this.repository.battleHistoryByToken(token)
     if (!history || !mayWatch(history)) return null
-    const { view, clock } = this.battleScreen(history, SPECTATOR_ID)
+    const { view, clock } = this.battleScreen(history, SPECTATOR_ID, null, await this.refereeName(history))
     return { view, clock }
   }
 
@@ -591,12 +631,13 @@ export class PraetoriumService {
     const playerIds = history.players.map((player) => player.id)
     const sides = history.players.map((player) => player.side)
     const viewerId = current.kind === 'battle' ? userId! : SPECTATOR_ID
+    const refereeName = current.view.referee?.name ?? null
     return {
       kind: 'replay-batch' as const,
       ...compactReplayFrames(
         seqs.map((seq) => {
           const log = battleLogThroughSeq(history.log, seq)
-          const frame = this.battleScreen({ ...history, log }, viewerId, rules)
+          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName)
           return {
             kind: 'replay' as const,
             view: frame.view,
@@ -612,16 +653,16 @@ export class PraetoriumService {
 
   /** A readable account of the battle. Derived from the log, so nothing is stored for it. */
   async report(token: string, userId: string, rules?: BattleReadRules | null) {
-    const history = await this.mustSeatHistory(token, userId)
+    const { history } = await this.mustAct(token, userId)
     return this.viewerReport(history, rules)
   }
 
   /** The seated screen with the fold it was drawn from, so a reader can ask `validate` what the battle accepts next. */
   async seatedBattle(token: string, userId: string, rules?: BattleReadRules | null) {
-    const history = await this.mustSeatHistory(token, userId)
+    const { history } = await this.mustAct(token, userId)
     const state = reduceBattle(...battleFoldArgs(history.players, history.log))
     if (rules) hydrateAuthoritativeAwards(state, rules)
-    return { screen: this.seatedScreen(history, userId, rules), state }
+    return { screen: this.seatedScreen(history, userId, rules, await this.refereeName(history)), state }
   }
 
   async battleWorkspace(
@@ -629,31 +670,34 @@ export class PraetoriumService {
     userId: string,
     rules?: BattleReadRules | null,
   ): Promise<{ workspace: BattleWorkspace; screen: SeatedScreen }> {
-    const history = await this.mustSeatHistory(token, userId)
-    const workspace = this.workspace(history, userId)
+    const { history } = await this.mustAct(token, userId)
+    const refereeName = await this.refereeName(history)
+    const workspace = this.workspace(history, userId, refereeName)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
-    return { workspace, screen: this.seatedScreen(history, userId, rules) }
+    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName) }
   }
 
-  private workspace(history: BattleHistory, userId: string): BattleWorkspace | undefined {
+  /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
+  private workspace(history: BattleHistory, userId: string, refereeName: string | null): BattleWorkspace | undefined {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
       log: visibleBattleLog(history.players, history.log, userId),
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
+      ...(refereeName ? { refereeName } : {}),
     }
   }
 
   async hasBattleOperation(token: string, userId: string, operationId: string) {
-    const history = await this.mustSeatHistory(token, userId)
-    return history.log.some((entry) => entry.operationId === operationId && entry.by === userId)
+    const { history, actor } = await this.mustAct(token, userId)
+    return history.log.some((entry) => entry.operationId === operationId && entry.by === actor)
   }
 
   async submit(...args: SubmitArgs): Promise<SubmitAnswer> {
     const [, userId, , , rules] = args
-    const { result, previous, history, application, listed } = await this.append(...args)
-    const screen = this.seatedScreen(history, userId, rules)
+    const { result, previous, history, application, listed, refereeName } = await this.append(...args)
+    const screen = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
@@ -667,12 +711,12 @@ export class PraetoriumService {
   /** The answer with the submitting device's copy of the history, so it is saved without a second download. */
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId, , , rules] = args
-    const { result, previous, history, application, listed } = await this.append(...args)
-    const screen = this.seatedScreen(history, userId, rules)
+    const { result, previous, history, application, listed, refereeName } = await this.append(...args)
+    const screen = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
-      workspace: this.workspace(history, userId),
+      workspace: this.workspace(history, userId, refereeName),
       battleId: history.battle.id,
       ...application,
       ...finishing(result, previous, screen),
@@ -680,9 +724,11 @@ export class PraetoriumService {
     }
   }
 
+  /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
   private async append(...[token, userId, expectedSeq, command, rules, sync]: SubmitArgs) {
-    const history = await this.mustSeatHistory(token, userId)
+    const { history, actor } = await this.mustAct(token, userId)
     if (command.kind === 'lock-sealed-event-rosters') throw new Response('sealed roster locks are created by the server', { status: 403 })
+    if (command.kind === 'appoint-referee') throw new Response('a referee is appointed as the battle is created', { status: 403 })
     // The product database refuses a non-member too; asking first gives the refusal its code.
     const groupId = command.kind === 'set-battle-group' ? command.groupId : null
     const groupRefusal =
@@ -694,7 +740,7 @@ export class PraetoriumService {
     if (!sync && command.kind === 'draw-secondaries' && !command.selected) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
-      if (current.seq > expectedSeq && sameRandomDraw(fold(battleLogThroughSeq(history.log, expectedSeq)), current, userId, command))
+      if (current.seq > expectedSeq && sameRandomDraw(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command))
         expectedSeq = current.seq
     }
     // The log comes back with the answer, so a refusal and a lost race both report
@@ -703,7 +749,7 @@ export class PraetoriumService {
     const { result, log, applied, listed } = await this.repository.submit(
       {
         battleId: history.battle.id,
-        userId,
+        userId: actor,
         expectedSeq,
         command,
         now: this.clock(),
@@ -714,29 +760,29 @@ export class PraetoriumService {
         if (groupRefusal) return groupRefusal
         if (command.kind === 'begin-battle') return rules ? setupReferenceError(state, rules) : null
         if (command.kind === 'set-prep' && state.status === 'playing') {
-          return rules ? repairPrepReferenceError(state, userId, command, rules) : null
+          return rules ? repairPrepReferenceError(state, actor, command, rules) : null
         }
         if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
-          return rules ? scoringCapError(state, userId, command, rules) : null
+          return rules ? scoringCapError(state, actor, command, rules) : null
         return null
       },
       (state, submitted) => {
         if (rules) hydrateAuthoritativeAwards(state, rules)
         if (rules && submitted.kind === 'set-prep')
-          return withAuthoritativeAwards(submitted, rules, state.status === 'playing' ? commandArmy(state, userId, submitted) : undefined)
+          return withAuthoritativeAwards(submitted, rules, state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined)
         if (rules && submitted.kind === 'attach-roster' && submitted.prep) {
           return {
             ...submitted,
             prep: withAuthoritativeAwards(
               submitted.prep,
               rules,
-              state.status === 'playing' ? commandArmy(state, userId, submitted) : undefined,
+              state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined,
             ),
           }
         }
         if (sync) return submitted
         if (submitted.kind === 'use-new-orders') {
-          const player = commandArmy(state, userId, submitted)
+          const player = commandArmy(state, actor, submitted)
           const remaining = (player?.secondaryDeck ?? []).filter(
             (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
           )
@@ -746,7 +792,7 @@ export class PraetoriumService {
         if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
         // Whose deck this is comes from the domain, so the cards cannot be taken off
         // one side's deck and recorded against another's.
-        const player = commandArmy(state, userId, submitted)
+        const player = commandArmy(state, actor, submitted)
         const remaining = (player?.secondaryDeck ?? []).filter(
           (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
         )
@@ -760,7 +806,14 @@ export class PraetoriumService {
         return { ...submitted, secondaries }
       },
     )
-    return { result, previous: history, history: { ...history, log }, application: applied === undefined ? {} : { applied }, listed }
+    return {
+      result,
+      previous: history,
+      history: { ...history, log },
+      application: applied === undefined ? {} : { applied },
+      listed,
+      refereeName: await this.refereeName(history),
+    }
   }
 
   /** Opening a battle stream is an authorization decision. */
@@ -769,19 +822,19 @@ export class PraetoriumService {
     return seats.battle.id
   }
 
-  private seatedScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null): SeatedScreen {
-    const screen = this.battleScreen(history, userId, rules)
+  private seatedScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null, refereeName: string | null = null): SeatedScreen {
+    const screen = this.battleScreen(history, userId, rules, refereeName)
     return screen.view.status === 'finished'
       ? { ...screen, timeline: this.replayTimeline(history, this.viewerReport(history, rules)) }
       : screen
   }
 
   /** The only place a visibility-filtered battle view is built. */
-  private battleScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null): SeatedScreen {
+  private battleScreen(history: BattleHistory, userId: string, rules?: BattleReadRules | null, refereeName: string | null = null): SeatedScreen {
     const fold = battleFoldArgs(history.players, history.log)
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
-    const view = battleView(history.battle, history.players, state, userId)
+    const view = battleView(history.battle, history.players, state, userId, refereeName)
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
     const viewerSide = view.players.find((player) => player.id === userId)?.side
     return {
@@ -799,6 +852,20 @@ export class PraetoriumService {
     if (!seats) throw new Response('no such battle', { status: 404 })
     if (!isSeated(seats, userId)) throw new Response('you are not in this battle', { status: 403 })
     return seats
+  }
+
+  /** The battle and the seat its log records `userId` acting from: their own, or for its referee the opener's. */
+  private async mustAct(token: string, userId: string) {
+    const history = await mustFindBattle(this.repository, token)
+    const actor = actingSeatIn(history, userId)
+    if (!actor) throw new Response('you are not in this battle', { status: 403 })
+    return { history, actor }
+  }
+
+  /** The referee's name, which only the account database holds, for a battle that has one. */
+  private async refereeName(history: BattleHistory) {
+    const id = refereeIdIn(history)
+    return id ? ((await this.repository.namesByIds([id])).get(id)?.name ?? null) : null
   }
 
   private async mustSeatHistory(token: string, userId: string) {

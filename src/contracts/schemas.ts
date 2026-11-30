@@ -349,6 +349,12 @@ export const createBattleSchema = z
   .refine((value) => (value.allyId ? 1 : 0) + opposingSeats(value) <= 3, 'a battle seats four players at most')
   .refine((value) => !value.allyId || opposingSeats(value) > 0, 'an ally needs someone to play against')
 export const deleteBattleSchema = z.object({ token })
+/** A group organizer seats two other members against each other and referees their game. */
+export const refereeBattleSchema = z.object({
+  groupToken: token,
+  playerIds: z.tuple([id, id]).refine(([first, second]) => first !== second, 'choose two different players'),
+  missionPackId: id.nullable().default(null),
+})
 export const saveScoringDraftSchema = z.object({ token, draft: scoringDraftSchema })
 export const startDraftSchema = z.object({ missionPackId: id.nullable().default(null) })
 export const battleInviteSchema = z.object({ invite: token })

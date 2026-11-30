@@ -12,7 +12,7 @@ export async function submitBattleCommand(
   data: z.infer<typeof submitSchema> & { workspace?: boolean },
 ): Promise<Omit<Awaited<ReturnType<PraetoriumService['submitWithWorkspace']>>, 'battleId'>> {
   const startedAt = performance.now()
-  const command = await submittedBattleCommand(actorId, data.command)
+  const command = await submittedBattleCommand(actorId, data.token, data.command)
   const instance = app()
   const { battleId, ...answer } = await instance.service[data.workspace ? 'submitWithWorkspace' : 'submit'](
     data.token,
@@ -25,9 +25,13 @@ export async function submitBattleCommand(
   return answer
 }
 
-export async function submittedBattleCommand(userId: string, submitted: z.infer<typeof submitSchema>['command']): Promise<Command> {
+export async function submittedBattleCommand(
+  userId: string,
+  token: string,
+  submitted: z.infer<typeof submitSchema>['command'],
+): Promise<Command> {
   if (submitted.kind === 'attach-saved-roster') {
-    const { snapshot } = await rosterForUse(userId, submitted.rosterId, { lent: true })
+    const { snapshot } = await fieldedRoster(userId, token, submitted.rosterId, submitted.playerId)
     return {
       kind: 'attach-roster',
       roster: snapshot,
@@ -38,7 +42,20 @@ export async function submittedBattleCommand(userId: string, submitted: z.infer<
   }
   if (submitted.kind === 'attach-roster' && submitted.roster.built) {
     if (!submitted.roster.id) throw new Response('choose a saved roster', { status: 400 })
-    return { ...submitted, roster: (await rosterForUse(userId, submitted.roster.id, { lent: true })).snapshot }
+    return { ...submitted, roster: (await fieldedRoster(userId, token, submitted.roster.id, submitted.playerId)).snapshot }
   }
   return submitted
+}
+
+/**
+ * The list a sender fields: their own or a friend's loan, or as the battle's referee the public list of the player they
+ * field it for, frozen with that player's alerts as if the player had chosen it. Only the player reads those alerts.
+ */
+async function fieldedRoster(userId: string, token: string, rosterId: string, playerId?: string) {
+  if (playerId && playerId !== userId) {
+    const row = await app().repository.roster(rosterId)
+    if (row?.userId === playerId && row.visibility === 'public' && (await app().service.refereesPlayer(token, userId, playerId)))
+      return rosterForUse(playerId, rosterId)
+  }
+  return rosterForUse(userId, rosterId, { lent: true })
 }

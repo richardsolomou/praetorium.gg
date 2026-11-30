@@ -9,6 +9,7 @@ import { mutationRpc, rpc } from '../rpc'
 import {
   inviteFriendToBattle,
   joinInvitedBattle,
+  refereeGroupBattle,
   removePlayerFromBattle,
   shareBattleLink,
   startDraftBattle,
@@ -20,6 +21,7 @@ import {
   battleReplayBatchSchema,
   createBattleSchema,
   deleteBattleSchema,
+  refereeBattleSchema,
   saveScoringDraftSchema,
   battleInviteSchema,
   inviteToBattleSchema,
@@ -191,6 +193,11 @@ export const sealedEventBattleOptions = createServerFn({ method: 'GET' })
 export const createBattle = createServerFn({ method: 'POST' })
   .validator(createBattleSchema)
   .handler(({ data }) => signedInAction(productActions.createBattle, data))
+
+/** A group organizer seats two other members against each other and referees the game from their own device. */
+export const refereeBattle = createServerFn({ method: 'POST' })
+  .validator(refereeBattleSchema)
+  .handler(({ data }) => mutationRpc(async () => refereeGroupBattle(await requireUserId(), data)))
 
 export const deleteBattle = createServerFn({ method: 'POST' })
   .validator(deleteBattleSchema)
