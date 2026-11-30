@@ -1265,6 +1265,10 @@ describe('refereed battles', () => {
     expect(commandRefusal(reduceBattle(PLAYERS, []), ALICE, appoint)?.code).toBe('group-ineligible')
   })
 
+  it.each([null, 'other-group'])('keeps a refereed game on its group rather than moving it to %s', (groupId) => {
+    expect(commandRefusal(refereed(), BOB, { kind: 'set-battle-group', groupId })?.code).toBe('referee-group-locked')
+  })
+
   it('refuses a referee once the battle has started', () => {
     expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group], ...started())), ALICE, appoint)?.code).toBe('battle-started')
   })

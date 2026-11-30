@@ -769,6 +769,7 @@ export type RefusalCode =
   | 'out-of-range'
   | 'practice-concession'
   | 'referee-appointed'
+  | 'referee-group-locked'
   | 'referee-seated'
   | 'reserves-over-limit'
   | 'roster-format-mismatch'
@@ -1337,6 +1338,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     }
     case 'set-battle-group':
       if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      // A referee was appointed for that group's game, so it keeps counting for it.
+      if (state.refereeId && command.groupId !== state.groupId)
+        return refuse('referee-group-locked', 'a refereed game keeps the group it was set up for')
       if (command.groupId === null) return null
       if (state.sealedEventToken) return refuse('group-ineligible', 'this battle already counts for its event')
       if (state.settings.manual) return refuse('group-ineligible', 'a manually tracked battle cannot count for a group')
