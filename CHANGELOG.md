@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.283.4 (2026-11-30)
+
+### Patch Changes
+
+- 4310b44: [rosters] Discover's filter counts are ready straight after an update, instead of the first search after one waiting or failing.
+- cd92566: [rosters] Discover greys out a filter value that would find no lists, instead of letting you choose it.
+
 ## 0.283.3 (2026-11-30)
 
 ### Patch Changes
