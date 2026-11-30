@@ -74,7 +74,7 @@ export function SwapCard({
                 <button
                   key={slot.group.choice.key}
                   type="button"
-                  disabled={controlsDisabled}
+                  disabled={controlsDisabled || (!slot.active && !slot.move)}
                   aria-pressed={slot.active}
                   aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
                   onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
