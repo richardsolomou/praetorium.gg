@@ -8,6 +8,7 @@ type AbilityGrant = {
   models?: string
   condition?: string
   conditional?: true
+  option?: string
 }
 
 /** Exact catalogue phrases that grant a named ability to a bearer or every model in its unit. */
@@ -26,7 +27,7 @@ export function parseAbilityGrants(
     written: string,
     recipient: Exclude<AbilityGrant['recipient'], 'models'>,
     explicitDeployment = false,
-    limits: Pick<AbilityGrant, 'condition' | 'conditional'> = {},
+    limits: Pick<AbilityGrant, 'condition' | 'conditional' | 'option'> = {},
   ): AbilityGrant[] => {
     // An invulnerable save is a characteristic the save collectors read, never a named ability.
     if (/\binvulnerable save\b/iu.test(written)) return []
@@ -51,6 +52,7 @@ export function parseAbilityGrants(
       return grant(written.written, written.recipient, written.explicit, {
         ...(written.condition ? { condition: written.condition } : {}),
         ...(written.conditional ? { conditional: written.conditional } : {}),
+        ...(written.option ? { option: written.option } : {}),
       })
     }),
   }
