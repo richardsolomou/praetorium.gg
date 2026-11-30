@@ -13,6 +13,7 @@ import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
 import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
+import { takenTogether } from './lib/optionKeyPaths'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
@@ -657,10 +658,15 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         }
       }
       // Two keys of different choices made together must still make a unit VS Data's checker accepts.
+      // Two keys no one build takes together, as an option and one beneath another option of the same pick-one choice, are
+      // never checked together.
+      const rooms = new Map(from.choices.map((choice) => [choice.key, choice.room]))
+      const roomOf = (choice: string) => rooms.get(choice)
       const refusedTogether = new Set<string>()
       for (const [at, one] of together.entries())
         for (const other of together.slice(at + 1)) {
           if (one.choice === other.choice || refusedTogether.has(one.key) || refusedTogether.has(other.key)) continue
+          if (!takenTogether(one.key, other.key, roomOf)) continue
           const selections = joined(
             (result.choices[one.key] as { options: Record<string, Counts> }).options,
             (result.choices[other.key] as { options: Record<string, Counts> }).options,
