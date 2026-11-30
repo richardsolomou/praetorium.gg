@@ -339,6 +339,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.stealth-battlesuits$/,
+    detail: /^homing-beacon:/,
+    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
@@ -390,7 +396,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   {
     check: 'simulator',
     units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
+      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',

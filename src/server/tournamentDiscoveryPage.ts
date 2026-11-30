@@ -4,6 +4,7 @@ import { facetMatches } from '../core/listFilter'
 import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { inDiscoveryScope } from '../core/rosterDiscoveryScope'
+import { fieldsLoadout } from '../core/fieldedUnits'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize, type TournamentDiscoveryCursor, type tournamentDiscoverySchema } from '../core/tournamentDiscovery'
 import type { factionIndexFor } from '../shared/factionReferences'
@@ -46,7 +47,8 @@ export function tournamentDiscoveryPage(
         filter.unit,
         list.catalogueId,
         list.datasheets.map((unit) => unit.id),
-      )
+      ) ||
+      !fieldsLoadout(filter, list.catalogueId, list.fielded)
     )
       continue
     if (filter.q && !matchesTournamentSearch(list, indexed.get(list.catalogueId), filter.q)) continue
