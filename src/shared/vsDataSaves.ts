@@ -1,6 +1,11 @@
 import { ruleSummaryBlocks, type RuleSummary } from '../contracts/rules'
 import type { Datasheet } from '../core/datasheet'
-import { datasheetCharacteristicKind, datasheetProfileKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
+import {
+  datasheetCharacteristicKind,
+  datasheetProfileKind,
+  isWrittenInvulnerableSave,
+  withInvulnerableColumn,
+} from '../core/datasheetStructure'
 import type { CombatRule, CombatRuleChoice } from '../core/combatRules'
 import type { VsDataInvulnerableSave, VsDataUnits } from './vsData'
 import { plainQuotes } from '../core/text'
