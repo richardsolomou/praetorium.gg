@@ -884,3 +884,66 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
       ['court', 0],
     ]))
 })
+
+describe('the invulnerable save a Detachment VS Data defines gives', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const unitOf = (id: string, name: string, keyword: number) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    categoryLinks: [{ id: `${id}-keyword`, targetId: `keyword-${keyword}`, name: keyword ? 'Infantry' : 'Vehicle' }],
+    profiles: [{ id: `${id}-profile`, name, typeName: 'Unit', characteristics: [{ name: 'T', $text: '9' }] }],
+  })
+  const book = {
+    ...bookOf({
+      categoryEntries: [
+        { id: 'keyword-0', name: 'Vehicle' },
+        { id: 'keyword-1', name: 'Infantry' },
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+          ],
+        },
+      ],
+      selectionEntries: [unitOf('walker', 'Walker', 0), unitOf('trooper', 'Trooper', 1)],
+    }),
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.shield': record('Shield Host', { faction: 'host', rules: ['host.shield.ward'] }) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRoster,
+      facts: { 'ability:host.shield.ward': { invulnerableSaveFor: { value: '5+', keywords: ['VEHICLE'] } } },
+      abilities: { records: {}, names: { 'host.shield.ward': 'Ward' } },
+    },
+  } as typeof book
+  const saveOf = (entryId: string) =>
+    datasheetIn(loaded, 'cat', entryId, {
+      selections: [{ id: 'shield' }, { id: entryId }],
+      unitSelectionIndex: 1,
+    })?.profiles[0]?.values.find((value) => value.name === 'InSv')
+
+  it('gives a unit holding its keywords the save', () =>
+    expect(saveOf('walker')).toEqual({ name: 'InSv', value: '5+', baseValue: '', modifiers: ['Ward'] }))
+
+  it('gives no save to a unit without its keywords', () => expect(saveOf('trooper')).toBeUndefined())
+})

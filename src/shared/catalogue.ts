@@ -499,7 +499,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const grantedInvulnerableSaves = abilitiesOnly
     ? []
     : context
-      ? invulnerableSavesInSelectedUnit(context, loaded)
+      ? [
+          ...invulnerableSavesInSelectedUnit(context, loaded),
+          ...invulnerableSavesFromDetachments(context.selections, context.unitSelectionIndex, loaded, catalogueId, context.keywordIds),
+        ]
       : invulnerableSavesOnDatasheet(root, loaded.index)
   const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
   const grantedAbilities = context
@@ -1045,6 +1048,22 @@ type GrantedInvulnerableSave = {
 }
 type BearerGroup = { model: string; bearers: number; models: number }
 
+/** The unit's shown keywords, as a Detachment rule's selectors match them. */
+const unitKeywordNames = (
+  selections: readonly Selection[],
+  unitSelectionIndex: number,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  selectedKeywordIds?: readonly string[],
+) =>
+  (selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }))
+    .flatMap((id) => {
+      const category = loaded.index.categories.get(id)
+      const name = category?.name && withoutFactionPrefix(category.name)
+      return name && !category?.hidden ? [normalizeKeywordSelector(name)] : []
+    })
+    .filter(Boolean)
+
 /**
  * The weapon abilities the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
  * names (`rules`), any other by the catalogue's and its card's rule texts.
@@ -1059,13 +1078,7 @@ function weaponAbilitiesFromDetachments(
   if (unitSelectionIndex === undefined) return []
   const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
   if (!optionIds.size) return []
-  const keywordNames = (selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }))
-    .flatMap((id) => {
-      const category = loaded.index.categories.get(id)
-      const name = category?.name && withoutFactionPrefix(category.name)
-      return name && !category?.hidden ? [normalizeKeywordSelector(name)] : []
-    })
-    .filter(Boolean)
+  const keywordNames = unitKeywordNames(selections, unitSelectionIndex, loaded, catalogueId, selectedKeywordIds)
   const found = new Map<string, GrantedWeaponAbility>()
   const selectedDefinitions = definitionsInSelections(
     selections,
@@ -1110,6 +1123,49 @@ function weaponAbilitiesFromDetachments(
 }
 
 /** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
+/**
+ * The invulnerable saves the list's Detachments give the unit: each Detachment VS Data defines by the facts of the rules it
+ * names (`rules`), a save for every unit or one only units holding its keywords take. Any other Detachment gives none here.
+ * A unit's own save is listed first, so it stands where the unit has one.
+ */
+function invulnerableSavesFromDetachments(
+  selections: readonly Selection[],
+  unitSelectionIndex: number | undefined,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  selectedKeywordIds?: readonly string[],
+): GrantedInvulnerableSave[] {
+  if (unitSelectionIndex === undefined) return []
+  const unit = selections[unitSelectionIndex]
+  if (!unit) return []
+  const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
+  if (!optionIds.size) return []
+  const keywordNames = unitKeywordNames(selections, unitSelectionIndex, loaded, catalogueId, selectedKeywordIds)
+  const definition = loaded.index.definitions.get(unit.id)
+  const originIds = [unit.id, ...(definition && 'targetId' in definition && definition.targetId ? [definition.targetId] : [])]
+  // One Detachment's rule gives a unit a save once, whichever of its facts says so.
+  const found = new Map<string, GrantedInvulnerableSave>()
+  const detachments = definitionsInSelections(
+    selections,
+    selections.map((_, index) => index),
+    loaded.index,
+  ).filter((selected) => optionIds.has(selected.id) && !DETACHMENT_SAVES_ON_WALK.has(selected.id))
+  for (const detachment of detachments)
+    for (const { name, facts } of vsDetachmentRules(loaded, detachment.id) ?? []) {
+      const scoped = facts?.invulnerableSaveFor
+      const value =
+        facts?.invulnerableSave ?? (scoped && matchesKeywordSelector(scoped.keywords.join(', '), keywordNames) ? scoped.value : undefined)
+      if (value) found.set(`${value}:${name}`, { value, source: name, originIds })
+    }
+  return [...found.values()]
+}
+
+/**
+ * Detachments whose VS Data save facts and the catalogue's walk disagree, which keep the walk until the difference is
+ * ruled; each is listed with its reason in the notes kept for #2007.
+ */
+const DETACHMENT_SAVES_ON_WALK: ReadonlySet<string> = new Set([])
+
 export function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
   const id = loaded.vsRoster?.detachments[detachmentId]
   const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
