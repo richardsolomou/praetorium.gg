@@ -23,6 +23,8 @@ import {
 } from './loadoutModel'
 import { EitherChoice, LoadoutLoading, type OptionNote, SpecialChoice, SpreadChoice, type StandingWargear } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
+import { SwapCard } from './SwapCard'
+import { drawsAsSwaps } from './weaponSwaps'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { BattleChoices, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
@@ -230,28 +232,43 @@ export function Loadout({
               </div>
             ) : unit.models.length ? (
               <div className="space-y-6">
-                {unit.models.map((model) => (
-                  <ModelCard
-                    // A datasheet can name two kinds of model the same, so what tells
-                    // the cards apart is the models they hold rather than the heading.
-                    key={model.members.map((member) => member.id).join('/')}
-                    model={model}
-                    models={unit.models}
-                    unitOptions={unitOptions}
-                    unitModels={unit.size.models}
-                    choices={unit.choices}
-                    stands={models.get(model) ?? null}
-                    onChoose={onChoose}
-                    onSpread={onSpread}
-                    editable={editable}
-                    controlsDisabled={controlsDisabled}
-                    showOptions={showOptions}
-                    optionNote={optionNote}
-                    saved={saved}
-                    standing={standing}
-                    {...described}
-                  />
-                ))}
+                {unit.models.map((model) =>
+                  // A character's either-or swaps read as its weapons, each once; anything else keeps the counted card.
+                  editable && showOptions && !models.get(model) && drawsAsSwaps(model, unit.choices) ? (
+                    <SwapCard
+                      key={model.members.map((member) => member.id).join('/')}
+                      model={model}
+                      choices={unit.choices}
+                      weapons={weapons}
+                      abilities={abilities}
+                      rules={rules}
+                      onChoose={onChoose}
+                      controlsDisabled={controlsDisabled}
+                      points={unit.points}
+                    />
+                  ) : (
+                    <ModelCard
+                      // A datasheet can name two kinds of model the same, so what tells
+                      // the cards apart is the models they hold rather than the heading.
+                      key={model.members.map((member) => member.id).join('/')}
+                      model={model}
+                      models={unit.models}
+                      unitOptions={unitOptions}
+                      unitModels={unit.size.models}
+                      choices={unit.choices}
+                      stands={models.get(model) ?? null}
+                      onChoose={onChoose}
+                      onSpread={onSpread}
+                      editable={editable}
+                      controlsDisabled={controlsDisabled}
+                      showOptions={showOptions}
+                      optionNote={optionNote}
+                      saved={saved}
+                      standing={standing}
+                      {...described}
+                    />
+                  ),
+                )}
                 {extraRanged.length ? <WeaponSummary title="Equipped ranged weapons" weapons={extraRanged} rules={rules} /> : null}
                 {extraMelee.length ? <WeaponSummary title="Equipped melee weapons" weapons={extraMelee} rules={rules} /> : null}
               </div>

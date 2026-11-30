@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
@@ -146,6 +146,8 @@ export function WargearRow({
   highlightSelection = true,
   instructions,
   standing,
+  optional = false,
+  onSelect,
 }: Described & {
   name: string
   pieces?: readonly string[]
@@ -157,6 +159,10 @@ export function WargearRow({
   /** What the options this row comes from allow, in Praetorium's words. */
   instructions?: readonly RuleSummaryBlock[][]
   standing?: StandingWargear
+  /** A piece that only comes on top of others, drawn with a dashed edge. */
+  optional?: boolean
+  /** Taking the row by pressing anywhere on it, where a press has one meaning. */
+  onSelect?: () => void
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
@@ -173,7 +179,19 @@ export function WargearRow({
       aria-label={name}
       data-fallen={fallen || undefined}
       data-sought={standing?.sought(carries) || undefined}
-      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen ? 'opacity-50' : ''}`}
+      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
+      {...(onSelect
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            onClick: onSelect,
+            onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
+              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+              event.preventDefault()
+              onSelect()
+            },
+          }
+        : {})}
     >
       {instructions?.map((instruction) => (
         <div

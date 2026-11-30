@@ -1,0 +1,210 @@
+import { Fragment, useState } from 'react'
+import type { Datasheet } from '../../../../contracts/catalogue'
+import type { LoadoutChoice, LoadoutModel, WeaponProfileData } from './loadoutModel'
+import { WargearRow } from './LoadoutControls'
+import { answersOf, stepsFor, type SwapMove, undoSteps, weaponSwaps } from './weaponSwaps'
+
+type Change = {
+  key: string
+  before: ReadonlyMap<string, string>
+  gains: SwapMove['gains']
+  losses: SwapMove['losses']
+  /** The unit's price when the change was made, which VS Data's wargear costs move once the price comes back. */
+  points: number
+}
+
+/**
+ * A one-model card as the weapons it can hold, each once, rather than the option groups that hand them out.
+ *
+ * Pressing a weapon takes it; what that brings along and takes away is shown on it beforehand as + and − marks, and
+ * under it afterwards with a way back. A weapon that can stand in for either of two starting weapons says which with
+ * a button for each. The reasoning lives in `weaponSwaps.ts`.
+ */
+export function SwapCard({
+  model,
+  choices,
+  weapons,
+  abilities,
+  rules,
+  onChoose,
+  controlsDisabled = false,
+  points,
+}: {
+  model: LoadoutModel
+  choices: LoadoutChoice[]
+  weapons: WeaponProfileData[]
+  abilities: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  onChoose: (key: string, optionId: string) => void
+  controlsDisabled?: boolean
+  /** The unit's price as last priced. */
+  points: number
+}) {
+  const rows = weaponSwaps(model, choices, weapons)
+  // The last change, shown under the weapon it came from until the next one.
+  const [change, setChange] = useState<Change | null>(null)
+
+  const take = (move: SwapMove, key: string) => {
+    if (controlsDisabled) return
+    const before = answersOf(model, choices)
+    for (const [choiceKey, optionId] of stepsFor(move, model, choices)) onChoose(choiceKey, optionId)
+    setChange({ key, before, gains: move.gains, losses: move.losses, points })
+  }
+  const undo = () => {
+    if (!change || controlsDisabled) return
+    for (const [choiceKey, optionId] of undoSteps(change.before, choices)) onChoose(choiceKey, optionId)
+    setChange(null)
+  }
+
+  return (
+    <section>
+      <p className="eyebrow mb-2 flex items-center justify-between gap-2 text-bone">
+        <span className="min-w-0">{model.name}</span>
+        <span className="readout normal-case text-dim" aria-label={`${model.name} models`}>
+          1
+        </span>
+      </p>
+      <ul className="space-y-3">
+        {rows.map((row, index) => {
+          const heading = index === 0 || rows[index - 1]!.band !== row.band
+          const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} /> : null
+          const annotation = row.slots.length ? (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {row.slots.map((slot) => (
+                <button
+                  key={slot.group.choice.key}
+                  type="button"
+                  disabled={controlsDisabled}
+                  aria-pressed={slot.active}
+                  aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
+                  onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
+                  className={`rounded-md border px-1 py-0.5 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
+                >
+                  {slot.active || !slot.move ? (
+                    <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>
+                  ) : (
+                    <Delta move={slot.move} weapon={row.key} />
+                  )}
+                </button>
+              ))}
+            </span>
+          ) : row.ways.length ? (
+            <span className="mt-1 flex flex-col items-start gap-1">
+              {row.ways.map((move) => (
+                <button
+                  key={`${move.choice.key}/${move.optionId}`}
+                  type="button"
+                  disabled={controlsDisabled}
+                  onClick={() => take(move, row.key)}
+                  className="rounded-md border border-edge px-1 py-0.5 hover:bg-raised"
+                >
+                  <Delta move={move} weapon={row.key} />
+                </button>
+              ))}
+            </span>
+          ) : !row.count && !row.tap ? (
+            <span className="mt-0.5 block font-rules text-2xs text-faint">not with this loadout</span>
+          ) : (
+            marks
+          )
+          const shown = change?.key === row.key && (change.gains.length > 0 || change.losses.length > 0)
+          return (
+            <Fragment key={row.key}>
+              {heading ? <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{row.band}</li> : null}
+              <WargearRow
+                name={row.name}
+                count={row.count}
+                points={row.points || undefined}
+                weapons={weapons}
+                abilities={abilities}
+                rules={rules}
+                annotation={annotation}
+                optional={row.optional}
+                onSelect={row.tap && !controlsDisabled ? () => take(row.tap!, row.key) : undefined}
+                control={
+                  row.slots.length && !row.count ? (
+                    <span />
+                  ) : (
+                    <TakenMark optional={row.optional} taken={row.count > 0} fixed={row.starts && row.count > 0} count={row.count} />
+                  )
+                }
+              />
+              {shown ? (
+                <li className="-mt-2 flex flex-wrap items-center gap-1 rounded-b-lg border border-t-0 border-edge bg-raised px-2.5 py-1.5 font-rules text-2xs">
+                  <span className="text-faint">Changed:</span>
+                  <Chips gains={change.gains} losses={change.losses} />
+                  {points !== change.points ? (
+                    <span className="readout text-info">
+                      {points > change.points ? '+' : '−'}
+                      {Math.abs(points - change.points)} pts
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={controlsDisabled}
+                    onClick={undo}
+                    className="ml-auto rounded-md border border-info/50 px-2 py-0.5 text-info hover:bg-info/10"
+                  >
+                    Undo
+                  </button>
+                </li>
+              ) : null}
+            </Fragment>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** Taken or not: round for a swap, square for an extra; a weapon the model starts with is held, not pressed. */
+function TakenMark({ optional, taken, fixed, count }: { optional: boolean; taken: boolean; fixed: boolean; count: number }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      {count > 1 ? <span className="readout text-xs text-parchment">{count}×</span> : null}
+      <span
+        aria-hidden
+        className={`flex size-4 items-center justify-center border-[1.5px] text-[10px] leading-none ${optional ? 'rounded-sm' : 'rounded-full'} ${
+          taken ? `border-parchment ${fixed ? 'bg-parchment/40' : 'bg-parchment'} text-panel` : 'border-faint'
+        }`}
+      >
+        {taken ? '✓' : ''}
+      </span>
+    </span>
+  )
+}
+
+/** What a pick brings besides the weapon pressed, what it takes away, and what it costs. */
+function Delta({ move, weapon }: { move: SwapMove; weapon: string }) {
+  const gains = move.gains.flatMap((gain) => (gain.key === weapon ? (gain.count > 1 ? [{ ...gain, count: gain.count - 1 }] : []) : [gain]))
+  if (!gains.length && !move.losses.length && !move.points) return <span className="block font-rules text-2xs text-faint">adds only</span>
+  return (
+    <span className="mt-1 flex flex-wrap gap-1 font-rules text-2xs">
+      <Chips gains={gains} losses={move.losses} />
+      {move.points ? (
+        <span className="readout text-info">
+          {move.points > 0 ? '+' : '−'}
+          {Math.abs(move.points)} pts
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function Chips({ gains, losses }: { gains: SwapMove['gains']; losses: SwapMove['losses'] }) {
+  const counted = (entry: SwapMove['gains'][number]) => `${entry.count > 1 ? `${entry.count}× ` : ''}${entry.name}`
+  return (
+    <>
+      {gains.map((gain) => (
+        <span key={`+${gain.key}`} className="rounded border border-parchment/40 px-1 text-parchment">
+          + {counted(gain)}
+        </span>
+      ))}
+      {losses.map((loss) => (
+        <span key={`-${loss.key}`} className="rounded border border-edge px-1 text-dim">
+          − {counted(loss)}
+        </span>
+      ))}
+    </>
+  )
+}
