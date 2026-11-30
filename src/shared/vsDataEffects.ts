@@ -679,6 +679,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
   const condition = {
     ...(grant.against ? { condition: `against ${grant.against.map((against) => AGAINST[against]).join(' and ')}` } : {}),
     ...(grant.conditional ? { conditional: true as const } : {}),
+    ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
   }
   if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...condition }
   return {
@@ -807,6 +808,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // A datasheet shows a save the unit always has; a conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
       ? { invulnerableSave: `${invulnerableSave.roll}+` }
+      : {}),
+    ...(invulnerableSave?.keywords && !invulnerableSave.conditional && !invulnerableSave.against
+      ? { invulnerableSaveFor: { value: `${invulnerableSave.roll}+`, keywords: invulnerableSave.keywords } }
       : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(reminder
