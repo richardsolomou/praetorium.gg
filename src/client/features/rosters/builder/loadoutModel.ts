@@ -2,6 +2,8 @@ import { escapeRegExp } from '../../../../core/text'
 import { groupBy, uniqueBy } from '../../../../core/collections'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CombatFacts } from '../../../../core/combatReading'
+import type { VsPick } from '../../../../core/roster'
+import { VS_MODELS } from '../../../../core/unitChoices'
 import type { ReminderSuggestion } from '../../../../core/reminders'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { weaponProfileGroups } from '../../../datasheet'
@@ -319,6 +321,26 @@ export function changedDraftSpreadCounts(
     )
   })
   return changed.length ? Object.fromEntries(changed) : undefined
+}
+
+/**
+ * A VS pick's drafted option and model counts that the evaluated pick does not yet hold, as spreads keyed like its loadout's
+ * choices; every choice either pick holds is listed, so one the draft let go of reads 0.
+ */
+export function changedDraftVsCounts(current: VsPick, evaluated: VsPick | undefined) {
+  type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>
+  const now: Counts = { ...current.options, [VS_MODELS]: current.models }
+  const before: Counts = { ...evaluated?.options, [VS_MODELS]: evaluated?.models ?? {} }
+  const filled = (counts: Counts) =>
+    Object.fromEntries(
+      [...new Set([...Object.keys(now), ...Object.keys(before)])].map((key) => [
+        key,
+        Object.fromEntries(
+          [...new Set([...Object.keys(now[key] ?? {}), ...Object.keys(before[key] ?? {})])].map((id) => [id, counts[key]?.[id] ?? 0]),
+        ),
+      ]),
+    )
+  return changedDraftSpreadCounts(filled(now), filled(before))
 }
 
 export function withDraftSpreadCounts(
