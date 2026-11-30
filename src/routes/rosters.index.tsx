@@ -24,6 +24,7 @@ import {
   discoveredRostersQuery,
   discoveredTournamentListsQuery,
   factionIndexQuery,
+  gameReferencesQuery,
   meQuery,
   playedArmiesQuery,
   trendingRostersQuery,
@@ -73,6 +74,8 @@ export const Route = createFileRoute('/rosters/')({
       if (view === 'discover') {
         const sources = discoverSources(search)
         await Promise.allSettled([
+          // Tournament cards name their disposition from these, so they arrive with the lists rather than after them.
+          context.queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }),
           search.order === 'trending' &&
             context.queryClient.infiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), staleTime: 'static' }),
           sources.community &&

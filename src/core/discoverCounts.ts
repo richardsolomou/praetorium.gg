@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { currentEntryId, currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
-import { rulesVersionStatus } from './rosterDiscoveryScope'
+import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
@@ -58,7 +58,7 @@ export type DiscoverRow = {
   matches: (q: string) => boolean
 }
 
-type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string }
+type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string; detachments?: readonly { id: string }[] }
 
 function valuesOf(row: DiscoverRow, facet: CountFacet, factions: ReadonlyMap<string, IndexedFaction>): readonly string[] {
   switch (facet) {
@@ -96,6 +96,11 @@ function valuesOf(row: DiscoverRow, facet: CountFacet, factions: ReadonlyMap<str
   }
 }
 
+/** Whether a row is inside one filter, reading detachments a faction at a time as the feeds do. */
+function fits(row: DiscoverRow, facet: CountFacet, chosen: Facet | undefined, factions: ReadonlyMap<string, IndexedFaction>) {
+  return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, valuesOf(row, facet, factions))
+}
+
 /** Whether a row is inside every filter but `except`'s. */
 function matches(
   row: DiscoverRow,
@@ -105,7 +110,7 @@ function matches(
   except?: CountFacet,
 ) {
   return (
-    DISCOVER_COUNT_FACETS.every((facet) => facet === except || facetMatches(filter[facet], valuesOf(row, facet, factions))) &&
+    DISCOVER_COUNT_FACETS.every((facet) => facet === except || fits(row, facet, filter[facet], factions)) &&
     (row.playedAt === undefined || withinPeriod(row.playedAt, periodBounds(filter, now))) &&
     (!filter.q || row.matches(filter.q))
   )
@@ -127,10 +132,10 @@ export function discoverCounts(
       const tally: Record<string, number> = {}
       for (const row of rows) {
         if (!matches(row, filter, factions, now, facet)) continue
-        const values = valuesOf(row, facet, factions)
-        if (own?.out.some((value) => values.includes(value))) continue
-        if (own?.all && !own.in.every((value) => values.includes(value))) continue
-        for (const value of new Set(values)) tally[value] = (tally[value] ?? 0) + 1
+        for (const value of new Set(valuesOf(row, facet, factions))) {
+          const chosen = own?.all ? { ...own, in: [...own.in, value] } : { in: [value], out: own?.out ?? [] }
+          if (fits(row, facet, chosen, factions)) tally[value] = (tally[value] ?? 0) + 1
+        }
       }
       return [facet, tally]
     }),
