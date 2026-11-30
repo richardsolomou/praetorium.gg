@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.280.60 (2026-11-30)
+
+### Patch Changes
+
+- ff2a819: [simulator] The Triumph of Saint Katherine's weapons now lose half their Attacks while it has 1-6 wounds left.
+- 1df0e2f: [reference] A datasheet's wargear options now say when a limit counts every so many models across several options, as a Corsair Voidreaver squad's one blaster or shredder in five.
+- dcf62c3: [reference] A Corsair Voidreaver's blaster or shredder option now also says it can replace a shuriken rifle, as the card does.
+
 ## 0.280.59 (2026-11-30)
 
 ### Patch Changes
