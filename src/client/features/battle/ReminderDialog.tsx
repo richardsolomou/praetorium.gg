@@ -74,7 +74,14 @@ export function ReminderDialog({
 function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
   return (
     <DatasheetUnit.Provider value={source.owner}>
-      <RuleText text={reminder.description} rules={[]} name={reminder.ability} abilityId={source.abilityId} className="mt-2 text-xs" />
+      <RuleText
+        text={reminder.description}
+        rules={[]}
+        name={reminder.ability}
+        abilityId={source.abilityId}
+        anyOwner={source.anyOwner}
+        className="mt-2 text-xs"
+      />
     </DatasheetUnit.Provider>
   )
 }

@@ -74,22 +74,38 @@ export function useKeywordSummary(name: string): RuleSummary | null | undefined 
   return keys.map((key) => data[key]).find(Boolean) ?? null
 }
 
+type AbilityAsked = { key: string } | { name: string }
+
 /**
  * The summary of a weapon or core ability, by its `kind:id` or, for a keyword, by its name, and failing that of the whole
  * core rule of that name, as a granted Benefit of Cover is: undefined while it is asked for, null where VS Data has none.
  */
-export function useAbilitySummary(ability: { key: string } | { name: string } | null): RuleSummary | null | undefined {
-  const { data, isPending } = useQuery({ ...ruleAbilitySummariesQuery(), enabled: Boolean(ability) })
-  const keys = ability && 'name' in ability ? abilityKeysNamed(ability.name) : []
-  const named = data && keys.map((key) => data[key]).find(Boolean)
+export function useAbilitySummary(ability: AbilityAsked | null): RuleSummary | null | undefined {
+  const summaryOf = useAbilitySummaries(ability ? [ability] : [])
+  return ability ? summaryOf(ability) : null
+}
+
+/** `useAbilitySummary` for each of `abilities`, asked together. */
+export function useAbilitySummaries(abilities: readonly AbilityAsked[]) {
+  const { data, isPending } = useQuery({ ...ruleAbilitySummariesQuery(), enabled: abilities.length > 0 })
+  const keysOf = (ability: AbilityAsked) => ('name' in ability ? abilityKeysNamed(ability.name) : [])
+  const named = (ability: AbilityAsked) =>
+    data &&
+    keysOf(ability)
+      .map((key) => data[key])
+      .find(Boolean)
   // Only asked once no ability summary answers, as most names are abilities and the core rules are many.
-  const coreRules = useQueries({
-    queries: (data && !named ? keys.filter((key) => key.startsWith('core-rule:')) : []).map(ruleCoreSummaryQuery),
-  })
-  if (!ability) return null
-  if (!data) return isPending ? undefined : null
-  if ('key' in ability) return data[ability.key] ?? null
-  if (named) return named
-  if (coreRules.some((answer) => answer.isPending)) return undefined
-  return coreRules.map((answer) => answer.data).find(Boolean) ?? null
+  const coreKeys = (ability: AbilityAsked) => keysOf(ability).filter((key) => key.startsWith('core-rule:'))
+  const asked = data ? unique(abilities.filter((ability) => !named(ability)).flatMap(coreKeys)) : []
+  const answers = useQueries({ queries: asked.map(ruleCoreSummaryQuery) })
+  const coreRule = new Map(asked.map((key, at) => [key, answers[at]]))
+  return (ability: AbilityAsked): RuleSummary | null | undefined => {
+    if (!data) return isPending ? undefined : null
+    if ('key' in ability) return data[ability.key] ?? null
+    const found = named(ability)
+    if (found) return found
+    const core = coreKeys(ability).map((key) => coreRule.get(key))
+    if (core.some((answer) => !answer || answer.isPending)) return undefined
+    return core.map((answer) => answer?.data).find(Boolean) ?? null
+  }
 }
