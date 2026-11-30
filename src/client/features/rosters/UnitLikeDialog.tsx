@@ -85,7 +85,7 @@ type Part = {
 
 type PricedUnit = NonNullable<QueryData<typeof priceQuery>>['units'][number]
 
-const merged = (whole: Fielded, part: Partial<Fielded> = {}): Fielded => ({
+const merged = <T extends Fielded>(whole: T, part: Partial<Fielded> = {}): T => ({
   ...whole,
   ...part,
   wargear: { ...whole.wargear, ...part.wargear },
@@ -221,7 +221,7 @@ function UnitLikeBuilder({
     const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
     for (const [key, count] of Object.entries(fielded.wargear)) {
       const found = options.find(
-        ({ choice, option }) => !choice.kind && (option.pieces ?? [option.name]).some((piece) => wargearKey(piece) === key),
+        ({ choice, option }) => !choice.kind && (('pieces' in option ? option.pieces : undefined) ?? [option.name]).some((piece) => wargearKey(piece) === key),
       )
       if (!found) continue
       const { choice, option } = found

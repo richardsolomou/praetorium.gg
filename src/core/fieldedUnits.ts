@@ -8,8 +8,8 @@ import { wargearKey } from './wargearNames'
 export type FieldedUnit = {
   entryId: string
   models: number | null
-  wargear: Readonly<Record<string, number>>
-  enhancements: readonly string[]
+  wargear: Record<string, number>
+  enhancements: string[]
   /** The position of the pick it plays as one unit with: its own, or the bodyguard's it joined. */
   unit: number
 }

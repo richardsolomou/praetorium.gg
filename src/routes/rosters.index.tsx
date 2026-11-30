@@ -73,14 +73,13 @@ export const Route = createFileRoute('/rosters/')({
       const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
         await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
       // The address names units by slug; the filters read the IDs of the units the chosen factions offer, as the page does.
-      const units =
-        address.unit
-          ? await Promise.all(
-              chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
-                context.queryClient.query({ ...unitsQuery(faction.id), staleTime: 'static' }),
-              ),
-            )
-          : []
+      const units = address.unit
+        ? await Promise.all(
+            chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
+              context.queryClient.query({ ...unitsQuery(faction.id), staleTime: 'static' }),
+            ),
+          )
+        : []
       const search = unitAddressing(units.flat().filter((unit) => !unit.nonMatchedPlay)).read(address)
       if (view === 'discover') {
         const sources = discoverSources(search)
