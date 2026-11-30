@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.283.8 (2026-11-30)
+
+### Patch Changes
+
+- d709a86: [rosters] A Space Marines Lieutenant's master-crafted power weapon has one profile, 5 attacks at strength 6, whichever option it comes from.
+
 ## 0.283.7 (2026-11-30)
 
 ### Patch Changes
