@@ -210,7 +210,7 @@ export type TransportPool = { limit: number; count: 'models' | 'units'; selector
 export type TransportCapacity = {
   loads: TransportPool[][]
   whenEquipped?: { wargear: string; pool: TransportPool }[]
-  excluded?: { selectors: string[]; except?: string[] }[]
+  excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }

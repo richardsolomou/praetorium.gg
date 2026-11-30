@@ -264,6 +264,21 @@ describe("VS Data's typed transport capacity", () => {
     ])
   })
 
+  const bastion = vsTransport({
+    loads: [[{ limit: 10, count: 'models', selectors: ['INFANTRY'] }]],
+    excluded: [{ moreWoundsThan: 3, except: ['CHARACTER'] }],
+  })
+
+  it('refuses a model with more wounds than an exclusion allows', () => {
+    expect(load(bastion, { name: 'Bullgryns', alive: 3, wounds: 4, keywords: ['Infantry', 'Ogryn'] })).toMatchObject({
+      code: 'transport-ineligible',
+    })
+  })
+
+  it('carries a model the wounds exclusion excepts', () => {
+    expect(load(bastion, { name: 'Lord Solar', alive: 1, wounds: 6, keywords: ['Infantry', 'Character'] })).toMatchObject([{ used: 1 }])
+  })
+
   it('counts the space a model takes', () => {
     expect(load(falcon, { name: 'Wraithguard', alive: 4, keywords: ['Aeldari', 'Infantry', 'Wraith Construct'] })).toMatchObject({
       code: 'transport-full',
