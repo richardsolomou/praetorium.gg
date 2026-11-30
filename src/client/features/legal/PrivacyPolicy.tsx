@@ -3,7 +3,7 @@ import { LegalLinks, LegalPage, LegalSection, PrivacyEmail } from './LegalPage'
 
 export function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="27 November 2026">
+    <LegalPage title="Privacy policy" updated="30 November 2026">
       <LegalSection title="Scope">
         <p>
           Praetorium builds Warhammer 40,000 army lists and tracks battles between the players seated at them. This policy covers the
@@ -37,6 +37,12 @@ export function PrivacyPolicy() {
           Sessions record your IP address and browser user agent. Rate-limiting counters protect sign-in and other sensitive actions. A
           cookie remembers the order you sort your rosters in on that device. We note the last day your account opened the mobile app, so
           the site stops offering it to you.
+        </p>
+        <p>
+          Discover shows aggregate opens, copies and imports from the last 14 days. A first-party cookie counts each signed-out browser once
+          per list it opens, and a keyed hash of the network address counts a signed-out copy once per list; we never keep the address
+          itself. For signed-in activity we use a keyed hash of your account ID, which we remove on account deletion. The records behind
+          these counts stay in Praetorium.
         </p>
         <p>
           If you connect an AI assistant or another app over MCP, we store that app’s authorization, access grants and refresh tokens. You

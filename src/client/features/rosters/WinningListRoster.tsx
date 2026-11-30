@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Download, ExternalLink, Trophy } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { FullPageState, PageLoading } from '../../components/PageState'
@@ -12,16 +12,21 @@ import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { openWinningImport } from './winningListImport'
 import { placingLabel } from '../../text'
+import type { DiscoverSearch, RostersSearch } from './rosterSearch'
 
 /** A winning list read in the roster screen before anyone imports it, with the way to import it. */
 export function WinningListRoster({ id }: { id: string }) {
   const navigate = useNavigate()
   const router = useRouter()
   const fromList = useRouterState({ select: (state) => Boolean((state.location.state as { fromWinningLists?: boolean }).fromWinningLists) })
+  const fromDiscover = useRouterState({ select: (state) => (state.location.state as { discoverySearch?: DiscoverSearch }).discoverySearch })
+  const discovery: RostersSearch = { view: 'discover', ...(fromDiscover ?? { source: 'tournament' }) }
   const result = useQuery(winningListQuery(id))
   const found = result.data
   const faction = useQuery({ ...factionQuery(found?.list.catalogueId ?? ''), enabled: Boolean(found) }).data
-  const open = useMutation({ mutationFn: () => (found ? openWinningImport(navigate, found.list, found.text) : Promise.resolve()) })
+  const open = useMutation({
+    mutationFn: () => (found ? openWinningImport(navigate, found.list, found.text, discovery) : Promise.resolve()),
+  })
 
   if (result.isPending) return <PageLoading />
   if (!found)
@@ -31,8 +36,8 @@ export function WinningListRoster({ id }: { id: string }) {
         explanation="This list no longer imports cleanly under today’s data, or it has left the window."
         icon={Trophy}
         action={
-          <Link to="/rosters" search={{ view: 'tournament-lists' }} className={buttonClass({ variant: 'outline' })}>
-            <ArrowLeft /> Tournament lists
+          <Link to="/rosters" search={discovery} className={buttonClass({ variant: 'outline' })}>
+            <ArrowLeft /> Discover lists
           </Link>
         }
       />
@@ -44,7 +49,7 @@ export function WinningListRoster({ id }: { id: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-3 py-2 text-xs text-dim">
         <Link
           to="/rosters"
-          search={{ view: 'tournament-lists' }}
+          search={discovery}
           className={buttonClass({ variant: 'ghost', size: 'sm' })}
           onClick={(event) => {
             // Opened from the list, going back returns to it exactly as it was left: its filters, search and place.
@@ -53,7 +58,7 @@ export function WinningListRoster({ id }: { id: string }) {
             router.history.back()
           }}
         >
-          <ArrowLeft /> Tournament lists
+          <ArrowLeft /> {fromList && !fromDiscover ? 'Tournament lists' : 'Discover lists'}
         </Link>
         <span className="chip shrink-0">{placingLabel(list.placing)}</span>
         <span className="shrink-0">{list.record}</span>
@@ -67,7 +72,7 @@ export function WinningListRoster({ id }: { id: string }) {
         )}
         {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
         <Button size="sm" className="ml-auto" disabled={open.isPending} onClick={() => open.mutate()}>
-          <Download /> {open.isPending ? 'Opening…' : 'Import'}
+          <Copy /> {open.isPending ? 'Opening…' : 'Duplicate'}
         </Button>
       </div>
       {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}

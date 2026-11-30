@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
+import type { DiscoverList } from '../../../core/rosterTrending'
 import { saveRoster } from '../../functions'
 import { invalidateSavedRosters } from '../../queries'
 import { localEngine } from '../../offline/localRuntime'
@@ -28,6 +29,7 @@ export function useRosterAutosave({
   annotated,
   editable,
   guest,
+  discoverySource,
   remindersPending,
   reload,
 }: {
@@ -39,6 +41,7 @@ export function useRosterAutosave({
   annotated: RosterDraft['picks']
   editable: boolean
   guest?: { onDraftChange: (draft: RosterDraft) => boolean }
+  discoverySource?: DiscoverList['source']
   remindersPending: boolean
   reload: () => void
 }) {
@@ -59,6 +62,12 @@ export function useRosterAutosave({
   // A refetch can settle this save while the page still holds the copy from before it,
   // so a copy is only adopted if the server wrote it at or after the newest save.
   const savedAt = useRef(initial.updatedAt ?? 0)
+  const reportedDiscoverEdit = useRef(false)
+  const reportDiscoverEdit = () => {
+    if (!discoverySource || reportedDiscoverEdit.current) return
+    reportedDiscoverEdit.current = true
+    posthog.capture('roster_discovery_copy_edited', { source: discoverySource, guest: Boolean(guest) })
+  }
   const save = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
@@ -68,6 +77,7 @@ export function useRosterAutosave({
     onSuccess: async ({ key, updatedAt }) => {
       lastApplied.current = key
       savedAt.current = Math.max(savedAt.current, updatedAt)
+      reportDiscoverEdit()
       // A queued save reaches the server later; its acknowledgement refreshes saved rosters then.
       if (!localEngine()) await invalidateSavedRosters(queryClient)
     },
@@ -97,8 +107,9 @@ export function useRosterAutosave({
     if (!editable || !setup.catalogueId) return
     if (currentDraftKey === lastSaved.current) return
     lastSaved.current = currentDraftKey
-    if (guest) guest.onDraftChange(draft)
-    else save.mutate()
+    if (guest) {
+      if (guest.onDraftChange(draft)) reportDiscoverEdit()
+    } else save.mutate()
   }
   // Leaving inside a settle pause would otherwise drop the last edit, and a seal right after would read the list without it.
   const saveDraftOnLeave = useRef(saveDraft)

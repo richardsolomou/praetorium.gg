@@ -67,7 +67,7 @@ export function CombatMatchup({
   onPreferencesChange: Dispatch<SetStateAction<Record<string, string>>>
   /** The attacker's weapon choices, when its loadout can change in this matchup. */
   loadoutSpace?: LoadoutSpace | null
-  /** Which sides have illegal attachments, such as a Support unit without a Bodyguard unit, so they cannot be calculated. */
+  /** Which sides have an attached unit that could not be loaded, so they cannot be calculated. */
   invalidAttachments: { attacker?: boolean; defender?: boolean }
 }) {
   // The unit controls answer a tap at once; the matchup worked out from them follows in a render that yields to the next frame.

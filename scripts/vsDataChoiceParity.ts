@@ -854,9 +854,33 @@ for (const [entryId, catalogueId] of listing) {
           ? `${line} (VS builds show ${shown.map((other) => other.slice(other.lastIndexOf(':') + 1)).join(' or ')})`
           : line
       }
-      const unreached = [...new Set([{ entryId }, ...optionPicks.map(({ pick }) => pick)].flatMap(reachOf))].filter(
-        (key) => !reachedByVs.has(key),
+      // A save VS Data gives one wargear's bearer, which the catalogue prints as a Unit line of its own with the save
+      // added, as a Felarch's Mistshield on "Corsair Voidreaver (Mistshield)", reaches that line: by its values, the line
+      // equal to a VS build's apart from its invulnerable save, and that save the bearer's.
+      const unitLines = (sheet: NonNullable<ReturnType<typeof combatSheet>>) => sheet.profiles.filter((profile) => profile.type === 'Unit')
+      const apartFromSave = (line: ReturnType<typeof unitLines>[number]) =>
+        line.values.flatMap((value) => (value.name === 'InSv' ? [] : [`${value.name}=${value.value}`])).join('/')
+      const borne = new Set(
+        [first, ...takes.map((take) => take.once)].flatMap((unit) => {
+          const sheet = combatSheet(vsPickOf(unit))
+          return sheet
+            ? (sheet.bearerSaves ?? []).flatMap((save) => unitLines(sheet).map((line) => `${apartFromSave(line)}|${save.value}`))
+            : []
+        }),
       )
+      const catalogueBuilds = [{ entryId }, ...optionPicks.map(({ pick }) => pick)]
+      const bearerLines = new Set(
+        catalogueBuilds.flatMap((pick) => {
+          const sheet = combatSheet(pick)
+          return (sheet ? unitLines(sheet) : []).flatMap((line) => {
+            const save = line.values.find((value) => value.name === 'InSv')
+            return save && borne.has(`${apartFromSave(line)}|${save.value}`)
+              ? [`characteristic:${line.name}:${line.values.map((value) => value.value).join('/')}`]
+              : []
+          })
+        }),
+      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => !reachedByVs.has(key) && !bearerLines.has(key))
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })

@@ -179,6 +179,7 @@ export function ListBuilder({
 }: Props) {
   const navigate = useNavigate()
   const path = useRouterState({ select: (state) => state.location.href.split('#', 1)[0] ?? state.location.pathname })
+  const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
   const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey } = usePicks(initial.picks)
@@ -267,6 +268,7 @@ export function ListBuilder({
     annotated,
     editable,
     guest,
+    discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
       resetPicks(initial.picks)
@@ -758,6 +760,7 @@ export function ListBuilder({
             layout={layout}
             setLayout={setLayout}
             ownsSaved={ownsSaved}
+            discoverySource={discoverySource}
             archived={initial.archived}
             visibility={visibility}
             variantCount={variants.length}

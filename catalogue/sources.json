@@ -96,48 +96,48 @@
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-6-v0.18.22",
-    "asset": "vs-data-mfm-1-6-rule-summaries-v0.18.22.tar",
+    "release": "rules-mfm-1-6-v0.18.23",
+    "asset": "vs-data-mfm-1-6-rule-summaries-v0.18.23.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "2eb2068ba2210702fd90220a25cdba02e5337b794128b300f73f7cfdd88dee54",
+    "revision": "eb4c9d5365d08f2c5daf3d348c6d556686c4c95d14723c30bbeb348e8543fd94",
     "earlier": [
       {
-        "release": "rules-legacy-profiles-v0.12.22",
-        "asset": "vs-data-legacy-profiles-rule-summaries-v0.12.22.tar",
-        "revision": "300d6a022e7e0fdac62c2647edaa52e54bc5e8e8346f2e0abeea309d5c0040c5"
+        "release": "rules-legacy-profiles-v0.12.23",
+        "asset": "vs-data-legacy-profiles-rule-summaries-v0.12.23.tar",
+        "revision": "69146e67922612ef747fb3e8b708ca58715e6bd8e2548a2bc88e521839ddfa66"
       },
       {
-        "release": "rules-legacy-rosters-v0.12.22",
-        "asset": "vs-data-legacy-rosters-rule-summaries-v0.12.22.tar",
-        "revision": "181d357b1147a962ed235d82f300cf12e82fb76c4ab18fce1dc91f1c554ab21f"
+        "release": "rules-legacy-rosters-v0.12.23",
+        "asset": "vs-data-legacy-rosters-rule-summaries-v0.12.23.tar",
+        "revision": "5c9f97bf519803da2ddb0d83b6a40d8aab6997c34e76e5ee5b928945591050ca"
       },
       {
-        "release": "rules-legacy-marine-old-v0.12.22",
-        "asset": "vs-data-legacy-marine-old-rule-summaries-v0.12.22.tar",
-        "revision": "5fe6e470d1026717b25e42139918b6abd8bda41e908a6b9f930e794f7a28d026"
+        "release": "rules-legacy-marine-old-v0.12.23",
+        "asset": "vs-data-legacy-marine-old-rule-summaries-v0.12.23.tar",
+        "revision": "e919497d495689c49d7ef700f2215d983a9d76aedf8f761f158b7b58257fddb4"
       },
       {
-        "release": "rules-current-rosters-v0.12.22",
-        "asset": "vs-data-current-rosters-rule-summaries-v0.12.22.tar",
-        "revision": "896fbe84e1c4d4e83a3f46976dc5b8930aef375cd6252a82465a7f45ce8c2c79"
+        "release": "rules-current-rosters-v0.12.23",
+        "asset": "vs-data-current-rosters-rule-summaries-v0.12.23.tar",
+        "revision": "19863105f788fabbe7f83b87669ed5027f8bfb81225086f111a6030a07d9eac4"
       },
       {
-        "release": "rules-marine-main-v0.12.22",
-        "asset": "vs-data-marine-main-rule-summaries-v0.12.22.tar",
-        "revision": "85a8cf5c935fa9bf24a6b9d0db3779e5f9ccc306bb8d27c13028f9001c70232a"
+        "release": "rules-marine-main-v0.12.23",
+        "asset": "vs-data-marine-main-rule-summaries-v0.12.23.tar",
+        "revision": "af776e28cc2eb3e8c5890a74ea6992313a7cf2727fa53b76cf5c9bc061b48d8a"
       },
       {
-        "release": "rules-marine-2026-10-13-v0.12.22",
-        "asset": "vs-data-marine-2026-10-13-rule-summaries-v0.12.22.tar",
-        "revision": "94cb6c1243947677af3509647a44dcc75afaff97394b75db9603ac33a9dac819"
+        "release": "rules-marine-2026-10-13-v0.12.23",
+        "asset": "vs-data-marine-2026-10-13-rule-summaries-v0.12.23.tar",
+        "revision": "1c914bd1b74615385ac2a2f6ede378fd6c40cac19c64ac19e2899c9787e5e139"
       },
       {
-        "release": "rules-marine-points-1013-v0.12.22",
-        "asset": "vs-data-marine-points-1013-rule-summaries-v0.12.22.tar",
-        "revision": "d85800d3452a07bbf37e387dffc76594c8ab01ba8836312e47e62b50c422ec11"
+        "release": "rules-marine-points-1013-v0.12.23",
+        "asset": "vs-data-marine-points-1013-rule-summaries-v0.12.23.tar",
+        "revision": "88f4242b90b8dbabb446f5e42705b8cca035400a8bca97c4d97f3dad01e5a313"
       }
     ]
   }

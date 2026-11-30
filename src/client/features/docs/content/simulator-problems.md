@@ -12,9 +12,13 @@ One phase couldn't be calculated, so there's no combined result. The phase that 
 
 In a battle, the battle log doesn't show exactly who survived. Use **Survivors** on that unit.
 
+### A unit shows a rule its attachments break
+
+The simulator still calculates the unit as you set it up, so you can check, for example, how a Support character fares on its own. The warning only reminds you that the pairing isn't legal in a game.
+
 ### "Fix the attacker's attachments to calculate attacks."
 
-The pairing isn't legal, for example a Support model without a squad. Add or remove members until it is.
+A unit attached to it couldn't be loaded, so its stats are missing. Remove that unit or choose another.
 
 ### Optimize is greyed out
 

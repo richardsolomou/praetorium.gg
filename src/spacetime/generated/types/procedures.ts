@@ -90,6 +90,7 @@ import * as ProductStatsProcedure from '../product_stats_procedure'
 import * as PushEnabledProcedure from '../push_enabled_procedure'
 import * as PushRostersProcedure from '../push_rosters_procedure'
 import * as PushTargetsProcedure from '../push_targets_procedure'
+import * as RankedRosterActivityProcedure from '../ranked_roster_activity_procedure'
 import * as RatingChangesProcedure from '../rating_changes_procedure'
 import * as RatingsBeforeProcedure from '../ratings_before_procedure'
 import * as RecentMatchupsByUserProcedure from '../recent_matchups_by_user_procedure'
@@ -103,6 +104,7 @@ import * as ReplaceGuestInviteProcedure from '../replace_guest_invite_procedure'
 import * as ReplaceRosterPointsMarksProcedure from '../replace_roster_points_marks_procedure'
 import * as RequestFriendProcedure from '../request_friend_procedure'
 import * as RosterByIdProcedure from '../roster_by_id_procedure'
+import * as RosterEngagementCountsProcedure from '../roster_engagement_counts_procedure'
 import * as RosterFoldersByUserProcedure from '../roster_folders_by_user_procedure'
 import * as RosterGroupByUserProcedure from '../roster_group_by_user_procedure'
 import * as RosterLoansByRosterProcedure from '../roster_loans_by_roster_procedure'
@@ -317,6 +319,8 @@ export type PushRostersArgs = __Infer<typeof PushRostersProcedure.params>
 export type PushRostersResult = __Infer<typeof PushRostersProcedure.returnType>
 export type PushTargetsArgs = __Infer<typeof PushTargetsProcedure.params>
 export type PushTargetsResult = __Infer<typeof PushTargetsProcedure.returnType>
+export type RankedRosterActivityArgs = __Infer<typeof RankedRosterActivityProcedure.params>
+export type RankedRosterActivityResult = __Infer<typeof RankedRosterActivityProcedure.returnType>
 export type RatingChangesArgs = __Infer<typeof RatingChangesProcedure.params>
 export type RatingChangesResult = __Infer<typeof RatingChangesProcedure.returnType>
 export type RatingsBeforeArgs = __Infer<typeof RatingsBeforeProcedure.params>
@@ -343,6 +347,8 @@ export type RequestFriendArgs = __Infer<typeof RequestFriendProcedure.params>
 export type RequestFriendResult = __Infer<typeof RequestFriendProcedure.returnType>
 export type RosterByIdArgs = __Infer<typeof RosterByIdProcedure.params>
 export type RosterByIdResult = __Infer<typeof RosterByIdProcedure.returnType>
+export type RosterEngagementCountsArgs = __Infer<typeof RosterEngagementCountsProcedure.params>
+export type RosterEngagementCountsResult = __Infer<typeof RosterEngagementCountsProcedure.returnType>
 export type RosterFoldersByUserArgs = __Infer<typeof RosterFoldersByUserProcedure.params>
 export type RosterFoldersByUserResult = __Infer<typeof RosterFoldersByUserProcedure.returnType>
 export type RosterGroupByUserArgs = __Infer<typeof RosterGroupByUserProcedure.params>

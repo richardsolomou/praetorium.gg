@@ -188,6 +188,7 @@ it.each(['product', 'battle'] as const)('recovers a %s subscription after socket
       myProductSignals: signal,
       myAdminSignals: signal,
       publicProductSignals: signal,
+      discoverActivitySignal: signal,
     },
     subscriptionBuilder: () => subscription,
     reducers: { watchBattle: vi.fn(async () => {}) },
@@ -243,6 +244,7 @@ function apply(rows: { product?: { scope: string; revision: bigint }[]; battle?:
     myProductSignals: table(rows.product),
     myAdminSignals: table(),
     publicProductSignals: table(),
+    discoverActivitySignal: table(),
   }
   socket.connected!({
     db,

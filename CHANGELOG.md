@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.282.0 (2026-11-30)
+
+### Minor Changes
+
+- eefe59f: [simulator] Calculate attacks with or against a unit whose attachments break the rules, such as a lone Support character, while still showing which rule it breaks.
+
+## 0.281.0 (2026-11-30)
+
+### Minor Changes
+
+- 3fb7f86: [rosters] Discover community rosters, armies fielded in battles, and top-four tournament lists together, with live copy and open counts and a Trending sort.
+- 2818c2a: [rosters] Discover's filters say how many lists each choice would find beside the others, and only offer detachment combinations a list could take.
+- de00d9b: [rosters] Filter Discover and public rosters by unit, and ask Detachment or Unit filters for lists that have every choice rather than any.
+
+### Patch Changes
+
+- 2818c2a: [rosters] Keep dividers flush with roster rows while Discover and Tournament lists load.
+
+## 0.280.68 (2026-11-30)
+
+### Patch Changes
+
+- a2e7fa3: [rosters] Corsair Voidreavers are now built as the official app prints them, including at most one blaster or shredder for every 5 models.
+
 ## 0.280.67 (2026-11-30)
 
 ### Patch Changes

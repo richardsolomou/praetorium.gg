@@ -1,6 +1,6 @@
 import { Ban, Bookmark, Check, ChevronDown, ListFilter, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -15,6 +15,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import {
   facetActive,
@@ -40,6 +42,7 @@ import type { SearchableGroup, SearchableOption } from './SearchableSelect'
 import { filterPreferencesKey } from './filterPreferences'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from './Menu'
 import { DisclosureChevron } from './DisclosureChevron'
+import { pressedClass } from './pressedClass'
 
 export type FilterDimension = {
   key: string
@@ -47,6 +50,10 @@ export type FilterDimension = {
   groups: SearchableGroup[]
   /** Shown in the bar until the player chooses otherwise; the rest wait in Customise. */
   pinned?: boolean
+  /** A row can carry several of its values, so choosing several can ask for all of them rather than any. */
+  multiple?: boolean
+  /** Why no row could carry this value beside `others` as well, when asking for all of them. */
+  refuse?: (value: string, others: readonly string[]) => string | null
 }
 
 const SEARCHABLE_FROM = 8
@@ -308,7 +315,8 @@ function FacetPill({
   const labelOf = (value: string) => options.find((option) => option.value === value)?.label ?? value
   const first = on ? (facet.in[0] ?? facet.out[0]!) : null
   const count = on ? facet.in.length + facet.out.length : 0
-  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${count > 1 ? ` and ${count - 1} more` : ''}`
+  const more = count > 1 ? ` ${facet?.all ? 'with' : 'or'} ${count - 1} more` : ''
+  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${more}`
   return (
     <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={dimension.key}>
       <Popover>
@@ -319,7 +327,7 @@ function FacetPill({
           {first !== null ? (
             <span className={cn('truncate', facet?.in[0] === undefined && 'text-discarded line-through')}>
               {labelOf(first)}
-              {count > 1 ? <span className="readout ml-1 text-dim">+{count - 1}</span> : null}
+              <MoreChosen facet={facet!} count={count} />
             </span>
           ) : (
             <ChevronDown className="size-3.5" aria-hidden />
@@ -429,12 +437,22 @@ function FacetSummary({ dimension, facet }: { dimension: FilterDimension; facet:
       <span className={cn(facet.in[0] === undefined && 'text-discarded line-through')}>
         {optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first}
       </span>
-      {count > 1 ? <span className="readout ml-1 text-dim">+{count - 1}</span> : null}
+      <MoreChosen facet={facet} count={count} />
     </>
   )
 }
 
-/** Pressing a row chooses it and the ban beside it rules it out; choosing several means any of them. */
+/** How many more choices a filter holds, joined with `&` when a row must carry every one. */
+function MoreChosen({ facet, count }: { facet: Facet; count: number }) {
+  return count > 1 ? (
+    <span className="readout ml-1 text-dim">
+      {facet.all ? '&' : '+'}
+      {count - 1}
+    </span>
+  ) : null
+}
+
+/** Pressing a row chooses it and the ban beside it rules it out; choosing several means any of them, or all of them where a row can carry several. */
 function FacetChoices({
   dimension,
   facet,
@@ -447,13 +465,16 @@ function FacetChoices({
   const [typed, setTyped] = useState('')
   const included = facet?.in ?? []
   const excluded = facet?.out ?? []
-  const write = (nextIn: string[], nextOut: string[]) =>
-    onChange(nextIn.length || nextOut.length ? { in: nextIn, out: nextOut } : undefined)
+  const all = facet?.all === true
+  const write = (nextIn: string[], nextOut: string[], nextAll = all) =>
+    onChange(nextIn.length || nextOut.length || nextAll ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined)
   const without = (list: string[], value: string) => list.filter((entry) => entry !== value)
   const toggleIn = (value: string) =>
     write(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
   const toggleOut = (value: string) =>
     write(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
+  const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
+  const allRefused = included.some((value) => refusalOf(value, true))
   const seen = new Set<string>()
   const groups = dimension.groups
     .map((group) => ({
@@ -477,16 +498,37 @@ function FacetChoices({
           clearLabel="Clear"
         />
       ) : null}
+      {dimension.multiple ? (
+        // Always drawn and kept once the last value is cleared, so choosing never moves the list or forgets the choice.
+        <ToggleGroup
+          value={[all ? 'all' : 'any']}
+          onValueChange={(value) => {
+            if (value[0]) write(included, excluded, value[0] === 'all')
+          }}
+          variant="outline"
+          size="sm"
+          spacing={1}
+          aria-label={`Match ${dimension.label.toLowerCase()}`}
+        >
+          <ToggleGroupItem value="any" className={pressedClass}>
+            Any of these
+          </ToggleGroupItem>
+          <ToggleGroupItem value="all" className={pressedClass} disabled={allRefused}>
+            All of these
+          </ToggleGroupItem>
+        </ToggleGroup>
+      ) : null}
       {groups.map((group) => (
         <div key={group.label || 'all'}>
           {group.label ? <p className="eyebrow px-1 pb-1 text-faint">{group.label}</p> : null}
-          <ul className="grid gap-px">
+          <ul className="grid grid-cols-1 gap-px">
             {group.items.map((option) => (
               <FacetRow
                 key={option.value}
                 option={option}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
+                refusal={included.includes(option.value) ? null : refusalOf(option.value)}
                 onInclude={() => toggleIn(option.value)}
                 onExclude={() => toggleOut(option.value)}
               />
@@ -503,42 +545,77 @@ function FacetRow({
   option,
   included,
   excluded,
+  refusal,
   onInclude,
   onExclude,
 }: {
   option: SearchableOption
   included: boolean
   excluded: boolean
+  /** Why it cannot join the values already chosen; it stays readable, with the reason under its name. */
+  refusal: string | null
   onInclude: () => void
   onExclude: () => void
 }) {
+  const [explaining, setExplaining] = useState(false)
+  const reasonId = useId()
+  const choice = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
+          included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
+        )}
+      >
+        {included ? <Check className="size-3" /> : null}
+      </span>
+      {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
+      <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+      {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
+    </>
+  )
+  // A name that wraps keeps its box beside its first line.
+  const rowClass = 'flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm'
   return (
     <li className="flex items-stretch rounded-md hover:bg-raised">
-      <button
-        type="button"
-        aria-pressed={included}
-        onClick={onInclude}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-1.5 text-left text-sm"
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-4 shrink-0 items-center justify-center rounded-sm border',
-            included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
-          )}
-        >
-          {included ? <Check className="size-3" /> : null}
-        </span>
-        {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-        <span className={cn('min-w-0 flex-1 truncate', excluded && 'text-discarded line-through')}>{option.label}</span>
-        {option.detail ? <span className="readout text-2xs text-faint">{option.detail}</span> : null}
-      </button>
+      {refusal ? (
+        // Its reason waits behind a tap, so a refused value never moves the rows below it; a screen reader hears it.
+        <Tooltip open={explaining} onOpenChange={setExplaining}>
+          <TooltipTrigger
+            closeOnClick={false}
+            render={
+              <button
+                type="button"
+                aria-disabled="true"
+                aria-pressed={false}
+                aria-label={option.label}
+                aria-describedby={reasonId}
+                onClick={() => setExplaining(true)}
+                className={cn(rowClass, 'cursor-not-allowed opacity-60')}
+              />
+            }
+          >
+            {choice}
+            <span id={reasonId} className="sr-only">
+              {refusal}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-60 text-xs">
+            {refusal}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <button type="button" aria-pressed={included} onClick={onInclude} className={rowClass}>
+          {choice}
+        </button>
+      )}
       <button
         type="button"
         aria-pressed={excluded}
         aria-label={`Exclude ${option.label}`}
         onClick={onExclude}
-        className={cn('flex w-9 shrink-0 items-center justify-center', excluded ? 'text-discarded' : 'text-faint hover:text-bone')}
+        className={cn('flex w-9 shrink-0 items-start justify-center pt-2.5', excluded ? 'text-discarded' : 'text-faint hover:text-bone')}
       >
         <Ban className="size-3.5" aria-hidden />
       </button>
@@ -584,7 +661,7 @@ function PeriodPill({ label, value, onChange }: { label: string; value: PeriodFi
 function PeriodChoices({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
   return (
     <>
-      <ul className="grid gap-px">
+      <ul className="grid grid-cols-1 gap-px">
         {PERIODS.map((period) => (
           <li key={period}>
             <button
@@ -649,7 +726,7 @@ function SavedViews({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1.5rem)]">
         {views.length ? (
-          <ul className="grid gap-px">
+          <ul className="grid grid-cols-1 gap-px">
             {views.map((view) => (
               <li key={view.name} className="flex items-stretch rounded-md hover:bg-raised">
                 <button

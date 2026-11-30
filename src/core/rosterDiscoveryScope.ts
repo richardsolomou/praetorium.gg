@@ -6,6 +6,7 @@ import { matchesSearch } from './text'
 
 type IndexedFaction = {
   id: string
+  detachments?: readonly { id: string }[]
   edition?: Pick<CatalogueEdition, 'name' | 'status' | 'description'> | null
   rulesName?: string
   isDefault?: boolean
@@ -39,7 +40,10 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
  */
 export function namedArmyIds(
   q: string,
-  factions: readonly (IndexedFaction & { displayName: string; detachments: readonly { id: string; name: string }[] })[],
+  factions: readonly (Omit<IndexedFaction, 'detachments'> & {
+    displayName: string
+    detachments: readonly { id: string; name: string }[]
+  })[],
 ) {
   const families = new Set(
     factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => currentCatalogueFamilyId(id)),
@@ -66,6 +70,21 @@ export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction
   return { in: facet.in.map(family), out: facet.out.map(family) }
 }
 
+/**
+ * Whether a list takes the chosen detachments: any of them, or, asking for all, every one chosen from its own faction, as
+ * a list is one faction's. A list whose faction has none of the chosen detachments takes none of them.
+ */
+export function takesDetachments(
+  facet: Facet | undefined,
+  roster: { catalogueId: string; detachmentIds: readonly string[] },
+  factions: ReadonlyMap<string, IndexedFaction>,
+) {
+  if (!facet?.all || !facet.in.length) return facetMatches(facet, roster.detachmentIds)
+  const offered = new Set(factions.get(roster.catalogueId)?.detachments?.map(({ id }) => id))
+  const own = facet.in.filter((id) => offered.has(id))
+  return own.length > 0 && facetMatches({ ...facet, in: own }, roster.detachmentIds)
+}
+
 /** Whether a roster, read against current IDs, is inside the filter. */
 export function inDiscoveryScope(
   roster: { catalogueId: string; detachmentIds: readonly string[] },
@@ -76,7 +95,7 @@ export function inDiscoveryScope(
   return (
     facetMatches(filter.faction, [currentCatalogueFamilyId(roster.catalogueId)]) &&
     facetMatches(filter.rules, faction ? [rulesVersionStatus(faction) ?? ''] : []) &&
-    facetMatches(filter.detachment, roster.detachmentIds)
+    takesDetachments(filter.detachment, roster, factions)
   )
 }
 

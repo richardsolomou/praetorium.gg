@@ -12,6 +12,14 @@ The **Build**/**View** switch in the header hides editing controls for reading a
 
 ### After you've played a list
 
+[Discover](/rosters?view=discover) shows community rosters, armies fielded in finished public battles, and top-four tournament lists together. Use **Source** to narrow the results. More matches load as you scroll. Community rows open the latest saved roster, and battle rows open the army as it was fielded.
+
+Discover cards show copies and opens from the past 14 days, including zero counts. The counters update while you browse, and the list keeps its order. Opens count once per signed-in player or visitor browser per list. Copies, including tournament lists saved through the import review, count once per signed-in player or, without an account, once per network per list.
+
+Choose **Duplicate** to open your own copy in the builder. From the builder’s **Roster actions** menu, choose **Track a battle** to start setup with that roster.
+
+Choose **Trending** to see which lists people are reusing. Copies rank first, and their weight halves every three days. Opens break ties. Lists without recent activity follow in recency order. **Recent activity** is the default.
+
 Once other players have seen a private or unlisted list, Praetorium offers to share it with **Share** and the list's name: after a finished battle, once a tournament's rosters are revealed, and after the reveal in your latest hidden-list game or a league's lists. **Make public** shares the saved list as it is now, including any changes since you played or sealed it, and your notes stay private. **No thanks** is remembered for that list, so nothing asks about it again. You can still make it public from **Share…** any time.
 
 ## Variants, copies and locking

@@ -33,12 +33,15 @@ export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?:
             A free Warhammer 40,000 army builder, combat simulator and battle tracker.
           </p>
           {/*
-            The builder leads because it needs no account. Sign in stays here because a
+            The army library and builder need no account. Sign in stays here because a
             signed-out player lands on this page, and offering them only sign-up is how
             they end up with a second account.
           */}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:flex sm:flex-wrap sm:items-center">
-            <Link to="/rosters/new" className={buttonClass({ size: 'lg', className: 'col-span-2' })}>
+            <Link to="/rosters" search={{ view: 'discover' }} className={buttonClass({ size: 'lg', className: 'col-span-2' })}>
+              Discover armies
+            </Link>
+            <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'lg', className: 'col-span-2' })}>
               Build an army
             </Link>
             <Link to="/sign-in" search={{ next: undefined, join: true }} className={buttonClass({ variant: 'outline', size: 'lg' })}>

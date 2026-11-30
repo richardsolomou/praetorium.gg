@@ -43,6 +43,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
 import { ROSTER_SORTS } from '../core/rosterSort'
+import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
 import { recentMatchupSchema } from '../core/recentMatchups'
 import { simulatorPairing } from './simulatorState'
@@ -566,6 +567,7 @@ export const rosterContentSchema = z
 
 export const saveRosterSchema = rosterContentSchema
   .extend({
+    tournamentListId: tournamentListIdSchema.optional(),
     // Kept out of the content a review compares, as a stored row reads back without it.
     printedDefaults: z
       .literal(true)
@@ -627,6 +629,7 @@ export const rosterDiscoverySchema = rosterDiscoveryFilterSchema.extend({
   audience: z.enum(ROSTER_AUDIENCES).default('public'),
   sort: z.enum(ROSTER_SORTS).default('updated-desc'),
   before: rosterDiscoveryCursorSchema.nullable().default(null),
+  includeEngagement: z.boolean().optional(),
 })
 export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCES, 'played']) })
 export const rosterVisibilitySchema = z.object({ id, visibility: z.enum(ROSTER_VISIBILITIES) })
@@ -642,7 +645,10 @@ export const rosterBatchSchema = z.object({
   action: z.enum(ROSTER_BATCH_ACTIONS),
 })
 export const rosterLoanSchema = z.object({ id, borrowerId: id })
-export const playedArmiesSchema = playedArmyFilterSchema.extend({ before: battlesCursor.nullable().default(null) })
+export const playedArmiesSchema = playedArmyFilterSchema.extend({
+  before: battlesCursor.nullable().default(null),
+  includeEngagement: z.boolean().optional(),
+})
 export const playedArmySchema = z.object({ token, playerId: id })
 export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() })
 export const unitLoadoutIdSchema = z.object({ id: z.uuid() })

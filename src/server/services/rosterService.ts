@@ -175,6 +175,13 @@ export class RosterService {
     }
   }
 
+  async discoverRoster(id: string, viewerId: string | null) {
+    const row = await this.repository.roster(id)
+    if (!row || row.visibility !== 'public' || row.userId === viewerId) return null
+    const owner = (await this.repository.profilesByIds([row.userId])).get(row.userId)
+    return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row) } : null
+  }
+
   /** Every list an audience holds, grouped by the facts its filters count. A module older than counts refuses the read. */
   async discoveryGroups(audience: RosterAudience, viewerId: string | null) {
     const { groups } = await this.repository.discoverRosters({

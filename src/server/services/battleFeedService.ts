@@ -3,6 +3,7 @@ import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder 
 import { periodBounds } from '../../core/listFilter'
 import { playedArmies, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
+import { isPracticeSeat } from '../../core/newBattle'
 import type { RosterPick } from '../../core/roster'
 import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
@@ -27,11 +28,12 @@ const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The most public battles Played counts walk, in the feed's largest pages; past it the counts are left out rather than undercounted. */
 const PLAYED_COUNT_BATTLES = 500
 const PLAYED_COUNT_PAGES = 20
-type ListedArmy = PlayedArmy & { battleId: string }
+type FieldedArmy = PlayedArmy & { battleId: string }
+type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
   private readonly publicFeedHeld = new Map<string, { until: number; page: Promise<unknown> }>()
-  private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: PlayedArmy }[] | null> } | null = null
+  private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: FieldedArmy }[] | null> } | null = null
 
   constructor(
     private readonly repository: RepositoryPort,
@@ -160,6 +162,7 @@ export class BattleFeedService {
         playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
           ...army,
           battleId: card.battle.id,
+          activityAt: card.at,
         })),
       )
       armies.push(...(accepts ? await accepts(fielded) : fielded))
@@ -189,14 +192,14 @@ export class BattleFeedService {
 
   private async walkPlayedArmies(factions: readonly BattleFaction[]) {
     const factionsById = byId(factions)
-    const armies: { seated: readonly string[]; army: PlayedArmy }[] = []
+    const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
     let before: BattlesCursor | undefined
     for (let page = 0; page < PLAYED_COUNT_PAGES; page++) {
       const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null })
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
-          armies.push({ seated, army })
+          armies.push({ seated, army: { ...army, battleId: card.battle.id } })
       }
       if (!nextCursor) return armies
       before = nextCursor
@@ -205,22 +208,24 @@ export class BattleFeedService {
   }
 
   /** One army from a finished battle with the picks it fielded, or nothing. */
-  async playedArmy(token: string, playerId: string) {
+  async playedArmy(token: string, playerId: string, discover?: { viewerId: string | null; factions?: ReadonlyMap<string, BattleFaction> }) {
     const history = await this.repository.battleHistoryByToken(token)
     if (!history || !mayWatch(history)) return null
+    if (discover?.viewerId && history.players.some((player) => player.id === discover.viewerId)) return null
     const state = foldHistory(history)
     const digest = battleDigest(state, history.log)
-    const army = playedArmies(history, digest, battleSummary(history, digest, null, null, new Map())).find(
+    if (discover && history.players.some(isPracticeSeat)) return null
+    const army = playedArmies(history, digest, battleSummary(history, digest, null, null, discover?.factions ?? new Map())).find(
       (played) => played.player.id === playerId,
     )
     const roster = state.players.find((player) => player.id === playerId)?.roster
     const picks = roster?.built?.picks
     // Copied as the rules version it was fielded under, not the one when the battle ended.
-    return army && picks ? { ...army, picks, playedAt: roster.fieldedAt ?? army.playedAt } : null
+    return army && picks ? { ...army, picks, fieldedAt: roster.fieldedAt } : null
   }
 
   /** The picks each army fielded, read from its battle's log; only the armies a page prices need them. */
-  async playedArmyPicks(armies: readonly ListedArmy[]) {
+  async playedArmyPicks(armies: readonly FieldedArmy[]) {
     if (!armies.length) return []
     const ids = [...new Set(armies.map((army) => army.battleId))]
     const histories = await this.repository.battlesByIds(ids)

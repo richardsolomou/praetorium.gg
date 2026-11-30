@@ -75,7 +75,7 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
     import('../../contracts/offlineActions'),
   ])
   if (operation.kind === 'saveRoster' || operation.kind === 'deleteRoster') {
-    const saved = operation.input as LocalRoster
+    const { tournamentListId: _tournamentListId, ...saved } = operation.input as LocalRoster & Pick<RosterInput, 'tournamentListId'>
     const resolved = operation.kind === 'saveRoster' ? saveRosterSchema.parse(saved) : null
     const answer = await syncRoster({
       signal: AbortSignal.timeout(15_000),
