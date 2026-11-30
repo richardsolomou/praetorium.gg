@@ -17,7 +17,7 @@ const definitions = vsDataDefinitions({
       'host.chief': record('Chief', {
         faction: 'host',
         keywords: [],
-        sizes: [1],
+        sizes: [2],
         optionGroups: [
           {
             max: 1,
@@ -43,6 +43,7 @@ const definitions = vsDataDefinitions({
       }),
       'host.pack.hound': record('Hound', { unit: 'host.pack', min: 4, max: 4, wargear: {} }),
       'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: { 'host.chief.cannon': 1 } }),
+      'host.chief.aide': record('Aide', { unit: 'host.chief', min: 1, max: 1, wargear: {} }),
     },
     'roster-option': {
       'host.squad.heavy': record('Heavy', {
@@ -90,6 +91,13 @@ const definitions = vsDataDefinitions({
         per: 'carrier',
         choose: { min: 0, max: 3 },
         choices: ['host.chief.pod', 'host.chief.shield'],
+      }),
+      'host.chief.aide-extra': record('Aide extra', {
+        unit: 'host.chief',
+        carrier: 'host.chief.aide',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.chief.pod'],
       }),
     },
     wargear: {
@@ -152,10 +160,15 @@ describe('vsWithMost', () => {
   const most = (wargear: string) => carried(definitions, vsWithMost(definitions, vsFirstFielding(definitions, 'host.chief'), wargear)).get(wargear)
 
   it('takes a wargear in every option that offers it', () => {
-    expect(most('host.chief.pod')).toBe(4)
+    expect(most('host.chief.pod')).toBe(5)
   })
 
   it('keeps a wargear to what the option groups allow across options', () => {
     expect(most('host.chief.shield')).toBe(1)
+  })
+
+  it('takes a wargear only in the options of the carrier it names', () => {
+    const chief = vsWithMost(definitions, vsFirstFielding(definitions, 'host.chief'), 'host.chief.pod', 'host.chief.chief')
+    expect(carried(definitions, chief).get('host.chief.pod')).toBe(4)
   })
 })

@@ -111,10 +111,12 @@ export function vsWithChoice(
 /**
  * The unit with as many of one wargear as its options let it take, taking it in each open option that offers it in turn,
  * each to the most that option's caps and the unit's option groups then leave, as a player would on one stepper after another.
+ * With `carrier`, only the options that model carries (null for the unit's own) count.
  */
-export function vsWithMost(definitions: VsDataDefinitions, picked: VsRosterUnit, wargear: string): VsRosterUnit {
+export function vsWithMost(definitions: VsDataDefinitions, picked: VsRosterUnit, wargear: string, carrier?: string | null): VsRosterUnit {
   let unit = picked
-  for (const { id } of definitions.optionsOf(picked.unit)) {
+  for (const { id, data } of definitions.optionsOf(picked.unit)) {
+    if (carrier !== undefined && (data.carrier ?? null) !== carrier) continue
     const option = vsUnitOptions(definitions, unit).find((candidate) => candidate.id === id)
     const choice = option?.open ? option.choices.find((candidate) => candidate.id === wargear) : undefined
     if (choice && choice.most > choice.count) unit = vsWithChoice(definitions, unit, id, { ...unit.options?.[id], [wargear]: choice.most })
