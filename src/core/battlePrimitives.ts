@@ -1,4 +1,5 @@
 import type { BattleState, PlayerId, Refusal, RefusalCode } from './battle'
+import { refereeSeat } from './battleSeats'
 
 export function refuse(code: RefusalCode, message: string): Refusal {
   return { code, message }
@@ -25,9 +26,9 @@ export function playsSide(state: BattleState, viewerId: PlayerId | null, side: n
 }
 
 /**
- * Whether seat `by` may answer for `side`: as `playsSide`, or any seat of a refereed battle, since its referee's commands
- * are recorded as its opener's and the log cannot tell them apart.
+ * Whether seat `by` may answer for `side`: as `playsSide`, or the opener's seat of a refereed battle, which its referee
+ * acts from for both sides and the log cannot tell from the opener.
  */
 export function answersForSide(state: BattleState, by: PlayerId, side: number): boolean {
-  return playsSide(state, by, side) || (state.refereeId !== null && state.players.some((player) => player.id === by))
+  return playsSide(state, by, side) || (state.refereeId !== null && by === refereeSeat(state, state.refereeId))
 }
