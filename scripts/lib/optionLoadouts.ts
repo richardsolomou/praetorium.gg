@@ -74,12 +74,15 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     return bag
   }
 
-  /** A group's counts with one more of an option, in place of another it holds when full; unchanged where the option fills it. */
-  const oneMore = (choice: CatalogueUnit['choices'][number], optionId: string) => {
+  /**
+   * A group's counts with one more of an option, in place of another it holds when full (at `room`, the group's own
+   * unless the caller sets it); unchanged where the option fills it.
+   */
+  const oneMore = (choice: CatalogueUnit['choices'][number], optionId: string, room = choice.room) => {
     const counts = Object.fromEntries(choice.options.map(({ id, count }) => [id, count]))
     const held = Object.values(counts).reduce((total, n) => total + n, 0)
-    const given = held >= choice.room ? choice.options.find(({ id, count }) => id !== optionId && count > 0) : undefined
-    if (held < choice.room || given) {
+    const given = held >= room ? choice.options.find(({ id, count }) => id !== optionId && count > 0) : undefined
+    if (held < room || given) {
       if (given) counts[given.id]!--
       counts[optionId] = (counts[optionId] ?? 0) + 1
     }
@@ -89,7 +92,9 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   /**
    * The BSData pick that takes a key, on the unit it is made on: the option its choice sits under is taken first where
    * the first fielding holds none of it (a choice another opens, or a model a squad fields none of, which a real pick's
-   * squad spread fields), then the key's option, one more of it in a group of several.
+   * squad spread fields), then the key's option, one more of it in a group of several. A group beneath a model the
+   * pick fields that way is full at what she holds, as a group several such models share holds room for all of them
+   * (the Dominions' special weapons), so her option takes the place of her fill.
    */
   const taking = (entryId: string, base: CatalogueUnit, key: string) => {
     const choiceKey = key.slice(0, key.lastIndexOf('|'))
@@ -99,15 +104,25 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       .find(({ choice, option }) => choiceKey.startsWith(`${choice.key}/${option.id}/`))
     const choices: Record<string, string> = {}
     const spreads: Record<string, Record<string, number>> = {}
+    const fielded = parent !== undefined && parent.choice.room > 1 && parent.option.count === 0
     if (parent && parent.choice.room === 1 && parent.choice.chosen !== parent.option.id) choices[parent.choice.key] = parent.option.id
-    else if (parent && parent.choice.room > 1 && parent.option.count === 0)
-      spreads[parent.choice.key] = oneMore(parent.choice, parent.option.id)
+    else if (fielded) spreads[parent.choice.key] = oneMore(parent.choice, parent.option.id)
     const opened = Object.keys(choices).length + Object.keys(spreads).length > 0
     const from = opened ? buildUnit(entryId, index, undefined, choices, { spreads }) : base
     const choice = from?.choices.find((candidate) => candidate.key === choiceKey)
     if (!choice) return null
     if (choice.room === 1) choices[choiceKey] = optionId
-    else spreads[choiceKey] = oneMore(choice, optionId)
+    else
+      spreads[choiceKey] = oneMore(
+        choice,
+        optionId,
+        fielded
+          ? Math.max(
+              1,
+              choice.options.reduce((n, { count }) => n + count, 0),
+            )
+          : choice.room,
+      )
     const pick = buildUnit(entryId, index, undefined, choices, { spreads })
     return pick && { pick, choices, spreads }
   }

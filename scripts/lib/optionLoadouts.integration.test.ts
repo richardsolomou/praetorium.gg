@@ -43,6 +43,36 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     expect(confirm(wrong, sisters, special).reading.status).toBe('differs')
   })
 
+  // The Dominions' special weapons share one group across up to four carriers, so a pick that fields one more Dominion
+  // gives her the key's weapon in place of her storm bolter, not beside it.
+  describe('a special-weapon Dominion', () => {
+    const dominion = '1695-8d01-1159-9a13'
+    const weapon = 'f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|'
+    const swap = (to: string) => ({
+      'adepta-sororitas.dominion-squad.dominion-loadout': {
+        'adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter': -1,
+        [`adepta-sororitas.dominion-squad.${to}`]: 1,
+      },
+    })
+    const entry = {
+      ...options[dominion]!,
+      choices: {
+        ...options[dominion]!.choices,
+        [`${weapon}3ef3-5f25-c32b-6555`]: { options: {} },
+        [`${weapon}f7e0-497c-c3-ca00`]: { options: swap('ministorum-flamer') },
+        [`${weapon}fc05-599e-2f63-d4e4`]: { options: swap('meltagun') },
+      },
+    }
+
+    it('reads her flamer key, which swaps the storm bolter her model key adds, matching BSData', () => {
+      expect(confirm(entry, dominion, `${weapon}f7e0-497c-c3-ca00`).reading.status).toBe('match')
+    })
+
+    it('reads her storm bolter key, which her model key already gives, matching BSData', () => {
+      expect(confirm(entry, dominion, `${weapon}3ef3-5f25-c32b-6555`).reading.status).toBe('match')
+    })
+  })
+
   it('catches a key read against a group the first fielding does not field, as the Furioso Blood Talons heavy flamer', () => {
     const key = '88d7-4674-b197-cb6c/e057-c5ab-9725-96f1/d791-6eef-d06b-c1b3/d9c1-a524-2dae-d8d8|ed1d-60bf-ee8e-f5e6'
     const furioso = options['e2d6-f4d8-8388-2312']!
