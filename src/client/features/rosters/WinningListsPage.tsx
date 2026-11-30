@@ -31,7 +31,15 @@ import { factionFamilies } from './factionFamilies'
 import { peekGuestDraft } from './guestDraft'
 import { useNewRoster } from './newRoster'
 import { RosterImport } from './RosterImport'
-import { ROSTER_ROW, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, RosterSummary, rosterTitle, type RosterSummaryFaction } from './RosterSummary'
+import {
+  ROSTER_ROW,
+  ROSTER_ROW_ACTIONS,
+  ROSTER_ROW_FOOT,
+  ROSTER_ROW_LINK,
+  RosterSummary,
+  rosterTitle,
+  type RosterSummaryFaction,
+} from './RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
 import { RosterViews } from './RosterViews'
 import { TopFourSources } from './TopFourSources'
@@ -374,7 +382,7 @@ export function WinningListCard({
         {list.reportedPoints !== null && list.reportedPoints !== list.points ? (
           <span className="shrink-0">was {list.reportedPoints} points</span>
         ) : null}
-        <span className="ml-auto flex items-center gap-1">
+        <span className={ROSTER_ROW_ACTIONS}>
           {discoverySearch ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
             <Copy /> {opening ? 'Opening…' : 'Duplicate'}

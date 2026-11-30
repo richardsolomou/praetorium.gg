@@ -47,7 +47,7 @@ import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
 import { RosterImport } from './RosterImport'
 import { SectionHeading } from '../../components/SectionHeading'
-import { ROSTER_ROW, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from './RosterSummary'
+import { ROSTER_ROW, ROSTER_ROW_ACTIONS, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from './RosterSummary'
 import { RosterViews } from './RosterViews'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
@@ -826,7 +826,7 @@ function PlayedOutcome({
       <span className="min-w-0 truncate">
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
+      <span className={ROSTER_ROW_ACTIONS}>
         {showSource ? <RosterActivityCounts activity={activity} /> : null}
         <Link
           to="/battles/$token"
@@ -873,7 +873,7 @@ function DiscoveredRoster({
         <span className="min-w-0 truncate">
           {showSource ? 'Shared by' : 'By'} <OwnerLink owner={owner} />
         </span>
-        <span className="ml-auto flex items-center gap-1">
+        <span className={ROSTER_ROW_ACTIONS}>
           {showSource ? <RosterActivityCounts activity={activity} /> : null}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
             <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}

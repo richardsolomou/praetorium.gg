@@ -34,6 +34,8 @@ export const ROSTER_ROW = 'px-1 py-1.5 hover:bg-raised'
 export const ROSTER_ROW_LINK = 'flex min-w-0 p-1'
 /** Starts under the summary's name, past its faction mark. */
 export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-11 text-xs text-dim sm:pl-13'
+/** The foot's counts and buttons: a line of their own on a phone, counts under the name and buttons at the edge; trailing the foot beyond. */
+export const ROSTER_ROW_ACTIONS = 'flex w-full flex-wrap items-center justify-end gap-1 sm:ml-auto sm:w-auto'
 
 export const PROBLEM_LABEL: Record<RosterProblem, string> = { 'over-limit': 'Over limit', 'not-legal': 'Not legal' }
 

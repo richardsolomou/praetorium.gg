@@ -28,7 +28,7 @@ export function RosterActivityCounts({ activity }: { activity?: RosterActivity }
   const reused = countLabel(keeps, 'copy', 'copies')
   const opened = countLabel(opens, 'open')
   return (
-    <span className="inline-flex shrink-0 items-center gap-3 text-dim tabular-nums">
+    <span className="mr-auto inline-flex shrink-0 items-center gap-3 text-dim tabular-nums sm:mr-0">
       <span className="inline-flex items-center gap-1.5" title={reused}>
         <Copy className="size-3.5" aria-hidden />
         <span aria-hidden>{keeps}</span>
