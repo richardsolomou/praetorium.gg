@@ -1,6 +1,6 @@
 import { Ban, Bookmark, Check, ChevronDown, ListFilter, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import {
   facetActive,
@@ -466,7 +467,7 @@ function FacetChoices({
   const excluded = facet?.out ?? []
   const all = facet?.all === true
   const write = (nextIn: string[], nextOut: string[], nextAll = all) =>
-    onChange(nextIn.length || nextOut.length ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined)
+    onChange(nextIn.length || nextOut.length || nextAll ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined)
   const without = (list: string[], value: string) => list.filter((entry) => entry !== value)
   const toggleIn = (value: string) =>
     write(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
@@ -498,9 +499,8 @@ function FacetChoices({
         />
       ) : null}
       {dimension.multiple ? (
-        // Always drawn, so choosing a second value never pushes the list down; it only matters from two.
+        // Always drawn and kept once the last value is cleared, so choosing never moves the list or forgets the choice.
         <ToggleGroup
-          disabled={included.length < 2}
           value={[all ? 'all' : 'any']}
           onValueChange={(value) => {
             if (value[0]) write(included, excluded, value[0] === 'all')
@@ -557,32 +557,58 @@ function FacetRow({
   onInclude: () => void
   onExclude: () => void
 }) {
+  const [explaining, setExplaining] = useState(false)
+  const reasonId = useId()
+  const choice = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
+          included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
+        )}
+      >
+        {included ? <Check className="size-3" /> : null}
+      </span>
+      {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
+      <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+      {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
+    </>
+  )
+  // A name that wraps keeps its box beside its first line.
+  const rowClass = 'flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm'
   return (
     <li className="flex items-stretch rounded-md hover:bg-raised">
-      <button
-        type="button"
-        aria-pressed={included}
-        disabled={refusal !== null}
-        onClick={onInclude}
-        // A name that wraps keeps its box beside its first line.
-        className="flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
-            included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
-          )}
-        >
-          {included ? <Check className="size-3" /> : null}
-        </span>
-        {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-        <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>
-          {option.content ?? option.label}
-          {refusal ? <span className="block text-2xs text-faint">{refusal}</span> : null}
-        </span>
-        {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
-      </button>
+      {refusal ? (
+        // Its reason waits behind a tap, so a refused value never moves the rows below it; a screen reader hears it.
+        <Tooltip open={explaining} onOpenChange={setExplaining}>
+          <TooltipTrigger
+            closeOnClick={false}
+            render={
+              <button
+                type="button"
+                aria-disabled="true"
+                aria-pressed={false}
+                aria-describedby={reasonId}
+                onClick={() => setExplaining(true)}
+                className={cn(rowClass, 'cursor-not-allowed opacity-60')}
+              />
+            }
+          >
+            {choice}
+            <span id={reasonId} className="sr-only">
+              {refusal}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-60 text-xs">
+            {refusal}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <button type="button" aria-pressed={included} onClick={onInclude} className={rowClass}>
+          {choice}
+        </button>
+      )}
       <button
         type="button"
         aria-pressed={excluded}

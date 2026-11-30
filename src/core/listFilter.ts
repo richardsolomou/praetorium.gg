@@ -36,7 +36,7 @@ const decoded = (text: string) => {
 
 /**
  * Reads the address form: comma-separated, with `!` before an excluded value and a leading `*` when a row must carry every
- * chosen value. A link from before multiple choices is one value, and a lone number stays a number, or the router would
+ * chosen value, kept alone once the last choice is cleared. A link from before multiple choices is one value, and a lone number stays a number, or the router would
  * write it in quotes.
  */
 export function parseFacet(raw: unknown): Facet | undefined {
@@ -49,13 +49,13 @@ export function parseFacet(raw: unknown): Facet | undefined {
     out: parts.filter((part) => part.startsWith('!')).map((part) => decoded(part.slice(1))),
     ...(all ? { all } : {}),
   }
-  return facetActive(facet) ? facet : undefined
+  return facetActive(facet) || all ? facet : undefined
 }
 
 export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
-  if (!facetActive(facet)) return undefined
+  if (!facet || (!facetActive(facet) && !facet.all)) return undefined
   // `encodeURIComponent` leaves `*` as it is, and a value starting with one would read as the every-value mark.
   const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A')
   const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')
