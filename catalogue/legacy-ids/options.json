@@ -24156,7 +24156,11 @@
       "base": "unmatched",
       "choices": {
         "6fd2-69e9-13a3-c427|b799-86fa-f6a9-4a76": {
-          "options": {}
+          "options": {
+            "astra-militarum.ratlings.ratling-sniper-sniper-rifle": {
+              "astra-militarum.ratlings.tankstopper-rifle": 1
+            }
+          }
         }
       },
       "unit": "astra-militarum.ratlings",
