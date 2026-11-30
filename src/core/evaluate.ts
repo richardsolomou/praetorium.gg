@@ -1314,9 +1314,20 @@ function measure(spec: Measurable, node: Node, root: Node, index: CatalogueIndex
   // How many of each match the scope holds: above its holder, a weapon stored once for each of two identical models is
   // two weapons. A per-parent count stays as stored, since `carriers` scales that limit instead.
   const fieldedWithin = spec.scope !== 'parent' && spec.scope !== 'self'
-  const seen = new Map<Node, number>()
   // Asked of the ancestors, `instanceOf` is about the bearer's own lineage: the roster above it holds every other unit.
   const lineageOnly = spec.includeSelf && spec.scope === 'ancestor'
+  if (spec.field === 'selections' && origins.length === 1) {
+    const origin = origins[0]!
+    let total = 0
+    if (spec.includeSelf && matches(origin, spec.childId, root, index, census)) total += origin.count
+    if (lineageOnly) return total
+    const fielded = fieldedWithin && origin.fielded > 0
+    for (const candidate of selectionsUnder(origin, spec.includeChildSelections === true)) {
+      if (matches(candidate, spec.childId, root, index, census)) total += fielded ? candidate.fielded / origin.fielded : candidate.count
+    }
+    return total
+  }
+  const seen = new Map<Node, number>()
   for (const origin of origins) {
     if (spec.includeSelf && matches(origin, spec.childId, root, index, census)) seen.set(origin, origin.count)
     if (lineageOnly) continue
@@ -1325,14 +1336,12 @@ function measure(spec: Measurable, node: Node, root: Node, index: CatalogueIndex
         seen.set(candidate, fieldedWithin && origin.fielded > 0 ? candidate.fielded / origin.fielded : candidate.count)
     }
   }
-  const matching = [...seen.keys()]
-
   if (spec.field === 'selections') return [...seen.values()].reduce((total, held) => total + held, 0)
   // Attachments live on saved picks, outside the selection tree. Only profile
   // projection supplies them; ordinary evaluation validates them separately.
   if (spec.field === 'associations') return census.associations
   if (index.costTypes.has(spec.field)) {
-    return matching.reduce((total, each) => total + (costOf(each, spec.field) ?? 0) * each.count, 0)
+    return [...seen.keys()].reduce((total, each) => total + (costOf(each, spec.field) ?? 0) * each.count, 0)
   }
   if (spec.field === 'forces') {
     // Counts the forces of the kind being asked about, which is how Crusade-only content is gated.

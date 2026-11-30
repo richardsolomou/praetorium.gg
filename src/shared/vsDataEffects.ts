@@ -198,37 +198,59 @@ const combatSchema = z.strictObject({
   ),
 })
 
-const grantSchema = z.strictObject({
-  ability: z.string().min(1),
-  to: z.enum(['bearer', 'leader', 'unit', 'models']),
-  models: keyword.optional(),
-  named: z.literal(true).optional(),
-  whileAttached: z.literal(true).optional(),
-  counterpart: z.array(keyword).optional(),
-  linked: z.literal(true).optional(),
-  against: z
-    .array(z.enum(['psychic-attacks', 'mortal-wounds']))
-    .min(1)
-    .optional(),
-  recipientKeywords: selectors.optional(),
-  /** Only the units the player picks as the battle begins gain it, up to `count`, within `withinInches` of the bearer. */
-  picked: z
-    .strictObject({ count: z.int().min(1).optional(), withinInches: z.int().min(1).optional(), limited: z.literal(true).optional() })
-    .optional(),
-  conditional: z.literal(true).optional(),
+/** A grant under one of its rule's options holds only once the player picks that option, never always. */
+const heldUnderOption = (grant: { option?: string; conditional?: true }) => !grant.option || grant.conditional === true
+const OPTION_IS_CONDITIONAL = 'A grant under a rule option is conditional'
+/** A moment of the battle, as a reminder or a pick names it. */
+const timingSchema = z.strictObject({
+  at: z.enum(['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end']),
+  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']).optional(),
+  turn: z.enum(['own', 'opponent', 'any']).optional(),
+  firstRoundOnly: z.literal(true).optional(),
 })
-const keywordGrantSchema = z.strictObject({
-  keyword,
-  to: z.enum(['bearer', 'leader', 'unit']),
-  whileAttached: z.literal(true).optional(),
-  counterpart: z.array(keyword).optional(),
-  recipientKeywords: selectors.optional(),
-  /** Only the units the player picks as the battle begins gain it, up to `count`, within `withinInches` of the bearer. */
-  picked: z
-    .strictObject({ count: z.int().min(1).optional(), withinInches: z.int().min(1).optional(), limited: z.literal(true).optional() })
-    .optional(),
-  conditional: z.literal(true).optional(),
+/**
+ * Only the units the player picks gain it, up to `count`, within `withinInches` of the bearer: as the battle begins, or,
+ * with `timing`, again at each such moment, holding it until the next pick.
+ */
+const grantPickSchema = z.strictObject({
+  count: z.int().min(1).optional(),
+  withinInches: z.int().min(1).optional(),
+  limited: z.literal(true).optional(),
+  timing: timingSchema.optional(),
 })
+const grantSchema = z
+  .strictObject({
+    ability: z.string().min(1),
+    to: z.enum(['bearer', 'leader', 'unit', 'models']),
+    models: keyword.optional(),
+    named: z.literal(true).optional(),
+    whileAttached: z.literal(true).optional(),
+    counterpart: z.array(keyword).optional(),
+    linked: z.literal(true).optional(),
+    against: z
+      .array(z.enum(['psychic-attacks', 'mortal-wounds']))
+      .min(1)
+      .optional(),
+    recipientKeywords: selectors.optional(),
+    picked: grantPickSchema.optional(),
+    /** The rule's named option, as its combat choices name it, that the grant holds under. */
+    option: z.string().min(1).optional(),
+    conditional: z.literal(true).optional(),
+  })
+  .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
+const keywordGrantSchema = z
+  .strictObject({
+    keyword,
+    to: z.enum(['bearer', 'leader', 'unit']),
+    whileAttached: z.literal(true).optional(),
+    counterpart: z.array(keyword).optional(),
+    recipientKeywords: selectors.optional(),
+    picked: grantPickSchema.optional(),
+    /** The rule's named option, as its combat choices name it, that the grant holds under. */
+    option: z.string().min(1).optional(),
+    conditional: z.literal(true).optional(),
+  })
+  .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
 const recipient = z.enum(['bearer', 'leader', 'unit'])
 const removesSchema = z.strictObject({
   keywords: z.array(z.strictObject({ keyword, to: recipient })).optional(),
@@ -254,14 +276,7 @@ const weaponAbilitiesSchema = z
   )
   .min(1)
 const reminderSchema = z.strictObject({
-  timings: z.array(
-    z.strictObject({
-      at: z.enum(['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end']),
-      phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']).optional(),
-      turn: z.enum(['own', 'opponent', 'any']).optional(),
-      firstRoundOnly: z.literal(true).optional(),
-    }),
-  ),
+  timings: z.array(timingSchema),
   whileDestroyed: z.literal(true).optional(),
 })
 const rosterSchema = z.strictObject({
@@ -785,8 +800,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
     ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword) })),
-  ].flatMap(({ given, to, picked: pick, recipientKeywords }) =>
-    pick && to === 'unit' ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick }] : [],
+  ].flatMap(({ given, to, picked: pick, option, recipientKeywords }) =>
+    // Units a rule picks again during the battle, or only under one of its options, are no pick the player makes as it begins.
+    pick && !pick.timing && !option && to === 'unit' ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick }] : [],
   )
   const ownWeaponGrant = weaponGrantTo('own-unit')
   const ledWeaponGrant = weaponGrantTo('led-unit')

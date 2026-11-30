@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { currentEntryId, currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
+import { unitValues, type FieldedUnit } from './fieldedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
@@ -40,8 +41,8 @@ export type DiscoverRow = {
   source: DiscoverSource
   catalogueId: string
   detachmentIds: readonly string[]
-  /** Datasheet IDs as the list saved them; read as current ones. */
-  entryIds: readonly string[]
+  /** Its units by `readLoadout`, read once per list. */
+  units: readonly FieldedUnit[]
   limit: number
   disposition: string | null
   points: number | null
@@ -60,7 +61,12 @@ export type DiscoverRow = {
 
 type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string; detachments?: readonly { id: string }[] }
 
-function valuesOf(row: DiscoverRow, facet: CountFacet, factions: ReadonlyMap<string, IndexedFaction>): readonly string[] {
+function valuesOf(
+  row: DiscoverRow,
+  facet: CountFacet,
+  factions: ReadonlyMap<string, IndexedFaction>,
+  unit: Facet | undefined,
+): readonly string[] {
   switch (facet) {
     case 'source':
       return [row.source]
@@ -68,8 +74,9 @@ function valuesOf(row: DiscoverRow, facet: CountFacet, factions: ReadonlyMap<str
       return [currentCatalogueFamilyId(row.catalogueId)]
     case 'detachment':
       return row.detachmentIds
+    // A loadout is no value a list carries, so only the ones asked for are counted.
     case 'unit':
-      return row.entryIds.map((id) => currentEntryId(id, row.catalogueId))
+      return unitValues(row.units, unit)
     case 'rules': {
       const faction = factions.get(row.catalogueId)
       return faction ? [rulesVersionStatus(faction) ?? ''] : []
@@ -124,7 +131,7 @@ export function discoverCounts(
   // rule out counts under none of them.
   const read = rows.flatMap((row) => {
     if ((row.playedAt !== undefined && !withinPeriod(row.playedAt, bounds)) || (filter.q && !row.matches(filter.q))) return []
-    const values = Object.fromEntries(DISCOVER_COUNT_FACETS.map((facet) => [facet, valuesOf(row, facet, factions)])) as Values
+    const values = Object.fromEntries(DISCOVER_COUNT_FACETS.map((facet) => [facet, valuesOf(row, facet, factions, filter.unit)])) as Values
     const failing = DISCOVER_COUNT_FACETS.filter((facet) => !fits(row, values, facet, filter[facet], factions))
     return failing.length > 1 ? [] : [{ row, values, failing: failing[0] }]
   })

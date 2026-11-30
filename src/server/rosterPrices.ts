@@ -3,6 +3,7 @@ import { RecentlyUsed, remember } from '../core/collections'
 import { app } from './app'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { type RosterVerdict, rosterVerdict } from './rosterStatus'
+import { type FieldedUnit, fieldedUnits } from '../core/fieldedUnits'
 
 /**
  * A list's total and display name change only when the list or the catalogue
@@ -102,8 +103,8 @@ export async function cachedRosterPrice(
   return price
 }
 
-/** Library assessments keep points and verdicts without retaining unit projections. */
-type RosterAssessment = { verdict: RosterVerdict; points: number | null }
+/** Library assessments keep points, verdicts and what Discover's loadout filters read, without retaining unit projections. */
+type RosterAssessment = { verdict: RosterVerdict; points: number | null; fielded: FieldedUnit[] }
 const rosterVerdictCache = new RecentlyUsed<string, RosterAssessment>(10_000)
 
 export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<typeof cachedRosterPrice>[0][]) {
@@ -126,7 +127,12 @@ export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<ty
           continue
         }
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
-        const assessment = { verdict: rosterVerdict(roster, priced), points: priced?.points ?? null }
+        const builtAt = new Map(priced?.units.map((unit) => [unit.key, unit]))
+        const assessment = {
+          verdict: rosterVerdict(roster, priced),
+          points: priced?.points ?? null,
+          fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
+        }
         values[index] = assessment
         rosterVerdictCache.set(key, assessment)
         if (performance.now() >= deadline) {

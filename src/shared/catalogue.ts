@@ -398,6 +398,11 @@ export function datasheetIn(loaded: LoadedCatalogue, catalogueId: string, entryI
   )
 }
 
+export function datasheetConstructionFactsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context?: DatasheetContext) {
+  const walked = context ? walk(loaded, catalogueId, entryId, context) : walkRecord(loaded, catalogueId, entryId)
+  return walked && { keywords: walked.keywords, toughness: toughnessOf(walked.profiles) }
+}
+
 /** Support effects need selected abilities, without weapon stats or reference relationships. */
 export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: DatasheetContext) {
   const walked = walk(loaded, catalogueId, entryId, context, true)
