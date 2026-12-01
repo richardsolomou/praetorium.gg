@@ -6,6 +6,8 @@ import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { isUnitCompositionChoice, unitChoices } from '../core/unitChoices'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
+import { vsUnitOptions } from '../core/vsDataUnit'
+import { vsFirstPick } from '../core/unitChoices'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
@@ -88,10 +90,17 @@ export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: stri
   if (!byEntry) guarded.set(vsRoster, (byEntry = new Map()))
   if (!byEntry.has(entryId)) {
     const unit = vsRoster.units?.[entryId]
-    const data = unit ? vsRosterDefinitions(vsRoster).get('unit', unit)?.data : undefined
-    const flags = data as { legends?: boolean; crucible?: boolean } | undefined
-    const outsideMatchedPlay = !!(flags?.legends || flags?.crucible)
-    byEntry.set(entryId, vsShellRejection(shell, entryId, index, outsideMatchedPlay) ? undefined : shell)
+    const definitions = unit ? vsRosterDefinitions(vsRoster) : undefined
+    const flags = (unit && definitions?.get('unit', unit)?.data) as { legends?: boolean; crucible?: boolean } | undefined
+    // A VS pick taking a choice the shell can't place falls back to the tree's own selection, losing what its placed
+    // choices bring, so only an entry whose every VS Data choice has a place may change its abilities.
+    const unplaceable =
+      !unit ||
+      !definitions ||
+      vsUnitOptions(definitions, vsFirstPick(definitions, unit)).some((option) =>
+        option.choices.some((choice) => !shell[option.id]?.[choice.id]?.length),
+      )
+    byEntry.set(entryId, vsShellRejection(shell, entryId, index, !!(flags?.legends || flags?.crucible) || unplaceable) ? undefined : shell)
   }
   return byEntry.get(entryId)
 }
