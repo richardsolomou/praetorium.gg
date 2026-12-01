@@ -18,6 +18,8 @@ const legends = '1bb6-f47f-34a2-7796'
 const guilliman = '49fb-cb39-f830-9ee'
 const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
+const apothecary = 'a74c-27a6-a054-e13c'
+const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fielded by VS Data IDs', () => {
@@ -116,6 +118,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     }
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId: immortals, vs }], pickIndex: 0 })!
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
+  })
+
+  it('simulates the weapon its Enhancement gives', () => {
+    const vs = {
+      models: { 'space-marines.apothecary.apothecary': 1 },
+      options: {},
+      enhancement: 'space-marines.assault-brethren.imperiums-sword',
+    }
+    const picks = [{ entryId: apothecary, vs }]
+    const unit = rosterCombatant(loaded, rules, { ...list, detachmentIds: [assaultBrethren], picks, pickIndex: 0 })!
+    expect(unit.carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain("Imperium's Sword")
   })
 
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
