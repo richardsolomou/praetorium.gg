@@ -17,7 +17,7 @@ import {
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 import { tournamentDiscoverySchema } from '../core/tournamentDiscovery'
-import { importListhammerSnapshot } from './listhammerLists'
+import { importListhammerSnapshot, stageListhammerSnapshot } from './listhammerLists'
 
 const list = (
   id: string,
@@ -120,20 +120,27 @@ it('keeps the existing link for a finish covered by two sources and adds an eigh
   const url = 'https://www.bestcoastpairings.com/event/gt'
   const event = { eventId: 'gt', name: 'GT', date: '2026-11-07', url, rounds: 5, player_count: 16 }
   const record = 'W3 L2 D0'
-  const snapshot = path.join(directory, 'snapshot.json')
   await fs.mkdir(path.join(directory, 'lists'))
   await fs.writeFile(path.join(directory, 'lists', `${id}.txt`), 'Existing roster text')
-  await fs.writeFile(
-    snapshot,
+  const remote = new Map<string, Uint8Array>()
+  const objects = {
+    get: async (key: string) => remote.get(key) ?? null,
+    put: async (key: string, value: Uint8Array) => {
+      remote.set(key, value)
+    },
+    list: async (prefix: string) => [...remote.keys()].filter((key) => key.startsWith(prefix)),
+  }
+  await stageListhammerSnapshot(
     JSON.stringify([
       {
         ...event,
         players: [
-          { id: 'existing', ranking: 4, record, text: 'Existing roster text' },
+          { id: 'existing', ranking: 4, record: '3–2', text: 'Existing roster text' },
           { id: 'new', ranking: 8, record, text: 'Eighth-place roster text' },
         ],
       },
     ]),
+    objects,
   )
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     if (String(input).endsWith('/topfour.json')) return Response.json([{ ...event, players: [{ ranking: 4, record, list: id }] }])
@@ -141,7 +148,7 @@ it('keeps the existing link for a finish covered by two sources and adds an eigh
     throw new Error(`Unexpected request for ${String(input)}`)
   })
   try {
-    await refreshWinningLists(directory, null, { listhammer: snapshot })
+    await refreshWinningLists(directory, objects, { publish: true })
     const files = await fs.readdir(path.join(directory, 'lists'))
     const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
     const verdicts = Object.fromEntries(files.map((file) => [file.slice(0, -4), verdict]))
@@ -153,6 +160,7 @@ it('keeps the existing link for a finish covered by two sources and adds an eigh
       [8, 'listhammer'],
     ])
     expect(finished?.topFour.map(({ id }) => id)).toEqual([id])
+    expect(await objects.list('listhammer-input/')).toHaveLength(1)
   } finally {
     fetch.mockRestore()
   }

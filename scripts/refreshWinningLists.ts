@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
+import { stageListhammerSnapshot } from '../src/server/listhammerLists'
 import { refreshWinningLists } from '../src/server/winningLists'
 import { winningListsObjects } from '../src/server/winningListsR2'
 
@@ -13,4 +15,5 @@ if (!directory || positionals.length !== 1) {
 const { publish, listhammer } = values
 const objects = publish ? winningListsObjects(process.env) : null
 if (publish && !objects) throw new Error('R2 catalogue publish credentials are required with --publish')
-await refreshWinningLists(directory, objects, { publish, listhammer })
+if (objects && listhammer) await stageListhammerSnapshot(await readFile(listhammer, 'utf8'), objects)
+else await refreshWinningLists(directory, objects, { publish, listhammer })

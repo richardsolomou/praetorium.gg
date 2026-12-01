@@ -154,7 +154,16 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
     // A finished event without results, such as a cancelled one, is kept empty once settled so it is not asked for again.
     if (!players.length && !settled) continue
     const placingLimit = tournamentPlacingLimit(players.length)
-    if (previous && (!players.length || placingLimit < tournamentPlacingLimit(previous.player_count))) continue
+    const finishBackfill = async () => {
+      if (settled && previous) {
+        const kept = { ...previous, placingLimit: tournamentPlacingLimit(previous.player_count) }
+        await replaceFile(file, (temporary) => fs.writeFile(temporary, JSON.stringify(kept)))
+      }
+    }
+    if (previous && (!players.length || placingLimit < tournamentPlacingLimit(previous.player_count))) {
+      await finishBackfill()
+      continue
+    }
     const placed = players.length >= MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
     const lists = placed.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
     const placings = new Map(previous?.players.map((placing) => [placing.ranking, placing]))
@@ -166,8 +175,10 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
       placings.set(ranking, { ranking, record, list: id })
     }
     if (placed.length && !placings.size && !settled) continue
-    // Keep an old cache eligible for another backfill if the lists page was temporarily unavailable.
-    if (previous && !lists.length) continue
+    if (previous && !lists.length) {
+      await finishBackfill()
+      continue
+    }
     const event: MiniHeadquartersEvent = {
       eventId: slug,
       name,

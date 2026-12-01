@@ -14,7 +14,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 import { miniHeadquartersEvents } from './miniHeadquartersLists'
-import { importListhammerSnapshot } from './listhammerLists'
+import { importListhammerSnapshot, LISTHAMMER_INPUT_PREFIX, listhammerSnapshot } from './listhammerLists'
 import { importedRosterDraft, importRosterInput } from './rosterImport'
 import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
@@ -54,6 +54,7 @@ const events = z.array(
   }),
 )
 type Events = z.infer<typeof events>
+const listhammerCache = z.object({ events, imports: z.array(z.string()) })
 
 /** What importing one list found under one catalogue revision; null for a list with anything to fix. */
 const fieldedUnitSchema = z.object({
@@ -123,7 +124,12 @@ export async function refreshWinningLists(
   objects?: WinningListsObjects | null,
   options: { publish?: boolean; listhammer?: string } = {},
 ) {
-  if (objects) await pullWinningListsSource(directory, objects).catch(() => undefined)
+  const local = options.listhammer ? listhammerSnapshot.parse(JSON.parse(await fs.readFile(options.listhammer, 'utf8'))) : null
+  if (objects) {
+    const pulling = pullWinningListsSource(directory, objects)
+    if (options.publish) await pulling
+    else await pulling.catch(() => undefined)
+  }
   const response = await fetchWithRetry(`${SOURCE}/data/reports/topfour.json`, { headers: HEADERS })
   if (!response.ok) throw new Error(`40k Stats placings answered ${response.status}`)
   const placings = events.parse(await response.json())
@@ -139,19 +145,32 @@ export async function refreshWinningLists(
   }
   const writeList = (id: string, text: string) => writeWhole(listFile(directory, id), text)
   const french = await miniHeadquartersEvents(directory, writeList)
-  let listhammer = (await readJson(listhammerFile(directory), events)) ?? []
-  if (options.listhammer) {
-    const incoming = await importListhammerSnapshot(JSON.parse(await fs.readFile(options.listhammer, 'utf8')), async (id, text) => {
+  const cached = (await readJson(listhammerFile(directory), listhammerCache)) ?? { events: [], imports: [] }
+  const byId = new Map(cached.events.map((event) => [event.eventId, event]))
+  const imports = new Set(cached.imports)
+  const addListhammer = async (input: unknown) => {
+    const incoming = await importListhammerSnapshot(input, async (id, text) => {
       if (!(await fs.stat(listFile(directory, id)).catch(() => null))) await writeList(id, text)
     })
-    const byId = new Map(listhammer.map((event) => [event.eventId, event]))
     for (const event of incoming) {
       const entries = new Map(byId.get(event.eventId)?.players.map((player) => [player.list, player]))
       for (const player of event.players) entries.set(player.list, player)
       byId.set(event.eventId, { ...event, players: [...entries.values()] })
     }
-    listhammer = [...byId.values()]
-    await writeWhole(listhammerFile(directory), JSON.stringify(listhammer))
+  }
+  if (local) await addListhammer(local)
+  if (objects && options.publish) {
+    for (const key of await objects.list(LISTHAMMER_INPUT_PREFIX)) {
+      if (imports.has(key)) continue
+      const input = await objects.get(key)
+      if (!input) throw new Error('Listhammer snapshot is missing')
+      await addListhammer(JSON.parse(new TextDecoder().decode(input)))
+      imports.add(key)
+    }
+  }
+  const listhammer = [...byId.values()]
+  if (local || imports.size !== cached.imports.length) {
+    await writeWhole(listhammerFile(directory), JSON.stringify({ events: listhammer, imports: [...imports] }))
   }
   const supported = [...placings, ...events.parse(french.events)]
   const all = [...supported, ...(await supplementalPlacings(directory, supported, listhammer))].toSorted((left, right) =>
@@ -177,7 +196,7 @@ async function supplementalPlacings(directory: string, supported: Events, supple
       const published = existing?.players.filter(({ ranking }) => ranking === player.ranking)
       const counterpart = published?.length === 1 ? published[0] : undefined
       if (
-        counterpart?.record === player.record &&
+        counterpart &&
         event.players.filter(({ ranking }) => ranking === player.ranking).length === 1 &&
         (await fs.stat(listFile(directory, counterpart.list)).catch(() => null))?.size
       ) {

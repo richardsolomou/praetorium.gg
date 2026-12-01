@@ -123,7 +123,7 @@ export function registerWinningListTools(server: AgentTools) {
     {
       title: 'Read a tournament-winning list',
       description:
-        "Reads a tournament roster by ID as it imports under today's army data: its placing, whether it is legal today, record and event, the army text the player submitted, draft (the list in the shape check_roster, grade_roster, compare_rosters and save_roster take) and summary, which names each unit with its points, models, wargear, enhancements, Warlord and attachments. Grade the draft with grade_roster or set it against another list with compare_rosters rather than judging it yourself.",
+        "Reads a tournament roster by ID as it imports under today's army data: its newest cached placing, even if an earlier top-four finish appears in list_winning_lists, whether it is legal today, record and event, the army text the player submitted, draft (the list in the shape check_roster, grade_roster, compare_rosters and save_roster take) and summary, which names each unit with its points, models, wargear, enhancements, Warlord and attachments. Grade the draft with grade_roster or set it against another list with compare_rosters rather than judging it yourself.",
       inputSchema: { id: z.string().trim().min(1).max(64).describe('A list id from list_winning_lists.') },
       annotations: READ_ONLY_TOOL,
     },
