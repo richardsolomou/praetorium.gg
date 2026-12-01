@@ -58,6 +58,7 @@ import {
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
   fieldedWoundsOf,
+  woundsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
 import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
@@ -1261,8 +1262,8 @@ function calculateRoster(
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
-        const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts)
+        const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
+          modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
         // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
         const { vs, selection } = unit
@@ -1290,7 +1291,8 @@ function calculateRoster(
           const placed = onVs.carriers.map((carrier) =>
             carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier,
           )
-          return { modelLines: linesOn(defending, placed), wounds: fieldedWoundsOf(placed, defending) }
+          // Lines the catalogue's own lines name the wounds of stay named, though VS Data's agree.
+          return { modelLines: linesOn(defending, placed, woundsOf(printed.profiles) === null), wounds: fieldedWoundsOf(placed, defending) }
         }
         if (vs && sheet) {
           // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
