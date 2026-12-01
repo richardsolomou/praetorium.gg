@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { TOP_TOURNAMENT_PLACING, TOURNAMENT_LIST_WINDOW_DAYS, tournamentPlacingLimit } from '../core/tournamentDiscovery'
+import {
+  TOP_FOUR_MIN_PLAYERS,
+  TOP_TOURNAMENT_PLACING,
+  TOURNAMENT_LIST_WINDOW_DAYS,
+  tournamentPlacingLimit,
+} from '../core/tournamentDiscovery'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 
@@ -13,8 +18,6 @@ const PAUSE_MS = 1000
 /** Results and lists can be published after an event ends, so one without them is checked again until it is this old. */
 const SETTLED_DAYS = 14
 const MAX_PAGES = 20
-/** A top four out of fewer players says little about a list; 40k Stats' smallest events are about twice this. */
-const MIN_PLAYERS = 12
 
 export type Placing = { ranking: number; record: string; list: string }
 export type MiniHeadquartersEvent = {
@@ -162,7 +165,7 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
       await finishBackfill()
       continue
     }
-    const placed = players.length >= MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
+    const placed = players.length >= TOP_FOUR_MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
     const lists = placed.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
     const placings = new Map(previous?.players.map((placing) => [placing.ranking, placing]))
     for (const { ranking, player, record } of placed) {

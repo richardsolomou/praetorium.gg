@@ -75,7 +75,8 @@ it('pages through tenth-place lists in Discover without including them in the to
   const faction = '470a-6daa-9014-12df'
   const winner = list('winner', faction, ['outriders'])
   const tenth = { ...list('tenth', faction, ['sammael']), placing: 10 }
-  const lists = [winner, tenth]
+  const tinyEvent = { ...winner, id: 'tiny-event', event: { ...winner.event, players: 8 } }
+  const lists = [winner, tenth, tinyEvent]
   const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 10, id: 'before' } })
 
   expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['tenth'])
@@ -178,6 +179,18 @@ it('keeps the existing link for a finish covered by two sources and adds a tenth
       [4, 'listhammer'],
       [10, 'listhammer'],
     ])
+
+    // The staged snapshot must repair a roster missing from a manifest written before the import marker.
+    const tenth = finished?.lists.find(({ placing }) => placing === 10)
+    if (!tenth) throw new Error('Expected the tenth-place roster to be cached')
+    const rosterKey = `lists/${tenth.id}.txt`
+    const published = JSON.parse(new TextDecoder().decode(remote.get('manifest.json'))) as { files: Record<string, string> }
+    delete published.files[rosterKey]
+    remote.set('manifest.json', new TextEncoder().encode(JSON.stringify(published)))
+    remote.delete(rosterKey)
+    const fresh = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-recovery-'))
+    await refreshWinningLists(fresh, objects, { publish: true })
+    expect(await fs.readFile(path.join(fresh, rosterKey), 'utf8')).toBe('Tenth-place roster text')
   } finally {
     fetch.mockRestore()
   }

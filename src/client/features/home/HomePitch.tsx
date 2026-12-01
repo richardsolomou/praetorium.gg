@@ -34,7 +34,7 @@ const COLUMNS = [
       {
         icon: Trophy,
         title: 'Tournament lists',
-        text: 'Browse top-four lists from recent events that are still legal today, and copy one to edit.',
+        text: 'Browse tournament lists from recent events that are still legal today, and copy one to edit.',
       },
       {
         icon: RefreshCw,

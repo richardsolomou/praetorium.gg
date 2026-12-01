@@ -17,6 +17,7 @@ export const tournamentListIdSchema = z.string().regex(/^[0-9a-f]{32}$/)
 export const TOP_TOURNAMENT_PLACING = 4
 export const MAX_TOURNAMENT_PLACING = 10
 export const TOURNAMENT_LIST_WINDOW_DAYS = 180
+export const TOP_FOUR_MIN_PLAYERS = 12
 export const tournamentPlacingLimit = (players: number | null | undefined) =>
   (players ?? 0) >= 16 ? MAX_TOURNAMENT_PLACING : TOP_TOURNAMENT_PLACING
 

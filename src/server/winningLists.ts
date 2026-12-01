@@ -6,7 +6,12 @@ import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { rosterUseProblem } from '../core/rosterLegality'
-import { TOP_TOURNAMENT_PLACING, TOURNAMENT_LIST_WINDOW_DAYS, tournamentPlacingLimit } from '../core/tournamentDiscovery'
+import {
+  TOP_FOUR_MIN_PLAYERS,
+  TOP_TOURNAMENT_PLACING,
+  TOURNAMENT_LIST_WINDOW_DAYS,
+  tournamentPlacingLimit,
+} from '../core/tournamentDiscovery'
 import { saveRosterSchema } from '../contracts/schemas'
 import { version as release } from '../../package.json'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -153,8 +158,12 @@ export async function refreshWinningLists(
   const cached = (await readJson(listhammerFile(directory), listhammerCache)) ?? { events: [], imports: [] }
   const byId = new Map(cached.events.map((event) => [event.eventId, event]))
   const imports = new Set(cached.imports)
+  const now = new Date()
+  const today = now.toISOString().slice(0, 10)
+  const since = new Date(now.getTime() - TOURNAMENT_LIST_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const inWindow = ({ date }: { date: string }) => date >= since && date <= today
   const addListhammer = async (input: unknown) => {
-    const incoming = await importListhammerSnapshot(input, async (id, text) => {
+    const incoming = await importListhammerSnapshot(listhammerSnapshot.parse(input).filter(inWindow), async (id, text) => {
       if (!(await fs.stat(listFile(directory, id)).catch(() => null))) await writeList(id, text)
     })
     for (const event of incoming) {
@@ -165,8 +174,16 @@ export async function refreshWinningLists(
   }
   if (local) await addListhammer(local)
   if (objects && options.publish) {
+    // An interrupted R2 publish can expose the import marker with an older manifest that omits its roster files.
+    let replay = false
+    for (const { list } of cached.events.filter(inWindow).flatMap((event) => event.players)) {
+      if (!(await fs.stat(listFile(directory, list)).catch(() => null))) {
+        replay = true
+        break
+      }
+    }
     for (const key of await objects.list(LISTHAMMER_INPUT_PREFIX)) {
-      if (imports.has(key)) continue
+      if (!replay && imports.has(key)) continue
       const input = await objects.get(key)
       if (!input) throw new Error('Listhammer snapshot is missing')
       await addListhammer(JSON.parse(new TextDecoder().decode(input)))
@@ -178,8 +195,7 @@ export async function refreshWinningLists(
     await writeWhole(listhammerFile(directory), JSON.stringify({ events: listhammer, imports: [...imports] }))
   }
   const supported = [...placings, ...events.parse(french.events)]
-  const since = new Date(Date.now() - TOURNAMENT_LIST_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10)
-  const recent = listhammer.filter((event) => event.date >= since)
+  const recent = listhammer.filter(inWindow)
   const all = [...supported, ...(await supplementalPlacings(directory, supported, recent))].toSorted((left, right) =>
     right.date.localeCompare(left.date),
   )
@@ -317,7 +333,7 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
       )
         continue
       const alreadyShown = found.has(player.list)
-      const inTopFour = player.ranking <= TOP_TOURNAMENT_PLACING && !topFour.has(player.list)
+      const inTopFour = isTopFour(player.ranking, event.player_count) && !topFour.has(player.list)
       if (alreadyShown && !inTopFour) continue
       const entry = placed(list, player.list, event, player)
       if (!alreadyShown) found.set(player.list, entry)
@@ -330,6 +346,9 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
 }
 
 type PlacedLists = ReturnType<typeof placedLists>
+
+const isTopFour = (placing: number, players: number | null | undefined) =>
+  placing >= 1 && placing <= TOP_TOURNAMENT_PLACING && (players == null || players >= TOP_FOUR_MIN_PLAYERS)
 
 /** The lists the last finished import found and the revision it ran under, read without importing anything. */
 export async function finishedLists(directory: string) {
@@ -391,7 +410,7 @@ const factionLists = (lists: readonly WinningList[], catalogueId: string, includ
   const family = currentCatalogueFamilyId(catalogueId)
   return lists.filter(
     (list) =>
-      list.placing <= TOP_TOURNAMENT_PLACING &&
+      isTopFour(list.placing, list.event.players) &&
       (includeNoLongerLegal || !list.problem) &&
       currentCatalogueFamilyId(list.catalogueId) === family,
   )
