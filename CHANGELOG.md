@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.13 (2026-12-01)
+
+### Patch Changes
+
+- a65933b: [rosters] Loadouts now show each wargear choice in its own box saying what it allows, such as "One of these" for an Impulsor's sponsons or "Up to one of these" for its four arrays, with the weapon the unit starts with inside the box.
+
 ## 0.287.12 (2026-12-01)
 
 ### Patch Changes
