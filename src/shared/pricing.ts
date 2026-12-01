@@ -30,6 +30,7 @@ import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
 import { unavailableRosterSelections } from '../core/rosterSelections'
+import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
@@ -150,6 +151,21 @@ function rosterForces(
     const vsName = vsUnit && vsUnitName(vsUnit)
     return [{ key, entryId: wanted.entryId, name: entry?.name ?? vsName ?? wanted.entryId, source, ...built }]
   })
+  // Each pick is built without the others, so a Warlord it must hold only while no other unit of its kind does, as a
+  // SUPREME COMMANDER, reads as required beside one that already holds it; asked again beside the Warlord, it is not.
+  const warlords = picked.flatMap((unit) => (unit.selection && hasWarlordToggle(unit.toggles) ? [unit.selection] : []))
+  for (const unit of picked) {
+    if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
+    const others = warlords.filter((selection) => selection !== unit.selection)
+    if (!others.length) continue
+    const context = { primaryCatalogueId: data.catalogueId, mustering: true, roster: [...roster, ...others] }
+    const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
+    unit.toggles = unit.toggles.map((toggle) => {
+      if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
+      const { required: _met, ...free } = toggle
+      return free
+    })
+  }
   const forceSelections = new Map<string, Selection[]>([[data.catalogueId, [...roster]]])
   // A pick with no catalogue tree, as a unit only VS Data defines, stands in no force: VS Data alone prices and checks it.
   for (const unit of picked) {
@@ -1013,13 +1029,24 @@ function calculateRoster(
     ((error.limit !== undefined && copyLimited.has(error.entryId)) ||
       (rosterScoped(error.entryId) && !leftToCatalogue.has(error.entryName)) ||
       enhancementOptions.has(error.entryId))
+  // The catalogue's tree leaves out the VS picks VS Data places, so a Warlord it requires stands only while a unit's own
+  // toggle, read beside the list's Warlord, still requires it.
+  const warlordUnmet = picked.some((unit) =>
+    unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected),
+  )
+  const warlordMet = (error: { entryName: string; limit?: unknown }) =>
+    !warlordUnmet && error.limit === undefined && isRosterToggle(error.entryName)
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   const reported = [
     ...savedSelectionErrors(data, picked, loaded),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
     ...whole.errors.filter(
-      (error) => !isDetachmentWrapperLimit(error, chosen.length) && !selfContradictory.has(error) && !rosterLimitReplaced(error),
+      (error) =>
+        !isDetachmentWrapperLimit(error, chosen.length) &&
+        !selfContradictory.has(error) &&
+        !rosterLimitReplaced(error) &&
+        !warlordMet(error),
     ),
     ...attachmentErrors(
       data.units,
