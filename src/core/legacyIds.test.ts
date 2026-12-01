@@ -123,8 +123,9 @@ it('reads a choice the map fields a pick with as the map holds it, not as the un
   expect(legacyOptionSelections(hearthguard, pick, () => 0, built)).toBeNull()
 })
 
-it('reads nothing of a pick whose saved keys sit beneath a composition it never saved and is not built at', () => {
-  // Allarus Custodians saved beneath one Unit Composition option, built at the other, the composition itself unsaved.
+it('reads nothing of a pick whose unconfirmed keys include one the map leaves unmatched, as before the skip', () => {
+  // Allarus Custodians saved beneath one Unit Composition option, built at the other, the composition itself unsaved;
+  // the keys are read as saved, and one is unmatched.
   const composition = 'pc-b139cbeb2d877261459acf38'
   const left = `${composition}/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd`
   const allarus: LegacyOptions[string] = {

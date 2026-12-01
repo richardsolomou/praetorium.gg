@@ -30,6 +30,11 @@ export const legacyIdsSchema = z.object({
  * first size, fewer counting negative: in a group full at first fielding a key is one more of its option and one fewer
  * of the option the group names as ordinary (else of the first other held), otherwise one more of its option alone.
  *
+ * A saved pick need not be what its unit is built with: the builder sizes a Unit Composition from the model count, and a
+ * pick keeps what it chose beneath an option it has since left. So a reader takes the pick's unit as built: a one-option
+ * choice the pick saved is read by the option the built unit holds, and a key beneath another option of it is not read;
+ * where the choice isn't saved as built, keys beneath it are read as saved.
+ *
  * Selections are option → wargear → count; a negative count takes back a selection that VS Data's defaults, `base` or
  * the choice above made. A choice beneath another is read on the unit with that one taken. Every key a pick can hold is
  * in `choices`, where an option first fielded or a unit composition maps to no selections, or in `unmatched`. Choices,
