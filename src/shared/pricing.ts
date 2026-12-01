@@ -1247,6 +1247,8 @@ function calculateRoster(
           choice.kind === 'enhancement' ? choice.options.filter((option) => option.count > 0).map((option) => cardName(option.name)) : [],
         ),
       )
+      const unforced = selectedEnhancements.filter((name) => !offered.has(cardName(name)))
+      // Pricing runs inside the loadout search and roster comparisons, so only a unit holding one walks its tree.
       const treeEntries = new Map<string, string>()
       const walk = (node: Selection) => {
         const held = loaded.index.definitions.get(node.id)
@@ -1254,25 +1256,23 @@ function calculateRoster(
         if (name) treeEntries.set(cardName(name), node.id)
         node.selections?.forEach(walk)
       }
-      if (unit.selection) walk(unit.selection)
-      const fixedEnhancements = selectedEnhancements
-        .filter((name) => !offered.has(cardName(name)))
-        .map((name) => {
-          const entryId = treeEntries.get(cardName(name))
-          const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
-          const cost = entry && targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
-          const filed = entryId ? vsDataEnhancement(entryId) : undefined
-          const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
-          const detachment = filed?.detachment ?? enhancementDetachment(entryId ?? '', name)
-          return {
-            name,
-            points: cost?.value ?? 0,
-            description,
-            keywordRules: rulesReferencedIn(loaded, [description]),
-            ...(detachment ? { detachment } : {}),
-            ...(filed ? { vsDataId: filed.vsDataId } : {}),
-          }
-        })
+      if (unforced.length && unit.selection) walk(unit.selection)
+      const fixedEnhancements = unforced.map((name) => {
+        const entryId = treeEntries.get(cardName(name))
+        const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
+        const cost = entry && targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
+        const filed = entryId ? vsDataEnhancement(entryId) : undefined
+        const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
+        const detachment = filed?.detachment ?? enhancementDetachment(entryId ?? '', name)
+        return {
+          name,
+          points: cost?.value ?? 0,
+          description,
+          keywordRules: rulesReferencedIn(loaded, [description]),
+          ...(detachment ? { detachment } : {}),
+          ...(filed ? { vsDataId: filed.vsDataId } : {}),
+        }
+      })
       const models = modelKindsFor(unit)
       const replacementPairs = unit.vs
         ? new Map<string, ReplacementSource[]>()
