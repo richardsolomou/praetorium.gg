@@ -33,6 +33,17 @@ web = spec(service)
 env = dict(item.split("=", 1) for item in web["Env"])
 if env.get("APP_URL") != "https://praetorium.gg":
     raise SystemExit("Selected service is not the production Praetorium application")
+# A deploy in progress waits here, on the host, so a caller needs no other connection to see how the service stands.
+def update_state():
+    return (json.loads(subprocess.check_output(["docker", "service", "inspect", service]))[0].get("UpdateStatus") or {}).get("State", "completed")
+settling = ("updating", "rollback_started")
+deadline = time.time() + 600
+while update_state() in settling and time.time() < deadline:
+    time.sleep(10)
+state = update_state()
+if state in settling:
+    raise SystemExit(f"{service} is still deploying ({state}); try again once it settles")
+print(f"web service {service}: {state}", file=sys.stderr, flush=True)
 config = backup.BackupConfig(**json.loads(pathlib.Path("/etc/praetorium-spacetime-backup/production.json").read_text()))
 database = env["SPACETIME_DATABASE"]
 out = gzip.GzipFile(fileobj=sys.stdout.buffer, mode="wb", compresslevel=6)
@@ -125,7 +136,11 @@ export async function downloadProductionCopy(host: string, webService: string, f
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let failure = ''
-  child.stderr.on('data', (chunk: Buffer) => (failure = (failure + chunk.toString()).slice(-2_000)))
+  child.stderr.on('data', (chunk: Buffer) => {
+    const text = chunk.toString()
+    for (const line of text.split('\n')) if (line.startsWith('web service ')) console.log(line)
+    failure = (failure + text).slice(-2_000)
+  })
   child.stdin.end(hostScript)
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve))
   await pipeline(child.stdout, createWriteStream(file, { mode: 0o600 }))
