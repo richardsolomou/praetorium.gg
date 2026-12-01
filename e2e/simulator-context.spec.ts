@@ -292,7 +292,11 @@ for (const { context, companion, width, deadline } of editors) {
       await expect(alert).toBeVisible({ timeout: 45_000 })
       expect(await gate.elapsed()).toBeGreaterThanOrEqual((deadline ?? 15_000) - 100)
       await expect(alert).toContainText('Previous odds are shown.')
-      expect(await odds.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')))).toEqual(priorLabels)
+      // Every figure shown before the press is still shown; a one-model card also notes the weapon the press put down, which
+      // can now be pressed, with the figure it already had.
+      expect(await odds.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')))).toEqual(
+        expect.arrayContaining(priorLabels),
+      )
       await expect(loadout.locator('[aria-label*="destroyed,"].text-faint').first()).toBeVisible()
       await noOverflow(page, loadout)
       await screenshot(loadout, `simulator-context-timeout-${context}-${member}-${width}.png`)
