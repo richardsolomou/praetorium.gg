@@ -993,7 +993,12 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .filter((effect) => effect.role === 'attacker' && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords))
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
-export function combatRuleMortals(
+export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSources>) {
+  return combatRuleMortalSources(...args).map(({ ability }) => ability)
+}
+
+/** Each separate mortal wound ability the rules give an attack, with the name of the rule it comes from. */
+export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
@@ -1013,7 +1018,9 @@ export function combatRuleMortals(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [{ ...mortals, rule: rule.name, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
+      return [
+        { rule: rule.name, ability: { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls } },
+      ]
     }),
   )
 }

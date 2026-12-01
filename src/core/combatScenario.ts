@@ -11,7 +11,7 @@ import {
   weaponInShootingType,
 } from './combatProfiles'
 import {
-  combatRuleMortals,
+  combatRuleMortalSources,
   combatRuleProfiles,
   combatRuleSacrifices,
   combatRuleWeapons,
@@ -56,7 +56,7 @@ function ruledAttack(
       models -= sacrificed
     } else rules = rules.map((rule) => ({ ...rule, effects: rule.effects.filter((effect) => !effect.mortalWounds?.sacrifice) }))
   }
-  const mortalWounds = combatRuleMortals(rules, phase, defender.keywords, carried, models, highestToughness(attacker.sheet))
+  const mortals = combatRuleMortalSources(rules, phase, defender.keywords, carried, models, highestToughness(attacker.sheet))
   const weapons = combatRuleWeapons(
     attacker.sheet,
     combatRuleWeapons(attacker.sheet, carried, rules, 'attacker', phase, defender.keywords, scopedOptions).map((weapon, index) => ({
@@ -69,25 +69,41 @@ function ruledAttack(
     phase,
     attacker.sheet.keywords,
   )
-  return { weapons, mortalWounds, profileIds: carried.map(({ profile }) => profile.id) }
+  return { weapons, mortals, profileIds: carried.map(({ profile }) => profile.id) }
 }
 
+const attackOf = ({ weapons, mortals, profileIds }: ReturnType<typeof ruledAttack>) => ({
+  weapons,
+  mortalWounds: mortals.map(({ ability }) => ability),
+  profileIds,
+})
+
+type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability']
+
 /**
- * An attached unit rolls a per-model mortal wound rule its members share once, for every model in it, so a cap such as
- * "to a maximum of 6" bounds the whole unit's rolls rather than each member's.
+ * An attached unit rolls a per-model mortal wound effect its members share once, for every model in it, so a cap such
+ * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. Effects pool by their rule and their
+ * own terms, so two effects of one rule stay apart.
  */
-function pooledMortals(mortals: ReturnType<typeof combatRuleMortals>) {
-  const pooled = new Map<string, ReturnType<typeof combatRuleMortals>[number]>()
-  return mortals.flatMap((ability) => {
-    if (!ability.perModel) return [ability]
-    const held = pooled.get(ability.rule)
-    if (held) {
-      held.rolls += ability.rolls
-      return []
-    }
-    const own = { ...ability }
-    pooled.set(ability.rule, own)
-    return [own]
+function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
+  const pooled = new Map<string, MortalAbility>()
+  return members.flatMap((mortals) => {
+    const seen = new Map<string, number>()
+    return mortals.flatMap(({ rule, ability }) => {
+      if (!ability.perModel) return [ability]
+      const terms = `${rule}\0${JSON.stringify({ ...ability, rolls: 0 })}`
+      const occurrence = seen.get(terms) ?? 0
+      seen.set(terms, occurrence + 1)
+      const key = `${terms}\0${occurrence}`
+      const held = pooled.get(key)
+      if (held) {
+        held.rolls += ability.rolls
+        return []
+      }
+      const own = { ...ability }
+      pooled.set(key, own)
+      return [own]
+    })
   })
 }
 
@@ -137,7 +153,7 @@ export function combatAttacks(
         )
         return {
           plan: { ...plan, choices: plan.choices.map((choice) => ({ ...choice, key: `${prefix}${choice.key}` })) },
-          base: plan.errors.length ? null : ruledAttack(member, defender, phase, plan.active, true),
+          ruled: plan.errors.length ? null : ruledAttack(member, defender, phase, plan.active, true),
         }
       })
       return {
@@ -152,11 +168,11 @@ export function combatAttacks(
           weapons: parts.flatMap((part) => part.plan.weapons),
         },
         base:
-          !tooMany && parts.every((part) => part.base)
+          !tooMany && parts.every((part) => part.ruled)
             ? {
-                weapons: parts.flatMap((part) => part.base!.weapons),
-                mortalWounds: pooledMortals(parts.flatMap((part) => part.base!.mortalWounds)),
-                profileIds: parts.flatMap((part) => part.base!.profileIds),
+                weapons: parts.flatMap((part) => part.ruled!.weapons),
+                mortalWounds: pooledMortals(parts.map((part) => part.ruled!.mortals)),
+                profileIds: parts.flatMap((part) => part.ruled!.profileIds),
               }
             : null,
       }
@@ -167,7 +183,7 @@ export function combatAttacks(
     const plan = combatPlan(sheets[0]!, attacker.carriers, defender.keywords, phase, preferences, new Set(excluded[phase]), shootingType)
     return {
       plan: { ...plan, choices: [...phaseChoices(phase), ...plan.choices] },
-      base: plan.errors.length ? null : ruledAttack(attacker, defender, phase, plan.active),
+      base: plan.errors.length ? null : attackOf(ruledAttack(attacker, defender, phase, plan.active)),
     }
   }
   return { ranged: attack('ranged'), melee: attack('melee') }
