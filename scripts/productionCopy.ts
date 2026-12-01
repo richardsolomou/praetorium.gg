@@ -143,9 +143,13 @@ export async function downloadProductionCopy(host: string, webService: string, f
     },
   )
   let failure = ''
+  // A chunk can end mid-line, so the unfinished line waits for the next one.
+  let pending = ''
   child.stderr.on('data', (chunk: Buffer) => {
     const text = chunk.toString()
-    for (const line of text.split('\n')) if (/^(web service|waiting for) /.test(line)) console.log(line)
+    const lines = (pending + text).split('\n')
+    pending = lines.pop()!
+    for (const line of lines) if (/^(web service|waiting for) /.test(line)) console.log(line)
     failure = (failure + text).slice(-2_000)
   })
   child.stdin.end(hostScript)
