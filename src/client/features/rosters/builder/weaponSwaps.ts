@@ -416,6 +416,7 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
   const riderKeys = new Set(riders.map((rider) => rider.key))
   for (const rider of riders) if ([...rider.mates].every((mate) => riderKeys.has(mate))) riderKeys.delete(rider.key)
   riders.splice(0, riders.length, ...riders.filter((rider) => riderKeys.has(rider.key)))
+  riders.push(...bundleRiders(rows, groups, model, heldCount))
   if (!riders.length) return rows
   const held = (key: string) => heldCount(key) > 0
   return rows
@@ -443,6 +444,37 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
         points: row.count ? row.points + riding.reduce((total, rider) => total + price(rider), 0) : row.points,
       }
     })
+}
+
+/**
+ * Pieces an answer only ever gives together, none of which the model starts with or any answer gives alone, as a
+ * Terminator Sergeant's "Storm Shield and Thunder Hammer": all but one ride on the row of the one drawn first by band,
+ * the weapon before its wargear.
+ */
+function bundleRiders(rows: readonly SwapRow[], groups: readonly SwapGroup[], model: LoadoutModel, heldCount: (key: string) => number) {
+  const fixed = new Set(model.fixed.map((piece) => wargearKey(piece.name)))
+  const given = groups.flatMap(({ choice }) =>
+    choice.options.map((option) => partsOf(option.name).map((part) => wargearKey(partWeapon(part).name))),
+  )
+  const together = (parts: readonly string[]) => [...parts].sort().join('|')
+  // The one set of pieces every answer giving this piece gives with it, or none where it comes alone or in two sets.
+  const bundleOf = (key: string) => {
+    const withIt = given.filter((parts) => parts.includes(key))
+    const [first] = withIt
+    return !fixed.has(key) && first && first.length > 1 && withIt.every((parts) => together(parts) === together(first)) ? first : null
+  }
+  const placed = new Set<string>()
+  return rows.flatMap((row) => {
+    const bundle = bundleOf(row.key)
+    if (!bundle || placed.has(row.key) || !bundle.every((key) => together(bundleOf(key) ?? []) === together(bundle))) return []
+    const members = rows
+      .filter((candidate) => bundle.includes(candidate.key))
+      .sort((left, right) => BANDS.indexOf(left.band) - BANDS.indexOf(right.band))
+    for (const member of members) placed.add(member.key)
+    const [host, ...rest] = members
+    if (!host || rest.some((rider) => heldCount(rider.key) !== heldCount(host.key))) return []
+    return rest.map((rider) => ({ key: rider.key, name: rider.name, mates: new Set([host.key]) }))
+  })
 }
 
 /** The group answers a move gives, in order: first putting down any answer in its way, then its own. */
