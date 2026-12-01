@@ -45,9 +45,13 @@ import {
   modelLinesOf,
   offeredPicksIn,
   removedAbilitiesIn,
+  vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
+  vsPrintedBearerLines,
+  fieldedWoundsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
+import { vsCarriersOnBearerLines } from './vsCarrierProfiles'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
 import type { PickedGrant } from '../core/textFacts'
@@ -58,7 +62,6 @@ import { factionDisplayName } from './factionNames'
 import { detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
-import { detachmentPoints } from './detachmentPoints'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
@@ -86,7 +89,7 @@ import { combatFactsIn, grantsReserveExemptionIn, pickedGrantsOf, reminderIn, re
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import type { PriceInput } from '../contracts/schemas'
@@ -99,7 +102,7 @@ const sharedBuiltUnitsFor = (loaded: LoadedCatalogue) =>
 /** Projections of one built unit, kept for as long as the unit itself is. */
 const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
 const builtAttachments = new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()
-const builtModelLines = new WeakMap<BuiltUnit, ModelLine[] | undefined>()
+const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
 
 /**
  * A list as the catalogue reads it: every pick expanded, grouped by the book it
@@ -650,7 +653,7 @@ function calculateRoster(
   const purchased = chosen.map((option) => ({
     id: option.id,
     name: option.name,
-    points: detachmentPoints(loaded, data.catalogueId, option.id, referenceFor(option)),
+    points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
   }))
   // The King of the Colosseum optional rule. The borrowed detachment is never added to the
   // roster, so it brings no rules, enhancements or stratagems: it sells its Force
@@ -664,7 +667,7 @@ function calculateRoster(
       ? (rosterDetachments(loaded, data.catalogueId, [data.borrowedDetachmentId]).chosen[0] ?? null)
       : null
   const borrowedReference = borrowedDetachment ? referenceFor(borrowedDetachment) : undefined
-  const borrowedPoints = borrowedDetachment ? detachmentPoints(loaded, data.catalogueId, borrowedDetachment.id, borrowedReference) : null
+  const borrowedPoints = borrowedDetachment ? (vsMfmDetachment(loaded.vsPoints, borrowedDetachment.id)?.dp ?? null) : null
   const ownPoints = purchased.some((option) => option.points === null)
     ? null
     : purchased.reduce((total, option) => total + (option.points ?? 0), 0)
@@ -1231,15 +1234,31 @@ function calculateRoster(
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
       const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
-      const modelLines = remember(builtModelLines, unit.source, () =>
-        modelLinesOf(
-          unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
-          held,
-          unit.size.models,
-          datasheetIn(loaded, catalogueId, unit.entryId),
-          loaded.index.textFacts,
-        ),
-      )
+      const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
+        const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers) =>
+          modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts)
+        // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
+        // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
+        const { vs, selection } = unit
+        const sheet =
+          vs && selection && vsCarriesCharacteristicChanges(loaded, vs.unit)
+            ? datasheetIn(loaded, catalogueId, unit.entryId, {
+                selections: [selection],
+                unitSelectionIndex: 0,
+                vsAtSelection: { 0: vs.unit },
+              })
+            : null
+        if (vs && sheet) {
+          // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
+          const onLines = vsCarriersOnBearerLines(carriers, sheet.profiles, vsPrintedBearerLines(loaded, unit.entryId, vs.unit))
+          const fielded = fieldedWoundsOf(onLines, sheet)
+          const lines = linesOn(sheet, onLines)
+          // Wounds that differ between its models are a battle's to track only where every line names its own.
+          if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
+        }
+        return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
+      })
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords) }
       return {
         key: unit.key,
@@ -1265,6 +1284,7 @@ function calculateRoster(
         ),
         models,
         ...(modelLines ? { modelLines } : {}),
+        ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
         ...(vsDefinitions && unit.vs ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit) ?? undefined } : {}),
