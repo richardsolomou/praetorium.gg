@@ -1170,3 +1170,42 @@ describe('the wargear abilities a datasheet lists', () => {
   it('keeps apart wargear abilities of one name that stand for different VS Data abilities', () =>
     expect(shieldsShown('host.captain.relic-shield', 'host.captain.storm-shield')).toBe(2))
 })
+
+describe('the datasheet abilities a datasheet lists', () => {
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const namesShown = (profiles: ReturnType<typeof ability>[], records: Record<string, string>) =>
+    datasheetIn(
+      {
+        ...bookOf({ selectionEntries: [{ id: 'court', name: 'Court', type: 'unit', profiles }] }),
+        vsRoster: { ...vsRoster, facts: {}, abilities: { records: { byId: records, bySheet: {} }, names: {} } },
+      },
+      'cat',
+      'court',
+    )
+      ?.abilities.filter((listed) => listed.kind === 'datasheet')
+      .map((listed) => listed.name)
+
+  it('lists once, by its first name, the datasheet abilities that stand for one VS Data ability', () =>
+    expect(
+      namesShown([ability('plain', 'Court of the Archon'), ability('legends', 'Court of the Archon [Legends]')], {
+        plain: 'ability:host.court.court-of-the-archon',
+        legends: 'ability:host.court.court-of-the-archon',
+      }),
+    ).toEqual(['Court of the Archon']))
+
+  it('lists once the datasheet abilities of one name and text where only one stands for a VS Data ability', () =>
+    expect(
+      namesShown([ability('mapped', 'Jump Pack'), ability('unmapped', 'Jump Pack')], { mapped: 'ability:host.court.jump-pack' }),
+    ).toEqual(['Jump Pack']))
+})
