@@ -88,6 +88,24 @@ describe('costs', () => {
     expect(result.points).toBe(150)
   })
 
+  it('are not charged for a collective piece a model kind left at none holds', () => {
+    const shield = { id: 'shield', name: 'Storm shield', type: 'upgrade' as const, collective: true, costs: points(5) }
+    const result = evaluateOne(
+      { id: 'squad', selections: [{ id: 'plain', count: 0, selections: [{ id: 'shield', count: 1 }] }] },
+      {
+        sharedSelectionEntries: [
+          {
+            id: 'squad',
+            name: 'Squad',
+            type: 'unit',
+            selectionEntries: [{ id: 'plain', name: 'Terminator', type: 'model', selectionEntries: [shield] }],
+          },
+        ],
+      },
+    )
+    expect(result.points).toBe(0)
+  })
+
   it('are counted once per selection', () => {
     const result = evaluateOne(
       { id: 'grunt', count: 5 },
