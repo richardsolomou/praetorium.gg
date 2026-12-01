@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.15 (2026-12-01)
+
+### Patch Changes
+
+- 58708d0: [battles] Units now start a battle at the wounds their wargear gives, as the list's datasheet shows them.
+
 ## 0.285.14 (2026-12-01)
 
 ### Patch Changes
