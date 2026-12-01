@@ -163,7 +163,17 @@ export function vsDataFiring(
   }
   const firing = catalogueFiring.map((carrier) => carrier.weapons.map(fires))
   // A Hunter mode VS Data names without the targets it is limited to is unreadable here.
-  const targetless = new Set(lines.filter((line) => / - hunter$/i.test(line.name) && !line.onlyAgainst).map((line) => line.id))
+  // Two of one wargear's profiles in a phase VS Data names alike, limited to the same targets, as a Deathwing chainfist's
+  // standard and Hunter profiles both named "Chainfist", cannot be told apart either.
+  const alike = (line: WeaponLine) =>
+    JSON.stringify([line.wargear, line.melee, normalizedName(line.name), line.onlyAgainst?.toSorted() ?? []])
+  const named = new Map<string, number>()
+  for (const line of lines) named.set(alike(line), (named.get(alike(line)) ?? 0) + 1)
+  const unreadable = new Set(
+    lines
+      .filter((line) => (/ - hunter$/i.test(line.name) && !line.onlyAgainst) || (line.wargear && named.get(alike(line))! > 1))
+      .map((line) => line.id),
+  )
   // Models the catalogue prints the weapon differently for, as a Stormboy's Slugga with Lethal Hits beside the Nob's
   // without, cannot share VS Data's one line, so the unit keeps the catalogue's profiles.
   const printing = (profile: Profile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))
@@ -172,7 +182,7 @@ export function vsDataFiring(
     split ||
     catalogueFiring.some((carrier, at) =>
       carrier.weapons.some(
-        (weapon, step) => (weapon.profileIds?.length && !firing[at]![step]!.length) || firing[at]![step]!.some((id) => targetless.has(id)),
+        (weapon, step) => (weapon.profileIds?.length && !firing[at]![step]!.length) || firing[at]![step]!.some((id) => unreadable.has(id)),
       ),
     )
   if (unread) return null
