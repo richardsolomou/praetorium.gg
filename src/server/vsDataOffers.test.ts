@@ -129,6 +129,10 @@ describe('the units a book offers under VS Data', () => {
 })
 
 describe('the Detachments a book offers under VS Data', () => {
+  it('offers the army’s own Detachment', () => {
+    expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).toContain('Guard')
+  })
+
   it('leaves out another faction’s Detachment', () => {
     expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).not.toContain('Raid')
   })
