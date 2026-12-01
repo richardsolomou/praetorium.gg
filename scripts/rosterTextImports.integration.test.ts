@@ -918,6 +918,32 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     expect(unit!.wargear).toContainEqual({ name: 'Channeler stones', count: 1 })
   })
 
+  it("reads a Voidscarred squad's Corsair shredder as VS Data's Shredder", () => {
+    const [unit] = imported(
+      officialApp(
+        'Aeldari',
+        `Corsair Voidscarred (140 Points)
+    • 5x Power sword
+    • 10x Close combat weapon
+    • 1x Neuro disruptor
+    • 1x Mistshield
+    • 1x Paired Hekatarii blades
+    • 6x Shuriken pistol
+    • 1x Channeller Stones
+    • 1x Executioner
+    • 1x Witch staff
+    • 1x Faolchú
+    • 1x Wraithcannon
+    • 1x Blaster
+    • 1x Shredder
+    • Models: 10`,
+      ),
+    ).units
+    expect(unit!.vs?.options['aeldari.corsair-voidscarred.corsair-voidscarred-loadout']).toMatchObject({
+      'aeldari.corsair-voidscarred.shredder': 1,
+    })
+  })
+
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {
     const result = imported(
       officialApp(
