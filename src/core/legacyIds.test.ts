@@ -86,3 +86,18 @@ it('reads a key beneath another option of a choice holding several, saved as one
     'battle-sister-loadout': { 'artificer-crafted-storm-bolter': 1, meltagun: -1 },
   })
 })
+
+it('reads a one-option choice by the option the unit is built with, where the saved choice names another', () => {
+  // A Corsair Voidscarred Felarch saved with the shuriken rifle, which the built unit holds as its shuriken pistol.
+  const felarch = '2680-91e2-ce97-f58a/d804-276c-23b2-e1ea/aeb6-9231-5af4-29f2'
+  const voidscarred: LegacyOptions[string] = {
+    unit: 'aeldari.corsair-voidscarred',
+    choices: {
+      [`${felarch}|3878-3965-4758-16b7`]: { options: {} },
+      [`${felarch}|9270-01ab-edbd-d24d`]: { options: { 'voidscarred-felarch-shuriken-pistol': { 'shuriken-rifle': 1 } } },
+    },
+    unmatched: [],
+  }
+  const built = [{ key: felarch, room: 1, chosen: '3878-3965-4758-16b7' }]
+  expect(legacyOptionSelections(voidscarred, { choices: { [felarch]: '9270-01ab-edbd-d24d' } }, () => 0, built)?.selections).toEqual({})
+})
