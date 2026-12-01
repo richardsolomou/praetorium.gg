@@ -64,11 +64,12 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
-import { namesBearerLine, vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -763,7 +764,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     })),
   )
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
-  const bearersOf = new Map<string, { model: string; piece: string }>()
+  const bearersOf = new Map<string, string>()
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -859,7 +860,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       },
       ...bearerLines.map((line) => {
         const id = vsBearerLineId(profile.id, vsAbilityId(line.ability))
-        bearersOf.set(id, { model: changedName.value, piece: line.piece })
+        bearersOf.set(id, vsAbilityId(line.ability))
         return { id, name: `${changedName.value} (${line.piece})`, type: profileType, values: line.values }
       }),
     ]
@@ -872,7 +873,13 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     keywords,
     modelKeywords,
     catalogueOptions,
-    profiles: uniqueProfiles(withoutPrintedBearerLines(displayProfiles, bearersOf)),
+    profiles: uniqueProfiles(
+      withoutPrintedBearerLines(
+        displayProfiles,
+        bearersOf,
+        vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
+      ),
+    ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
@@ -1620,13 +1627,67 @@ function displacingPieces(definitions: VsDataDefinitions, unit: string, ability:
   return [...new Set(pieces.map((id) => definitions.get('wargear', id)?.name ?? id))]
 }
 
-/** A sheet's profiles without the bearer lines it adds where the catalogue prints its own for the same model and piece. */
-function withoutPrintedBearerLines(profiles: Datasheet['profiles'], bearersOf: ReadonlyMap<string, { model: string; piece: string }>) {
-  const printed = profiles.filter((profile) => profile.type === 'Unit' && !bearersOf.has(profile.id)).map((profile) => profile.name)
+/** A sheet's profiles without the bearer lines it adds where it already shows the catalogue's own (`vsPrintedBearerLines`). */
+function withoutPrintedBearerLines(
+  profiles: Datasheet['profiles'],
+  bearersOf: ReadonlyMap<string, string>,
+  printed: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  const shown = new Set(profiles.map((profile) => profile.id))
   return profiles.filter((profile) => {
-    const bearer = bearersOf.get(profile.id)
-    return !bearer || !printed.some((line) => namesBearerLine(line, bearer.model, bearer.piece))
+    const held = bearersOf.get(profile.id)
+    return !held || ![...(printed.get(held) ?? [])].some((id) => shown.has(id))
   })
+}
+
+/**
+ * The catalogue's own lines for the bearers of a VS pick's taken pieces, by the ability each piece brings
+ * (`vsAbilityId`): the Unit profiles under the catalogue options the options map files each taken piece under, as
+ * "Wolf Guard Terminator w/ storm shield" is under the option the Wolf Guard's storm shield is filed under.
+ */
+export function vsPrintedBearerLines(
+  loaded: LoadedCatalogue,
+  entryId: string,
+  picked: Pick<VsRosterUnit, 'options'> | undefined,
+): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>()
+  const definitions = picked ? vsDefinitionsOf(loaded) : null
+  const shell = vsShellIn(loaded.vsRoster, entryId)
+  if (!picked || !definitions || !shell) return found
+  const rulesOf = (id: string, seen = new Set<string>()): string[] => {
+    if (seen.has(id)) return []
+    seen.add(id)
+    const wargear = definitions.get('wargear', id)?.data
+    return [...(wargear?.rules ?? []), ...Object.keys(wargear?.includes ?? {}).flatMap((inner) => rulesOf(inner, seen))]
+  }
+  for (const [option, choices] of Object.entries(picked.options ?? {}))
+    for (const [choice, count] of Object.entries(choices)) {
+      if (count <= 0) continue
+      const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => unitProfilesUnder(loaded, catalogueOption))
+      if (!lines.length) continue
+      for (const ability of rulesOf(choice)) {
+        const held = vsAbilityId(ability)
+        found.set(held, new Set([...(found.get(held) ?? []), ...lines]))
+      }
+    }
+  return found
+}
+
+/** The ids of the Unit profiles a catalogue definition, its target and everything below them hold. */
+function unitProfilesUnder(loaded: LoadedCatalogue, id: string) {
+  const found = new Set<string>()
+  const seen = new Set<string>()
+  const visit = (definition: Definition | undefined) => {
+    if (!definition || seen.has(definition.id)) return
+    seen.add(definition.id)
+    for (const source of definitionAndTarget(definition, loaded.index)) {
+      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.add(profile.id)
+      for (const child of [...(source.selectionEntries ?? []), ...(source.selectionEntryGroups ?? []), ...(source.entryLinks ?? [])])
+        visit(child)
+    }
+  }
+  visit(loaded.index.definitions.get(id))
+  return [...found]
 }
 
 /**

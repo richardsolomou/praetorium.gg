@@ -1,5 +1,4 @@
 import type { CombatCarrier } from './combatLoadout'
-import { plainQuotes } from './text'
 import type { ModelKind } from './modelKinds'
 import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
@@ -158,12 +157,6 @@ export const vsAbilityId = (ability: string) => `vs:${ability}`
 
 /** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
 export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
-
-/** Whether a datasheet line is one the catalogue prints for a model's bearers of a piece, as "Wolf Guard Terminator w/ storm shield". */
-export function namesBearerLine(line: string, model: string, piece: string) {
-  const key = (text: string) => plainQuotes(text).toLowerCase()
-  return key(line) !== key(model) && key(line).startsWith(key(model)) && key(line).includes(key(piece))
-}
 
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {

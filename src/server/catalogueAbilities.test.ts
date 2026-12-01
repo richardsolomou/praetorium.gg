@@ -1052,12 +1052,12 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
               ? [
                   {
                     id: 'drone-entry',
-                    name: 'Shas’ui w/ Shield Drone',
+                    name: 'Shield Drone bearer',
                     type: 'model',
                     profiles: [
                       {
                         id: 'drone-line',
-                        name: 'Shas’ui w/ Shield Drone',
+                        name: 'Shield Drone bearer',
                         typeName: 'Unit',
                         characteristics: [{ name: 'W', typeId: 'w', $text: '5' }],
                       },
@@ -1102,6 +1102,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         ...facts,
       },
       abilities: { records: { byId: {}, bySheet: {} }, names: { [drone]: 'Shield Drone', [halo]: 'Iron Halo' } },
+      shell: { team: { 'host.team.drones': { [drone]: [['team/drones', 'drone-entry'] as [string, string]] } } },
     },
   })
   const unitLines = (shelf: ReturnType<typeof shelfWith>, drones: number, rename = false, printed = false) =>
@@ -1124,10 +1125,10 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
       { name: 'Shas’ui (Shield Drone)', values: [{ name: 'W', value: '5', baseValue: '4', modifiers: ['Shield Drone'] }] },
     ]))
 
-  it('leaves the bearers to the line the catalogue prints for the piece', () =>
+  it('leaves the bearers to the line the catalogue prints under the option the map files the piece under', () =>
     expect(unitLines(shelfWith('Shas’ui', undefined, {}, true), 1, false, true)).toEqual([
       { name: 'Shas’ui', values: [{ name: 'W', value: '4' }] },
-      { name: 'Shas’ui w/ Shield Drone', values: [{ name: 'W', value: '5' }] },
+      { name: 'Shield Drone bearer', values: [{ name: 'W', value: '5' }] },
     ]))
 
   it('gives a granted save to a line the catalogue renames for the model it names', () =>

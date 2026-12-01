@@ -110,7 +110,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
   ]
   const defender = (profiles: Datasheet['profiles']): CombatMember => {
     const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
-    return { sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles), rules: [drone] }
+    return { sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, new Map()), rules: [drone] }
   }
   const groups = (member: CombatMember) =>
     combatUnitTarget(member, 'ranged').target?.groups.map(({ models, toughness, save, wounds }) => ({ models, toughness, save, wounds }))
@@ -127,11 +127,11 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ]))
 
-  it('stands its bearer on the line the catalogue prints for the piece', () => {
-    const bearing = carriers.map((carrier) => (carrier.abilities ? { ...carrier, weapons: [{ name: 'Shield Drone', count: 1 }] } : carrier))
-    const profiles = [plain[0]!, line('drone-line', 'Shasâ€™ui w/ Shield Drone', stats('5')), plain[1]!]
+  it('stands its bearer on the catalogueâ€™s line for the piece, found by its id', () => {
+    const profiles = [plain[0]!, line('drone-line', 'Shield Drone bearer', stats('5')), plain[1]!]
     const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
-    expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(bearing, profiles), rules: [drone] })).toEqual([
+    const printed = new Map([['vs:drone', new Set(['drone-line'])]])
+    expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, printed), rules: [drone] })).toEqual([
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ])
