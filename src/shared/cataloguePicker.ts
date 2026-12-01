@@ -14,7 +14,7 @@ import { defaultSelection } from '../core/expand'
 import { isNonMatchedPlayName, nonMatchedPlayKind } from '../core/name'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
-import { datasheetSearchFieldsIn, datasheetIn, toughnessOf } from './catalogue'
+import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
 import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { datacardOf } from './datasheetJoin'
@@ -332,8 +332,8 @@ function* listUnits(
   const units = []
   for (const unit of [...primary, ...allies]) {
     yield
-    const sheet = battleSize !== undefined && isKotcLimit(battleSize) ? datasheetIn(loaded, catalogueId, unit.id) : null
-    const facts = sheet ? { keywords: unit.keywords ?? sheet.keywords, toughness: toughnessOf(sheet.profiles) } : null
+    const sheet = battleSize !== undefined && isKotcLimit(battleSize) ? datasheetConstructionFactsIn(loaded, catalogueId, unit.id) : null
+    const facts = sheet ? { keywords: unit.keywords ?? sheet.keywords, toughness: sheet.toughness } : null
     if (facts && kotcUnitExclusions(facts, waivedRules).length) continue
     const formatLimit = facts ? formatDatasheetLimit(battleSize!, kotcDatasheetRepeatable(facts.keywords), waivedRules) : null
     units.push({ ...unit, formatLimit })

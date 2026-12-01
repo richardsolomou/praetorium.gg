@@ -3,7 +3,6 @@ import { routeSlug } from '../core/slug'
 import { describedEnhancements, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
-import { detachmentPoints } from './detachmentPoints'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { detachmentNamed } from './factionReferences'
@@ -29,7 +28,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const mfm = mfmDetachmentFor(loaded, catalogueId, option.name)
   const attribution = factionContentOf(loaded, faction.name)?.attribution
-  const reference = detachmentNamed(rules.detachmentReferences.get(rulesId), option.name)
   const cardEnhancements = detail?.enhancements ?? []
   const cardUpgrades = detail?.upgrades ?? []
   // A priced entry is the card naming its VS Data id, as VS Data's "The Thief of Secrets" is BSData's "Thief of Secrets";
@@ -104,7 +102,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...detail,
     name: option.name,
     ...(vsDataId ? { vsDataId } : {}),
-    points: detachmentPoints(loaded, catalogueId, option.id, reference),
+    points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
     dispositions: (detail?.dispositions ?? (option.disposition ? [option.disposition] : [])).map(
       (disposition) => rules.dispositions?.get(disposition) ?? disposition,
     ),

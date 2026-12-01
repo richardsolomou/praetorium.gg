@@ -13,6 +13,7 @@ import {
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
+  importReachOf,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -1686,7 +1687,7 @@ Exported with BattleBase, Data Version: v20260812`,
   it('knows wargear the faction has by the name BSData gave it, frozen, over the catalogue’s', () => {
     const names = { ...NO_IMPORT_NAMES, entryNames: new Map([['hull-lascannon', ['Hull lascannon']]]) }
 
-    expect(unplacedChoiceReason('Hull lascannon', { loaded, catalogueId: 'necrons', detachmentIds: [], names })).toBe(
+    expect(unplacedChoiceReason('Hull lascannon', { reach: importReachOf(loaded), catalogueId: 'necrons', detachmentIds: [], names })).toBe(
       'this datasheet does not offer it',
     )
   })
@@ -2022,9 +2023,9 @@ Exported with BattleBase, Data Version: v20260812`
         },
       },
     ]
-    expect(unmatchedDetachmentReason('Pantheon of Doom', 'mfm-1-6~necrons', loaded, NO_IMPORT_NAMES, removedNamesOf(history))).toBe(
-      'removed in the 30 Sept 2026 data update',
-    )
+    expect(
+      unmatchedDetachmentReason('Pantheon of Doom', 'mfm-1-6~necrons', importReachOf(loaded), NO_IMPORT_NAMES, removedNamesOf(history)),
+    ).toBe('removed in the 30 Sept 2026 data update')
   })
 
   it('separates an attachment target this list holds from one it does not', () => {

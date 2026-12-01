@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { KeyedPick } from '../rosterPicks'
-import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage } from './usePicks'
+import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 
@@ -682,5 +682,60 @@ describe('a VS Data pick', () => {
     )
     edit.toggle(1, 'host.squad.sergeant', 'Warlord', true)
     expect(picks().map((pick) => pick.vs?.warlord)).toEqual([undefined, 'host.squad.sergeant'])
+  })
+})
+
+describe('a VS Data swap pressed step by step', () => {
+  const records = vsUnitRecords(definitions, 'host.knight')!
+  const choices = ['pistol', 'rifle', 'cannon'].map((weapon) => ({
+    key: `host.knight.knight-${weapon}`,
+    options: [{ id: 'host.sword', count: 0 }],
+  }))
+  const knight = (swords: string[]) => ({
+    key: 0,
+    entryId: 'knight',
+    catalogueId: 'host',
+    vs: {
+      models: { 'host.knight.knight': 1 },
+      options: Object.fromEntries(swords.map((weapon) => [`host.knight.knight-${weapon}`, { 'host.sword': 1 }])),
+    },
+  })
+  const takes = (swords: string[], steps: [string, string][]) => vsTakesSteps(knight(swords), { choices, vs: records }, steps)
+
+  it('refuses a swap a cap it shares with another answer leaves no room for', () => {
+    expect(takes(['rifle'], [['host.knight.knight-cannon', 'host.sword']])).toBe(false)
+  })
+
+  it('refuses a swap whose cleared answer frees a different cap from the one binding it', () => {
+    expect(
+      takes(
+        ['pistol', 'cannon'],
+        [
+          ['host.knight.knight-pistol', ''],
+          ['host.knight.knight-rifle', 'host.sword'],
+        ],
+      ),
+    ).toBe(false)
+  })
+
+  it('refuses such a swap for a pick still read from a translation it was served', () => {
+    const { vs, ...served } = knight(['pistol', 'cannon'])
+    const steps: [string, string][] = [
+      ['host.knight.knight-pistol', ''],
+      ['host.knight.knight-rifle', 'host.sword'],
+    ]
+    expect(vsTakesSteps({ ...served, translatedVs: vs }, { choices, vs: records }, steps)).toBe(false)
+  })
+
+  it('takes a swap whose cleared answer frees the cap binding it', () => {
+    expect(
+      takes(
+        ['rifle'],
+        [
+          ['host.knight.knight-rifle', ''],
+          ['host.knight.knight-cannon', 'host.sword'],
+        ],
+      ),
+    ).toBe(true)
   })
 })

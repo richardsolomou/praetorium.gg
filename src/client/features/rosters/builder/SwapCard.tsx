@@ -27,6 +27,7 @@ export function SwapCard({
   abilities,
   rules,
   onChoose,
+  takes,
   controlsDisabled = false,
   points,
 }: {
@@ -36,11 +37,13 @@ export function SwapCard({
   abilities: Datasheet['abilities']
   rules: Datasheet['keywordRules']
   onChoose: (key: string, optionId: string) => void
+  /** Whether the unit takes a move's steps, pressed in order, so a move it would refuse part of is not offered. */
+  takes?: (steps: [string, string][]) => boolean
   controlsDisabled?: boolean
   /** The unit's price as last priced. */
   points: number
 }) {
-  const rows = weaponSwaps(model, choices, weapons)
+  const rows = weaponSwaps(model, choices, weapons, takes)
   // The last change, shown under the weapon it came from until the next one.
   const [change, setChange] = useState<Change | null>(null)
 
@@ -74,11 +77,11 @@ export function SwapCard({
                 <button
                   key={slot.group.choice.key}
                   type="button"
-                  disabled={controlsDisabled}
+                  disabled={controlsDisabled || (!slot.active && !slot.move)}
                   aria-pressed={slot.active}
                   aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
                   onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
-                  className={`rounded-md border px-1 py-0.5 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
+                  className={`rounded-md border px-1 py-0.5 disabled:pointer-events-none disabled:opacity-50 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
                 >
                   {slot.active || !slot.move ? (
                     <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>

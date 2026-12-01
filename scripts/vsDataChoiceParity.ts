@@ -7,7 +7,9 @@
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
  * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write] [--json <file>]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write] [--json <file>]
+ *
+ * `--unit` compares only the datasheets named, and cannot be combined with `--write`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -55,6 +57,8 @@ import { legacyIds } from './lib/vsDataRosters'
 import { type Raise, raisedLines, reachesRaised } from './lib/raisedLines'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { wargearKey } from '../src/core/wargearNames'
+import { modelNamedLines } from './lib/modelNamedLines'
+import { wargearNamedLines } from './lib/wargearNamedLines'
 import { leaves, vsKeySpelling, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
@@ -69,8 +73,11 @@ const { values, positionals } = parseArgs({
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
     json: { type: 'string' },
+    unit: { type: 'string', multiple: true },
   },
 })
+const only = values.unit && new Set(values.unit)
+if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
@@ -353,6 +360,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.stealth-battlesuits$/,
+    detail: /^homing-beacon:/,
+    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
+  },
+  {
+    check: 'wargear counts',
+    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
+    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle): BSData up to 4, VS Data up to 3 at 1$/,
+    why: 'the card lets the Commander swap its main weapon for one of the list and take up to three more with duplicates, 4 of one weapon in all, which VS Data offers as two options and the reach counts as the larger of them',
+  },
+  {
+    check: 'wargear',
+    units: /^tau-empire\.pathfinder-team$/,
+    detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
+    why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
@@ -374,6 +399,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^tau-empire\.tidewall-shieldline$/,
     detail: /^only BSData offers tidewall-defence-platform$/,
     why: 'the app (build 995) fields the defence platform as a model, not wargear',
+  },
+  {
+    check: 'datasheet',
+    units: /^tau-empire\.tidewall-shieldline$/,
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    why: 'the card (build 995) prints Tidewall Defence Platform as a datasheet ability the Shieldline always has, which the catalogue prints only on its optional platform, so its default build has none',
   },
   {
     check: 'enhancements',
@@ -404,7 +435,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   {
     check: 'simulator',
     units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
+      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
@@ -463,6 +494,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+  },
+  {
+    check: 'datasheet',
+    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
+  },
+  {
+    check: 'datasheet',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
+  },
+  {
+    check: 'wargear counts',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
 ]
 /**
@@ -683,6 +732,7 @@ for (const [entryId, catalogueId] of listing) {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
     const unitId = inBook(mapped, catalogueId, entryId)!
+    if (only && !only.has(unitId)) continue
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
@@ -998,12 +1048,33 @@ for (const [entryId, catalogueId] of listing) {
           )
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
-        if (reachedByVs.has(key) || bearerLines.has(key) || raisedReached.has(key)) return false
-        const changes = putBackLines.get(key)
-        if (changes) statChanges.push(...changes)
-        return !changes
+      const catalogueLines = catalogueBuilds.flatMap((pick) => {
+        const sheet = combatSheet(pick)
+        return sheet ? unitLines(sheet) : []
       })
+      const vsBuilds = [first, ...takes.map((take) => take.once)].map((unit) => {
+        const sheet = combatSheet(vsPickOf(unit))
+        return { unit, lines: sheet ? unitLines(sheet) : [] }
+      })
+      const wargearLines = wargearNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ unit, lines }) => ({
+          pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
+          lines,
+        })),
+      )
+      const modelLines = modelNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ lines }) => lines),
+        definitions.modelsOf(unitId).map((model) => model.name),
+      )
+      const reachedLines = [reachedByVs, bearerLines, raisedReached, wargearLines, modelLines]
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
+      if (reachedLines.some((lines) => lines.has(key))) return false
+      const changes = putBackLines.get(key)
+      if (changes) statChanges.push(...changes)
+      return !changes
+    })
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })

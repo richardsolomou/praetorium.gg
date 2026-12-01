@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { transportLoadOf } from './battleUnits'
 import { frozenUnits } from './rosterSnapshot'
-import { type Passenger, printedTransport, transportLoad, transportRule, vsTransport, withPrintedWargear } from './transport'
+import { type Passenger, transportLoad, transportRule, vsTransport } from './transport'
 
 const RHINO =
   'This model has a **transport capacity** of 12 **Adeptus Astartes Infantry** models. It cannot transport **Gravis/Jump Pack/Terminator** models.'
@@ -308,12 +308,13 @@ describe("VS Data's typed transport capacity", () => {
   })
 
   describe('a Tidewall Shieldline with its defence platform', () => {
-    const capacity = withPrintedWargear(
-      vsTransport({ loads: [[{ limit: 11, count: 'models', selectors: ['T’AU EMPIRE INFANTRY'] }]] })!,
-      printedTransport(
-        'This model has a transport capacity of 11 T’AU EMPIRE INFANTRY models. If this model is equipped with a Tidewall defence platform, it has a transport capacity of 22 T’AU INFANTRY models instead.',
-      ),
-    )
+    const capacity = vsTransport(
+      {
+        loads: [[{ limit: 11, count: 'models', selectors: ['T’AU EMPIRE INFANTRY'] }]],
+        whenEquipped: [{ model: 'platform', pool: { limit: 22, count: 'models', selectors: ['T’AU EMPIRE INFANTRY'] } }],
+      },
+      ({ model }) => (model === 'platform' ? 'Tidewall Defence Platform' : undefined),
+    )!
     const [shieldline] = frozenUnits(
       [{ entryId: 'shieldline' }],
       [
@@ -356,7 +357,7 @@ describe("VS Data's typed transport capacity", () => {
     })
   })
 
-  it('leaves a capacity wargear changes to the printed rule', () => {
+  it('leaves a capacity to the printed rule where the wargear changing it has no name', () => {
     expect(
       vsTransport({
         loads: [[{ limit: 6, count: 'models', selectors: ['INFANTRY'] }]],

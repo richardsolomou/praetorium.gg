@@ -355,7 +355,10 @@ test('an alert set in one roster follows the player into another and fires in ba
     const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name })
     await addUnit(page, unit)
     await page.locator(`[data-unit="${unit}"]`).getByRole('button', { name: unit, exact: true }).click()
-    await waitForRosterSave(page, () => page.getByRole('button', { name: /^Select Resurrection orb$/i }).click())
+    // The barge's wargear reads on the swaps card, a row per piece.
+    await waitForRosterSave(page, () =>
+      page.locator('aside[aria-label="Loadout"] li[role="button"][aria-label="Resurrection orb" i]').click(),
+    )
     return roster
   }
   await addBarge('First alerts')

@@ -242,10 +242,25 @@ export function vsPickKeywords(
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
 ): string[] | null {
-  const definitions = vsDefinitionsOf(loaded)
-  const built = units[position]?.vs
-  if (!definitions || !built || !definitions.get('unit', built.unit.unit)) return null
-  return countedKeywordsOf(definitions, vsRosterOf(loaded, definitions, list, units).roster, built.unit).map(keywordName)
+  return vsPickKeywordsFor(loaded, list, units)(position)
+}
+
+/** Reuses the VS Data roster when reading keywords for more than one pick. */
+export function vsPickKeywordsFor(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  let definitions: VsDataDefinitions | null | undefined
+  let roster: VsRoster | undefined
+  return (position) => {
+    const built = units[position]?.vs
+    if (!built) return null
+    definitions ??= vsDefinitionsOf(loaded)
+    if (!definitions?.get('unit', built.unit.unit)) return null
+    roster ??= vsRosterOf(loaded, definitions, list, units).roster
+    return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+  }
 }
 
 /** The keywords only some of a VS pick's fielded models have beyond the unit's, with the models that have each set. */

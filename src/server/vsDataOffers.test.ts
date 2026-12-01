@@ -129,6 +129,10 @@ describe('the units a book offers under VS Data', () => {
 })
 
 describe('the Detachments a book offers under VS Data', () => {
+  it('offers the army’s own Detachment', () => {
+    expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).toContain('Guard')
+  })
+
   it('leaves out another faction’s Detachment', () => {
     expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).not.toContain('Raid')
   })
@@ -137,8 +141,8 @@ describe('the Detachments a book offers under VS Data', () => {
     expect(offeredDetachments(loaded, 'cat-1')).toEqual([])
   })
 
-  it('offers a Detachment VS Data has no record of, as the catalogue does', () => {
-    expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).toContain('Lost')
+  it('leaves out a Detachment the release has no record of', () => {
+    expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).not.toContain('Lost')
   })
 
   it('gives a Detachment the force disposition VS Data gives it', () => {

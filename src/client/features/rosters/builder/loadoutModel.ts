@@ -36,6 +36,8 @@ export type LoadoutChoice = {
   least?: number
   multiplePerModel?: true
   ownSlot?: true
+  /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
+  addsOnly?: true
   /** The squad answers this once for all of it, however many models carry it. */
   uniform: boolean
   owner: { id: string; name: string; profile: string | null } | null

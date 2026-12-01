@@ -2,13 +2,12 @@ import { Calculator, Crown, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
-import { modelCountChoices } from '../../../core/unitSize'
-import { Stepper } from '../../components/Stepper'
 import { countLabel } from '../../text'
 import { FullDatasheetLink, FullDatasheetLinkLoading } from './FullDatasheetLink'
 import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
+import { UnitSizeStepper } from './builder/UnitSizeStepper'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -75,34 +74,7 @@ export function LoadoutPaneActions({
           ) : null}
           {/* A frozen list costs what it was fielded at, whatever its datasheet is priced at now. */}
           {unit.size.resizable && building ? (
-            <span className="inline-flex items-center gap-2">
-              <Stepper
-                label={`models in ${unit.name}`}
-                countLabel={`${unit.name} models`}
-                count={unit.size.models}
-                onRemove={
-                  unit.size.models > unit.size.min
-                    ? () =>
-                        selected !== null &&
-                        edit.resize(selected, (models) => unit.size.options?.findLast((size) => size < models) ?? models - 1)
-                    : undefined
-                }
-                onAdd={
-                  unit.size.models < unit.size.max
-                    ? () =>
-                        selected !== null &&
-                        edit.resize(selected, (models) => unit.size.options?.find((size) => size > models) ?? models + 1)
-                    : undefined
-                }
-                blocked={`Max ${countLabel(unit.size.max, 'model')}`}
-                choices={modelCountChoices(unit.size)}
-                onChoose={(models) => selected !== null && edit.resize(selected, () => models)}
-              />
-              {/* The stepper's number says nothing on its own; the word says what it counts. */}
-              <span aria-hidden className="text-sm text-dim">
-                {unit.size.models === 1 ? 'model' : 'models'}
-              </span>
-            </span>
+            <UnitSizeStepper name={unit.name} size={unit.size} onResize={(step) => selected !== null && edit.resize(selected, step)} />
           ) : (
             <span className="text-sm text-dim">{countLabel(frozenUnit?.models ?? unit.size.models, 'model')}</span>
           )}

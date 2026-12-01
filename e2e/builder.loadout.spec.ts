@@ -358,10 +358,11 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .getByRole('button', { name: /^Land Raider Redeemer/ })
     .click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them.
-  await expect(loadout.getByLabel('Flamestorm Cannon count', { exact: true })).toHaveText('2')
+  // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them; the swaps
+  // card lists each once, the mounts as pressable rows that add only.
+  await expect(loadout.locator('li[aria-label="Flamestorm Cannon"]')).toContainText('2×')
   for (const weapon of ['Hunter-killer Missile', 'Multi-melta', 'Storm Bolter']) {
-    await expect(loadout.getByRole('button', { name: `Select ${weapon}`, exact: true })).toBeEnabled()
+    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toContainText('adds only')
     await expect(page.locator('[data-unit="Land Raider Redeemer"]')).not.toContainText(weapon)
   }
   await expect(page.getByRole('button', { name: /Land Raider Redeemer Warlord/ })).toHaveCount(0)
@@ -385,9 +386,10 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .locator('[data-unit="Impulsor"]')
     .getByRole('button', { name: /^Impulsor/ })
     .click()
-  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Fragstorm Grenade Launchers', exact: true }).click())
-  await expect(loadout.getByLabel('Fragstorm Grenade Launchers count', { exact: true })).toHaveText('1')
+  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the swaps card
+  // takes the launchers with a press on their row.
+  await waitForRosterSave(page, () => loadout.locator('li[role="button"][aria-label="Fragstorm Grenade Launchers"]').click())
+  await expect(page.locator('[data-unit="Impulsor"]')).toContainText('Fragstorm Grenade Launchers')
   await expect(loadout.getByRole('listitem', { name: 'Fragstorm Grenade Launchers', exact: true })).toHaveCount(1)
   await expect(loadout.getByText('2× Fragstorm Grenade Launchers', { exact: true })).toHaveCount(0)
 

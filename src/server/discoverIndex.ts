@@ -1,5 +1,6 @@
-import { byId, chunks } from '../core/collections'
+import { byId, chunks, remember } from '../core/collections'
 import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../core/discoverCounts'
+import { readLoadout } from '../core/fieldedUnits'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import type { RosterPick } from '../core/roster'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor } from '../core/rosterDiscovery'
@@ -26,6 +27,8 @@ let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | nul
 let communityRead: CommunityRow[] | null = null
 /** What each finished battle fielded, which never changes, by `battle:player`. */
 const fielded = new Map<string, { picks: readonly RosterPick[]; fieldedAt?: number }>()
+/** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
+const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
 
 const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
   faction?.displayName,
@@ -46,15 +49,15 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
     const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
-    for (const [index, { summary, owner, priceable }] of rosters.entries()) {
-      const { points, verdict } = assessments[index]!
+    for (const [index, { summary, owner }] of rosters.entries()) {
+      const { points, verdict, fielded: built } = assessments[index]!
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
         ownerId: owner.id,
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
-        entryIds: priceable.picks.map((pick) => pick.entryId),
+        units: readLoadout(built, summary.catalogueId),
         limit: summary.limit,
         disposition: summary.disposition ?? null,
         points,
@@ -99,13 +102,13 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
   const picked = armies.map((army) => fielded.get(keyOf(army))!)
   const assessments = await cachedRosterAssessmentsFor(armies.map((army, index) => playedPriceable(army, picked[index]!)))
   return armies.map((army, index): DiscoverRow => {
-    const { points, verdict } = assessments[index]!
+    const { points, verdict, fielded: built } = assessments[index]!
     const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
     return {
       source: 'played',
       catalogueId: army.copied.catalogueId,
       detachmentIds: army.copied.detachmentIds,
-      entryIds: picked[index]!.picks.map((pick) => pick.entryId),
+      units: readLoadout(built, army.copied.catalogueId),
       limit: army.limit,
       disposition: army.disposition,
       points,
@@ -123,7 +126,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     source: 'tournament',
     catalogueId: list.catalogueId,
     detachmentIds: list.detachmentIds,
-    entryIds: list.datasheets.map(({ id }) => id),
+    units: remember(tournamentLoadouts, list, () => readLoadout(list.fielded, list.catalogueId)),
     limit: list.limit,
     disposition: list.disposition,
     points: list.points,

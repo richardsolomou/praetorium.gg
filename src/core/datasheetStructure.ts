@@ -123,6 +123,18 @@ export function profileBaseSize(profiles: readonly DatasheetProfile[]): string |
 export const NON_STATLINE_KINDS: readonly DatasheetCharacteristicKind[] = ['invulnerable-save', 'base-size']
 
 /**
+ * A unit profile's values with an invulnerable save in the catalogue's column for it, which comes before the base size;
+ * callers decide whether it replaces one already there.
+ */
+export function withInvulnerableColumn<Value extends Pick<DatasheetCharacteristic, 'name' | 'kind'>>(
+  values: readonly Value[],
+  save: Value,
+): Value[] {
+  const base = values.findIndex((value) => datasheetCharacteristicKindOf(value) === 'base-size')
+  return values.toSpliced(base >= 0 ? base : values.length, 0, save)
+}
+
+/**
  * Whether an ability is the catalogue writing out the unit's invulnerable save, as "Invulnerable Save (5+*)", which the
  * save shown beside the characteristics stands for, so it is listed and counted once.
  */

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { boundedBytes } from '../../src/server/boundedBody'
-import { rosterPickSchema } from '../../src/core/commands'
+import { rosterPickSchema, vsPickSchema } from '../../src/core/commands'
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, pointsBudgetOf } from '../../src/core/battle'
 import { ROSTER_SOURCES } from '../../src/core/savedRoster'
 import { currentRosterIds } from '../../src/core/retiredCatalogueIds'
@@ -48,9 +48,10 @@ export type ProductionRosterSnapshot = z.infer<typeof productionRosterSnapshotSc
 const unavailableSchema = z.object({
   pickIndex: z.number().int().nonnegative(),
   entryId: z.string(),
-  kind: z.enum(['datasheet', 'choice', 'spread', 'toggle']),
+  kind: z.enum(['datasheet', 'choice', 'spread', 'toggle', 'vs']),
   key: z.string().optional(),
   optionId: z.string().optional(),
+  vs: vsPickSchema.optional(),
 })
 const modelChangeSchema = z.object({ pickIndex: z.number().int().nonnegative(), saved: z.number(), current: z.number() })
 const auditIdentitySchema = z.object({

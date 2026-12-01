@@ -3487,3 +3487,107 @@ describe('a squad that must field a second group of models', () => {
 
   it('grows the second group once the squad is full', () => expect(buildUnit('mob', index, 14)!.size.models).toBe(14))
 })
+
+describe('a weapon spread on a squad grown to the size asked for', () => {
+  const most = (id: string, value: number) => ({ id, type: 'max' as const, value, field: 'selections', scope: 'parent' })
+  const fixed = (id: string, name: string, collective?: true) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    ...(collective ? { collective } : {}),
+    constraints: [...mandatory(`${id}-min`), most(`${id}-max`, 1)],
+  })
+  const weapons = (id: string) => ({
+    id,
+    name: 'Weapon',
+    defaultSelectionEntryId: `${id}-cannon`,
+    constraints: [...mandatory(`${id}-min`), most(`${id}-max`, 1)],
+    selectionEntries: [
+      { id: `${id}-cannon`, name: 'Cannon', type: 'upgrade' as const, constraints: [most(`${id}-cannon-max`, 1)] },
+      { id: `${id}-melta`, name: 'Melta', type: 'upgrade' as const, constraints: [most(`${id}-melta-max`, 1)] },
+    ],
+  })
+  const counts = (built: ReturnType<typeof buildUnit>) =>
+    Object.fromEntries(wargearOf(built!.selection, indexOfBuilt).map(({ name, count }) => [name, count]))
+  let indexOfBuilt: ReturnType<typeof indexOf>
+
+  it('keeps every vehicle’s own gear when one of two takes the other weapon', () => {
+    indexOfBuilt = indexOf({
+      selectionEntries: [
+        {
+          id: 'vehicles',
+          name: 'Vehicles',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'riders',
+              name: 'Riders',
+              defaultSelectionEntryId: 'vehicle',
+              constraints: [...mandatory('riders-min'), most('riders-max', 2)],
+              selectionEntries: [
+                {
+                  id: 'vehicle',
+                  name: 'Vehicle',
+                  type: 'model',
+                  constraints: [most('vehicle-max', 2)],
+                  selectionEntryGroups: [
+                    {
+                      id: 'gear',
+                      name: 'Wargear',
+                      selectionEntries: [fixed('impact', 'Impact'), fixed('pistol', 'Pistol', true)],
+                      selectionEntryGroups: [weapons('weapon')],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const built = buildUnit('vehicles', indexOfBuilt, 2, undefined, {
+      spreads: { 'riders/vehicle/gear/weapon': { 'weapon-cannon': 1, 'weapon-melta': 1 } },
+    })
+    expect(counts(built)).toEqual({ Impact: 2, Pistol: 2, Cannon: 1, Melta: 1 })
+  })
+
+  it('keeps every model’s fists when one of six takes the other weapon', () => {
+    indexOfBuilt = indexOf({
+      selectionEntries: [
+        {
+          id: 'brutes',
+          name: 'Brutes',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'squad',
+              name: 'Squad',
+              selectionEntries: [
+                {
+                  id: 'brute',
+                  name: 'Brute',
+                  type: 'model',
+                  constraints: [{ ...mandatory('brute-min')[0]!, value: 2 }, most('brute-max', 5)],
+                  selectionEntries: [fixed('fists', 'Fists', true)],
+                  selectionEntryGroups: [weapons('arms')],
+                },
+                {
+                  id: 'leader',
+                  name: 'Leader',
+                  type: 'model',
+                  constraints: [...mandatory('leader-min'), most('leader-max', 1)],
+                  selectionEntries: [fixed('leader-fists', 'Fists', true)],
+                  selectionEntryGroups: [weapons('leader-arms')],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const built = buildUnit('brutes', indexOfBuilt, 6, undefined, {
+      spreads: { 'squad/brute/arms': { 'arms-melta': 1, 'arms-cannon': 4 } },
+    })
+    expect(counts(built)).toEqual({ Fists: 6, Cannon: 5, Melta: 1 })
+  })
+})

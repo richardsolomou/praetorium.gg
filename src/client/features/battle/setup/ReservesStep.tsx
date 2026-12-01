@@ -16,7 +16,7 @@ import {
   unitFormationRefusal,
 } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import { RuleText, SummaryByName } from '../../../components/RuleText'
+import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, type Side } from '../../../sides'
 import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
@@ -386,7 +386,9 @@ function TransportBoarding({
           </Popover>
         ) : null}
       </div>
-      {transport.transportRule ? (
+      {transport.transportAbility && army.roster?.built ? (
+        <SummaryById catalogueId={army.roster.built.catalogueId} id={transport.transportAbility} className="mt-1 text-xs" />
+      ) : transport.transportRule ? (
         owner ? (
           <DatasheetUnit.Provider value={owner}>
             <SummaryByName name="Transport" className="mt-1 text-xs" />

@@ -1,9 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { ability, bookOf, points } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
 import { rosterForUse, fieldedSealedList } from './rosterUsage'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -314,4 +315,291 @@ it('fields model lines onto a list sealed without them', async () => {
   const sealed = { ...snapshot, built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => unit) } }
   const fielded = await fieldedSealedList(sealed, 'owner')
   expect(fielded.built?.units[0]?.modelLines?.map((line) => line.name)).toEqual(['Sergeant', 'Trooper'])
+})
+
+describe('the wounds a battle freezes for a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const shield = 'host.captain.relic-shield'
+  const storm = 'host.terminators.storm-shield'
+  const plate = 'host.broadsides.plate'
+  const ward = 'host.wardens.storm-shield'
+  const unitLine = (id: string, name: string, wounds: string) => ({
+    id,
+    name,
+    typeName: 'Unit',
+    characteristics: [{ name: 'W', typeId: 'w', $text: wounds }],
+  })
+  const hidden = (id: string, name: string) => ({
+    ...ability(id, name),
+    modifiers: [{ type: 'set' as const, field: 'hidden', value: true }],
+  })
+  const cost = (unit: string, models: number) => ({
+    id: unit,
+    name: unit,
+    tiers: [{ copies: { from: 1 }, costs: [{ models, points: 100 }] }],
+  })
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [
+          {
+            id: 'test',
+            factions: [
+              {
+                id: 'host',
+                detachments: [],
+                units: [
+                  cost('host.captain', 1),
+                  cost('host.terminators', 5),
+                  cost('host.broadsides', 1),
+                  cost('host.guards', 3),
+                  cost('host.wardens', 5),
+                ],
+              },
+            ],
+          },
+        ],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: {
+            'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+            'host.terminators': record('Terminators', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+            'host.broadsides': record('Broadsides', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
+            'host.guards': record('Guards', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
+            'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+          },
+          model: {
+            'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
+            'host.terminators.sergeant': record('Terminator Sergeant', {
+              unit: 'host.terminators',
+              min: 1,
+              max: 1,
+              wargear: { 'host.terminators.claws': 1 },
+            }),
+            'host.terminators.terminator': record('Terminator', {
+              unit: 'host.terminators',
+              min: 4,
+              max: 4,
+              wargear: { 'host.terminators.claws': 1 },
+            }),
+            'host.broadsides.broadside': record('Broadside', { unit: 'host.broadsides', min: 1, max: 1, wargear: { [plate]: 1 } }),
+            'host.guards.sergeant': record('Guard Sergeant', { unit: 'host.guards', min: 1, max: 1, wargear: { [plate]: 1 } }),
+            'host.guards.guard': record('Guard', { unit: 'host.guards', min: 2, max: 2, wargear: { [plate]: 1 } }),
+            'host.wardens.sergeant': record('Terminator Sergeant', {
+              unit: 'host.wardens',
+              min: 1,
+              max: 1,
+              wargear: { 'host.wardens.claws': 1 },
+            }),
+            'host.wardens.terminator': record('Terminator', { unit: 'host.wardens', min: 4, max: 4, wargear: { 'host.wardens.claws': 1 } }),
+          },
+          wargear: {
+            [shield]: record('Relic Shield', { rules: [shield] }),
+            'host.captain.storm-shield': record('Storm Shield', {}),
+            'host.terminators.claws': record('Claws', {}),
+            [storm]: record('Storm Shield', { rules: [storm] }),
+            [plate]: record('Plate', { rules: [plate] }),
+            'host.wardens.claws': record('Claws', {}),
+            [ward]: record('Storm Shield', { rules: [ward] }),
+          },
+          'roster-option': {
+            'host.captain.shield-swap': record('Shield swap', {
+              unit: 'host.captain',
+              carrier: 'host.captain.captain',
+              choices: ['host.captain.storm-shield'],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { [shield]: 1 },
+            }),
+            'host.wardens.shield-swap': record('Shield swap', {
+              unit: 'host.wardens',
+              carrier: 'host.wardens.terminator',
+              choices: [ward],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { 'host.wardens.claws': 1 },
+            }),
+            'host.terminators.shield-swap': record('Shield swap', {
+              unit: 'host.terminators',
+              carrier: 'host.terminators.terminator',
+              choices: [storm],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { 'host.terminators.claws': 1 },
+            }),
+          },
+        },
+      },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: {
+          captain: 'host.captain',
+          terminators: 'host.terminators',
+          broadsides: 'host.broadsides',
+          guards: 'host.guards',
+          wardens: 'host.wardens',
+        },
+        enhancements: {},
+      },
+      null,
+      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides', guards: 'Guards', wardens: 'Wardens' })[id],
+    ),
+    facts: {
+      [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${storm}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${plate}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${ward}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+    },
+    abilities: {
+      records: {
+        byId: {
+          'shield-profile': `ability:${shield}`,
+          'storm-profile': `ability:${storm}`,
+          'plate-profile': `ability:${plate}`,
+          'guard-plate-profile': `ability:${plate}`,
+          'ward-profile': `ability:${ward}`,
+        },
+        bySheet: {},
+      },
+      names: { [shield]: 'Relic Shield', [storm]: 'Storm Shield', [plate]: 'Plate', [ward]: 'Storm Shield' },
+    },
+  }
+  const catalogue = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          profiles: [unitLine('captain-line', 'Captain', '5'), hidden('shield-profile', 'Relic Shield (Captain)')],
+        },
+        // The sergeant's profile is not named as VS Data names its model, so no line of it can be matched to it.
+        {
+          id: 'terminators',
+          name: 'Terminators',
+          type: 'unit',
+          profiles: [
+            unitLine('sergeant-line', 'Assault Terminator Sergeant', '3'),
+            unitLine('terminator-line', 'Terminator', '3'),
+            hidden('storm-profile', 'Storm Shield (Terminators)'),
+          ],
+        },
+        // The sheet also prints a model the pick does not field.
+        {
+          id: 'broadsides',
+          name: 'Broadsides',
+          type: 'unit',
+          profiles: [
+            unitLine('shasui-line', "Broadside Shas'ui", '8'),
+            unitLine('broadside-line', 'Broadside', '8'),
+            hidden('plate-profile', 'Plate (Broadsides)'),
+          ],
+        },
+        {
+          id: 'guards',
+          name: 'Guards',
+          type: 'unit',
+          profiles: [
+            unitLine('guard-sergeant-line', 'Guard Sergeant', '2'),
+            unitLine('guard-line', 'Guard', '2'),
+            hidden('guard-plate-profile', 'Plate (Guards)'),
+          ],
+        },
+        {
+          id: 'wardens',
+          name: 'Wardens',
+          type: 'unit',
+          profiles: [
+            unitLine('warden-sergeant-line', 'Terminator Sergeant', '3'),
+            unitLine('warden-line', 'Terminator', '3'),
+            hidden('ward-profile', 'Storm Shield (Wardens)'),
+          ],
+        },
+      ],
+    }),
+    vsRoster,
+  }
+  const fielding = async (picks: readonly Record<string, unknown>[]) => {
+    vi.mocked(app).mockReturnValue({
+      repository: { abilityRemindersByUser: async () => [] },
+      service: {
+        rosterService: {
+          usableRoster: async () => ({
+            roster: {
+              id: 'roster',
+              name: 'Army',
+              catalogueId: 'cat',
+              detachmentIds: [],
+              disposition: null,
+              limit: 2_000,
+              picks,
+              waivedRules: ['warlord'],
+            },
+            lentBy: null,
+          }),
+        },
+      },
+      catalogueFor: async () => catalogue,
+      rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
+    } as never)
+    return (await rosterForUse('owner', 'roster')).snapshot.built!.units
+  }
+
+  it('freezes each Captain at the wounds its own shield gives', async () => {
+    const units = await fielding([
+      { entryId: 'captain', vs: { models: { 'host.captain.captain': 1 }, options: {} } },
+      {
+        entryId: 'captain',
+        vs: { models: { 'host.captain.captain': 1 }, options: { 'host.captain.shield-swap': { 'host.captain.storm-shield': 1 } } },
+      },
+    ])
+    expect(units.map((unit) => unit.wounds)).toEqual([6, 5])
+  })
+
+  it('keeps a squad at its printed wounds where its lines cannot each name theirs', async () => {
+    const units = await fielding([
+      {
+        entryId: 'terminators',
+        vs: {
+          models: { 'host.terminators.sergeant': 1, 'host.terminators.terminator': 4 },
+          options: { 'host.terminators.shield-swap': { [storm]: 4 } },
+        },
+      },
+    ])
+    expect(units[0]?.wounds).toBe(3)
+  })
+
+  it('freezes the wounds of the models a pick fields, whatever else its sheet prints', async () => {
+    const units = await fielding([{ entryId: 'broadsides', vs: { models: { 'host.broadsides.broadside': 1 }, options: {} } }])
+    expect(units[0]?.wounds).toBe(9)
+  })
+
+  it('adds no model lines to a list sealed at other wounds than its sheet now gives', async () => {
+    await fielding([{ entryId: 'guards', vs: { models: { 'host.guards.sergeant': 1, 'host.guards.guard': 2 }, options: {} } }])
+    const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
+    // As a list sealed before its wargear's wounds were frozen, and before model lines, kept it.
+    const sealed = {
+      ...snapshot,
+      built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => ({ ...unit, wounds: 2 })) },
+    }
+    const fielded = await fieldedSealedList(sealed, 'owner')
+    expect(fielded.built?.units[0]?.modelLines).toBeUndefined()
+  })
+
+  it('freezes a storm shield’s bearer at the wounds its own line shows', async () => {
+    const units = await fielding([
+      {
+        entryId: 'wardens',
+        vs: {
+          models: { 'host.wardens.sergeant': 1, 'host.wardens.terminator': 4 },
+          options: { 'host.wardens.shield-swap': { [ward]: 1 } },
+        },
+      },
+    ])
+    expect(units[0]?.modelLines?.find((line) => line.wargear.some((piece) => piece.name === 'Storm Shield'))?.wounds).toBe(4)
+  })
 })

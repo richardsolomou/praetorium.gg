@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util'
 import { catalogueBaseUrl, fetchPinnedSnapshot } from '../src/server/catalogueSnapshot'
 import { liveCatalogueRevision } from '../src/server/liveCatalogue'
 import { prepareCatalogueOutputs } from './lib/catalogueOutputs'
+import { CatalogueNamesStale } from './lib/catalogueFrozenNames'
 import { catalogueAuthoring, compilerFingerprint } from './lib/compilerSources'
 import { refreshLiveCatalogue } from './lib/liveCatalogue'
 import { fetchLiveCatalogue, publishLiveCatalogue } from './lib/liveCatalogueArchive'
@@ -45,14 +46,30 @@ try {
       fs.renameSync(download, path.join(root, id))
       fs.writeFileSync(path.join(root, 'current.json'), JSON.stringify({ id }))
     } else console.log(`${target} has published no live catalogue for this configuration; starting from the pinned snapshot`)
-    const changed = await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))
+    const refreshed = await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler)).catch((error: unknown) => {
+      if (!(error instanceof CatalogueNamesStale)) throw error
+      // Refused like an unchanged refresh, so nothing is published and replicas keep the last good catalogue. The step
+      // succeeds and reports `stale`, which the release fails a job of its own on: a failed job's outputs aren't documented
+      // to reach the workflow that called it.
+      console.error(error.message)
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, error.summary())
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'stale=true\n')
+      return 'refused' as const
+    })
     const live = liveCatalogueRevision(root)
-    if (!live) throw new Error('No live catalogue was prepared')
-    const directory = path.join(live.directory, 'catalogue')
-    if (!changed) await prepareCatalogueOutputs(directory, path.join(staging, 'outputs'), compiler)
-    else if (publish) {
-      const { key } = readLiveRevisionSources(live.directory)
-      console.log(`Live catalogue archive ${await publishLiveCatalogue(directory, target, { authoring, sources: key }, published)}`)
+    if (!live && refreshed === 'refused') {
+      // Nothing published to keep, as after a change to catalogue/, so replicas start from the pinned snapshot.
+      const directory = path.join(staging, 'catalogue')
+      await fetchPinnedSnapshot(directory, catalogueBaseUrl(), console.log)
+      await prepareCatalogueOutputs(directory, path.join(staging, 'outputs'), compiler)
+    } else {
+      if (!live) throw new Error('No live catalogue was prepared')
+      const directory = path.join(live.directory, 'catalogue')
+      if (refreshed !== true) await prepareCatalogueOutputs(directory, path.join(staging, 'outputs'), compiler)
+      else if (publish) {
+        const { key } = readLiveRevisionSources(live.directory)
+        console.log(`Live catalogue archive ${await publishLiveCatalogue(directory, target, { authoring, sources: key }, published)}`)
+      }
     }
   }
 } finally {

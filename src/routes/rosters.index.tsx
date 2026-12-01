@@ -28,6 +28,7 @@ import {
   meQuery,
   playedArmiesQuery,
   trendingRostersQuery,
+  unitsQuery,
   winningListsQuery,
 } from '../client/queries'
 import { pageHead } from '../client/linkPreview'
@@ -64,13 +65,22 @@ export const Route = createFileRoute('/rosters/')({
   // Keyed by the tab alone, so a filter change keeps the page and its list refetches in place instead of blocking navigation.
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, location }) => {
-    const { view, sort, ...search } = rostersSearch(location.search)
+    const { view, sort, ...address } = rostersSearch(location.search)
     const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
     if (view) {
       const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
       const factions = index?.factions ?? []
-      const { discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters } =
-        await import('../client/features/rosters/discoveryFilters')
+      const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
+        await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
+      // The address names units by slug; the filters read the IDs of the units the chosen factions offer, as the page does.
+      const units = address.unit
+        ? await Promise.all(
+            chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
+              context.queryClient.query({ ...unitsQuery(faction.id), staleTime: 'static' }),
+            ),
+          )
+        : []
+      const search = unitAddressing(units.flat().filter((unit) => !unit.nonMatchedPlay)).read(address)
       if (view === 'discover') {
         const sources = discoverSources(search)
         await Promise.allSettled([

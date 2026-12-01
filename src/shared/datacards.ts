@@ -1,6 +1,7 @@
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { remember, uniqueBy } from '../core/collections'
 import { routeSlug } from '../core/slug'
+import { cardName } from './cardName'
 import { catalogueFactionName } from './factionNames'
 import { countLabel, foldedText, joinKey } from '../core/text'
 import type { SourceTexts, TextTransform } from '../core/sourceText'
@@ -134,8 +135,6 @@ export type DatacardsFaction = {
   enhancements?: unknown
   stratagems?: unknown
 }
-/** A card's name as every source spells it: `(Aura)` and `(Upgrade)` are printed by some and not others. */
-export const cardName = (name: string) => routeSlug(name).replaceAll(/-(?:aura|upgrade)(?=-|$)/g, '')
 /** The faction-scoped construction join, folding accents and optional card-kind suffixes. */
 export const constructionCardKey = (name: string) => joinKey(name.replace(/(?:\s*\((?:aura|upgrade)\))+\s*$/i, ''))
 /** A card names its detachment and itself. */

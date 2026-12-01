@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { combatRuleAppliesTo, combatRuleChoices } from '../core/combatRules'
-import { bookOf, categories } from './catalogue.fixtures'
+import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
 import { rosterCombatant } from '../shared/rosterCombatRules'
@@ -192,4 +192,50 @@ describe('an enhancement from a shared list', () => {
         picks: [{ entryId: 'bearer', choices: { 'bearer-enhancements': 'keen-eye' } }],
       })?.rules.map((rule) => rule.name),
     ).toEqual(['Keen Eye']))
+})
+
+describe('a Feel No Pain a rule gives models only under one of its options', () => {
+  const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
+  const combat = {
+    readings: [
+      {
+        choices: [
+          {
+            option: 'Shield Wall',
+            conditions: [{ kind: 'option' }],
+            effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 4 }],
+          },
+        ],
+        default: 0,
+      },
+    ],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const stances = (grant: Record<string, unknown>) =>
+    rosterCombatant(
+      bookWithFacts(
+        {
+          selectionEntries: [
+            {
+              id: 'protector',
+              name: 'Protector',
+              type: 'model',
+              profiles: [
+                { id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] },
+              ],
+            },
+          ],
+        },
+        { [text]: { grants: { abilities: [grant] }, combat } },
+      ),
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'protector' }], pickIndex: 0 },
+    )?.rules.find((rule) => rule.name === 'Stances')
+  const grant = { ability: 'Feel No Pain 4+', to: 'models', models: 'OFFICER', conditional: true }
+
+  it('leaves the rule’s options to pick rather than counting the grant as projected', () =>
+    expect(stances({ ...grant, option: 'Shield Wall' })?.included).toBe(false))
+
+  it('still counts a conditional grant with no option as projected', () => expect(stances(grant)?.included).toBe(true))
 })

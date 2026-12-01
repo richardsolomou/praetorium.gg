@@ -155,6 +155,9 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
 /** The id a VS Data ability a VS pick holds takes on its datasheet and its carriers, which its bearer-only effects match. */
 export const vsAbilityId = (ability: string) => `vs:${ability}`
 
+/** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
+export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
+
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {
   const sorted = sizes.toSorted((left, right) => left - right)

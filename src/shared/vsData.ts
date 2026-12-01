@@ -86,6 +86,15 @@ const awardSchema = z.object({
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
 
+const actionSchema = memberSchema.extend({
+  card: z.string(),
+  starts: z.object({
+    phase: phaseSchema,
+    turn: turnSchema,
+    at: z.literal('start').optional(),
+    fromRound: z.number().int().min(2).optional(),
+  }),
+})
 /** A VS Data mission pack, format 1: what a player decides and scores in one pack. */
 export const vsDataMissionPackSchema = z.object({
   formatVersion: z.literal(1),
@@ -145,6 +154,11 @@ export const vsDataMissionPackSchema = z.object({
         .catch(undefined),
     }),
   ),
+  // When each card's action can be started; one this cannot read is left out rather than failing the pack.
+  actions: z
+    .array(z.unknown())
+    .default([])
+    .transform((actions) => actions.flatMap((action) => actionSchema.safeParse(action).data ?? [])),
 })
 
 const terrainPointSchema = z.object({ x: z.number(), y: z.number() })

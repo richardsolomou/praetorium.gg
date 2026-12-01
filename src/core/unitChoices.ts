@@ -88,6 +88,8 @@ export type UnitChoice = {
    * no other choice: a press trades only between its own options.
    */
   ownSlot?: true
+  /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
+  addsOnly?: true
   /** Whether each option brings its own required models, so taking one also sets the squad's size, as Jakhals' "8 chainblades" and "17 chainblades" do. */
   bundlesModels?: true
   /** For such a choice, the option to hold at each size: the one closest to the weapons held now. */
@@ -882,6 +884,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       ...(option.bounds.min > 0 ? { least: option.bounds.min } : {}),
       ...(option.carrier && perCarrier > 1 ? { multiplePerModel: true as const } : {}),
       ownSlot: true,
+      ...(!Object.keys(definition.data.replaces ?? {}).length ? { addsOnly: true as const } : {}),
       uniform: option.uniform && !option.substitutes.length,
       owner: null,
       options: option.choices.map((choice) => ({

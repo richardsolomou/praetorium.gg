@@ -1,6 +1,11 @@
 import { ruleSummaryBlocks, type RuleSummary } from '../contracts/rules'
 import type { Datasheet } from '../core/datasheet'
-import { datasheetCharacteristicKind, datasheetProfileKind, isWrittenInvulnerableSave } from '../core/datasheetStructure'
+import {
+  datasheetCharacteristicKind,
+  datasheetProfileKind,
+  isWrittenInvulnerableSave,
+  withInvulnerableColumn,
+} from '../core/datasheetStructure'
 import type { CombatRule, CombatRuleChoice } from '../core/combatRules'
 import type { VsDataInvulnerableSave, VsDataUnits } from './vsData'
 import { plainQuotes } from '../core/text'
@@ -57,7 +62,7 @@ function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerab
       const projected = profile.values.find((value) => isInvulnerable(value.name) && value.modifiers?.length)
       if (projected) return profile
       const values = profile.values.filter((value) => !isInvulnerable(value.name))
-      return { ...profile, values: save ? [...values, { name: 'InSv', value: `${save.roll}+` }] : values }
+      return { ...profile, values: save ? withInvulnerableColumn(values, { name: 'InSv', value: `${save.roll}+` }) : values }
     }),
   }
   const ruled = saves.filter((save) => save.against || save.conditional)

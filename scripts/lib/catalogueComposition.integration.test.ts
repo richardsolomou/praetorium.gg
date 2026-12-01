@@ -392,18 +392,34 @@ it('records inherited unit price changes without recording unrelated support fac
 })
 
 it('records inherited detachment price changes in their qualified reference home', async () => {
-  const { directory, target } = await materializeChapterEdition()
+  const { directory, target, edition } = await materializeChapterEdition()
+  // A Detachment's points are VS Data's, read through the frozen map, so the book's Detachment has an ID the map holds.
+  const option = '0017-3a94-11f8-7fca'
+  const detachment = 'adepta-sororitas.sacred-champions'
+  const custom = JSON.parse(book('Custodes', 120, option))
+  custom.catalogue.selectionEntries[0].selectionEntryGroups[0].selectionEntries[0].name = 'codex-detachment'
+  fs.writeFileSync(path.join(target, 'definitions', 'Marines.json'), JSON.stringify(custom))
+  const construction = (dp: number) =>
+    JSON.stringify({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      definitions: {
+        detachment: { [detachment]: { name: 'Sacred Champions', data: { formatVersion: 2, faction: 'adepta-sororitas' } } },
+      },
+      points: [{ id: 'test', factions: [{ id: 'adepta-sororitas', detachments: [{ id: detachment, dp, enhancements: [] }], units: [] }] }],
+    })
+  const file = path.join(directory, 'summaries', `${edition.id}.construction.json`)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, construction(1))
   const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
-  const file = path.join(target, 'datacards', '11th', 'gdc', 'Custodes.json')
-  const updated = JSON.parse(fs.readFileSync(file, 'utf8'))
-  updated.detachments[0].detachmentPoints = 2
-  fs.writeFileSync(file, JSON.stringify(updated))
+  fs.writeFileSync(file, construction(2))
   const after = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
   expect(catalogueChanges(before, after).factions).toEqual([
     {
       catalogueId: 'custodes-codex~cat',
       faction: 'Custodes · Custodes codex · Preview',
-      changes: [{ kind: 'detachment-points', id: 'codex-detachment', name: 'codex-detachment', from: '1', to: '2' }],
+      changes: [{ kind: 'detachment-points', id: option, name: 'codex-detachment', from: '1', to: '2' }],
     },
   ])
 })

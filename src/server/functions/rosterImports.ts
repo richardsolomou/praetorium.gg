@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { battlebaseRosterSchema, battlebaseTextRoster } from '../../core/battlebaseRoster'
-import { nameOf, resolve } from '../../core/catalogue'
 import { fromNewRecruitShare, newRecruitShareId } from '../../core/newRecruit'
 import type { TextRoster } from '../../core/textRoster'
 import { importableRostersSchema } from '../../contracts/schemas'
@@ -28,8 +27,7 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
       const limited = rateLimit(getRequest())
       if (limited) throw limited
       const instance = app()
-      const loaded = instance.catalogue()
-      if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
+      if (!instance.catalogue()) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
       const factions = (await instance.factionsFor())?.factions ?? []
       const read = async (key: string, list: TextRoster, format: 'battlebase' | 'newrecruit') =>
         list.units.length
@@ -55,14 +53,10 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
         }
       }
       // Entry ids are the same in every rules version, so the names BSData gave them in the current one, frozen, name them
-      // all, the newest last; the catalogue names one added since.
+      // all, the newest last; one not frozen reads as unknown, which `scripts/legacyIds.integration.test.ts` refuses.
       const known = (id: string) => {
         const name = (legacyImportIds.datasheetNames.get(id) ?? legacyImportIds.entryNames.get(id))?.at(-1)
-        if (name !== undefined) return { name, model: legacyModels.has(id) }
-        const definition = loaded.index.definitions.get(id)
-        return (
-          definition && { name: nameOf(definition, loaded.index.definitions), model: resolve(definition, loaded.index).type === 'model' }
-        )
+        return name === undefined ? undefined : { name, model: legacyModels.has(id) }
       }
       // Every link is asked for at once and read in turn; a failed ask is answered in its turn.
       const asked = data.links.map((link) => {

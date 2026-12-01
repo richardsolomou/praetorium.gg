@@ -206,10 +206,12 @@ export type AttachmentData = {
 }
 /** One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them. */
 export type TransportPool = { limit: number; count: 'models' | 'units'; selectors: string[]; maxWounds?: number }
+/** A pool that replaces a transport's first while one of its models carries the wargear, or while the model itself stands. */
+export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
 /** The transport's alternative loads, refusals, places a model takes, and pools that replace the first with some wargear. */
 export type TransportCapacity = {
   loads: TransportPool[][]
-  whenEquipped?: { wargear: string; pool: TransportPool }[]
+  whenEquipped?: TransportCondition[]
   excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
 }
