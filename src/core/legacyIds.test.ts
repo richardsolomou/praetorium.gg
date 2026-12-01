@@ -22,3 +22,15 @@ it('skips a key beneath an option the pick no longer takes', () => {
   }
   expect(legacyOptionSelections(captain, pick, () => 0)?.selections).toEqual({ 'captain-master-crafted-bolter': { 'relic-shield': 1 } })
 })
+
+it('reads a key in a group inside a choice the pick holds', () => {
+  const kit: LegacyOptions[string] = {
+    unit: 'synthetic.unit',
+    choices: { 'kit|sword': { options: { kit: { sword: 1 } } }, 'kit/extras|bomb': { options: { extras: { bomb: 1 } } } },
+    unmatched: [],
+  }
+  expect(legacyOptionSelections(kit, { choices: { kit: 'sword', 'kit/extras': 'bomb' } }, () => 0)?.selections).toEqual({
+    kit: { sword: 1 },
+    extras: { bomb: 1 },
+  })
+})

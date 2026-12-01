@@ -82,6 +82,17 @@ type Selections = Record<string, Record<string, number>>
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
  * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding.
  */
+/**
+ * The segment that follows each choice key on a key's path, and the key's own option: a choice another option opens is
+ * keyed beneath it (`<choice>/<option>/<choice>`), though a segment may as well be a group inside a group, so it is an
+ * option only where the choice offers it.
+ */
+export function pathSteps(key: string): [choice: string, step: string][] {
+  const [path = '', option = ''] = key.split('|')
+  const parts = path.split('/')
+  return [...parts.map((step, at): [string, string] => [parts.slice(0, at).join('/'), step]).slice(1), [path, option]]
+}
+
 export function legacyOptionSelections(
   entry: LegacyOptions[string],
   pick: { choices?: Readonly<Record<string, string>>; spreads?: Readonly<Record<string, Record<string, number>>>; floor?: boolean },
@@ -112,11 +123,19 @@ export function legacyOptionSelections(
     else spreads[key] = value
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
-  for (const [key, option] of Object.entries(choices)) if (!keyed(`${key}|${option}`, 1)) return null
+  // A saved pick keeps what it chose beneath an option it has since left (`builtPickSelections` keeps a key its unit no
+  // longer builds), so a key beneath another option of a choice the pick holds is read as not taken.
+  const offered = (choice: string, option: string) =>
+    `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
+  const left = (key: string) =>
+    pathSteps(key)
+      .slice(0, -1)
+      .some(([choice, step]) => choice in choices && choices[choice] !== step && offered(choice, step))
+  for (const [key, option] of Object.entries(choices)) if (!left(`${key}|${option}`) && !keyed(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads))
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
-      if (times && !keyed(`${key}|${option}`, times)) return null
+      if (times && !left(`${key}|${option}`) && !keyed(`${key}|${option}`, times)) return null
     }
   return { selections, ...(allegiance ? { allegiance } : {}) }
 }
