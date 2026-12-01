@@ -1117,3 +1117,56 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
       ['Crew', null],
     ]))
 })
+
+describe('the wargear abilities a datasheet lists', () => {
+  const shield = (id: string, text: string) => ({
+    id,
+    name: 'Relic Shield',
+    type: 'upgrade',
+    profiles: [{ ...ability(`${id}-ability`, 'Relic Shield'), characteristics: [{ name: 'Description', $text: text }] }],
+  })
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'captain',
+        name: 'Captain',
+        type: 'unit',
+        selectionEntries: [shield('one', 'The bearer has +1 Wounds.'), shield('other', 'Add 1 to the bearer’s Wounds characteristic.')],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const shieldsShown = (one: string, other: string) =>
+    datasheetIn(
+      {
+        ...book,
+        vsRoster: {
+          ...vsRoster,
+          facts: {},
+          abilities: {
+            records: { byId: { 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` }, bySheet: {} },
+            names: {},
+          },
+        },
+      } as typeof book,
+      'cat',
+      'captain',
+    )?.abilities.filter((listed) => listed.kind === 'wargear').length
+
+  it('lists once the wargear abilities that stand for one VS Data ability, however the catalogue words them', () =>
+    expect(shieldsShown('host.captain.relic-shield', 'host.captain.relic-shield')).toBe(1))
+
+  it('keeps apart wargear abilities of one name that stand for different VS Data abilities', () =>
+    expect(shieldsShown('host.captain.relic-shield', 'host.captain.storm-shield')).toBe(2))
+})

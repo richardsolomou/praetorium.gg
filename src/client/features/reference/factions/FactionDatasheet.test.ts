@@ -149,6 +149,45 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
   expect(markup).toContain('It carries three loads at once.')
 })
 
+it('states a transport’s capacity once, by its Transport ability’s summary, where VS Data has both', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {
+      blackstar: {
+        id: 'host.blackstar',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {
+      'host.blackstar.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 12 HOST INFANTRY models.' }] }], questions: [] },
+    },
+    aliases: {},
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'blackstar') },
+        createElement(TransportReference, {
+          transport: 'Carries twelve models.',
+          profiles: [],
+          abilities: [],
+          catalogueId: 'cat',
+          entryId: 'blackstar',
+        }),
+      ),
+    ),
+  )
+
+  expect(markup).not.toContain('Carries ')
+})
+
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {
   const saves: VsDataInvulnerableSave[] = [
     {
