@@ -140,6 +140,14 @@ export function modelLinesOf(
   })
 }
 
+/** The wounds every model a unit fields has on its sheet: null where they differ, or where a model names no profile. */
+export function fieldedWoundsOf(carriers: readonly CombatCarrier[], sheet: Datasheet): number | null {
+  const profiles = sheet.profiles.filter((profile) => profile.type.toLowerCase() === 'unit')
+  const fielded = carriers.map((carrier) => carrierModelProfiles(carrier, profiles))
+  if (fielded.some((at) => !at.length)) return null
+  return woundsOf([...new Set(fielded.flat())].map((at) => profiles[at]!))
+}
+
 export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string, entryIds: readonly string[]) {
   return [...new Set(entryIds)].flatMap((entryId) => {
     const ownerId = loaded.index.catalogueOf.get(entryId) ?? catalogueId
@@ -1618,6 +1626,15 @@ function characteristicsInSelectedUnit(
           },
         ]
       : [],
+  )
+}
+
+/** Whether the wargear a VS pick carries changes a characteristic, which only its datasheet in a roster shows. */
+export function vsCarriesCharacteristicChanges(loaded: LoadedCatalogue, picked: VsRosterUnit) {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return false
+  return [...vsCarriedAbilities(definitions, picked)].some(
+    (ability) => vsRecordFactsOf(loaded, `ability:${ability}`)?.characteristics?.length,
   )
 }
 
