@@ -32,6 +32,20 @@ it('reads a Stratagem’s Fight phase placement', () => {
   expect(Object.keys(facts.combat!.readings)).toEqual(['stratagem:1:0:melee'])
 })
 
+const leadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', set: 6 } }
+
+it('reads a characteristic a rule always sets on its own unit', () => {
+  const facts = textFactsOfVsData(
+    combat({ choices: [], default: 0, shown: { choices: [{ conditions: [], effects: [leadership] }], default: 1 } }),
+  )
+  expect(facts.characteristics).toEqual([{ kind: 'leadership', set: 6 }])
+})
+
+it('leaves a characteristic a condition changes to the simulator', () => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [{ kind: 'charged' }], effects: [leadership] }], default: 0 }))
+  expect(facts.characteristics).toBeUndefined()
+})
+
 it('names a choice by its conditions', () => {
   const facts = textFactsOfVsData(
     combat({ choices: [{ conditions: [{ kind: 'charged' }, { kind: 'within', inches: 6 }], effects: [reroll] }], default: 0 }),

@@ -2304,6 +2304,31 @@ describe('the profile modifiers on a datasheet', () => {
     expect([saveOf(), saveOf({ selections: [{ id: 'tycho' }], unitSelectionIndex: 0 })]).toEqual(['4+', '4+'])
   })
 
+  it('puts an invulnerable save given as an ability before the base size, where the catalogue holds the column', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'tycho',
+          name: 'Captain Tycho',
+          type: 'model',
+          profiles: [
+            {
+              id: 'tycho-profile',
+              name: 'Captain Tycho',
+              typeName: 'Unit',
+              characteristics: [
+                { name: 'Sv', $text: '2+' },
+                { name: 'Base', $text: '40mm' },
+              ],
+            },
+            { id: 'tycho-save', name: 'Invulnerable Save', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: '4+' }] },
+          ],
+        },
+      ],
+    })
+    expect(datasheetIn(book, 'cat', 'tycho')?.profiles[0]?.values.map((value) => value.name)).toEqual(['Sv', 'InSv', 'Base'])
+  })
+
   it('gives a model’s own invulnerable save to that model alone, on its datasheet as in a roster', () => {
     const model = (id: string, save?: string) => ({
       id,
