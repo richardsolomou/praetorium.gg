@@ -223,6 +223,7 @@ export function vsDefenderLines(
           return value === undefined ? [] : [{ name, value }]
         }),
         ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+        ...(line.base ? [{ name: 'Base', value: line.base }] : []),
       ],
     }
   })
