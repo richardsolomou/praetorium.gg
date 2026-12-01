@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.285.16 (2026-12-01)
+
+### Patch Changes
+
+- eaed93b: [rosters] A unit whose saved wargear VS Data has retired now asks you to reselect its options instead of quietly changing loadout.
+
+## 0.285.15 (2026-12-01)
+
+### Patch Changes
+
+- 58708d0: [battles] Units now start a battle at the wounds their wargear gives, as the list's datasheet shows them.
+
 ## 0.285.14 (2026-12-01)
 
 ### Patch Changes
