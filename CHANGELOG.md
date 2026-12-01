@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.287.3 (2026-12-01)
+
+### Patch Changes
+
+- 52d4654: [rosters] The Space Marine Captain with Jump Pack is now built as the official app prints it.
+- 30dcda0: [rosters] Brotherhood Terminator Squads are now built as the official app prints them.
+- fbcdb4a: [rosters] The Space Wolves Venerable Dreadnought is now built as the official app prints it.
+
 ## 0.287.2 (2026-12-01)
 
 ### Patch Changes
