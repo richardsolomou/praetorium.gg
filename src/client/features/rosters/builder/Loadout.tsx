@@ -181,7 +181,7 @@ export function Loadout({
   const equippedMelee = weaponTotals(sheet.profiles.filter((profile) => profile.type === 'Melee Weapons'))
   const extraRanged = unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices)
   const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
-  const profile = primaryUnitProfile(sheet)
+  const profile = primaryUnitProfile(sheet, sheets?.carriers)
 
   const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles)
   const mark: WeaponMark | undefined = standing

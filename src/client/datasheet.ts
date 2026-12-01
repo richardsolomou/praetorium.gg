@@ -4,16 +4,30 @@ import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } f
 import type { Datasheet } from '../contracts/catalogue'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
+import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
 type AbilityKind = Datasheet['abilities'][number]['kind']
 
-export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>) {
+/**
+ * The unit line a unit's summary shows: the one most of its models hold (`carrierModelProfiles`), so a bearer's line
+ * printed first never stands for the rest; among lines held alike, or without carriers, the one named like the
+ * datasheet, else the first.
+ */
+export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>, carriers: readonly CombatCarrier[] = []) {
   const profiles = sheet.profiles.filter((profile) => datasheetProfileKindOf(profile) === 'unit')
+  const held = profiles.map(() => 0)
+  for (const carrier of carriers) {
+    if (carrier.unitWide) continue
+    const lines = carrierModelProfiles(carrier, profiles)
+    if (lines.length === 1) held[lines[0]!]! += carrier.models
+  }
+  const most = Math.max(0, ...held)
+  const candidates = most ? profiles.filter((_, at) => held[at] === most) : profiles
   for (const name of normalizedNameVariants(sheet.name)) {
-    const profile = profiles.find((candidate) => normalizedName(candidate.name) === name)
+    const profile = candidates.find((candidate) => normalizedName(candidate.name) === name)
     if (profile) return profile
   }
-  return profiles[0]
+  return candidates[0]
 }
 
 export const abilitySections = {
