@@ -979,3 +979,14 @@ function meleeHeld(weapons: readonly WeaponProfileData[]) {
     .filter((modes) => modes.some((profile) => !extraAttacks(profile)))
     .reduce((total, modes) => total + (modes[0]?.count ?? 1), 0)
 }
+
+export type Band = 'Ranged' | 'Melee' | 'Wargear'
+
+export const BANDS: readonly Band[] = ['Ranged', 'Melee', 'Wargear']
+
+export const bandOf = (name: string, weapons: readonly WeaponProfileData[]): Band => {
+  const matching = weaponProfilesFor({ name }, weapons)
+  if (matching.some((profile) => profile.type === 'Ranged Weapons')) return 'Ranged'
+  if (matching.some((profile) => profile.type === 'Melee Weapons')) return 'Melee'
+  return 'Wargear'
+}

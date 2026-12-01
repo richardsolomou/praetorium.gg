@@ -911,7 +911,7 @@ async function orkLoadoutVariants(page: Page) {
   await page.keyboard.press('Escape')
 
   const pair = 'Big Skorcha and Kustom Choppa'
-  const profiles = loadout.getByRole('listitem').filter({ has: page.getByRole('button', { name: `More ${pair}`, exact: true }) })
+  const profiles = loadout.getByRole('listitem', { name: pair, exact: true })
   await expect(profiles).toBeVisible()
   await expect(profiles).toContainText('Range')
   await expect(profiles.locator('[data-equipped]')).toHaveAttribute('data-equipped', 'false')
