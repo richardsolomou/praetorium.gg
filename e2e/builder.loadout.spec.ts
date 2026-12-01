@@ -759,29 +759,31 @@ test('a composite heavy weapon keeps the model armed and can be put back', async
   await card.getByRole('button', { name: /^Deathwing Terminator Squad/ }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const heavy = 'Deathwing Terminator w/ Heavy Weapon'
-  const cyclone = 'Cyclone Missile Launcher & Storm Bolter'
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${heavy}`, exact: true }).click())
-  await expect(loadout.getByLabel(`${heavy} count`, { exact: true })).toHaveText('1')
-  // The cyclone costs points, so a new heavy weapon starts on a free one.
-  await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('0')
+  const cyclone = 'Cyclone Missile Launcher'
+  const plasma = 'Plasma Cannon'
+  await expect(card).toContainText('190')
+  // The cyclone is carried beside the Terminator's storm bolter, and costs points.
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${cyclone}`, exact: true }).click())
   await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByRole('button', { name: `Fewer ${cyclone}`, exact: true })).toBeDisabled()
+  await expect(card).toContainText('5x Storm Bolter')
+  await expect(card).toContainText('200')
   const firingProfiles = loadout.getByRole('region', { name: /^cyclone missile launcher profiles$/i }).first()
   await expect(firingProfiles.getByRole('heading', { name: 'Frag', exact: true })).toBeVisible()
   await expect(firingProfiles.getByRole('heading', { name: 'Krak', exact: true })).toBeVisible()
 
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Plasma cannon', exact: true }).click())
-  await expect(loadout.getByLabel('Plasma cannon count', { exact: true })).toHaveText('1')
+  // One heavy weapon for every five models, the cyclone among them, so it is put down before a plasma cannon is taken.
+  await expect(loadout.getByRole('button', { name: `More ${plasma}`, exact: true })).toBeDisabled()
+  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `Fewer ${cyclone}`, exact: true }).click())
+  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${plasma}`, exact: true }).click())
+  await expect(loadout.getByLabel(`${plasma} count`, { exact: true })).toHaveText('1')
   await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('0')
+  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `Fewer ${plasma}`, exact: true }).click())
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${cyclone}`, exact: true }).click())
   await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByLabel('Plasma cannon count', { exact: true })).toHaveText('0')
+  await expect(loadout.getByLabel(`${plasma} count`, { exact: true })).toHaveText('0')
 
   await page.reload()
   await card.getByRole('button', { name: /^Deathwing Terminator Squad/ }).click()
-  await expect(loadout.getByLabel(`${heavy} count`, { exact: true })).toHaveText('1')
   await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
 })
 
