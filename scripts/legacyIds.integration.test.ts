@@ -9,8 +9,9 @@ import books from '../catalogue/legacy-ids/books.json' with { type: 'json' }
 import units from '../catalogue/legacy-ids/units.json' with { type: 'json' }
 import detachments from '../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import enhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
+import rawModels from '../catalogue/legacy-ids/models.json' with { type: 'json' }
 import rawOptions from '../catalogue/legacy-ids/options.json' with { type: 'json' }
-import { legacyOptionsSchema } from '../src/core/legacyIds'
+import { legacyModelsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
 import { type DefinitionKind, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { idsIn } from '../src/shared/vsDataPoints'
 import { ownUnitInBook } from './lib/bookUnits'
@@ -257,6 +258,18 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
         resolves(definitions, kind, id) ? [] : [`options ${key}: ${kind} ${id}`],
       )
     })
+    expect(wrong).toEqual([])
+  })
+
+  it("place every frozen model kind on a model of its datasheet's unit in the current rules version", () => {
+    const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
+    const choices = legacyOptionsSchema.parse(rawOptions).units
+    const wrong = Object.entries(legacyModelsSchema.parse(rawModels).units).flatMap(([key, entry]) => [
+      ...(choices[key]?.unit === entry.unit ? [] : [`models ${key}: unit ${entry.unit}, options.json ${choices[key]?.unit}`]),
+      ...Object.entries(entry.models).flatMap(([kind, model]) =>
+        definitions?.get('model', model)?.data.unit === entry.unit ? [] : [`models ${key}/${kind}: ${model}`],
+      ),
+    ])
     expect(wrong).toEqual([])
   })
 })
