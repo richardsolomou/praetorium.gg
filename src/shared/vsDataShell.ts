@@ -19,20 +19,11 @@ export type VsShell = Record<string, Record<string, Record<string, [string, stri
  * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
  * the shell its options map gives.
  */
-export type VsRosterWithShell = VsRosterData & {
-  shell?: VsShell
-  /** The entries whose options map leaves some catalogue choice unmatched, whose shell holds only where it keeps the tree's models. */
-  partialShell?: Record<string, true>
-  allegiances?: Record<string, string>
-}
+export type VsRosterWithShell = VsRosterData & { shell?: VsShell; allegiances?: Record<string, string> }
 
-export function vsShellOf(
-  units: z.infer<typeof legacyOptionsSchema>['units'],
-): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
+export function vsShellOf(units: z.infer<typeof legacyOptionsSchema>['units'], index: CatalogueIndex): VsShell {
   const shell: VsShell = {}
-  const partialShell: Record<string, true> = {}
   for (const [entryId, entry] of Object.entries(units)) {
-    if (entry.unmatched.length) partialShell[entryId] = true
     for (const [held, mapped] of Object.entries(entry.choices)) {
       if (!('options' in mapped)) continue
       const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
@@ -50,7 +41,11 @@ export function vsShellOf(
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
-  return { shell, partialShell }
+  // An entry the map leaves some catalogue choice unmatched for keeps its shell only where placing it changes nothing
+  // else the tree fields, read once here so a pick's build, on the server or a device, only looks it up.
+  for (const [entryId, entry] of Object.entries(units))
+    if (entry.unmatched.length && shell[entryId] && vsShellRejection(shell[entryId], entryId, index)) delete shell[entryId]
+  return shell
 }
 
 /**
@@ -75,20 +70,8 @@ export function vsSwornDatasheets(units: Record<string, string>, allegiances: Re
 /** The allegiance a catalogue datasheet entry stands for, where it stands for one god. */
 export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: string) => vsRoster?.allegiances?.[entryId]
 
-const guarded = new WeakMap<VsRosterWithShell, Map<string, VsShell[string] | undefined>>()
-
-/**
- * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry has one only where
- * `vsShellRejection` finds no choice it fills that would change the tree's models or abilities.
- */
-export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: string, index: CatalogueIndex) {
-  const shell = vsRoster?.shell?.[entryId]
-  if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
-  let byEntry = guarded.get(vsRoster)
-  if (!byEntry) guarded.set(vsRoster, (byEntry = new Map()))
-  if (!byEntry.has(entryId)) byEntry.set(entryId, vsShellRejection(shell, entryId, index) ? undefined : shell)
-  return byEntry.get(entryId)
-}
+/** The shell of a datasheet entry, where the loaded definitions carry one. */
+export const vsShellIn = (vsRoster: VsRosterWithShell | undefined, entryId: string) => vsRoster?.shell?.[entryId]
 
 /**
  * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched

@@ -84,7 +84,7 @@ function constructionIn(
   return { entry, construction }
 }
 
-let shell: ReturnType<typeof vsShellOf> | undefined
+let shell: VsRosterWithShell['shell']
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
@@ -98,11 +98,11 @@ export function vsRosterDefinitionsIn(directory: string, index: CatalogueIndex, 
   const edition = found.entry.base ? null : found.entry.edition.id
   const data = vsRosterData(found.construction, ids, edition, (entryId) => nameIn(index, entryId))
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
+  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units, index)
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base ? shell : {}),
+    ...(found.entry.base ? { shell } : {}),
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }

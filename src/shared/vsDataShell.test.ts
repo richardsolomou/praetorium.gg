@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { legacyIdsSchema } from '../core/legacyIds'
 import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
-import { vsShellIn, vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
+import { vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
 
+const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 const gains = { options: { 'host.squad.weapon': { 'host.chainfist': 1 } } }
-const { shell } = vsShellOf({
-  squad: { unit: 'host.squad', unmatched: [], choices: { 'unit/heavy/fist|chainfist': gains, 'unit|fist-model': gains } },
-})
+const shell = vsShellOf(
+  { squad: { unit: 'host.squad', unmatched: [], choices: { 'unit/heavy/fist|chainfist': gains, 'unit|fist-model': gains } } },
+  buildIndex([system], 'test-revision'),
+)
 
 describe('vsShellOf', () => {
   it('arms a choice on the model’s group before a weapon nested deeper', () => {
@@ -40,7 +42,6 @@ describe('vsSwornDatasheets', () => {
 })
 
 describe('a shell for an entry the options map leaves partly unmatched', () => {
-  const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
   const between = (id: string, min: number, max: number) => [
     { id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
     { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
@@ -145,9 +146,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     'test-revision',
   )
   const partly = (key: string) => ({ unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } })
-  const shellOf = (entryId: string, key: string) => {
-    return vsShellIn(vsShellOf({ [entryId]: partly(key) }) as Parameters<typeof vsShellIn>[0], entryId, index)
-  }
+  const shellOf = (entryId: string, key: string) => vsShellOf({ [entryId]: partly(key) }, index)[entryId]
 
   it('keeps one whose matched choice arms a model the unit fields', () =>
     expect(shellOf('wardens', 'warden/warden-weapons|warden-axe')).toBeDefined())
