@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CombatCarrier } from '../core/combatLoadout'
+import type { Datasheet } from '../core/datasheet'
 import { hunterTargets } from '../core/wargearNames'
-import { combatUnitTarget } from '../core/combatUnit'
+import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { onVsLines, vsCarriersFiring, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
+import { vsBearerLineId } from '../core/vsDataBuild'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -170,5 +172,53 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         { models: 2, wounds: 2 },
         { models: 1, wounds: 3 },
       ]))
+  })
+})
+
+describe('a VS pick whose wargear changes the characteristics of some of a line’s models', () => {
+  const stats = (wounds: string, extra: object = {}) =>
+    [
+      { name: 'T', value: '5' },
+      { name: 'Sv', value: '3+' },
+      { name: 'W', value: wounds, ...extra },
+    ] as Datasheet['profiles'][number]['values']
+  const line = (id: string, name: string, values: Datasheet['profiles'][number]['values']) => ({ id, name, type: 'Unit', values })
+  const drone = {
+    name: 'Shield Drone',
+    heldBy: 'vs:drone',
+    effects: [{ role: 'defender' as const, phases: ['ranged' as const], bearerOnly: true as const, wounds: 1 }],
+  }
+  const carriers = [
+    { name: 'Shas’ui', models: 1, weapons: [] },
+    { name: 'Shas’vre', models: 1, weapons: [] },
+    { name: 'Shas’ui', models: 1, weapons: [], abilities: { 'vs:drone': 1 } },
+  ]
+  const defender = (profiles: Datasheet['profiles']): CombatMember => {
+    const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
+    return { sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, new Map()), rules: [drone] }
+  }
+  const groups = (member: CombatMember) =>
+    combatUnitTarget(member, 'ranged').target?.groups.map(({ models, toughness, save, wounds }) => ({ models, toughness, save, wounds }))
+  const plain = [line('ui', 'Shas’ui', stats('4')), line('vre', 'Shas’vre', stats('4'))]
+  const withBearerLine = [
+    plain[0]!,
+    line(vsBearerLineId('ui', 'vs:drone'), 'Shas’ui (Shield Drone)', stats('5', { baseValue: '4', modifiers: ['Shield Drone'] })),
+    plain[1]!,
+  ]
+
+  it('defends its bearer at the wounds its bearer line prints, once', () =>
+    expect(groups(defender(withBearerLine))).toEqual([
+      { models: 2, toughness: 5, save: 3, wounds: 4 },
+      { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ]))
+
+  it('stands its bearer on the catalogue’s line for the piece, found by its id', () => {
+    const profiles = [plain[0]!, line('drone-line', 'Shield Drone bearer', stats('5')), plain[1]!]
+    const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
+    const catalogueLines = new Map([['vs:drone', new Set(['drone-line'])]])
+    expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
+      { models: 2, toughness: 5, save: 3, wounds: 4 },
+      { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ])
   })
 })

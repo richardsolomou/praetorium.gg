@@ -1,6 +1,8 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
+import { normalizeCombatKeyword } from '../core/combatKeywords'
+import { vsBearerLineId } from '../core/vsDataBuild'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { wargearKey } from '../core/wargearNames'
@@ -186,6 +188,28 @@ export function vsDataFiring(
     ),
     carriers,
   }
+}
+
+/**
+ * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
+ * its model's: the one the sheet adds (`vsBearerLineId`), else the catalogue's own for the piece that brings it
+ * (`vsPrintedBearerLines`). The line prints the change the ability makes, which the simulator then reads from it.
+ */
+export function vsCarriersOnBearerLines(
+  carriers: readonly CombatCarrier[],
+  profiles: readonly Datasheet['profiles'][number][],
+  printed: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  const lines = profiles.filter((profile) => profile.type === 'Unit')
+  return carriers.map((carrier) => {
+    if (carrier.modelProfileIds) return carrier
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
+    if (!held.length) return carrier
+    const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
+    const added = lines.find((line) => own.some((model) => held.some((ability) => line.id === vsBearerLineId(model.id, ability))))
+    const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
+    return bearer ? { ...carrier, modelProfileIds: [bearer.id] } : carrier
+  })
 }
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */

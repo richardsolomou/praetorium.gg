@@ -11,10 +11,11 @@ import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedComba
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
-import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
+import type { RosterPick } from '../core/roster'
+import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { onVsLines, vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -106,12 +107,14 @@ function battleChoiceAllowancesFor(
 function vsFielding(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  entryId: string,
+  pick: RosterPick,
   sheet: Datasheet | null,
   carriers: CombatCarrier[] | undefined,
   catalogue: () => CombatCarrier[],
 ) {
   if (!sheet || !carriers) return { sheet, carriers }
+  const { entryId } = pick
+  const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogue())
   const fielded = loadoutSheet(sheet, weapons, firing)
@@ -120,9 +123,9 @@ function vsFielding(
   const armed = vs
     ? {
         sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-        carriers: vs.carriers,
+        carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
       }
-    : { sheet: fielded, carriers: firing }
+    : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
   return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed)
 }
 
@@ -202,7 +205,7 @@ export function rosterCombatant(
   const fielded = vsFielding(
     loaded,
     data.catalogueId,
-    selectedPick.entryId,
+    selectedPick,
     datasheetIn(loaded, data.catalogueId, selectedPick.entryId, context),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
@@ -239,7 +242,7 @@ export function rosterCombatant(
       const member = vsFielding(
         loaded,
         data.catalogueId,
-        pick.entryId,
+        pick,
         datasheetIn(loaded, data.catalogueId, pick.entryId, memberContext),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),

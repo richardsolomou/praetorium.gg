@@ -391,6 +391,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'the app (build 995) fields the defence platform as a model, not wargear',
   },
   {
+    check: 'datasheet',
+    units: /^tau-empire\.tidewall-shieldline$/,
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    why: 'the card (build 995) prints Tidewall Defence Platform as a datasheet ability the Shieldline always has, which the catalogue prints only on its optional platform, so its default build has none',
+  },
+  {
     check: 'enhancements',
     units: /^deathwatch\.watch-master$/,
     detail: /^Deathwatch Support has no BSData Detachment$/,
