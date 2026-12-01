@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.287.5 (2026-12-01)
+
+### Patch Changes
+
+- 8e07173: [rosters] Deathwatch Terminator Squads and Deathwatch Veterans are now built as the official app prints them, so a Terminator with a storm shield shows its extra Wound on its own line.
+- a30bcc0: [rosters] Deathwing Knights and the Deathwing Terminator Squad are now built as the official app prints them.
+
 ## 0.287.4 (2026-12-01)
 
 ### Patch Changes
