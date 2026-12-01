@@ -89,6 +89,12 @@ export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>) {
   return vsKeys.has(key) ? key : ([SPELLINGS[key] ?? []].flat().find((spelling) => vsKeys.has(spelling)) ?? key)
 }
 
+/** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */
+export const vsWeaponKey = (name: string) => wargearKey(name, true).replace(ARTICLE, '')
+
+/** A BSData weapon's key as VS Data spells it among `vsKeys`, which `vsWeaponKey` builds. */
+export const vsSpelledKey = (name: string, vsKeys: ReadonlySet<string>) => vsKeySpelling(wargearKey(name, true), vsKeys)
+
 const add = (bag: Map<string, number>, key: string, n: number) => {
   const next = (bag.get(key) ?? 0) + n
   if (next) bag.set(key, next)

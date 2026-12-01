@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.287.10 (2026-12-01)
+
+### Patch Changes
+
+- 6e9e087: [battles] A Wolf Guard Terminator Pack Leader given a storm shield now starts a battle with the extra wound the shield gives.
+- ba56823: [battles] Units whose models the army data names differently, such as Saint Celestine or a Terminator Assault Squad, now track each model's own wounds in a battle.
+
 ## 0.287.9 (2026-12-01)
 
 ### Patch Changes
