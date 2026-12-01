@@ -1447,7 +1447,10 @@ function vsSheetAbilities(
   const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
   const kept = abilities.filter((ability) => holding.counts(ability.id))
-  const owned = optionOwned.filter((ability) => holding.claims(ability.id))
+  // VS Data files these as the unit's own, as the card prints them, whichever wargear the catalogue hangs them under.
+  const owned = optionOwned.flatMap(({ source: _source, ...ability }) =>
+    holding.claims(ability.id) ? [{ ...ability, kind: 'datasheet' as const }] : [],
+  )
   const added = holding
     .unshown()
     .filter(({ ability }) => holding.carried.has(ability))
