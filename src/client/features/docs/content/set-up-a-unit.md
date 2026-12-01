@@ -12,7 +12,7 @@ Where several models or mounts can take a weapon, it has minus and plus buttons,
 
 Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. Wargear that only adds, such as a Resurrection Orb, has a dashed edge and a square tick; press it again to take it off. Weapons nothing can replace are listed with their count and nothing to press.
 
-Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
+Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed.
 
 To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee** instead of sorted under those labels, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
 

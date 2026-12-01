@@ -222,16 +222,16 @@ export function Loadout({
   const specialLoose = ordered.filter((choice) => choice.kind)
   // An Enhancement the unit carries without choosing it reads as a chosen one, with nothing to change.
   const fixed: LoadoutChoice[] = (unit.fixedEnhancements ?? []).map((enhancement) => ({
-    key: `fixed-enhancement:${enhancement.name}`,
+    key: `fixed-enhancement:${enhancement.id}`,
     name: 'Enhancement',
     kind: 'enhancement',
-    chosen: enhancement.name,
+    chosen: enhancement.id,
     optional: false,
     carried: true,
     room: 1,
     uniform: false,
     owner: null,
-    options: [{ ...enhancement, id: enhancement.name, count: 1, min: 1, max: 1 }],
+    options: [{ ...enhancement, count: 1, min: 1, max: 1 }],
   }))
   const specials = [...specialLoose, ...fixed]
   const allegiance = ordered.filter((choice) => !choice.kind && choice.key === VS_ALLEGIANCE)

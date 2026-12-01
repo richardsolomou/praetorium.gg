@@ -81,7 +81,7 @@ export type LoadoutUnit = {
   choices: LoadoutChoice[]
   models: LoadoutModel[]
   /** Enhancements the unit carries without a choice, as its Detachment gives them. */
-  fixedEnhancements?: Pick<LoadoutOption, 'name' | 'points' | 'description' | 'keywordRules' | 'detachment' | 'vsDataId'>[]
+  fixedEnhancements?: Pick<LoadoutOption, 'id' | 'name' | 'points' | 'description' | 'keywordRules' | 'detachment' | 'vsDataId'>[]
 }
 
 export type WeaponProfileData = Datasheet['profiles'][number]

@@ -1257,21 +1257,27 @@ function calculateRoster(
         node.selections?.forEach(walk)
       }
       if (unforced.length && unit.selection) walk(unit.selection)
-      const fixedEnhancements = unforced.map((name) => {
+      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give.
+      const fixedEnhancements = unforced.flatMap((name) => {
         const entryId = treeEntries.get(cardName(name))
         const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
-        const cost = entry && targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
-        const filed = entryId ? vsDataEnhancement(entryId) : undefined
+        if (!entryId || !entry) return []
+        const cost = targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
+        const filed = vsDataEnhancement(entryId)
         const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
-        const detachment = filed?.detachment ?? enhancementDetachment(entryId ?? '', name)
-        return {
-          name,
-          points: cost?.value ?? 0,
-          description,
-          keywordRules: rulesReferencedIn(loaded, [description]),
-          ...(detachment ? { detachment } : {}),
-          ...(filed ? { vsDataId: filed.vsDataId } : {}),
-        }
+        const detachment = filed?.detachment ?? enhancementDetachment(entryId, name)
+        return [
+          {
+            // Keyed as a chosen one would be, by its VS Data record where it has one, so an alert set on it reaches a battle.
+            id: filed?.vsDataId ?? entryId,
+            name,
+            points: cost?.value ?? 0,
+            description,
+            keywordRules: rulesReferencedIn(loaded, [description]),
+            ...(detachment ? { detachment } : {}),
+            ...(filed ? { vsDataId: filed.vsDataId } : {}),
+          },
+        ]
       })
       const models = modelKindsFor(unit)
       const replacementPairs = unit.vs
