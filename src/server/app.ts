@@ -57,6 +57,7 @@ import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEdit
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
+import { vsShellDecisions } from '../shared/vsDataShell'
 
 export type App = {
   refreshCatalogue: () => void
@@ -200,27 +201,30 @@ export async function warm(
   afterEditions: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
+  let loaded: LoadedCatalogue | null
   try {
     await instance.searchIndexFor()
     instance.canonicalCatalogue()
     instance.combatUnits()
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    instance.catalogue()
+    loaded = instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
   }
-  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
-  if (process.env.LOCAL_TEST_MODE === 'true') return
   const { construction } = instance
   const current = () => instance.construction === construction
   const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
+  // A partly matched VS Data datasheet arms its catalogue tree only once decided for this catalogue (`vsShellDecisions`).
+  const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
+  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
+  if (process.env.LOCAL_TEST_MODE === 'true') return
   const serving = inBackground(construction('serving'), current).catch(failed)
   const editionsLoaded = serving.then(() => inBackground(construction('editions-loaded'), current)).catch(failed)
   const prepared = untilBuilt ? editionsLoaded.then(prepareReference) : editionsLoaded
   void prepared.then(() => inBackground(construction('others'), current)).catch(failed)
   const warmed = editionsLoaded.then(afterEditions)
-  if (untilBuilt) await Promise.all([prepared, warmed])
+  if (untilBuilt) await Promise.all([prepared, warmed, shells])
 }
 
 // The Played tab's first page reads each battle's log and prices each army under its rules version, which takes
