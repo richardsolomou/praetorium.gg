@@ -1,5 +1,8 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allowlisted } from './allowlistWrite'
+import { allowlisted, allowlistSchema, writeAllowlisted } from './allowlistWrite'
 
 const dominion = '1695-8d01-1159-9a13'
 // The Dominion's flamer key, a hand correction the freezer keeps but refuses to derive: a fresh run lists it unmatched.
@@ -12,38 +15,139 @@ const handSet = {
     },
   },
 }
+const plainFlamer = {
+  options: { 'adepta-sororitas.dominion-squad.dominion-loadout': { 'adepta-sororitas.dominion-squad.ministorum-flamer': 1 } },
+}
 const banner = 'f4c7-9742-3061-53a2|f0bc-a7dc-a866-a19c'
 const bannerValue = {
   options: { 'adepta-sororitas.dominion-squad.dominion-wargear': { 'adepta-sororitas.dominion-squad.simulacrum-imperialis': 1 } },
 }
+const unmatchedKey = 'f4c7-9742-3061-53a2|0000-0000-0000-0000'
 const unit = 'adepta-sororitas.dominion-squad'
+const movedTo = 'adepta-sororitas.sisters-dominion'
+const baseValue = { options: { 'adepta-sororitas.dominion-squad.dominion-wargear': { 'adepta-sororitas.dominion-squad.bolt-pistol': 1 } } }
+const fill = (key: string, value: unknown, entry = dominion) => ({ entry, key, value })
 
 const frozen = { [dominion]: { unit, choices: { [flamer]: handSet }, unmatched: [banner] } }
-const derived = { [dominion]: { unit, choices: { [banner]: bannerValue }, unmatched: [flamer] } }
+const derived = { [dominion]: { unit, choices: { [banner]: bannerValue }, unmatched: [flamer, unmatchedKey] } }
+const moved = { [dominion]: { ...derived[dominion], unit: movedTo } }
+const bannerHeld = { [dominion]: { unit, choices: { [banner]: bannerValue }, unmatched: [flamer] } }
+const movedKeeping = { [dominion]: { unit: movedTo, choices: { [banner]: bannerValue }, unmatched: [] } }
+const baseUnmatched = { [dominion]: { unit, base: 'unmatched', choices: { [flamer]: handSet }, unmatched: [] } }
+const opened = (value: unknown) => ({ [dominion]: { unit, base: baseValue, choices: { [flamer]: value }, unmatched: [] } })
 
 describe('an allowlisted freeze', () => {
-  it('writes a key the allowlist names', () => {
-    expect(allowlisted(frozen, derived, { [dominion]: [banner] }).units[dominion]!.choices[banner]).toEqual(bannerValue)
+  it('writes a key the allowlist names with the value the run derives', () => {
+    expect(allowlisted(frozen, derived, [fill(banner, bannerValue)]).units[dominion]!.choices[banner]).toEqual(bannerValue)
   })
 
-  it('leaves a derived key the allowlist does not name unwritten and reports it pending', () => {
-    const { units, pending } = allowlisted(frozen, derived, {})
-    expect([banner in units[dominion]!.choices, pending]).toEqual([false, [`${dominion}\t${unit}\tkey added\t${banner}`]])
+  it('leaves a derived key the allowlist does not name unwritten', () => {
+    expect(banner in allowlisted(frozen, derived, []).units[dominion]!.choices).toBe(false)
   })
 
+  it('reports a derived key the allowlist does not name pending, with its value', () => {
+    expect(allowlisted(frozen, derived, []).pending).toContain(`${dominion}\t${unit}\tkey added\t${banner}\t${JSON.stringify(bannerValue)}`)
+  })
+
+  // A guard: the freezer never changed a held value.
   it('keeps a hand-set value the fresh run cannot derive, listed or not', () => {
-    for (const allowlist of [{}, { [dominion]: [flamer] }] as Record<string, string[]>[]) {
-      const written = allowlisted(frozen, derived, allowlist).units[dominion]!
+    for (const fills of [[], [fill(flamer, handSet)]]) {
+      const written = allowlisted(frozen, derived, fills).units[dominion]!
       expect([written.choices[flamer], written.unmatched.includes(flamer)]).toEqual([handSet, false])
     }
   })
 
-  it('writes a base only where the allowlist names it', () => {
-    const opened = { [dominion]: { ...derived[dominion], base: { options: {} } } }
-    const unmatchedBase = { [dominion]: { ...frozen[dominion], base: 'unmatched' as const } }
-    expect([
-      allowlisted(unmatchedBase, opened, {}).units[dominion]!.base,
-      allowlisted(unmatchedBase, opened, { [dominion]: ['base'] }).units[dominion]!.base,
-    ]).toEqual(['unmatched', { options: {} }])
+  it('refuses a listed key whose reviewed value the run no longer derives', () => {
+    const { units, errors } = allowlisted(frozen, derived, [fill(banner, plainFlamer)])
+    expect([banner in units[dominion]!.choices, errors.length]).toEqual([false, 1])
+  })
+
+  it.each([
+    ['listed twice', [fill(banner, bannerValue), fill(banner, bannerValue)]],
+    ['for an entry the run does not derive', [fill(banner, bannerValue, '0000-0000-0000-0000')]],
+    ['for a key the run does not derive', [fill(`${banner}0`, bannerValue)]],
+    ['for a key already written', [fill(flamer, handSet)]],
+    ['for a key the run leaves unmatched', [fill(unmatchedKey, {})]],
+    ['for a base the run does not open', [fill('base', undefined)]],
+  ])('refuses a fill %s', (_, fills) => {
+    expect(allowlisted(frozen, derived, fills).errors).toHaveLength(1)
+  })
+
+  it('reads only fills with the fields the format names', () => {
+    const extra = { format: 'praetorium.legacy-options-allowlist.v1', fills: [{ ...fill(banner, bannerValue), note: 'seen' }] }
+    expect(allowlistSchema.safeParse(extra).success).toBe(false)
+  })
+})
+
+describe('a moved entry', () => {
+  it('keeps the frozen entry when a held value does not derive on the new unit', () => {
+    expect(allowlisted(frozen, moved, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual(frozen[dominion])
+  })
+
+  it('refuses a listed move while a held value conflicts', () => {
+    expect(allowlisted(frozen, moved, [fill('entry', { unit: movedTo })]).errors).toHaveLength(1)
+  })
+
+  it('reports the held value that blocks the move', () => {
+    expect(allowlisted(frozen, moved, []).pending.some((line) => line.includes(`${flamer} frozen as ${JSON.stringify(handSet)}`))).toBe(
+      true,
+    )
+  })
+
+  it('moves with every held value and unmatched key where each held value derives the same', () => {
+    expect(allowlisted(bannerHeld, movedKeeping, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual({
+      unit: movedTo,
+      choices: { [banner]: bannerValue },
+      unmatched: [flamer],
+    })
+  })
+})
+
+describe('an opened base', () => {
+  it('stays unmatched while a held key derives otherwise with it', () => {
+    expect(allowlisted(baseUnmatched, opened(plainFlamer), [fill('base', baseValue)]).units[dominion]!.base).toBe('unmatched')
+  })
+
+  it('is written where every held key derives the same with it', () => {
+    expect(allowlisted(baseUnmatched, opened(handSet), [fill('base', baseValue)]).units[dominion]!.base).toEqual(baseValue)
+  })
+})
+
+describe('writing from the allowlist file', () => {
+  const run = (
+    fills: unknown[],
+    frozenMap: Parameters<typeof allowlisted>[0],
+    derivedMap: Parameters<typeof allowlisted>[1],
+    write = true,
+  ) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'allowlist-'))
+    const file = path.join(directory, 'options.json')
+    const allowlistFile = path.join(directory, 'options-allowlist.json')
+    fs.writeFileSync(file, 'frozen\n')
+    fs.writeFileSync(allowlistFile, JSON.stringify({ format: 'praetorium.legacy-options-allowlist.v1', fills }))
+    writeAllowlisted({ file, allowlistFile, frozen: frozenMap, derived: derivedMap, write })
+    const text = fs.readFileSync(file, 'utf8')
+    fs.rmSync(directory, { recursive: true })
+    return text
+  }
+
+  it('writes the fills the file lists', () => {
+    expect(JSON.parse(run([fill(banner, bannerValue)], frozen, derived)).units[dominion].choices[banner]).toEqual(bannerValue)
+  })
+
+  it('writes nothing without --write', () => {
+    expect(run([fill(banner, bannerValue)], frozen, derived, false)).toBe('frozen\n')
+  })
+
+  it('writes nothing when a listed move conflicts with a held value', () => {
+    expect(run([fill('entry', { unit: movedTo })], frozen, moved)).toBe('frozen\n')
+  })
+
+  it('writes nothing when a listed base conflicts with a held key', () => {
+    expect(run([fill('base', baseValue)], baseUnmatched, opened(plainFlamer))).toBe('frozen\n')
+  })
+
+  it('writes nothing when a listed value differs from the one the run derives', () => {
+    expect(run([fill(banner, plainFlamer)], frozen, derived)).toBe('frozen\n')
   })
 })

@@ -14,7 +14,7 @@ import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
 import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
 import { groupRoom } from './lib/groupRoom'
-import { allowlisted } from './lib/allowlistWrite'
+import { sorted, writeAllowlisted } from './lib/allowlistWrite'
 import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
@@ -320,16 +320,6 @@ const difference = (after: ReadonlyMap<string, number>, before: ReadonlyMap<stri
   for (const [key, n] of before) add(delta, key, -n)
   return delta
 }
-
-/** An object with its keys sorted at every depth, so equal maps serialise alike. */
-const sorted = (value: unknown): unknown =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(
-        Object.entries(value)
-          .toSorted(([a], [b]) => byId(a, b))
-          .map(([key, inner]) => [key, sorted(inner)]),
-      )
-    : value
 
 const readIds = (file: string) =>
   z
@@ -782,14 +772,20 @@ for (const [entryId, held] of Object.entries(frozen)) {
   const unmatched = [...new Set([...held.unmatched, ...(found?.unmatched ?? [])])].filter((key) => !(key in choices)).toSorted(byId)
   out[entryId] = { ...held, choices, unmatched }
 }
-const allowlist = z
-  .object({ format: z.literal('praetorium.legacy-options-allowlist.v1'), units: z.record(z.string(), z.array(z.string())) })
-  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'), 'utf8'))).units
-const { units, pending } = allowlisted(frozen, out, allowlist)
+const { pending, kept, errors, written } = writeAllowlisted({
+  file,
+  allowlistFile: path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'),
+  frozen,
+  derived: out,
+  write: process.argv.includes('--write'),
+})
 console.log(`${pending.length} derived changes pending review, not written:`)
 for (const line of pending) console.log(`  ${line}`)
-if (process.argv.includes('--write')) {
-  for (const entry of Object.values(units)) entry.unmatched = entry.unmatched.toSorted(byId)
-  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(units) }, null, 2)}\n`)
-  execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
-} else console.log('Dry run: options.json is unchanged. Pass --write to write the allowlisted fills.')
+console.log(`${kept.length} held values this run does not derive, kept:`)
+for (const line of kept) console.log(`  ${line}`)
+if (errors.length) {
+  console.error(`${errors.length} listed fills refused; options.json is unchanged:`)
+  for (const line of errors) console.error(`  ${line}`)
+  process.exitCode = 1
+} else if (written) execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+else console.log('Dry run: options.json is unchanged. Pass --write to write the allowlisted fills.')

@@ -1,23 +1,35 @@
+import fs from 'node:fs'
+import { z } from 'zod'
+
 type Entry = { unit: string; base?: unknown; floor?: unknown; choices: Record<string, unknown>; unmatched: string[] }
 
-/**
- * The options map a freeze may write: the frozen map with only the fills a review listed in
- * `catalogue/legacy-ids/options-allowlist.json` taken from what the run derived (a choice key, `base` for the entry's
- * base, or `entry` for an entry the frozen map lacks or a datasheet moved to another unit), and every other derived
- * change reported pending. A value the frozen map holds is never changed or unmatched, so a hand correction the run
- * cannot derive survives every write.
- */
-export function allowlisted(
-  frozen: Readonly<Record<string, Entry>>,
-  derived: Readonly<Record<string, Entry>>,
-  allowlist: Readonly<Record<string, readonly string[]>>,
-) {
+export const allowlistSchema = z.object({
+  format: z.literal('praetorium.legacy-options-allowlist.v1'),
+  fills: z.array(z.object({ entry: z.string(), key: z.string(), value: z.unknown() })),
+})
+type Fill = z.infer<typeof allowlistSchema>['fills'][number]
+
+const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+/** An object with its keys sorted at every depth, so equal maps serialise alike. */
+export const sorted = (value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value)
+          .toSorted(([a], [b]) => byId(a, b))
+          .map(([key, inner]) => [key, sorted(inner)]),
+      )
+    : value
+
+/** The options map a freeze writes today, with each fill's value unread. */
+export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Readonly<Record<string, Entry>>, fills: readonly Fill[]) {
   const units: Record<string, Entry> = {}
   const pending: string[] = []
+  const kept: string[] = []
+  const errors: string[] = []
   for (const [entryId, held] of Object.entries(frozen))
     units[entryId] = { ...held, choices: { ...held.choices }, unmatched: [...held.unmatched] }
   for (const [entryId, found] of Object.entries(derived)) {
-    const allowed = new Set(allowlist[entryId] ?? [])
+    const allowed = new Set(fills.filter(({ entry }) => entry === entryId).map(({ key }) => key))
     const held = units[entryId]
     if (!held || held.unit !== found.unit) {
       if (allowed.has('entry')) units[entryId] = found
@@ -40,5 +52,27 @@ export function allowlisted(
     for (const key of found.unmatched)
       if (!(key in held.choices) && !held.unmatched.includes(key)) pending.push(`${entryId}\t${found.unit}\tnewly unmatched\t${key}`)
   }
-  return { units, pending }
+  return { units, pending, kept, errors }
+}
+
+export function writeAllowlisted({
+  file,
+  allowlistFile,
+  frozen,
+  derived,
+  write,
+}: {
+  file: string
+  allowlistFile: string
+  frozen: Readonly<Record<string, Entry>>
+  derived: Readonly<Record<string, Entry>>
+  write: boolean
+}) {
+  const result = allowlisted(frozen, derived, allowlistSchema.parse(JSON.parse(fs.readFileSync(allowlistFile, 'utf8'))).fills)
+  const written = write && !result.errors.length
+  if (written) {
+    for (const entry of Object.values(result.units)) entry.unmatched = entry.unmatched.toSorted(byId)
+    fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(result.units) }, null, 2)}\n`)
+  }
+  return { ...result, written }
 }
