@@ -11,6 +11,7 @@ import { wargearKey } from '../core/wargearNames'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
 import { ARTICLE, vsKeySpelling } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
+import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
 
 /**
  * VS Data's carriers with each weapon naming the datasheet profiles it fires. A datasheet can print a weapon once for each
@@ -220,6 +221,15 @@ const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', lea
 
 /** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
+
+/** VS Data's own changes to its holders' characteristics for an ability a VS pick's carriers hold (`vsAbilityId`). */
+export const vsCharacteristicGrants =
+  (loaded: { vsRoster?: VsRosterData }) =>
+  (ability: string): VsCharacteristicGrant | undefined => {
+    const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
+    const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
+    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
+  }
 
 /**
  * A VS pick's models defending on VS Data's own stat lines, each placed by its VS Data model ID on the line naming it, or
