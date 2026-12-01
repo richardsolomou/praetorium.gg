@@ -144,29 +144,35 @@ describe('writing from the allowlist file', () => {
     const allowlistFile = path.join(directory, 'options-allowlist.json')
     fs.writeFileSync(file, 'frozen\n')
     fs.writeFileSync(allowlistFile, JSON.stringify({ format: 'praetorium.legacy-options-allowlist.v1', fills }))
-    writeAllowlisted({ file, allowlistFile, frozen: frozenMap, derived: derivedMap, write })
+    const { conflicts, written } = writeAllowlisted({ file, allowlistFile, frozen: frozenMap, derived: derivedMap, write })
     const text = fs.readFileSync(file, 'utf8')
     fs.rmSync(directory, { recursive: true })
-    return text
+    return { text, conflicts, written }
   }
 
   it('writes the fills the file lists', () => {
-    expect(JSON.parse(run([fill(banner, bannerValue)], frozen, derived)).units[dominion].choices[banner]).toEqual(bannerValue)
+    expect(JSON.parse(run([fill(banner, bannerValue)], frozen, derived).text).units[dominion].choices[banner]).toEqual(bannerValue)
   })
 
   it('writes nothing without --write', () => {
-    expect(run([fill(banner, bannerValue)], frozen, derived, false)).toBe('frozen\n')
+    expect(run([fill(banner, bannerValue)], frozen, derived, false).text).toBe('frozen\n')
   })
 
   it('writes nothing when a listed move conflicts with a held value', () => {
-    expect(run([fill('entry', { unit: movedTo })], frozen, moved)).toBe('frozen\n')
+    expect(run([fill('entry', { unit: movedTo })], frozen, moved).text).toBe('frozen\n')
   })
 
   it('writes nothing when a listed base conflicts with a held key', () => {
-    expect(run([fill('base', baseValue)], baseUnmatched, opened(plainFlamer))).toBe('frozen\n')
+    expect(run([fill('base', baseValue)], baseUnmatched, opened(plainFlamer)).text).toBe('frozen\n')
   })
 
   it('writes nothing when a listed value differs from the one the run derives', () => {
-    expect(run([fill(banner, plainFlamer)], frozen, derived)).toBe('frozen\n')
+    expect(run([fill(banner, plainFlamer)], frozen, derived).text).toBe('frozen\n')
+  })
+
+  it('writes nothing and reports the conflict when a held value is derived otherwise', () => {
+    const derivedOtherwise = { [dominion]: { ...bannerHeld[dominion], choices: { [banner]: plainFlamer } } }
+    const { text, conflicts, written } = run([], bannerHeld, derivedOtherwise)
+    expect([text, conflicts.length, written]).toEqual(['frozen\n', 1, false])
   })
 })
