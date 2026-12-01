@@ -1242,7 +1242,11 @@ function calculateRoster(
         const { vs, selection } = unit
         const sheet =
           vs && selection && vsCarriesCharacteristicChanges(loaded, vs.unit)
-            ? datasheetIn(loaded, catalogueId, unit.entryId, { selections: [selection], unitSelectionIndex: 0, vsAtSelection: { 0: vs.unit } })
+            ? datasheetIn(loaded, catalogueId, unit.entryId, {
+                selections: [selection],
+                unitSelectionIndex: 0,
+                vsAtSelection: { 0: vs.unit },
+              })
             : null
         if (sheet) {
           const fielded = fieldedWoundsOf(carriers, sheet)
