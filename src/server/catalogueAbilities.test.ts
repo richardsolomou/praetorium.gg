@@ -1030,25 +1030,42 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const drone = 'host.team.shield-drone'
   const halo = 'host.team.iron-halo'
-  const shelfWith = (line: string, rename?: string, facts: Record<string, unknown> = {}) => ({
+  const shelfWith = (line: string, rename?: string, facts: Record<string, unknown> = {}, printed = false) => ({
     ...bookOf({
       selectionEntries: [
         {
           id: 'team',
           name: 'Team',
           type: 'unit',
-          ...(rename
-            ? {
-                selectionEntries: [
+          selectionEntries: [
+            ...(rename
+              ? [
                   {
                     id: 'rank-entry',
                     name: 'Rank',
                     type: 'upgrade',
                     modifiers: [{ type: 'set' as const, value: rename, field: 'name', scope: 'parent', affects: 'self.profiles.Unit' }],
                   },
-                ],
-              }
-            : {}),
+                ]
+              : []),
+            ...(printed
+              ? [
+                  {
+                    id: 'drone-entry',
+                    name: 'Shas’ui w/ Shield Drone',
+                    type: 'model',
+                    profiles: [
+                      {
+                        id: 'drone-line',
+                        name: 'Shas’ui w/ Shield Drone',
+                        typeName: 'Unit',
+                        characteristics: [{ name: 'W', typeId: 'w', $text: '5' }],
+                      },
+                    ],
+                  },
+                ]
+              : []),
+          ],
           profiles: [{ id: 'team-line', name: line, typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: '4' }] }],
         },
       ],
@@ -1087,9 +1104,14 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
       abilities: { records: { byId: {}, bySheet: {} }, names: { [drone]: 'Shield Drone', [halo]: 'Iron Halo' } },
     },
   })
-  const unitLines = (shelf: ReturnType<typeof shelfWith>, drones: number, rename = false) =>
+  const unitLines = (shelf: ReturnType<typeof shelfWith>, drones: number, rename = false, printed = false) =>
     datasheetIn(shelf, 'cat', 'team', {
-      selections: rename ? [{ id: 'team', selections: [{ id: 'rank-entry' }] }] : [{ id: 'team' }],
+      selections: [
+        {
+          id: 'team',
+          selections: [...(rename ? [{ id: 'rank-entry' }] : []), ...(printed ? [{ id: 'drone-entry' }] : [])],
+        },
+      ],
       unitSelectionIndex: 0,
       vsAtSelection: { 0: { unit: 'host.team', models: {}, options: drones ? { 'host.team.drones': { [drone]: drones } } : {} } },
     })
@@ -1100,6 +1122,12 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
     expect(unitLines(shelfWith('Shas’ui'), 1)).toEqual([
       { name: 'Shas’ui', values: [{ name: 'W', value: '4' }] },
       { name: 'Shas’ui (Shield Drone)', values: [{ name: 'W', value: '5', baseValue: '4', modifiers: ['Shield Drone'] }] },
+    ]))
+
+  it('leaves the bearers to the line the catalogue prints for the piece', () =>
+    expect(unitLines(shelfWith('Shas’ui', undefined, {}, true), 1, false, true)).toEqual([
+      { name: 'Shas’ui', values: [{ name: 'W', value: '4' }] },
+      { name: 'Shas’ui w/ Shield Drone', values: [{ name: 'W', value: '5' }] },
     ]))
 
   it('gives a granted save to a line the catalogue renames for the model it names', () =>

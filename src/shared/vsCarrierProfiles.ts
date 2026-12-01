@@ -2,7 +2,7 @@ import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
-import { vsBearerLineId } from '../core/vsDataBuild'
+import { namesBearerLine, vsBearerLineId } from '../core/vsDataBuild'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { wargearKey } from '../core/wargearNames'
@@ -191,16 +191,20 @@ export function vsDataFiring(
 }
 
 /**
- * VS Data's carriers, each holding an ability its datasheet prints a bearer line for (`vsBearerLineId`) standing on that
- * line rather than on its model's: the line prints the change the ability makes, which the simulator then reads from it.
+ * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
+ * its model's: the one this sheet adds (`vsBearerLineId`), else the one the catalogue prints for its model and one of the
+ * pieces it carries (`namesBearerLine`). The line prints the change the ability makes, which the simulator reads from it.
  */
 export function vsCarriersOnBearerLines(carriers: readonly CombatCarrier[], profiles: readonly Datasheet['profiles'][number][]) {
   const lines = profiles.filter((profile) => profile.type === 'Unit')
   return carriers.map((carrier) => {
     if (carrier.modelProfileIds) return carrier
-    const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
     const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
-    const bearer = lines.find((line) => own.some((model) => held.some((ability) => line.id === vsBearerLineId(model.id, ability))))
+    if (!held.length) return carrier
+    const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
+    const added = lines.find((line) => own.some((model) => held.some((ability) => line.id === vsBearerLineId(model.id, ability))))
+    const printed = lines.filter((line) => carrier.weapons.some((piece) => namesBearerLine(line.name, carrier.name, piece.name)))
+    const bearer = added ?? (printed.length === 1 ? printed[0] : undefined)
     return bearer ? { ...carrier, modelProfileIds: [bearer.id] } : carrier
   })
 }

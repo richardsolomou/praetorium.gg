@@ -127,6 +127,13 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ]))
 
-  it('defends as the bearer-only rule alone defends it, so attacks are allocated alike', () =>
-    expect(groups(defender(withBearerLine))).toEqual(groups(defender(plain))))
+  it('stands its bearer on the line the catalogue prints for the piece', () => {
+    const bearing = carriers.map((carrier) => (carrier.abilities ? { ...carrier, weapons: [{ name: 'Shield Drone', count: 1 }] } : carrier))
+    const profiles = [plain[0]!, line('drone-line', 'Shasâ€™ui w/ Shield Drone', stats('5')), plain[1]!]
+    const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
+    expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(bearing, profiles), rules: [drone] })).toEqual([
+      { models: 2, toughness: 5, save: 3, wounds: 4 },
+      { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ])
+  })
 })

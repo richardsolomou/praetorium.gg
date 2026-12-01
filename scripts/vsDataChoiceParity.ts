@@ -282,12 +282,6 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'the card lets any number of Ridgerunners take each swap, which the catalogue’s one group cannot hold together',
   },
   {
-    check: 'datasheet',
-    units: /^space-wolves\.wolf-guard-terminators$/,
-    detail: /^characteristics or abilities differ with Storm Shield$/,
-    why: 'the card’s storm shield gives its bearer +1 W, so a Terminator taking it among others stands on a line of its own at W 4, where BSData keeps every Terminator at W 3',
-  },
-  {
     check: 'wargear counts',
     units: /^adeptus-custodes\.contemptor-achillus-dreadnought$/,
     detail: /^(adrathic-combi-destructor|twin-infernus-incinerator):/,

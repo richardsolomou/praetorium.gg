@@ -68,7 +68,7 @@ import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
-import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
+import { namesBearerLine, vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -762,6 +762,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ),
     })),
   )
+  // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
+  const bearersOf = new Map<string, { model: string; piece: string }>()
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -855,12 +857,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           : {}),
         values: displayedValues,
       },
-      ...bearerLines.map((line) => ({
-        id: vsBearerLineId(profile.id, vsAbilityId(line.ability)),
-        name: `${changedName.value} (${line.piece})`,
-        type: profileType,
-        values: line.values,
-      })),
+      ...bearerLines.map((line) => {
+        const id = vsBearerLineId(profile.id, vsAbilityId(line.ability))
+        bearersOf.set(id, { model: changedName.value, piece: line.piece })
+        return { id, name: `${changedName.value} (${line.piece})`, type: profileType, values: line.values }
+      }),
     ]
   })
   return {
@@ -871,7 +872,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     keywords,
     modelKeywords,
     catalogueOptions,
-    profiles: uniqueProfiles(displayProfiles),
+    profiles: uniqueProfiles(withoutPrintedBearerLines(displayProfiles, bearersOf)),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
@@ -1617,6 +1618,15 @@ function displacingPieces(definitions: VsDataDefinitions, unit: string, ability:
     .flatMap((option) => option.data.choices.flatMap((id) => [id, ...Object.keys(definitions.get('wargear', id)?.data.includes ?? {})]))
     .filter((id) => !brings(id))
   return [...new Set(pieces.map((id) => definitions.get('wargear', id)?.name ?? id))]
+}
+
+/** A sheet's profiles without the bearer lines it adds where the catalogue prints its own for the same model and piece. */
+function withoutPrintedBearerLines(profiles: Datasheet['profiles'], bearersOf: ReadonlyMap<string, { model: string; piece: string }>) {
+  const printed = profiles.filter((profile) => profile.type === 'Unit' && !bearersOf.has(profile.id)).map((profile) => profile.name)
+  return profiles.filter((profile) => {
+    const bearer = bearersOf.get(profile.id)
+    return !bearer || !printed.some((line) => namesBearerLine(line, bearer.model, bearer.piece))
+  })
 }
 
 /**
