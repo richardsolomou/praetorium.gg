@@ -993,7 +993,15 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .filter((effect) => effect.role === 'attacker' && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords))
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
-export function combatRuleMortals(
+export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSources>) {
+  return combatRuleMortalSources(...args).map(({ ability }) => ability)
+}
+
+/**
+ * Each separate mortal wound ability the rules give an attack. A per-model one also names its pool: the rule, the weapon
+ * it needs and its terms, which another member of an attached unit shares when it rolls the same effect.
+ */
+export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
@@ -1013,9 +1021,19 @@ export function combatRuleMortals(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [{ ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
+      const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
+      return [{ pool: mortals.perModel ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
     }),
   )
+}
+
+/** The rule, the weapon it needs as weapon matching reads it, and the terms of a per-model mortal wound effect. */
+function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
+  const { timing, limit, psychic, sacrifice } = mortals
+  const outcomes = mortals.outcomes
+    .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
+    .toSorted(([left], [right]) => left! - right!)
+  return `${rule}\0${JSON.stringify({ weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
