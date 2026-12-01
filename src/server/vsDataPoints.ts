@@ -108,7 +108,7 @@ function constructionIn(
   return { entry, construction }
 }
 
-let shell: VsRosterWithShell['shell']
+let shell: ReturnType<typeof vsShellOf> | undefined
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
@@ -126,7 +126,7 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base ? { shell } : {}),
+    ...(found.entry.base ? shell : {}),
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }
