@@ -3473,13 +3473,6 @@
         "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|5c3f-2bdd-133e-e307": {
           "options": {}
         },
-        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|bc3e-6309-50bc-0b78": {
-          "options": {
-            "orks.boyz.nob-kustom-choppa": {
-              "orks.boyz.power-klaw": 1
-            }
-          }
-        },
         "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/e360-c9d0-1b56-3550|01ad-a957-628b-a130": {
           "options": {
             "orks.boyz.nob-kombi-skorcha": {
@@ -3530,7 +3523,9 @@
         }
       },
       "unit": "orks.boyz",
-      "unmatched": []
+      "unmatched": [
+        "0fe0-6121-efa6-8057/4660-3a1-f9f9-1a2b/592c-f0be-c73a-5a3d/4d53-3dd9-b7f7-55dc/0c63-6931-d9e1-9fb1|bc3e-6309-50bc-0b78"
+      ]
     },
     "1893-956f-b717-6cc8": {
       "choices": {},
