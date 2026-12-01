@@ -299,15 +299,16 @@ export function Loadout({
             )}
             {viewed ? (
               // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
-              <section>
+              // Not a section of its own, so a model's card is the only section a weapon sits in.
+              <div>
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-4">
                   {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
                   <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
                 </div>
-              </section>
+              </div>
             ) : hasLoadout ? (
-              <section>
+              <div>
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-6">
                   {unit.models.length ? (
@@ -382,7 +383,7 @@ export function Loadout({
                   )}
                   {wargearLoose.length ? <div className="grid gap-5">{wargearLoose.map((choice) => looseChoice(choice))}</div> : null}
                 </div>
-              </section>
+              </div>
             ) : null}
             {specialLoose.length ? (
               <section>

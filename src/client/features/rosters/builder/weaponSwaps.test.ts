@@ -90,11 +90,11 @@ const drawsWith = (gear: LoadoutChoice) => {
 
 const piece = (name: string, points = 0) => ({ name, count: 1, points })
 /** A lone model starting with `fixed`, answering each of `choices`. */
-const card = (fixed: string[], choices: LoadoutChoice[]) => ({
+const card = (fixed: string[], choices: LoadoutChoice[], counts: Record<string, number> = {}) => ({
   choices,
   model: {
     name: 'Lieutenant',
-    fixed: fixed.map((name) => ({ name, count: 1 })),
+    fixed: fixed.map((name) => ({ name, count: counts[name] ?? 1 })),
     members: [{ id: 'lieutenant', choiceKey: null, baseCount: 1 }],
     rows: choices.flatMap((choice) => choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name }))),
   } satisfies LoadoutModel,
@@ -249,5 +249,13 @@ describe('weapon swaps', () => {
       'Heavy Bolt Pistol and Storm Shield',
       'Plasma Pistol',
     ])
+  })
+  it('keeps a piece held more often than the weapon it goes with on a row of its own', () => {
+    const { model, choices } = card(
+      ['Bolt Pistol', 'Storm Shield'],
+      [{ ...group('both', 'Bolt Pistol and Storm Shield', ['Plasma Pistol']), replaces: [piece('Bolt Pistol'), piece('Storm Shield')] }],
+      { 'Storm Shield': 2 },
+    )
+    expect(weaponSwaps(model, choices, weapons).find((row) => row.name === 'Storm Shield')?.count).toBe(2)
   })
 })

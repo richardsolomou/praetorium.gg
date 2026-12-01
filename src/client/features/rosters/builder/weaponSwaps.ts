@@ -395,6 +395,7 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
     groups.some(({ choice }) =>
       choice.options.some((option) => partsOf(option.name).some((part) => wargearKey(partWeapon(part).name) === key)),
     )
+  const heldCount = (key: string) => now.get(key)?.count ?? 0
   const riders = model.fixed.flatMap((piece) => {
     const key = wargearKey(piece.name)
     const removers = groups.filter(({ gone }) => gone.some((name) => wargearKey(name) === key))
@@ -404,10 +405,12 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
     for (const { choice, gone } of groups)
       if (gone.length && gone.every((name) => mates.has(wargearKey(name))))
         for (const option of choice.options) for (const part of partsOf(option.name)) mates.add(wargearKey(partWeapon(part).name))
+    // Held more or fewer times than its mates, as a Telemon's second projector beside one pair of fists, it is its own row.
+    if (heldCount(key) !== [...mates].reduce((total, mate) => total + heldCount(mate), 0)) return []
     return [{ key, name: piece.name, mates }]
   })
   if (!riders.length) return rows
-  const held = (key: string) => (now.get(key)?.count ?? 0) > 0
+  const held = (key: string) => heldCount(key) > 0
   return rows
     .filter((row) => !riders.some((rider) => rider.key === row.key))
     .map((row) => {

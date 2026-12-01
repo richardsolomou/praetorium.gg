@@ -305,9 +305,11 @@ const PREVIEW_ROSTERS: readonly PreviewRoster[] = [
 
 /**
  * A top tournament list from each faction, as the winning lists import them, so the preview player has real lists to
- * try changes against. Each keeps its units, sizes and wargear; the player's own title for it is left out.
+ * try changes against. Each keeps its units, sizes and wargear; the player's own title for it is left out. Browser tests
+ * leave them out: loading every faction's catalogue for them stalls the shared test server.
  */
-const PREVIEW_TOURNAMENT_ROSTERS = tournamentLists as readonly PreviewRoster[]
+const PREVIEW_TOURNAMENT_ROSTERS: readonly PreviewRoster[] =
+  process.env.LOCAL_TEST_MODE === 'true' ? [] : (tournamentLists as readonly PreviewRoster[])
 
 const PREVIEW_ALLY_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_PLAYER_ROSTERS[3]!, 'preview-ally-death-guard'),
