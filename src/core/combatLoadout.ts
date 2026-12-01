@@ -1,7 +1,7 @@
 import { groupBy } from './collections'
 import { definitionAndTarget, linkedProfile, type CatalogueIndex, type Definition, type Profile, resolve } from './catalogue'
 import type { StructuredDatasheetProfile } from './datasheet'
-import { fieldedCount, isCollectiveGroup } from './collective'
+import { fieldedCount, fieldedPerStored, isCollectiveGroup } from './collective'
 import { datasheetProfileKind, weaponPhase } from './datasheetStructure'
 import { normalizeCombatKeyword } from './combatKeywords'
 import { withoutFactionPrefix } from './name'
@@ -113,16 +113,20 @@ function heldAbilities(nodes: readonly Selection[], index: CatalogueIndex, model
 
 function equippedWeapons(selection: Selection, index: CatalogueIndex, models: number, skipModels = false): CombatEquipment[] {
   const found: CombatEquipment[] = []
-  const walk = (node: Selection, count: number, parent?: Definition) => {
+  // The selection stands for `models` of what it stores, which scales the totals it holds.
+  const walk = (node: Selection, carried: number, perStored: number) => {
     const definition = index.definitions.get(node.id)
-    if (!definition || (node.count ?? 1) <= 0) return
+    if (!definition) return
     const target = resolve(definition, index)
     if (skipModels && target.type === 'model') return
-    const carried = fieldedCount(definition, parent, index, node.count ?? 1, count)
     found.push(...profileEquipment(weaponProfiles(definition, index), carried, target.name ?? node.id))
-    node.selections?.forEach((child) => walk(child, carried, definition))
+    const within = fieldedPerStored(definition, index, node.count ?? 1, carried, perStored)
+    for (const child of node.selections ?? []) {
+      const stored = child.count ?? 1
+      if (stored > 0) walk(child, fieldedCount(index.definitions.get(child.id), definition, index, stored, carried, within), within)
+    }
   }
-  walk({ ...selection, count: 1 }, models)
+  walk(selection, models, 1)
   return found.length ? found : wargearOf(selection, index, models)
 }
 
