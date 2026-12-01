@@ -16,11 +16,10 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
   const loaded = loadCatalogue(editionDirectory(source, edition), edition.edition)!
   const { read, confirm, readBase, unsure } = optionLoadouts(loaded.index, vsDefinitionsOf(loaded)!)
 
-  // fieldedCount reads the collective laspistol in each Sergeant's bundle as the unit's one; once the core reads it per
-  // Sergeant, this key matches.
-  it('tells the collective laspistols of two Sergeants, which the core counts as one, from a map fault', () => {
+  // Each of two Sergeants takes a bundle holding a collective laspistol, which BattleScribe stores as one Sergeant's.
+  it("matches the collective laspistols in two Sergeants' bundles, one for each Sergeant", () => {
     const key = 'a248-ec80-fb12-ee06/6f72-94d9-b0df-e130/4526-6733-6376-9282/7b3a-d2ff-caa-5e40|9142-cd28-1254-6c47'
-    expect(read(options['7b5-9080-f871-aff9']!, '7b5-9080-f871-aff9', key).status).toBe('core-count')
+    expect(read(options['7b5-9080-f871-aff9']!, '7b5-9080-f871-aff9', key).status).toBe('match')
   })
 
   // The Battle Sister with a special weapon is fielded through the squad's spread; the key below swaps the meltagun its
