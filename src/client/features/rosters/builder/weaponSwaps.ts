@@ -299,6 +299,7 @@ export function weaponSwaps(
     }),
   )
   const breaks = (move: SwapMove) => move.losses.some((loss) => setParts.has(loss.key))
+  const backOnly = (move: SwapMove) => move.gains.every((gain) => starting.has(gain.key))
 
   // The datasheet's reading order: each starting weapon, then what can take its place, extras after what they join.
   const order: string[] = []
@@ -347,6 +348,8 @@ export function weaponSwaps(
             .filter((move) => move.gains.some((gain) => gain.key === key) && breaks(move))
             .sort(
               (left, right) =>
+                // A weapon the model starts with comes back by putting the set down, not by taking something else too.
+                Number(starting.has(key) && !backOnly(left)) - Number(starting.has(key) && !backOnly(right)) ||
                 Number(left.gone.length > 1) - Number(right.gone.length > 1) ||
                 left.gains.length + left.losses.length - (right.gains.length + right.losses.length),
             )[0] ?? null)
@@ -409,6 +412,10 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
     if (heldCount(key) !== [...mates].reduce((total, mate) => total + heldCount(mate), 0)) return []
     return [{ key, name: piece.name, mates }]
   })
+  // Pieces that only ever go together ride on the first of them, which keeps its row.
+  const riding = new Set(riders.map((rider) => rider.key))
+  for (const rider of riders) if ([...rider.mates].every((mate) => riding.has(mate))) riding.delete(rider.key)
+  riders.splice(0, riders.length, ...riders.filter((rider) => riding.has(rider.key)))
   if (!riders.length) return rows
   const held = (key: string) => heldCount(key) > 0
   return rows

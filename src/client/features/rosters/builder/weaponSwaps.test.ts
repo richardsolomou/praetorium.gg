@@ -258,4 +258,19 @@ describe('weapon swaps', () => {
     )
     expect(weaponSwaps(model, choices, weapons).find((row) => row.name === 'Storm Shield')?.count).toBe(2)
   })
+  it('draws two pieces that only go together on one row', () => {
+    const { model, choices } = card(
+      ['Bolt Pistol', 'Storm Shield'],
+      [{ ...group('both', 'Bolt Pistol and Storm Shield', ['Plasma Pistol']), replaces: [piece('Bolt Pistol'), piece('Storm Shield')] }],
+    )
+    expect(weaponSwaps(model, choices, weapons).map((row) => row.name)).toContain('Bolt Pistol and Storm Shield')
+  })
+
+  it('gives back a starting weapon by putting down the set that took it', () => {
+    const { row } = rowsOf({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
+    expect(said(row('Master-crafted Bolter').tap)).toEqual({
+      gains: ['Bolt Pistol', 'Master-crafted Bolter'],
+      losses: ['Master-crafted Power Weapon', 'Neo-volkite Pistol'],
+    })
+  })
 })
