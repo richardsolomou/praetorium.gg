@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.12 (2026-12-01)
+
+### Patch Changes
+
+- 4520453: [rosters] A copied roster no longer names the list it was copied from under its name.
+
 ## 0.287.11 (2026-12-01)
 
 ### Patch Changes
