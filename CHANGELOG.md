@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.287.7 (2026-12-01)
+
+### Patch Changes
+
+- 629773b: [simulator] Weapons an Enhancement gives, such as Imperium's Sword, now fight in the simulator.
+- 629773b: [assistant] An assistant's combat simulation names the Enhancement a unit takes in its own selections, not only one the assistant names for it.
+
 ## 0.287.6 (2026-12-01)
 
 ### Patch Changes
