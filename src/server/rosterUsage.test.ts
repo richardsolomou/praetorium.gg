@@ -365,6 +365,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
                   cost('host.guards', 3),
                   cost('host.wardens', 5),
                   cost('host.packs', 5),
+                  cost('host.teams', 3),
                 ],
               },
             ],
@@ -379,6 +380,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.guards': record('Guards', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
             'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
             'host.packs': record('Packs', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+            'host.teams': record('Teams', { faction: 'host', keywords: ['INFANTRY'], sizes: [3], wargear: { 'host.teams.banner': 1 } }),
           },
           model: {
             'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
@@ -406,6 +408,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.wardens.terminator': record('Terminator', { unit: 'host.wardens', min: 4, max: 4, wargear: { 'host.wardens.claws': 1 } }),
             'host.packs.leader': record('Pack Leader', { unit: 'host.packs', min: 1, max: 1, wargear: { 'host.packs.claws': 1 } }),
             'host.packs.terminator': record('Pack Terminator', { unit: 'host.packs', min: 4, max: 4, wargear: { 'host.packs.claws': 1 } }),
+            'host.teams.sergeant': record('Team Sergeant', { unit: 'host.teams', min: 1, max: 1, wargear: {} }),
+            'host.teams.trooper': record('Team Trooper', { unit: 'host.teams', min: 2, max: 2, wargear: {} }),
           },
           wargear: {
             [shield]: record('Relic Shield', { rules: [shield] }),
@@ -416,6 +420,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.wardens.claws': record('Claws', {}),
             [ward]: record('Storm Shield', { rules: [ward] }),
             'host.packs.claws': record('Claws', {}),
+            'host.teams.banner': record('Banner', {}),
           },
           'roster-option': {
             'host.captain.shield-swap': record('Shield swap', {
@@ -455,6 +460,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
           guards: 'host.guards',
           wardens: 'host.wardens',
           packs: 'host.packs',
+          teams: 'host.teams',
         },
         enhancements: {},
       },
@@ -467,6 +473,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
           guards: 'Guards',
           wardens: 'Wardens',
           packs: 'Packs',
+          teams: 'Teams',
         })[id],
     ),
     facts: {
@@ -551,13 +558,34 @@ describe('the wounds a battle freezes for a VS pick', () => {
             unitLine('pack-shield-line', 'Pack Terminator w/ storm shield', '4'),
           ],
         },
+        // The unit holds a banner of its own, which no model carries.
+        {
+          id: 'teams',
+          name: 'Teams',
+          type: 'unit',
+          profiles: [unitLine('team-sergeant-line', 'Team Sergeant', '2'), unitLine('team-trooper-line', 'Team Trooper', '2')],
+        },
       ],
     }),
     vsRoster,
     vsProfiles: {
-      units: { packs: 'host.packs' },
+      units: { packs: 'host.packs', teams: 'host.teams' },
       lines: {
         'host.packs': { models: [], unit: [vsLine('host.packs', 'Packs', ['host.packs.leader', 'host.packs.terminator'])], weapons: [] },
+        'host.teams': {
+          models: [],
+          unit: [
+            {
+              ...vsLine('host.teams.sergeant', 'Team Sergeant', ['host.teams.sergeant']),
+              values: { toughness: '3', save: '5+', wounds: '2' },
+            },
+            {
+              ...vsLine('host.teams.trooper', 'Team Trooper', ['host.teams.trooper']),
+              values: { toughness: '3', save: '5+', wounds: '2' },
+            },
+          ],
+          weapons: [],
+        },
       },
     },
   }
@@ -680,5 +708,10 @@ describe('the wounds a battle freezes for a VS pick', () => {
       { entryId: 'packs', vs: { models: { 'host.packs.leader': 1, 'host.packs.terminator': 4 }, options: {} } },
     ])
     expect(units[0]?.modelLines?.map((line) => line.wounds)).toEqual([3, 3])
+  })
+
+  it('freezes a unit holding wargear of its own at the wounds every model shares', async () => {
+    const units = await fielding([{ entryId: 'teams', vs: { models: { 'host.teams.sergeant': 1, 'host.teams.trooper': 2 }, options: {} } }])
+    expect(units[0]?.wounds).toBe(2)
   })
 })
