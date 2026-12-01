@@ -17,7 +17,6 @@ export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>, 
   const profiles = sheet.profiles.filter((profile) => datasheetProfileKindOf(profile) === 'unit')
   const held = profiles.map(() => 0)
   for (const carrier of carriers) {
-    if (carrier.unitWide) continue
     const lines = carrierModelProfiles(carrier, profiles)
     if (lines.length === 1) held[lines[0]!]! += carrier.models
   }
