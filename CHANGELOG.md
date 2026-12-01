@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.9 (2026-12-01)
+
+### Patch Changes
+
+- 016a153: [rosters] A squad given a different weapon on some of its models, such as Invader ATVs with one multi-melta, keeps every model's own gear.
+
 ## 0.285.8 (2026-12-01)
 
 ### Patch Changes

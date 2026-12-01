@@ -2,10 +2,10 @@ import { datasheetCharacteristicKind } from '../../src/core/datasheetStructure'
 import { routeSlug } from '../../src/core/slug'
 import { same } from '../../src/shared/vsDataModelNames'
 
-type UnitLine = { name: string; values: readonly { name: string; value: string }[] }
+export type UnitLine = { name: string; values: readonly { name: string; value: string }[] }
 
 /** A line's characteristics by kind, in no order, as the catalogue may print a save before the base size a VS build puts it after. */
-const valuesOf = (line: UnitLine) =>
+export const valuesOf = (line: UnitLine) =>
   line.values
     .map((value) => {
       const kind = datasheetCharacteristicKind(value.name)
