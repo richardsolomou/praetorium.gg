@@ -71,18 +71,18 @@ it('counts only lists legal today, so a points rise never marks units from lists
   expect(unitCounts(lists, '470a-6daa-9014-12df')).toEqual({ lists: 1, units: { sammael: 1 } })
 })
 
-it('pages through eighth-place lists in Discover without including them in the top-four sample', () => {
+it('pages through tenth-place lists in Discover without including them in the top-four sample', () => {
   const faction = '470a-6daa-9014-12df'
   const winner = list('winner', faction, ['outriders'])
-  const eighth = { ...list('eighth', faction, ['sammael']), placing: 8 }
-  const lists = [winner, eighth]
-  const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 8, id: 'before' } })
+  const tenth = { ...list('tenth', faction, ['sammael']), placing: 10 }
+  const lists = [winner, tenth]
+  const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 10, id: 'before' } })
 
-  expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['eighth'])
+  expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['tenth'])
   expect(unitCounts(lists, faction)).toEqual({ lists: 1, units: { outriders: 1 } })
 })
 
-it('imports eighth-place roster text at 16 players and keeps a smaller event to four', async () => {
+it('imports tenth-place roster text at 16 players and keeps a smaller event to four', async () => {
   const event = (player_count: number) => ({
     eventId: `event-${player_count}`,
     name: `Event ${player_count}`,
@@ -90,7 +90,7 @@ it('imports eighth-place roster text at 16 players and keeps a smaller event to 
     date: '2026-11-07',
     rounds: 5,
     player_count,
-    players: [4, 8, 9].map((ranking) => ({
+    players: [4, 10, 11].map((ranking) => ({
       id: `list-${player_count}-${ranking}`,
       ranking,
       record: 'W3 L2 D0',
@@ -102,23 +102,25 @@ it('imports eighth-place roster text at 16 players and keeps a smaller event to 
     texts.set(id, text)
   })
 
-  expect(imported.map(({ source, players }) => [source, players.map(({ ranking, list }) => [ranking, texts.get(list)])])).toEqual([
-    ['listhammer', [[4, 'Roster 15-4']]],
+  expect(imported.map(({ source, players }) => [source, players.map(({ ranking, list: listId }) => [ranking, texts.get(listId)])])).toEqual(
     [
-      'listhammer',
+      ['listhammer', [[4, 'Roster 15-4']]],
       [
-        [4, 'Roster 16-4'],
-        [8, 'Roster 16-8'],
+        'listhammer',
+        [
+          [4, 'Roster 16-4'],
+          [10, 'Roster 16-10'],
+        ],
       ],
     ],
-  ])
+  )
 })
 
-it('keeps the existing link for a finish covered by two sources and adds an eighth-place list', async () => {
+it('keeps the existing link for a finish covered by two sources and adds a tenth-place list', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
   const url = 'https://www.bestcoastpairings.com/event/gt'
-  const event = { eventId: 'gt', name: 'GT', date: '2026-11-07', url, rounds: 5, player_count: 16 }
+  const event = { eventId: 'gt', name: 'GT', date: new Date().toISOString().slice(0, 10), url, rounds: 5, player_count: 16 }
   const record = 'W3 L2 D0'
   await fs.mkdir(path.join(directory, 'lists'))
   await fs.writeFile(path.join(directory, 'lists', `${id}.txt`), 'Existing roster text')
@@ -136,16 +138,24 @@ it('keeps the existing link for a finish covered by two sources and adds an eigh
         ...event,
         players: [
           { id: 'existing', ranking: 4, record: '3–2', text: 'Existing roster text' },
-          { id: 'new', ranking: 8, record, text: 'Eighth-place roster text' },
+          { id: 'new', ranking: 10, record, text: 'Tenth-place roster text' },
         ],
+      },
+      {
+        ...event,
+        eventId: 'old-gt',
+        url: 'https://www.bestcoastpairings.com/event/old-gt',
+        date: '2025-01-01',
+        players: [{ id: 'old', ranking: 1, record, text: 'Old roster text' }],
       },
     ]),
     objects,
   )
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    if (String(input).endsWith('/topfour.json')) return Response.json([{ ...event, players: [{ ranking: 4, record, list: id }] }])
-    if (String(input).startsWith('https://miniheadquarters.com/')) return new Response('<html></html>')
-    throw new Error(`Unexpected request for ${String(input)}`)
+    const requestedUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (requestedUrl.endsWith('/topfour.json')) return Response.json([{ ...event, players: [{ ranking: 4, record, list: id }] }])
+    if (requestedUrl.startsWith('https://miniheadquarters.com/')) return new Response('<html></html>')
+    throw new Error(`Unexpected request for ${requestedUrl}`)
   })
   try {
     await refreshWinningLists(directory, objects, { publish: true })
@@ -155,11 +165,11 @@ it('keeps the existing link for a finish covered by two sources and adds an eigh
     await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: verdicts }))
 
     const finished = await finishedLists(directory)
-    expect(finished?.lists.map(({ placing, event }) => [placing, event.source])).toEqual([
+    expect(finished?.lists.map(({ placing, event: placingEvent }) => [placing, placingEvent.source])).toEqual([
       [4, '40kstats'],
-      [8, 'listhammer'],
+      [10, 'listhammer'],
     ])
-    expect(finished?.topFour.map(({ id }) => id)).toEqual([id])
+    expect(finished?.topFour.map((entry) => entry.id)).toEqual([id])
     expect(await objects.list('listhammer-input/')).toHaveLength(1)
   } finally {
     fetch.mockRestore()
@@ -222,7 +232,7 @@ it('shows a list placed at two events once, at the newer one', async () => {
   const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
   await fs.writeFile(
     path.join(directory, 'events.json'),
-    JSON.stringify([{ ...placing('newer', '2026-11-14', 8), player_count: 16 }, placing('older', '2026-11-07', 2)]),
+    JSON.stringify([{ ...placing('newer', '2026-11-14', 10), player_count: 16 }, placing('older', '2026-11-07', 2)]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 

@@ -239,7 +239,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         <section>
           <SectionHeading title="Tournament lists" count={lists ? shown.length : undefined} className="mb-1" />
           <p className="text-xs text-dim">
-            Browse published top-eight lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
+            Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
             events. Sources include <TournamentListSources />. Lists that are no longer legal are marked.
           </p>
           <div className="mt-3 space-y-3">

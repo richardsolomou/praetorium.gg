@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { TOP_TOURNAMENT_PLACING, tournamentPlacingLimit } from '../core/tournamentDiscovery'
+import { TOP_TOURNAMENT_PLACING, TOURNAMENT_LIST_WINDOW_DAYS, tournamentPlacingLimit } from '../core/tournamentDiscovery'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 
@@ -10,8 +10,6 @@ export const MINI_HEADQUARTERS = 'https://miniheadquarters.com'
 const TOURNAMENTS = `${MINI_HEADQUARTERS}/tournaments/individual`
 const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
 const PAUSE_MS = 1000
-/** As far back as 40k Stats' placings reach, so neither source outweighs the other with older events. */
-const WINDOW_DAYS = 180
 /** Results and lists can be published after an event ends, so one without them is checked again until it is this old. */
 const SETTLED_DAYS = 14
 const MAX_PAGES = 20
@@ -112,7 +110,7 @@ export async function miniHeadquartersEvents(
 ): Promise<{ events: MiniHeadquartersEvent[]; failure: unknown }> {
   const cache = path.join(directory, 'miniheadquarters')
   await fs.mkdir(cache, { recursive: true })
-  const since = daysBefore(now, WINDOW_DAYS)
+  const since = daysBefore(now, TOURNAMENT_LIST_WINDOW_DAYS)
   let failure: unknown = null
   try {
     await fetchNewEvents(cache, writeList, now, since)

@@ -6,7 +6,7 @@ import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { rosterUseProblem } from '../core/rosterLegality'
-import { TOP_TOURNAMENT_PLACING, tournamentPlacingLimit } from '../core/tournamentDiscovery'
+import { TOP_TOURNAMENT_PLACING, TOURNAMENT_LIST_WINDOW_DAYS, tournamentPlacingLimit } from '../core/tournamentDiscovery'
 import { saveRosterSchema } from '../contracts/schemas'
 import { version as release } from '../../package.json'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -173,7 +173,9 @@ export async function refreshWinningLists(
     await writeWhole(listhammerFile(directory), JSON.stringify({ events: listhammer, imports: [...imports] }))
   }
   const supported = [...placings, ...events.parse(french.events)]
-  const all = [...supported, ...(await supplementalPlacings(directory, supported, listhammer))].toSorted((left, right) =>
+  const since = new Date(Date.now() - TOURNAMENT_LIST_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const recent = listhammer.filter((event) => event.date >= since)
+  const all = [...supported, ...(await supplementalPlacings(directory, supported, recent))].toSorted((left, right) =>
     right.date.localeCompare(left.date),
   )
   await writeWhole(eventsFile(directory), JSON.stringify(all))
@@ -307,7 +309,7 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
       if (alreadyShown && !inTopFour) continue
       const entry = placed(list, player.list, event, player)
       if (!alreadyShown) found.set(player.list, entry)
-      // An eighth-place run of the same roster must not hide an earlier top-four finish from the stats.
+      // A tenth-place finish of the same roster must not hide an earlier top-four finish from the stats.
       if (inTopFour) topFour.set(player.list, entry)
     }
   const sorted = (entries: Map<string, WinningList>) =>
