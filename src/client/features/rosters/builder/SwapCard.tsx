@@ -208,9 +208,9 @@ export function TakenMark({ optional, taken, count }: { optional: boolean; taken
 }
 
 /** What a pick brings besides the weapon pressed and what rides with it, what it takes away, and what it costs. */
-function Delta({ move, weapon, riders = [] }: { move: SwapMove; weapon: string; riders?: readonly string[] }) {
+function Delta({ move, weapon, riders }: { move: SwapMove; weapon: string; riders?: readonly string[] }) {
   const gains = move.gains.flatMap((gain) =>
-    riders.includes(gain.key) ? [] : gain.key === weapon ? (gain.count > 1 ? [{ ...gain, count: gain.count - 1 }] : []) : [gain],
+    riders?.includes(gain.key) ? [] : gain.key === weapon ? (gain.count > 1 ? [{ ...gain, count: gain.count - 1 }] : []) : [gain],
   )
   // A pick that only adds says nothing: every one that takes something away says what.
   if (!gains.length && !move.losses.length && !move.points) return null

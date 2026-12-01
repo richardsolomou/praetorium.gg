@@ -162,9 +162,9 @@ export function countedCard(
 /** The counts one more of `option` leaves, where its group has room and nothing else gives way; else none. */
 export function oneMore(choice: LoadoutChoice, option: LoadoutOption): SpreadUpdate {
   const substitutes = choice.options.some((candidate) => candidate.wholeSquad)
-  const counted = choice.options.filter((candidate) => !substitutes || !candidate.wholeSquad).map((candidate) => candidate.id)
+  const pooled = choice.options.filter((candidate) => !substitutes || !candidate.wholeSquad).map((candidate) => candidate.id)
   return (counts) => {
-    const taken = sum(counted.map((id) => counts[id] ?? 0))
+    const taken = sum(pooled.map((id) => counts[id] ?? 0))
     if ((counts[option.id] ?? 0) >= option.max || taken >= choice.room) return null
     return { ...counts, [option.id]: (counts[option.id] ?? 0) + 1 }
   }

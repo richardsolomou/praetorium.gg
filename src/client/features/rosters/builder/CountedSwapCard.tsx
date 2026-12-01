@@ -7,6 +7,8 @@ import { Chips, TakenMark } from './SwapCard'
 import { useCompactLoadout } from './compactLoadout'
 import { type CapLine, countedCard, type CountedGroup, type CountedRow, oneLess, oneMore, wholeSquad, wholeSquadDown } from './countedSwaps'
 
+const takesAll = () => true
+
 /**
  * A card of several bodies or mounts, or of answers the whole squad gives at once, in the swap card's terms: what each
  * option takes away is on it before it is pressed, and the cap its rows share is said above them. The reasoning lives in
@@ -20,8 +22,8 @@ export function CountedSwapCard({
   rules,
   onChoose,
   onSpread,
-  takesSpread = () => true,
-  takesSteps = () => true,
+  takesSpread = takesAll,
+  takesSteps = takesAll,
   editable,
   controlsDisabled = false,
   optionNote,
