@@ -5,7 +5,7 @@ import { modelProfileOf } from '../src/core/definitions'
 import { battleSizeSelection, type Selection } from '../src/core/evaluate'
 import { buildUnit, type RosterPick, type VsPick } from '../src/core/roster'
 import { builtPickSelections } from '../src/core/rosterSelections'
-import { legacyOptionSelections, legacyOptionsSchema } from '../src/core/legacyIds'
+import { legacyModelsSchema, legacyOptionSelections, legacyOptionsSchema } from '../src/core/legacyIds'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
 import { type Counts, vsDataConstructionSchema, vsDataDefinitions, type VsDataDefinitions } from '../src/core/vsDataConstruction'
@@ -23,8 +23,8 @@ import { inBook } from '../src/shared/vsDataPoints'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
-import { catalogueUnitErrors, legacyIds, modelsByName, specialOf } from './lib/vsDataRosters'
-import { vsModels } from '../src/shared/importedVsPicks'
+import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
+import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, sorted, vsBag } from '../src/shared/vsDataSolver'
@@ -75,6 +75,9 @@ const editions = catalogueEditionLoaders(
 const ids = legacyIds()
 const map = legacyOptionsSchema.parse(
   JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json'), 'utf8')),
+).units
+const modelMap = legacyModelsSchema.parse(
+  JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/models.json'), 'utf8')),
 ).units
 
 type Outcome = {
@@ -239,7 +242,10 @@ function translate({
   // A unit today's checks refuse keeps that verdict on BSData: VS Data accepting its translation would change what was saved.
   const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection)
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
-  const models = vsModels(definitions, unit, modelsByName(built.selection, loaded.index), priced.size.models)
+  // The frozen model map, like the per-choice map, reads the current rules version only.
+  const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)
+  const kindsRead = placeModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
+  const models = vsModels(definitions, unit, kindsRead.named, priced.size.models, kindsRead.placed)
   if (!models)
     return {
       outcome: 'unmatched',
