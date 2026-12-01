@@ -1240,35 +1240,37 @@ function calculateRoster(
             }),
         }
       })
-      // An Enhancement the unit's catalogue tree is forced to take, as each C'tan's in Pantheon of Woe, is no choice to offer.
+      // An Enhancement the unit's catalogue tree is forced to take, as each C'tan's in Pantheon of Woe, is no choice to offer:
+      // its entry in that tree gives its cost, and the frozen maps its VS Data record by that entry's id.
       const offered = new Set(
         describedChoices.flatMap((choice) =>
           choice.kind === 'enhancement' ? choice.options.filter((option) => option.count > 0).map((option) => cardName(option.name)) : [],
         ),
       )
+      const treeEntries = new Map<string, string>()
+      const walk = (node: Selection) => {
+        const definition = loaded.index.definitions.get(node.id)
+        const name = definition && (targetOf(definition, loaded.index.definitions).name ?? definition.name)
+        if (name) treeEntries.set(cardName(name), node.id)
+        node.selections?.forEach(walk)
+      }
+      if (!isVsOnlyEntry(unit.entryId)) walk(catalogueTreeOf(unit))
       const fixedEnhancements = selectedEnhancements
         .filter((name) => !offered.has(cardName(name)))
         .map((name) => {
-          const [forced] = detachmentSpecials.flatMap(({ option, catalogue }) =>
-            (catalogue?.forcedEnhancements ?? [])
-              .filter((enhancement) => cardName(enhancement.name) === cardName(name))
-              .map((enhancement) => ({ ...enhancement, detachment: option.id })),
-          )
-          const description = forced?.description ?? findEnhancementDescription(enhancementDescriptions, chosen, name)
-          const detachment = forced?.detachment ?? enhancementDetachment('', name)
-          const vsDetachment = detachment && loaded.vsRoster?.detachments[detachment]
-          const vsDataId = vsDetachment
-            ? vsDefinitionsOf(loaded)
-                ?.all('enhancement')
-                .find((enhancement) => enhancement.data.detachment === vsDetachment && cardName(enhancement.name) === cardName(name))?.id
-            : undefined
+          const entryId = treeEntries.get(cardName(name))
+          const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
+          const cost = entry && targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
+          const filed = entryId ? vsDataEnhancement(entryId) : undefined
+          const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
+          const detachment = filed?.detachment ?? enhancementDetachment(entryId ?? '', name)
           return {
             name,
-            points: forced?.points ?? 0,
+            points: cost?.value ?? 0,
             description,
             keywordRules: rulesReferencedIn(loaded, [description]),
             ...(detachment ? { detachment } : {}),
-            ...(vsDataId ? { vsDataId } : {}),
+            ...(filed ? { vsDataId: filed.vsDataId } : {}),
           }
         })
       const models = modelKindsFor(unit)
