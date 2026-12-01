@@ -42,8 +42,8 @@ const { read, unsure, confirm, readBase } = optionLoadouts(loaded.index, definit
 /** Base differences where VS Data is right and BSData wrong, each with the card that shows it (build and names only). */
 const RULED: Ruling[] = []
 
-const tally = { match: 0, fielded: 0, unread: 0, differs: 0, 'core-count': 0, copies: 0 }
-const bases = { match: 0, unread: 0, differs: 0, 'core-count': 0, ruled: 0 }
+const tally = { match: 0, fielded: 0, unread: 0, differs: 0, copies: 0 }
+const bases = { match: 0, unread: 0, differs: 0, ruled: 0 }
 const differingBases: string[] = []
 const differing: string[] = []
 const guessed: string[] = []
@@ -54,7 +54,7 @@ for (const [mapKey, entry] of Object.entries(entries)) {
   if (entry.base !== 'unmatched') {
     const reading = readBase(entry, mapKey, RULED)
     bases[reading.status]++
-    if (reading.status === 'differs' || reading.status === 'core-count')
+    if (reading.status === 'differs')
       differingBases.push(
         [
           reading.status,
@@ -89,7 +89,7 @@ for (const [mapKey, entry] of Object.entries(entries)) {
           'a single pick on an entry of several copies, which the reader applies once',
         ].join('\t'),
       )
-    else if (reading.status === 'differs' || reading.status === 'core-count')
+    else if (reading.status === 'differs')
       differing.push(
         [reading.status, entry.unit, mapKey, key, `${reading.size} models`, `VS Data: ${reading.vs}`, `BSData: ${reading.bsdata}`].join(
           '\t',
@@ -97,13 +97,13 @@ for (const [mapKey, entry] of Object.entries(entries)) {
       )
   }
 }
-const checked = tally.match + tally.fielded + tally.unread + tally.differs + tally['core-count'] + tally.copies
+const checked = tally.match + tally.fielded + tally.unread + tally.differs + tally.copies
 console.log(
-  `${checked} mapped keys: ${tally.match} matching, ${tally.fielded} the fielding's own option (read with the base), ${tally.unread} unread, ${tally.differs} differing, ${tally['core-count']} differing only by the core's collective count, ${tally.copies} a single pick the reader applies once for several copies`,
+  `${checked} mapped keys: ${tally.match} matching, ${tally.fielded} the fielding's own option (read with the base), ${tally.unread} unread, ${tally.differs} differing, ${tally.copies} a single pick the reader applies once for several copies`,
 )
 for (const line of differing) console.log(line)
 console.log(
-  `${bases.match + bases.unread + bases.differs + bases['core-count'] + bases.ruled} mapped bases: ${bases.match} matching at every size, ${bases.unread} unread, ${bases.differs} differing, ${bases['core-count']} differing only by the core's collective count, ${bases.ruled} ruled`,
+  `${bases.match + bases.unread + bases.differs + bases.ruled} mapped bases: ${bases.match} matching at every size, ${bases.unread} unread, ${bases.differs} differing, ${bases.ruled} ruled`,
 )
 for (const line of differingBases) console.log(line)
 console.log(`${guessed.length} unsure, passing a required group with no default (${confirmed} more confirmed)`)

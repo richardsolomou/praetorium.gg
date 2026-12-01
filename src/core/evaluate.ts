@@ -27,7 +27,7 @@ import {
   type ModifierGroup,
   type Repeat,
 } from './catalogue'
-import { fieldedCount, scaleOf } from './collective'
+import { fieldedCount, fieldedPerStored, scaleOf } from './collective'
 import { remember } from './collections'
 import { withoutFactionPrefix } from './name'
 
@@ -1041,7 +1041,7 @@ function build(selection: Selection, parent: Node, index: CatalogueIndex, census
   }
 
   const count = selection.count ?? 1
-  const fielded = fieldedCount(definition, index.definitions.get(parent.id), index, count, parent.fielded)
+  const fielded = fieldedCount(definition, index.definitions.get(parent.id), index, count, parent.fielded, perStoredAt(parent, index))
   const node: Node = { target, order: counter.next++, link, id: selection.id, count, fielded, parent, children: [] }
   node.children = (selection.selections ?? [])
     .map((child) => build(child, node, index, census, counter))
@@ -1050,6 +1050,10 @@ function build(selection: Selection, parent: Node, index: CatalogueIndex, census
 }
 
 const isLink = (definition: Definition): definition is EntryLink => 'targetId' in definition
+
+/** What the totals a node holds scale by. */
+const perStoredAt = (node: Node, index: CatalogueIndex): number =>
+  fieldedPerStored(index.definitions.get(node.id), index, node.count, node.fielded, node.parent ? perStoredAt(node.parent, index) : 1)
 
 /** Only entries carry an entry type; a group is the container around them. */
 const isGroup = (node: Node) => node.target.type === undefined
