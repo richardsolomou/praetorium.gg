@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.17 (2026-12-01)
+
+### Patch Changes
+
+- 722d415: [rosters] Units whose options only partly match the catalogue now show the wargear you chose, where that keeps the unit's models.
+
 ## 0.285.16 (2026-12-01)
 
 ### Patch Changes
