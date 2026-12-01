@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.287.0 (2026-12-01)
+
+### Minor Changes
+
+- 29bd7be: [rosters] A new compact loadout view tags each weapon as ranged or melee and folds its profiles away, set from the unit pane or the roster menu's Display section.
+- 29bd7be: [rosters] Every unit's loadout now lists each weapon once, with what an option replaces and how many the unit can take shown before you press it.
+- 29bd7be: [simulator] The simulator's loadout uses the same weapon cards as the roster builder.
+
+### Patch Changes
+
+- 29bd7be: [rosters] Reading a unit now shows its weapons under the same Loadout, Ranged and Melee headings as building it.
+- 85b8d2a: [rosters] Reviewing a roster setup change now lists the Enhancements it takes off units added from the current datasheets.
+- 29bd7be: [rosters] A Shield-Captain's Praesidium Shield now shares a row with the weapon it comes with, and its points show on that row.
+- 29bd7be: [rosters] The points shown under your last weapon swap no longer include an Enhancement or upgrade picked afterwards.
+- 29bd7be: [rosters] Wargear such as a Cadian Vox-caster now shows its rule under its row before you take it.
+
 ## 0.286.0 (2026-12-01)
 
 ### Minor Changes
