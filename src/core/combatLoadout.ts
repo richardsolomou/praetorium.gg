@@ -86,7 +86,7 @@ function definitionProfiles(definition: Definition, index: CatalogueIndex): Prof
   return [...found.values()]
 }
 
-function weaponProfiles(definition: Definition, index: CatalogueIndex): Profile[] {
+export function weaponProfiles(definition: Definition, index: CatalogueIndex): Profile[] {
   return definitionProfiles(definition, index).filter((profile) => {
     return weaponPhase(profile.typeName ?? '') !== null && !referenceOnlyWeapon(profile.name ?? '')
   })
