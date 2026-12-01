@@ -35694,6 +35694,22 @@
       "unit": "tyranids.broodlord",
       "unmatched": []
     },
+    "b0ae-12a5-c84-ea45/bae0-e71d-e269-e7af": {
+      "choices": {
+        "378d-9a17-1665-b19d|483c-496e-2bd2-e86d": {
+          "options": {
+            "astra-militarum.ministorum-priest.ministorum-priest-zealots-vindictor": {
+              "astra-militarum.ministorum-priest.holy-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "378d-9a17-1665-b19d|9d92-f59c-e9fb-6457": {
+          "options": {}
+        }
+      },
+      "unit": "astra-militarum.ministorum-priest",
+      "unmatched": []
+    },
     "b0b0-e68a-cf7a-20f8": {
       "choices": {
         "aadd-6ea5-a13a-2cbf/ebac-f97c-a529-97f2/c1cd-7e0e-e7c8-4cd7|befd-b1f1-66e6-e5b3": {
@@ -36204,6 +36220,48 @@
     "b391-1ca8-ca39-ece7": {
       "choices": {},
       "unit": "grey-knights.brotherhood-champion",
+      "unmatched": []
+    },
+    "b39e-4401-8f3e-fdf7/b5c8-8283-a1da-d5a1": {
+      "choices": {
+        "3610-79a8-91cf-97bc/d873-44dc-54cb-a042|f09e-982f-65f5-728f": {
+          "options": {}
+        },
+        "94a4-4e64-a0ce-b2d1|94a4-4e64-a0ce-b2d1": {
+          "options": {
+            "adepta-sororitas.sanctifiers.sanctifier-sanctifier-melee-weapon": {
+              "adepta-sororitas.sanctifiers.close-combat-weapon-and-ministorum-hand-flamer": 1
+            }
+          }
+        },
+        "f3f0-3f6f-7247-8073|f3f0-3f6f-7247-8073": {
+          "options": {
+            "adepta-sororitas.sanctifiers.sanctifier-sanctifier-melee-weapon": {
+              "adepta-sororitas.sanctifiers.close-combat-weapon-and-simulacrum-imperialis": 1
+            }
+          }
+        }
+      },
+      "unit": "adepta-sororitas.sanctifiers",
+      "unmatched": [
+        "3610-79a8-91cf-97bc/882e-6343-ba20-3dcb|882e-6343-ba20-3dcb",
+        "3610-79a8-91cf-97bc/d873-44dc-54cb-a042|abf2-e2c6-0000-4634"
+      ]
+    },
+    "b39e-4401-8f3e-fdf7/bae0-e71d-e269-e7af": {
+      "choices": {
+        "378d-9a17-1665-b19d|483c-496e-2bd2-e86d": {
+          "options": {
+            "adepta-sororitas.ministorum-priest.ministorum-priest-zealots-vindictor": {
+              "adepta-sororitas.ministorum-priest.holy-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "378d-9a17-1665-b19d|9d92-f59c-e9fb-6457": {
+          "options": {}
+        }
+      },
+      "unit": "adepta-sororitas.ministorum-priest",
       "unmatched": []
     },
     "b3a8-4106-40fb-3b68": {
@@ -50479,6 +50537,49 @@
         }
       },
       "unit": "astra-militarum.commissar",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/155b-1e42-3f86-598c": {
+      "choices": {},
+      "unit": "deathwatch.watch-master",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/9477-fc22-9705-df3c": {
+      "choices": {},
+      "unit": "deathwatch.watch-captain-artemis",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/d7fd-0cd9-53ee-97b1": {
+      "choices": {
+        "d2a4-578b-e7d2-ed3a/96d3-cc3b-433c-fb4f|8817-444f-e500-aeef": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-blackstar-rocket-launcher": {
+              "deathwatch.corvus-blackstar.2-stormstrike-missile-launcher": 1
+            }
+          }
+        },
+        "d2a4-578b-e7d2-ed3a/96d3-cc3b-433c-fb4f|bb47-b401-917e-a7be": {
+          "options": {}
+        },
+        "d2a4-578b-e7d2-ed3a/ad85-69a3-97af-48d5|dbfb-a0f3-e4b6-0dfd": {
+          "options": {}
+        },
+        "d2a4-578b-e7d2-ed3a/ad85-69a3-97af-48d5|e3bd-7e14-38c8-ff49": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-twin-assault-cannon": {
+              "deathwatch.corvus-blackstar.twin-lascannon": 1
+            }
+          }
+        },
+        "d2a4-578b-e7d2-ed3a|b638-8b43-0d40-58e7": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-wargear": {
+              "deathwatch.corvus-blackstar.hurricane-bolter": 1
+            }
+          }
+        }
+      },
+      "unit": "deathwatch.corvus-blackstar",
       "unmatched": []
     },
     "f89d-80b7-730f-0d1b": {
