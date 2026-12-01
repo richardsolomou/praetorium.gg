@@ -27,23 +27,26 @@ sys.path.insert(0, "/usr/local/libexec/praetorium")
 import backupSpacetime as backup
 
 service = sys.argv[1]
+# A deploy in progress waits here, on the host, so a caller needs no other connection to see how the service stands, and
+# the spec is read only once it settles, since a rollback swaps it for the previous one.
+def update_state():
+    return (json.loads(subprocess.check_output(["docker", "service", "inspect", service]))[0].get("UpdateStatus") or {}).get("State", "completed")
+settling = ("updating", "rollback_started")
+deadline = time.time() + 600
+state = update_state()
+while state in settling and time.time() < deadline:
+    print(f"waiting for {service} ({state})", file=sys.stderr, flush=True)
+    time.sleep(10)
+    state = update_state()
+if state in settling:
+    raise SystemExit(f"{service} is still deploying ({state}); try again once it settles")
+print(f"web service {service}: {state}", file=sys.stderr, flush=True)
 def spec(name):
     return json.loads(subprocess.check_output(["docker", "service", "inspect", name]))[0]["Spec"]["TaskTemplate"]["ContainerSpec"]
 web = spec(service)
 env = dict(item.split("=", 1) for item in web["Env"])
 if env.get("APP_URL") != "https://praetorium.gg":
     raise SystemExit("Selected service is not the production Praetorium application")
-# A deploy in progress waits here, on the host, so a caller needs no other connection to see how the service stands.
-def update_state():
-    return (json.loads(subprocess.check_output(["docker", "service", "inspect", service]))[0].get("UpdateStatus") or {}).get("State", "completed")
-settling = ("updating", "rollback_started")
-deadline = time.time() + 600
-while update_state() in settling and time.time() < deadline:
-    time.sleep(10)
-state = update_state()
-if state in settling:
-    raise SystemExit(f"{service} is still deploying ({state}); try again once it settles")
-print(f"web service {service}: {state}", file=sys.stderr, flush=True)
 config = backup.BackupConfig(**json.loads(pathlib.Path("/etc/praetorium-spacetime-backup/production.json").read_text()))
 database = env["SPACETIME_DATABASE"]
 out = gzip.GzipFile(fileobj=sys.stdout.buffer, mode="wb", compresslevel=6)
@@ -132,13 +135,17 @@ const record = z.union([
 export async function downloadProductionCopy(host: string, webService: string, file: string) {
   if (!/^[a-zA-Z0-9_.@-]+$/.test(host) || host.startsWith('-')) throw new Error('Invalid production SSH host')
   if (!/^[a-z][a-z0-9-]+$/.test(webService)) throw new Error('Invalid production web service')
-  const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, `python3 - ${webService}`], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
+  const child = spawn(
+    'ssh',
+    ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=30', host, `python3 - ${webService}`],
+    {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  )
   let failure = ''
   child.stderr.on('data', (chunk: Buffer) => {
     const text = chunk.toString()
-    for (const line of text.split('\n')) if (line.startsWith('web service ')) console.log(line)
+    for (const line of text.split('\n')) if (/^(web service|waiting for) /.test(line)) console.log(line)
     failure = (failure + text).slice(-2_000)
   })
   child.stdin.end(hostScript)
