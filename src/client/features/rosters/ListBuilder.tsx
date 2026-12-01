@@ -109,7 +109,6 @@ type Props = {
   variants?: readonly RosterVariant[]
   /** How this variant's saved row differs from its base's. */
   differences?: NamedRosterDifferences | null
-  /** The readable roster this one was duplicated from. */
   /** The friend lending this reader the roster, who can take it back or have it returned. */
   lentBy?: { id: string; name: string } | null
   editable?: boolean

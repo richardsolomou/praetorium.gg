@@ -251,10 +251,7 @@ export const sharedRoster = createServerFn({ method: 'GET' })
   .handler(({ data }) => rpc(async () => app().service.rosterService.sharedRoster(data.id, await currentUserId())))
 
 /** A reader's access to a roster, with the variant group its owner can switch between. */
-async function rosterAccessDetails(
-  access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>,
-  userId: string | null,
-) {
+async function rosterAccessDetails(access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>, userId: string | null) {
   const owned = access.editable && userId
   const [variants, differences] = await Promise.all([
     owned ? app().service.rosterService.rosterGroup(owned, access.roster) : [],
