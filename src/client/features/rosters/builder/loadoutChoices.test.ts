@@ -90,15 +90,15 @@ const lieutenant = (answers: Record<string, string> = {}) => {
 }
 
 describe('choice card', () => {
-  it('boxes each of an Impulsor’s choices under what it allows, apart from what it carries', () => {
+  it('lists what an Impulsor carries, then boxes each of its choices under what it allows', () => {
     const choices = [
       group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']),
       group('arrays', [], ['Bellicatus Missile Array', 'Orbital Comms Array', 'Ironhail Skytalon Array', 'Shield Dome']),
       group('stubber', [], ['Ironhail Heavy Stubber']),
     ]
     expect(read(choiceCard(loneModel(['Storm Bolters', 'Armoured Hull'], choices), choices))).toEqual([
-      ['One of these', ['Storm Bolters', 'Fragstorm Grenade Launchers']],
       ['carried', 'Armoured Hull'],
+      ['One of these', ['Storm Bolters', 'Fragstorm Grenade Launchers']],
       ['Up to one of these', ['Bellicatus Missile Array', 'Orbital Comms Array', 'Ironhail Skytalon Array', 'Shield Dome']],
       ['Optional', ['Ironhail Heavy Stubber']],
     ])
@@ -208,8 +208,8 @@ describe('choice card', () => {
     const model = loneModel(['Dual Caestus Fists', 'Twin Neutronium Cascade Projector'], choices)
     const fixed = model.fixed.map((piece) => (piece.name === 'Dual Caestus Fists' ? piece : { ...piece, count: 2 }))
     expect(read(choiceCard({ ...model, fixed }, choices))).toEqual([
-      ['One of these', ['Dual Caestus Fists and Twin Neutronium Cascade Projector', 'Adrathic Desolator and Caestus Fist']],
       ['carried', 'Twin Neutronium Cascade Projector'],
+      ['One of these', ['Dual Caestus Fists and Twin Neutronium Cascade Projector', 'Adrathic Desolator and Caestus Fist']],
     ])
   })
 

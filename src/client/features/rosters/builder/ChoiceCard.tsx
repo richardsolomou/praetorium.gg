@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { modelCount } from './loadoutModel'
-import { type OptionNote, PoolStepper, WargearRow } from './LoadoutControls'
+import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
 import {
   type CapLine,
   type ChoiceBox,
@@ -60,8 +60,6 @@ export function ChoiceCard({
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
-  const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
-  const whole = groups.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
   const described = { weapons, abilities, rules }
 
   /** A press of `update` on a group, where its counts change and the unit takes the change. */
@@ -80,7 +78,7 @@ export function ChoiceCard({
         }
       : undefined
 
-  const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean) => {
+  const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean, shared: readonly string[]) => {
     const { choice } = group
     const taken = option.count > 0
     const add = mode === 'step' || mode === 'toggle' ? press(choice, oneMore(choice, option)) : undefined
@@ -109,6 +107,8 @@ export function ChoiceCard({
         key={`${choice.key}/${option.id}`}
         name={option.name}
         pieces={option.pieces}
+        split
+        skipAbilities={shared}
         count={option.count}
         points={change === null ? option.points || undefined : undefined}
         each={bodies > 1}
@@ -147,7 +147,7 @@ export function ChoiceCard({
       (entry) => entry.kind === 'box' && entry.box.standing.length > 0 && entry.box.groups.some(({ choice }) => choice === group.choice),
     )
 
-  const standingRow = (standing: Standing, inBox: boolean) => {
+  const standingRow = (standing: Standing, inBox: boolean, shared: readonly string[] = []) => {
     const wholeAnswer = standing.answers.find(({ rows }) => rows.some((counted) => counted.mode === 'whole' && counted.option.count > 0))
     // A lone model gives its weapon back by putting down what replaced it; a whole squad by putting its swap down.
     const back = standing.count
@@ -165,6 +165,8 @@ export function ChoiceCard({
         key={`held/${standing.name}`}
         name={standing.name}
         pieces={standing.pieces}
+        split
+        skipAbilities={shared}
         count={standing.count}
         highlightSelection={inBox}
         annotation={back && bodies === 1 ? <PointsChange points={pointsChange(putBackSteps(standing), card)} /> : undefined}
@@ -185,23 +187,34 @@ export function ChoiceCard({
 
   const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
     const lone = key === 'optional'
+    const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
+    // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
+    const named = [...standing, ...inside.flatMap(({ rows }) => rows.map(({ option }) => option))]
+    const found = named.flatMap((one) => optionAbilities(one, abilities))
+    const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
+    const sharedIds = [...new Set(shared.map((ability) => ability.id))]
     return (
       <OneOf
         key={key}
         id={key}
         header={
           <>
-            <Cap line={line} />
+            <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
             {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
           </>
         }
       >
-        {standing.map((one) => standingRow(one, true))}
+        {standing.map((one) => standingRow(one, true, sharedIds))}
         {inside.flatMap((group) => [
-          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone)),
+          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
           ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
-          ...group.rows.filter(counts).map((counted) => row(group, counted, lone)),
+          ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
         ])}
+        {sharedIds.length ? (
+          <li key="abilities" className="space-y-2 rounded-lg border border-edge px-2.5 pb-2">
+            <AbilityNotes matching={sharedIds.map((id) => shared.find((ability) => ability.id === id)!)} rules={rules} />
+          </li>
+        ) : null}
       </OneOf>
     )
   }
@@ -210,14 +223,7 @@ export function ChoiceCard({
     <section>
       {named ? (
         <p className="eyebrow mb-2 flex items-center justify-between gap-2 text-bone">
-          <span className="flex min-w-0 items-center gap-2">
-            {model.name}
-            {whole ? (
-              <span className="rounded-sm border border-runner px-1.5 font-rules text-2xs font-medium normal-case text-dim">
-                Whole squad
-              </span>
-            ) : null}
-          </span>
+          <span className="min-w-0">{model.name}</span>
           <span className="readout normal-case text-dim" aria-label={`${model.name} models`}>
             {bodies}
           </span>
@@ -275,7 +281,7 @@ function TakenMark({ optional, taken, count }: { optional: boolean; taken: boole
 }
 
 /** What a choice allows, a meter of what is taken where it has a limit, and what to remove once it is exceeded. */
-function Cap({ line }: { line: CapLine }) {
+function Cap({ line, tag }: { line: CapLine; tag?: string }) {
   const over = line.taken > line.of
   const full = line.taken === line.of && line.of > 0
   // A full cap needs no words: the meter reads it and the rows it closes are disabled. Over it, as after a smaller size, it does.
@@ -283,7 +289,10 @@ function Cap({ line }: { line: CapLine }) {
   return (
     <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
-        <span className={`min-w-0 ${over ? 'text-destructive' : 'text-dim'}`}>{line.text}</span>
+        <span className={`flex min-w-0 flex-wrap items-center gap-2 ${over ? 'text-destructive' : 'text-dim'}`}>
+          {line.text}
+          {tag ? <span className="rounded-sm border border-runner px-1.5 text-2xs font-medium">{tag}</span> : null}
+        </span>
         {line.bare ? null : (
           <span className={`readout flex shrink-0 items-center gap-1 ${over ? 'text-destructive' : full ? 'text-bone' : 'text-dim'}`}>
             {line.of <= 6

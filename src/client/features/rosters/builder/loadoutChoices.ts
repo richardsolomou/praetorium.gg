@@ -235,7 +235,8 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   }
   // Wargear each taken or not on its own shares one box, as a Land Raider's hunter-killer missile and storm bolter.
   if (lone.length) place({ key: 'optional', line: bare('Optional'), standing: [], groups: lone, replacedBy: [] })
-  return entries
+  // What the model always holds comes first, then what it chooses.
+  return [...entries.filter((entry) => entry.kind !== 'box'), ...entries.filter((entry) => entry.kind === 'box')]
 }
 
 /** The answers pressing `optionId` gives, in order: first putting down any other answer that took one of the same weapons. */
