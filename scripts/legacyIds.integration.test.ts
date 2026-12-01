@@ -282,4 +282,9 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
     )
     expect(unnamed, 'freeze their names with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
   })
+
+  it('list the defined entries of every rules version the snapshot carries', () => {
+    const versions = readCatalogueComposition(source)?.editions.map((entry) => entry.edition.id) ?? []
+    expect(versions.filter((version) => !definedEntries.get(version)?.size)).toEqual([])
+  })
 })
