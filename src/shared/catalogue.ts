@@ -1800,7 +1800,8 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
 function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
   const roster = loaded.vsRoster
   const links = roster?.abilities
-  const record = links && vsDataRecordOfBsdata(links.records, profileId, entryId)
+  if (!roster || !links) return undefined
+  const record = vsDataRecordOfBsdata(links.records, profileId, entryId)
   if (!record?.startsWith('ability:')) return undefined
   const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
   const own = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
@@ -1823,8 +1824,10 @@ function withVsFiringDeck(abilities: Datasheet['abilities'], deck: number | unde
 }
 
 /**
- * The sheet's abilities, each once: first by name and text, then, but for core rules, by the VS Data ability each stands
- * for (`recordOf`, or the one VS Data adds it as), whose one summary the sheet shows however the catalogue names or words it.
+ * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one name, a trailing tag
+ * such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`, or the one VS Data adds it as), whose one
+ * summary the sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an
+ * earlier rules version's Judiciar's Leader and Support, so a name the record alone stands for is never merged away.
  */
 function uniqueAbilities(abilities: Datasheet['abilities'], recordOf: (profileId: string) => string | undefined) {
   const wargearNames = new Set(
@@ -1838,7 +1841,11 @@ function uniqueAbilities(abilities: Datasheet['abilities'], recordOf: (profileId
   return uniqueBy(worded, (ability) => {
     const record =
       ability.kind === 'core' ? undefined : (recordOf(ability.id) ?? (ability.vsDataId ? `ability:${ability.vsDataId}` : undefined))
-    return record ? JSON.stringify({ kind: ability.kind, record }) : ability
+    const name = ability.name
+      .replace(/\s*\[[^\]]*\]\s*$/, '')
+      .trim()
+      .toLowerCase()
+    return record ? JSON.stringify({ kind: ability.kind, record, name }) : ability
   })
 }
 
