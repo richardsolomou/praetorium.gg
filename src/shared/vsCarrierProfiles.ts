@@ -1,9 +1,11 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
+import type { CharacteristicChange } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
 import { normalizedName, normalizedNameVariants } from '../core/name'
+import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { wargearKey } from '../core/wargearNames'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
@@ -215,17 +217,51 @@ export function vsCarriersOnBearerLines(
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
 
+/** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
+export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
+
+type Values = Datasheet['profiles'][number]['values']
+
+/** A line's values with `grants` made, a set before an add as VS Data defines, each changed value crediting its source. */
+function grantedValues(values: Values, grants: readonly VsCharacteristicGrant[]): Values {
+  return values.map((printed) => {
+    const kind = datasheetCharacteristicKind(printed.name)
+    const applied = grants
+      .flatMap(({ source, changes }) => changes.filter((change) => change.kind === kind).map((change) => ({ source, change })))
+      .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))
+    let current = printed.value
+    const sources: string[] = []
+    for (const { source, change } of applied) {
+      const number = /^(\d+)(.*)$/.exec(current)
+      if (!number) continue
+      const changed = `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
+      if (changed === current) continue
+      current = changed
+      sources.push(source)
+    }
+    if (!sources.length) return printed
+    return {
+      ...printed,
+      value: current,
+      baseValue: printed.baseValue ?? printed.value,
+      modifiers: [...(printed.modifiers ?? []), ...new Set(sources)],
+    }
+  })
+}
+
 /**
  * A VS pick's models defending on VS Data's own stat lines, each placed by its VS Data model ID on the line naming it, or
  * on the one line a unit with a single line prints for every model, with the invulnerable save the line gives every
- * attack. Null where a model stands on no line, or a line's save holds only against some attacks or under a condition,
- * which leave the unit to the catalogue's lines and `withVsDataSaves`.
+ * attack. A change VS Data's `grants` make for the whole unit reaches every line, and one only its bearers gain stands its
+ * bearers on a line of their own (`vsBearerLineId`). Null where a model stands on no line, or a line's save holds only
+ * against some attacks or under a condition, which leave the unit to the catalogue's lines and `withVsDataSaves`.
  */
 export function vsDefenderLines(
   index: VsProfilesIndex | undefined,
   catalogueId: string,
   entryId: string,
   carriers: readonly CombatCarrier[],
+  grants: (ability: string) => VsCharacteristicGrant | undefined = () => undefined,
 ): { profiles: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
   const unit = vsUnitOf(index, catalogueId, entryId)
   const lines = unit ? index?.lines[unit]?.unit : undefined
@@ -234,23 +270,46 @@ export function vsDefenderLines(
     lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
   const placed = carriers.map((carrier) => (carrier.unitWide ? { carrier } : { carrier, line: lineOf(carrier.model) }))
   if (placed.some((entry) => !entry.carrier.unitWide && !entry.line)) return null
-  const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
-  const profiles = lines.map((line) => {
-    const save = Math.min(...line.saves.map((candidate) => candidate.roll))
-    return {
-      id: lineId(line),
-      name: line.name,
-      type: 'Unit',
-      values: [
-        ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-          const value = line.values[kind as keyof typeof UNIT_NAMES]
-          return value === undefined ? [] : [{ name, value }]
-        }),
-        ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-      ],
-    }
+  const heldBy = (carrier: CombatCarrier) =>
+    Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => {
+      const grant = count > 0 ? grants(ability) : undefined
+      return grant ? [{ ability, ...grant }] : []
+    })
+  const only = (bearerOnly: boolean) => (grant: VsCharacteristicGrant) => ({
+    source: grant.source,
+    changes: grant.changes.filter((change) => Boolean(change.bearerOnly) === bearerOnly),
   })
-  return { profiles, carriers: placed.map(({ carrier, line }) => (line ? { ...carrier, modelProfileIds: [lineId(line)] } : carrier)) }
+  const unitWide = [...new Map(carriers.flatMap(heldBy).map((grant) => [grant.ability, grant])).values()].map(only(false))
+  const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
+  const base = (line: (typeof lines)[number]) => {
+    const save = Math.min(...line.saves.map((candidate) => candidate.roll))
+    const values = [
+      ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+        const value = line.values[kind as keyof typeof UNIT_NAMES]
+        return value === undefined ? [] : [{ name, value }]
+      }),
+      ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+    ]
+    return { id: lineId(line), name: line.name, type: 'Unit', values: grantedValues(values, unitWide) }
+  }
+  const profiles = new Map(lines.map((line) => [lineId(line), base(line)]))
+  const standing = placed.map(({ carrier, line }) => {
+    if (!line) return carrier
+    const borne = heldBy(carrier).filter((grant) => grant.changes.some((change) => change.bearerOnly))
+    if (!borne.length) return { ...carrier, modelProfileIds: [lineId(line)] }
+    const id = borne.reduce((at, grant) => vsBearerLineId(at, grant.ability), lineId(line))
+    if (!profiles.has(id)) {
+      const own = profiles.get(lineId(line))!
+      profiles.set(id, {
+        ...own,
+        id,
+        name: `${line.name} (${borne.map((grant) => grant.source).join(', ')})`,
+        values: grantedValues(own.values, borne.map(only(true))),
+      })
+    }
+    return { ...carrier, modelProfileIds: [id] }
+  })
+  return { profiles: [...profiles.values()], carriers: standing }
 }
 
 /** The characteristics a defender's line is read for (`combatTarget`). */
@@ -267,11 +326,23 @@ export function onVsLines(
   catalogueId: string,
   entryId: string,
   fielded: { sheet: Datasheet; carriers: CombatCarrier[] },
+  grants: (ability: string) => VsCharacteristicGrant | undefined = () => undefined,
 ) {
   const units = fielded.sheet.profiles.filter((profile) => profile.type === 'Unit')
   const defends = (name: string) => DEFENCE_KINDS.has(datasheetCharacteristicKind(name))
-  if (units.some((profile) => profile.values.some((value) => value.modifiers?.length && defends(value.name)))) return fielded
-  const defending = vsDefenderLines(index, catalogueId, entryId, fielded.carriers)
+  const credit = (source: string) => plainQuotes(source).toLowerCase()
+  // A change VS Data's own grants make is made again on its lines; any other credit is the roster's, which they lack.
+  const granted = new Set(
+    fielded.carriers.flatMap((carrier) =>
+      Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => {
+        const grant = count > 0 ? grants(ability) : undefined
+        return grant ? [credit(grant.source)] : []
+      }),
+    ),
+  )
+  const unread = (modifiers: readonly string[] | undefined) => modifiers?.some((source) => !granted.has(credit(source)))
+  if (units.some((profile) => profile.values.some((value) => defends(value.name) && unread(value.modifiers)))) return fielded
+  const defending = vsDefenderLines(index, catalogueId, entryId, fielded.carriers, grants)
   if (!defending) return fielded
   return { sheet: { ...fielded.sheet, defence: defending.profiles }, carriers: defending.carriers }
 }

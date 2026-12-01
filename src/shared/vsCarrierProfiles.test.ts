@@ -154,6 +154,39 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
   it('leaves a unit to the catalogue where a model stands on no VS Data line', () =>
     expect(vsDefenderLines(index([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
 
+  describe('a bearer of wargear VS Data changes a characteristic for', () => {
+    const drone = {
+      name: 'Shield Drone',
+      heldBy: 'vs:drone',
+      effects: [{ role: 'defender' as const, phases: ['ranged' as const], bearerOnly: true as const, wounds: 1 }],
+    }
+    const grants = (ability: string) =>
+      ability === 'vs:drone'
+        ? { source: 'Shield Drone', changes: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] }
+        : undefined
+    const target = (rules: (typeof drone)[]) => {
+      const fielded = vsDefenderLines(
+        index([line('ui', ['ui'], '4'), line('vre', ['vre'], '4')]),
+        'book',
+        'entry',
+        [carrier('ui', 1), carrier('vre', 1), { ...carrier('ui', 1), abilities: { 'vs:drone': 1 } }],
+        grants,
+      )!
+      const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: fielded.profiles })
+      return combatUnitTarget({ sheet, models: 3, carriers: fielded.carriers, rules }, 'ranged').target?.groups.map(
+        ({ models, wounds }) => ({ models, wounds }),
+      )
+    }
+    const split = [
+      { models: 2, wounds: 4 },
+      { models: 1, wounds: 5 },
+    ]
+
+    it('stands the bearer on a line of its own with the change', () => expect(target([])).toEqual(split))
+
+    it('counts the change once beside the wargear’s own rule', () => expect(target([drone])).toEqual(split))
+  })
+
   describe('a VS pick’s own sheet beside the lines it defends on', () => {
     const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: printed })
     const fielded = onVsLines(index([line('a', ['a'], '2'), line('b', ['b'], '3')]), 'book', 'entry', {

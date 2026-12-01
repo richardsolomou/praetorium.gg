@@ -126,7 +126,11 @@ function vsFielding(
         carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
       }
     : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
-  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed)
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, (ability) => {
+    const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
+    const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
+    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
+  })
 }
 
 /**
