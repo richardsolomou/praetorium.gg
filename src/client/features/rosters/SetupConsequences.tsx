@@ -73,12 +73,14 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
     const unit = sourceUnits.get(key)
     const next = candidate.picks[key]
     const savedUnit = keptUnits.get(key)
+    // Read from the priced units rather than the picks, which keep a VS Data pick's Enhancement under `vs`, not `choices`.
     const removed =
-      unit?.choices.flatMap((choice) => {
-        const selected = prior.choices?.[choice.key]
-        if (!selected || next?.choices?.[choice.key] === selected) return []
-        return [choice.options.find((option) => option.id === selected)?.name ?? selected]
-      }) ?? []
+      next && !savedUnit
+        ? []
+        : (unit?.choices.flatMap((choice) => {
+            if (!choice.chosen || savedUnit?.choices.find((kept) => kept.key === choice.key)?.chosen === choice.chosen) return []
+            return [choice.options.find((option) => option.id === choice.chosen)?.name ?? choice.chosen]
+          }) ?? [])
     const illegal = after.errors.some((error) => error.entryId === prior.entryId || error.entryName === unit?.name)
     const status = !next
       ? 'Removed'

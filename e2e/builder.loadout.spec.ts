@@ -363,7 +363,7 @@ test('a tank is armed but not crowned', async ({ page }) => {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them; the swaps
   // card lists each once, the mounts as pressable rows that take nothing away.
-  await expect(loadout.locator('li[aria-label="Flamestorm Cannon"]')).toContainText('2×')
+  await expect(loadout.getByLabel('Flamestorm Cannon count', { exact: true })).toHaveText('2')
   for (const weapon of ['Hunter-killer Missile', 'Multi-melta', 'Storm Bolter']) {
     await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toBeVisible()
     await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).not.toContainText('−')
@@ -644,12 +644,12 @@ test('a squad the datasheet keeps identical is asked once, not counted', async (
   await expect(page.getByText('10x Gauss blaster')).toBeVisible()
 
   await expect(loadout.getByRole('listitem', { name: 'Gauss blaster', exact: true })).toBeVisible()
-  await expect(loadout.getByRole('listitem', { name: 'Tesla carbine', exact: true })).toBeVisible()
+  await expect(loadout.locator('li[aria-label="Tesla carbine"]')).toBeVisible()
   await expect(loadout.getByText('BS').first()).toBeVisible()
 
   // One question, not ten: no count against either gun, and picking one arms the squad.
   await expect(loadout.getByRole('button', { name: /^(More|Fewer) (Gauss blaster|Tesla carbine)$/ })).toHaveCount(0)
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
+  await loadout.locator('li[aria-label="Tesla carbine"]').click()
 
   await expect(page.getByText('10x Tesla carbine')).toBeVisible()
   await expect(page.getByText('10x Gauss blaster')).toBeHidden()
@@ -1132,12 +1132,12 @@ test('removing one loadout does not choose another piece of the same model as it
     .click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('5')
+  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('5 of 5')
   // One Initiate's swap takes his bolt rifle and nothing else of his.
   const swap = 'Heavy Bolt Pistol and Initiate Chainsword'
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${swap}`, exact: true }).click())
   await expect(loadout.getByLabel(`${swap} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('4')
+  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('4 of 5')
   await expect(loadout.getByLabel('Pyreblaster count', { exact: true })).toHaveText('0')
   await expect(loadout.getByLabel('Heavy Bolt Pistol and Power Fist count', { exact: true })).toHaveText('0')
   await expect(page.getByLabel('Crusader Squad models')).toHaveText('10')

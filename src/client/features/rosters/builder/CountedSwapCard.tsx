@@ -102,6 +102,7 @@ export function CountedSwapCard({
         pieces={option.pieces}
         count={option.count}
         points={option.points || undefined}
+        each={bodies > 1}
         optional={Boolean(choice.addsOnly)}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
         annotation={

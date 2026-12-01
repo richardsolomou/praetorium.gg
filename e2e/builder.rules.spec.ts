@@ -429,9 +429,9 @@ test('a weapon both sources name is drawn once', async ({ page }) => {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   const staff = loadout.getByRole('listitem', { name: 'Staff of light', exact: true })
   await expect(staff).toHaveCount(1)
-  // One weapon with two profiles: one to shoot with, one to fight with, each read at
+  // One weapon with two profiles under its one name: one to shoot with, one to fight with, each read at
   // the profile so the fighting one has no range or ballistic skill.
-  await expect(staff.getByRole('heading', { name: 'Staff of light', exact: true })).toHaveCount(2)
+  await expect(staff.getByText('Range', { exact: true })).toHaveCount(2)
   await expect(loadout.getByRole('heading', { name: /Staff of light \(/ })).toHaveCount(0)
   await expect(staff.getByText('Melee"')).toHaveCount(0)
   await expect(staff.getByText('WS', { exact: true })).toHaveCount(1)
