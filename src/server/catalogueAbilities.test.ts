@@ -1208,6 +1208,14 @@ describe('the datasheet abilities a datasheet lists', () => {
       }),
     ).toEqual(['Court of the Archon']))
 
+  it('keeps apart differently named datasheet abilities that VS Data links to one record', () =>
+    expect(
+      namesShown([ability('leader', 'Leader'), ability('support', 'Support')], {
+        leader: 'ability:host.court.support',
+        support: 'ability:host.court.support',
+      }),
+    ).toEqual(['Leader', 'Support']))
+
   it('lists once the abilities whose records the book reads as its own unit’s one record of that rule', () => {
     const worded = (id: string, text: string) => ({
       ...ability(id, 'Titanic Fire Support'),

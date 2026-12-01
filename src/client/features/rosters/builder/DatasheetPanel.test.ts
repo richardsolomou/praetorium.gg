@@ -106,3 +106,33 @@ it('states VS Data’s Firing Deck in the transport section of a unit that links
   )
   expect(markup).toContain('Firing Deck 7')
 })
+
+it('states VS Data’s Firing Deck in the transport section where the unit’s Firing Deck rule gives another number', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {
+      impulsor: {
+        id: 'host.impulsor',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]], firingDeck: 7 },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'impulsor') },
+        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities: [{ name: 'Firing Deck 6' }] }),
+      ),
+    ),
+  )
+  expect(markup).toContain('Firing Deck 7')
+})
