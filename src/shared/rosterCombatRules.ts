@@ -14,7 +14,9 @@ import { routeSlug } from '../core/slug'
 import type { RosterPick } from '../core/roster'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
-import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
+import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { normalizedName, normalizedNameVariants } from '../core/name'
+import { wargearKey } from '../core/wargearNames'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -100,6 +102,50 @@ function battleChoiceAllowancesFor(
 }
 
 /**
+ * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
+ * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
+ * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ */
+export function withEnhancementWeapons(
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  pick: RosterPick,
+  sheet: Datasheet,
+  catalogue: readonly CombatCarrier[],
+  armed: { sheet: Datasheet; carriers: CombatCarrier[] },
+): { sheet: Datasheet; carriers: CombatCarrier[] } {
+  const enhancement = pick.vs?.enhancement
+  if (!enhancement) return armed
+  // The map files an Enhancement under every rules version's option ID; only this catalogue's resolve to a definition.
+  const granted = new Set(
+    Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) => {
+      const definition = id === enhancement ? loaded.index.definitions.get(key.slice(key.indexOf('/') + 1)) : undefined
+      return definition ? weaponProfiles(definition, loaded.index).map((profile) => profile.id) : []
+    }),
+  )
+  // The bearer is VS Data's model of the catalogue carrier's name, else the unit's first model.
+  const first = armed.carriers.findIndex((carrier) => !carrier.unitWide)
+  const bearerOf = (model: string) => {
+    const named = armed.carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
+    return named < 0 ? first : named
+  }
+  const holds = (at: number, name: string) =>
+    armed.carriers[at]?.weapons.some((weapon) => wargearKey(weapon.name, true) === wargearKey(name, true)) ?? false
+  const given = catalogue.flatMap((carrier) => {
+    const at = bearerOf(normalizedName(carrier.name))
+    return carrier.weapons
+      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
+      .map((weapon) => ({ at, weapon }))
+  })
+  if (!given.length) return armed
+  const carriers = armed.carriers.map((carrier, at) => {
+    const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
+    return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
+  })
+  const profiles = sheet.profiles.filter((profile) => given.some(({ weapon }) => weapon.profileIds?.includes(profile.id)))
+  return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), ...profiles], carriers), carriers }
+}
+
+/**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
  * datasheet counts each weapon from the carriers VS Data fields.
@@ -116,16 +162,27 @@ function vsFielding(
   const { entryId } = pick
   const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
-  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogue())
+  const catalogueCarriers = catalogue()
+  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
   const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
-  const armed = vs
-    ? {
-        sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-        carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
-      }
-    : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
+  const armed = withEnhancementWeapons(
+    loaded,
+    pick,
+    sheet,
+    catalogueCarriers,
+    vs
+      ? {
+          sheet: loadoutSheet(
+            { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) },
+            vs.weapons,
+            vs.carriers,
+          ),
+          carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
+        }
+      : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
+  )
   return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, (ability) => {
     const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
     const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
