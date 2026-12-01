@@ -266,6 +266,20 @@ describe('weapon swaps', () => {
     expect(weaponSwaps(model, choices, weapons).map((row) => row.name)).toContain('Bolt Pistol and Storm Shield')
   })
 
+  it('draws an option whose pieces only ever come together on the weapon’s row', () => {
+    const { model, choices } = card(
+      ['Twin Lightning Claws'],
+      [
+        {
+          ...group('claws', 'Twin Lightning Claws', ['Storm Shield and Thunder Hammer'], '', 'Terminator Sergeant'),
+          replaces: [piece('Twin Lightning Claws')],
+        },
+      ],
+    )
+    const melee = [...weapons, profile('Twin Lightning Claws', 'Melee Weapons'), profile('Thunder Hammer', 'Melee Weapons')]
+    expect(weaponSwaps(model, choices, melee).map((row) => row.name)).toEqual(['Twin Lightning Claws', 'Thunder Hammer and Storm Shield'])
+  })
+
   it('gives back a starting weapon by putting down the set that took it', () => {
     const { row } = rowsOf({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
     expect(said(row('Master-crafted Bolter').tap)).toEqual({
