@@ -131,11 +131,11 @@ export function legacyOptionSelections(
     pathSteps(key)
       .slice(0, -1)
       .some(([choice, step]) => choice in choices && choices[choice] !== step && offered(choice, step))
-  for (const [key, option] of Object.entries(choices)) if (!left(`${key}|${option}`) && !keyed(`${key}|${option}`, 1)) return null
+  for (const [key, option] of Object.entries(choices)) if (!keyed(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads))
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
-      if (times && !left(`${key}|${option}`) && !keyed(`${key}|${option}`, times)) return null
+      if (times && !keyed(`${key}|${option}`, times)) return null
     }
   return { selections, ...(allegiance ? { allegiance } : {}) }
 }
