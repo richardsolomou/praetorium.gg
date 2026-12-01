@@ -1043,7 +1043,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
                   {
                     id: 'rank-entry',
                     name: 'Rank',
-                    type: 'upgrade',
+                    type: 'upgrade' as const,
                     modifiers: [{ type: 'set' as const, value: rename, field: 'name', scope: 'parent', affects: 'self.profiles.Unit' }],
                   },
                 ]
@@ -1053,7 +1053,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
                   {
                     id: 'drone-entry',
                     name: 'Shield Drone bearer',
-                    type: 'model',
+                    type: 'model' as const,
                     profiles: [
                       {
                         id: 'drone-line',

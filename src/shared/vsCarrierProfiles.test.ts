@@ -101,7 +101,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a lineâ
   const drone = {
     name: 'Shield Drone',
     heldBy: 'vs:drone',
-    effects: [{ role: 'defender' as const, phases: ['ranged' as const], bearerOnly: true, wounds: 1 }],
+    effects: [{ role: 'defender' as const, phases: ['ranged' as const], bearerOnly: true as const, wounds: 1 }],
   }
   const carriers = [
     { name: 'Shasâ€™ui', models: 1, weapons: [] },
