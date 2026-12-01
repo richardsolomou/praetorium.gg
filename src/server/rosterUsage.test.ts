@@ -320,7 +320,8 @@ it('fields model lines onto a list sealed without them', async () => {
 describe('the wounds a battle freezes for a VS pick', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
-  const slab = 'host.bullgryns.slabshield'
+  const storm = 'host.terminators.storm-shield'
+  const plate = 'host.broadsides.plate'
   const unitLine = (id: string, name: string, wounds: string) => ({
     id,
     name,
@@ -342,23 +343,43 @@ describe('the wounds a battle freezes for a VS pick', () => {
         release: 'test',
         rulesVersion: { edition: '11th', update: 'test' },
         unavailable: [],
-        points: [{ id: 'test', factions: [{ id: 'host', detachments: [], units: [cost('host.captain', 1), cost('host.bullgryns', 3)] }] }],
+        points: [
+          {
+            id: 'test',
+            factions: [
+              { id: 'host', detachments: [], units: [cost('host.captain', 1), cost('host.terminators', 5), cost('host.broadsides', 1)] },
+            ],
+          },
+        ],
         definitions: {
           faction: { host: record('Host', {}) },
           unit: {
             'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
-            'host.bullgryns': record('Bullgryns', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
+            'host.terminators': record('Terminators', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+            'host.broadsides': record('Broadsides', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
           },
           model: {
             'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
-            'host.bullgryns.bone-ead': record('Bone Ead', { unit: 'host.bullgryns', min: 1, max: 1, wargear: { [slab]: 1 } }),
-            'host.bullgryns.bullgryn': record('Bullgryn', { unit: 'host.bullgryns', min: 2, max: 2, wargear: { [slab]: 1 } }),
+            'host.terminators.sergeant': record('Terminator Sergeant', {
+              unit: 'host.terminators',
+              min: 1,
+              max: 1,
+              wargear: { 'host.terminators.claws': 1 },
+            }),
+            'host.terminators.terminator': record('Terminator', {
+              unit: 'host.terminators',
+              min: 4,
+              max: 4,
+              wargear: { 'host.terminators.claws': 1 },
+            }),
+            'host.broadsides.broadside': record('Broadside', { unit: 'host.broadsides', min: 1, max: 1, wargear: { [plate]: 1 } }),
           },
           wargear: {
             [shield]: record('Relic Shield', { rules: [shield] }),
             'host.captain.storm-shield': record('Storm Shield', {}),
-            [slab]: record('Slabshield', { rules: [slab] }),
-            'host.bullgryns.brute-shield': record('Brute Shield', {}),
+            'host.terminators.claws': record('Claws', {}),
+            [storm]: record('Storm Shield', { rules: [storm] }),
+            [plate]: record('Plate', { rules: [plate] }),
           },
           'roster-option': {
             'host.captain.shield-swap': record('Shield swap', {
@@ -369,28 +390,37 @@ describe('the wounds a battle freezes for a VS pick', () => {
               per: 'carrier',
               replaces: { [shield]: 1 },
             }),
-            'host.bullgryns.shield-swap': record('Shield swap', {
-              unit: 'host.bullgryns',
-              carrier: 'host.bullgryns.bone-ead',
-              choices: ['host.bullgryns.brute-shield'],
+            'host.terminators.shield-swap': record('Shield swap', {
+              unit: 'host.terminators',
+              carrier: 'host.terminators.terminator',
+              choices: [storm],
               choose: { min: 0, max: 1 },
               per: 'carrier',
-              replaces: { [slab]: 1 },
+              replaces: { 'host.terminators.claws': 1 },
             }),
           },
         },
       },
-      { books: { cat: 'host' }, detachments: {}, units: { captain: 'host.captain', bullgryns: 'host.bullgryns' }, enhancements: {} },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: { captain: 'host.captain', terminators: 'host.terminators', broadsides: 'host.broadsides' },
+        enhancements: {},
+      },
       null,
-      (id) => ({ captain: 'Captain', bullgryns: 'Bullgryns' })[id],
+      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides' })[id],
     ),
     facts: {
       [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
-      [`ability:${slab}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${storm}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${plate}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
     },
     abilities: {
-      records: { byId: { 'shield-profile': `ability:${shield}`, 'slab-profile': `ability:${slab}` }, bySheet: {} },
-      names: { [shield]: 'Relic Shield', [slab]: 'Slabshield' },
+      records: {
+        byId: { 'shield-profile': `ability:${shield}`, 'storm-profile': `ability:${storm}`, 'plate-profile': `ability:${plate}` },
+        bySheet: {},
+      },
+      names: { [shield]: 'Relic Shield', [storm]: 'Storm Shield', [plate]: 'Plate' },
     },
   }
   const catalogue = {
@@ -402,14 +432,26 @@ describe('the wounds a battle freezes for a VS pick', () => {
           type: 'unit',
           profiles: [unitLine('captain-line', 'Captain', '5'), hidden('shield-profile', 'Relic Shield (Captain)')],
         },
+        // The sergeant's profile is not named as VS Data names its model, so no line of it can be matched to it.
         {
-          id: 'bullgryns',
-          name: 'Bullgryns',
+          id: 'terminators',
+          name: 'Terminators',
           type: 'unit',
           profiles: [
-            unitLine('bone-ead-line', 'Bone Ead', '3'),
-            unitLine('bullgryn-line', 'Bullgryn', '3'),
-            hidden('slab-profile', 'Slabshield (Bullgryns)'),
+            unitLine('sergeant-line', 'Assault Terminator Sergeant', '3'),
+            unitLine('terminator-line', 'Terminator', '3'),
+            hidden('storm-profile', 'Storm Shield (Terminators)'),
+          ],
+        },
+        // The sheet also prints a model the pick does not field.
+        {
+          id: 'broadsides',
+          name: 'Broadsides',
+          type: 'unit',
+          profiles: [
+            unitLine('shasui-line', "Broadside Shas'ui", '8'),
+            unitLine('broadside-line', 'Broadside', '8'),
+            hidden('plate-profile', 'Plate (Broadsides)'),
           ],
         },
       ],
@@ -453,19 +495,21 @@ describe('the wounds a battle freezes for a VS pick', () => {
     expect(units.map((unit) => unit.wounds)).toEqual([6, 5])
   })
 
-  it('freezes a Bullgryn line at the wounds its slabshields give', async () => {
+  it('keeps a squad at its printed wounds where its lines cannot each name theirs', async () => {
     const units = await fielding([
       {
-        entryId: 'bullgryns',
+        entryId: 'terminators',
         vs: {
-          models: { 'host.bullgryns.bone-ead': 1, 'host.bullgryns.bullgryn': 2 },
-          options: { 'host.bullgryns.shield-swap': { 'host.bullgryns.brute-shield': 1 } },
+          models: { 'host.terminators.sergeant': 1, 'host.terminators.terminator': 4 },
+          options: { 'host.terminators.shield-swap': { [storm]: 4 } },
         },
       },
     ])
-    expect(units[0]?.modelLines?.map(({ name, models, wounds }) => ({ name, models, wounds }))).toEqual([
-      { name: 'Bone Ead', models: 1, wounds: 3 },
-      { name: 'Bullgryn', models: 2, wounds: 4 },
-    ])
+    expect(units[0]?.wounds).toBe(3)
+  })
+
+  it('freezes the wounds of the models a pick fields, whatever else its sheet prints', async () => {
+    const units = await fielding([{ entryId: 'broadsides', vs: { models: { 'host.broadsides.broadside': 1 }, options: {} } }])
+    expect(units[0]?.wounds).toBe(9)
   })
 })
