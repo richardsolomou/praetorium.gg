@@ -1,5 +1,39 @@
 # praetorium
 
+## 0.287.6 (2026-12-01)
+
+### Patch Changes
+
+- ca3a8f7: [rosters] Breacher Teams, Broadside Battlesuits, Cadre Fireblades, Commanders in Coldstar and Enforcer Battlesuits, Ethereals and Strike Teams now build as the official app prints them.
+
+## 0.287.5 (2026-12-01)
+
+### Patch Changes
+
+- 8e07173: [rosters] Deathwatch Terminator Squads and Deathwatch Veterans are now built as the official app prints them, so a Terminator with a storm shield shows its extra Wound on its own line.
+- a30bcc0: [rosters] Deathwing Knights and the Deathwing Terminator Squad are now built as the official app prints them.
+
+## 0.287.4 (2026-12-01)
+
+### Patch Changes
+
+- a4f1599: [rosters] Imperial Navy Breachers now build as the official app prints them.
+
+## 0.287.3 (2026-12-01)
+
+### Patch Changes
+
+- 52d4654: [rosters] The Space Marine Captain with Jump Pack is now built as the official app prints it.
+- 30dcda0: [rosters] Brotherhood Terminator Squads are now built as the official app prints them.
+- fbcdb4a: [rosters] The Space Wolves Venerable Dreadnought is now built as the official app prints it.
+
+## 0.287.2 (2026-12-01)
+
+### Patch Changes
+
+- c0e8133: [rosters] Acolyte Hybrids with Hand Flamers now build as the official app prints them.
+- 95c4eb4: [rosters] The Canoness now builds as the official app prints it, so a Canoness with a plasma pistol and a power weapon can take a Rod of Office.
+
 ## 0.287.1 (2026-12-01)
 
 ### Patch Changes
