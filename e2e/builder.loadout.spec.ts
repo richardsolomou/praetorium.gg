@@ -745,7 +745,7 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
 
-test('a composite heavy weapon keeps the model armed and can be put back', async ({ page }) => {
+test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page, 'Dark Angels', 'Wrath of the Rock')
   // Legends are never offered, even where the book still files them.
