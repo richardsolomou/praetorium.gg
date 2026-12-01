@@ -15,7 +15,7 @@ import type { RosterPick } from '../core/roster'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -120,12 +120,17 @@ function vsFielding(
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
   const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
-  if (vs)
-    return {
-      sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-      carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
-    }
-  return { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
+  const armed = vs
+    ? {
+        sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
+        carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
+      }
+    : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, (ability) => {
+    const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
+    const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
+    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
+  })
 }
 
 /**
@@ -255,7 +260,11 @@ export function rosterCombatant(
         {
           pickIndex,
           models: unit.models,
-          selected: { ...selected, profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) },
+          selected: {
+            ...selected,
+            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
+            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
+          },
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
         },

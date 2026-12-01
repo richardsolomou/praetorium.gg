@@ -97,6 +97,12 @@ export function structureDatasheetProfiles(profiles: readonly DatasheetProfile[]
   }))
 }
 
+/** The sheet a unit defends on: its `defence` lines, where it has them, in place of its Unit profiles. */
+export function defendingSheet<T extends Pick<Datasheet, 'profiles' | 'defence'>>(sheet: T): T {
+  if (!sheet.defence) return sheet
+  return { ...sheet, profiles: [...sheet.defence, ...sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) !== 'unit')] }
+}
+
 export function datasheetProfilesByKind(sheet: Pick<Datasheet, 'profiles'>) {
   const profiles = structureDatasheetProfiles(sheet.profiles)
   return {
