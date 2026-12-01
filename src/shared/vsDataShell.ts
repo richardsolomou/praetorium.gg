@@ -79,6 +79,9 @@ export function vsSwornDatasheets(units: Record<string, string>, allegiances: Re
 /** The allegiance a catalogue datasheet entry stands for, where it stands for one god. */
 export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: string) => vsRoster?.allegiances?.[entryId]
 
+/** A loaded catalogue's roster definitions, which carry its shell where its rules version has one. */
+const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loaded.vsRoster
+
 /** Each loaded catalogue's decisions, keyed on its roster definitions, which a copy of the catalogue keeps. */
 const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
 
@@ -87,7 +90,7 @@ const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
  * `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
  */
 export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
-  const vsRoster = loaded.vsRoster as VsRosterWithShell | undefined
+  const vsRoster = rosterOf(loaded)
   const shell = vsRoster?.shell?.[entryId]
   if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
   const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
@@ -96,7 +99,7 @@ export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
-  for (const entryId of Object.keys((loaded.vsRoster as VsRosterWithShell | undefined)?.partialShell ?? {})) {
+  for (const entryId of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
     vsShellIn(loaded, entryId)
     yield
   }
@@ -104,7 +107,7 @@ export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
 
 /** A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the shells it keeps. */
 export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
-  const vsRoster = loaded.vsRoster as VsRosterWithShell | undefined
+  const vsRoster = rosterOf(loaded)
   if (!vsRoster?.partialShell) return vsRoster
   const { partialShell: _partial, shell = {}, ...rest } = vsRoster
   return {
