@@ -7,9 +7,8 @@ import { vsBearerLineId } from '../core/vsDataBuild'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { plainQuotes } from '../core/text'
 import { splitWeaponKeywords } from '../core/ruleReference'
-import { wargearKey } from '../core/wargearNames'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
-import { ARTICLE, vsKeySpelling } from './wargearSpellings'
+import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 
 /**
@@ -23,10 +22,8 @@ export function vsCarriersFiring(
   profiles: readonly Datasheet['profiles'][number][],
   catalogue: readonly CombatCarrier[],
 ): CombatCarrier[] {
-  // VS Data and BSData each print a leading article on names the other prints without one.
-  const keyOf = (name: string) => wargearKey(name, true).replace(ARTICLE, '')
-  const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => keyOf(weapon.name))))
-  const spelled = (name: string) => vsKeySpelling(wargearKey(name, true), vsKeys)
+  const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))))
+  const spelled = (name: string) => vsSpelledKey(name, vsKeys)
   const fired = catalogue.flatMap((carrier) =>
     carrier.weapons.flatMap((weapon) =>
       weapon.profileIds ? [{ model: normalizedName(carrier.name), key: spelled(weapon.name), ids: weapon.profileIds }] : [],
@@ -48,7 +45,7 @@ export function vsCarriersFiring(
       weapons: carrier.weapons
         .map((weapon) => {
           if (weapon.profileIds) return weapon
-          const key = keyOf(weapon.name)
+          const key = vsWeaponKey(weapon.name)
           const named = [...new Set(profiles.filter((profile) => spelled(profile.name) === key).map((profile) => profile.id))]
           const profileIds =
             own.find((entry) => entry.key === key)?.ids ?? (named.length ? named : fired.find((entry) => entry.key === key)?.ids)
