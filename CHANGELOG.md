@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.285.12 (2026-12-01)
+
+### Patch Changes
+
+- 6d48a55: [rosters] Characters and vehicles with optional wargear, such as a Lokhust Lord's Resurrection Orb or a Land Raider's hunter-killer missile, now get the wargear card that lists each weapon once.
+- 5448418: [rosters] The wargear card that lists each weapon once no longer offers a weapon there's no room for under a shared limit, such as a second Bellatus Reaper Chainsword on a Knight Destrier; pressing one did nothing or dropped a weapon.
+
 ## 0.285.11 (2026-12-01)
 
 ### Patch Changes
