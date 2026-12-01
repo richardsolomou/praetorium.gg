@@ -802,7 +802,6 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   })
 
   it('arms cyclone Terminators with their default fists, leaving the hammer to the plain Terminator', () => {
-    const { definitions } = catalogue.index
     const unit = imported(
       officialApp(
         'Space Marines',
@@ -818,12 +817,14 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
       1x Thunder hammer`,
       ),
     ).units[0]!
-    const fists = Object.values(unit.spreads ?? {}).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) =>
-        nameOf(definitions.get(id)!, definitions) === 'Power Fist & Storm Bolter' ? [count] : [],
-      ),
-    )
-    expect(fists).toEqual([3])
+    // The squad imports as a VS pick: the cyclones go beside the fists, which no option takes away, and only the plain
+    // Terminator and the Sergeant swap theirs for the hammer.
+    const id = (name: string) => `deathwatch.deathwatch-terminator-squad.${name}`
+    expect(unit.vs?.options).toEqual({
+      [id('deathwatch-terminator-wargear')]: { [id('cyclone-missile-launcher')]: 3 },
+      [id('deathwatch-terminator-power-fist-and-storm-bolter')]: { [id('storm-shield-and-thunder-hammer')]: 1 },
+      [id('deathwatch-terminator-sergeant-power-fist-and-storm-bolter')]: { [id('storm-shield-and-thunder-hammer')]: 1 },
+    })
   })
 
   it("arms a Techmarine with the catalogue's one axe-and-servo-arm piece", () => {
