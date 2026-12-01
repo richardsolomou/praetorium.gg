@@ -170,7 +170,11 @@ function vsFielding(
     catalogueCarriers,
     vs
       ? {
-          sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
+          sheet: loadoutSheet(
+            { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) },
+            vs.weapons,
+            vs.carriers,
+          ),
           carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
         }
       : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
