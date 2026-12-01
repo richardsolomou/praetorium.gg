@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.15 (2026-12-01)
+
+### Patch Changes
+
+- 2b7fd89: [rosters] Wargear the army data spells differently from its datasheet, such as the Astraeus's las-rippers, now shows its weapon profile in the loadout.
+
 ## 0.287.14 (2026-12-01)
 
 ### Patch Changes
