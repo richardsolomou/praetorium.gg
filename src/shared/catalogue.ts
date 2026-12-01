@@ -1,5 +1,5 @@
-import type { PickedGrant, WeaponAbilityGrant } from '../core/textFacts'
-import { datasheetCharacteristicKind, isWrittenInvulnerableSave } from '../core/datasheetStructure'
+import type { CharacteristicChange, PickedGrant, WeaponAbilityGrant } from '../core/textFacts'
+import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { withoutFactionPrefix } from '../core/name'
 import { canonicalDetachmentName } from '../core/detachmentName'
@@ -66,6 +66,7 @@ import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsAbilityId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
@@ -756,6 +757,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }))
 
   const walkedProfiles = [...profiles.values()]
+  const grantedCharacteristics = context && !abilitiesOnly ? characteristicsInSelectedUnit(context, loaded, [...abilities.values()]) : []
   // A stat line VS Data prints for the datasheet replaces the catalogue's, which a roster's modifiers then change.
   const vsLines = vsStatLinesOf(
     loaded.vsProfiles,
@@ -836,7 +838,14 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     })
     const baseValues = [...values, ...added]
     const characteristicValues =
-      profileType === 'Unit' ? addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, profile.name) : baseValues
+      profileType === 'Unit'
+        ? withGrantedCharacteristics(
+            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, profile.name),
+            grantedCharacteristics,
+            changedName.value,
+            annotation,
+          )
+        : baseValues
     const displayedValues = weapon
       ? addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities)
       : characteristicValues
@@ -1355,7 +1364,6 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
   const carried = vsCarriedAbilities(definitions, picked)
   const linked = vsLinkedAbilities(definitions, picked.unit)
   const sheet = context.selections[at]?.id
-  const shown = new Set<string>()
   const abilityOf = (profileId: string) => {
     const record = vsDataRecordOfBsdata(links.records, profileId, sheet)
     // A profile filed as a core keyword rule, as a Damaged bracket, stands for the unit's own record named for it.
@@ -1368,6 +1376,13 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
   }
   const ownAbility = (ability: string | undefined) =>
     ability && held.has(ability) && !carried.has(ability) && ability !== picked.enhancement ? ability : undefined
+  // Each ability a profile stands for, by the profile's name, which the sheet and its combat rule keep it under.
+  const shown = new Map<string, string | undefined>()
+  const described = (ability: string) => ({
+    ability,
+    name: shown.get(ability) ?? links.names[ability] ?? ability,
+    facts: vsRecordFactsOf(loaded, `ability:${ability}`),
+  })
   return {
     /**
      * Whether a profile stands for one of the unit's own abilities, which the pick holds whatever wargear it takes, as
@@ -1375,30 +1390,31 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
      */
     owns: (profileId: string) => ownAbility(abilityOf(profileId)) !== undefined,
     /** Whether an unchosen option's profile for one of the unit's own abilities shows: where no other stood for it. */
-    claims: (profileId: string) => {
+    claims: (profileId: string, profileName?: string) => {
       const ability = ownAbility(abilityOf(profileId))
       if (ability === undefined || shown.has(ability)) return false
-      shown.add(ability)
+      shown.set(ability, profileName)
       return true
     },
-    /** Whether a profile at this place counts, marking the VS Data ability it stands for as shown. */
-    counts: (profileId: string) => {
+    /** Whether a profile at this place counts, marking the VS Data ability it stands for as shown under its name. */
+    counts: (profileId: string, profileName?: string) => {
       const ability = abilityOf(profileId)
       if (!ability || !linked.has(ability)) return true
       if (!held.has(ability)) return false
-      shown.add(ability)
+      shown.set(ability, profileName)
       return true
     },
     /** The abilities VS Data holds here that no profile at this place stood for, with their names and any facts. */
-    unshown: () =>
-      [...held]
-        .filter((ability) => !shown.has(ability))
-        .map((ability) => ({ ability, name: links.names[ability] ?? ability, facts: vsRecordFactsOf(loaded, `ability:${ability}`) })),
+    unshown: () => [...held].filter((ability) => !shown.has(ability)).map(described),
+    /** Every ability VS Data holds here, with its name and any facts. */
+    held: () => [...held].map(described),
     /** The abilities the wargear the pick carries brings. */
     carried,
     /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
     bearers: (ability: string) =>
       vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({ model: model.name, bearers, models })),
+    /** The pieces an option offers in place of the wargear that brings an ability, by name. */
+    displacing: (ability: string) => displacingPieces(definitions, picked.unit, ability),
   }
 }
 
@@ -1431,6 +1447,13 @@ export function removedAbilitiesIn(
 }
 
 /**
+ * The sheet's abilities that count at a VS pick's place, each marking the VS Data ability it stands for as shown under
+ * the name the sheet and its combat rule keep it by; a profile the sheet hides stands for nothing.
+ */
+const standingOnSheet = (holding: NonNullable<ReturnType<typeof vsHoldingAt>>, abilities: Datasheet['abilities']) =>
+  abilities.filter((ability) => holding.counts(ability.id, ability.name))
+
+/**
  * A VS pick's own abilities by VS Data's links: a catalogue one standing for an ability its unit links only while the
  * pick holds it, and each one the wargear it carries brings that no catalogue ability stands for, by its VS Data summary
  * (`vsDataId`). A unit's own ability the catalogue prints no profile for stays out: VS Data's unit references also name
@@ -1446,10 +1469,10 @@ function vsSheetAbilities(
   // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all.
   const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
-  const kept = abilities.filter((ability) => holding.counts(ability.id))
+  const kept = standingOnSheet(holding, abilities)
   // VS Data files these as the unit's own, as the card prints them, whichever wargear the catalogue hangs them under.
   const owned = optionOwned.flatMap(({ source: _source, ...ability }) =>
-    holding.claims(ability.id) ? [{ ...ability, kind: 'datasheet' as const }] : [],
+    holding.claims(ability.id, ability.name) ? [{ ...ability, kind: 'datasheet' as const }] : [],
   )
   const added = holding
     .unshown()
@@ -1545,6 +1568,106 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
 }
 
 /**
+ * The characteristics the wargear a VS pick carries always changes, by the ability that brings each: on every model, or,
+ * for a bearer's alone, on the models whose every one bears it.
+ */
+function characteristicsInSelectedUnit(
+  context: DatasheetContext,
+  loaded: LoadedCatalogue,
+  abilities: Datasheet['abilities'],
+): GrantedCharacteristics[] {
+  if (context.unitSelectionIndex === undefined) return []
+  const holding = vsHoldingAt(loaded, context, context.unitSelectionIndex)
+  if (!holding) return []
+  standingOnSheet(holding, abilities)
+  return holding.held().flatMap(({ ability, name, facts }) =>
+    holding.carried.has(ability) && facts?.characteristics
+      ? [
+          {
+            source: name,
+            changes: facts.characteristics,
+            bearers: holding
+              .bearers(ability)
+              .filter((group) => group.bearers === group.models)
+              .map((group) => group.model),
+            displacedBy: holding.displacing(ability),
+          },
+        ]
+      : [],
+  )
+}
+
+type GrantedCharacteristics = {
+  source: string
+  changes: readonly CharacteristicChange[]
+  bearers: readonly string[]
+  /** The pieces taken in place of the wargear that brings the change. */
+  displacedBy: readonly string[]
+}
+
+/** The pieces an option offers in place of wargear that brings `ability`, and what each includes, by name. */
+function displacingPieces(definitions: VsDataDefinitions, unit: string, ability: string) {
+  const brings = (id: string): boolean => {
+    const wargear = definitions.get('wargear', id)?.data
+    return (wargear?.rules?.includes(ability) ?? false) || Object.keys(wargear?.includes ?? {}).some(brings)
+  }
+  const pieces = definitions
+    .optionsOf(unit)
+    .filter((option) => Object.keys(option.data.replaces ?? {}).some(brings))
+    .flatMap((option) => option.data.choices.flatMap((id) => [id, ...Object.keys(definitions.get('wargear', id)?.data.includes ?? {})]))
+    .filter((id) => !brings(id))
+  return [...new Set(pieces.map((id) => definitions.get('wargear', id)?.name ?? id))]
+}
+
+/**
+ * A model's characteristics with what its unit's wargear changes, credited to the ability, so the simulator, which
+ * reads the same ability, does not count it again; one the catalogue already credits to it stays as printed.
+ */
+function withGrantedCharacteristics(
+  values: Datasheet['profiles'][number]['values'],
+  granted: readonly GrantedCharacteristics[],
+  model: string,
+  annotation: string,
+) {
+  const same = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
+  // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
+  // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it.
+  const bears = ({ bearers, displacedBy }: GrantedCharacteristics) =>
+    bearers.some((bearer) => same(bearer, model)) && !(annotation && displacedBy.some((piece) => same(piece, annotation)))
+  return values.map((printed) => {
+    const kind = datasheetCharacteristicKind(printed.name)
+    // A value the catalogue already changes for the same piece, which it may credit as the wargear is spelt ("Storm
+    // shield", "Regimental standard"), stays as printed, so a value is never changed twice.
+    const applied = granted
+      .filter(({ source }) => !printed.modifiers?.some((credited) => same(credited, source)))
+      .flatMap((grant) =>
+        grant.changes
+          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(grant)))
+          .map((change) => ({ source: grant.source, change })),
+      )
+      // A set goes before an add, as VS Data defines.
+      .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))
+    let current = printed.value
+    const sources: string[] = []
+    for (const { source, change } of applied) {
+      const number = /^(\d+)(.*)$/.exec(current)
+      if (!number) continue
+      const changed = `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
+      if (changed === current) continue
+      current = changed
+      sources.push(source)
+    }
+    if (!sources.length) return printed
+    return {
+      ...printed,
+      value: current,
+      baseValue: printed.baseValue ?? printed.value,
+      modifiers: [...(printed.modifiers ?? []), ...new Set(sources)],
+    }
+  })
+}
+
+/**
  * The saves a datasheet's own abilities give each model it can field, as its page shows them with no roster around it:
  * its units' and models', never wargear's, which only a roster that takes it has.
  */
@@ -1626,7 +1749,7 @@ function bearerSavesOf(
   )
 }
 
-function addGrantedInvulnerableSave(
+export function addGrantedInvulnerableSave(
   values: Datasheet['profiles'][number]['values'],
   owner: readonly string[],
   saves: readonly GrantedInvulnerableSave[],
@@ -1641,8 +1764,8 @@ function addGrantedInvulnerableSave(
   )
   if (!save) return values
   // A model's own written save is its characteristic, not one the roster grants, so VS Data's typed save may stand for it.
-  if (isWrittenInvulnerableSave(save.source)) return [...values, { name: 'InSv', value: save.value }]
-  return [...values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] }]
+  if (isWrittenInvulnerableSave(save.source)) return withInvulnerableColumn(values, { name: 'InSv', value: save.value })
+  return withInvulnerableColumn(values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] })
 }
 
 function addGrantedWeaponAbilities(
