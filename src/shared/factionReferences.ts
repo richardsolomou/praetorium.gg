@@ -14,10 +14,10 @@ import { factionContentOf, factionDisplayName, vsFactionOf } from './factionName
 import { frozenBookNames } from './importNames'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
-import { detachmentPoints } from './detachmentPoints'
 import { exclusiveDetachments } from './rosterDetachments'
 import { isUpgrade, mfmDetachmentFor, mfmSlugs, mfmVersions } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
+import { vsMfmDetachment } from './vsDataPoints'
 
 export function isReferenceDetachment(
   loaded: LoadedCatalogue,
@@ -231,7 +231,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const reference = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
-            const points = detachmentPoints(loaded, faction.id, detachment.id, reference)
+            const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
             const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment.name)?.enhancements ?? []
             const vsDataId = loaded.vsRoster?.detachments[detachment.id]
             return {

@@ -32,8 +32,13 @@ const ids: VsDataIds = {
  */
 export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
-  if (!found) return null
-  return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
+  if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
+  // A rules version VS Data folded into another's release, as the retired Custodes codex, keeps its own unit prices,
+  // which that release's differ from, but its Detachments cost what that release's do.
+  const folded = constructionIn(directory, editionId, true)
+  if (!folded) return null
+  const { detachments } = vsPointsIndex(vsDataDefinitions(folded.construction), ids, folded.entry.edition.id, nameOf)
+  return { books: {}, factions: {}, units: {}, detachments }
 }
 
 /**
@@ -78,17 +83,25 @@ export function frozenNameIn(rulesVersion: string | undefined): EntryName {
 export const baseRulesVersionIn = (directory: string) =>
   readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
 
-/** A rules version's own construction file, read from the snapshot `directory` is, or is under for a rules version. */
+/**
+ * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
+ * snapshot `directory` is, or is under for a rules version.
+ */
 function constructionIn(
   directory: string,
   editionId: string | undefined,
+  folded = false,
 ): { entry: CatalogueComposition['editions'][number]; construction: VsDataConstruction } | null {
   const root = editionId && path.basename(path.dirname(directory)) === 'editions' ? path.resolve(directory, '..', '..') : directory
   const entry = readCatalogueComposition(root)?.editions.find((candidate) =>
     editionId ? candidate.edition.id === editionId : candidate.base,
   )
   if (!entry) return null
-  const file = path.join(root, 'summaries', `${entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id}.construction.json`)
+  const file = path.join(
+    root,
+    'summaries',
+    `${entry.base || folded ? (entry.summaries ?? entry.edition.id) : entry.edition.id}.construction.json`,
+  )
   if (!fs.existsSync(file)) return null
   const construction = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
   for (const records of Object.values(construction.definitions)) shareRecords(records)
