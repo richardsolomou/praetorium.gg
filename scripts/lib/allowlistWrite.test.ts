@@ -26,7 +26,7 @@ const unmatchedKey = 'f4c7-9742-3061-53a2|0000-0000-0000-0000'
 const unit = 'adepta-sororitas.dominion-squad'
 const movedTo = 'adepta-sororitas.sisters-dominion'
 const baseValue = { options: { 'adepta-sororitas.dominion-squad.dominion-wargear': { 'adepta-sororitas.dominion-squad.bolt-pistol': 1 } } }
-const fill = (key: string, value: unknown, entry = dominion) => ({ entry, key, value })
+const fill = (key: string, value: object | null, entry = dominion) => ({ entry, key, value })
 
 const frozen = { [dominion]: { unit, choices: { [flamer]: handSet }, unmatched: [banner] } }
 const derived = { [dominion]: { unit, choices: { [banner]: bannerValue }, unmatched: [flamer, unmatchedKey] } }
