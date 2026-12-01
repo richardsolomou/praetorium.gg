@@ -30,8 +30,10 @@ test('loadout controls keep their shape while resized constraints load', async (
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const tesla = loadout.getByRole('button', { name: 'Select Tesla carbine' })
-  await expect(tesla).toBeEnabled()
+  // The row stays drawn while the resize prices; only pressing it waits.
+  const row = loadout.locator('li[aria-label="Tesla carbine"]')
+  const tesla = loadout.locator('li[role="button"][aria-label="Tesla carbine"]')
+  await expect(tesla).toBeVisible()
 
   const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
   const { promise: started, resolve: pricingStarted } = Promise.withResolvers<void>()
@@ -46,11 +48,11 @@ test('loadout controls keep their shape while resized constraints load', async (
   await loadout.getByRole('button', { name: 'More models in Immortals' }).click()
   await started
   await expect(loadout.getByLabel('Immortals models')).toHaveText('6')
-  await expect(tesla).toBeDisabled()
-  await expect(tesla).toHaveCount(1)
+  await expect(tesla).toHaveCount(0)
+  await expect(row).toHaveCount(1)
 
   releasePricing()
-  await expect(tesla).toBeEnabled()
+  await expect(tesla).toBeVisible()
 })
 
 test('a VS pick shows its option counts before pricing answers', async ({ page }) => {
@@ -60,30 +62,31 @@ test('a VS pick shows its option counts before pricing answers', async ({ page }
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const tesla = loadout.getByLabel('Tesla carbine count', { exact: true })
-  const gauss = loadout.getByLabel('Gauss blaster count', { exact: true })
-  await expect(tesla).toHaveText('0')
-  await expect(gauss).toHaveText('5')
+  const tesla = loadout.locator('li[aria-label="Tesla carbine"]')
+  const gauss = loadout.locator('li[aria-label="Gauss blaster"]')
+  await expect(tesla).not.toHaveAttribute('data-taken')
+  await expect(gauss).toHaveAttribute('data-taken')
   const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     if (route.request().method() === 'POST') await pricingHeld
     await route.continue()
   })
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
-  await expect(tesla).not.toHaveText('0', { timeout: 250 })
-  await expect(gauss).toHaveText('0', { timeout: 250 })
-  const drafted = await tesla.innerText()
-  await loadout.getByRole('button', { name: 'Remove Tesla carbine' }).click()
-  await expect(tesla).toHaveText('0', { timeout: 250 })
-  await expect(gauss).toHaveText('5', { timeout: 250 })
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
-  await expect(tesla).toHaveText(drafted, { timeout: 250 })
+  // The whole squad swaps, and swaps back, while the price is still out.
+  await tesla.click()
+  await expect(tesla).toHaveAttribute('data-taken', { timeout: 250 })
+  await expect(tesla).toContainText('5×', { timeout: 250 })
+  await expect(gauss).not.toHaveAttribute('data-taken', { timeout: 250 })
+  await gauss.click()
+  await expect(tesla).not.toHaveAttribute('data-taken', { timeout: 250 })
+  await expect(gauss).toHaveAttribute('data-taken', { timeout: 250 })
+  await tesla.click()
+  await expect(tesla).toHaveAttribute('data-taken', { timeout: 250 })
 
   releasePricing()
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
-  await expect(tesla).toHaveText(drafted)
-  await expect(gauss).toHaveText('0')
-  await expect(loadout.getByRole('button', { name: 'Remove Tesla carbine' })).toBeEnabled()
+  await expect(tesla).toHaveAttribute('data-taken')
+  await expect(gauss).not.toHaveAttribute('data-taken')
+  await expect(loadout.locator('li[role="button"][aria-label="Gauss blaster"]')).toBeVisible()
 })
 
 test('a unit duplicates with its configured model count', async ({ page }) => {

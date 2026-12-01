@@ -208,6 +208,7 @@ export function WargearRow({
     <li
       aria-label={name}
       data-fallen={fallen || undefined}
+      data-taken={count > 0 || undefined}
       data-sought={standing?.sought(carries) || undefined}
       className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen || muted ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
       {...(onSelect

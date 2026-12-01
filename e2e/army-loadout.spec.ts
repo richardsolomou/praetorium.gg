@@ -26,7 +26,7 @@ for (const token of ['preview-casual-strike-force', 'preview-tournament-battle-d
       await select.click()
       const loadout = army.locator('[data-army-loadout]')
       await expect(loadout.locator('[data-slot="unit-profile"]')).toBeVisible()
-      await expect(loadout).toContainText('Equipped')
+      await expect(loadout.getByRole('heading', { name: 'Loadout', exact: true })).toBeVisible()
       // The roster editor's datasheet, detachment rules and keywords included.
       await expect(loadout.locator('[data-slot="datasheet-content"]')).toContainText('abilities')
       await expect(loadout.locator('[data-slot="datasheet-content"]')).toContainText(/Detachment rules/i)
