@@ -78,6 +78,12 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'zealots-vindicator': 'zealots-vindictor',
 }
 /** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
+/** BSData's keys for wargear VS Data names `name`, where the two spell it apart, as VS Data's "Astareus Las-ripper". */
+export const bsdataSpellings = (name: string) => {
+  const key = wargearKey(name)
+  return Object.entries(SPELLINGS).flatMap(([bsdata, spelling]) => ([spelling].flat().includes(key) ? [bsdata] : []))
+}
+
 export const ARTICLE = /^the-/
 
 /** A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling. */

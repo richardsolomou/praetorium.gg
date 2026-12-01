@@ -17,6 +17,7 @@ import {
   type ModelRowSource,
 } from '../../../../core/modelKinds'
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
+import { bsdataSpellings } from '../../../../shared/wargearSpellings'
 
 /**
  * What the loadout pane is drawing, and the reasoning that does not need a screen.
@@ -387,7 +388,20 @@ export function weaponTotals(profiles: readonly WeaponProfileData[]) {
 export const weaponProfileNames = (profile: WeaponProfileData) =>
   profile.equipmentName ? [profile.name, profile.equipmentName] : [profile.name]
 
-export function weaponProfilesFor(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
+export function weaponProfilesFor(
+  option: { name: string; pieces?: readonly string[] },
+  profiles: readonly WeaponProfileData[],
+): WeaponProfileData[] {
+  const found = namedProfiles(option, profiles)
+  if (found.length || option.pieces?.length) return found
+  // A VS Data name the datasheet spells otherwise reads the profile under the datasheet's spelling.
+  const spellings = bsdataSpellings(option.name)
+  return spellings.length
+    ? uniqueWeaponProfiles(profiles.filter((profile) => weaponProfileNames(profile).some((name) => spellings.includes(wargearKey(name)))))
+    : found
+}
+
+function namedProfiles(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
   return uniqueWeaponProfiles(
     option.pieces?.length
       ? option.pieces.flatMap((name) =>
