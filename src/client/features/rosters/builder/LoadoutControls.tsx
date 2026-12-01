@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
@@ -26,6 +26,9 @@ import {
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
+import { OUTLINE_TAG } from '../../../components/rosterSetup'
+import { DisclosureChevron } from '../../../components/DisclosureChevron'
+import { useCompactLoadout } from './compactLoadout'
 
 /**
  * Rules prose inside the pane, at the size of the labels it sits between.
@@ -147,6 +150,8 @@ export function WargearRow({
   instructions,
   standing,
   optional = false,
+  muted = false,
+  each = true,
   onSelect,
 }: Described & {
   name: string
@@ -163,14 +168,39 @@ export function WargearRow({
   optional?: boolean
   /** Taking the row by pressing anywhere on it, where a press has one meaning. */
   onSelect?: () => void
+  /** A row its group's cap leaves no room for, until another is put down. */
+  muted?: boolean
+  /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
+  each?: boolean
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
   const fallen = standing?.fallen(carries)
+  const compact = useCompactLoadout()
+  const kinds = [
+    ...(matching.some((profile) => profile.type === 'Ranged Weapons') ? ['Ranged'] : []),
+    ...(matching.some((profile) => profile.type === 'Melee Weapons') ? ['Melee'] : []),
+  ]
+  const profiles = (
+    <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+  )
   const label = (
     <span className="min-w-0 flex-1">
-      <span className={`block text-sm font-semibold ${fallen ? 'line-through' : ''}`}>{name}</span>
-      {points ? <span className="readout text-2xs text-info">+{points} each</span> : null}
+      <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${fallen ? 'line-through' : ''}`}>
+        <span>{name}</span>
+        {compact
+          ? kinds.map((kind) => (
+              <span key={kind} className={`${OUTLINE_TAG} border-runner text-dim`}>
+                {kind}
+              </span>
+            ))
+          : null}
+      </span>
+      {points ? (
+        <span className="readout text-2xs text-info">
+          +{points} {each ? 'each' : 'pts'}
+        </span>
+      ) : null}
       {annotation}
     </span>
   )
@@ -178,15 +208,17 @@ export function WargearRow({
     <li
       aria-label={name}
       data-fallen={fallen || undefined}
+      data-taken={count > 0 || undefined}
       data-sought={standing?.sought(carries) || undefined}
-      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
+      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen || muted ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
       {...(onSelect
         ? {
             role: 'button',
             tabIndex: 0,
-            // A press on a control inside, such as a keyword's tooltip, is that control's alone.
+            // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
+            // control's alone.
             onClick: (event: MouseEvent<HTMLLIElement>) => {
-              if ((event.target as Element).closest('a, button, input, [role="button"]') === event.currentTarget) onSelect()
+              if ((event.target as Element).closest('a, button, input, summary, [role="button"]') === event.currentTarget) onSelect()
             },
             onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
               if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
@@ -214,7 +246,17 @@ export function WargearRow({
         )}
       </div>
       <div>
-        <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+        {compact && matching.length ? (
+          <details>
+            <summary className="mx-2.5 mb-1.5 flex w-fit cursor-pointer list-none items-center gap-1 font-rules text-2xs text-dim [&::-webkit-details-marker]:hidden">
+              <DisclosureChevron className="size-3.5" />
+              {matching.length > 1 ? `${matching.length} profiles` : 'Profile'}
+            </summary>
+            {profiles}
+          </details>
+        ) : (
+          profiles
+        )}
         <OptionAbilities option={{ name, pieces: pieces ? [...pieces] : undefined }} abilities={abilities} rules={rules} />
       </div>
     </li>
@@ -335,6 +377,7 @@ function DeclineButton({
 export function SpecialChoice({
   choice,
   unitName,
+  labelled = true,
   editable,
   controlsDisabled = false,
   onChoose,
@@ -344,6 +387,8 @@ export function SpecialChoice({
 }: {
   choice: LoadoutChoice
   unitName: string
+  /** Whether it names itself; alone in a section, the section's heading already does. */
+  labelled?: boolean
   editable: boolean
   controlsDisabled?: boolean
   onChoose: (key: string, optionId: string) => void
@@ -365,7 +410,7 @@ export function SpecialChoice({
   if (!showOptions && !choice.chosen) return null
   return (
     <fieldset aria-label={`${unitName} ${heading}`} className="m-0 min-w-0 border-0">
-      <legend className="eyebrow mb-1.5">{heading}</legend>
+      <legend className={labelled ? 'eyebrow mb-1.5' : 'sr-only'}>{heading}</legend>
       <div className="space-y-1.5">
         {choice.optional && showOptions ? (
           <DeclineButton
@@ -418,6 +463,7 @@ export function SpecialChoice({
 export function EitherChoice({
   choice,
   unitName,
+  labelled = true,
   editable,
   controlsDisabled = false,
   onChoose,
@@ -429,6 +475,8 @@ export function EitherChoice({
 }: Described & {
   choice: LoadoutChoice
   unitName: string
+  /** Whether it names itself; alone in a section, the section's heading already does. */
+  labelled?: boolean
   editable: boolean
   controlsDisabled?: boolean
   onChoose: (key: string, optionId: string) => void
@@ -438,7 +486,7 @@ export function EitherChoice({
   const options = showOptions ? defaultFirst(choice.options) : choice.options.filter((option) => choice.chosen === option.id)
   return (
     <fieldset aria-label={`${unitName} ${choice.name}`} className="m-0 min-w-0 border-0 p-0">
-      <legend className="eyebrow p-0">{choice.name}</legend>
+      <legend className={labelled ? 'eyebrow p-0' : 'sr-only'}>{choice.name}</legend>
       <div className="mt-1.5 space-y-1.5">
         {choice.optional && showOptions ? (
           <DeclineButton
@@ -542,6 +590,7 @@ function OptionAbilities({
   rules: Datasheet['keywordRules']
 }) {
   const names = [option.name, ...(option.pieces ?? [])]
+  const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
   const matching = abilities.filter(
     (ability) =>
       (ability.kind === 'datasheet' || ability.kind === 'upgrade' || ability.kind === 'wargear') &&
@@ -560,6 +609,9 @@ function OptionAbilities({
               // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
               {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
             />
+          ) : ability.vsDataId && catalogueId ? (
+            // A rule only VS Data gives the wargear reads its summary, as the datasheet's list of wargear abilities does.
+            <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} />
           ) : null}
         </div>
       ))}

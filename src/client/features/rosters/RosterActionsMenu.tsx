@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   EllipsisVertical,
+  FoldVertical,
   GitBranchPlus,
   Group,
   List,
@@ -31,7 +32,7 @@ import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../c
 import type { AccountReason } from './AccountPrompt'
 import type { ShelfArrangement } from './builder/shelves'
 import { peekGuestDraft } from './guestDraft'
-import { keepRosterArrangement, keepRosterLayout, type RosterLayout } from './rosterArrangement'
+import { keepCompactLoadout, keepRosterArrangement, keepRosterLayout, type RosterLayout } from './rosterArrangement'
 import type { RosterActions } from './useRosterActions'
 import { VisibilityTag } from './VisibilityTag'
 
@@ -56,6 +57,8 @@ export function RosterActionsMenu({
   setArrangement,
   layout,
   setLayout,
+  compactLoadout,
+  setCompactLoadout,
   ownsSaved,
   discoverySource,
   archived,
@@ -89,6 +92,8 @@ export function RosterActionsMenu({
   setArrangement: (next: ShelfArrangement) => void
   layout: RosterLayout
   setLayout: (next: RosterLayout) => void
+  compactLoadout: boolean
+  setCompactLoadout: (next: boolean) => void
   ownsSaved: boolean
   discoverySource?: DiscoverList['source']
   archived?: boolean
@@ -137,6 +142,17 @@ export function RosterActionsMenu({
         }}
       >
         <List /> Show as list
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuCheckboxItem
+        checked={compactLoadout}
+        closeOnClick
+        onCheckedChange={(checked) => {
+          setCompactLoadout(checked)
+          keepCompactLoadout(checked)
+          posthog.capture('roster_loadout_compact_changed', { compact: checked })
+        }}
+      >
+        <FoldVertical /> Compact loadouts
       </DropdownMenuCheckboxItem>
       {hasAttachedUnits ? (
         <DropdownMenuCheckboxItem

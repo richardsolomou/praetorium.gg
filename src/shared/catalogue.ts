@@ -1492,8 +1492,11 @@ function vsSheetAbilities(
   optionOwned: Datasheet['abilities'],
 ) {
   const at = context?.unitSelectionIndex
-  // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all.
-  const holding = context && at !== undefined && !context.everyWargearAbility ? vsHoldingAt(loaded, context, at) : null
+  // The view of every option's abilities, which the loadout shows beside each choice before it is taken, keeps them all,
+  // with the rules VS Data gives wargear the catalogue prints none for, as a Cadian Shock Trooper's Vox-caster.
+  if (context?.everyWargearAbility)
+    return at === undefined ? abilities : [...abilities, ...vsOfferedAbilities(loaded, context, at, abilities)]
+  const holding = context && at !== undefined ? vsHoldingAt(loaded, context, at) : null
   if (!holding) return abilities
   const kept = standingOnSheet(holding, abilities)
   // VS Data files these as the unit's own, as the card prints them, whichever wargear the catalogue hangs them under.
@@ -1511,6 +1514,35 @@ function vsSheetAbilities(
       vsDataId: ability,
     }))
   return [...kept, ...owned, ...added]
+}
+
+/**
+ * The rules VS Data gives the wargear a VS pick's unit could take, each once, that no ability already on the sheet is named
+ * for: the catalogue prints some wargear's rules, VS Data all of them.
+ */
+function vsOfferedAbilities(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'vsAtSelection'>,
+  at: number,
+  abilities: Datasheet['abilities'],
+): Datasheet['abilities'] {
+  const picked = context.vsAtSelection?.[at]
+  const definitions = picked ? vsDefinitionsOf(loaded) : null
+  const names = loaded.vsRoster?.abilities?.names
+  if (!picked || !definitions || !names) return []
+  const pieces = new Set([
+    ...definitions.modelsOf(picked.unit).flatMap((model) => Object.keys(model.data.wargear)),
+    ...definitions.optionsOf(picked.unit).flatMap((option) => option.data.choices),
+  ])
+  for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
+  const named = new Set(abilities.map((ability) => ability.name.toLowerCase()))
+  const rules = [...new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))]
+  return rules.flatMap((ability) => {
+    const name = names[ability] ?? ability
+    if (named.has(name.toLowerCase())) return []
+    named.add(name.toLowerCase())
+    return [{ id: vsAbilityId(ability), name, description: null, kind: 'wargear' as const, vsDataId: ability }]
+  })
 }
 
 function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {

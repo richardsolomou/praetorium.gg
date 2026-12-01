@@ -30,8 +30,10 @@ test('loadout controls keep their shape while resized constraints load', async (
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const tesla = loadout.getByRole('button', { name: 'Select Tesla carbine' })
-  await expect(tesla).toBeEnabled()
+  // The row stays drawn while the resize prices; only pressing it waits.
+  const row = loadout.locator('li[aria-label="Tesla carbine"]')
+  const tesla = loadout.locator('li[role="button"][aria-label="Tesla carbine"]')
+  await expect(tesla).toBeVisible()
 
   const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
   const { promise: started, resolve: pricingStarted } = Promise.withResolvers<void>()
@@ -46,11 +48,11 @@ test('loadout controls keep their shape while resized constraints load', async (
   await loadout.getByRole('button', { name: 'More models in Immortals' }).click()
   await started
   await expect(loadout.getByLabel('Immortals models')).toHaveText('6')
-  await expect(tesla).toBeDisabled()
-  await expect(tesla).toHaveCount(1)
+  await expect(tesla).toHaveCount(0)
+  await expect(row).toHaveCount(1)
 
   releasePricing()
-  await expect(tesla).toBeEnabled()
+  await expect(tesla).toBeVisible()
 })
 
 test('a VS pick shows its option counts before pricing answers', async ({ page }) => {
@@ -60,30 +62,31 @@ test('a VS pick shows its option counts before pricing answers', async ({ page }
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const tesla = loadout.getByLabel('Tesla carbine count', { exact: true })
-  const gauss = loadout.getByLabel('Gauss blaster count', { exact: true })
-  await expect(tesla).toHaveText('0')
-  await expect(gauss).toHaveText('5')
+  const tesla = loadout.locator('li[aria-label="Tesla carbine"]')
+  const gauss = loadout.locator('li[aria-label="Gauss blaster"]')
+  await expect(tesla).not.toHaveAttribute('data-taken')
+  await expect(gauss).toHaveAttribute('data-taken')
   const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     if (route.request().method() === 'POST') await pricingHeld
     await route.continue()
   })
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
-  await expect(tesla).not.toHaveText('0', { timeout: 250 })
-  await expect(gauss).toHaveText('0', { timeout: 250 })
-  const drafted = await tesla.innerText()
-  await loadout.getByRole('button', { name: 'Remove Tesla carbine' }).click()
-  await expect(tesla).toHaveText('0', { timeout: 250 })
-  await expect(gauss).toHaveText('5', { timeout: 250 })
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
-  await expect(tesla).toHaveText(drafted, { timeout: 250 })
+  // The whole squad swaps, and swaps back, while the price is still out.
+  await tesla.click()
+  await expect(tesla).toHaveAttribute('data-taken', { timeout: 250 })
+  await expect(tesla).toContainText('5×', { timeout: 250 })
+  await expect(gauss).not.toHaveAttribute('data-taken', { timeout: 250 })
+  await gauss.click()
+  await expect(tesla).not.toHaveAttribute('data-taken', { timeout: 250 })
+  await expect(gauss).toHaveAttribute('data-taken', { timeout: 250 })
+  await tesla.click()
+  await expect(tesla).toHaveAttribute('data-taken', { timeout: 250 })
 
   releasePricing()
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
-  await expect(tesla).toHaveText(drafted)
-  await expect(gauss).toHaveText('0')
-  await expect(loadout.getByRole('button', { name: 'Remove Tesla carbine' })).toBeEnabled()
+  await expect(tesla).toHaveAttribute('data-taken')
+  await expect(gauss).not.toHaveAttribute('data-taken')
+  await expect(loadout.locator('li[role="button"][aria-label="Gauss blaster"]')).toBeVisible()
 })
 
 test('a unit duplicates with its configured model count', async ({ page }) => {
@@ -359,10 +362,11 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
   // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them; the swaps
-  // card lists each once, the mounts as pressable rows that add only.
-  await expect(loadout.locator('li[aria-label="Flamestorm Cannon"]')).toContainText('2×')
+  // card lists each once, the mounts as pressable rows that take nothing away.
+  await expect(loadout.getByLabel('Flamestorm Cannon count', { exact: true })).toHaveText('2')
   for (const weapon of ['Hunter-killer Missile', 'Multi-melta', 'Storm Bolter']) {
-    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toContainText('adds only')
+    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toBeVisible()
+    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).not.toContainText('−')
     await expect(page.locator('[data-unit="Land Raider Redeemer"]')).not.toContainText(weapon)
   }
   await expect(page.getByRole('button', { name: /Land Raider Redeemer Warlord/ })).toHaveCount(0)
@@ -434,8 +438,9 @@ test('the first character added is the warlord, which its unit editor can hand o
   await expect(save.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(save.getByText('4+', { exact: true })).toBeVisible()
   // The Overlord's card lists each weapon it carries once, beside the wargear it can take in their place.
-  for (const name of ['Tachyon arrow', /^Overlord[’']s blade$/]) {
-    const weapon = loadout.getByRole('listitem', { name, exact: true })
+  // The tachyon arrow only ever comes and goes with the blade, so the two share a row.
+  for (const name of [/^Overlord[’']s blade and Tachyon arrow$/]) {
+    const weapon = loadout.locator('li').and(loadout.getByLabel(name, { exact: true }))
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
   }
@@ -534,7 +539,7 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.locator('aside[aria-label="Add units"]')).toBeVisible()
-  await expect(loadout.getByText('Equipped ranged weapons', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('Ranged', { exact: true }).first()).toBeVisible()
 })
 
 test('attachment relationships stay inside the two-column unit pane', async ({ page }) => {
@@ -640,12 +645,12 @@ test('a squad the datasheet keeps identical is asked once, not counted', async (
   await expect(page.getByText('10x Gauss blaster')).toBeVisible()
 
   await expect(loadout.getByRole('listitem', { name: 'Gauss blaster', exact: true })).toBeVisible()
-  await expect(loadout.getByRole('listitem', { name: 'Tesla carbine', exact: true })).toBeVisible()
+  await expect(loadout.locator('li[aria-label="Tesla carbine"]')).toBeVisible()
   await expect(loadout.getByText('BS').first()).toBeVisible()
 
   // One question, not ten: no count against either gun, and picking one arms the squad.
   await expect(loadout.getByRole('button', { name: /^(More|Fewer) (Gauss blaster|Tesla carbine)$/ })).toHaveCount(0)
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
+  await loadout.locator('li[aria-label="Tesla carbine"]').click()
 
   await expect(page.getByText('10x Tesla carbine')).toBeVisible()
   await expect(page.getByText('10x Gauss blaster')).toBeHidden()
@@ -693,13 +698,15 @@ test('a squad the catalogue files one loadout per weapon is one card', async ({ 
   await page.locator('[data-unit="Necron Warriors"]').getByRole('button', { name: 'Necron Warriors', exact: true }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByLabel('Warrior models')).toHaveText('10')
-  await expect(loadout.getByText('Wargear options', { exact: true })).toBeHidden()
+  // One kind of model: its card needs no name, and the squad's count is the unit's own.
+  await expect(page.getByLabel('Necron Warriors models')).toHaveText('10')
+  await expect(loadout.getByLabel('Warrior models')).toHaveCount(0)
+  await expect(loadout.locator('li[aria-label="Gauss reaper"]')).toHaveCount(1)
 
   // Both guns are on the one card, and the squad divides itself between them.
   await loadout.getByRole('button', { name: 'More Gauss reaper' }).click()
   await expect(loadout.getByLabel('Gauss reaper count')).toHaveText('1')
-  await expect(loadout.getByLabel('Gauss flayer count')).toHaveText('9')
+  await expect(loadout.getByLabel('Gauss flayer count')).toHaveText('9 of 10')
   await expect(page.getByText('9x Gauss flayer')).toBeVisible()
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
@@ -718,16 +725,16 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   const loadout = page.locator('aside[aria-label="Loadout"]')
   const warriors = loadout.locator('section').filter({ has: page.getByLabel('Hearthkyn Warrior models') })
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
-  await expect(loadout.getByText('Wargear options', { exact: true })).toBeHidden()
+  await expect(loadout.locator('li[aria-label="Magna-rail rifle"]')).toHaveCount(1)
   // The gun each warrior carries and the heavy weapon one of them may take instead.
-  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('9')
+  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('9 of 9')
   await expect(warriors.getByLabel('Magna-rail rifle count')).toBeVisible()
 
   await warriors.getByRole('button', { name: 'More Magna-rail rifle' }).click()
   await expect(warriors.getByLabel('Magna-rail rifle count')).toHaveText('1')
 
   // The warrior carrying it is one of the ten, not an eleventh.
-  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8')
+  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8 of 9')
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
   await expect(page.locator('[data-unit="Hearthkyn Warriors"] li', { hasText: 'Magna-rail rifle' })).toHaveText(/^Magna-rail rifle/)
   await expect(page.getByText('Within the points limit')).toBeAttached()
@@ -740,7 +747,7 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   // The body for the ion blaster comes from a squadmate, not from thin air.
   await warriors.getByRole('button', { name: 'More Ion blaster' }).click()
   await expect(warriors.getByLabel('Ion blaster count')).toHaveText('1')
-  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8')
+  await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8 of 9')
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
@@ -883,7 +890,7 @@ async function orkLoadoutVariants(page: Page) {
   const card = page.locator('[data-unit="Nobz"]')
   await card.getByRole('button', { name: /^Nobz/ }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('5')
+  await expect(page.getByLabel('Nobz models', { exact: true })).toHaveText('5')
   await expect(loadout.getByRole('button', { name: / details$/ })).toHaveCount(0)
   await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toContainText('2 profiles')
   const datasheetHref = await loadout.getByRole('link', { name: 'Open full datasheet in a new tab' }).getAttribute('href')
@@ -908,9 +915,8 @@ async function orkLoadoutVariants(page: Page) {
   await expect(profiles.locator('[data-equipped]')).toHaveAttribute('data-equipped', 'false')
   const unselectedHeading = await profiles.locator('[data-equipped]').boundingBox()
   await expect(profiles).toHaveCSS('border-color', 'rgb(40, 50, 58)')
-  // The option that offers the pair is stated once in the card, above the first row it offers, whatever VS Data words it as.
-  const instruction = loadout.locator('[data-option-instruction]').filter({ hasText: pair })
-  await expect(instruction).toHaveCount(1)
+  // The cap the pair shares with the other swaps is said once in the card, above the first row it counts.
+  await expect(loadout.locator('[data-cap]').filter({ hasText: 'In place of Kustom Krumpa and Kustom Shoota' })).toHaveCount(1)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${pair}`, exact: true }).click())
   await expect(profiles.locator('[data-equipped]')).toHaveAttribute('data-equipped', 'true')
   // Marked in the action green, which the browser reports in its own colour space, so it is read as no longer the plain edge.
@@ -921,14 +927,14 @@ async function orkLoadoutVariants(page: Page) {
   await expect(card).toContainText('Big Skorcha')
   await expect(card).toContainText('Kustom Choppa')
   await expect(card).toContainText('4x Kustom Shoota')
-  await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('5')
+  await expect(loadout.getByLabel('Nobz models', { exact: true })).toHaveText('5')
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
   await page.reload()
   await expect(card).toBeVisible()
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
   // A phone may reopen the loadout over the roster once the page restores, so open it only while it is not showing.
-  const nobs = loadout.getByLabel('Nob models', { exact: true })
+  const nobs = loadout.getByLabel('Nobz models', { exact: true })
   await expect(async () => {
     if (!(await nobs.isVisible())) await card.getByRole('button', { name: /^Nobz/ }).click({ timeout: 2_000 })
     await expect(nobs).toHaveText('5', { timeout: 2_000 })
@@ -955,39 +961,39 @@ async function orkLoadoutVariants(page: Page) {
   await expectNoHorizontalOverflow(loadout)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Rokkit Launcha', exact: true }).click())
   await expect(boyz).toContainText('9x Shoota')
-  const weaponHeadings = loadout.locator('[data-equipped] > span:first-child')
-  const originalHeadings = await weaponHeadings.allTextContents()
-  // The Nob swaps his kombi-skorcha for a kustom shoota, his kustom choppa for a power klaw, or both for a big choppa.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Kustom Shoota', exact: true }).click())
-  await expect(loadout.getByRole('button', { name: 'More Kustom Shoota', exact: true })).toBeDisabled()
+  // The Nob is one model: a swap is a row pressed in place of what it replaces, and the weapon replaced is pressed to
+  // put it back, while every row keeps its place.
+  const nob = loadout.getByLabel('Nob models', { exact: true }).locator('xpath=ancestor::p[1]/..')
+  const press = (name: string) => waitForRosterSave(page, () => nob.locator(`li[role="button"][aria-label="${name}"]`).click())
+  const rowNames = () => nob.locator('li[aria-label]').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
+  const originalRows = await rowNames()
+  await press('Kustom Shoota')
+  await expect(nob.locator('li[role="button"][aria-label="Kustom Shoota"]')).toHaveCount(0)
   await expect(boyz).toContainText('Kustom Shoota')
   await expect(boyz).not.toContainText('Kombi-skorcha')
   await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('1')
-  await expect(weaponHeadings).toHaveText(originalHeadings)
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Kustom Shoota', exact: true }).click())
+  expect(await rowNames()).toEqual(originalRows)
+  await press('Kombi-skorcha')
   await expect(boyz).toContainText('Kombi-skorcha')
-  await expect(weaponHeadings).toHaveText(originalHeadings)
-  // The Nob's single-choice swaps are a toggle: Select, then Remove.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Power Klaw', exact: true }).click())
+  expect(await rowNames()).toEqual(originalRows)
+  await press('Power Klaw')
   await expect(boyz).toContainText('Power Klaw')
   await expect(boyz).not.toContainText('Kustom Choppa')
-  await expect(loadout.getByRole('button', { name: 'Remove Power Klaw', exact: true })).toBeVisible()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Remove Power Klaw', exact: true }).click())
+  await press('Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Big Choppa', exact: true }).click())
+  await press('Big Choppa')
   await expect(boyz).toContainText('Big Choppa')
   await expect(boyz).not.toContainText('Kustom Choppa')
   await expect(boyz).not.toContainText('Kombi-skorcha')
-  await expect(loadout.getByRole('button', { name: 'Remove Big Choppa', exact: true })).toBeVisible()
   await page.reload()
   await expect(boyz).toContainText('Big Choppa')
   await boyz.getByRole('button', { name: /^Boyz/ }).click()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Remove Big Choppa', exact: true }).click())
+  await press('Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
-  const melee = loadout.locator('section').filter({ has: page.getByRole('heading', { name: 'Equipped melee weapons' }) })
-  const ranged = loadout.locator('section').filter({ has: page.getByRole('heading', { name: 'Equipped ranged weapons' }) })
+  const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
+  const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
   await expect(melee.getByRole('heading', { name: 'Kustom Choppa (War Horde)', exact: true })).toBeVisible()
   await expect(ranged.getByRole('region', { name: /kombi-skorcha profiles/i })).toBeVisible()
   await expect(loadout.getByRole('button', { name: 'Fewer Kustom Choppa', exact: true })).toHaveCount(0)
@@ -1044,7 +1050,7 @@ test('Ork loadout variants share compact model cards', async ({ page }) => {
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
   await page.locator('[data-unit="Nobz"]').getByRole('button', { name: /^Nobz/ }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByRole('heading', { name: /^Equipped ranged weapons/ })).toBeVisible()
+  await expect(loadout.getByText('Ranged', { exact: true }).first()).toBeVisible()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
 })
@@ -1067,30 +1073,26 @@ test('Death Guard champions expose their legal wargear', async ({ page }) => {
   const deathshroud = page.locator('[data-unit="Deathshroud Terminators"]')
   await expect(loadout.getByLabel('Deathshroud Champion models')).toHaveText('1')
   await expect(loadout.getByLabel('Deathshroud Terminator models')).toHaveText('2')
-  // The Champion carries one gauntlet and may take a second and the icon, each once.
-  const gauntlet = loadout
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('button', { name: /^(Select|Remove) Plaguespurt gauntlet$/ }) })
-  const gauntletCount = gauntlet.getByLabel('Plaguespurt gauntlet count')
-  await expect(gauntletCount).toHaveText('0')
+  // The Champion carries one gauntlet and may take a second and the icon, each once: each is a row pressed on and off.
+  const champion = loadout.getByLabel('Deathshroud Champion models').locator('xpath=ancestor::p[1]/..')
+  const extra = champion.locator('li[role="button"][aria-label="Plaguespurt gauntlet"]')
+  const icon = champion.locator('li[role="button"][aria-label="Icon of Despair (Aura)"]')
+  await expect(champion.getByLabel('Plaguespurt gauntlet count')).toHaveText('1')
+  await expect(extra).not.toHaveAttribute('data-taken')
   await expect(loadout.getByRole('button', { name: /More Plaguespurt gauntlet/ })).toHaveCount(0)
-  const icon = loadout.getByRole('button', { name: 'Select Icon of Despair (Aura)' })
-  await expect(icon).toBeEnabled()
-  await expect(loadout.getByLabel('Icon of Despair (Aura) count', { exact: true })).toHaveText('0')
+  await expect(icon).not.toHaveAttribute('data-taken')
   await expect(loadout.getByRole('button', { name: /More Icon of Despair/ })).toHaveCount(0)
 
-  const addGauntlet = gauntlet.getByRole('button', { name: 'Select Plaguespurt gauntlet' })
-  const removeGauntlet = gauntlet.getByRole('button', { name: 'Remove Plaguespurt gauntlet' })
-  await waitForRosterSave(page, () => addGauntlet.click())
-  await expect(gauntletCount).toHaveText('1')
-  await waitForRosterSave(page, () => removeGauntlet.click())
-  await expect(gauntletCount).toHaveText('0')
-  await waitForRosterSave(page, () => addGauntlet.click())
+  await waitForRosterSave(page, () => extra.click())
+  await expect(extra).toHaveAttribute('data-taken')
+  await waitForRosterSave(page, () => extra.click())
+  await expect(extra).not.toHaveAttribute('data-taken')
+  await waitForRosterSave(page, () => extra.click())
   await waitForRosterSave(page, () => icon.click())
-  await expect(loadout.getByLabel('Icon of Despair (Aura) count', { exact: true })).toHaveText('1')
-  await expect(loadout.getByRole('button', { name: /^(Select|Remove) Icon of Despair \(Aura\)$/ })).toHaveCount(1)
-  await expect(gauntletCount).toHaveText('1')
-  await expect(removeGauntlet).toBeEnabled()
+  await expect(icon).toHaveAttribute('data-taken')
+  await expect(champion.locator('li[aria-label="Icon of Despair (Aura)"]')).toHaveCount(1)
+  await expect(extra).toHaveAttribute('data-taken')
+  await expect(champion.getByLabel('Plaguespurt gauntlet count')).toHaveText('1')
   await expect(deathshroud).toContainText('4x Plaguespurt gauntlet')
   await expect(deathshroud).toContainText('3x Manreaper')
 
@@ -1111,11 +1113,13 @@ test('Death Guard champions expose their legal wargear', async ({ page }) => {
   const [openedPlagueMarines] = await Promise.all([page.waitForEvent('popup'), plagueMarinesDatasheet.click()])
   await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/rules\/mfm-1-6\/datasheets\/plague-marines/)
   await openedPlagueMarines.close()
-  const plagueChampion = loadout.locator('section').filter({ hasText: 'Plague Champion' })
-  await expect(plagueChampion.getByRole('button', { name: 'More Power fist' })).toBeEnabled()
-  await waitForRosterSave(page, () => plagueChampion.getByRole('button', { name: 'More Power fist' }).click())
-  await expect(plagueChampion.getByLabel('Power fist count')).toHaveText('1')
-  await expect(plagueChampion.getByLabel('Plague knives count')).toHaveText('0')
+  // The Champion is one model, so his power fist is a row pressed in place of his plague knives.
+  const plagueChampion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')
+  const fist = plagueChampion.locator('li[role="button"][aria-label="Power fist"]')
+  await expect(fist).toBeVisible()
+  await waitForRosterSave(page, () => fist.click())
+  await expect(plagueChampion.locator('li[aria-label="Power fist"]')).toHaveAttribute('data-taken')
+  await expect(plagueChampion.locator('li[aria-label="Plague knives"]')).not.toHaveAttribute('data-taken')
 })
 
 test('removing one loadout does not choose another piece of the same model as its replacement', async ({ page }) => {
@@ -1128,12 +1132,12 @@ test('removing one loadout does not choose another piece of the same model as it
     .click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('5')
+  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('5 of 5')
   // One Initiate's swap takes his bolt rifle and nothing else of his.
   const swap = 'Heavy Bolt Pistol and Initiate Chainsword'
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${swap}`, exact: true }).click())
   await expect(loadout.getByLabel(`${swap} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('4')
+  await expect(loadout.getByLabel('Bolt Rifle count', { exact: true })).toHaveText('4 of 5')
   await expect(loadout.getByLabel('Pyreblaster count', { exact: true })).toHaveText('0')
   await expect(loadout.getByLabel('Heavy Bolt Pistol and Power Fist count', { exact: true })).toHaveText('0')
   await expect(page.getByLabel('Crusader Squad models')).toHaveText('10')

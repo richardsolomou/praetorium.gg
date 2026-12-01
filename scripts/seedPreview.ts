@@ -9,6 +9,7 @@ import { rosterSnapshot } from '../src/core/rosterSnapshot'
 import { hiddenListGameOpen } from '../src/core/group'
 import type { SquadRule } from '../src/core/squad'
 import { rosterDiscoveryQuerySchema } from '../src/core/rosterDiscovery'
+import { ROSTER_LIBRARY_BATCH_SIZE } from '../src/core/rosterLibrary'
 import { routeSlug } from '../src/core/slug'
 import { account as authAccount, user } from '../src/db/authSchema'
 import { createSqliteAuth } from '../src/server/sqliteAuth'
@@ -24,7 +25,14 @@ import { catalogueBaseUrl, fetchCurrentSnapshot, installedSnapshot } from '../sr
 import { catalogueDirectory } from '../src/server/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { isEntryPoint } from './lib/entryPoint.ts'
+import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'json' }
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
+import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
+import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
+import { vsResized } from '../src/core/vsDataUnit'
+import { vsUnitToggles, vsWarlordModel } from '../src/core/unitChoices'
 import {
   PREVIEW_ALLY_NAME,
   PREVIEW_CROWD,
@@ -251,6 +259,41 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
   },
 ]
 
+/**
+ * A seeded roster as the builder fields it today: each datasheet it adds as a VS Data pick is one, at the seeded size and
+ * keeping the seeded Warlord, so the seeded lists draw what a new list draws.
+ */
+function fieldedAsVs(roster: PreviewRoster, catalogue: LoadedCatalogue): PreviewRoster {
+  const definitions = vsDefinitionsOf(catalogue)
+  if (!definitions) return roster
+  const book = roster.catalogueId.slice(roster.catalogueId.indexOf('~') + 1)
+  const list = {
+    faction: catalogue.vsRoster?.books[book] ?? '',
+    detachments: roster.detachmentIds.flatMap((id) => catalogue.vsRoster?.detachments[id] ?? []),
+  }
+  const picks = roster.picks.map((pick): RosterPick => {
+    if (pick.vs) return pick
+    const first = vsFirstPickOf(catalogue, roster, pick.entryId)
+    const unit = vsUnitIdOf(catalogue, roster.catalogueId, pick.entryId)
+    if (!first || !unit) return pick
+    const { models: size, toggles, ...rest } = pick
+    const sized = size ? vsResized(definitions, { unit, ...first }, size) : { unit, ...first }
+    const warlord = Object.values(toggles ?? {}).some(Boolean) ? vsWarlordModel(definitions, unit, list) : undefined
+    const { unit: _unit, models = {}, options = {}, ...held } = sized
+    return { ...rest, vs: { ...held, models, options, ...(warlord ? { warlord } : {}) } }
+  })
+  // A VS Data list names its Warlord, as the builder does for the first character added, where the seed names none.
+  if (picks.some((pick) => pick.vs?.warlord || Object.values(pick.toggles ?? {}).some(Boolean))) return { ...roster, picks }
+  const first = picks.findIndex((pick) => {
+    const unit = pick.vs && vsUnitIdOf(catalogue, roster.catalogueId, pick.entryId)
+    return unit && vsUnitToggles(definitions, { unit, ...pick.vs! }, { roster: list }).length > 0
+  })
+  if (first < 0) return { ...roster, picks }
+  const unit = vsUnitIdOf(catalogue, roster.catalogueId, picks[first]!.entryId)!
+  const [toggle] = vsUnitToggles(definitions, { unit, ...picks[first]!.vs! }, { roster: list })
+  return { ...roster, picks: picks.map((pick, at) => (at === first ? { ...pick, vs: { ...pick.vs!, warlord: toggle!.key } } : pick)) }
+}
+
 function rosterCopy(source: PreviewRoster, id: string): PreviewRoster {
   return { ...source, id, picks: source.picks.map((pick) => ({ ...pick })) }
 }
@@ -259,6 +302,14 @@ const PREVIEW_ROSTERS: readonly PreviewRoster[] = [
   ...PREVIEW_PLAYER_ROSTERS,
   ...PREVIEW_OPPONENT_ROSTERS.map((roster) => rosterCopy(roster, roster.id.replace('preview-opponent-', 'preview-'))),
 ]
+
+/**
+ * A top tournament list from each faction, as the winning lists import them, so the preview player has real lists to
+ * try changes against. Each keeps its units, sizes and wargear; the player's own title for it is left out. Browser tests
+ * leave them out: loading every faction's catalogue for them stalls the shared test server.
+ */
+const PREVIEW_TOURNAMENT_ROSTERS: readonly PreviewRoster[] =
+  process.env.LOCAL_TEST_MODE === 'true' ? [] : (tournamentLists as readonly PreviewRoster[])
 
 const PREVIEW_ALLY_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_PLAYER_ROSTERS[3]!, 'preview-ally-death-guard'),
@@ -294,7 +345,12 @@ const PREVIEW_CROWD_ACCOUNTS = PREVIEW_CROWD.map((player, index) => ({
 const SEEDED_CROWD = process.env.LOCAL_TEST_MODE === 'true' ? [] : PREVIEW_CROWD_ACCOUNTS
 
 export const PREVIEW_ACCOUNTS = [
-  { email: PREVIEW_EMAIL, password: PREVIEW_PASSWORD, name: PREVIEW_PLAYER_NAME, rosters: PREVIEW_ROSTERS },
+  {
+    email: PREVIEW_EMAIL,
+    password: PREVIEW_PASSWORD,
+    name: PREVIEW_PLAYER_NAME,
+    rosters: [...PREVIEW_ROSTERS, ...PREVIEW_TOURNAMENT_ROSTERS],
+  },
   { email: PREVIEW_OPPONENT_EMAIL, password: PREVIEW_OPPONENT_PASSWORD, name: PREVIEW_OPPONENT_NAME, rosters: PREVIEW_OPPONENT_ROSTERS },
   { email: PREVIEW_ALLY_EMAIL, password: PREVIEW_ALLY_PASSWORD, name: PREVIEW_ALLY_NAME, rosters: PREVIEW_ALLY_ROSTERS },
   { email: PREVIEW_RIVAL_EMAIL, password: PREVIEW_RIVAL_PASSWORD, name: PREVIEW_RIVAL_NAME, rosters: PREVIEW_RIVAL_ROSTERS },
@@ -322,7 +378,11 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   ) {
     throw new Error('Preview seed requires SpacetimeDB and auth configuration')
   }
-  const snapshots = providedSnapshots ?? (await verifiedSnapshots())
+  const catalogues = providedSnapshots ? null : await previewCatalogue()
+  // The tournament lists are already as the builder imports them; only the hand-written seeds are fielded as VS Data picks.
+  const fielded = (roster: PreviewRoster) =>
+    catalogues && !PREVIEW_TOURNAMENT_ROSTERS.includes(roster) ? fieldedAsVs(roster, catalogues(roster.catalogueId).catalogue) : roster
+  const snapshots = providedSnapshots ?? verifiedSnapshots(catalogues!, fielded)
   const local = localAuthDatabase(process.env.AUTH_SQLITE_PATH)
   const database = local.database
   const product = new SpacetimeOperator(
@@ -354,6 +414,7 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
         return row?.id ?? null
       },
       snapshots,
+      fielded,
     )
     await database
       .update(user)
@@ -464,10 +525,12 @@ async function readBack(repository: SpacetimeRepository, product: SpacetimeOpera
     await repository.friendSealedEventRosters(userId)
     const rosters = await repository.rosterSummariesByUser(userId)
     await repository.rostersByUser(userId)
-    await repository.rostersByIds(
-      userId,
-      rosters.map((roster) => roster.id),
-    )
+    // Read as the library reads them, a batch at a time.
+    for (let at = 0; at < rosters.length; at += ROSTER_LIBRARY_BATCH_SIZE)
+      await repository.rostersByIds(
+        userId,
+        rosters.slice(at, at + ROSTER_LIBRARY_BATCH_SIZE).map((roster) => roster.id),
+      )
     for (const roster of rosters) {
       await repository.rosterGroupByUser(userId, roster.baseRosterId ?? roster.id)
       await repository.rosterLoansByRoster(roster.id, userId)
@@ -502,42 +565,62 @@ async function readBack(repository: SpacetimeRepository, product: SpacetimeOpera
   await repository.groupNames([...groupTokens])
 }
 
-async function verifiedSnapshots(): Promise<PreviewSnapshots> {
+async function previewCatalogue() {
   const directory = process.env.CATALOGUE_DIR ? path.resolve(process.env.CATALOGUE_DIR) : catalogueDirectory()
   if (process.env.PRAETORIUM_LOCAL_DEV !== 'true' && !process.env.CATALOGUE_LIVE_DIR && !installedSnapshot(directory))
     await fetchCurrentSnapshot(directory, catalogueBaseUrl(), (message) => console.log(message))
-  const { catalogue, rules } = loadSnapshotWithRules(directory)
+  const base = loadSnapshotWithRules(directory)
+  const editions = catalogueEditionLoaders(
+    directory,
+    () => base.catalogue,
+    () => base.rules,
+  )
+  // A list of a rules version other than the base, as a chapter's in MFM 1.6, reads that version's catalogue and rules.
+  return (catalogueId: string) => {
+    const catalogue = editions.catalogueFor(catalogueId)
+    const rules = editions.rulesFor(catalogueId)
+    if (!catalogue || !rules) throw new Error(`No catalogue for ${catalogueId}`)
+    return { catalogue, rules }
+  }
+}
 
+type PreviewCatalogues = Awaited<ReturnType<typeof previewCatalogue>>
+
+function verifiedSnapshots(catalogues: PreviewCatalogues, fielded: (roster: PreviewRoster) => PreviewRoster): PreviewSnapshots {
   return new Map(
-    PREVIEW_ALL_ROSTERS.map((saved) => {
-      const priced = calculateRosterPrice(
-        {
-          catalogueId: saved.catalogueId,
-          detachmentIds: [...saved.detachmentIds],
-          disposition: saved.disposition,
-          limit: saved.limit,
-          units: saved.picks.map((pick) => ({ ...pick })),
-        },
-        catalogue,
-        rules,
-      )
-      const error = !priced
-        ? 'could not be priced'
-        : priced.points > saved.limit
-          ? `${priced.points} points exceed its ${saved.limit}-point limit`
-          : (priced.detachmentError ?? priced.errors[0]?.message)
-      if (!priced || error) throw new Error(`${saved.name} ${error}`)
-      const snapshot = rosterSnapshot(
-        { ...saved, detachmentIds: [...saved.detachmentIds], waivedRules: [], picks: saved.picks.map((pick) => ({ ...pick })) },
-        priced,
-        unitBattleDetailsIn(
+    // A tournament list plays in no seeded battle, and a points update can take it over its limit, which the builder shows.
+    PREVIEW_ALL_ROSTERS.filter((roster) => !PREVIEW_TOURNAMENT_ROSTERS.includes(roster))
+      .map(fielded)
+      .map((saved) => {
+        const { catalogue, rules } = catalogues(saved.catalogueId)
+        const priced = calculateRosterPrice(
+          {
+            catalogueId: saved.catalogueId,
+            detachmentIds: [...saved.detachmentIds],
+            disposition: saved.disposition,
+            limit: saved.limit,
+            units: saved.picks.map((pick) => ({ ...pick })),
+          },
           catalogue,
-          saved.catalogueId,
-          saved.picks.map((pick) => pick.entryId),
-        ),
-      )
-      return [saved.id, snapshot] as const
-    }),
+          rules,
+        )
+        const error = !priced
+          ? 'could not be priced'
+          : priced.points > saved.limit
+            ? `${priced.points} points exceed its ${saved.limit}-point limit`
+            : (priced.detachmentError ?? priced.errors[0]?.message)
+        if (!priced || error) throw new Error(`${saved.name} ${error}`)
+        const snapshot = rosterSnapshot(
+          { ...saved, detachmentIds: [...saved.detachmentIds], waivedRules: [], picks: saved.picks.map((pick) => ({ ...pick })) },
+          priced,
+          unitBattleDetailsIn(
+            catalogue,
+            saved.catalogueId,
+            saved.picks.map((pick) => pick.entryId),
+          ),
+        )
+        return [saved.id, snapshot] as const
+      }),
   )
 }
 
@@ -546,6 +629,7 @@ async function seedInto(
   auth: ReturnType<typeof createSqliteAuth>,
   userIdByEmail: (email: string) => Promise<string | null>,
   snapshots: PreviewSnapshots,
+  fielded: (roster: PreviewRoster) => PreviewRoster,
 ) {
   let clock = Date.now() - 1_000
   const now = () => ++clock
@@ -1658,7 +1742,7 @@ async function seedInto(
   async function saveRoster(roster: PreviewRoster, userId: string) {
     if (await repository.roster(roster.id)) return
     await repository.saveRoster({
-      ...rosterRow({ ...roster, prep: null }),
+      ...rosterRow({ ...fielded(roster), prep: null }),
       userId,
       visibility: 'private',
       source: 'editable',

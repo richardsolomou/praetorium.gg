@@ -60,9 +60,12 @@ it('keeps a changed unit visible outside the unchanged disclosure', () => {
 })
 
 it('marks removed choices and their unit in red', () => {
-  const source = { ...draft, picks: [{ entryId: 'scouts', choices: { relic: 'mark' } }] }
-  const before = { ...price(65), units: [{ ...price(65).units[0], choices: [{ key: 'relic', options: [{ id: 'mark', name: 'Relic' }] }] }] }
-  expect(render(65, 65, { source, before })).toMatch(/<li[^>]*text-destructive[^>]*>[\s\S]*Removed choices: Relic/)
+  // As a VS Data pick holds it: the priced unit names the Enhancement, the pick keeps it under `vs`.
+  const before = {
+    ...price(65),
+    units: [{ ...price(65).units[0], choices: [{ key: 'relic', chosen: 'mark', options: [{ id: 'mark', name: 'Relic' }] }] }],
+  }
+  expect(render(65, 65, { before })).toMatch(/<li[^>]*text-destructive[^>]*>[\s\S]*Removed choices: Relic/)
 })
 
 it('places legality problems before the changed setup and units', () => {

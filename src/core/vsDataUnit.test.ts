@@ -36,6 +36,7 @@ const definitions = vsDataDefinitions({
         choose: { min: 0, max: 1 },
         replaces: { 'host.squad.rifle': 1 },
         choices: ['host.squad.cannon', 'host.squad.laser'],
+        caps: [{ choices: ['host.squad.laser'], max: 2, bySize: [{ size: 5, max: 1 }] }],
       }),
       'host.squad.blade': record('Blade', {
         unit: 'host.squad',
@@ -84,6 +85,10 @@ describe('vsUnitOptions', () => {
   it('scales an option by the models in the unit', () => {
     const squad = vsResized(definitions, vsFirstFielding(definitions, 'host.squad'), 10)
     expect(option(squad, 'host.squad.heavy').bounds.max).toBe(2)
+  })
+
+  it('says a cap its size sets as that size’s maximum', () => {
+    expect(option(vsFirstFielding(definitions, 'host.squad'), 'host.squad.heavy').caps[0]!.each).toBe(1)
   })
 
   it('keeps an option closed until the one it requires is taken', () => {

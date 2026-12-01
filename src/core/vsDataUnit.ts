@@ -13,6 +13,8 @@ export type VsUnitOption = {
   bounds: Bounds
   taken: number
   replaces: Counts
+  /** Each cap at the unit's size, with what one block of it allows where it grows with the unit. */
+  caps: { choices: string[]; max: number; each: number; perModels?: number }[]
   uniform: boolean
   substitutes: string[]
   open: boolean
@@ -55,7 +57,10 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const caps = (data.caps ?? []).map((cap) => {
       const sized = cap.bySize?.find((row) => row.size === total)
       const blocks = carriers === 0 ? 0 : cap.per === 'carrier' ? carriers : cap.per ? Math.floor(total / cap.per.models) : 1
-      return { choices: cap.choices, max: sized && carriers > 0 ? sized.max : cap.max * blocks }
+      const max = sized && carriers > 0 ? sized.max : cap.max * blocks
+      // Only a cap that grows by blocks of models is said per block; one set by the unit's size or its carriers is its maximum.
+      const perModels = !(sized && carriers > 0) && cap.per && cap.per !== 'carrier' ? cap.per.models : undefined
+      return { choices: cap.choices, max, each: perModels ? cap.max : max, ...(perModels ? { perModels } : {}) }
     })
     const taken = sum(Object.values(chosen))
     return {
@@ -66,6 +71,7 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
       bounds,
       taken,
       replaces: data.replaces ?? {},
+      caps,
       uniform: Boolean(data.uniform),
       substitutes: data.substitutes ?? [],
       open: requirements(data).every((requirement) =>
