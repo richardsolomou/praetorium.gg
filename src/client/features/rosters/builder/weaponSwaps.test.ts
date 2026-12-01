@@ -67,7 +67,79 @@ const rowsOf = (answers: Record<string, string> = {}) => {
 }
 const said = (move: SwapRow['tap']) => move && { gains: move.gains.map((gain) => gain.name), losses: move.losses.map((loss) => loss.name) }
 
+/** A Lokhust Lord's wargear group: two pieces, either of which comes on top of what the model holds. */
+const addOn = ({ chosen = '', room = 1, optional = true, options = ['Nanoscarab Amulet', 'Resurrection Orb'] } = {}): LoadoutChoice => ({
+  ...group('gear', 'wargear', options, chosen),
+  room,
+  optional,
+  addsOnly: true,
+})
+const withAddOn = (gear: LoadoutChoice = addOn()) => {
+  const { model, choices } = lieutenant()
+  const rows = [...model.rows, ...gear.options.map((option) => ({ choiceKey: 'gear', optionId: option.id, name: option.name }))]
+  return { model: { ...model, rows }, choices: [...choices, gear] }
+}
+const addOnRow = (chosen: string, name: string) => {
+  const { model, choices } = withAddOn(addOn({ chosen }))
+  return weaponSwaps(model, choices, weapons).find((row) => row.name === name)!
+}
+const drawsWith = (gear: LoadoutChoice) => {
+  const { model, choices } = withAddOn(gear)
+  return drawsAsSwaps(model, choices)
+}
+
 describe('weapon swaps', () => {
+  it('reads a character whose other group only adds wargear', () => {
+    expect(drawsWith(addOn())).toBe(true)
+  })
+
+  it('keeps the counted card for an add-on with room for several', () => {
+    expect(drawsWith(addOn({ room: 2 }))).toBe(false)
+  })
+
+  it('keeps the counted card for an add-on the model must take', () => {
+    expect(drawsWith(addOn({ optional: false }))).toBe(false)
+  })
+
+  it('keeps the counted card for an add-on that offers a weapon the model starts with', () => {
+    expect(drawsWith(addOn({ options: ['Bolt Pistol', 'Resurrection Orb'] }))).toBe(false)
+  })
+
+  it('keeps the counted card for an add-on that offers a weapon another group gives', () => {
+    expect(drawsWith(addOn({ options: ['Plasma Pistol', 'Resurrection Orb'] }))).toBe(false)
+  })
+
+  it('keeps the counted card for an add-on spelling its pieces "2 Bolt Pistol"', () => {
+    expect(drawsWith(addOn({ options: ['2 Bolt Pistol', 'Resurrection Orb'] }))).toBe(false)
+  })
+
+  it('offers no move whose steps the unit refuses', () => {
+    const { model, choices } = lieutenant()
+    const refused = weaponSwaps(model, choices, weapons, (steps) => !steps.some(([, id]) => id === 'Plasma Pistol'))
+    const row = refused.find((candidate) => candidate.name === 'Plasma Pistol')!
+    expect([row.tap, row.ways]).toEqual([null, []])
+  })
+
+  it('lists an add-on piece under wargear', () => {
+    expect(addOnRow('', 'Resurrection Orb').band).toBe('Wargear')
+  })
+
+  it('marks an add-on piece optional', () => {
+    expect(addOnRow('', 'Resurrection Orb').optional).toBe(true)
+  })
+
+  it('lists an add-on weapon after the weapons the model holds', () => {
+    const { model, choices } = withAddOn(addOn({ options: ['Grav-pistol'] }))
+    const ranged = weaponSwaps(model, choices, [...weapons, profile('Grav-pistol', 'Ranged Weapons')]).filter(
+      (row) => row.band === 'Ranged',
+    )
+    expect(ranged.at(-1)?.name).toBe('Grav-pistol')
+  })
+
+  it('puts an add-on piece down without taking another', () => {
+    expect(said(addOnRow('Resurrection Orb', 'Resurrection Orb').tap)).toEqual({ gains: [], losses: ['Resurrection Orb'] })
+  })
+
   it('reads a character whose groups name the weapons they replace, and nothing else', () => {
     const { model, choices } = lieutenant()
     expect(drawsAsSwaps(model, choices)).toBe(true)
