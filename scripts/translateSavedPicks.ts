@@ -91,20 +91,15 @@ type Outcome = {
 function guessOf(
   catalogueId: string,
   entryId: string,
-  pick: { models?: number; choices?: Record<string, string>; spreads?: Record<string, Counts>; floor?: boolean },
+  pick: { choices?: Record<string, string>; spreads?: Record<string, Counts>; floor?: boolean },
+  built: NonNullable<ReturnType<typeof buildUnit>>,
 ) {
   const entry = inBook(map, catalogueId, entryId)
   const first = buildUnit(entryId, catalogue.index)
   const held = (key: string, option: string) =>
     first?.choices.find((choice) => choice.key === key)?.options.find(({ id }) => id === option)?.count ?? 0
-  // A group saved fuller than the build fields is read as the build fields it.
-  const built = buildUnit(entryId, catalogue.index, pick.models, pick.choices, {
-    primaryCatalogueId: catalogueId,
-    spreads: pick.spreads,
-    floor: pick.floor,
-  })
-  const read = built ? builtPickSelections(pick, built) : pick
-  return (entry && legacyOptionSelections(entry, read, held)?.selections) ?? null
+  // A group saved fuller than the build fields is read as the build the catalogue gear comes from fields it.
+  return (entry && legacyOptionSelections(entry, builtPickSelections(pick, built), held)?.selections) ?? null
 }
 
 /** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
@@ -310,7 +305,7 @@ function translate({
   for (const item of keptDefaults) delta.delete(item)
   const valid = (selections: Selections) => !problemsOf(definitions, { ...read, options: joined(defaults, selections) }).length
   // How the per-choice map reads a pick of the current rules version, to compare against: equal and valid, or not.
-  const guessed = edition === base!.edition.id && !loadout ? guessOf(catalogueId, pick.entryId, pick) : null
+  const guessed = edition === base!.edition.id && !loadout ? guessOf(catalogueId, pick.entryId, pick, built) : null
   const gives = (selections: Selections) => {
     const bag = vsBag(definitions, unit, models, joined(defaults, selections))
     return bag.size === target.size && [...bag].every(([item, n]) => target.get(item) === n)
