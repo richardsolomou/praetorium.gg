@@ -47,7 +47,7 @@ import {
   removedAbilitiesIn,
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
-  woundsOf,
+  fieldedWoundsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -1234,27 +1234,23 @@ function calculateRoster(
       const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
+        const linesOn = (sheet: ReturnType<typeof datasheetIn>) =>
+          modelLinesOf(carriers, held, unit.size.models, sheet, loaded.index.textFacts)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
         // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
         const { vs, selection } = unit
-        const changed = Boolean(vs && selection && vsCarriesCharacteristicChanges(loaded, vs.unit))
         const sheet =
-          changed && vs && selection
-            ? datasheetIn(loaded, catalogueId, unit.entryId, {
-                selections: [selection],
-                unitSelectionIndex: 0,
-                vsAtSelection: { 0: vs.unit },
-              })
-            : datasheetIn(loaded, catalogueId, unit.entryId)
-        const lines = modelLinesOf(
-          unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
-          held,
-          unit.size.models,
-          sheet,
-          loaded.index.textFacts,
-        )
-        // Null where its models' wounds differ, which its lines then name.
-        return { modelLines: lines, ...(changed && sheet ? { wounds: woundsOf(sheet.profiles) } : {}) }
+          vs && selection && vsCarriesCharacteristicChanges(loaded, vs.unit)
+            ? datasheetIn(loaded, catalogueId, unit.entryId, { selections: [selection], unitSelectionIndex: 0, vsAtSelection: { 0: vs.unit } })
+            : null
+        if (sheet) {
+          const fielded = fieldedWoundsOf(carriers, sheet)
+          const lines = linesOn(sheet)
+          // Wounds that differ between its models are a battle's to track only where every line names its own.
+          if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
+        }
+        return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords) }
       return {

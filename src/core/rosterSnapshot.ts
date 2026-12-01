@@ -55,7 +55,10 @@ type PricedRoster = {
     toggles: readonly { name: string; selected: boolean }[]
     size: { models: number; resizable: boolean }
     modelLines?: readonly ModelLine[]
-    /** Its models' wounds as its datasheet in this roster reads them, null where they differ; absent where its printed lines decide. */
+    /**
+     * Its fielded models' wounds as its datasheet holding its wargear reads them, null where each model line names its
+     * own; absent where its printed lines decide.
+     */
     wounds?: number | null
     attachment: Attachment | null
     wargear: readonly { name: string; count: number }[]
