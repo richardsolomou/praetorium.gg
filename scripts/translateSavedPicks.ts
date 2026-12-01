@@ -244,8 +244,8 @@ function translate({
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
   // The frozen model map, like the per-choice map, reads the current rules version only.
   const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)
-  const { named, placed } = vsModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
-  const models = vsModels(definitions, unit, named, priced.size.models, placed)
+  const kindsRead = vsModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
+  const models = vsModels(definitions, unit, kindsRead.named, priced.size.models, kindsRead.placed)
   if (!models)
     return {
       outcome: 'unmatched',
