@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.19 (2026-12-01)
+
+### Patch Changes
+
+- fc29a69: [rosters] Every unit's summary stats show the line most of its models have.
+
 ## 0.285.18 (2026-12-01)
 
 ### Patch Changes
