@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.285.18 (2026-12-01)
+
+### Patch Changes
+
+- 3c16faa: [rosters] A squad no longer counts or charges for wargear held by a model it has dropped.
+- 4133397: [rosters] Importing a Terminator Squad with two cyclone missile launchers now keeps both.
+- cd82212: [rosters] A weapon in a kit every model of a unit takes now counts once per model, as two Cadian Shock Trooper Sergeants' laspistols or a Deathwatch Terminator squad's storm bolters, in loadouts, printed rosters, exports and the simulator.
+
 ## 0.285.17 (2026-12-01)
 
 ### Patch Changes
