@@ -99,7 +99,7 @@ function guessOf(
   const held = (key: string, option: string) =>
     first?.choices.find((choice) => choice.key === key)?.options.find(({ id }) => id === option)?.count ?? 0
   // A group saved fuller than the build fields is read as the build fields it.
-  return (entry && legacyOptionSelections(entry, builtPickSelections(pick, built), held)?.selections) ?? null
+  return (entry && legacyOptionSelections(entry, builtPickSelections(pick, built), held, built.choices)?.selections) ?? null
 }
 
 /** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */

@@ -30,6 +30,11 @@ export const legacyIdsSchema = z.object({
  * first size, fewer counting negative: in a group full at first fielding a key is one more of its option and one fewer
  * of the option the group names as ordinary (else of the first other held), otherwise one more of its option alone.
  *
+ * A saved pick need not be what its unit is built with: the builder sizes a Unit Composition from the model count, and a
+ * pick keeps what it chose beneath an option it has since left. So a reader takes the pick's unit as built: a one-option
+ * choice the pick saved is read by the option the built unit holds, and a key beneath another option of it is not read;
+ * where the choice isn't saved as built, keys beneath it are read as saved.
+ *
  * Selections are option → wargear → count; a negative count takes back a selection that VS Data's defaults, `base` or
  * the choice above made. A choice beneath another is read on the unit with that one taken. Every key a pick can hold is
  * in `choices`, where an option first fielded or a unit composition maps to no selections, or in `unmatched`. Choices,
@@ -79,14 +84,27 @@ export type LegacyOptions = z.infer<typeof legacyOptionsSchema>['units']
 type Selections = Record<string, Record<string, number>>
 
 /**
+ * The segment that follows each choice key on a key's path, and the key's own option: a choice another option opens is
+ * keyed beneath it (`<choice>/<option>/<choice>`), though a segment may as well be a group inside a group, so it is an
+ * option only where the choice offers it.
+ */
+export function pathSteps(key: string): [choice: string, step: string][] {
+  const [path = '', option = ''] = key.split('|')
+  const parts = path.split('/')
+  return [...parts.map((step, at): [string, string] => [parts.slice(0, at).join('/'), step]).slice(1), [path, option]]
+}
+
+/**
  * A BSData pick's choices read through its datasheet's entry of the per-choice map, as `legacyOptionsSchema` says: the
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
- * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding.
+ * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, and `built` the pick's
+ * choices as its unit is built.
  */
 export function legacyOptionSelections(
   entry: LegacyOptions[string],
   pick: { choices?: Readonly<Record<string, string>>; spreads?: Readonly<Record<string, Record<string, number>>>; floor?: boolean },
   firstHeld: (key: string, option: string) => number,
+  built: readonly { key: string; room: number; chosen: string }[],
 ): { selections: Selections; allegiance?: string } | null {
   if (entry.base === 'unmatched') return null
   const selections: Selections = {}
@@ -106,6 +124,11 @@ export function legacyOptionSelections(
     else allegiance = translation.allegiance
     return true
   }
+  // A saved pick's choices aren't what its unit is built with: the builder sizes a Unit Composition from the model count,
+  // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice the pick
+  // saved is read by the option the built unit holds, and a key beneath another option of it is read as not taken; where
+  // that choice isn't saved as built, keys beneath it are read as saved.
+  const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const choices: Record<string, string> = {}
   const spreads: Record<string, Record<string, number>> = {}
   for (const [key, value] of Object.entries(pick.floor ? (entry.floor ?? {}) : {}))
@@ -113,11 +136,23 @@ export function legacyOptionSelections(
     else spreads[key] = value
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
-  for (const [key, option] of Object.entries(choices)) if (!keyed(`${key}|${option}`, 1)) return null
+  for (const key of Object.keys(pick.choices ?? {})) choices[key] = holds.get(key) ?? choices[key]!
+  const offered = (choice: string, option: string) =>
+    `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
+  // Whether a key is beneath a left option of a choice the pick saved as built, so not taken.
+  const skipped = (key: string) => {
+    const [choice] =
+      pathSteps(key)
+        .slice(0, -1)
+        .find(([group, step]) => holds.has(group) && holds.get(group) !== step && offered(group, step)) ?? []
+    return choice !== undefined && choices[choice] === holds.get(choice)
+  }
+  const read = (key: string, times: number) => skipped(key) || keyed(key, times)
+  for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads))
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
-      if (times && !keyed(`${key}|${option}`, times)) return null
+      if (times && !read(`${key}|${option}`, times)) return null
     }
   return { selections, ...(allegiance ? { allegiance } : {}) }
 }

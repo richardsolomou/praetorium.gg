@@ -155,6 +155,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       entry.base === 'unmatched' ? { ...entry, base: undefined } : entry,
       pick,
       (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
+      built.choices,
     )
     const models = vsFielding(entry.unit, built.size.models)
     if (!reading || !models) return null
@@ -245,6 +246,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
         entry,
         { choices, spreads },
         (group, option) => first.choices.find((held) => held.key === group)?.options.find((held) => held.id === option)?.count ?? 0,
+        built.choices,
       )
       const models = vsFielding(entry.unit, built.size.models)
       if (!reading || !models) continue
