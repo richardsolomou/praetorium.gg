@@ -11,7 +11,7 @@ import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } 
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
-import { vsTransportsIndex } from '../shared/vsDataAttachments'
+import { vsFiringDecksIndex, vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { shareRecords } from './sharedJson'
@@ -59,6 +59,7 @@ export function vsProfilesIn(
   return {
     ...vsProfilesIndex(definitions, ids.units, edition, glossary, name),
     transports: vsTransportsIndex(definitions, ids.units, edition),
+    firingDecks: vsFiringDecksIndex(definitions, ids.units, edition),
   }
 }
 

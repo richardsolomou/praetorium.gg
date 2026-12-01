@@ -868,7 +868,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     abilities: uniqueAbilities(
       withGrantsOverLinks(
         // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
-        vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+        withVsFiringDeck(
+          vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+          loaded.vsProfiles?.firingDecks?.[entryId],
+        ),
         grantedAbilities,
       ),
       (profileId) => {
@@ -1791,6 +1794,14 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
       return linked.has(name(ability)) && !ability.models ? [] : [ability]
     }),
   ]
+}
+
+/** The core Firing Deck the catalogue links, numbered as VS Data numbers the transport's. */
+function withVsFiringDeck(abilities: Datasheet['abilities'], deck: number | undefined): Datasheet['abilities'] {
+  if (deck === undefined) return abilities
+  return abilities.map((ability) =>
+    ability.kind === 'core' && /^firing deck \d+$/i.test(ability.name.trim()) ? { ...ability, name: `Firing Deck ${deck}` } : ability,
+  )
 }
 
 /**

@@ -212,7 +212,7 @@ export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBl
 /** Each option a unit's models take, in Praetorium's words. */
 export const unitOptions = (unit: VsDataUnit) => unit.options.map(unitOption)
 
-/** What a transport can carry, as lines, its keywords and Firing Deck in bold. */
+/** What a transport can carry, as lines, its keywords in bold; its Firing Deck is its core ability's. */
 export function unitTransport(unit: VsDataUnit): Line[] {
   const transport = unit.transport
   if (!transport) return []
@@ -249,6 +249,5 @@ export function unitTransport(unit: VsDataUnit): Line[] {
         ` the space of ${space.size} models.`,
       ),
     ),
-    ...(transport.firingDeck !== undefined ? [line(bold(`Firing Deck ${transport.firingDeck}`), '.')] : []),
   ]
 }
