@@ -53,7 +53,7 @@ export function unavailableRosterSelections(
 
 /**
  * A saved selection the build no longer offers: a datasheet, a choice, a spread or a toggle, or a VS pick whose VS Data
- * loadout no longer reads, with the loadout resetting it takes.
+ * loadout no longer reads, with the loadout resetting it takes, or none where its datasheet is now a catalogue pick.
  */
 export type UnavailableSelection = {
   pickIndex: number
@@ -89,14 +89,18 @@ export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId
       else delete spreads[key]
     }
   }
-  const vs = dropped.find((problem) => problem.kind === 'vs')?.vs
-  return {
+  const kept = {
     ...pick,
     ...(pick.choices ? { choices } : {}),
     ...(pick.spreads ? { spreads } : {}),
     ...(pick.toggles ? { toggles } : {}),
-    ...(vs ? { vs } : {}),
   }
+  const lost = dropped.find((problem) => problem.kind === 'vs')
+  if (!lost) return kept
+  if (lost.vs) return { ...kept, vs: lost.vs }
+  // A datasheet the builder no longer adds by VS Data is added as a catalogue pick, which is what resetting it leaves.
+  const { vs: _lost, ...catalogue } = kept
+  return catalogue as T
 }
 
 type BuiltChoice = { key: string; chosen: string; room: number; options: readonly { id: string; count: number }[] }

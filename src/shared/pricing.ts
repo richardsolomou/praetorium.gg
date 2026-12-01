@@ -517,8 +517,8 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
   const saved = data.units.map((pick, key) => (byKey.get(key)?.vs ? { entryId: pick.entryId } : pick))
   // A VS pick built without its VS Data loadout where VS Data defines its datasheet names what this release no longer
   // holds, as retired wargear; with no catalogue choices of its own it fields the datasheet's default, so it is reported,
-  // and resetting it takes the unit's first VS pick. One saved in another rules version is left to that version's
-  // release, which a device's main thread cannot read.
+  // and resetting it takes the unit's first VS pick, or none where the builder now adds its datasheet by the catalogue.
+  // One saved in another rules version is left to that version's release, which a device's main thread cannot read.
   const lost = data.units.flatMap((pick, pickIndex) => {
     const unit = byKey.get(pickIndex)
     const own = Object.keys(pick.choices ?? {}).length || Object.keys(pick.spreads ?? {}).length

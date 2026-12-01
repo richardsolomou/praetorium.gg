@@ -192,4 +192,9 @@ describe('resetting selections reported unavailable', () => {
     const lost = { entryId: 'unit', vs: { models: { 'host.mob.grunt': 10 }, options: { 'host.mob.gun': { 'host.retired': 1 } } } }
     expect(withoutUnavailableSelections(lost, 0, [{ pickIndex: 0, entryId: 'unit', kind: 'vs', vs: fresh }]).vs).toBe(fresh)
   })
+
+  it('leaves a catalogue pick where no VS loadout replaces the one VS Data no longer reads', () => {
+    const lost = { entryId: 'unit', vs: { models: { 'host.mob.grunt': 10 }, options: { 'host.mob.gun': { 'host.retired': 1 } } } }
+    expect(withoutUnavailableSelections(lost, 0, [{ pickIndex: 0, entryId: 'unit', kind: 'vs' }])).toEqual({ entryId: 'unit' })
+  })
 })
