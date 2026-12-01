@@ -322,6 +322,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
   const shield = 'host.captain.relic-shield'
   const storm = 'host.terminators.storm-shield'
   const plate = 'host.broadsides.plate'
+  const ward = 'host.wardens.storm-shield'
   const unitLine = (id: string, name: string, wounds: string) => ({
     id,
     name,
@@ -350,7 +351,13 @@ describe('the wounds a battle freezes for a VS pick', () => {
               {
                 id: 'host',
                 detachments: [],
-                units: [cost('host.captain', 1), cost('host.terminators', 5), cost('host.broadsides', 1), cost('host.guards', 3)],
+                units: [
+                  cost('host.captain', 1),
+                  cost('host.terminators', 5),
+                  cost('host.broadsides', 1),
+                  cost('host.guards', 3),
+                  cost('host.wardens', 5),
+                ],
               },
             ],
           },
@@ -362,6 +369,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.terminators': record('Terminators', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
             'host.broadsides': record('Broadsides', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
             'host.guards': record('Guards', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
+            'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
           },
           model: {
             'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
@@ -380,6 +388,13 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.broadsides.broadside': record('Broadside', { unit: 'host.broadsides', min: 1, max: 1, wargear: { [plate]: 1 } }),
             'host.guards.sergeant': record('Guard Sergeant', { unit: 'host.guards', min: 1, max: 1, wargear: { [plate]: 1 } }),
             'host.guards.guard': record('Guard', { unit: 'host.guards', min: 2, max: 2, wargear: { [plate]: 1 } }),
+            'host.wardens.sergeant': record('Terminator Sergeant', {
+              unit: 'host.wardens',
+              min: 1,
+              max: 1,
+              wargear: { 'host.wardens.claws': 1 },
+            }),
+            'host.wardens.terminator': record('Terminator', { unit: 'host.wardens', min: 4, max: 4, wargear: { 'host.wardens.claws': 1 } }),
           },
           wargear: {
             [shield]: record('Relic Shield', { rules: [shield] }),
@@ -387,6 +402,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.terminators.claws': record('Claws', {}),
             [storm]: record('Storm Shield', { rules: [storm] }),
             [plate]: record('Plate', { rules: [plate] }),
+            'host.wardens.claws': record('Claws', {}),
+            [ward]: record('Storm Shield', { rules: [ward] }),
           },
           'roster-option': {
             'host.captain.shield-swap': record('Shield swap', {
@@ -396,6 +413,14 @@ describe('the wounds a battle freezes for a VS pick', () => {
               choose: { min: 0, max: 1 },
               per: 'carrier',
               replaces: { [shield]: 1 },
+            }),
+            'host.wardens.shield-swap': record('Shield swap', {
+              unit: 'host.wardens',
+              carrier: 'host.wardens.terminator',
+              choices: [ward],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { 'host.wardens.claws': 1 },
             }),
             'host.terminators.shield-swap': record('Shield swap', {
               unit: 'host.terminators',
@@ -411,16 +436,23 @@ describe('the wounds a battle freezes for a VS pick', () => {
       {
         books: { cat: 'host' },
         detachments: {},
-        units: { captain: 'host.captain', terminators: 'host.terminators', broadsides: 'host.broadsides', guards: 'host.guards' },
+        units: {
+          captain: 'host.captain',
+          terminators: 'host.terminators',
+          broadsides: 'host.broadsides',
+          guards: 'host.guards',
+          wardens: 'host.wardens',
+        },
         enhancements: {},
       },
       null,
-      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides', guards: 'Guards' })[id],
+      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides', guards: 'Guards', wardens: 'Wardens' })[id],
     ),
     facts: {
       [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
       [`ability:${storm}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
       [`ability:${plate}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${ward}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
     },
     abilities: {
       records: {
@@ -429,10 +461,11 @@ describe('the wounds a battle freezes for a VS pick', () => {
           'storm-profile': `ability:${storm}`,
           'plate-profile': `ability:${plate}`,
           'guard-plate-profile': `ability:${plate}`,
+          'ward-profile': `ability:${ward}`,
         },
         bySheet: {},
       },
-      names: { [shield]: 'Relic Shield', [storm]: 'Storm Shield', [plate]: 'Plate' },
+      names: { [shield]: 'Relic Shield', [storm]: 'Storm Shield', [plate]: 'Plate', [ward]: 'Storm Shield' },
     },
   }
   const catalogue = {
@@ -474,6 +507,16 @@ describe('the wounds a battle freezes for a VS pick', () => {
             unitLine('guard-sergeant-line', 'Guard Sergeant', '2'),
             unitLine('guard-line', 'Guard', '2'),
             hidden('guard-plate-profile', 'Plate (Guards)'),
+          ],
+        },
+        {
+          id: 'wardens',
+          name: 'Wardens',
+          type: 'unit',
+          profiles: [
+            unitLine('warden-sergeant-line', 'Terminator Sergeant', '3'),
+            unitLine('warden-line', 'Terminator', '3'),
+            hidden('ward-profile', 'Storm Shield (Wardens)'),
           ],
         },
       ],
@@ -545,5 +588,18 @@ describe('the wounds a battle freezes for a VS pick', () => {
     }
     const fielded = await fieldedSealedList(sealed, 'owner')
     expect(fielded.built?.units[0]?.modelLines).toBeUndefined()
+  })
+
+  it('freezes a storm shield’s bearer at the wounds its own line shows', async () => {
+    const units = await fielding([
+      {
+        entryId: 'wardens',
+        vs: {
+          models: { 'host.wardens.sergeant': 1, 'host.wardens.terminator': 4 },
+          options: { 'host.wardens.shield-swap': { [ward]: 1 } },
+        },
+      },
+    ])
+    expect(units[0]?.modelLines?.find((line) => line.wargear.some((piece) => piece.name === 'Storm Shield'))?.wounds).toBe(4)
   })
 })
