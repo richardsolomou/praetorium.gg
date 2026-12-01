@@ -47,10 +47,14 @@ try {
       fs.writeFileSync(path.join(root, 'current.json'), JSON.stringify({ id }))
     } else console.log(`${target} has published no live catalogue for this configuration; starting from the pinned snapshot`)
     const changed = await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler)).catch((error: unknown) => {
-      // This job never gates the deploy, so a refused refresh fails it in view while replicas keep the last good catalogue.
-      if (error instanceof CatalogueNamesStale && process.env.GITHUB_STEP_SUMMARY)
-        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, error.summary())
-      throw error
+      if (!(error instanceof CatalogueNamesStale)) throw error
+      // Refused like an unchanged refresh, so nothing is published and replicas keep the last good catalogue. The step
+      // succeeds and reports `stale`, which the release fails a job of its own on: a failed job's outputs aren't documented
+      // to reach the workflow that called it.
+      console.error(error.message)
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, error.summary())
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'stale=true\n')
+      return false
     })
     const live = liveCatalogueRevision(root)
     if (!live) throw new Error('No live catalogue was prepared')
