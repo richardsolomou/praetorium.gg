@@ -47,6 +47,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
+import { modelNamedLines } from './lib/modelNamedLines'
 import { wargearNamedLines } from './lib/wargearNamedLines'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
@@ -996,21 +997,28 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
+      const catalogueLines = catalogueBuilds.flatMap((pick) => {
+        const sheet = combatSheet(pick)
+        return sheet ? unitLines(sheet) : []
+      })
+      const vsBuilds = [first, ...takes.map((take) => take.once)].map((unit) => {
+        const sheet = combatSheet(vsPickOf(unit))
+        return { unit, lines: sheet ? unitLines(sheet) : [] }
+      })
       const wargearLines = wargearNamedLines(
-        catalogueBuilds.flatMap((pick) => {
-          const sheet = combatSheet(pick)
-          return sheet ? unitLines(sheet) : []
-        }),
-        [first, ...takes.map((take) => take.once)].map((unit) => {
-          const sheet = combatSheet(vsPickOf(unit))
-          return {
-            pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
-            lines: sheet ? unitLines(sheet) : [],
-          }
-        }),
+        catalogueLines,
+        vsBuilds.map(({ unit, lines }) => ({
+          pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
+          lines,
+        })),
+      )
+      const modelLines = modelNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ lines }) => lines),
+        definitions.modelsOf(unitId).map((model) => model.name),
       )
       const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
-        if (reachedByVs.has(key) || bearerLines.has(key) || wargearLines.has(key)) return false
+        if (reachedByVs.has(key) || bearerLines.has(key) || wargearLines.has(key) || modelLines.has(key)) return false
         const changes = putBackLines.get(key)
         if (changes) statChanges.push(...changes)
         return !changes
