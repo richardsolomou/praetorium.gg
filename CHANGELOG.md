@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.10 (2026-12-01)
+
+### Patch Changes
+
+- e07fa59: [rosters] Lists on MFM 1.4 and 1.5 no longer offer Detachments those rules versions didn't have.
+
 ## 0.285.9 (2026-12-01)
 
 ### Patch Changes
