@@ -453,6 +453,7 @@ function rosterCombatRules(
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
+              !grant.option &&
               /^Feel No Pain [2-6]\+$/i.test(
                 grant.recipient === 'models' ? grant.name : grant.recipient === 'leader' ? titleCaseAbility(grant.written) : '',
               ),

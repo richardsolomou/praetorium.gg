@@ -554,6 +554,16 @@ describe('combat rule effects', () => {
     const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
     expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
   })
+  it('does not reapply a rule the catalogue credits under another case', () => {
+    const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects
+    const sheet = weapons()
+    Object.assign(
+      sheet.profiles[1]!.values.find((value) => value.name === 'S')!,
+      { value: '6', baseValue: '4', modifiers: ['Relic shield'] },
+    )
+    const active = { name: 'Relic Shield', effects }
+    expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
+  })
   it('sums opposing modifiers before clamping the final skill', () => {
     const attack = {
       name: 'Boost',

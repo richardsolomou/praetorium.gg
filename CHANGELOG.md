@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.285.7 (2026-11-30)
+
+### Patch Changes
+
+- d1b9fd2: [reference] Under the Cult of the Arkifane Detachment, Heretic Astartes vehicles show their 5+ invulnerable save.
+
+## 0.285.6 (2026-11-30)
+
+### Patch Changes
+
+- 7ac24c1: [simulator] Count a wargear bonus a datasheet already shows once, however the catalogue spells its name, as a Storm Shield's extra Wound.
+
+## 0.285.5 (2026-11-30)
+
+### Patch Changes
+
+- 04e992a: [rosters] A T'au unit's gun drone now shows as a Gun Drone in an exported list, not as its twin pulse carbine.
+
+## 0.285.4 (2026-11-30)
+
+### Patch Changes
+
+- 4aa8ca6: [battles] Show a Detachment rule's summary in its alert, which showed none.
+- 4aa8ca6: [battles] Describe each alert on your watch as the app does, by the rule of the unit it alerts for.
+
 ## 0.285.3 (2026-11-30)
 
 ### Patch Changes

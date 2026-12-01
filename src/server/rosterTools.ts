@@ -37,6 +37,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
       loaded,
       { ...priced, disposition: priced.disposition ?? null },
       pricedDispositionNames(priced, rules),
+      rules?.importNames?.datasheetNames,
     ),
     problems: [
       ...rosterProblems(priced, roster).map((problem) => problem.message),
@@ -48,7 +49,7 @@ export async function rosterSummary(roster: SummarisedRoster) {
       freeWargear(unit, vsDefinitionsOf(loaded))
         .filter((option) => !option.count)
         .map((option) => ({
-          unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId) ?? unit.name,
+          unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
           entry: unit.key + 1,
           wargear: option.name,
         })),
