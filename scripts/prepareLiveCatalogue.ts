@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util'
 import { catalogueBaseUrl, fetchPinnedSnapshot } from '../src/server/catalogueSnapshot'
 import { liveCatalogueRevision } from '../src/server/liveCatalogue'
 import { prepareCatalogueOutputs } from './lib/catalogueOutputs'
+import { CatalogueNamesStale } from './lib/catalogueFrozenNames'
 import { catalogueAuthoring, compilerFingerprint } from './lib/compilerSources'
 import { refreshLiveCatalogue } from './lib/liveCatalogue'
 import { fetchLiveCatalogue, publishLiveCatalogue } from './lib/liveCatalogueArchive'
@@ -45,7 +46,12 @@ try {
       fs.renameSync(download, path.join(root, id))
       fs.writeFileSync(path.join(root, 'current.json'), JSON.stringify({ id }))
     } else console.log(`${target} has published no live catalogue for this configuration; starting from the pinned snapshot`)
-    const changed = await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))
+    const changed = await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler)).catch((error: unknown) => {
+      // This job never gates the deploy, so a refused refresh fails it in view while replicas keep the last good catalogue.
+      if (error instanceof CatalogueNamesStale && process.env.GITHUB_STEP_SUMMARY)
+        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, error.summary())
+      throw error
+    })
     const live = liveCatalogueRevision(root)
     if (!live) throw new Error('No live catalogue was prepared')
     const directory = path.join(live.directory, 'catalogue')
