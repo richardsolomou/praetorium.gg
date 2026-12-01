@@ -253,7 +253,11 @@ export function rosterCombatant(
         {
           pickIndex,
           models: unit.models,
-          selected: { ...selected, profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) },
+          selected: {
+            ...selected,
+            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
+            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
+          },
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
         },

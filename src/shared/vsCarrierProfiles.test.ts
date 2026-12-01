@@ -3,7 +3,7 @@ import type { CombatCarrier } from '../core/combatLoadout'
 import { hunterTargets } from '../core/wargearNames'
 import { combatUnitTarget } from '../core/combatUnit'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { vsCarriersFiring, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -151,4 +151,24 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
 
   it('leaves a unit to the catalogue where a model stands on no VS Data line', () =>
     expect(vsDefenderLines(index([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
+
+  describe('a VS pick’s own sheet beside the lines it defends on', () => {
+    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: printed })
+    const fielded = onVsLines(index([line('a', ['a'], '2'), line('b', ['b'], '3')]), 'book', 'entry', {
+      sheet,
+      carriers: [carrier('a', 2), carrier('b', 1)],
+    })
+
+    it('keeps the catalogue’s lines, which the datasheet, grades and summary read', () => expect(fielded.sheet.profiles).toEqual(printed))
+
+    it('defends on VS Data’s lines', () =>
+      expect(
+        combatUnitTarget({ sheet: fielded.sheet, models: 3, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups.map(
+          ({ models, wounds }) => ({ models, wounds }),
+        ),
+      ).toEqual([
+        { models: 2, wounds: 2 },
+        { models: 1, wounds: 3 },
+      ]))
+  })
 })

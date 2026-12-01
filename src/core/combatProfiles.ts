@@ -1,6 +1,6 @@
 import { groupBy, RecentlyUsed, remember, uniqueBy } from './collections'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
-import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind } from './datasheetStructure'
+import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 import { carrierModelProfiles, combatEquipmentMatches, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
@@ -30,7 +30,7 @@ export function combatTarget(
   splitKeywords: readonly string[] = [],
 ): { target: CombatInput['target'] | null; labels: string[]; keywords: string[][]; error: string | null } {
   const refuse = (error: string) => ({ target: null, labels: [], keywords: [], error })
-  const profiles = datasheetProfilesByKind(sheet).unit
+  const profiles = datasheetProfilesByKind(defendingSheet(sheet)).unit
   const feelNoPain = sheet.abilities.flatMap((ability) => {
     if (ability.kind !== 'core' || ability.models || (ability.source && startingModels !== 1)) return []
     const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(ability.name))

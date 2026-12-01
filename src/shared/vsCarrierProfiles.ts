@@ -233,9 +233,10 @@ export function vsDefenderLines(
 const DEFENCE_KINDS = new Set(['toughness', 'save', 'wounds', 'invulnerable-save'])
 
 /**
- * A VS pick defending on VS Data's own stat lines (`vsDefenderLines`) in place of the catalogue's, which its models are
- * placed on by their VS Data IDs. A sheet whose lines print a change the roster credits to a characteristic a defender is read
- * for, as wargear's Wounds or a granted save, keeps them, since VS Data's lines print none of those yet.
+ * A VS pick defending on VS Data's own stat lines (`vsDefenderLines`), its models placed on them by their VS Data IDs,
+ * as its sheet's `defence`; the sheet's own lines stay the catalogue's. A sheet whose lines print a change the roster
+ * credits to a characteristic a defender is read for, as wargear's Wounds or a granted save, defends on them instead,
+ * since VS Data's lines print none of those yet.
  */
 export function onVsLines(
   index: VsProfilesIndex | undefined,
@@ -248,8 +249,5 @@ export function onVsLines(
   if (units.some((profile) => profile.values.some((value) => value.modifiers?.length && defends(value.name)))) return fielded
   const defending = vsDefenderLines(index, catalogueId, entryId, fielded.carriers)
   if (!defending) return fielded
-  return {
-    sheet: { ...fielded.sheet, profiles: [...defending.profiles, ...fielded.sheet.profiles.filter((profile) => profile.type !== 'Unit')] },
-    carriers: defending.carriers,
-  }
+  return { sheet: { ...fielded.sheet, defence: defending.profiles }, carriers: defending.carriers }
 }
