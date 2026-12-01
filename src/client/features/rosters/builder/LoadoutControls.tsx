@@ -599,6 +599,9 @@ export function SpreadChoice({
   )
 }
 
+const NONE: readonly string[] = []
+const everyName = () => true
+
 /** The datasheet's abilities an option's name or pieces name, as a Storm Shield's. */
 export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, abilities: Datasheet['abilities']) {
   const names = [option.name, ...(option.pieces ?? [])]
@@ -613,7 +616,7 @@ function OptionAbilities({
   option,
   abilities,
   rules,
-  skip = [],
+  skip = NONE,
 }: {
   option: Pick<LoadoutOption, 'name' | 'pieces'>
   abilities: Datasheet['abilities']
@@ -636,7 +639,7 @@ function OptionAbilities({
 export function AbilityNotes({
   matching,
   rules,
-  named = () => true,
+  named = everyName,
 }: {
   matching: Datasheet['abilities']
   rules: Datasheet['keywordRules']

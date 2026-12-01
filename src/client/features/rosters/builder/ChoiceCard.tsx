@@ -189,8 +189,8 @@ export function ChoiceCard({
     const lone = key === 'optional'
     const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
     // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
-    const named = [...standing, ...inside.flatMap(({ rows }) => rows.map(({ option }) => option))]
-    const found = named.flatMap((one) => optionAbilities(one, abilities))
+    const answers = [...standing, ...inside.flatMap(({ rows }) => rows.map(({ option }) => option))]
+    const found = answers.flatMap((one) => optionAbilities(one, abilities))
     const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
     const sharedIds = [...new Set(shared.map((ability) => ability.id))]
     return (
