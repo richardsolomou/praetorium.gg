@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { legacyIdsSchema } from '../core/legacyIds'
-import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
-import { vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
+import { shelfOf } from '../server/catalogue.fixtures'
+import type { LoadedCatalogue } from './catalogueIndex'
+import { completeSteps } from './steps'
+import { type VsRosterWithShell, vsShellDecisions, vsShellIn, vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
 
-const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 const gains = { options: { 'host.squad.weapon': { 'host.chainfist': 1 } } }
-const shell = vsShellOf(
-  { squad: { unit: 'host.squad', unmatched: [], choices: { 'unit/heavy/fist|chainfist': gains, 'unit|fist-model': gains } } },
-  buildIndex([system], 'test-revision'),
-)
+const { shell } = vsShellOf({
+  squad: { unit: 'host.squad', unmatched: [], choices: { 'unit/heavy/fist|chainfist': gains, 'unit|fist-model': gains } },
+})
 
 describe('vsShellOf', () => {
   it('arms a choice on the model’s group before a weapon nested deeper', () => {
@@ -66,87 +66,119 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     constraints: between(id, min, max),
     selectionEntryGroups: groups,
   })
-  const index = buildIndex(
-    [
-      system,
+  // A Dreadnought whose Magna-grapple, when `hides`, a modifier hides once its Smoke launchers are taken.
+  const dreadnought = (hides: boolean) => ({
+    id: 'dread',
+    name: 'Dreadnought',
+    type: 'unit',
+    selectionEntries: [
       {
-        catalogue: {
-          id: 'cat',
-          name: 'Test catalogue',
-          sharedSelectionEntries: [
-            { id: 'wardens', name: 'Wardens', type: 'unit', selectionEntries: [model('warden', 3, 3)] },
-            {
-              id: 'reavers',
-              name: 'Reavers',
-              type: 'unit',
-              selectionEntries: [model('reaver', 3, 3), model('blaster', 0, 1, [weapons('blaster-wargear', ['talon', 'grav-talon'])])],
-            },
-            {
-              id: 'jetbike-riders',
-              name: 'Jetbike riders',
-              type: 'unit',
-              selectionEntries: [
-                model('rider', 3, 3, [
-                  {
-                    ...weapons('rider-wargear', ['heat-lance']),
-                    selectionEntries: [
-                      { id: 'heat-lance', name: 'Heat lance', type: 'upgrade', collective: true },
-                      {
-                        id: 'grav-talon',
-                        name: 'Grav-talon',
-                        type: 'upgrade',
-                        collective: true,
-                        profiles: [ability('grav-talon', 'Grav Talon')],
-                      },
-                    ],
-                  },
-                ]),
-              ],
-            },
-            {
-              id: 'overseer',
-              name: 'Overseer',
-              type: 'unit',
-              selectionEntries: [
-                model('overseer', 1, 1, [
-                  weapons('overseer-weapons', ['claws', 'staff']),
-                  {
-                    id: 'overseer-upgrades',
-                    name: 'Upgrades',
-                    constraints: between('overseer-upgrades', 0, 1),
-                    selectionEntries: [
-                      {
-                        id: 'united',
-                        name: 'United in Destruction',
-                        type: 'upgrade',
-                        profiles: [ability('united', 'United in Destruction')],
-                      },
-                    ],
-                  },
-                ]),
-              ],
-            },
-            {
-              id: 'breachers',
-              name: 'Breachers',
-              type: 'unit',
-              selectionEntryGroups: [
-                {
-                  id: 'armsmen',
-                  name: 'Armsmen',
-                  constraints: between('armsmen', 10, 10),
-                  selectionEntries: [model('armsman', 9, 10, []), model('armsman-power', 0, 1, [])],
-                },
-              ],
-            },
-          ] as Partial<Catalogue>['sharedSelectionEntries'],
-        },
+        ...model('dread-model', 1, 1, [
+          weapons('dread-weapons', ['fist', 'claw']),
+          {
+            id: 'dread-wargear',
+            name: 'Wargear',
+            constraints: between('dread-wargear', 0, 1),
+            selectionEntries: [{ id: 'smoke', name: 'Smoke launchers', type: 'upgrade' }],
+          },
+        ]),
+        profiles: [
+          {
+            ...ability('grapple', 'Magna-grapple'),
+            ...(hides
+              ? {
+                  modifiers: [
+                    {
+                      type: 'set',
+                      field: 'hidden',
+                      value: true,
+                      conditions: [
+                        { type: 'atLeast', value: 1, field: 'selections', scope: 'parent', childId: 'smoke', includeChildSelections: true },
+                      ],
+                    },
+                  ],
+                }
+              : {}),
+          },
+        ],
       },
     ],
-    'test-revision',
-  )
-  const partly = (key: string) => ({ unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } })
-  const shellOf = (entryId: string, key: string) => vsShellOf({ [entryId]: partly(key) }, index)[entryId]
+  })
+  const shelf = (hides: boolean) =>
+    shelfOf({
+      selectionEntries: [
+        { id: 'wardens', name: 'Wardens', type: 'unit', selectionEntries: [model('warden', 3, 3)] },
+        {
+          id: 'reavers',
+          name: 'Reavers',
+          type: 'unit',
+          selectionEntries: [model('reaver', 3, 3), model('blaster', 0, 1, [weapons('blaster-wargear', ['talon', 'grav-talon'])])],
+        },
+        {
+          id: 'jetbike-riders',
+          name: 'Jetbike riders',
+          type: 'unit',
+          selectionEntries: [
+            model('rider', 3, 3, [
+              {
+                ...weapons('rider-wargear', ['heat-lance']),
+                selectionEntries: [
+                  { id: 'heat-lance', name: 'Heat lance', type: 'upgrade', collective: true },
+                  {
+                    id: 'grav-talon',
+                    name: 'Grav-talon',
+                    type: 'upgrade',
+                    collective: true,
+                    profiles: [ability('grav-talon', 'Grav Talon')],
+                  },
+                ],
+              },
+            ]),
+          ],
+        },
+        {
+          id: 'overseer',
+          name: 'Overseer',
+          type: 'unit',
+          selectionEntries: [
+            model('overseer', 1, 1, [
+              weapons('overseer-weapons', ['claws', 'staff']),
+              {
+                id: 'overseer-upgrades',
+                name: 'Upgrades',
+                constraints: between('overseer-upgrades', 0, 1),
+                selectionEntries: [
+                  { id: 'united', name: 'United in Destruction', type: 'upgrade', profiles: [ability('united', 'United in Destruction')] },
+                ],
+              },
+            ]),
+          ],
+        },
+        {
+          id: 'breachers',
+          name: 'Breachers',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'armsmen',
+              name: 'Armsmen',
+              constraints: between('armsmen', 10, 10),
+              selectionEntries: [model('armsman', 9, 10, []), model('armsman-power', 0, 1, [])],
+            },
+          ],
+        },
+        dreadnought(hides),
+      ] as Parameters<typeof shelfOf>[0]['selectionEntries'],
+    })
+  const loaded = shelf(true)
+  const partly = (entryId: string, key: string) =>
+    vsShellOf({ [entryId]: { unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } } }) as VsRosterWithShell
+  const decided = (on: LoadedCatalogue, vsRoster: VsRosterWithShell, entryId: string) => {
+    completeSteps(vsShellDecisions({ ...on, vsRoster }))
+    return vsShellIn(vsRoster, entryId)
+  }
+  const shellOf = (entryId: string, key: string) => decided(loaded, partly(entryId, key), entryId)
+  const smoke = 'dread-model/dread-wargear|smoke'
 
   it('keeps one whose matched choice arms a model the unit fields', () =>
     expect(shellOf('wardens', 'warden/warden-weapons|warden-axe')).toBeDefined())
@@ -161,4 +193,14 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
 
   it("gives none where a matched upgrade brings an ability the tree's own selection lacks", () =>
     expect(shellOf('overseer', 'overseer/overseer-upgrades|united')).toBeUndefined())
+
+  it('gives none where a matched choice hides an ability by a modifier', () => expect(shellOf('dread', smoke)).toBeUndefined())
+
+  it('decides each loaded catalogue on its own', () => {
+    const raw = partly('dread', smoke)
+    expect([decided(shelf(true), { ...raw }, 'dread'), decided(shelf(false), { ...raw }, 'dread')].map(Boolean)).toEqual([false, true])
+  })
+
+  it('gives none to an entry not yet decided', () =>
+    expect(vsShellIn(partly('wardens', 'warden/warden-weapons|warden-axe'), 'wardens')).toBeUndefined())
 })

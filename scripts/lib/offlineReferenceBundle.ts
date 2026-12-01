@@ -45,6 +45,7 @@ import { legacyImportIds } from '../../src/server/legacyNames'
 import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsDataSummaries'
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
+import { vsDecidedRoster } from '../../src/shared/vsDataShell'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -249,7 +250,8 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
-    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(selectedCatalogue.vsRoster) } : {}),
+    // A device reads the shells already decided, so it never decides one itself.
+    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
     ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
     // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
     rules: packRuntimeData({

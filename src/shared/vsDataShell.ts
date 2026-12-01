@@ -1,10 +1,13 @@
 import type { z } from 'zod'
 import type { legacyOptionsSchema } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
-import { type CatalogueIndex, definitionAndTarget, isAbilityProfile, type Profile, resolve } from '../core/catalogue'
+import { resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
-import { isUnitCompositionChoice, unitChoices } from '../core/unitChoices'
+import { unitChoices } from '../core/unitChoices'
+import { datasheetAbilitiesIn } from './catalogue'
+import type { LoadedCatalogue } from './catalogueIndex'
+import { completeSteps, type Steps } from './steps'
 import type { VsRosterData } from './vsDataLegality'
 
 /**
@@ -19,11 +22,20 @@ export type VsShell = Record<string, Record<string, Record<string, [string, stri
  * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
  * the shell its options map gives.
  */
-export type VsRosterWithShell = VsRosterData & { shell?: VsShell; allegiances?: Record<string, string> }
+export type VsRosterWithShell = VsRosterData & {
+  shell?: VsShell
+  /** The entries the options map leaves some catalogue choice unmatched for, whose shell holds once `vsShellDecisions` keeps it. */
+  partialShell?: Record<string, true>
+  allegiances?: Record<string, string>
+}
 
-export function vsShellOf(units: z.infer<typeof legacyOptionsSchema>['units'], index: CatalogueIndex): VsShell {
+export function vsShellOf(
+  units: z.infer<typeof legacyOptionsSchema>['units'],
+): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
   const shell: VsShell = {}
+  const partialShell: Record<string, true> = {}
   for (const [entryId, entry] of Object.entries(units)) {
+    if (entry.unmatched.length) partialShell[entryId] = true
     for (const [held, mapped] of Object.entries(entry.choices)) {
       if (!('options' in mapped)) continue
       const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
@@ -41,11 +53,7 @@ export function vsShellOf(units: z.infer<typeof legacyOptionsSchema>['units'], i
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
-  // An entry the map leaves some catalogue choice unmatched for keeps its shell only where placing it changes nothing
-  // else the tree fields, read once here so a pick's build, on the server or a device, only looks it up.
-  for (const [entryId, entry] of Object.entries(units))
-    if (entry.unmatched.length && shell[entryId] && vsShellRejection(shell[entryId], entryId, index)) delete shell[entryId]
-  return shell
+  return { shell, partialShell }
 }
 
 /**
@@ -70,16 +78,49 @@ export function vsSwornDatasheets(units: Record<string, string>, allegiances: Re
 /** The allegiance a catalogue datasheet entry stands for, where it stands for one god. */
 export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: string) => vsRoster?.allegiances?.[entryId]
 
-/** The shell of a datasheet entry, where the loaded definitions carry one. */
-export const vsShellIn = (vsRoster: VsRosterWithShell | undefined, entryId: string) => vsRoster?.shell?.[entryId]
+const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
+
+/** The shell of a datasheet entry, where the loaded definitions carry one: a partly unmatched entry's once `vsShellDecisions` keeps it. */
+export function vsShellIn(vsRoster: VsRosterWithShell | undefined, entryId: string) {
+  const shell = vsRoster?.shell?.[entryId]
+  return shell && (!vsRoster?.partialShell?.[entryId] || kept.get(vsRoster)?.get(entryId)) ? shell : undefined
+}
+
+/**
+ * Decides, a build at a step, which partly unmatched entries keep their shell in a loaded catalogue, whose catalogue the
+ * decision reads. Until an entry is decided its picks are built without the shell, as a rejected one's are.
+ */
+export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
+  const vsRoster = loaded.vsRoster as VsRosterWithShell | undefined
+  if (!vsRoster?.partialShell) return
+  let decided = kept.get(vsRoster)
+  if (!decided) kept.set(vsRoster, (decided = new Map()))
+  for (const entryId of Object.keys(vsRoster.partialShell)) {
+    const shell = vsRoster.shell?.[entryId]
+    if (shell && !decided.has(entryId)) decided.set(entryId, !(yield* vsShellRejection(shell, entryId, loaded)))
+  }
+}
+
+/** A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the shells it keeps. */
+export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
+  const vsRoster = loaded.vsRoster as VsRosterWithShell | undefined
+  if (!vsRoster?.partialShell) return vsRoster
+  completeSteps(vsShellDecisions(loaded))
+  const { partialShell: _partial, shell = {}, ...rest } = vsRoster
+  return {
+    ...rest,
+    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (vsShellIn(vsRoster, entryId) ? [[entryId, shell[entryId]!]] : []))),
+  }
+}
 
 /**
  * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched
- * choices stay as the tree has them: a choice that arms a model the tree doesn't field; among the choices the tree's own
- * selection offers, one that picks a model or sets the squad's size; or, at any of its sizes, one that changes the
- * abilities its tree prints. Undefined where every choice keeps the tree's models and abilities.
+ * choices stay as the tree has them: a choice that arms a model the tree doesn't field, or that picks a model, among the
+ * choices the tree's own selection offers; or, at any of its sizes, one that changes the abilities its datasheet shows.
+ * Undefined where every choice keeps the tree's models and abilities.
  */
-export function vsShellRejection(shell: VsShell[string], entryId: string, index: CatalogueIndex) {
+export function* vsShellRejection(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue): Steps<string | undefined> {
+  const { index } = loaded
   const selection = defaultSelection(entryId, index)
   if (!selection) return 'no tree'
   const fielded = new Set<string>()
@@ -90,6 +131,7 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, index:
   }
   field(selection)
   const choices = new Map(unitChoices(entryId, selection, index).map((choice) => [choice.key, choice]))
+  yield
   const isUnfieldedModel = (id: string) => {
     const definition = index.definitions.get(id)
     return !!definition && resolve(definition, index).type === 'model' && !fielded.has(id)
@@ -98,50 +140,32 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, index:
     for (const held of Object.values(byChoice))
       for (const [key] of held) {
         if (key.split('/').some(isUnfieldedModel)) return 'arms an unfielded model'
-        const choice = choices.get(key)
-        if (choice && (choice.bundlesModels || isUnitCompositionChoice(choice))) return 'sets the size'
-        if (choice?.options.some((option) => option.profile !== undefined)) return 'picks a model'
+        if (choices.get(key)?.options.some((option) => option.profile !== undefined)) return 'picks a model'
       }
   // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
+  // The datasheet reader gives the abilities as a player sees them, after the modifiers the selection sets off.
+  const catalogueId = [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
   const unit = buildUnit(entryId, index)
-  if (!unit) return 'no tree'
+  if (!catalogueId || !unit) return 'no tree'
+  const abilitiesOf = (tree: Selection) =>
+    (datasheetAbilitiesIn(loaded, catalogueId, entryId, { selections: [tree], unitSelectionIndex: 0 })?.abilities ?? [])
+      .map((ability) => ability.name)
+      .sort()
+      .join('\n')
   const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
   for (const size of sizes) {
     const tree = buildUnit(entryId, index, size)
-    const plain = tree && abilitiesIn(tree.selection, index)
-    if (plain === null) continue
+    yield
+    if (!tree) continue
+    const plain = abilitiesOf(tree.selection)
     for (const [option, byChoice] of Object.entries(shell))
       for (const choice of Object.keys(byChoice)) {
         const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
-        if (!placed || abilitiesIn(placed.selection, index) !== plain) return 'changes its abilities'
+        yield
+        if (!placed || abilitiesOf(placed.selection) !== plain) return 'changes its abilities'
       }
   }
   return undefined
-}
-
-/** The names of the ability profiles a tree's selections print, in one sorted string. */
-function abilitiesIn(selection: Selection, index: CatalogueIndex) {
-  const names = new Set<string>()
-  const add = (profile: Profile) => {
-    if (isAbilityProfile(profile) && profile.name && !profile.hidden) names.add(profile.name)
-  }
-  const walk = (taken: Selection) => {
-    if ((taken.count ?? 1) <= 0) return
-    const definition = index.definitions.get(taken.id)
-    for (const own of definition ? definitionAndTarget(definition, index) : []) {
-      own.profiles?.forEach(add)
-      own.infoGroups?.forEach((group) => !group.hidden && group.profiles?.forEach(add))
-      for (const link of own.infoLinks ?? []) {
-        const shared = link.hidden || link.type === 'rule' ? undefined : index.shared.get(link.targetId)
-        if (shared && 'profiles' in shared) {
-          if (!shared.hidden) shared.profiles?.forEach(add)
-        } else if (shared) add({ ...shared, name: link.name ?? shared.name })
-      }
-    }
-    taken.selections?.forEach(walk)
-  }
-  walk(selection)
-  return [...names].sort().join('\n')
 }
 
 /**
