@@ -91,26 +91,15 @@ describe('primary unit profile', () => {
     ).toBe(champion)
   })
 
-  it('uses the line most of the unit’s models hold, as four Terminators beside one with a storm shield', () => {
-    const claws = profile('6fd7-3791-b5ec-a941', 'Assault Terminator w/ Lightning Claws')
+  it('keeps the datasheet’s own line when some models stand on no line it prints', () => {
+    const farstalkers = profile('farstalkers', 'Farstalkers & Kill-broker')
 
     expect(
-      primaryUnitProfile(
-        {
-          name: 'Terminator Assault Squad',
-          profiles: [
-            profile('a844-5297-7c96-b7f3', 'Assault Terminator w/ Storm Shield'),
-            claws,
-            profile('ba06-7619-6891-ab7b', 'Assault Terminator Sergeant'),
-          ],
-        },
-        [
-          { name: 'Assault Terminator w/ Twin Lightning Claws', models: 3, weapons: [], modelProfileIds: ['6fd7-3791-b5ec-a941'] },
-          { name: 'Assault Terminator Sergeant', models: 1, weapons: [], modelProfileIds: ['ba06-7619-6891-ab7b'] },
-          { name: 'Assault Terminator w/ Thunder Hammer & Storm Shield', models: 1, weapons: [], modelProfileIds: ['a844-5297-7c96-b7f3'] },
-        ],
-      ),
-    ).toBe(claws)
+      primaryUnitProfile({ name: 'Kroot Farstalkers', profiles: [farstalkers, profile('hounds', 'Kroot Hounds')] }, [
+        { name: 'Kroot Farstalker', models: 10, weapons: [] },
+        { name: 'Kroot Hound', models: 2, weapons: [], modelProfileIds: ['hounds'] },
+      ]),
+    ).toBe(farstalkers)
   })
 
   it('uses the canonical profile kind instead of inferring behavior from its label', () => {
