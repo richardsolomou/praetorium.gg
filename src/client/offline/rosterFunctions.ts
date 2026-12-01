@@ -78,7 +78,6 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
     differences,
-    copiedFrom: cached?.copiedFrom ?? null,
     lentBy: null,
   }
 }

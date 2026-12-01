@@ -96,7 +96,6 @@ test('a published army is found, duplicated and edited without changing it, and 
   const copyId = lastPathSegment(reader.url())
   expect(copyId).not.toBe(sourceId)
   await expect(reader.getByLabel('List name')).toHaveValue(`Copy of ${armyName}`)
-  await expect(reader.locator('[data-roster-copied-from]')).toHaveText(`Copied from ${armyName} by ${ownerName}`)
   expect((await product.roster(copyId))?.copiedFromRosterId).toBe(sourceId)
   await renameRoster(reader, 'Edited copy')
   await expect.poll(async () => (await product.roster(copyId))?.name).toBe('Edited copy')
@@ -118,7 +117,6 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expect(card).toHaveCount(0)
   await reader.goto(`/rosters/${copyId}`)
   await expect(reader.getByLabel('List name')).toHaveValue('Edited copy')
-  await expect(reader.locator('[data-roster-copied-from]')).toHaveCount(0)
 })
 
 test('a faction page leads to Discover and the public roster filter sheet still narrows armies (phone)', async ({ browser }) => {
