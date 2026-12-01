@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useState } from 'react'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, WeaponProfileData } from './loadoutModel'
 import { type OptionNote, WargearRow } from './LoadoutControls'
-import { answersOf, stepsFor, type SwapMove, type SwapRow, undoSteps, weaponSwaps } from './weaponSwaps'
+import { answersOf, type BoxRule, stepsFor, type SwapMove, type SwapRow, undoSteps, weaponSwaps } from './weaponSwaps'
 import { useCompactLoadout } from './compactLoadout'
 
 type Change = {
@@ -53,10 +53,7 @@ export function SwapCard({
   named: boolean
 }) {
   const compact = useCompactLoadout()
-  // Without band headings to close it, a choice of one comes after every other row, so nothing reads as one of its answers.
-  const rows = weaponSwaps(model, choices, weapons, takes).toSorted((left, right) =>
-    compact ? Number(Boolean(left.oneOf)) - Number(Boolean(right.oneOf)) : 0,
-  )
+  const rows = weaponSwaps(model, choices, weapons, takes)
   // The last change, shown under the weapon it came from until the next one.
   const [change, setChange] = useState<Change | null>(null)
 
@@ -82,7 +79,7 @@ export function SwapCard({
 
   const item = (row: SwapRow) => {
     const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} riders={row.riders} /> : null
-    const annotation = row.oneOf ? null : row.slots.length ? (
+    const annotation = row.box ? null : row.slots.length ? (
       <span className="mt-1 flex flex-wrap gap-1">
         {row.slots.map((slot) => (
           <button
@@ -123,7 +120,7 @@ export function SwapCard({
       marks
     )
     const shown =
-      !row.oneOf && change?.key === row.key && change.elsewhere === elsewhere && (change.gains.length > 0 || change.losses.length > 0)
+      !row.box && change?.key === row.key && change.elsewhere === elsewhere && (change.gains.length > 0 || change.losses.length > 0)
     return (
       <Fragment key={row.key}>
         <WargearRow
@@ -149,7 +146,7 @@ export function SwapCard({
             row.fixed ? undefined : row.slots.length && !row.count ? (
               <span />
             ) : (
-              <TakenMark optional={row.optional && !row.oneOf} taken={row.count > 0} count={row.count} />
+              <TakenMark optional={row.box ? row.box.rule === 'optional' : row.optional} taken={row.count > 0} count={row.count} />
             )
           }
         />
@@ -193,18 +190,21 @@ export function SwapCard({
             !compact && (index === 0 || rows[index - 1]!.band !== row.band) ? (
               <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{row.band}</li>
             ) : null
-          if (!row.oneOf)
+          if (!row.box)
             return (
               <Fragment key={row.key}>
                 {heading}
                 {item(row)}
               </Fragment>
             )
-          if (rows[index - 1]?.oneOf === row.oneOf) return null
+          const { key, rule } = row.box
+          if (rows[index - 1]?.box?.key === key) return null
           return (
-            <Fragment key={row.oneOf}>
+            <Fragment key={key}>
               {heading}
-              <OneOf id={row.oneOf}>{rows.filter((other) => other.oneOf === row.oneOf).map((other) => item(other))}</OneOf>
+              <OneOf id={key} header={<BoxLine text={RULES[rule]} />}>
+                {rows.filter((other) => other.box?.key === key).map((other) => item(other))}
+              </OneOf>
             </Fragment>
           )
         })}
@@ -269,10 +269,14 @@ export function Chips({ gains, losses }: { gains: SwapMove['gains']; losses: Swa
 }
 
 /** Add-ons that exclude each other: one box of their answers, each pressed in place of the one taken. */
-export function OneOf({ id, children }: { id: string; children: ReactNode }) {
+const RULES: Record<BoxRule, string> = { one: 'One of these', upToOne: 'Up to one of these', optional: 'Optional' }
+
+export const BoxLine = ({ text }: { text: string }) => <p className="px-0.5 font-rules text-xs text-dim">{text}</p>
+
+export function OneOf({ id, header, children }: { id: string; header: ReactNode; children: ReactNode }) {
   return (
     <li className="space-y-1.5 rounded-xl border border-edge p-2" data-one-of={id}>
-      <p className="px-0.5 font-rules text-xs text-dim">One of these</p>
+      {header}
       <ul className="space-y-2">{children}</ul>
     </li>
   )

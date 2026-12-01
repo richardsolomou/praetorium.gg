@@ -25,8 +25,8 @@ export type CountedMode = 'whole' | 'pick' | 'toggle' | 'step'
 
 export type CountedRow = { option: LoadoutOption; mode: CountedMode; gone: { name: string; count: number }[] }
 
-/** A cap the rows under it share, said before the first press and counted as presses land. */
-export type CapLine = { text: string; taken: number; of: number }
+/** A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at all. */
+export type CapLine = { text: string; taken: number; of: number; bare?: true }
 
 export type CountedGroup = {
   choice: LoadoutChoice
@@ -34,12 +34,25 @@ export type CountedGroup = {
   rows: CountedRow[]
   /** Add-ons that exclude each other, drawn as one box of their answers. */
   oneOf: boolean
+  /** Its box holds the starting weapons only it replaces, so its rows need not say what they take away. */
+  holds: boolean
+}
+
+/** `answers` is the either-or group this weapon is the standing answer to, where pressing it puts that group's answer down. */
+export type HeldEntry = {
+  kind: 'held'
+  name: string
+  count: number
+  of: number | null
+  band: SwapBand
+  answers: CountedGroup | null
+  fixed: boolean
 }
 
 export type CountedEntry =
-  /** `answers` is the either-or group this weapon is the standing answer to, where pressing it puts that group's answer down. */
-  | { kind: 'held'; name: string; count: number; of: number | null; band: SwapBand; answers: CountedGroup | null; fixed: boolean }
-  | { kind: 'group'; group: CountedGroup; band: SwapBand }
+  | HeldEntry
+  /** `held` are the starting weapons only this group's options replace, drawn in its box as the choice's standing answer. */
+  | { kind: 'group'; group: CountedGroup; band: SwapBand; held: HeldEntry[] }
 
 const sum = (counts: readonly number[]) => counts.reduce((total, n) => total + n, 0)
 const firstPiece = (name: string) => name.split(' and ')[0]!.replace(/^\d+(?:×\s*|\s+)/, '')
@@ -62,7 +75,7 @@ function modeOf(choice: LoadoutChoice, option: LoadoutOption, bodies: number): C
   return 'step'
 }
 
-function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number): CapLine | null {
+function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number, holds: boolean): CapLine | null {
   const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
   if (!scored.length) return null
   const ids = scored.map((row) => row.option.id)
@@ -88,15 +101,17 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
       ...(each !== null ? [`${each} of each`] : []),
       ...(all ? [ids.length > 1 ? `${all.each} in all` : `up to ${all.each}`] : []),
     ]
-    return { text: `In place of ${listed(gone.map(counted))}${parts.length ? ` · ${parts.join(', ')}${scale}` : ''}`, taken, of }
+    const limits = parts.length ? ` · ${parts.join(', ')}${scale}` : ''
+    // Beside the weapon it replaces, the box is one choice per model, which needs a meter only where not every model can swap.
+    return holds
+      ? { text: `One of these each${limits}`, taken, of, ...(of >= bodies ? { bare: true as const } : {}) }
+      : { text: `In place of ${listed(gone.map(counted))}${limits}`, taken, of }
   }
   const everyBody = bodies > 1 && choice.room === bodies
   const text = all
     ? `Up to ${all.each}${ids.length > 1 ? ' of these' : ''}${scale}`
     : everyBody
-      ? ids.length > 1
-        ? 'One of these each'
-        : 'One each'
+      ? `${choice.optional ? 'Up to one' : 'One'}${ids.length > 1 ? ' of these' : ''} each`
       : `Up to ${of}${ids.length > 1 ? ' of these' : ''}`
   return { text, taken, of }
 }
@@ -110,6 +125,7 @@ export function countedCard(
   const bodies = modelCount(model, choices)
   const keys = [...new Set(model.rows.map((row) => row.choiceKey))]
   const groups = keys.flatMap((key) => choices.filter((choice) => choice.key === key && !choice.kind))
+  const replacers = (name: string) => groups.filter((choice) => choice.replaces?.some((piece) => sameWargear(piece.name, name)))
   const built = groups.map((choice): CountedGroup => {
     const rows = choice.options.map((option): CountedRow => {
       const mode = modeOf(choice, option, bodies)
@@ -119,9 +135,12 @@ export function countedCard(
       return { option, mode, gone }
     })
     const oneOf = Boolean(choice.addsOnly) && choice.room === 1 && rows.length > 1 && rows.every((row) => row.mode === 'pick')
-    return { choice, rows, line: capLine(choice, rows, bodies), oneOf }
+    // The box can hold what it replaces only when no other group replaces any of it, or a mark would have to say so.
+    const sole = Boolean(choice.replaces?.length) && choice.replaces!.every((piece) => replacers(piece.name).length === 1)
+    const line = capLine(choice, rows, bodies, sole)
+    return { choice, rows, line, oneOf, holds: sole && line !== null }
   })
-  const replacing = (name: string) => built.filter(({ choice }) => choice.replaces?.some((piece) => sameWargear(piece.name, name)))
+  const replacing = (name: string) => built.filter(({ choice }) => replacers(name).includes(choice))
   const placed = new Set<CountedGroup>()
   const entries: CountedEntry[] = []
   for (const piece of model.fixed) {
@@ -136,7 +155,7 @@ export function countedCard(
     const band = bandOf(piece.name, weapons)
     // A lone model's either-or, or a whole squad's, reads as a choice whose standing answer is this weapon.
     const answers = swaps.find((group) => group.rows.some((row) => row.mode === 'whole' || (row.mode === 'pick' && bodies === 1))) ?? null
-    entries.push({
+    const held: HeldEntry = {
       kind: 'held',
       name: piece.name,
       count,
@@ -144,17 +163,24 @@ export function countedCard(
       band,
       answers,
       fixed: !swaps.length,
-    })
+    }
+    // A weapon only one boxed group replaces is that choice's standing answer, so it sits in the group's box.
+    const box = swaps.length === 1 && swaps[0]!.holds ? swaps[0]! : null
+    if (!box) entries.push(held)
     for (const group of swaps) {
-      if (placed.has(group)) continue
+      const at = entries.find((entry) => entry.kind === 'group' && entry.group === group)
+      if (at?.kind === 'group') {
+        if (group === box) at.held.push(held)
+        continue
+      }
       placed.add(group)
-      entries.push({ kind: 'group', group, band })
+      entries.push({ kind: 'group', group, band, held: group === box ? [held] : [] })
     }
   }
   for (const group of built) {
     if (placed.has(group)) continue
     const piece = group.choice.options[0]?.name
-    entries.push({ kind: 'group', group, band: piece ? bandOf(firstPiece(piece), weapons) : 'Wargear' })
+    entries.push({ kind: 'group', group, band: piece ? bandOf(firstPiece(piece), weapons) : 'Wargear', held: [] })
   }
   return BANDS.flatMap((band) => {
     const inBand = entries.filter((entry) => entry.band === band)

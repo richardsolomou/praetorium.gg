@@ -3,9 +3,19 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { modelCount } from './loadoutModel'
 import { type OptionNote, PoolStepper, WargearRow } from './LoadoutControls'
-import { Chips, OneOf, TakenMark } from './SwapCard'
+import { BoxLine, Chips, OneOf, TakenMark } from './SwapCard'
 import { useCompactLoadout } from './compactLoadout'
-import { type CapLine, countedCard, type CountedGroup, type CountedRow, oneLess, oneMore, wholeSquad, wholeSquadDown } from './countedSwaps'
+import {
+  type CapLine,
+  countedCard,
+  type CountedGroup,
+  type CountedRow,
+  type HeldEntry,
+  oneLess,
+  oneMore,
+  wholeSquad,
+  wholeSquadDown,
+} from './countedSwaps'
 
 const takesAll = () => true
 
@@ -72,7 +82,7 @@ export function CountedSwapCard({
         ? answer(choice, '')
         : undefined
 
-  const row = ({ choice, oneOf }: CountedGroup, { option, mode, gone }: CountedRow) => {
+  const row = ({ choice, oneOf, holds }: CountedGroup, { option, mode, gone }: CountedRow) => {
     const taken = option.count > 0
     const add = mode === 'step' || mode === 'toggle' ? press(choice, oneMore(choice, option)) : undefined
     const remove = mode === 'step' || mode === 'toggle' ? press(choice, oneLess(option)) : undefined
@@ -94,7 +104,7 @@ export function CountedSwapCard({
               : add
             : undefined
     // A taken answer has already made its trade; a stepper's row keeps saying what each more of it takes.
-    const losses = taken && mode !== 'step' ? [] : gone.map((piece) => ({ key: piece.name, ...piece }))
+    const losses = holds || (taken && mode !== 'step') ? [] : gone.map((piece) => ({ key: piece.name, ...piece }))
     return (
       <WargearRow
         key={`${choice.key}/${option.id}`}
@@ -140,6 +150,28 @@ export function CountedSwapCard({
     )
   }
 
+  const heldRow = (entry: HeldEntry) => (
+    <WargearRow
+      key={`held/${entry.name}`}
+      name={entry.name}
+      count={entry.count}
+      // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
+      highlightSelection={!entry.fixed}
+      onSelect={editable && entry.answers && !entry.count ? putDown(entry.answers) : undefined}
+      annotation={entry.answers && !entry.count ? <Back group={entry.answers} /> : undefined}
+      control={
+        entry.answers ? (
+          <TakenMark optional={false} taken={entry.count > 0} count={entry.count} />
+        ) : (
+          <span className="chip readout" aria-label={`${entry.name} count`}>
+            {entry.of === null ? entry.count : `${entry.count} of ${entry.of}`}
+          </span>
+        )
+      }
+      {...described}
+    />
+  )
+
   return (
     <section>
       {named ? (
@@ -163,40 +195,25 @@ export function CountedSwapCard({
             {compact ? null : <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{band}</li>}
             {entries.map((entry) =>
               entry.kind === 'held' ? (
-                <WargearRow
-                  key={`held/${entry.name}`}
-                  name={entry.name}
-                  count={entry.count}
-                  // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
-                  highlightSelection={!entry.fixed}
-                  onSelect={editable && entry.answers && !entry.count ? putDown(entry.answers) : undefined}
-                  annotation={entry.answers && !entry.count ? <Back group={entry.answers} /> : undefined}
-                  control={
-                    entry.answers ? (
-                      <TakenMark optional={false} taken={entry.count > 0} count={entry.count} />
-                    ) : (
-                      <span className="chip readout" aria-label={`${entry.name} count`}>
-                        {entry.of === null ? entry.count : `${entry.count} of ${entry.of}`}
-                      </span>
-                    )
-                  }
-                  {...described}
-                />
+                heldRow(entry)
               ) : entry.group.oneOf ? (
-                <OneOf key={entry.group.choice.key} id={entry.group.choice.key}>
+                <OneOf
+                  key={entry.group.choice.key}
+                  id={entry.group.choice.key}
+                  header={<BoxLine text={entry.group.choice.optional ? 'Up to one of these' : 'One of these'} />}
+                >
                   {entry.group.rows.map((counted) => row(entry.group, counted))}
                 </OneOf>
+              ) : entry.group.line ? (
+                // A cap line heads the box of the choice it counts: the weapon it replaces, any answer the whole squad
+                // gives at once, then the rows it counts.
+                <OneOf key={entry.group.choice.key} id={entry.group.choice.key} header={<Cap line={entry.group.line} />}>
+                  {entry.held.map(heldRow)}
+                  {entry.group.rows.filter((counted) => !counts(counted)).map((counted) => row(entry.group, counted))}
+                  {entry.group.rows.filter(counts).map((counted) => row(entry.group, counted))}
+                </OneOf>
               ) : (
-                <Fragment key={entry.group.choice.key}>
-                  {/* A cap line heads the rows it counts; answers given once, as a whole squad's, sit above it. */}
-                  {entry.group.rows.some(counts)
-                    ? entry.group.rows.filter((counted) => !counts(counted)).map((counted) => row(entry.group, counted))
-                    : null}
-                  {entry.group.line ? <Cap line={entry.group.line} /> : null}
-                  {(entry.group.rows.some(counts) ? entry.group.rows.filter(counts) : entry.group.rows).map((counted) =>
-                    row(entry.group, counted),
-                  )}
-                </Fragment>
+                <Fragment key={entry.group.choice.key}>{entry.group.rows.map((counted) => row(entry.group, counted))}</Fragment>
               ),
             )}
           </Fragment>
@@ -227,25 +244,27 @@ function Cap({ line }: { line: CapLine }) {
   // A full cap needs no words: the meter reads it and the rows it closes are disabled. Over it, as after a smaller size, it does.
   const note = over ? `${line.taken - line.of} over the limit: remove ${line.taken - line.of}.` : null
   return (
-    <li className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
+    <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
         <span className={`min-w-0 ${over ? 'text-destructive' : 'text-dim'}`}>{line.text}</span>
-        <span className={`readout flex shrink-0 items-center gap-1 ${over ? 'text-destructive' : full ? 'text-bone' : 'text-dim'}`}>
-          {line.of <= 6
-            ? Array.from({ length: line.of }, (_, at) => (
-                <span
-                  key={at}
-                  aria-hidden
-                  className={`h-[3px] w-3.5 rounded-full ${at < line.taken ? (over ? 'bg-destructive' : 'bg-bone') : 'bg-runner'}`}
-                />
-              ))
-            : null}
-          <span>
-            {line.taken} of {line.of}
+        {line.bare ? null : (
+          <span className={`readout flex shrink-0 items-center gap-1 ${over ? 'text-destructive' : full ? 'text-bone' : 'text-dim'}`}>
+            {line.of <= 6
+              ? Array.from({ length: line.of }, (_, at) => (
+                  <span
+                    key={at}
+                    aria-hidden
+                    className={`h-[3px] w-3.5 rounded-full ${at < line.taken ? (over ? 'bg-destructive' : 'bg-bone') : 'bg-runner'}`}
+                  />
+                ))
+              : null}
+            <span>
+              {line.taken} of {line.of}
+            </span>
           </span>
-        </span>
+        )}
       </span>
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
-    </li>
+    </div>
   )
 }

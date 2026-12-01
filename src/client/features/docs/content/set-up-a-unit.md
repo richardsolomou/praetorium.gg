@@ -6,11 +6,16 @@ Select a unit card to open its loadout. Use the minus and plus buttons to change
 
 Under **Loadout**, a unit lists the weapons it can hold once each, under **Ranged**, **Melee** and **Wargear**. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
 
-Press a weapon to take it. Before you press, the marks under it show what comes with it (+), what it replaces (−) and how the points change. After a change on a single model, the line under the weapon shows what changed and how the points moved, with **Undo**. A weapon that can replace either of two weapons, such as a Power Fist for Ceramite Fists or a Master-crafted Bolter, has a button for each. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
+Each choice sits in its own box, headed by what it allows:
 
-Where several models or mounts can take a weapon, it has minus and plus buttons, and the weapon it replaces counts what's left, such as **7 of 9**. A line above says how many the unit can take, such as one of each and two in all per 10 models, and counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
+- **One of these**: the model holds exactly one, such as an Impulsor's Storm Bolters or Fragstorm Grenade Launchers. The weapon it starts with is one of the rows; press another to take it instead.
+- **Up to one of these**: at most one, or none, such as an Impulsor's four arrays. Press the one taken again to take it off.
+- **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own with a square tick.
+- **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
 
-Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. Wargear that only adds, such as a Hunter-killer missile, has a dashed edge and a square tick; press it again to take it off. Where a unit can add only one of several, such as an Impulsor's four arrays, they share a box headed **One of these**: press one to take it instead of the one taken, or press it again to take it off. Weapons nothing can replace are listed with their count and nothing to press.
+Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
+
+Choices that overlap, such as a Lieutenant's weapons that can be swapped one at a time or together, list each weapon once instead. Before you press, the marks under a weapon show what comes with it (+), what it replaces (−) and how the points change; afterwards, the line under it shows what changed, with **Undo**. A weapon that can replace either of two weapons, such as a Power Fist for Ceramite Fists or a Master-crafted Bolter, has a button for each. Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
 

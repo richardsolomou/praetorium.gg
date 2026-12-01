@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[builder] Wargear a unit can take only one of, such as an Impulsor's four arrays, now sits together in one box headed "One of these", apart from wargear it can take alongside.
+[builder] Wargear choices such as an Impulsor's sponsons or its four arrays now each sit in a box saying what it allows, such as "One of these" or "Up to one of these", with the weapon the unit starts with inside the box.

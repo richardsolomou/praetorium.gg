@@ -129,17 +129,27 @@ const impulsor = (arrays = '') => {
 }
 
 describe('weapon swaps', () => {
-  it('keeps a choice of one add-on together, apart from an add-on of its own', () => {
-    expect(impulsor().map((row) => [row.name, row.oneOf ?? null])).toEqual([
-      ['Storm Bolters', null],
-      ['Fragstorm Grenade Launchers', null],
-      ['Ironhail Heavy Stubber', null],
+  it('boxes each choice of an Impulsor under its rule, apart from what it carries', () => {
+    expect(impulsor().map((row) => [row.name, row.box ? `${row.box.key}:${row.box.rule}` : null])).toEqual([
+      ['Storm Bolters', 'sponsons:one'],
+      ['Fragstorm Grenade Launchers', 'sponsons:one'],
+      ['Ironhail Heavy Stubber', 'optional:optional'],
       ['Armoured Hull', null],
-      ['Bellicatus Missile Array', 'wargear'],
-      ['Orbital Comms Array', 'wargear'],
-      ['Ironhail Skytalon Array', 'wargear'],
-      ['Shield Dome', 'wargear'],
+      ['Bellicatus Missile Array', 'wargear:upToOne'],
+      ['Orbital Comms Array', 'wargear:upToOne'],
+      ['Ironhail Skytalon Array', 'wargear:upToOne'],
+      ['Shield Dome', 'wargear:upToOne'],
     ])
+  })
+
+  it('puts lone add-ons in one box', () => {
+    const lone = (key: string, name: string) => ({ ...group(key, 'wargear', [name]), addsOnly: true as const })
+    const { model, choices } = card(['Twin Heavy Bolter'], [lone('missile', 'Hunter-killer Missile'), lone('bolter', 'Storm Bolter')])
+    const rows = weaponSwaps(model, choices, [
+      profile('Hunter-killer Missile', 'Ranged Weapons'),
+      profile('Storm Bolter', 'Ranged Weapons'),
+    ])
+    expect(rows.filter((row) => row.box).map((row) => row.box!.key)).toEqual(['optional', 'optional'])
   })
 
   it('prices each answer of a choice of one while another is taken', () => {

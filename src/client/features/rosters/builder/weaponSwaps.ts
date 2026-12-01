@@ -61,9 +61,12 @@ export type SwapRow = {
   pieces?: string[]
   /** Those riders, which its marks need not offer again as gains. */
   riders?: string[]
-  /** The add-on group this row is one answer of, where the group has room for one of several. */
-  oneOf?: string
+  /** The choice this row is one answer of, drawn as one box under a line saying its rule. */
+  box?: { key: string; rule: BoxRule }
 }
+
+/** A box's rule: exactly one of its rows, at most one, or any of them, each on its own. */
+export type BoxRule = 'one' | 'upToOne' | 'optional'
 
 export const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
 
@@ -387,46 +390,55 @@ export function weaponSwaps(
         : 0,
     }
   })
-  return pickOne(withRiders(rows, groups, model, now), groups)
+  return boxed(withRiders(rows, groups, model, now), groups, model)
 }
 
 /**
- * Rows in band order, with each add-on group that has room for one of several kept together at the end of its band, so
- * its answers read as one choice: among wargear where its options fall in different bands, as an Impulsor's four arrays.
+ * Rows in band order, with each simple choice kept together at the end of its band as one box: a starting weapon with
+ * what can take its place, add-ons of which at most one is taken, or a lone add-on. A box whose rows fall in different
+ * bands goes among wargear, as an Impulsor's four arrays. Swaps that share a weapon, or give sets, keep their rows.
  */
-function pickOne(rows: SwapRow[], groups: readonly SwapGroup[]): SwapRow[] {
-  // A row is a weapon, not an answer, so only answers of one piece each are boxed as the choice they are.
-  const exclusive = groups.filter(
-    ({ choice }) =>
-      choice.addsOnly &&
-      choice.room === 1 &&
-      choice.options.length > 1 &&
-      choice.options.every((option) => partsOf(option.name).length === 1),
-  )
-  const keysOf = (choice: LoadoutChoice) =>
-    new Set(choice.options.flatMap((option) => partsOf(option.name).map((part) => wargearKey(partWeapon(part).name))))
-  const owner = (row: SwapRow) => exclusive.findIndex(({ choice }) => keysOf(choice).has(row.key))
-  const bandOfGroup = exclusive.map((_, at) => {
+function boxed(rows: SwapRow[], groups: readonly SwapGroup[], model: LoadoutModel): SwapRow[] {
+  const keysOf = (choice: LoadoutChoice) => choice.options.map((option) => wargearKey(partWeapon(option.name).name))
+  const single = (choice: LoadoutChoice) => choice.options.every((option) => partsOf(option.name).length === 1)
+  // A row is a weapon, not an answer, so a box holds only answers of one piece each, none given by another group.
+  const alone = (group: SwapGroup) =>
+    single(group.choice) &&
+    groups.every(
+      (other) =>
+        other === group || (!overlaps(other.gone, group.gone) && !keysOf(other.choice).some((key) => keysOf(group.choice).includes(key))),
+    )
+  type Box = { key: string; rule: BoxRule; keys: string[]; choices: LoadoutChoice[] }
+  const boxes = groups.flatMap(({ choice, gone }, at): Box[] => {
+    if (!alone(groups[at]!)) return []
+    if (choice.addsOnly)
+      return choice.options.length > 1 ? [{ key: choice.key, rule: 'upToOne', keys: keysOf(choice), choices: [choice] }] : []
+    if (gone.length !== 1 || model.fixed.filter((piece) => sameWargear(piece.name, gone[0]!)).length !== 1) return []
+    return [{ key: choice.key, rule: 'one', keys: [wargearKey(gone[0]!), ...keysOf(choice)], choices: [choice] }]
+  })
+  // Lone add-ons, each taken or not on its own, share one box, as a Land Raider's hunter-killer missile and storm bolter.
+  const lone = groups
+    .filter((group) => alone(group) && group.choice.addsOnly && group.choice.options.length === 1)
+    .map(({ choice }) => choice)
+  if (lone.length) boxes.push({ key: 'optional', rule: 'optional', keys: lone.flatMap(keysOf), choices: lone })
+  const owner = (row: SwapRow) => boxes.findIndex(({ keys }) => keys.includes(row.key))
+  const bandOfBox = boxes.map((_, at) => {
     const bands = new Set(rows.filter((row) => owner(row) === at).map((row) => row.band))
     return bands.size === 1 ? [...bands][0]! : 'Wargear'
   })
+  const order = (row: SwapRow) => (row.box ? 1 + boxes.findIndex(({ key }) => key === row.box!.key) : 0)
   return rows
     .map((row) => {
       const at = owner(row)
       if (at < 0) return row
-      const { choice } = exclusive[at]!
+      const { key, rule, choices } = boxes[at]!
       // Each answer says what it costs, taken or not, since taking one only ever puts down another of the same box.
-      const option = choice.options.find((candidate) =>
-        partsOf(candidate.name).some((part) => wargearKey(partWeapon(part).name) === row.key),
-      )
-      return { ...row, band: bandOfGroup[at]!, oneOf: choice.key, points: option?.points ?? 0 }
+      const option = choices
+        .flatMap((choice) => choice.options)
+        .find((candidate) => wargearKey(partWeapon(candidate.name).name) === row.key)
+      return { ...row, band: bandOfBox[at]!, box: { key, rule }, points: option ? option.points : row.points }
     })
-    .sort(
-      (left, right) =>
-        BANDS.indexOf(left.band) - BANDS.indexOf(right.band) ||
-        (left.oneOf ? 1 + exclusive.findIndex(({ choice }) => choice.key === left.oneOf) : 0) -
-          (right.oneOf ? 1 + exclusive.findIndex(({ choice }) => choice.key === right.oneOf) : 0),
-    )
+    .sort((left, right) => BANDS.indexOf(left.band) - BANDS.indexOf(right.band) || order(left) - order(right))
 }
 
 /**
