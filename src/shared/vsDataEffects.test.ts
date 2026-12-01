@@ -32,6 +32,20 @@ it('reads a Stratagem’s Fight phase placement', () => {
   expect(Object.keys(facts.combat!.readings)).toEqual(['stratagem:1:0:melee'])
 })
 
+const leadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', set: 6 } }
+
+it('reads a characteristic a rule always sets on its own unit', () => {
+  const facts = textFactsOfVsData(
+    combat({ choices: [], default: 0, shown: { choices: [{ conditions: [], effects: [leadership] }], default: 1 } }),
+  )
+  expect(facts.characteristics).toEqual([{ kind: 'leadership', set: 6 }])
+})
+
+it('leaves a characteristic a condition changes to the simulator', () => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [{ kind: 'charged' }], effects: [leadership] }], default: 0 }))
+  expect(facts.characteristics).toBeUndefined()
+})
+
 it('names a choice by its conditions', () => {
   const facts = textFactsOfVsData(
     combat({ choices: [{ conditions: [{ kind: 'charged' }, { kind: 'within', inches: 6 }], effects: [reroll] }], default: 0 }),
@@ -71,11 +85,9 @@ it('reads a grant under a rule option, picked during the battle, as a grants blo
   expect(vsDataEffectBlocksSchema.shape.grants.safeParse(optionGrants).success).toBe(true)
 })
 
-it('reads a grant under a rule option as the same conditional grant without one', () => {
-  const plain = { abilities: [{ ability: 'Stealth', to: 'unit', named: true, conditional: true }] }
-  expect(textFactsOfVsData({ grants: { abilities: [{ ...plain.abilities[0], option: 'Smoke Shells' }] } })).toEqual(
-    textFactsOfVsData({ grants: plain }),
-  )
+it('keeps the rule option a grant holds under', () => {
+  const underOption = { abilities: [{ ability: 'Stealth', to: 'unit', named: true, option: 'Smoke Shells', conditional: true }] }
+  expect(textFactsOfVsData({ grants: underOption }).abilityGrants?.grants[0]).toMatchObject({ option: 'Smoke Shells' })
 })
 
 it('offers no pick as the battle begins for units a rule picks during it', () => {

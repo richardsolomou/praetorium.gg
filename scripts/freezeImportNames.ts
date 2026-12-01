@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { nameOf, resolve } from '../src/core/catalogue'
-import { legacyEntryNamesSchema, legacyNamesSchema } from '../src/server/legacyNames'
+import { definedEntriesSchema, legacyEntryNamesSchema, legacyNamesSchema, namedByVsLoaders } from '../src/server/legacyNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { readsAsRulesSentence } from './lib/rulesSentence'
@@ -13,7 +13,9 @@ import { readsAsRulesSentence } from './lib/rulesSentence'
  * and which entries are models: New Recruit prints these spellings, which imports read once the catalogue no longer
  * carries them. The files are append-only: a key, name or model they hold is never removed, except an entry name the
  * snapshot shows is a rules sentence (`readsAsRulesSentence`) and no profile of the entry carries, which is an instruction
- * or a notice, not a name a list prints; its key stays.
+ * or a notice, not a name a list prints; its key stays. It also replaces, for each rules version the snapshot carries, the
+ * list of which datasheets and Enhancement options VS Data's loaders name that version's catalogue defines
+ * (`catalogue/defined-entries.json`), which gates their frozen names.
  *
  *   pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>
  */
@@ -32,11 +34,15 @@ const found = sections()
 const models = new Set<string>()
 const sentences = new Set<string>()
 const add = (section: Map<string, Set<string>>, id: string, name: string) => section.set(id, (section.get(id) ?? new Set()).add(name))
+const defined = new Map<string, string[]>()
 const editions = composition.editions.toSorted((left, right) => Number(right.base === true) - Number(left.base === true))
 for (const entry of editions) {
   const loaded = entry.base ? loadCatalogue(directory) : loadCatalogue(editionDirectory(directory, entry), entry.edition)
   if (!loaded) throw new Error(`${entry.edition.id} has no catalogue`)
   const { definitions } = loaded.index
+  const listed = [...namedByVsLoaders].filter((id) => definitions.has(id)).toSorted()
+  if (!listed.length) throw new Error(`${entry.edition.id} defines none of the entries VS Data's loaders name`)
+  defined.set(entry.edition.id, listed)
   const named = sections()
   // A rules version's book IDs carry its prefix, which the key adds back where its names differ.
   for (const faction of loaded.factions) add(named.books, faction.id.slice(faction.id.indexOf('~') + 1), faction.name)
@@ -95,3 +101,13 @@ const names = withAdded(
   found.entries,
 )
 write(file, { ...frozen, names, models: [...new Set([...frozen.models, ...models])].toSorted() }, Object.keys(names).length, 'entries')
+// Unlike the names, a rules version's list is replaced, as a fix updates the version in place; a version the snapshot no
+// longer carries keeps its list.
+const definedFile = path.join(import.meta.dirname, '../catalogue/defined-entries.json')
+const frozenDefined = definedEntriesSchema.parse(JSON.parse(fs.readFileSync(definedFile, 'utf8')))
+fs.writeFileSync(
+  definedFile,
+  `${JSON.stringify({ ...frozenDefined, versions: sorted({ ...frozenDefined.versions, ...Object.fromEntries(defined) }) }, null, 2)}\n`,
+)
+execFileSync('pnpm', ['exec', 'oxfmt', definedFile], { stdio: 'inherit' })
+console.log(`${defined.size} rules versions' defined entries listed`)

@@ -22,6 +22,7 @@ import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { RosterPick } from '../core/roster'
+import type { VsPointsIndex } from '../shared/vsDataPoints'
 
 const cappedLord = (id: string, name: string) => ({
   id,
@@ -48,6 +49,16 @@ const cappedLord = (id: string, name: string) => ({
       conditions: [{ type: 'atLeast' as const, value: 1, field: 'selections', scope: 'force', childId: 'incursion', shared: true }],
     },
   ],
+})
+
+/** VS Data's points for Detachments alone, by BSData option ID: each one's name and Detachment points. */
+const vsDetachmentPoints = (dp: Record<string, [string, number]>): VsPointsIndex => ({
+  books: {},
+  factions: {},
+  units: {},
+  detachments: Object.fromEntries(
+    Object.entries(dp).map(([id, [name, points]]) => [id, { faction: 'host', name, dp: points, enhancements: [] }]),
+  ),
 })
 
 const rulesWithout = {
@@ -575,7 +586,7 @@ describe('force disposition', () => {
     ).toBe('This roster uses a replaced faction catalogue. Choose a current faction and detachment.')
   })
 
-  it('prices profiled detachments from their catalogue DP costs', () => {
+  it("prices detachments from VS Data's Detachment points", () => {
     const loaded = bookOf({
       name: 'Space Marines',
       selectionEntries: [{ id: 'intercessors', name: 'Intercessors', type: 'unit' }],
@@ -589,15 +600,15 @@ describe('force disposition', () => {
               id: 'choices',
               name: 'Detachment',
               selectionEntries: [
-                { id: 'one', name: 'First', type: 'upgrade', costs: [{ name: 'Detachment Points', typeId: 'dp', value: 1 }] },
-                { id: 'three', name: 'Second', type: 'upgrade', costs: [{ name: 'Detachment Points', typeId: 'dp', value: 3 }] },
+                { id: 'one', name: 'First', type: 'upgrade' },
+                { id: 'three', name: 'Second', type: 'upgrade' },
               ],
             },
           ],
         },
       ],
     })
-    loaded.index.costTypes.set('dp', { id: 'dp', name: 'Detachment Points' })
+    loaded.vsPoints = vsDetachmentPoints({ one: ['First', 1], three: ['Second', 3] })
     expect(
       calculateRosterPrice(
         { catalogueId: 'cat', detachmentIds: ['one', 'three'], disposition: null, limit: 2_000, units: [] },
@@ -607,12 +618,51 @@ describe('force disposition', () => {
     ).toMatchObject({ detachmentPointsSpent: 4, detachmentPointsOver: true })
   })
 
-  it('prices a parent detachment offered to a chapter from its catalogue', () => {
-    const detachment = (id: string, name: string, cost: number) => ({
+  it("prices a borrowed King of the Colosseum Detachment from VS Data's Detachment points", () => {
+    const loaded = bookOf({
+      name: 'Space Marines',
+      selectionEntries: [{ id: 'intercessors', name: 'Intercessors', type: 'unit' }],
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'choices',
+              name: 'Detachment',
+              selectionEntries: [
+                { id: 'one', name: 'First', type: 'upgrade' },
+                { id: 'three', name: 'Second', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    loaded.vsPoints = vsDetachmentPoints({ one: ['First', 1], three: ['Second', 3] })
+    expect(
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['one'],
+          disposition: null,
+          limit: 600,
+          units: [],
+          optionalRules: ['kotc-borrowed-disposition'],
+          borrowedDetachmentId: 'three',
+        },
+        loaded,
+        rulesWithout,
+      )?.borrowedError,
+    ).toBe('This combination costs 4 DP; the borrowed disposition rule allows 3 DP.')
+  })
+
+  it('prices a parent detachment offered to a chapter from VS Data', () => {
+    const detachment = (id: string, name: string) => ({
       id,
       name,
       type: 'upgrade' as const,
-      costs: [{ name: 'Detachment Points', typeId: 'dp', value: cost }],
       categoryLinks: [{ id: `${id}-disposition`, name: 'Take and Hold', targetId: 'take-and-hold' }],
     })
     const wrapper = (id: string, option: ReturnType<typeof detachment>) => ({
@@ -625,15 +675,15 @@ describe('force disposition', () => {
       {
         name: 'Dark Angels',
         selectionEntries: [{ id: 'lion', name: "Lion El'Jonson", type: 'unit' }],
-        sharedSelectionEntries: [wrapper('current', detachment('wrath', 'Wrath of the Rock', 2))],
+        sharedSelectionEntries: [wrapper('current', detachment('wrath', 'Wrath of the Rock'))],
       },
       {
         name: 'Space Marines',
         selectionEntries: [{ id: 'intercessors', name: 'Intercessors', type: 'unit' }],
-        sharedSelectionEntries: [wrapper('parent', detachment('assault', 'Assault Brethren', 1))],
+        sharedSelectionEntries: [wrapper('parent', detachment('assault', 'Assault Brethren'))],
       },
     )
-    loaded.index.costTypes.set('dp', { id: 'dp', name: 'Detachment Points' })
+    loaded.vsPoints = vsDetachmentPoints({ wrath: ['Wrath of the Rock', 2], assault: ['Assault Brethren', 1] })
     const inherited = loaded.detachments.get('cat-1')!.options[0]!
     loaded.detachments.get('cat')!.options.push(inherited)
 
@@ -705,7 +755,7 @@ describe('force disposition', () => {
     ).toMatchObject({ disposition: null, dispositions: [] })
   })
 
-  it('prices compact catalogue detachment names from their rules references', () => {
+  it('reads compact catalogue detachment names from their rules references, priced by VS Data', () => {
     const loaded = bookOf({
       name: 'Adeptus Mechanicus',
       selectionEntries: [{ id: 'skitarii', name: 'Skitarii', type: 'unit' }],
@@ -737,6 +787,7 @@ describe('force disposition', () => {
         },
       ],
     })
+    loaded.vsPoints = vsDetachmentPoints({ haloscreed: ['Haloscreed Battleclade', 3], lords: ['Lords of the Forge', 1] })
     const detail = (id: string, name: string, points: number) => ({
       id,
       name,

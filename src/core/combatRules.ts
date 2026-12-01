@@ -1,5 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
+import { plainQuotes } from './text'
 import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import {
@@ -173,9 +174,15 @@ export type ActiveCombatRule = {
   effects: CombatRuleEffect[]
 }
 
-/** Whether the catalogue already counts this rule in a characteristic, under its own name or one it credits the rule to. */
-export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) =>
-  Boolean(modifiers?.some((source) => source === rule.name || rule.appliedAs?.includes(source)))
+/**
+ * Whether the catalogue already counts this rule in a characteristic, under its own name or one it credits the rule to,
+ * however either spells its case or quotes, as a Storm Shield the catalogue credits as "Storm shield".
+ */
+export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) => {
+  const names = new Set([rule.name, ...(rule.appliedAs ?? [])].map(creditKey))
+  return Boolean(modifiers?.some((source) => names.has(creditKey(source))))
+}
+const creditKey = (name: string) => plainQuotes(name).toLowerCase()
 
 export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}`
 

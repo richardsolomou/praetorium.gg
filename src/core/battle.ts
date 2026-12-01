@@ -311,6 +311,11 @@ export type SubmittedUnit = {
   transport?: boolean
   /** The transport's printed rule, frozen with the roster: its text in older logs, a token for it in newer ones. */
   transportRule?: string
+  /**
+   * The VS Data id of the transport's Transport ability, whose summary stands for its rule in place of `transportRule`;
+   * absent from older logs and for a transport VS Data links no such ability to.
+   */
+  transportAbility?: string
   /** What the printed rule states, frozen with the roster since its text is published only as a token; absent from older logs. */
   transportCapacity?: PrintedTransport
   /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */

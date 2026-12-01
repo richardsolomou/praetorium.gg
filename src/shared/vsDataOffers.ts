@@ -8,8 +8,8 @@ import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
- * decides every datasheet and Detachment VS Data cannot place, and holds what a saved or imported list names, so a list
- * keeps a unit or Detachment VS Data refuses.
+ * decides every datasheet VS Data cannot place, and holds what a saved or imported list names, so a list keeps a unit or
+ * Detachment VS Data refuses.
  */
 type VsDataOffer = {
   /** The book's datasheets VS Data refuses its lists: another faction's that no ally entry offers, or one it excludes. */
@@ -18,7 +18,7 @@ type VsDataOffer = {
   allies: ReadonlyMap<string, string | null>
   /** The VS Data unit each datasheet VS Data checks is read as. */
   units: ReadonlyMap<string, string>
-  /** The book's Detachments VS Data refuses its lists: another faction's, or one it excludes. */
+  /** The book's Detachments VS Data refuses its lists: another faction's, one it excludes, or one its release lacks. */
   refusedDetachments: ReadonlySet<string>
 }
 
@@ -58,8 +58,9 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
     (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) => {
       const id = data.detachments[option.id]
       const faction = id && definitions.get('detachment', id)?.data.faction
-      // One VS Data has no record of stays the catalogue's.
-      if (!id || !faction) return []
+      // One the release has no record of is one that rules version's app build did not have, as a codex Detachment an
+      // MFM 1.4 list predates.
+      if (!id || !faction) return [option.id]
       return excludedDetachments.has(id) || !own.has(faction) ? [option.id] : []
     }),
   )
