@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.287.2 (2026-12-01)
+
+### Patch Changes
+
+- c0e8133: [rosters] Acolyte Hybrids with Hand Flamers now build as the official app prints them.
+- 95c4eb4: [rosters] The Canoness now builds as the official app prints it, so a Canoness with a plasma pistol and a power weapon can take a Rod of Office.
+
 ## 0.287.1 (2026-12-01)
 
 ### Patch Changes
