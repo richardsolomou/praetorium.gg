@@ -82,20 +82,18 @@ type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability
 
 /**
  * An attached unit rolls a per-model mortal wound effect its members share once, for every model in it, so a cap such
- * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. Effects pool by their rule, the weapon
- * they need and their own terms, so two effects of one rule stay apart.
+ * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's.
  */
 function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
   const pooled = new Map<string, MortalAbility>()
   return members.flatMap((mortals) => {
+    // Two effects of one rule on the same terms are still two rolls, so each member's nth copy pools with the others' nth.
     const seen = new Map<string, number>()
-    return mortals.flatMap(({ rule, weapon, ability }) => {
-      if (!ability.perModel) return [ability]
-      const outcomes = ability.outcomes.toSorted((left, right) => left.min - right.min)
-      const terms = `${rule}\0${weapon ?? ''}\0${JSON.stringify({ ...ability, rolls: 0, outcomes })}`
-      const occurrence = seen.get(terms) ?? 0
-      seen.set(terms, occurrence + 1)
-      const key = `${terms}\0${occurrence}`
+    return mortals.flatMap(({ pool, ability }) => {
+      if (!pool) return [ability]
+      const occurrence = seen.get(pool) ?? 0
+      seen.set(pool, occurrence + 1)
+      const key = `${pool}\0${occurrence}`
       const held = pooled.get(key)
       if (held) {
         held.rolls += ability.rolls

@@ -997,7 +997,10 @@ export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSou
   return combatRuleMortalSources(...args).map(({ ability }) => ability)
 }
 
-/** Each separate mortal wound ability the rules give an attack, with the name of the rule it comes from. */
+/**
+ * Each separate mortal wound ability the rules give an attack. A per-model one also names its pool: the rule, the weapon
+ * it needs and its terms, which another member of an attached unit shares when it rolls the same effect.
+ */
 export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
@@ -1018,13 +1021,14 @@ export function combatRuleMortalSources(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [
-        {
-          rule: rule.name,
-          weapon: effect.weapon,
-          ability: { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls },
-        },
-      ]
+      const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
+      if (!mortals.perModel) return [{ pool: null, ability }]
+      const { timing, limit, psychic, sacrifice } = mortals
+      const outcomes = mortals.outcomes
+        .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
+        .toSorted(([left], [right]) => left! - right!)
+      const terms = { weapon: effect.weapon && weaponKey(effect.weapon), timing, limit, psychic, sacrifice, outcomes }
+      return [{ pool: `${rule.name}\0${JSON.stringify(terms)}`, ability }]
     }),
   )
 }
