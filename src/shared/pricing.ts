@@ -1293,7 +1293,7 @@ function calculateRoster(
           )
           // Lines the catalogue's own lines name the wounds of stay named, though VS Data's agree.
           return {
-            modelLines: linesOn(defending, onLines, woundsOf(printed.profiles) === null),
+            modelLines: linesOn(defending, onLines, woundsOf(onVs.sheet.profiles) === null),
             wounds: fieldedWoundsOf(onLines, defending),
           }
         }
