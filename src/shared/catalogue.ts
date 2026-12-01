@@ -1692,8 +1692,9 @@ export function vsPrintedBearerLines(
 ): Map<string, Set<string>> {
   const found = new Map<string, Set<string>>()
   const definitions = picked ? vsDefinitionsOf(loaded) : null
-  const shell = vsShellIn(loaded.vsRoster, entryId)
-  if (!picked || !definitions || !shell) return found
+  if (!picked || !definitions) return found
+  const shell = vsShellIn(loaded, entryId)
+  if (!shell) return found
   const rulesOf = (id: string, seen = new Set<string>()): string[] => {
     if (seen.has(id)) return []
     seen.add(id)
