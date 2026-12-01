@@ -11,7 +11,7 @@ import { savedLists } from './lib/vsDataRosterParity'
 
 /**
  * Report-only, the battles gate: what every saved roster, battle list and sealed entry in a local production copy
- * (`scripts/fetchProductionCopy.ts`) freezes into a battle, on its own rules version: each unit's models, model lines,
+ * (`scripts/fetchProductionCopy.ts`) freezes into a battle, on its own rules version: each unit's models, wounds, model lines,
  * wargear, attachment and transport capacity as `frozenUnits` gives them, written to `--out` keyed by a hash of the list's
  * kind and ID so the file names no list. Run it on a base checkout and on a branch from the same copy, then pass the
  * base's file as `--against` to the branch's run: it prints how many lists freeze the same units, and how many change
@@ -32,7 +32,7 @@ const editions = catalogueEditionLoaders(
   () => rules,
 )
 
-const FIELDS = ['models', 'modelLines', 'wargear', 'attachedTo', 'transportCapacity'] as const
+const FIELDS = ['models', 'wounds', 'modelLines', 'wargear', 'attachedTo', 'transportCapacity'] as const
 type Frozen = Record<string, Record<(typeof FIELDS)[number] | 'entryId', unknown>[] | null>
 
 const frozen: Frozen = {}
@@ -48,14 +48,17 @@ for (const saved of await savedLists(listFile)) {
       )
     : []
   frozen[key] = priced
-    ? frozenUnits(saved.picks, priced.units, details).map(({ entryId, models, modelLines, wargear, attachedTo, transportCapacity }) => ({
-        entryId,
-        models,
-        modelLines,
-        wargear,
-        attachedTo,
-        transportCapacity,
-      }))
+    ? frozenUnits(saved.picks, priced.units, details).map(
+        ({ entryId, models, wounds, modelLines, wargear, attachedTo, transportCapacity }) => ({
+          entryId,
+          models,
+          wounds,
+          modelLines,
+          wargear,
+          attachedTo,
+          transportCapacity,
+        }),
+      )
     : null
 }
 fs.mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true })
