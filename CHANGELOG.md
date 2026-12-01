@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.287.14 (2026-12-01)
+
+### Patch Changes
+
+- a2a4e6b: [rosters] A list with two units that must otherwise be the Warlord, as Belisarius Cawl and Thulia Ghuld, opens again instead of crashing.
+- a2a4e6b: [rosters] A VS Data pick holding the Warlord no longer leaves its list asking for one.
+
 ## 0.287.13 (2026-12-01)
 
 ### Patch Changes
