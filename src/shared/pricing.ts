@@ -1240,6 +1240,37 @@ function calculateRoster(
             }),
         }
       })
+      // An Enhancement the unit's catalogue tree is forced to take, as each C'tan's in Pantheon of Woe, is no choice to offer.
+      const offered = new Set(
+        describedChoices.flatMap((choice) =>
+          choice.kind === 'enhancement' ? choice.options.filter((option) => option.count > 0).map((option) => cardName(option.name)) : [],
+        ),
+      )
+      const fixedEnhancements = selectedEnhancements
+        .filter((name) => !offered.has(cardName(name)))
+        .map((name) => {
+          const [forced] = detachmentSpecials.flatMap(({ option, catalogue }) =>
+            (catalogue?.forcedEnhancements ?? [])
+              .filter((enhancement) => cardName(enhancement.name) === cardName(name))
+              .map((enhancement) => ({ ...enhancement, detachment: option.id })),
+          )
+          const description = forced?.description ?? findEnhancementDescription(enhancementDescriptions, chosen, name)
+          const detachment = forced?.detachment ?? enhancementDetachment('', name)
+          const vsDetachment = detachment && loaded.vsRoster?.detachments[detachment]
+          const vsDataId = vsDetachment
+            ? vsDefinitionsOf(loaded)
+                ?.all('enhancement')
+                .find((enhancement) => enhancement.data.detachment === vsDetachment && cardName(enhancement.name) === cardName(name))?.id
+            : undefined
+          return {
+            name,
+            points: forced?.points ?? 0,
+            description,
+            keywordRules: rulesReferencedIn(loaded, [description]),
+            ...(detachment ? { detachment } : {}),
+            ...(vsDataId ? { vsDataId } : {}),
+          }
+        })
       const models = modelKindsFor(unit)
       const replacementPairs = unit.vs
         ? new Map<string, ReplacementSource[]>()
@@ -1339,6 +1370,7 @@ function calculateRoster(
         // A VS pick's own records, which the builder edits it against on the device.
         ...(vsDefinitions && unit.vs ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit) ?? undefined } : {}),
         enhancements: selectedEnhancements,
+        ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
         // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
