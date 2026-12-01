@@ -101,7 +101,7 @@ const sharedBuiltUnitsFor = (loaded: LoadedCatalogue) =>
 /** Projections of one built unit, kept for as long as the unit itself is. */
 const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
 const builtAttachments = new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()
-const builtModelLines = new WeakMap<BuiltUnit, ModelLine[] | undefined>()
+const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
 
 /**
  * A list as the catalogue reads it: every pick expanded, grouped by the book it
@@ -772,12 +772,6 @@ function calculateRoster(
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
   // Where a pick's catalogue tree stands in the roster's selections, which a tree-less pick has no place in.
   const placeOf = (unit: (typeof picked)[number]) => (unit.selection ? selectionIndex.get(unit.selection) : undefined)
-  const vsAtSelection = Object.fromEntries(
-    picked.flatMap((unit) => {
-      const at = placeOf(unit)
-      return unit.vs && at !== undefined ? [[at, unit.vs.unit] as const] : []
-    }),
-  )
   const keywordNamesOf = (unit: (typeof picked)[number]) => {
     const at = placeOf(unit)
     return keywordNames(at === undefined ? [] : keywordsFor(catalogueOfUnit(unit), at), loaded.index)
@@ -1239,23 +1233,29 @@ function calculateRoster(
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
       const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
-      // A VS pick whose wargear changes its characteristics reads them off its datasheet in this roster, as the sheet
-      // shows it; that sheet is the roster's alone, so it is not kept with the built unit.
-      const rosterSheet =
-        unit.vs && unitSelectionIndex !== undefined && vsCarriesCharacteristicChanges(loaded, unit.vs.unit)
-          ? datasheetIn(loaded, catalogueId, unit.entryId, { selections, unitSelectionIndex, companions, vsAtSelection })
-          : undefined
-      const linesOn = (sheet: ReturnType<typeof datasheetIn>) =>
-        modelLinesOf(
+      const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
+        // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
+        const { vs, selection } = unit
+        const changed = Boolean(vs && selection && vsCarriesCharacteristicChanges(loaded, vs.unit))
+        const sheet =
+          changed && vs && selection
+            ? datasheetIn(loaded, catalogueId, unit.entryId, {
+                selections: [selection],
+                unitSelectionIndex: 0,
+                vsAtSelection: { 0: vs.unit },
+              })
+            : datasheetIn(loaded, catalogueId, unit.entryId)
+        const lines = modelLinesOf(
           unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
           held,
           unit.size.models,
           sheet,
           loaded.index.textFacts,
         )
-      const modelLines = rosterSheet
-        ? linesOn(rosterSheet)
-        : remember(builtModelLines, unit.source, () => linesOn(datasheetIn(loaded, catalogueId, unit.entryId)))
+        // Null where its models' wounds differ, which its lines then name.
+        return { modelLines: lines, ...(changed && sheet ? { wounds: woundsOf(sheet.profiles) } : {}) }
+      })
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords) }
       return {
         key: unit.key,
@@ -1281,8 +1281,7 @@ function calculateRoster(
         ),
         models,
         ...(modelLines ? { modelLines } : {}),
-        // Null where its models' wounds differ, which its lines then name.
-        ...(rosterSheet ? { wounds: woundsOf(rosterSheet.profiles) } : {}),
+        ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
         ...(vsDefinitions && unit.vs ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit) ?? undefined } : {}),
