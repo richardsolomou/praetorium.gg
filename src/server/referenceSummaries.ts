@@ -94,7 +94,7 @@ export function ruleSummaryFinder(
   }
   /** `useSourcedRuleSummaries`: the record its id is, one its words print, or its owner's record of its name. */
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined) =>
-    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
+    datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text && !(owner && (name || id)) ? printed(text) : [], name)
 
   return {
     printed: (text: string) => printed(text)[0]?.summary ?? null,
