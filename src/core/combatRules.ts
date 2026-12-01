@@ -1019,7 +1019,11 @@ export function combatRuleMortalSources(
       )
         return []
       return [
-        { rule: rule.name, ability: { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls } },
+        {
+          rule: rule.name,
+          weapon: effect.weapon,
+          ability: { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls },
+        },
       ]
     }),
   )

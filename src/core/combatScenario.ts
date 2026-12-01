@@ -82,16 +82,17 @@ type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability
 
 /**
  * An attached unit rolls a per-model mortal wound effect its members share once, for every model in it, so a cap such
- * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. Effects pool by their rule and their
- * own terms, so two effects of one rule stay apart.
+ * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. Effects pool by their rule, the weapon
+ * they need and their own terms, so two effects of one rule stay apart.
  */
 function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
   const pooled = new Map<string, MortalAbility>()
   return members.flatMap((mortals) => {
     const seen = new Map<string, number>()
-    return mortals.flatMap(({ rule, ability }) => {
+    return mortals.flatMap(({ rule, weapon, ability }) => {
       if (!ability.perModel) return [ability]
-      const terms = `${rule}\0${JSON.stringify({ ...ability, rolls: 0 })}`
+      const outcomes = ability.outcomes.toSorted((left, right) => left.min - right.min)
+      const terms = `${rule}\0${weapon ?? ''}\0${JSON.stringify({ ...ability, rolls: 0, outcomes })}`
       const occurrence = seen.get(terms) ?? 0
       seen.set(terms, occurrence + 1)
       const key = `${terms}\0${occurrence}`
@@ -233,7 +234,9 @@ export function combatWeaponInputs(
   return combatWeapons(sheet, defender.keywords, phase).flatMap(({ profile, weapon: printed }) => {
     const weapon = phase === 'ranged' && printed ? weaponInShootingType(sheet, profile, printed, chosen) : printed
     if (!weapon) return []
-    const base = ruledAttack(attacker, defender, phase, [{ weapon, count: weapon.count, profile }], Boolean(attacker.companions?.length))
+    const base = attackOf(
+      ruledAttack(attacker, defender, phase, [{ weapon, count: weapon.count, profile }], Boolean(attacker.companions?.length)),
+    )
     const input = combatAttackInput({ base }, target, options, adjustment)
     return input ? [{ profile, input }] : []
   })
