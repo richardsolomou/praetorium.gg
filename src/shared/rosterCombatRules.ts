@@ -14,7 +14,7 @@ import { routeSlug } from '../core/slug'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -120,9 +120,9 @@ function vsFielding(
   if (vs)
     return {
       sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-      carriers: vs.carriers,
+      carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles),
     }
-  return { sheet: fielded, carriers: firing }
+  return { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles) }
 }
 
 /**
