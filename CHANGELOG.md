@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.14 (2026-12-01)
+
+### Patch Changes
+
+- bceb204: [rosters] A model whose wargear changes its characteristics, such as a Crisis Shas’ui with a Shield Drone, shows them on its own line of the datasheet.
+
 ## 0.285.13 (2026-12-01)
 
 ### Patch Changes
