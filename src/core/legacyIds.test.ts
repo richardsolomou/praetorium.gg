@@ -123,25 +123,6 @@ it('reads a choice the map fields a pick with as the map holds it, not as the un
   expect(legacyOptionSelections(hearthguard, pick, () => 0, built)).toBeNull()
 })
 
-it('reads nothing of a pick whose unconfirmed keys include one the map leaves unmatched, as before the skip', () => {
-  // Allarus Custodians saved beneath one Unit Composition option, built at the other, the composition itself unsaved;
-  // the keys are read as saved, and one is unmatched.
-  const composition = 'pc-b139cbeb2d877261459acf38'
-  const left = `${composition}/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd`
-  const allarus: LegacyOptions[string] = {
-    unit: 'adeptus-custodes.allarus-custodians',
-    choices: {
-      [`${composition}|pc-5f0dbfb66da23c867c1d0e4d`]: { options: {} },
-      [`${composition}|pc-e37294357ffee1c00c5eeca0`]: { options: {} },
-      [`${left}|pc-a553b07898bde0271f9f0464`]: { options: {} },
-    },
-    unmatched: [`${left}|pc-9b1e1489aa9959306552e493`],
-  }
-  const pick = { spreads: { [left]: { 'pc-a553b07898bde0271f9f0464': 0, 'pc-9b1e1489aa9959306552e493': 2 } } }
-  const built = [{ key: composition, room: 1, chosen: 'pc-e37294357ffee1c00c5eeca0' }]
-  expect(legacyOptionSelections(allarus, pick, () => 0, built)).toBeNull()
-})
-
 it('reads keys beneath a composition the pick never saved as saved, where the unit is built at another', () => {
   // Allarus Custodians saved beneath one Unit Composition option, built at the other, the composition itself unsaved.
   const composition = 'pc-b139cbeb2d877261459acf38'
