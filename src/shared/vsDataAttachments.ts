@@ -178,7 +178,11 @@ export function vsTransportsIndex(
   const transports: Record<string, PrintedTransport> = {}
   for (const [entryId, unit] of datasheetUnits(units, edition)) {
     const capacity = fielded(definitions, unit) && definitions.get('transport-profile', unit)?.data.capacity
-    const transport = capacity && vsTransport(capacity)
+    const transport =
+      capacity &&
+      vsTransport(capacity, ({ wargear, model }) =>
+        wargear ? definitions.get('wargear', wargear)?.name : definitions.get('model', model!)?.name,
+      )
     if (transport) transports[entryId] = transport
   }
   return transports
