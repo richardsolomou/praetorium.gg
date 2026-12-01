@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.13 (2026-12-01)
+
+### Patch Changes
+
+- 686af8f: [rosters] A saved or imported Dominion Squad, Servitors or Chaos Bikers unit with a special weapon no longer also keeps the weapon it was swapped for, such as a Dominion's storm bolter beside her meltagun.
+
 ## 0.285.12 (2026-12-01)
 
 ### Patch Changes
