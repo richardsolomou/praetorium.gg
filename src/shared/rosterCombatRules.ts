@@ -453,6 +453,7 @@ function rosterCombatRules(
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
+              !grant.option &&
               /^Feel No Pain [2-6]\+$/i.test(
                 grant.recipient === 'models' ? grant.name : grant.recipient === 'leader' ? titleCaseAbility(grant.written) : '',
               ),
@@ -526,10 +527,11 @@ function rosterCombatRules(
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
       const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
       const { read, unread } = detachmentRulesRead(cards, vsDetachmentRules(loaded, option.id) ?? [])
-      // A rule read from VS Data shows as its card, or as the card whose rule grants it, whose words give the summary its
-      // label reads; one no card names or grants shows VS Data's summary by its id.
+      // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
+      // has one; one no card names or grants shows VS Data's summary by its own id.
       for (const { rule, card } of read) {
         const name = card?.name ?? rule.name
+        const vsDataId = card?.vsDataId ?? (card?.description ? undefined : rule.id)
         add(
           {
             id: `detachment:${option.id}:${name}`,
@@ -538,7 +540,7 @@ function rosterCombatRules(
             description: card?.description ?? '',
             scope: 'detachment',
             appliedAs,
-            ...(card?.description ? {} : { vsDataId: rule.id }),
+            ...(vsDataId ? { vsDataId } : {}),
           },
           { origin: 'listed' },
           undefined,
@@ -569,6 +571,7 @@ function rosterCombatRules(
               description,
               scope: 'detachment',
               appliedAs,
+              ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
             },
             { origin: 'listed' },
           )

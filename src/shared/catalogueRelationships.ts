@@ -1,14 +1,16 @@
-import { cachedIn } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import { attachmentRoles, referenceAttachmentOf } from '../core/attach'
 import { nameOf } from '../core/catalogue'
+import { normalizedName } from '../core/name'
 import { sameText } from '../core/text'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { isOfferedDatasheet } from './catalogueUnit'
 
 type RelatedDatasheet = { entryId: string; name: string }
+type Relationships = { leaders: RelatedDatasheet[]; supporters: RelatedDatasheet[] }
 
-const relationshipCache = new WeakMap<LoadedCatalogue, Map<string, { leaders: RelatedDatasheet[]; supporters: RelatedDatasheet[] }>>()
+const relationshipCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, Relationships>>>()
 
 export function relationshipFor(
   loaded: LoadedCatalogue,
@@ -34,23 +36,27 @@ export function relationshipFor(
 }
 
 export function relationshipsFor(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string) {
-  return cachedIn(relationshipCache, loaded, `${catalogueId}:${entryId}`, () => relationshipsOf(loaded, catalogueId, entryId, name))
+  const indexed = cachedIn(relationshipCache, loaded, catalogueId, () => relationshipsByHost(loaded, catalogueId))
+  const found = indexed.get(normalizedName(name))
+  return {
+    leaders: found?.leaders.filter((leader) => leader.entryId !== entryId) ?? [],
+    supporters: found?.supporters.filter((supporter) => supporter.entryId !== entryId) ?? [],
+  }
 }
 
-function relationshipsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string) {
-  const leaders = new Map<string, RelatedDatasheet>()
-  const supporters = new Map<string, RelatedDatasheet>()
+function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
+  const byHost = new Map<string, Relationships>()
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
-    if (candidateId === entryId) continue
     const candidate = loaded.index.definitions.get(candidateId)
     if (!candidate || !isOfferedDatasheet(loaded.index, candidate, true)) continue
     const attachment = referenceAttachmentOf(candidate, loaded.index)
-    if (!attachment?.targets.some((target) => sameText(target, name))) continue
-    for (const kind of attachmentRoles(attachment))
-      (kind === 'leader' ? leaders : supporters).set(candidateId, {
-        entryId: candidateId,
-        name: nameOf(candidate, loaded.index.definitions),
-      })
+    if (!attachment?.targets.length) continue
+    const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
+    const roles = attachmentRoles(attachment)
+    for (const target of attachment.targets) {
+      const { leaders, supporters } = remember(byHost, normalizedName(target), () => ({ leaders: [], supporters: [] }))
+      for (const role of roles) (role === 'leader' ? leaders : supporters).push(related)
+    }
   }
-  return { leaders: [...leaders.values()], supporters: [...supporters.values()] }
+  return byHost
 }

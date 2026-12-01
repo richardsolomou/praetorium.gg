@@ -1,13 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useMemo } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
+import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
 import { routeSlug } from '../../core/slug'
 import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shared/vsData'
 import { ruleUnitsQuery } from '../queries/references'
+import { useAbilitySummaries, useRuleSummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
-import { useRuleSummaries } from '../ruleSummaries'
 import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
 
 /** What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none. */
@@ -62,15 +63,62 @@ export function useUnitAbilitySummary(name: string | undefined, enabled: boolean
 
 /**
  * The summary of a rule a datasheet or detachment around it prints, by `datasheetAbilitySummary`: the record its BSData
- * id is, then one its printed text names, then its owner's own record of its name. Undefined while asked for, null where
- * there is none.
+ * id is, then one of the records its words name (`printed`, as its caller read them), then its owner's own record of its
+ * name. Undefined while asked for, null where there is none.
  */
-export function useDatasheetAbilitySummary(text: string, name: string | undefined, id?: string): RuleSummary | null | undefined {
-  const { pending, recordsOf } = useRuleSummaries([text])
+export function useDatasheetAbilitySummary(
+  name: string | undefined,
+  id?: string,
+  printed: readonly { id: string; summary: RuleSummary }[] = [],
+): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const units = useVsDataUnits(catalogueId, Boolean(subject && name))
-  if (pending || units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, id, recordsOf(text), name)
+  if (units === undefined) return undefined
+  return datasheetAbilitySummary(units, subject, id, printed, name)
+}
+
+// Each loaded answer's view from each book, as every rule a page draws reads the same few.
+const books = new WeakMap<VsDataUnits, Map<string, VsDataUnits>>()
+const bookOf = (units: VsDataUnits, catalogueId: string) => {
+  const ofBook = books.get(units) ?? new Map<string, VsDataUnits>()
+  books.set(units, ofBook)
+  return remember(ofBook, catalogueId, () => unitsInBook(units, catalogueId))
+}
+
+/**
+ * A rule as `RuleText` reads it: its words, the `DatasheetUnit` owner around it, and its name and BSData id. `anyOwner`
+ * falls back to the record its words name where the owner reaches none, as a Detachment rule's under a unit.
+ */
+export type SourcedRule = { text: string; owner: string | null; name?: string; abilityId?: string; anyOwner?: boolean }
+
+/**
+ * The summary of each rule as `RuleText` shows it: its owner's record by `datasheetAbilitySummary` (reading the owner's
+ * units only where the rule has a name), else the core ability of its name. Undefined while asked for, null where none.
+ */
+export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSummary | null | undefined)[] {
+  const worded = useRuleSummaries(rules.map((rule) => rule.text))
+  const read = rules.map((rule) => {
+    const [catalogueId = '', subject = ''] = rule.owner?.split('#') ?? []
+    return { rule, catalogueId, subject, withUnits: Boolean(subject && rule.name) }
+  })
+  const catalogues = [...new Set(read.flatMap(({ catalogueId, withUnits }) => (withUnits ? [catalogueId] : [])))]
+  const answers = useQueries({ queries: catalogues.map((catalogueId) => ruleUnitsQuery(catalogueEditionId(catalogueId))) })
+  const owns = read.map(({ rule, catalogueId, subject, withUnits }) => {
+    const answer = withUnits ? answers[catalogues.indexOf(catalogueId)] : undefined
+    const units = answer?.data ? bookOf(answer.data, catalogueId) : answer?.isPending ? undefined : null
+    if (units === undefined) return undefined
+    const printed = worded.recordsOf(rule.text)
+    return (
+      datasheetAbilitySummary(units, subject, rule.abilityId, printed, rule.name) ?? (rule.anyOwner ? (printed[0]?.summary ?? null) : null)
+    )
+  })
+  const unowned = rules.flatMap((rule, at) => (rule.name && owns[at] === null ? [{ name: rule.name }] : []))
+  const core = useAbilitySummaries(unowned)
+  return rules.map((rule, at) => {
+    const own = owns[at]
+    if (own === undefined || worded.pending) return undefined
+    return own ?? (rule.name ? core({ name: rule.name }) : null)
+  })
 }
 
 /**

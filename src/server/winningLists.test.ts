@@ -1,8 +1,18 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, it } from 'vitest'
-import { fieldedDatasheets, finishedLists, importableLists, matchingLists, unitCounts, type WinningList } from './winningLists'
+import { expect, it, vi } from 'vitest'
+import type { CatalogueIndex } from '../core/catalogue'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import {
+  fieldedDatasheets,
+  finishedLists,
+  importableLists,
+  matchingLists,
+  unitCounts,
+  winningListsStore,
+  type WinningList,
+} from './winningLists'
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 
@@ -25,6 +35,9 @@ const list = (
   limit,
   unitCount: datasheets.length,
   datasheets: datasheets.map((datasheet) => ({ id: datasheet, name: datasheet, models })),
+  fielded: datasheets.flatMap((datasheet, at) =>
+    models.map((count, copy) => ({ entryId: datasheet, models: count, wargear: {}, enhancements: [], unit: at * models.length + copy })),
+  ),
   points: 2000,
   reportedPoints: 2000,
   problem,
@@ -130,4 +143,64 @@ it("reads the last finished import's lists while a newer revision's import is pa
   await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'new', lists: {} }))
 
   expect((await finishedLists(directory))?.lists.map((found) => found.id)).toEqual([id])
+})
+
+const loadedCatalogue = (revision: string): LoadedCatalogue => ({
+  index: { revision, definitions: new Map(), pointsTypeId: 'pts' } as unknown as CatalogueIndex,
+  characteristicNames: new Map(),
+  datacards: {
+    factions: new Map(),
+    detachmentRules: new Map(),
+    enhancements: new Map(),
+    stratagemTexts: new Map(),
+    armyRules: new Map(),
+    constructionDetachments: new Map(),
+  },
+  factions: [],
+  detachments: new Map(),
+  factionContents: new Map(),
+})
+
+it('serves an older verdict shape as a stand-in until the current shape finishes importing', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const { id: _, placing: __, record: ___, event: ____, fielded: _____, ...legacy } = list(id, 'x', [])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: legacy } }))
+
+  const finished = await finishedLists(directory)
+  expect(finished?.current).toBe(false)
+  expect(finished?.lists.map((found) => ({ id: found.id, fielded: found.fielded }))).toEqual([{ id, fielded: [] }])
+
+  const store = winningListsStore(
+    directory,
+    () => loadedCatalogue('r'),
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const initial = store.lists()
+  expect(initial.checking).toBe(false)
+  expect(initial.lists?.map((found) => found.id)).toEqual([id])
+
+  await vi.waitFor(async () => expect((await finishedLists(directory))?.current).toBe(true))
+})
+
+it('surfaces partial lists already saved in verdicts-checking before importing more', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
+
+  const progress: WinningList[][] = []
+  await importableLists(directory, 'r', (found) => progress.push(found))
+  expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
 })
