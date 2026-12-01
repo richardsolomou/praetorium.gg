@@ -4,9 +4,7 @@ Select a unit card to open its loadout. Use the minus and plus buttons to change
 
 ## Wargear and enhancements
 
-Under **Loadout**, a unit lists the weapons it can hold once each, under **Ranged**, **Melee** and **Wargear**. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
-
-Each choice sits in its own box, headed by what it allows:
+Under **Loadout**, a unit lists the weapons it always carries and, in its own box headed by what it allows, each choice it can make. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
 
 - **One of these**: the model holds exactly one, such as an Impulsor's Storm Bolters or Fragstorm Grenade Launchers. The weapon it starts with is one of the rows; press another to take it instead.
 - **Up to one of these**: at most one, or none, such as an Impulsor's four arrays. Press the one taken again to take it off.
@@ -15,11 +13,11 @@ Each choice sits in its own box, headed by what it allows:
 
 Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
 
-Choices that overlap, such as a Lieutenant's weapons that can be swapped one at a time or together, list each weapon once instead. Before you press, the marks under a weapon show what comes with it (+), what it replaces (−) and how the points change; afterwards, the line under it shows what changed, with **Undo**. A weapon that can replace either of two weapons, such as a Power Fist for Ceramite Fists or a Master-crafted Bolter, has a button for each. Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
+A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
 
-To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee** instead of sorted under those labels, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
+To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
 
 Some units, whose wargear Praetorium doesn't yet read from the current datasheets, count each option instead. If a plus is disabled there, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room.
 

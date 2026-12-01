@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
+import { type CardEntry, choiceCard, oneMore, stepsFor } from './loadoutChoices'
+
+const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
+
+/** Ten troopers whose Lasguns give way to one of each special weapon, two in all for every ten models, as VS Data caps them. */
+const squad = (taken: Record<string, number> = {}) => {
+  const choice: LoadoutChoice = {
+    key: 'specials',
+    name: 'Trooper Lasgun',
+    chosen: '',
+    optional: true,
+    carried: false,
+    room: 2,
+    ownSlot: true,
+    uniform: false,
+    owner: null,
+    replaces: [{ name: 'Lasgun', count: 1, points: 0 }],
+    caps: [
+      ...SPECIALS.map((id) => ({ choices: [id], max: 1, each: 1, perModels: 10 })),
+      { choices: SPECIALS, max: 2, each: 2, perModels: 10 },
+    ],
+    options: SPECIALS.map((name) => ({ id: name, name, points: 0, count: taken[name] ?? 0, min: 0, max: 1 })),
+  }
+  const model: LoadoutModel = {
+    name: 'Trooper',
+    fixed: [{ name: 'Lasgun', count: 10 }],
+    members: [{ id: 'trooper', choiceKey: null, baseCount: 10 }],
+    rows: choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name })),
+  }
+  return { choice, model }
+}
+
+/** A lone model's group with room for one answer, replacing `replaces` or, with none, only adding. */
+const group = (key: string, replaces: string[], options: string[], chosen = ''): LoadoutChoice => ({
+  key,
+  name: key,
+  chosen,
+  optional: true,
+  carried: false,
+  room: 1,
+  ownSlot: true,
+  uniform: false,
+  owner: null,
+  ...(replaces.length ? {} : { addsOnly: true as const }),
+  replaces: replaces.map((name) => ({ name, count: 1, points: 0 })),
+  options: options.map((name) => ({ id: name, name, points: 0, count: chosen === name ? 1 : 0, min: 0, max: 1 })),
+})
+
+/** A lone model starting with `fixed`, VS Data counting a weapon an answer has taken away as no longer held. */
+const loneModel = (fixed: string[], choices: LoadoutChoice[]): LoadoutModel => ({
+  name: 'Model',
+  fixed: fixed.map((name) => ({
+    name,
+    count: choices.some((choice) => choice.chosen && choice.replaces?.some((piece) => piece.name === name)) ? 0 : 1,
+  })),
+  members: [{ id: 'model', choiceKey: null, baseCount: 1 }],
+  rows: choices.flatMap((choice) => choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name }))),
+})
+
+/** Each entry as its kind and name, a box with the line it says and its rows. */
+const read = (entries: CardEntry[]) =>
+  entries.map((entry) =>
+    entry.kind === 'box'
+      ? [
+          entry.box.line.text,
+          [
+            ...entry.box.standing.map((standing) => standing.name),
+            ...entry.box.groups.flatMap(({ rows }) => rows.map(({ option }) => option.name)),
+          ],
+        ]
+      : [entry.kind, entry.kind === 'standing' ? entry.standing.name : entry.name],
+  )
+
+const lieutenant = (answers: Record<string, string> = {}) => {
+  const choices = [
+    group('pistol', ['Bolt Pistol'], ['Heavy Bolt Pistol'], answers.pistol),
+    group(
+      'all',
+      ['Bolt Pistol', 'Ceramite Fists', 'Master-crafted Bolter'],
+      ['2× Master-crafted Power Weapon and Neo-volkite Pistol'],
+      answers.all,
+    ),
+    group('pair', ['Bolt Pistol', 'Master-crafted Bolter'], ['Master-crafted Power Weapon and Neo-volkite Pistol'], answers.pair),
+    group('fists', ['Ceramite Fists'], ['Power Fist', 'Master-crafted Power Weapon'], answers.fists),
+    group('bolter', ['Master-crafted Bolter'], ['Master-crafted Power Weapon', 'Plasma Pistol', 'Power Fist'], answers.bolter),
+  ]
+  return { choices, model: loneModel(['Bolt Pistol', 'Ceramite Fists', 'Master-crafted Bolter'], choices) }
+}
+
+describe('choice card', () => {
+  it('boxes each of an Impulsor’s choices under what it allows, apart from what it carries', () => {
+    const choices = [
+      group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']),
+      group('arrays', [], ['Bellicatus Missile Array', 'Orbital Comms Array', 'Ironhail Skytalon Array', 'Shield Dome']),
+      group('stubber', [], ['Ironhail Heavy Stubber']),
+    ]
+    expect(read(choiceCard(loneModel(['Storm Bolters', 'Armoured Hull'], choices), choices))).toEqual([
+      ['One of these', ['Storm Bolters', 'Fragstorm Grenade Launchers']],
+      ['carried', 'Armoured Hull'],
+      ['Up to one of these', ['Bellicatus Missile Array', 'Orbital Comms Array', 'Ironhail Skytalon Array', 'Shield Dome']],
+      ['Optional', ['Ironhail Heavy Stubber']],
+    ])
+  })
+
+  it('gives each of a Lieutenant’s weapons a box, and the swaps of several weapons boxes of their own', () => {
+    const { choices, model } = lieutenant()
+    expect(read(choiceCard(model, choices))).toEqual([
+      ['One of these', ['Bolt Pistol', 'Heavy Bolt Pistol']],
+      ['One of these', ['Ceramite Fists', 'Power Fist', 'Master-crafted Power Weapon']],
+      ['One of these', ['Master-crafted Bolter', 'Master-crafted Power Weapon', 'Plasma Pistol', 'Power Fist']],
+      ['In place of Bolt Pistol, Ceramite Fists and Master-crafted Bolter', ['2× Master-crafted Power Weapon and Neo-volkite Pistol']],
+      ['In place of Bolt Pistol and Master-crafted Bolter', ['Master-crafted Power Weapon and Neo-volkite Pistol']],
+    ])
+  })
+
+  it('puts a taken set down before swapping one of the weapons it replaced', () => {
+    const { choices, model } = lieutenant({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
+    const card = choiceCard(model, choices)
+    const bolter = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : [])).find(({ choice }) => choice.key === 'bolter')!
+    expect(stepsFor(bolter, 'Plasma Pistol', card)).toEqual([
+      ['pair', ''],
+      ['bolter', 'Plasma Pistol'],
+    ])
+  })
+
+  it('says which set took a weapon’s place in its box', () => {
+    const { choices, model } = lieutenant({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
+    const boxes = choiceCard(model, choices).flatMap((entry) => (entry.kind === 'box' ? [entry.box] : []))
+    expect(boxes.find((box) => box.key === 'weapon:Master-crafted Bolter')?.replacedBy).toEqual([
+      'Master-crafted Power Weapon and Neo-volkite Pistol',
+    ])
+  })
+
+  it('draws a starting weapon in the box of the only group that replaces it', () => {
+    const { choice, model } = squad()
+    const box = choiceCard(model, [choice]).find((entry) => entry.kind === 'box')
+    expect(box?.kind === 'box' && box.box.standing.map((standing) => standing.name)).toEqual(['Lasgun'])
+  })
+
+  it('keeps a weapon only a set replaces out of any box', () => {
+    const { choice, model } = squad()
+    const both: LoadoutChoice = {
+      ...choice,
+      key: 'both',
+      replaces: [
+        { name: 'Lasgun', count: 1, points: 0 },
+        { name: 'Bayonet', count: 1, points: 0 },
+      ],
+      caps: [],
+    }
+    const bayonet: LoadoutChoice = { ...choice, key: 'bayonet', replaces: [{ name: 'Bayonet', count: 1, points: 0 }], caps: [] }
+    const fixed = [...model.fixed, { name: 'Bayonet', count: 10 }]
+    const rows = [both, bayonet].flatMap((candidate) =>
+      candidate.options.map((option) => ({ choiceKey: candidate.key, optionId: option.id, name: option.name })),
+    )
+    const entries = choiceCard({ ...model, fixed, rows }, [both, bayonet])
+    expect(entries.map((entry) => (entry.kind === 'box' ? entry.box.key : entry.kind))).toEqual(['standing', 'weapon:Bayonet', 'both'])
+  })
+
+  it('reads two weapons one group only replaces together as one row', () => {
+    const { choice, model } = squad()
+    const pair: LoadoutChoice = {
+      ...choice,
+      replaces: [
+        { name: 'Lasgun', count: 1, points: 0 },
+        { name: 'Bayonet', count: 1, points: 0 },
+      ],
+    }
+    const box = choiceCard({ ...model, fixed: [...model.fixed, { name: 'Bayonet', count: 10 }] }, [pair]).find(
+      (entry) => entry.kind === 'box',
+    )
+    expect(box?.kind === 'box' && box.box.standing.map((standing) => standing.name)).toEqual(['Lasgun and Bayonet'])
+  })
+
+  it('says a squad’s caps once, before the first press', () => {
+    const { choice, model } = squad()
+    const box = choiceCard(model, [choice]).find((entry) => entry.kind === 'box')
+    expect(box?.kind === 'box' && box.box.line.text).toBe('One of these each · 1 of each, 2 in all per 10 models')
+  })
+
+  it('takes no more once the group is full, rather than trading one away', () => {
+    const taken = { Flamer: 1, 'Grenade Launcher': 1, Meltagun: 0 }
+    expect(oneMore(squad(taken).choice, squad(taken).choice.options[2]!)(taken)).toBeNull()
+  })
+})
