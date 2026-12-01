@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.20 (2026-12-01)
+
+### Patch Changes
+
+- dd34409: [rosters] Crisis Fireknife, Starscythe and Sunforge Battlesuits now build as the official app prints them, so a Shas’ui with a Shield Drone shows its extra Wound on its own line.
+
 ## 0.285.19 (2026-12-01)
 
 ### Patch Changes
