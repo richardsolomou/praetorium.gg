@@ -86,12 +86,12 @@ const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
  * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry's holds only where
  * `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
  */
-export function vsShellIn(loaded: Pick<LoadedCatalogue, 'vsRoster'> & Partial<LoadedCatalogue>, entryId: string) {
+export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
   const vsRoster = loaded.vsRoster as VsRosterWithShell | undefined
   const shell = vsRoster?.shell?.[entryId]
-  if (!shell || !vsRoster?.partialShell?.[entryId] || !loaded.index) return shell
+  if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
   const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
-  return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded as LoadedCatalogue)) ? shell : undefined
+  return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
 }
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
