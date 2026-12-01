@@ -187,3 +187,44 @@ export function vsDataFiring(
     carriers,
   }
 }
+
+/** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
+
+/**
+ * A VS pick's models defending on VS Data's own stat lines, each placed by its VS Data model ID on the line naming it, or
+ * on the one line a unit with a single line prints for every model, with the invulnerable save the line gives every
+ * attack. Null where a model stands on no line, or a line's save holds only against some attacks or under a condition,
+ * which leave the unit to the catalogue's lines and `withVsDataSaves`.
+ */
+export function vsDefenderLines(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  carriers: readonly CombatCarrier[],
+): { profiles: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
+  const unit = vsUnitOf(index, catalogueId, entryId)
+  const lines = unit ? index?.lines[unit]?.unit : undefined
+  if (!lines?.length || lines.some((line) => line.saves.some((save) => save.against || save.conditional))) return null
+  const lineOf = (model: string | undefined) =>
+    lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
+  const placed = carriers.map((carrier) => (carrier.unitWide ? { carrier } : { carrier, line: lineOf(carrier.model) }))
+  if (placed.some((entry) => !entry.carrier.unitWide && !entry.line)) return null
+  const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
+  const profiles = lines.map((line) => {
+    const save = Math.min(...line.saves.map((candidate) => candidate.roll))
+    return {
+      id: lineId(line),
+      name: line.name,
+      type: 'Unit',
+      values: [
+        ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+          const value = line.values[kind as keyof typeof UNIT_NAMES]
+          return value === undefined ? [] : [{ name, value }]
+        }),
+        ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+      ],
+    }
+  })
+  return { profiles, carriers: placed.map(({ carrier, line }) => (line ? { ...carrier, modelProfileIds: [lineId(line)] } : carrier)) }
+}

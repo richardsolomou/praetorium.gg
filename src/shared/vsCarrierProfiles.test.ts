@@ -1,7 +1,9 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { hunterTargets } from '../core/wargearNames'
-import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { combatUnitTarget } from '../core/combatUnit'
+import { datasheetFixture } from '../core/datasheet.fixtures'
+import { vsCarriersFiring, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -84,4 +86,53 @@ it('fires a Hunter mode VS Data limits to some targets against those targets alo
   const huntingProfile = { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter (Hunter: MONSTER/VEHICLE)' }
   const fired = vsDataFiring(modes, 'book', 'entry', carriers, [printed('trooper', 'Lethal Hits'), huntingProfile])
   expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
+})
+
+describe('a VS pick defending on VS Data’s own stat lines, each model on its line by its VS Data ID', () => {
+  type Line = VsProfilesIndex['lines'][string]['unit'][number]
+  const line = (id: string, models: string[], wounds: string, saves: Line['saves'] = []): Line => ({
+    id,
+    name: id,
+    modelIds: models,
+    values: { movement: '6"', toughness: '4', save: '3+', wounds, leadership: '6+', 'objective-control': '1' },
+    saves,
+  })
+  const index = (lines: Line[]): VsProfilesIndex => ({
+    units: { entry: 'unit' },
+    lines: { unit: { models: [], unit: lines, weapons: [] } },
+  })
+  // The catalogue prints its own lines under names VS Data does not use, which no carrier names.
+  const printed = [{ id: 'cat', name: 'Catalogue Name', type: 'Unit', values: [{ name: 'W', value: '9' }] }]
+  const groups = (lines: Line[], carriers: CombatCarrier[]) => {
+    const fielded = vsDefenderLines(index(lines), 'book', 'entry', carriers)!
+    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: [...printed, ...fielded.profiles] })
+    const target = combatUnitTarget(
+      { sheet: { ...sheet, profiles: fielded.profiles }, models: 3, carriers: fielded.carriers, rules: [] },
+      'ranged',
+    )
+    return target.error ?? target.target?.groups.map(({ models, wounds, invulnerable }) => ({ models, wounds, invulnerable }))
+  }
+  const carrier = (model: string, models: number): CombatCarrier => ({ name: `VS ${model}`, model, models, weapons: [] })
+
+  it('places a model VS Data names apart from the catalogue, as Celestine is Saint Celestine', () =>
+    expect(
+      groups([line('celestine', ['celestine'], '6'), line('geminae', ['geminae'], '2')], [carrier('celestine', 1), carrier('geminae', 2)]),
+    ).toEqual([
+      { models: 1, wounds: 6, invulnerable: null },
+      { models: 2, wounds: 2, invulnerable: null },
+    ]))
+
+  it('places a squad’s models on their line, as a Terminator is no Assault Terminator w/ Lightning Claws', () =>
+    expect(
+      groups([line('terminator', ['terminator', 'sergeant'], '3', [{ roll: 4 }])], [carrier('terminator', 2), carrier('sergeant', 1)]),
+    ).toEqual([{ models: 3, wounds: 3, invulnerable: 4 }]))
+
+  it('keeps each line’s own characteristics apart', () =>
+    expect(groups([line('a', ['a'], '2'), line('b', ['b'], '3')], [carrier('a', 2), carrier('b', 1)])).toEqual([
+      { models: 2, wounds: 2, invulnerable: null },
+      { models: 1, wounds: 3, invulnerable: null },
+    ]))
+
+  it('leaves a unit to the catalogue where a model stands on no VS Data line', () =>
+    expect(vsDefenderLines(index([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
 })

@@ -13,6 +13,8 @@ import { wargearKey } from './wargearNames'
 type CombatEquipment = Wargear & { profileIds?: string[]; wargear?: string[] }
 export type CombatCarrier = {
   name: string
+  /** The VS Data model these are, for a VS pick, whose own stat line they defend on (`vsDefenderLines`). */
+  model?: string
   models: number
   weapons: CombatEquipment[]
   modelProfileIds?: string[]

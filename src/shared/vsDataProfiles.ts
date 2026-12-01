@@ -1,5 +1,5 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
-import type { Definition, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
+import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
@@ -8,7 +8,8 @@ import type { PrintedTransport } from '../core/transport'
 
 /** A stat line's values as a datasheet prints them, by characteristic; a characteristic VS Data leaves out is absent. */
 export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
-type UnitLine = { name: string; models?: string[]; values: VsStatValues }
+/** `id` is the VS Data unit profile's record, `modelIds` the models it stands for, and `saves` its invulnerable saves. */
+type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
  * `id`, `name` and `wargear` are the VS Data weapon profile's record, its name as the catalogue prints one and the wargear
  * it is a profile of; `onlyAgainst` the target keywords it is limited to.
@@ -165,7 +166,8 @@ export function vsProfilesIndex(
         if (value !== undefined) values[kind] = value
       }
       const models = profile.data.models?.flatMap((id) => named('model', id) ?? [])
-      return [{ name: profile.name, ...(models ? { models } : {}), values }]
+      const saves = profile.data.invulnerableSave === undefined ? [] : [profile.data.invulnerableSave].flat()
+      return [{ id: profile.id, name: profile.name, ...(models ? { models, modelIds: profile.data.models } : {}), values, saves }]
     })
     const weapons = definitions.weaponProfilesOf(unit)
     const modes = new Map<string, number>()

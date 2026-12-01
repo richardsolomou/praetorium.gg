@@ -14,7 +14,7 @@ import { routeSlug } from '../core/slug'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { vsCarriersFiring, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -117,12 +117,38 @@ function vsFielding(
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
   const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
-  if (vs)
-    return {
-      sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-      carriers: vs.carriers,
-    }
-  return { sheet: fielded, carriers: firing }
+  const armed = vs
+    ? {
+        sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
+        carriers: vs.carriers,
+      }
+    : { sheet: fielded, carriers: firing }
+  return onVsLines(loaded, catalogueId, entryId, armed)
+}
+
+/** The characteristics a defender's line is read for (`combatTarget`). */
+const DEFENCE_KINDS = new Set(['toughness', 'save', 'wounds', 'invulnerable-save'])
+
+/**
+ * A VS pick defending on VS Data's own stat lines (`vsDefenderLines`) in place of the catalogue's, which its models are
+ * placed on by their VS Data IDs. A sheet whose lines print a change the roster credits to a characteristic a defender is read
+ * for, as wargear's Wounds or a granted save, keeps them, since VS Data's lines print none of those yet.
+ */
+function onVsLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  fielded: { sheet: Datasheet; carriers: CombatCarrier[] },
+) {
+  const units = fielded.sheet.profiles.filter((profile) => profile.type === 'Unit')
+  const defends = (name: string) => DEFENCE_KINDS.has(datasheetCharacteristicKind(name))
+  if (units.some((profile) => profile.values.some((value) => value.modifiers?.length && defends(value.name)))) return fielded
+  const defending = vsDefenderLines(loaded.vsProfiles, catalogueId, entryId, fielded.carriers)
+  if (!defending) return fielded
+  return {
+    sheet: { ...fielded.sheet, profiles: [...defending.profiles, ...fielded.sheet.profiles.filter((profile) => profile.type !== 'Unit')] },
+    carriers: defending.carriers,
+  }
 }
 
 /**

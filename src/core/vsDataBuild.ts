@@ -131,6 +131,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   const carriers: CombatCarrier[] = [
     ...lines.map((line) => ({
       name: nameOf(line.model),
+      model: line.model,
       models: line.models,
       weapons: armed(totalOf(line)),
       ...abilitiesOf(totalOf(line), (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
