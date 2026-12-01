@@ -775,7 +775,7 @@ for (const [entryId, catalogueId] of listing) {
       sworn(option) || keywordsOf(priceOf(faction.id, pick)) === keywordsOf(plain) ? [] : [option],
     )
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
-    const shell = vsShellIn(loaded.vsRoster, entryId)
+    const shell = vsShellIn(loaded, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },

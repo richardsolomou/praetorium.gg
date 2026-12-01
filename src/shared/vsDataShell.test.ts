@@ -174,8 +174,9 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
   const partly = (entryId: string, key: string) =>
     vsShellOf({ [entryId]: { unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { [key]: gains } } }) as VsRosterWithShell
   const decided = (on: LoadedCatalogue, vsRoster: VsRosterWithShell, entryId: string) => {
-    completeSteps(vsShellDecisions({ ...on, vsRoster }))
-    return vsShellIn(vsRoster, entryId)
+    const at = { ...on, vsRoster }
+    completeSteps(vsShellDecisions(at))
+    return vsShellIn(at, entryId)
   }
   const shellOf = (entryId: string, key: string) => decided(loaded, partly(entryId, key), entryId)
   const smoke = 'dread-model/dread-wargear|smoke'
@@ -201,6 +202,13 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     expect([decided(shelf(true), { ...raw }, 'dread'), decided(shelf(false), { ...raw }, 'dread')].map(Boolean)).toEqual([false, true])
   })
 
-  it('gives none to an entry not yet decided', () =>
-    expect(vsShellIn(partly('wardens', 'warden/warden-weapons|warden-axe'), 'wardens')).toBeUndefined())
+  it('gives a read before the warm-up the decision the warm-up reaches', () => {
+    const cases: [string, string][] = [
+      ['wardens', 'warden/warden-weapons|warden-axe'],
+      ['jetbike-riders', 'rider/rider-wargear|grav-talon'],
+    ]
+    const firstRead = ([entryId, key]: [string, string]) => Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, entryId))
+    const warmedUp = ([entryId, key]: [string, string]) => Boolean(decided(loaded, partly(entryId, key), entryId))
+    expect(cases.map(firstRead)).toEqual(cases.map(warmedUp))
+  })
 })
