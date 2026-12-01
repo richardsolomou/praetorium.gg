@@ -14,7 +14,7 @@ import { legacyOptionsSchema } from '../src/core/legacyIds'
 import { type DefinitionKind, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { idsIn } from '../src/shared/vsDataPoints'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
-import { legacyImportIds } from '../src/server/legacyNames'
+import { definedEntries, legacyImportIds } from '../src/server/legacyNames'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -258,6 +258,19 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
       ),
     ]
     expect([...new Set(unnamed)]).toEqual([])
+  })
+
+  it('list every datasheet and Enhancement option of the current rules version VS Data names', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id ?? ''
+    const entryOf = (key: string) =>
+      key
+        .slice(key.indexOf('~') + 1)
+        .split('/')
+        .at(-1)!
+    const named = new Set([...Object.keys(units.ids), ...Object.keys(enhancements.ids)].map(entryOf))
+    const listed = [...(definedEntries.get(base) ?? [])]
+    expect(listed).toEqual([...named].filter((id) => catalogue.index.definitions.has(id)).toSorted())
   })
 
   // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds

@@ -13,7 +13,7 @@ import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
-import { legacyImportIds } from './legacyNames'
+import { definedEntries, legacyImportIds } from './legacyNames'
 import { shareRecords } from './sharedJson'
 
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
@@ -63,14 +63,20 @@ export function vsProfilesIn(
 export type EntryName = (entryId: string) => string | undefined
 
 /**
- * Entry names frozen from the catalogue (`catalogue/legacy-ids/*-names.json`): a rules version's own spelling where the
- * freeze keyed one under it, otherwise the base version's, in its newest spelling.
+ * Entry names frozen from the catalogue (`catalogue/legacy-ids/*-names.json`) for the entries the rules version
+ * `rulesVersion` defines (`definedEntries`): its own spelling where the freeze keyed one under it, otherwise the
+ * base version's, in its newest spelling.
  */
-export function frozenNameIn(editionId?: string): EntryName {
+export function frozenNameIn(rulesVersion: string | undefined): EntryName {
   const { datasheetNames, entryNames } = legacyImportIds
+  const defined = rulesVersion ? definedEntries.get(rulesVersion) : undefined
   const newest = (key: string) => (datasheetNames.get(key) ?? entryNames.get(key))?.at(-1)
-  return (entryId) => (editionId ? newest(`${editionId}~${entryId}`) : undefined) ?? newest(entryId)
+  return (entryId) => (defined?.has(entryId) ? (newest(`${rulesVersion}~${entryId}`) ?? newest(entryId)) : undefined)
 }
+
+/** The ID of the base rules version of the snapshot `directory` is. */
+export const baseRulesVersionIn = (directory: string) =>
+  readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
 
 /** A rules version's own construction file, read from the snapshot `directory` is, or is under for a rules version. */
 function constructionIn(

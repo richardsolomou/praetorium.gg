@@ -7,6 +7,7 @@ import rawDatasheets from '../../catalogue/legacy-ids/datasheet-names.json' with
 import rawDetachments from '../../catalogue/legacy-ids/detachment-names.json' with { type: 'json' }
 import rawEntries from '../../catalogue/legacy-ids/entry-names.json' with { type: 'json' }
 import rawBooks from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
+import rawDefined from '../../catalogue/defined-entries.json' with { type: 'json' }
 
 /**
  * The names BSData gave each book, datasheet and Detachment, by the ID a saved roster holds, frozen when the catalogue last
@@ -39,3 +40,18 @@ export const legacyImportIds: LegacyImportIds = {
 
 /** The BSData entries that are models, by ID, the same in every rules version. */
 export const legacyModels: ReadonlySet<string> = new Set(entries.models)
+
+/**
+ * The datasheets and Enhancement options each rules version's catalogue defines, of those VS Data's loaders name, by the
+ * rules version's ID, the base one's included: a frozen name stands for an entry only in a version that defines it. Each
+ * list is rewritten from its version's catalogue, as a version is updated in place, so it lives outside
+ * `catalogue/legacy-ids/`, whose maps never lose a key.
+ */
+export const definedEntriesSchema = z.object({
+  format: z.literal('praetorium.defined-entries.v1'),
+  versions: z.record(z.string(), z.array(z.string())),
+})
+
+export const definedEntries: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries(definedEntriesSchema.parse(rawDefined).versions).map(([version, ids]) => [version, new Set(ids)]),
+)

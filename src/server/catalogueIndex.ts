@@ -23,7 +23,7 @@ import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
-import { frozenNameIn, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
+import { baseRulesVersionIn, frozenNameIn, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
 import { readSharedJson } from './sharedJson'
 import { type DefinitionTexts, type LoadedCatalogue, catalogueFromIndex } from '../shared/catalogueIndex'
@@ -115,7 +115,7 @@ export function* loadCatalogueSteps(
   cardFacts = cards.textFacts
   const datacards = withoutAbsentDetachmentRules(publishedDatacards(cards, texts.token), absentDetachmentRuleFor(directory, edition?.id))
   const release = compactReleaseIn(directory, edition?.id)
-  const names = frozenNameIn(edition?.id)
+  const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
   const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id) ?? undefined
   const ownTexts: LoadedCatalogue = {
     ...catalogueFromIndex(index, selected, datacards, vsRoster),
@@ -195,7 +195,7 @@ export function* loadCatalogueSteps(
 function savedVersionsIn(directory: string) {
   const read = new Map<string, VsRosterData | null>()
   // Named as the current rules version names its entries, which a saved pick is read against.
-  const names = frozenNameIn()
+  const names = frozenNameIn(baseRulesVersionIn(directory))
   return (rulesVersion: string) => remember(read, rulesVersion, () => vsRosterDefinitionsIn(directory, names, rulesVersion))
 }
 
