@@ -171,6 +171,13 @@ it('keeps the existing link for a finish covered by two sources and adds a tenth
     ])
     expect(finished?.topFour.map((entry) => entry.id)).toEqual([id])
     expect(await objects.list('listhammer-input/')).toHaveLength(1)
+
+    await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { ...verdicts, [id]: null } }))
+    const withFallback = await finishedLists(directory)
+    expect(withFallback?.lists.map(({ placing, event: placingEvent }) => [placing, placingEvent.source])).toEqual([
+      [4, 'listhammer'],
+      [10, 'listhammer'],
+    ])
   } finally {
     fetch.mockRestore()
   }

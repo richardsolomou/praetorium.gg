@@ -47,7 +47,12 @@ const events = z.array(
     rounds: z.number().int().nullish(),
     player_count: z.number().int().nullish(),
     players: z.array(
-      z.object({ ranking: z.number().int(), record: z.string(), list: z.string().regex(LIST_ID), duplicate: z.boolean().optional() }),
+      z.object({
+        ranking: z.number().int(),
+        record: z.string(),
+        list: z.string().regex(LIST_ID),
+        duplicateOf: z.string().regex(LIST_ID).optional(),
+      }),
     ),
     /** The site that published the placing; 40k Stats' own index does not say, so it is the default. */
     source: z.enum(['40kstats', 'miniheadquarters', 'listhammer']).catch('40kstats'),
@@ -199,11 +204,12 @@ async function supplementalPlacings(directory: string, supported: Events, supple
       const counterpart = published?.length === 1 ? published[0] : undefined
       if (
         counterpart &&
+        player.ranking <= tournamentPlacingLimit(existing?.player_count) &&
         event.players.filter(({ ranking }) => ranking === player.ranking).length === 1 &&
         (await fs.stat(listFile(directory, counterpart.list)).catch(() => null))?.size
       ) {
         // The Listhammer URL may already have been shared if the other source filled this slot later.
-        players.push({ ...player, duplicate: true })
+        players.push({ ...player, duplicateOf: counterpart.list })
       } else {
         players.push(player)
       }
@@ -303,7 +309,13 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
   for (const event of cached)
     for (const player of event.players) {
       const list = known[player.list]
-      if (!list || player.duplicate || player.ranking < 1 || player.ranking > tournamentPlacingLimit(event.player_count)) continue
+      if (
+        !list ||
+        (player.duplicateOf && known[player.duplicateOf]) ||
+        player.ranking < 1 ||
+        player.ranking > tournamentPlacingLimit(event.player_count)
+      )
+        continue
       const alreadyShown = found.has(player.list)
       const inTopFour = player.ranking <= TOP_TOURNAMENT_PLACING && !topFour.has(player.list)
       if (alreadyShown && !inTopFour) continue
@@ -350,8 +362,8 @@ export async function importableLists(
     finished?.revision === revision ? finished.lists : checking?.revision === revision ? checking.lists : {}
   if (finished?.revision !== revision && Object.keys(known).length) progress(placedLists(cached, known))
   let imported = 0
-  for (const { list, duplicate } of cached.flatMap((event) => event.players)) {
-    if (duplicate || list in known) continue
+  for (const { list, duplicateOf } of cached.flatMap((event) => event.players)) {
+    if ((duplicateOf && known[duplicateOf]) || list in known) continue
     const text = await fs.readFile(listFile(directory, list), 'utf8').catch(() => null)
     if (text === null) continue
     const started = performance.now()
