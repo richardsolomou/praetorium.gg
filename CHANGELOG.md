@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.286.0 (2026-12-01)
+
+### Minor Changes
+
+- 961e50a: [rosters] Discover shows available lists down to tenth place at tournaments with at least 16 players.
+
 ## 0.285.21 (2026-12-01)
 
 ### Patch Changes
