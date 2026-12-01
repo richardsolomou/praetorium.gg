@@ -1022,15 +1022,18 @@ export function combatRuleMortalSources(
       )
         return []
       const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
-      if (!mortals.perModel) return [{ pool: null, ability }]
-      const { timing, limit, psychic, sacrifice } = mortals
-      const outcomes = mortals.outcomes
-        .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
-        .toSorted(([left], [right]) => left! - right!)
-      const terms = { weapon: effect.weapon && weaponKey(effect.weapon), timing, limit, psychic, sacrifice, outcomes }
-      return [{ pool: `${rule.name}\0${JSON.stringify(terms)}`, ability }]
+      return [{ pool: mortals.perModel ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
     }),
   )
+}
+
+/** The rule, the weapon it needs as weapon matching reads it, and the terms of a per-model mortal wound effect. */
+function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
+  const { timing, limit, psychic, sacrifice } = mortals
+  const outcomes = mortals.outcomes
+    .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
+    .toSorted(([left], [right]) => left! - right!)
+  return `${rule}\0${JSON.stringify({ weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
