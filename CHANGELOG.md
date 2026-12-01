@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.11 (2026-12-01)
+
+### Patch Changes
+
+- a8d53d1: [simulator] The Deathwing Terminator chainfist's Hunter profile now only applies against MONSTER and VEHICLE targets in the simulator.
+
 ## 0.287.10 (2026-12-01)
 
 ### Patch Changes
