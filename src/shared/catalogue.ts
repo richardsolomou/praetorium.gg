@@ -64,11 +64,12 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
-import { vsAbilityId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -774,6 +775,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ),
     })),
   )
+  // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
+  const bearersOf = new Map<string, string>()
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -840,7 +843,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const characteristicValues =
       profileType === 'Unit'
         ? withGrantedCharacteristics(
-            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, profile.name),
+            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value),
             grantedCharacteristics,
             changedName.value,
             annotation,
@@ -849,6 +852,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const displayedValues = weapon
       ? addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities)
       : characteristicValues
+    const bearerLines =
+      profileType === 'Unit' && !annotation ? bearerLinesOf(characteristicValues, grantedCharacteristics, changedName.value) : []
     return [
       {
         id: profile.id,
@@ -865,6 +870,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           : {}),
         values: displayedValues,
       },
+      ...bearerLines.map((line) => {
+        const id = vsBearerLineId(profile.id, vsAbilityId(line.ability))
+        bearersOf.set(id, vsAbilityId(line.ability))
+        return { id, name: `${changedName.value} (${line.piece})`, type: profileType, values: line.values }
+      }),
     ]
   })
   return {
@@ -875,7 +885,13 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     keywords,
     modelKeywords,
     catalogueOptions,
-    profiles: uniqueProfiles(displayProfiles),
+    profiles: uniqueProfiles(
+      withoutPrintedBearerLines(
+        displayProfiles,
+        bearersOf,
+        vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
+      ),
+    ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
@@ -1415,6 +1431,8 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
       vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({ model: model.name, bearers, models })),
     /** The pieces an option offers in place of the wargear that brings an ability, by name. */
     displacing: (ability: string) => displacingPieces(definitions, picked.unit, ability),
+    /** The pieces whose own rules bring an ability, by name, as the catalogue annotates their bearers' lines. */
+    pieces: (ability: string) => bringingPieces(definitions, picked.unit, ability),
   }
 }
 
@@ -1569,7 +1587,7 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
 
 /**
  * The characteristics the wargear a VS pick carries always changes, by the ability that brings each: on every model, or,
- * for a bearer's alone, on the models whose every one bears it.
+ * for a bearer's alone, on the models whose every one bears it, and on a line of their own for models only some of which do.
  */
 function characteristicsInSelectedUnit(
   context: DatasheetContext,
@@ -1590,6 +1608,12 @@ function characteristicsInSelectedUnit(
               .bearers(ability)
               .filter((group) => group.bearers === group.models)
               .map((group) => group.model),
+            someBearers: holding
+              .bearers(ability)
+              .filter((group) => group.bearers < group.models)
+              .map((group) => group.model),
+            ability,
+            piece: holding.pieces(ability)[0] ?? name,
             displacedBy: holding.displacing(ability),
           },
         ]
@@ -1601,8 +1625,32 @@ type GrantedCharacteristics = {
   source: string
   changes: readonly CharacteristicChange[]
   bearers: readonly string[]
+  /** The models only some of which bear the wargear, whose bearers the catalogue prints as a line of their own. */
+  someBearers: readonly string[]
+  ability: string
+  /** The wargear that brings the change, by name, which such a line is annotated with. */
+  piece: string
   /** The pieces taken in place of the wargear that brings the change. */
   displacedBy: readonly string[]
+}
+
+/** The wargear a unit can carry whose own rules bring `ability`, by name. */
+function bringingPieces(definitions: VsDataDefinitions, unit: string, ability: string) {
+  const ids = [
+    ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
+    ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
+  ]
+  const all = new Set<string>()
+  const add = (id: string) => {
+    if (all.has(id)) return
+    all.add(id)
+    for (const inner of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) add(inner)
+  }
+  ids.forEach(add)
+  return [...all].flatMap((id) => {
+    const wargear = definitions.get('wargear', id)
+    return wargear?.data.rules?.includes(ability) ? [wargear.name] : []
+  })
 }
 
 /** The pieces an option offers in place of wargear that brings `ability`, and what each includes, by name. */
@@ -1617,6 +1665,83 @@ function displacingPieces(definitions: VsDataDefinitions, unit: string, ability:
     .flatMap((option) => option.data.choices.flatMap((id) => [id, ...Object.keys(definitions.get('wargear', id)?.data.includes ?? {})]))
     .filter((id) => !brings(id))
   return [...new Set(pieces.map((id) => definitions.get('wargear', id)?.name ?? id))]
+}
+
+/** A sheet's profiles without the bearer lines it adds where it already shows the catalogue's own (`vsPrintedBearerLines`). */
+function withoutPrintedBearerLines(
+  profiles: Datasheet['profiles'],
+  bearersOf: ReadonlyMap<string, string>,
+  printed: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  const shown = new Set(profiles.map((profile) => profile.id))
+  return profiles.filter((profile) => {
+    const held = bearersOf.get(profile.id)
+    return !held || ![...(printed.get(held) ?? [])].some((id) => shown.has(id))
+  })
+}
+
+/**
+ * The catalogue's own lines for the bearers of a VS pick's taken pieces, by the ability each piece brings
+ * (`vsAbilityId`): the Unit profiles under the catalogue options the options map files each taken piece under, as
+ * "Wolf Guard Terminator w/ storm shield" is under the option the Wolf Guard's storm shield is filed under.
+ */
+export function vsPrintedBearerLines(
+  loaded: LoadedCatalogue,
+  entryId: string,
+  picked: Pick<VsRosterUnit, 'options'> | undefined,
+): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>()
+  const definitions = picked ? vsDefinitionsOf(loaded) : null
+  const shell = vsShellIn(loaded.vsRoster, entryId)
+  if (!picked || !definitions || !shell) return found
+  const rulesOf = (id: string, seen = new Set<string>()): string[] => {
+    if (seen.has(id)) return []
+    seen.add(id)
+    const wargear = definitions.get('wargear', id)?.data
+    return [...(wargear?.rules ?? []), ...Object.keys(wargear?.includes ?? {}).flatMap((inner) => rulesOf(inner, seen))]
+  }
+  for (const [option, choices] of Object.entries(picked.options ?? {}))
+    for (const [choice, count] of Object.entries(choices)) {
+      if (count <= 0) continue
+      const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => unitProfilesUnder(loaded, catalogueOption))
+      if (!lines.length) continue
+      for (const ability of rulesOf(choice)) {
+        const held = vsAbilityId(ability)
+        found.set(held, new Set([...(found.get(held) ?? []), ...lines]))
+      }
+    }
+  return found
+}
+
+/** The ids of the Unit profiles a catalogue definition, its target and everything below them hold. */
+function unitProfilesUnder(loaded: LoadedCatalogue, id: string) {
+  const found = new Set<string>()
+  const seen = new Set<string>()
+  const visit = (definition: Definition | undefined) => {
+    if (!definition || seen.has(definition.id)) return
+    seen.add(definition.id)
+    for (const source of definitionAndTarget(definition, loaded.index)) {
+      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.add(profile.id)
+      for (const child of [...(source.selectionEntries ?? []), ...(source.selectionEntryGroups ?? []), ...(source.entryLinks ?? [])])
+        visit(child)
+    }
+  }
+  visit(loaded.index.definitions.get(id))
+  return [...found]
+}
+
+/**
+ * The lines of a model's bearers where only some of its models bear wargear changing their characteristics, one per ability,
+ * as the catalogue prints them: the model's line with the bearer's changes.
+ */
+function bearerLinesOf(values: Datasheet['profiles'][number]['values'], granted: readonly GrantedCharacteristics[], model: string) {
+  const same = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
+  return granted.flatMap((grant) => {
+    if (!grant.someBearers.some((bearer) => same(bearer, model))) return []
+    const borne = { ...grant, bearers: [model], displacedBy: [], changes: grant.changes.filter((change) => change.bearerOnly) }
+    const changed = withGrantedCharacteristics(values, [borne], model, '')
+    return changed.some((value, at) => value !== values[at]) ? [{ ability: grant.ability, piece: grant.piece, values: changed }] : []
+  })
 }
 
 /**
