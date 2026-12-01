@@ -60,7 +60,7 @@ import {
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
-import { combatCarriers } from '../core/combatLoadout'
+import { combatCarriers, defendingCarrier } from '../core/combatLoadout'
 import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
 import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -1288,14 +1288,16 @@ function calculateRoster(
           )
         if (onVs?.sheet.defence) {
           const defending = defendingSheet(onVs.sheet)
-          const onLines = onVs.carriers.map((carrier) =>
-            carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier,
-          )
+          const onLines = onVs.carriers.map(defendingCarrier)
           // Lines the catalogue's own lines name the wounds of stay named, though VS Data's agree.
-          return {
-            modelLines: linesOn(defending, onLines, woundsOf(onVs.sheet.profiles) === null),
-            wounds: fieldedWoundsOf(onLines, defending),
-          }
+          const lines = linesOn(defending, onLines, woundsOf(onVs.sheet.profiles) === null)
+          // What the unit holds rather than a model stands on no line, as the defender leaves it off its target.
+          const fielded = fieldedWoundsOf(
+            onLines.filter((carrier) => !carrier.unitWide),
+            defending,
+          )
+          // Wounds that differ between its models are a battle's to track only where every line names its own.
+          if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
         }
         if (vs && sheet) {
           // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
