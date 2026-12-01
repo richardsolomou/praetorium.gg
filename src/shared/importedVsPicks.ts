@@ -111,7 +111,10 @@ export function vsModels(
  * A catalogue unit's model kinds (catalogue model ID → name and count) split for `vsModels`: those `models.json` places on
  * a VS Data model, by that model, and every other by its name.
  */
-export function placeModelKinds(kinds: ReadonlyMap<string, { name: string; count: number }>, frozen: Readonly<Record<string, string>> = {}) {
+export function placeModelKinds(
+  kinds: ReadonlyMap<string, { name: string; count: number }>,
+  frozen: Readonly<Record<string, string>> = {},
+) {
   const named = new Map<string, number>()
   const placed = new Map<string, number>()
   for (const [id, { name, count }] of kinds) {
