@@ -32,15 +32,15 @@ describe('an allowlisted freeze', () => {
   })
 
   it('keeps a hand-set value the fresh run cannot derive, listed or not', () => {
-    for (const allowlist of [{}, { [dominion]: [flamer] }]) {
+    for (const allowlist of [{}, { [dominion]: [flamer] }] as Record<string, string[]>[]) {
       const written = allowlisted(frozen, derived, allowlist).units[dominion]!
       expect([written.choices[flamer], written.unmatched.includes(flamer)]).toEqual([handSet, false])
     }
   })
 
   it('writes a base only where the allowlist names it', () => {
-    const opened = { [dominion]: { ...derived[dominion]!, base: { options: {} } } }
-    const unmatchedBase = { [dominion]: { ...frozen[dominion]!, base: 'unmatched' as const } }
+    const opened = { [dominion]: { ...derived[dominion], base: { options: {} } } }
+    const unmatchedBase = { [dominion]: { ...frozen[dominion], base: 'unmatched' as const } }
     expect([
       allowlisted(unmatchedBase, opened, {}).units[dominion]!.base,
       allowlisted(unmatchedBase, opened, { [dominion]: ['base'] }).units[dominion]!.base,

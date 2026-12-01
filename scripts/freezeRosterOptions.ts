@@ -14,6 +14,7 @@ import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
 import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
 import { groupRoom } from './lib/groupRoom'
+import { allowlisted } from './lib/allowlistWrite'
 import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
@@ -25,11 +26,14 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
  * reading and `legacyOptionsSchema` how to apply it. Fails rather than change a frozen choice, base or floor, except
  * where `legacyOptionsSchema` lets an entry be derived afresh, and lists the entries it leaves out: retained rules versions' `~` IDs and IDs the current catalogue no longer holds.
  *
- *   pnpm exec tsx scripts/freezeRosterOptions.ts <catalogue directory> <directory of unpacked releases, one per rules version>
+ * A run writes nothing unless given `--write`, and then only the frozen map with the fills listed in
+ * `catalogue/legacy-ids/options-allowlist.json` (`allowlisted`); it prints every other derived change as pending.
+ *
+ *   pnpm exec tsx scripts/freezeRosterOptions.ts <catalogue directory> <directory of unpacked releases, one per rules version> [--write]
  */
-const [catalogueDirectory, releases] = process.argv.slice(2)
+const [catalogueDirectory, releases] = process.argv.slice(2).filter((arg) => arg !== '--write')
 if (!catalogueDirectory || !releases)
-  throw new Error('Usage: tsx scripts/freezeRosterOptions.ts <catalogue directory> <releases directory>')
+  throw new Error('Usage: tsx scripts/freezeRosterOptions.ts <catalogue directory> <releases directory> [--write]')
 
 const entrySchema = z.object({ id: z.string(), kind: z.string(), name: z.string().optional(), retired: z.unknown().optional() })
 const recordSchema = z.object({ kind: z.string(), id: z.string(), data: z.record(z.string(), z.unknown()) })
@@ -778,5 +782,14 @@ for (const [entryId, held] of Object.entries(frozen)) {
   const unmatched = [...new Set([...held.unmatched, ...(found?.unmatched ?? [])])].filter((key) => !(key in choices)).toSorted(byId)
   out[entryId] = { ...held, choices, unmatched }
 }
-fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(out) }, null, 2)}\n`)
-execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+const allowlist = z
+  .object({ format: z.literal('praetorium.legacy-options-allowlist.v1'), units: z.record(z.string(), z.array(z.string())) })
+  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'), 'utf8'))).units
+const { units, pending } = allowlisted(frozen, out, allowlist)
+console.log(`${pending.length} derived changes pending review, not written:`)
+for (const line of pending) console.log(`  ${line}`)
+if (process.argv.includes('--write')) {
+  for (const entry of Object.values(units)) entry.unmatched = entry.unmatched.toSorted(byId)
+  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(units) }, null, 2)}\n`)
+  execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+} else console.log('Dry run: options.json is unchanged. Pass --write to write the allowlisted fills.')
