@@ -206,7 +206,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   }
   const rest = groups.filter((group) => !boxOf(group))
   const lone = rest.filter(({ choice, rows }) => choice.addsOnly && rows.length === 1 && rows[0]!.mode === 'pick')
-  for (const group of rest.filter((group) => !lone.includes(group))) {
+  for (const group of rest.filter((candidate) => !lone.includes(candidate))) {
     const { choice, rows } = group
     const picks = rows.every((row) => row.mode === 'pick')
     const line =

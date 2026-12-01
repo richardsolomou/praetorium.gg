@@ -8,10 +8,10 @@ Under **Loadout**, a unit lists the weapons it always carries and, in its own bo
 
 - **One of these**: the model holds exactly one, such as an Impulsor's Storm Bolters or Fragstorm Grenade Launchers. The weapon it starts with is one of the rows; press another to take it instead.
 - **Up to one of these**: at most one, or none, such as an Impulsor's four arrays. Press the one taken again to take it off.
-- **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own with a square tick.
+- **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own, with a dashed edge and a square tick.
 - **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
 
-Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
+Each option shows what it costs, whichever option is taken now. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
 
 A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
