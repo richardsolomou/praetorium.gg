@@ -1638,7 +1638,7 @@ export function vsCarriesCharacteristicChanges(loaded: LoadedCatalogue, picked: 
   )
 }
 
-type GrantedCharacteristics = {
+export type GrantedCharacteristics = {
   source: string
   changes: readonly CharacteristicChange[]
   bearers: readonly string[]
@@ -1765,7 +1765,7 @@ function bearerLinesOf(values: Datasheet['profiles'][number]['values'], granted:
  * A model's characteristics with what its unit's wargear changes, credited to the ability, so the simulator, which
  * reads the same ability, does not count it again; one the catalogue already credits to it stays as printed.
  */
-function withGrantedCharacteristics(
+export function withGrantedCharacteristics(
   values: Datasheet['profiles'][number]['values'],
   granted: readonly GrantedCharacteristics[],
   model: string,

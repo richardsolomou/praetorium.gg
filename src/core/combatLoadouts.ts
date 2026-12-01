@@ -39,6 +39,7 @@ export const namespaceCarriers = (entries: CombatCarrier[], prefix: string) =>
   entries.map((carrier) => ({
     ...carrier,
     ...(carrier.modelProfileIds ? { modelProfileIds: carrier.modelProfileIds.map((id) => `${prefix}${id}`) } : {}),
+    ...(carrier.defenceProfileIds ? { defenceProfileIds: carrier.defenceProfileIds.map((id) => `${prefix}${id}`) } : {}),
     weapons: carrier.weapons.map((weapon) => ({
       ...weapon,
       ...(weapon.profileIds ? { profileIds: weapon.profileIds.map((id) => `${prefix}${id}`) } : {}),

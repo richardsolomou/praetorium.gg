@@ -44,7 +44,9 @@ export function combatTarget(
   )
     return refuse('This unit has an unsupported invulnerable save.')
   if (!profiles.length) return refuse('This unit has no model profiles.')
-  const carried = carriers.map((carrier) => carrierModelProfiles(carrier, profiles))
+  const placed = (carrier: CombatCarrier) =>
+    sheet.defence && carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier
+  const carried = carriers.map((carrier) => carrierModelProfiles(placed(carrier), profiles))
   // A model whose profile prints no Toughness, Save or Wounds, as a Tidewall's Defence Platform, is no target.
   const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
   const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))

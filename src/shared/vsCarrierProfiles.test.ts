@@ -108,10 +108,10 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
   const catalogueLines = [{ id: 'cat', name: 'Catalogue Name', type: 'Unit', values: [{ name: 'W', value: '9' }] }]
   const groups = (lines: Line[], carriers: CombatCarrier[]) => {
     const fielded = vsDefenderLines(withLines(lines), 'book', 'entry', carriers)!
-    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: [...catalogueLines, ...fielded.profiles] })
+    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines })
     const target = combatUnitTarget(
       {
-        sheet: { ...sheet, profiles: fielded.profiles },
+        sheet: { ...sheet, defence: fielded.profiles },
         models: carriers.reduce((total, carrier) => total + carrier.models, 0),
         carriers: fielded.carriers,
         rules: [],
@@ -173,7 +173,10 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         [carrier('ui', 1), carrier('vre', 1), { ...carrier('ui', 1), abilities: { 'vs:drone': 1 } }],
         grants,
       )!
-      const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: fielded.profiles })
+      const sheet = {
+        ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
+        defence: fielded.profiles,
+      }
       return combatUnitTarget({ sheet, models: 3, carriers: fielded.carriers, rules }, 'ranged').target?.groups.map(
         ({ models, wounds }) => ({ models, wounds }),
       )

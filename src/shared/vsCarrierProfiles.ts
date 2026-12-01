@@ -10,6 +10,7 @@ import { splitWeaponKeywords } from '../core/ruleReference'
 import { wargearKey } from '../core/wargearNames'
 import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, type WeaponLine } from './vsDataProfiles'
 import { ARTICLE, vsKeySpelling } from './wargearSpellings'
+import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 
 /**
  * VS Data's carriers with each weapon naming the datasheet profiles it fires. A datasheet can print a weapon once for each
@@ -220,35 +221,6 @@ const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', lea
 /** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
 
-type Values = Datasheet['profiles'][number]['values']
-
-/** A line's values with `grants` made, a set before an add as VS Data defines, each changed value crediting its source. */
-function grantedValues(values: Values, grants: readonly VsCharacteristicGrant[]): Values {
-  return values.map((printed) => {
-    const kind = datasheetCharacteristicKind(printed.name)
-    const applied = grants
-      .flatMap(({ source, changes }) => changes.filter((change) => change.kind === kind).map((change) => ({ source, change })))
-      .toSorted((one, other) => Number(one.change.set === undefined) - Number(other.change.set === undefined))
-    let current = printed.value
-    const sources: string[] = []
-    for (const { source, change } of applied) {
-      const number = /^(\d+)(.*)$/.exec(current)
-      if (!number) continue
-      const changed = `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
-      if (changed === current) continue
-      current = changed
-      sources.push(source)
-    }
-    if (!sources.length) return printed
-    return {
-      ...printed,
-      value: current,
-      baseValue: printed.baseValue ?? printed.value,
-      modifiers: [...(printed.modifiers ?? []), ...new Set(sources)],
-    }
-  })
-}
-
 /**
  * A VS pick's models defending on VS Data's own stat lines, each placed by its VS Data model ID on the line naming it, or
  * on the one line a unit with a single line prints for every model, with the invulnerable save the line gives every
@@ -275,13 +247,10 @@ export function vsDefenderLines(
       const grant = count > 0 ? grants(ability) : undefined
       return grant ? [{ ability, ...grant }] : []
     })
-  const only = (bearerOnly: boolean) => (grant: VsCharacteristicGrant) => ({
-    source: grant.source,
-    changes: grant.changes.filter((change) => Boolean(change.bearerOnly) === bearerOnly),
-  })
-  const unitWide = [...new Map(carriers.flatMap(heldBy).map((grant) => [grant.ability, grant])).values()].map(only(false))
+  const held = [...new Map(carriers.flatMap(heldBy).map((grant) => [grant.ability, grant])).values()]
   const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
-  const base = (line: (typeof lines)[number]) => {
+  // The line's values with every held change made for the unit, and those only its bearers gain where `bearing` holds them.
+  const granted = (line: (typeof lines)[number], bearing: readonly string[] = []) => {
     const save = Math.min(...line.saves.map((candidate) => candidate.roll))
     const values = [
       ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
@@ -290,24 +259,34 @@ export function vsDefenderLines(
       }),
       ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
     ]
-    return { id: lineId(line), name: line.name, type: 'Unit', values: grantedValues(values, unitWide) }
+    const grants: GrantedCharacteristics[] = held.map((grant) => ({
+      source: grant.source,
+      changes: grant.changes,
+      bearers: bearing.includes(grant.ability) ? [line.name] : [],
+      someBearers: [],
+      ability: grant.ability,
+      piece: grant.source,
+      displacedBy: [],
+    }))
+    return withGrantedCharacteristics(values, grants, line.name, '')
   }
-  const profiles = new Map(lines.map((line) => [lineId(line), base(line)]))
+  const profiles = new Map(lines.map((line) => [lineId(line), { id: lineId(line), name: line.name, type: 'Unit', values: granted(line) }]))
   const standing = placed.map(({ carrier, line }) => {
     if (!line) return carrier
     const borne = heldBy(carrier).filter((grant) => grant.changes.some((change) => change.bearerOnly))
-    if (!borne.length) return { ...carrier, modelProfileIds: [lineId(line)] }
+    if (!borne.length) return { ...carrier, defenceProfileIds: [lineId(line)] }
     const id = borne.reduce((at, grant) => vsBearerLineId(at, grant.ability), lineId(line))
-    if (!profiles.has(id)) {
-      const own = profiles.get(lineId(line))!
+    if (!profiles.has(id))
       profiles.set(id, {
-        ...own,
         id,
         name: `${line.name} (${borne.map((grant) => grant.source).join(', ')})`,
-        values: grantedValues(own.values, borne.map(only(true))),
+        type: 'Unit',
+        values: granted(
+          line,
+          borne.map((grant) => grant.ability),
+        ),
       })
-    }
-    return { ...carrier, modelProfileIds: [id] }
+    return { ...carrier, defenceProfileIds: [id] }
   })
   return { profiles: [...profiles.values()], carriers: standing }
 }
