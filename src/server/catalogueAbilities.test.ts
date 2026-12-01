@@ -1089,7 +1089,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
   })
   const unitLines = (shelf: ReturnType<typeof shelfWith>, drones: number, rename = false) =>
     datasheetIn(shelf, 'cat', 'team', {
-      selections: (rename ? [{ id: 'team', selections: [{ id: 'rank-entry' }] }] : [{ id: 'team' }]) as never,
+      selections: rename ? [{ id: 'team', selections: [{ id: 'rank-entry' }] }] : [{ id: 'team' }],
       unitSelectionIndex: 0,
       vsAtSelection: { 0: { unit: 'host.team', models: {}, options: drones ? { 'host.team.drones': { [drone]: drones } } : {} } },
     })
