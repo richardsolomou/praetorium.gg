@@ -68,9 +68,23 @@ describe('an allowlisted freeze', () => {
     ['for a key the run does not derive', [fill(`${banner}0`, bannerValue)]],
     ['for a key already written', [fill(flamer, handSet)]],
     ['for a key the run leaves unmatched', [fill(unmatchedKey, {})]],
-    ['for a base the run does not open', [fill('base', undefined)]],
+    ['for a base the run does not open', [fill('base', null)]],
   ])('refuses a fill %s', (_, fills) => {
     expect(allowlisted(frozen, derived, fills).errors).toHaveLength(1)
+  })
+
+  it('reports a held value the run derives otherwise as a conflict, not a refused fill', () => {
+    const { errors, conflicts } = allowlisted(
+      bannerHeld,
+      { [dominion]: { ...bannerHeld[dominion], choices: { [banner]: plainFlamer } } },
+      [],
+    )
+    expect([errors.length, conflicts.length]).toEqual([0, 1])
+  })
+
+  it('requires every fill to pin a value', () => {
+    const unpinned = { format: 'praetorium.legacy-options-allowlist.v1', fills: [{ entry: dominion, key: 'base' }] }
+    expect(allowlistSchema.safeParse(unpinned).success).toBe(false)
   })
 
   it('reads only fills with the fields the format names', () => {
@@ -106,6 +120,11 @@ describe('a moved entry', () => {
 describe('an opened base', () => {
   it('stays unmatched while a held key derives otherwise with it', () => {
     expect(allowlisted(baseUnmatched, opened(plainFlamer), [fill('base', baseValue)]).units[dominion]!.base).toBe('unmatched')
+  })
+
+  it('is pinned as null where it needs no selections', () => {
+    const none = { [dominion]: { unit, choices: { [flamer]: handSet }, unmatched: [] } }
+    expect('base' in allowlisted(baseUnmatched, none, [fill('base', null)]).units[dominion]!).toBe(false)
   })
 
   it('is written where every held key derives the same with it', () => {

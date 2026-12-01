@@ -749,7 +749,7 @@ for (const [entryId, held] of Object.entries(frozen)) {
     throw new Error(`options: ${entryId} floor is frozen as ${JSON.stringify(held.floor)}; this run names ${JSON.stringify(found.floor)}`)
   out[entryId] = found
 }
-const { pending, kept, errors, written } = writeAllowlisted({
+const { pending, kept, errors, conflicts, written } = writeAllowlisted({
   file,
   allowlistFile: path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'),
   frozen,
@@ -760,9 +760,14 @@ console.log(`${pending.length} derived changes pending review, not written:`)
 for (const line of pending) console.log(`  ${line}`)
 console.log(`${kept.length} held values this run does not derive, kept:`)
 for (const line of kept) console.log(`  ${line}`)
+if (conflicts.length) {
+  console.error(`${conflicts.length} held values this run derives otherwise; options.json is unchanged:`)
+  for (const line of conflicts) console.error(`  ${line}`)
+}
 if (errors.length) {
   console.error(`${errors.length} listed fills refused; options.json is unchanged:`)
   for (const line of errors) console.error(`  ${line}`)
-  process.exitCode = 1
-} else if (written) execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+}
+if (conflicts.length || errors.length) process.exitCode = 1
+else if (written) execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
 else console.log('Dry run: options.json is unchanged. Pass --write to write the allowlisted fills.')
