@@ -16,6 +16,7 @@ import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLi
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
+import { wargearKey } from '../core/wargearNames'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -102,11 +103,11 @@ function battleChoiceAllowancesFor(
 
 /**
  * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
- * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; one VS Data
- * already arms is not given twice.
+ * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
+ * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
  */
 export function withEnhancementWeapons(
-  loaded: LoadedCatalogue,
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
   pick: RosterPick,
   sheet: Datasheet,
   catalogue: readonly CombatCarrier[],
@@ -114,27 +115,30 @@ export function withEnhancementWeapons(
 ): { sheet: Datasheet; carriers: CombatCarrier[] } {
   const enhancement = pick.vs?.enhancement
   if (!enhancement) return armed
+  // The map files an Enhancement under every rules version's option ID; only this catalogue's resolve to a definition.
   const granted = new Set(
     Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) => {
       const definition = id === enhancement ? loaded.index.definitions.get(key.slice(key.indexOf('/') + 1)) : undefined
       return definition ? weaponProfiles(definition, loaded.index).map((profile) => profile.id) : []
     }),
   )
-  const held = new Set(armed.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
-  const given = catalogue.flatMap((carrier) =>
-    carrier.weapons
-      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id) && !held.has(id)))
-      .map((weapon) => ({ model: normalizedName(carrier.name), weapon })),
-  )
-  if (!given.length) return armed
   // The bearer is VS Data's model of the catalogue carrier's name, else the unit's first model.
   const first = armed.carriers.findIndex((carrier) => !carrier.unitWide)
   const bearerOf = (model: string) => {
     const named = armed.carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
     return named < 0 ? first : named
   }
+  const holds = (at: number, name: string) =>
+    armed.carriers[at]?.weapons.some((weapon) => wargearKey(weapon.name, true) === wargearKey(name, true)) ?? false
+  const given = catalogue.flatMap((carrier) => {
+    const at = bearerOf(normalizedName(carrier.name))
+    return carrier.weapons
+      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
+      .map((weapon) => ({ at, weapon }))
+  })
+  if (!given.length) return armed
   const carriers = armed.carriers.map((carrier, at) => {
-    const borne = given.filter(({ model }) => bearerOf(model) === at).map(({ weapon }) => weapon)
+    const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
     return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
   })
   const profiles = sheet.profiles.filter((profile) => given.some(({ weapon }) => weapon.profileIds?.includes(profile.id)))
