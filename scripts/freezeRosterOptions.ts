@@ -762,7 +762,9 @@ const models = legacyModelsSchema.parse(
   JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/models.json'), 'utf8')),
 ).units
 const orphaned = Object.entries(models).flatMap(([entryId, held]) =>
-  out[entryId] && out[entryId].unit !== held.unit ? [`${entryId} holds model kinds of ${held.unit}; units.json moves it to ${out[entryId].unit}`] : [],
+  out[entryId] && out[entryId].unit !== held.unit
+    ? [`${entryId} holds model kinds of ${held.unit}; units.json moves it to ${out[entryId].unit}`]
+    : [],
 )
 if (orphaned.length) throw new Error(`models: ${orphaned.join('; ')}`)
 const { pending, kept, errors, conflicts, written } = writeAllowlisted({

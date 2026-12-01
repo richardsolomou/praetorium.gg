@@ -29,7 +29,18 @@ const definitions = vsDataDefinitions({
 
 describe('VS Data model counts from a catalogue squad', () => {
   it('counts a model kind the frozen model map places, though no VS Data model shares its name', () => {
-    expect(vsModels(definitions, 'host.squad', new Map([['terminator', 3], ['justicar', 1]]), 5, new Map([['host.squad.ancient', 1]]))).toEqual({
+    expect(
+      vsModels(
+        definitions,
+        'host.squad',
+        new Map([
+          ['terminator', 3],
+          ['justicar', 1],
+        ]),
+        5,
+        new Map([['host.squad.ancient', 1]]),
+      ),
+    ).toEqual({
       'host.squad.ancient': 1,
       'host.squad.justicar': 1,
       'host.squad.terminator': 3,
@@ -37,7 +48,18 @@ describe('VS Data model counts from a catalogue squad', () => {
   })
 
   it('reads no counts for a model kind the map leaves out whose name matches no model', () => {
-    expect(vsModels(definitions, 'host.squad', new Map([['terminator', 3], ['terminatorwithancientsbanner', 1], ['justicar', 1]]), 5)).toBeNull()
+    expect(
+      vsModels(
+        definitions,
+        'host.squad',
+        new Map([
+          ['terminator', 3],
+          ['terminatorwithancientsbanner', 1],
+          ['justicar', 1],
+        ]),
+        5,
+      ),
+    ).toBeNull()
   })
 
   it('adds the kinds the map places on one model', () => {
