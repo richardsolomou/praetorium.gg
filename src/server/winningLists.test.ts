@@ -172,6 +172,10 @@ it('keeps the existing link for a finish covered by two sources and adds a tenth
     ])
     expect(finished?.topFour.map((entry) => entry.id)).toEqual([id])
     expect(await objects.list('listhammer-input/')).toHaveLength(1)
+    const compatibilityEntries = JSON.parse(new TextDecoder().decode(remote.get('events.json'))) as {
+      players: { list: string; ranking: number }[]
+    }[]
+    expect(compatibilityEntries.flatMap((entry) => entry.players.map((player) => [player.ranking, player.list]))).toEqual([[4, id]])
 
     await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { ...verdicts, [id]: null } }))
     const withFallback = await finishedLists(directory)

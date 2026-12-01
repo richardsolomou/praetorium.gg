@@ -121,6 +121,7 @@ const writeWhole = (file: string, text: string) => replaceFile(file, (temporary)
 
 const listFile = (directory: string, id: string) => path.join(directory, 'lists', `${id}.txt`)
 const eventsFile = (directory: string) => path.join(directory, 'events.json')
+const discoverEventsFile = (directory: string) => path.join(directory, 'discover-events.json')
 const listhammerFile = (directory: string) => path.join(directory, 'listhammer.json')
 const verdictsFile = (directory: string) => path.join(directory, 'verdicts.json')
 const checkingFile = (directory: string) => path.join(directory, 'verdicts-checking.json')
@@ -194,12 +195,19 @@ export async function refreshWinningLists(
   if (local || imports.size !== cached.imports.length) {
     await writeWhole(listhammerFile(directory), JSON.stringify({ events: listhammer, imports: [...imports] }))
   }
-  const supported = [...placings, ...events.parse(french.events)]
+  const miniEvents = events.parse(french.events)
+  const supported = [...placings, ...miniEvents]
   const recent = listhammer.filter(inWindow)
   const all = [...supported, ...(await supplementalPlacings(directory, supported, recent))].toSorted((left, right) =>
     right.date.localeCompare(left.date),
   )
-  await writeWhole(eventsFile(directory), JSON.stringify(all))
+  // The old web process can still read the shared cache while its replacement starts.
+  const legacy = [
+    ...placings,
+    ...miniEvents.map((event) => ({ ...event, players: event.players.filter(({ ranking }) => ranking <= TOP_TOURNAMENT_PLACING) })),
+  ].toSorted((left, right) => right.date.localeCompare(left.date))
+  await writeWhole(eventsFile(directory), JSON.stringify(legacy))
+  await writeWhole(discoverEventsFile(directory), JSON.stringify(all))
   if (objects && options.publish) await publishWinningListsSource(directory, objects)
   if (french.failure) throw french.failure
 }
@@ -318,6 +326,9 @@ const readJson = async <T>(file: string, schema: z.ZodType<T>) => {
   }
 }
 
+const readTournamentEvents = async (directory: string) =>
+  (await readJson(discoverEventsFile(directory), events)) ?? readJson(eventsFile(directory), events)
+
 /** Each cached placing with a clean verdict, newest first; a list taken to several events is shown once, at its newest placing, as its own page does. */
 function placedLists(cached: Events, known: Record<string, Verdict>) {
   const found = new Map<string, WinningList>()
@@ -352,7 +363,7 @@ const isTopFour = (placing: number, players: number | null | undefined) =>
 
 /** The lists the last finished import found and the revision it ran under, read without importing anything. */
 export async function finishedLists(directory: string) {
-  const cached = await readJson(eventsFile(directory), events)
+  const cached = await readTournamentEvents(directory)
   if (!cached) return null
   const strict = await readJson(verdictsFile(directory), verdicts)
   if (strict) return { revision: strict.revision, ...placedLists(cached, strict.lists), current: true }
@@ -372,7 +383,7 @@ export async function importableLists(
   revision: string,
   progress: (found: PlacedLists) => void = () => undefined,
 ): Promise<PlacedLists | null> {
-  const cached = await readJson(eventsFile(directory), events)
+  const cached = await readTournamentEvents(directory)
   if (!cached) return null
   // A cache written in an older shape fails the strict schema and is read as empty, so every list is imported again.
   const finished = await readJson(verdictsFile(directory), verdicts)
@@ -484,7 +495,7 @@ export function winningListsStore(
   let active: { revision: string; version: number } | null = null
   let pendingRead = false
   let loadingFinished: Promise<void> | null = null
-  const readEvents = () => readJson(eventsFile(directory), events)
+  const readEvents = () => readTournamentEvents(directory)
   // Only a refresh rewrites the events, so they are read once per refresh rather than per list read.
   let placings: { version: number; events: ReturnType<typeof readEvents> } | null = null
   const cachedEvents = () => {
