@@ -1249,12 +1249,12 @@ function calculateRoster(
       )
       const treeEntries = new Map<string, string>()
       const walk = (node: Selection) => {
-        const definition = loaded.index.definitions.get(node.id)
-        const name = definition && (targetOf(definition, loaded.index.definitions).name ?? definition.name)
+        const held = loaded.index.definitions.get(node.id)
+        const name = held && (targetOf(held, loaded.index.definitions).name ?? held.name)
         if (name) treeEntries.set(cardName(name), node.id)
         node.selections?.forEach(walk)
       }
-      if (!isVsOnlyEntry(unit.entryId)) walk(catalogueTreeOf(unit))
+      if (unit.selection) walk(unit.selection)
       const fixedEnhancements = selectedEnhancements
         .filter((name) => !offered.has(cardName(name)))
         .map((name) => {
