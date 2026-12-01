@@ -12,7 +12,7 @@ import {
   type CombatRuleEffect,
 } from './combatRules'
 import { combatTextKey } from './combatRuleCompiler'
-import { datasheetCharacteristicKind } from './datasheetStructure'
+import { datasheetCharacteristicKind, defendingSheet } from './datasheetStructure'
 
 export type CombatMember = Omit<CombatAttacker, 'companions'> & {
   startingModels?: number
@@ -207,7 +207,7 @@ function limitedDefences(member: CombatMember) {
  * Where another rule sets Wounds, which replaces that characteristic, an added Wounds stays as `printedWounds`.
  */
 function withoutProjectedWounds(member: CombatMember): readonly ActiveCombatRule[] {
-  const lines = member.sheet.profiles.flatMap((profile) =>
+  const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [profile] : [],
   )
   const modifiers = lines.flatMap((profile) =>

@@ -130,8 +130,9 @@ export const trendingRostersQuery = (filters: TrendingFilters) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** Where the top-four lists come from: placings at tournaments outside Praetorium. */
-export const TOP_FOUR_SOURCES = [
+/** Where published tournament lists come from. */
+export const TOURNAMENT_LIST_SOURCES = [
+  { name: 'Listhammer', url: 'https://listhammer.info/' },
   { name: '40k Stats', url: 'https://40kstats.tabletopbattles.com/#t4' },
   { name: 'Mini Headquarters', url: 'https://miniheadquarters.com/tournaments/individual/' },
 ] as const

@@ -1,5 +1,31 @@
 # praetorium
 
+## 0.286.0 (2026-12-01)
+
+### Minor Changes
+
+- 961e50a: [rosters] Discover shows available lists down to tenth place at tournaments with at least 16 players.
+
+## 0.285.21 (2026-12-01)
+
+### Patch Changes
+
+- 36e09b9: [simulator] A Tidewall Shieldline with its Defence Platform is attacked as the Shieldline alone, instead of counting the platform as a second Shieldline.
+- a5a5db5: [simulator] Units whose models have different stat lines, such as a Dark Commune or a Catachan Command Squad, now lose models in the order their datasheet prints them, which changes some expected losses and the Survive a volley grade those units get.
+- 357d9f9: [simulator] Units the simulator refused as a target because their models are named differently in the army data, such as Saint Celestine or a Terminator Assault Squad, now calculate.
+
+## 0.285.20 (2026-12-01)
+
+### Patch Changes
+
+- dd34409: [rosters] Crisis Fireknife, Starscythe and Sunforge Battlesuits now build as the official app prints them, so a Shas’ui with a Shield Drone shows its extra Wound on its own line.
+
+## 0.285.19 (2026-12-01)
+
+### Patch Changes
+
+- fc29a69: [rosters] Every unit's summary stats show the line most of its models have.
+
 ## 0.285.18 (2026-12-01)
 
 ### Patch Changes

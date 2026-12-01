@@ -5,6 +5,9 @@ import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { rosterCombatant } from '../shared/rosterCombatRules'
+import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { combatUnitTarget } from '../core/combatUnit'
 
 describe('the abilities and wargear a datasheet lists', () => {
   it('resolves a faction ability linked to a rule declared at the catalogue root', () => {
@@ -1141,6 +1144,40 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
         ],
       },
     ]))
+
+  describe('a drone bearer defending on VS Data’s lines', () => {
+    const withVsLines = (shelf: ReturnType<typeof shelfWith>) => ({
+      ...shelf,
+      vsProfiles: {
+        units: { team: 'host.team' },
+        lines: {
+          'host.team': {
+            models: [],
+            unit: [{ id: 'host.team.shasui', name: 'Shas’ui', values: { toughness: '5', save: '3+', wounds: '4' }, saves: [] }],
+            weapons: [],
+          },
+        },
+      },
+    })
+    const fielded = () =>
+      rosterCombatant(withVsLines(shelfWith('Shas’ui')), null, {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        picks: [{ entryId: 'team', vs: { models: {}, options: { 'host.team.drones': { [drone]: 1 } } } }],
+        pickIndex: 0,
+      })!
+
+    it('counts the wounds its sheet prints, as grades and roster comparisons read them', () =>
+      expect(unitTotal(defaultSnapshot(fielded()), 'wounds')).toBe(9))
+
+    it('defends its bearer on a line of its own', () =>
+      expect(
+        combatUnitTarget(defaultSnapshot(fielded()), 'ranged').target?.groups.map(({ models, wounds }) => ({ models, wounds })),
+      ).toEqual([
+        { models: 1, wounds: 4 },
+        { models: 1, wounds: 5 },
+      ]))
+  })
 })
 
 describe('the invulnerable save a Detachment VS Data defines gives', () => {

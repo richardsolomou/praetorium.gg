@@ -13,9 +13,13 @@ import { wargearKey } from './wargearNames'
 type CombatEquipment = Wargear & { profileIds?: string[]; wargear?: string[] }
 export type CombatCarrier = {
   name: string
+  /** The VS Data model these are, for a VS pick, whose own stat line they defend on (`vsDefenderLines`). */
+  model?: string
   models: number
   weapons: CombatEquipment[]
   modelProfileIds?: string[]
+  /** For a VS pick, the VS Data lines (`Datasheet['defence']`) these defend on, which only the defender's target reads. */
+  defenceProfileIds?: string[]
   /** Those profiles' names and characteristics, which find the profile a datasheet merged an equal one into. */
   modelProfileStats?: string[]
   /** The model's own keywords, which an ability limited to some models in the unit is checked against. */
