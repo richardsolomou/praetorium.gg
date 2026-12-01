@@ -438,7 +438,8 @@ test('the first character added is the warlord, which its unit editor can hand o
   await expect(save.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(save.getByText('4+', { exact: true })).toBeVisible()
   // The Overlord's card lists each weapon it carries once, beside the wargear it can take in their place.
-  for (const name of ['Tachyon arrow', /^Overlord[’']s blade$/]) {
+  // The tachyon arrow only ever comes and goes with the blade, so the two share a row.
+  for (const name of [/^Overlord[’']s blade and Tachyon arrow$/]) {
     const weapon = loadout.locator('li').and(loadout.getByLabel(name, { exact: true }))
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
@@ -914,9 +915,8 @@ async function orkLoadoutVariants(page: Page) {
   await expect(profiles.locator('[data-equipped]')).toHaveAttribute('data-equipped', 'false')
   const unselectedHeading = await profiles.locator('[data-equipped]').boundingBox()
   await expect(profiles).toHaveCSS('border-color', 'rgb(40, 50, 58)')
-  // The option that offers the pair is stated once in the card, above the first row it offers, whatever VS Data words it as.
-  const instruction = loadout.locator('[data-option-instruction]').filter({ hasText: pair })
-  await expect(instruction).toHaveCount(1)
+  // The cap the pair shares with the other swaps is said once in the card, above the first row it counts.
+  await expect(loadout.locator('[data-cap]').filter({ hasText: 'In place of Kustom Krumpa and Kustom Shoota' })).toHaveCount(1)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${pair}`, exact: true }).click())
   await expect(profiles.locator('[data-equipped]')).toHaveAttribute('data-equipped', 'true')
   // Marked in the action green, which the browser reports in its own colour space, so it is read as no longer the plain edge.
@@ -927,14 +927,14 @@ async function orkLoadoutVariants(page: Page) {
   await expect(card).toContainText('Big Skorcha')
   await expect(card).toContainText('Kustom Choppa')
   await expect(card).toContainText('4x Kustom Shoota')
-  await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('5')
+  await expect(loadout.getByLabel('Nobz models', { exact: true })).toHaveText('5')
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
   await page.reload()
   await expect(card).toBeVisible()
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
   // A phone may reopen the loadout over the roster once the page restores, so open it only while it is not showing.
-  const nobs = loadout.getByLabel('Nob models', { exact: true })
+  const nobs = loadout.getByLabel('Nobz models', { exact: true })
   await expect(async () => {
     if (!(await nobs.isVisible())) await card.getByRole('button', { name: /^Nobz/ }).click({ timeout: 2_000 })
     await expect(nobs).toHaveText('5', { timeout: 2_000 })
@@ -961,34 +961,34 @@ async function orkLoadoutVariants(page: Page) {
   await expectNoHorizontalOverflow(loadout)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Rokkit Launcha', exact: true }).click())
   await expect(boyz).toContainText('9x Shoota')
-  const weaponHeadings = loadout.locator('[data-equipped] > span:first-child')
-  const originalHeadings = await weaponHeadings.allTextContents()
-  // The Nob swaps his kombi-skorcha for a kustom shoota, his kustom choppa for a power klaw, or both for a big choppa.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Kustom Shoota', exact: true }).click())
-  await expect(loadout.getByRole('button', { name: 'More Kustom Shoota', exact: true })).toBeDisabled()
+  // The Nob is one model: a swap is a row pressed in place of what it replaces, and the weapon replaced is pressed to
+  // put it back, while every row keeps its place.
+  const nob = loadout.getByLabel('Nob models', { exact: true }).locator('xpath=ancestor::p[1]/..')
+  const press = (name: string) => waitForRosterSave(page, () => nob.locator(`li[role="button"][aria-label="${name}"]`).click())
+  const rowNames = () => nob.locator('li[aria-label]').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
+  const originalRows = await rowNames()
+  await press('Kustom Shoota')
+  await expect(nob.locator('li[role="button"][aria-label="Kustom Shoota"]')).toHaveCount(0)
   await expect(boyz).toContainText('Kustom Shoota')
   await expect(boyz).not.toContainText('Kombi-skorcha')
   await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('1')
-  await expect(weaponHeadings).toHaveText(originalHeadings)
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Kustom Shoota', exact: true }).click())
+  expect(await rowNames()).toEqual(originalRows)
+  await press('Kombi-skorcha')
   await expect(boyz).toContainText('Kombi-skorcha')
-  await expect(weaponHeadings).toHaveText(originalHeadings)
-  // The Nob's single-choice swaps are a toggle: Select, then Remove.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Power Klaw', exact: true }).click())
+  expect(await rowNames()).toEqual(originalRows)
+  await press('Power Klaw')
   await expect(boyz).toContainText('Power Klaw')
   await expect(boyz).not.toContainText('Kustom Choppa')
-  await expect(loadout.getByRole('button', { name: 'Remove Power Klaw', exact: true })).toBeVisible()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Remove Power Klaw', exact: true }).click())
+  await press('Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Big Choppa', exact: true }).click())
+  await press('Big Choppa')
   await expect(boyz).toContainText('Big Choppa')
   await expect(boyz).not.toContainText('Kustom Choppa')
   await expect(boyz).not.toContainText('Kombi-skorcha')
-  await expect(loadout.getByRole('button', { name: 'Remove Big Choppa', exact: true })).toBeVisible()
   await page.reload()
   await expect(boyz).toContainText('Big Choppa')
   await boyz.getByRole('button', { name: /^Boyz/ }).click()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Remove Big Choppa', exact: true }).click())
+  await press('Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
