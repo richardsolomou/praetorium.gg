@@ -36,7 +36,16 @@ import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
 import { vsFirstPickOf } from './vsDataPicks'
-import { battleSizesOf, buildPick, savedVersionOf, vsDefinitionsOf, vsOwnSelections, vsPickKeywordsFor, vsPickPrices } from './vsDataBuild'
+import {
+  battleSizesOf,
+  buildPick,
+  savedVersionOf,
+  vsDefinitionsOf,
+  vsOwnSelections,
+  vsPickKeywordsFor,
+  vsPickLost,
+  vsPickPrices,
+} from './vsDataBuild'
 import {
   contextualAbilityNamesIn,
   datasheetConstructionFactsIn,
@@ -426,8 +435,9 @@ function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof roster
           message: 'this saved datasheet is no longer available; choose a current unit',
         },
       ]
-    // Errors are said once per datasheet, so each carries what every copy needs reset.
-    return unavailable.has(key)
+    // Errors are said once per datasheet, so each carries what every copy needs reset. A VS pick built without its VS
+    // Data loadout fields the catalogue's default, so it asks for its options again too.
+    return unavailable.has(key) || (!unit.vs && vsPickLost(loaded, saved, data.catalogueId))
       ? [
           {
             entryId: saved.entryId,

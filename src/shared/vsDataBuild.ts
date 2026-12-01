@@ -99,6 +99,17 @@ export function buildPick(
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
 }
 
+/**
+ * Whether a VS pick names what this VS Data defines its datasheet without, as wargear it has retired, while holding no
+ * catalogue choices of its own to read instead, so building it by the catalogue would field its default loadout.
+ */
+export function vsPickLost(loaded: LoadedCatalogue, pick: RosterPick, catalogueId: string) {
+  if (!pick.vs || Object.keys(pick.choices ?? {}).length || Object.keys(pick.spreads ?? {}).length) return false
+  const unit = vsUnitIdOf(loaded, catalogueId, pick.entryId)
+  const definitions = unit ? vsDefinitionsOf(loaded) : null
+  return Boolean(definitions && unit && !vsPickIn(definitions, unit, pick.vs))
+}
+
 const savedVersions = new WeakMap<LoadedCatalogue, Map<string, LoadedCatalogue>>()
 
 /**
