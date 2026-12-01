@@ -38,6 +38,8 @@ export type VsProfilesIndex = {
   lines: Record<string, { models: string[]; unit: UnitLine[]; weapons: WeaponLine[] }>
   /** What each transport carries, from VS Data's records, by the BSData entry IDs saved lists hold. */
   transports?: Record<string, PrintedTransport>
+  /** Each transport's Firing Deck, from VS Data's records, by the BSData entry IDs saved lists hold. */
+  firingDecks?: Record<string, number>
 }
 
 const UNIT_FIELDS = {

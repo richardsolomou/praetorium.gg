@@ -1209,3 +1209,30 @@ describe('the datasheet abilities a datasheet lists', () => {
       namesShown([ability('mapped', 'Jump Pack'), ability('unmapped', 'Jump Pack')], { mapped: 'ability:host.court.jump-pack' }),
     ).toEqual(['Jump Pack']))
 })
+
+describe('the Firing Deck a transport lists', () => {
+  const book = bookOf({
+    rules: [{ id: 'firing-deck', name: 'Firing Deck X', description: 'Some of the embarked models can shoot.' }],
+    selectionEntries: [
+      {
+        id: 'doomhammer',
+        name: 'Doomhammer',
+        type: 'model',
+        infoGroups: [
+          {
+            id: 'core',
+            name: 'Core',
+            infoLinks: [{ id: 'firing-deck-link', name: 'Firing Deck 6', type: 'rule', targetId: 'firing-deck' }],
+          },
+        ],
+      },
+    ],
+  })
+
+  it('takes VS Data’s number over the catalogue’s', () =>
+    expect(
+      datasheetIn({ ...book, vsProfiles: { units: {}, lines: {}, firingDecks: { doomhammer: 12 } } }, 'cat', 'doomhammer')
+        ?.abilities.filter((listed) => listed.kind === 'core')
+        .map((listed) => listed.name),
+    ).toEqual(['Firing Deck 12']))
+})

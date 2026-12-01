@@ -65,6 +65,17 @@ it('names the Wounds above which a model takes more space', () => {
   expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
 })
 
+it('leaves a transport’s Firing Deck to its core ability', () => {
+  expect(
+    unitTransport({
+      sizes: [],
+      models: [],
+      options: [],
+      transport: { loads: [[{ count: 'models', limit: 6, selectors: ['ASTRA MILITARUM INFANTRY'] }]], firingDeck: 12 },
+    }),
+  ).toEqual([[{ text: 'Carries 6 ' }, { text: 'ASTRA MILITARUM INFANTRY', bold: true }, { text: ' models.' }]])
+})
+
 it('counts one model of an allowance in the singular', () => {
   expect(
     unitTransport({
