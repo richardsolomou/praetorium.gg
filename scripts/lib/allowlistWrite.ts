@@ -158,7 +158,7 @@ export function writeAllowlisted({
   write: boolean
 }) {
   const result = allowlisted(frozen, derived, allowlistSchema.parse(JSON.parse(fs.readFileSync(allowlistFile, 'utf8'))).fills)
-  const written = write && !result.errors.length && !result.conflicts.length
+  const written = write && !result.errors.length
   if (written) {
     for (const entry of Object.values(result.units)) entry.unmatched = entry.unmatched.toSorted(byId)
     fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(result.units) }, null, 2)}\n`)
