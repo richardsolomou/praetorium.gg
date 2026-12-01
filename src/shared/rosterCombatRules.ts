@@ -105,7 +105,7 @@ function battleChoiceAllowancesFor(
  * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; one VS Data
  * already arms is not given twice.
  */
-function withEnhancementWeapons(
+export function withEnhancementWeapons(
   loaded: LoadedCatalogue,
   pick: RosterPick,
   sheet: Datasheet,

@@ -120,15 +120,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
   })
 
-  it('simulates the weapon its Enhancement gives', () => {
+  describe('with the weapon its Enhancement gives', () => {
     const vs = {
       models: { 'space-marines.apothecary.apothecary': 1 },
       options: {},
       enhancement: 'space-marines.assault-brethren.imperiums-sword',
     }
-    const picks = [{ entryId: apothecary, vs }]
-    const unit = rosterCombatant(loaded, rules, { ...list, detachmentIds: [assaultBrethren], picks, pickIndex: 0 })!
-    expect(unit.carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain("Imperium's Sword")
+    const apothecaryWithSword = () =>
+      rosterCombatant(loaded, rules, { ...list, detachmentIds: [assaultBrethren], picks: [{ entryId: apothecary, vs }], pickIndex: 0 })!
+
+    it('carries it', () => {
+      expect(apothecaryWithSword().carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain(
+        "Imperium's Sword",
+      )
+    })
+
+    it('prints its profile', () => {
+      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === "Imperium's Sword")).toBe(true)
+    })
   })
 
   it('builds from the catalogue where VS Data does not field the datasheet', () => {

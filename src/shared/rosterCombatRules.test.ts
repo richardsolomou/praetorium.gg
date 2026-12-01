@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { textToken } from '../core/sourceText'
-import { readableCombatant } from './rosterCombatRules'
+import { readableCombatant, withEnhancementWeapons } from './rosterCombatRules'
 
 const words = 'Each time a model in this unit makes an attack, re-roll a Hit roll of 1.'
 const tokenFor = (value: string) =>
@@ -32,5 +32,29 @@ describe('rules the simulator can compile on a device without their words', () =
     const placed = rule(tokenFor(words))
     const recorded: CombatRule = { ...placed, reading: { compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker'] } }
     expect(readableRules([recorded])).toEqual([recorded])
+  })
+})
+
+describe('the weapon an Enhancement gives a VS pick', () => {
+  const sword = { id: 'sword-line', name: "Imperium's Sword", type: 'Melee Weapons', values: [] }
+  const option = {
+    id: 'sword-option',
+    name: "Imperium's Sword",
+    profiles: [{ id: 'sword-line', name: "Imperium's Sword", typeName: 'Melee Weapons' }],
+  }
+  const loaded = {
+    index: { definitions: new Map([[option.id, option]]), shared: new Map() },
+    vsRoster: { enhancements: { 'brethren/sword-option': 'brethren.sword' } },
+  } as never
+  const pick = { entryId: 'apothecary', vs: { models: {}, options: {}, enhancement: 'brethren.sword' } }
+  const catalogue = [{ name: 'Apothecary', models: 1, weapons: [{ name: "Imperium's Sword", count: 1, profileIds: ['sword-line'] }] }]
+
+  it('is held once by a bearer VS Data already arms with it', () => {
+    const armed = {
+      sheet: { profiles: [] } as never,
+      carriers: [{ name: 'Apothecary', models: 1, weapons: [{ name: 'Imperium’s Sword', count: 1, profileIds: ['vs:sword'] }] }],
+    }
+    const { carriers } = withEnhancementWeapons(loaded, pick, { profiles: [sword] } as never, catalogue, armed)
+    expect(carriers[0]!.weapons).toHaveLength(1)
   })
 })
