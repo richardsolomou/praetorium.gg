@@ -102,6 +102,18 @@ describe('primary unit profile', () => {
     ).toBe(farstalkers)
   })
 
+  it('leaves a unit-wide carrier out of the count, as VS Data gives it a model', () => {
+    const troopers = profile('troopers', 'Trooper')
+
+    expect(
+      primaryUnitProfile({ name: 'Squad', profiles: [profile('bearer', 'Trooper w/ Shield'), troopers] }, [
+        { name: 'Trooper w/ Shield', models: 1, weapons: [], modelProfileIds: ['bearer'] },
+        { name: 'Trooper', models: 4, weapons: [], modelProfileIds: ['troopers'] },
+        { name: 'Squad', models: 1, weapons: [], unitWide: true },
+      ]),
+    ).toBe(troopers)
+  })
+
   it('uses the canonical profile kind instead of inferring behavior from its label', () => {
     const commander = { ...profile('commander', 'Commander', 'Orders'), kind: 'unit' as const }
 
