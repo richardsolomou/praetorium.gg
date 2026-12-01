@@ -362,7 +362,16 @@ export function AbilitySummary({
 }
 
 /** A transport's capacity, in a section shown only where there is one. */
-export function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
+export function TransportRule({
+  text,
+  catalogueId,
+  entryId,
+}: {
+  text: string | null
+  catalogueId: string
+  entryId: string
+  abilities?: readonly Pick<Datasheet['abilities'][number], 'name'>[]
+}) {
   const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text))
   if (!capacity) return null
   return (

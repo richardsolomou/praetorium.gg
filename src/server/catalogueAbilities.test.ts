@@ -1184,11 +1184,15 @@ describe('the datasheet abilities a datasheet lists', () => {
     null,
     () => undefined,
   )
-  const namesShown = (profiles: ReturnType<typeof ability>[], records: Record<string, string>) =>
+  const namesShown = (
+    profiles: ReturnType<typeof ability>[],
+    records: Record<string, string>,
+    { units = {}, names = {} }: { units?: Record<string, string>; names?: Record<string, string> } = {},
+  ) =>
     datasheetIn(
       {
         ...bookOf({ selectionEntries: [{ id: 'court', name: 'Court', type: 'unit', profiles }] }),
-        vsRoster: { ...vsRoster, facts: {}, abilities: { records: { byId: records, bySheet: {} }, names: {} } },
+        vsRoster: { ...vsRoster, units, facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
       },
       'cat',
       'court',
@@ -1203,6 +1207,26 @@ describe('the datasheet abilities a datasheet lists', () => {
         legends: 'ability:host.court.court-of-the-archon',
       }),
     ).toEqual(['Court of the Archon']))
+
+  it('lists once the abilities whose records the book reads as its own unit’s one record of that rule', () => {
+    const worded = (id: string, text: string) => ({
+      ...ability(id, 'Titanic Fire Support'),
+      characteristics: [{ name: 'Description', $text: text }],
+    })
+    expect(
+      namesShown(
+        [worded('imperial', 'The Imperial Titan’s words.'), worded('chaos', 'The Chaos Titan’s words.')],
+        { imperial: 'ability:imperial.titan.titanic-fire-support', chaos: 'ability:chaos.titan.titanic-fire-support' },
+        {
+          units: { 'cat/court': 'chaos.titan' },
+          names: {
+            'imperial.titan.titanic-fire-support': 'Titanic Fire Support',
+            'chaos.titan.titanic-fire-support': 'Titanic Fire Support',
+          },
+        },
+      ),
+    ).toEqual(['Titanic Fire Support'])
+  })
 
   it('lists once the datasheet abilities of one name and text where only one stands for a VS Data ability', () =>
     expect(
@@ -1229,9 +1253,26 @@ describe('the Firing Deck a transport lists', () => {
     ],
   })
 
-  it('takes VS Data’s number over the catalogue’s', () =>
+  // Every rules version, earlier ones included, holds its own VS Data, whose number its datasheets give.
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: { name: 'Host', data: { formatVersion: 2 } } },
+        'transport-profile': { 'host.doomhammer': { name: 'Doomhammer', data: { unit: 'host.doomhammer', firingDeck: 12 } } },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+
+  it('takes its rules version’s VS Data number over the catalogue’s', () =>
     expect(
-      datasheetIn({ ...book, vsProfiles: { units: {}, lines: {}, firingDecks: { doomhammer: 12 } } }, 'cat', 'doomhammer')
+      datasheetIn({ ...book, vsRoster: { ...vsRoster, units: { doomhammer: 'host.doomhammer' } } }, 'cat', 'doomhammer')
         ?.abilities.filter((listed) => listed.kind === 'core')
         .map((listed) => listed.name),
     ).toEqual(['Firing Deck 12']))

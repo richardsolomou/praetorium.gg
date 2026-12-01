@@ -76,3 +76,33 @@ describe('the transport section of a unit VS Data both types the capacity of and
     expect(markup).not.toContain('Carries ')
   })
 })
+
+it('states VS Data’s Firing Deck in the transport section of a unit that links no Firing Deck rule', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {
+      impulsor: {
+        id: 'host.impulsor',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]], firingDeck: 7 },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'impulsor') },
+        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities: [] }),
+      ),
+    ),
+  )
+  expect(markup).toContain('Firing Deck 7')
+})
