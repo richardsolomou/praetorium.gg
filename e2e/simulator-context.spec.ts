@@ -256,8 +256,8 @@ for (const { context, companion, width, deadline } of editors) {
     const gate = await holdLoadoutReplies(page, companion ? 1 : 0, deadline)
     try {
       const button = (name: string) => loadout.getByRole('button', { name, exact: true })
-      // The roster fields both as VS picks: the Overlord's Voidscythe is a count and the Immortals' Tesla carbines one
-      // choice for the squad. The standalone simulator fields the catalogue's units, where each weapon is selected.
+      // The roster fields both as VS picks: the Overlord's Voidscythe takes his staff's place and the Immortals' Tesla
+      // carbines are one choice for the squad. The standalone simulator fields the catalogue's units, where each weapon is selected.
       const swap =
         context === 'standalone'
           ? {
@@ -270,27 +270,22 @@ for (const { context, companion, width, deadline } of editors) {
                 await expect(button(`Select ${companion ? 'Staff of light' : 'Gauss blaster'}`)).toHaveAttribute('aria-pressed', 'true')
               },
             }
-          : companion
-            ? {
+          : (() => {
+              // A VS pick's weapon is a row pressed to take it, and the weapon it replaced is pressed to put it back.
+              const [taken, original] = companion ? ['Voidscythe', 'Staff of light'] : ['Tesla carbine', 'Gauss blaster']
+              const row = (name: string) => loadout.locator(`li[aria-label="${name}"]`)
+              const press = (name: string) => loadout.locator(`li[role="button"][aria-label="${name}"]`).click()
+              return {
                 take: async () => {
-                  await button('More Voidscythe').click()
-                  await expect(loadout.getByLabel('Voidscythe count', { exact: true })).toHaveText('1')
+                  await press(taken)
+                  await expect(row(taken)).toHaveAttribute('data-taken')
                 },
                 undo: async () => {
-                  await button('Fewer Voidscythe').click()
-                  await expect(loadout.getByLabel('Voidscythe count', { exact: true })).toHaveText('0')
+                  await press(original)
+                  await expect(row(taken)).not.toHaveAttribute('data-taken')
                 },
               }
-            : {
-                take: async () => {
-                  await button('Select Tesla carbine').click()
-                  await expect(button('Remove Tesla carbine')).toBeVisible()
-                },
-                undo: async () => {
-                  await button('Remove Tesla carbine').click()
-                  await expect(button('Select Tesla carbine')).toBeVisible()
-                },
-              }
+            })()
       await swap.take()
       await gate.waitForReply()
       const alert = loadout.getByRole('alert').filter({ hasText: 'The loadout comparison took too long. Try again.' })

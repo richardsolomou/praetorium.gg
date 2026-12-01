@@ -58,8 +58,8 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   await card.getByRole('button', { name: 'Intercessor Squad', exact: true }).click()
   const pane = page.locator('aside[aria-label="Loadout"]')
   // VS Data files the sergeant's pistol under the sergeant's own option and spells it as the app prints it.
-  await waitForRosterSave(page, () => pane.getByRole('button', { name: 'More Plasma Pistol', exact: true }).click())
-  await expect(pane.getByLabel('Plasma Pistol count', { exact: true })).toHaveText('1')
+  await waitForRosterSave(page, () => pane.locator('li[role="button"][aria-label="Plasma Pistol"]').click())
+  await expect(pane.locator('li[aria-label="Plasma Pistol"]')).toHaveAttribute('data-taken')
   await waitForRosterSave(page, () => pane.getByRole('button', { name: 'More models in Intercessor Squad', exact: true }).click())
   await expect(pane.getByLabel('Intercessor Squad models', { exact: true })).toHaveText('10')
   for (const width of [1440, 390, 900]) {
@@ -109,8 +109,8 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
 
   await simulator.getByRole('region', { name: 'Attacker', exact: true }).getByRole('button', { name: 'Loadout', exact: true }).click()
   const loadout = page.getByRole('dialog', { name: 'Attacker · Intercessor Squad', exact: true })
-  await loadout.getByRole('button', { name: 'More Power Fist', exact: true }).click()
-  await expect(loadout.getByLabel('Power Fist count', { exact: true })).toHaveText('1')
+  await loadout.locator('li[role="button"][aria-label="Power Fist"]').click()
+  await expect(loadout.locator('li[aria-label="Power Fist"]')).toHaveAttribute('data-taken')
   for (const width of [1440, 390, 900]) {
     await page.setViewportSize({ width, height: 1000 })
     await noOverflow(page)

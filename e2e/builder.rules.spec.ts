@@ -263,7 +263,7 @@ test('wargear abilities are explained beside their choices', async ({ page }) =>
   await loadout.getByRole('button', { name: 'More Particle beamer' }).click()
   await loadout.getByRole('button', { name: 'More Particle beamer' }).click()
   await expect(loadout.getByLabel('Particle beamer count')).toHaveText('2')
-  await expect(loadout.getByLabel('Twin gauss blaster count')).toHaveText('1')
+  await expect(loadout.getByLabel('Twin gauss blaster count')).toHaveText('1 of 3')
   await expect(loadout.getByLabel('Twin tesla carbine count')).toHaveText('0')
 
   await expect(loadout.getByLabel('Shieldvanes count')).toHaveText('0')
@@ -452,16 +452,16 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
   await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
   // The sergeant carries his own weapons, so every count here is the squad's.
   const veterans = loadout.locator('section').filter({ has: page.getByLabel('Sternguard Veteran models', { exact: true }) })
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('9')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('9 of 9')
 
   await veterans.getByRole('button', { name: 'More Pyrecannon' }).click()
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   await veterans.getByRole('button', { name: 'More Heavy Bolter' }).click()
   await expect(veterans.getByLabel('Heavy Bolter count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('7')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('7 of 9')
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await expect(page.locator('[data-unit="Sternguard Veteran Squad"]')).toContainText('Pyrecannon')
@@ -470,7 +470,7 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
   // Putting the pyrecannon down hands its body back rather than shrinking the squad.
   await veterans.getByRole('button', { name: 'Fewer Pyrecannon' }).click()
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('0')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
   await expect(veterans.getByLabel('Sternguard Veteran models')).toHaveText('9')
   await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
 })
