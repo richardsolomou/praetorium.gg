@@ -347,7 +347,11 @@ describe('the wounds a battle freezes for a VS pick', () => {
           {
             id: 'test',
             factions: [
-              { id: 'host', detachments: [], units: [cost('host.captain', 1), cost('host.terminators', 5), cost('host.broadsides', 1)] },
+              {
+                id: 'host',
+                detachments: [],
+                units: [cost('host.captain', 1), cost('host.terminators', 5), cost('host.broadsides', 1), cost('host.guards', 3)],
+              },
             ],
           },
         ],
@@ -357,6 +361,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
             'host.terminators': record('Terminators', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
             'host.broadsides': record('Broadsides', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
+            'host.guards': record('Guards', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
           },
           model: {
             'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
@@ -373,6 +378,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
               wargear: { 'host.terminators.claws': 1 },
             }),
             'host.broadsides.broadside': record('Broadside', { unit: 'host.broadsides', min: 1, max: 1, wargear: { [plate]: 1 } }),
+            'host.guards.sergeant': record('Guard Sergeant', { unit: 'host.guards', min: 1, max: 1, wargear: { [plate]: 1 } }),
+            'host.guards.guard': record('Guard', { unit: 'host.guards', min: 2, max: 2, wargear: { [plate]: 1 } }),
           },
           wargear: {
             [shield]: record('Relic Shield', { rules: [shield] }),
@@ -404,11 +411,11 @@ describe('the wounds a battle freezes for a VS pick', () => {
       {
         books: { cat: 'host' },
         detachments: {},
-        units: { captain: 'host.captain', terminators: 'host.terminators', broadsides: 'host.broadsides' },
+        units: { captain: 'host.captain', terminators: 'host.terminators', broadsides: 'host.broadsides', guards: 'host.guards' },
         enhancements: {},
       },
       null,
-      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides' })[id],
+      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides', guards: 'Guards' })[id],
     ),
     facts: {
       [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
@@ -417,7 +424,12 @@ describe('the wounds a battle freezes for a VS pick', () => {
     },
     abilities: {
       records: {
-        byId: { 'shield-profile': `ability:${shield}`, 'storm-profile': `ability:${storm}`, 'plate-profile': `ability:${plate}` },
+        byId: {
+          'shield-profile': `ability:${shield}`,
+          'storm-profile': `ability:${storm}`,
+          'plate-profile': `ability:${plate}`,
+          'guard-plate-profile': `ability:${plate}`,
+        },
         bySheet: {},
       },
       names: { [shield]: 'Relic Shield', [storm]: 'Storm Shield', [plate]: 'Plate' },
@@ -452,6 +464,16 @@ describe('the wounds a battle freezes for a VS pick', () => {
             unitLine('shasui-line', "Broadside Shas'ui", '8'),
             unitLine('broadside-line', 'Broadside', '8'),
             hidden('plate-profile', 'Plate (Broadsides)'),
+          ],
+        },
+        {
+          id: 'guards',
+          name: 'Guards',
+          type: 'unit',
+          profiles: [
+            unitLine('guard-sergeant-line', 'Guard Sergeant', '2'),
+            unitLine('guard-line', 'Guard', '2'),
+            hidden('guard-plate-profile', 'Plate (Guards)'),
           ],
         },
       ],
@@ -511,5 +533,17 @@ describe('the wounds a battle freezes for a VS pick', () => {
   it('freezes the wounds of the models a pick fields, whatever else its sheet prints', async () => {
     const units = await fielding([{ entryId: 'broadsides', vs: { models: { 'host.broadsides.broadside': 1 }, options: {} } }])
     expect(units[0]?.wounds).toBe(9)
+  })
+
+  it('adds no model lines to a list sealed at other wounds than its sheet now gives', async () => {
+    await fielding([{ entryId: 'guards', vs: { models: { 'host.guards.sergeant': 1, 'host.guards.guard': 2 }, options: {} } }])
+    const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
+    // As a list sealed before its wargear's wounds were frozen, and before model lines, kept it.
+    const sealed = {
+      ...snapshot,
+      built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => ({ ...unit, wounds: 2 })) },
+    }
+    const fielded = await fieldedSealedList(sealed, 'owner')
+    expect(fielded.built?.units[0]?.modelLines).toBeUndefined()
   })
 })
