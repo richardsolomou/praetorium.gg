@@ -24,7 +24,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
 import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
-import { vsModelKinds, vsModels } from '../src/shared/importedVsPicks'
+import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, sorted, vsBag } from '../src/shared/vsDataSolver'
@@ -244,7 +244,7 @@ function translate({
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
   // The frozen model map, like the per-choice map, reads the current rules version only.
   const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)
-  const kindsRead = vsModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
+  const kindsRead = placeModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
   const models = vsModels(definitions, unit, kindsRead.named, priced.size.models, kindsRead.placed)
   if (!models)
     return {

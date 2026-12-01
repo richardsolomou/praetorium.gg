@@ -75,7 +75,7 @@ function kindsOf(unit: PricedUnit) {
 
 /**
  * VS Data's model counts for a unit of `total` models: by name where they tell, counting `placed` (VS Data model → count,
- * which `vsModelKinds` reads through `models.json`), else its fixed models and its one variable model.
+ * which `placeModelKinds` reads through `models.json`), else its fixed models and its one variable model.
  */
 export function vsModels(
   definitions: VsDataDefinitions,
@@ -111,7 +111,7 @@ export function vsModels(
  * A catalogue unit's model kinds (catalogue model ID → name and count) split for `vsModels`: those `models.json` places on
  * a VS Data model, by that model, and every other by its name.
  */
-export function vsModelKinds(kinds: ReadonlyMap<string, { name: string; count: number }>, frozen: Readonly<Record<string, string>> = {}) {
+export function placeModelKinds(kinds: ReadonlyMap<string, { name: string; count: number }>, frozen: Readonly<Record<string, string>> = {}) {
   const named = new Map<string, number>()
   const placed = new Map<string, number>()
   for (const [id, { name, count }] of kinds) {

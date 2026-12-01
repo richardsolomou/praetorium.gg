@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
-import { vsModelKinds, vsModels } from './importedVsPicks'
+import { placeModelKinds, vsModels } from './importedVsPicks'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const definitions = vsDataDefinitions({
@@ -69,7 +69,7 @@ describe('VS Data model counts from a catalogue squad', () => {
       ['heavy', { name: 'Terminator with Heavy Weapon', count: 1 }],
       ['justicar', { name: 'Justicar', count: 1 }],
     ])
-    const { named, placed } = vsModelKinds(kinds, { narthecium: 'host.squad.terminator', heavy: 'host.squad.terminator' })
+    const { named, placed } = placeModelKinds(kinds, { narthecium: 'host.squad.terminator', heavy: 'host.squad.terminator' })
     expect(vsModels(definitions, 'host.squad', named, 5, placed)).toEqual({
       'host.squad.ancient': 0,
       'host.squad.justicar': 1,
