@@ -12,7 +12,7 @@ The **Build**/**View** switch in the header hides editing controls for reading a
 
 ### After you've played a list
 
-[Discover](/rosters?view=discover) shows community rosters, armies fielded in finished public battles, and top-four tournament lists together. Use **Source** to narrow the results. More matches load as you scroll. Community rows open the latest saved roster, and battle rows open the army as it was fielded.
+[Discover](/rosters?view=discover) shows community rosters, armies fielded in finished public battles, and tournament lists together. Use **Source** to narrow the results. More matches load as you scroll. Community rows open the latest saved roster, and battle rows open the army as it was fielded.
 
 Discover cards show copies and opens from the past 14 days, including zero counts. The counters update while you browse, and the list keeps its order. Opens count once per signed-in player or visitor browser per list. Copies, including tournament lists saved through the import review, count once per signed-in player or, without an account, once per network per list.
 

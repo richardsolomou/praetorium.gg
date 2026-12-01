@@ -20,7 +20,7 @@ import { errorMessage } from '../../queryClient'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel, placingLabel } from '../../text'
 import { useClientValue } from '../../useClientValue'
-import { EVENT_SIZE_BANDS, tournamentEventSize } from '../../../core/tournamentDiscovery'
+import { EVENT_SIZE_BANDS, MAX_TOURNAMENT_PLACING, tournamentEventSize } from '../../../core/tournamentDiscovery'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { RosterActivityCounts } from './RosterActivityCounts'
 import type { RosterActivity } from '../../../core/rosterTrending'
@@ -42,13 +42,15 @@ import {
 } from './RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
 import { RosterViews } from './RosterViews'
-import { TopFourSources } from './TopFourSources'
+import { TournamentListSources } from './TournamentListSources'
 import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
-export const PLACING_GROUPS = ungrouped([1, 2, 3, 4].map((placing) => ({ label: placingLabel(placing), value: String(placing) })))
+export const PLACING_GROUPS = ungrouped(
+  Array.from({ length: MAX_TOURNAMENT_PLACING }, (_, index) => ({ label: placingLabel(index + 1), value: String(index + 1) })),
+)
 export const PLAYERS_GROUPS = ungrouped(EVENT_SIZE_BANDS.map(({ value, label }) => ({ value, label })))
 const LEGALITY_GROUPS = ungrouped([
   { label: 'Legal today', value: 'legal' },
@@ -56,7 +58,7 @@ const LEGALITY_GROUPS = ungrouped([
 ])
 const legality = (list: WinningList) => (list.problem ? 'outdated' : 'legal')
 
-/** Top-four tournament lists that import into a roster with nothing to fix, legal today or not, each opening the import review. */
+/** Tournament lists that import into a roster with nothing to fix, legal today or not, each opening the import review. */
 export function WinningListsPage({ search }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
@@ -235,17 +237,17 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
         <section>
-          <SectionHeading title="Top-four tournament lists" count={lists ? shown.length : undefined} className="mb-1" />
+          <SectionHeading title="Tournament lists" count={lists ? shown.length : undefined} className="mb-1" />
           <p className="text-xs text-dim">
-            Lists that finished top four at Warhammer 40,000 tournaments outside Praetorium, as published by <TopFourSources />. Lists a
-            points or rules change has since made illegal are marked rather than hidden, since they still show what was winning.
+            Browse published top-eight lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
+            events. Sources include <TournamentListSources />. Lists that are no longer legal are marked.
           </p>
           <div className="mt-3 space-y-3">
             {result.isError ? (
               <PageState
                 headingLevel={2}
-                title="Could not load top-four lists"
-                explanation="The top-four lists could not be loaded. Try again."
+                title="Could not load tournament lists"
+                explanation="The tournament lists could not be loaded. Try again."
                 action={
                   <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
                     Try again
@@ -255,7 +257,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             ) : result.isPending || lists === null || (checking && !lists.length) ? (
               <PageState
                 headingLevel={2}
-                title="Checking top-four lists"
+                title="Checking tournament lists"
                 explanation="Tournament lists are being checked against today’s data. They appear here as they are checked."
                 icon={Trophy}
               />
@@ -275,11 +277,11 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                 />
               </>
             ) : active ? (
-              <NoFilterMatches>No top-four lists match these filters</NoFilterMatches>
+              <NoFilterMatches>No tournament lists match these filters</NoFilterMatches>
             ) : (
               <PageState
                 headingLevel={2}
-                title="No top-four lists yet."
+                title="No tournament lists yet."
                 explanation="Tournament lists appear here once they import cleanly."
                 icon={Trophy}
               />
@@ -368,7 +370,7 @@ export function WinningListCard({
         />
       </Link>
       <div className={ROSTER_ROW_FOOT}>
-        {discoverySearch ? <span className="chip shrink-0">Tournament top four</span> : null}
+        {discoverySearch ? <span className="chip shrink-0">Tournament list</span> : null}
         <span className="chip shrink-0">{placingLabel(list.placing)}</span>
         <span className="shrink-0">{list.record}</span>
         {list.event.url ? (

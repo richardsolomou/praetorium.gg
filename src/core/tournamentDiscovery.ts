@@ -14,7 +14,16 @@ export const tournamentEventSize = (players: number | null) =>
 
 export const tournamentListIdSchema = z.string().regex(/^[0-9a-f]{32}$/)
 
-const tournamentCursor = z.object({ date: z.iso.date(), placing: z.int().min(1).max(4), id: z.string().min(1).max(64) })
+export const TOP_TOURNAMENT_PLACING = 4
+export const MAX_TOURNAMENT_PLACING = 8
+export const tournamentPlacingLimit = (players: number | null | undefined) =>
+  (players ?? 0) >= 16 ? MAX_TOURNAMENT_PLACING : TOP_TOURNAMENT_PLACING
+
+const tournamentCursor = z.object({
+  date: z.iso.date(),
+  placing: z.int().min(1).max(MAX_TOURNAMENT_PLACING),
+  id: z.string().min(1).max(64),
+})
 export type TournamentDiscoveryCursor = z.infer<typeof tournamentCursor>
 
 export const tournamentDiscoveryFilterSchema = rosterDiscoveryFilterSchema.extend({

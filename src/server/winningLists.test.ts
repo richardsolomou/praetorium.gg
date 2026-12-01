@@ -9,12 +9,15 @@ import {
   finishedLists,
   importableLists,
   matchingLists,
+  refreshWinningLists,
   unitCounts,
   winningListsStore,
   type WinningList,
 } from './winningLists'
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
+import { tournamentDiscoverySchema } from '../core/tournamentDiscovery'
+import { importListhammerSnapshot } from './listhammerLists'
 
 const list = (
   id: string,
@@ -66,6 +69,93 @@ it('counts only lists legal today, so a points rise never marks units from lists
   const lists = [list('a', '470a-6daa-9014-12df', ['sammael']), list('b', '470a-6daa-9014-12df', ['outriders'], { problem: 'over-limit' })]
 
   expect(unitCounts(lists, '470a-6daa-9014-12df')).toEqual({ lists: 1, units: { sammael: 1 } })
+})
+
+it('pages through eighth-place lists in Discover without including them in the top-four sample', () => {
+  const faction = '470a-6daa-9014-12df'
+  const winner = list('winner', faction, ['outriders'])
+  const eighth = { ...list('eighth', faction, ['sammael']), placing: 8 }
+  const lists = [winner, eighth]
+  const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 8, id: 'before' } })
+
+  expect(tournamentDiscoveryPage(lists, [], filter).lists.map(({ id }) => id)).toEqual(['eighth'])
+  expect(unitCounts(lists, faction)).toEqual({ lists: 1, units: { outriders: 1 } })
+})
+
+it('imports eighth-place roster text at 16 players and keeps a smaller event to four', async () => {
+  const event = (player_count: number) => ({
+    eventId: `event-${player_count}`,
+    name: `Event ${player_count}`,
+    url: `https://www.bestcoastpairings.com/event/event-${player_count}`,
+    date: '2026-11-07',
+    rounds: 5,
+    player_count,
+    players: [4, 8, 9].map((ranking) => ({
+      id: `list-${player_count}-${ranking}`,
+      ranking,
+      record: 'W3 L2 D0',
+      text: `Roster ${player_count}-${ranking}`,
+    })),
+  })
+  const texts = new Map<string, string>()
+  const imported = await importListhammerSnapshot([event(15), event(16)], async (id, text) => {
+    texts.set(id, text)
+  })
+
+  expect(imported.map(({ source, players }) => [source, players.map(({ ranking, list }) => [ranking, texts.get(list)])])).toEqual([
+    ['listhammer', [[4, 'Roster 15-4']]],
+    [
+      'listhammer',
+      [
+        [4, 'Roster 16-4'],
+        [8, 'Roster 16-8'],
+      ],
+    ],
+  ])
+})
+
+it('keeps the existing link for a finish covered by two sources and adds an eighth-place list', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const url = 'https://www.bestcoastpairings.com/event/gt'
+  const event = { eventId: 'gt', name: 'GT', date: '2026-11-07', url, rounds: 5, player_count: 16 }
+  const record = 'W3 L2 D0'
+  const snapshot = path.join(directory, 'snapshot.json')
+  await fs.mkdir(path.join(directory, 'lists'))
+  await fs.writeFile(path.join(directory, 'lists', `${id}.txt`), 'Existing roster text')
+  await fs.writeFile(
+    snapshot,
+    JSON.stringify([
+      {
+        ...event,
+        players: [
+          { id: 'existing', ranking: 4, record, text: 'Existing roster text' },
+          { id: 'new', ranking: 8, record, text: 'Eighth-place roster text' },
+        ],
+      },
+    ]),
+  )
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (String(input).endsWith('/topfour.json')) return Response.json([{ ...event, players: [{ ranking: 4, record, list: id }] }])
+    if (String(input).startsWith('https://miniheadquarters.com/')) return new Response('<html></html>')
+    throw new Error(`Unexpected request for ${String(input)}`)
+  })
+  try {
+    await refreshWinningLists(directory, null, { listhammer: snapshot })
+    const files = await fs.readdir(path.join(directory, 'lists'))
+    const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+    const verdicts = Object.fromEntries(files.map((file) => [file.slice(0, -4), verdict]))
+    await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: verdicts }))
+
+    const finished = await finishedLists(directory)
+    expect(finished?.lists.map(({ placing, event }) => [placing, event.source])).toEqual([
+      [4, '40kstats'],
+      [8, 'listhammer'],
+    ])
+    expect(finished?.topFour.map(({ id }) => id)).toEqual([id])
+  } finally {
+    fetch.mockRestore()
+  }
 })
 
 it('keeps lists no longer legal when asked for them', () => {
@@ -124,11 +214,13 @@ it('shows a list placed at two events once, at the newer one', async () => {
   const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
   await fs.writeFile(
     path.join(directory, 'events.json'),
-    JSON.stringify([placing('newer', '2026-11-14', 4), placing('older', '2026-11-07', 2)]),
+    JSON.stringify([{ ...placing('newer', '2026-11-14', 8), player_count: 16 }, placing('older', '2026-11-07', 2)]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
-  expect((await importableLists(directory, 'r'))?.map(({ event }) => event.name)).toEqual(['newer'])
+  const imported = await importableLists(directory, 'r')
+  expect(imported?.lists.map(({ event }) => event.name)).toEqual(['newer'])
+  expect(imported?.topFour.map(({ event }) => event.name)).toEqual(['older'])
 })
 
 it("reads the last finished import's lists while a newer revision's import is part way through", async () => {
@@ -201,6 +293,6 @@ it('surfaces partial lists already saved in verdicts-checking before importing m
   await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
   const progress: WinningList[][] = []
-  await importableLists(directory, 'r', (found) => progress.push(found))
+  await importableLists(directory, 'r', (found) => progress.push(found.lists))
   expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
 })

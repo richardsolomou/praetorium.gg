@@ -57,7 +57,7 @@ import { rulesVersionLabel } from '../../../../core/catalogueEdition'
 import { reportDataProblem } from '../../feedback/support'
 import { SectionHeading } from '../../../components/SectionHeading'
 import { countLabel, placingLabel } from '../../../text'
-import { TopFourSources } from '../../rosters/TopFourSources'
+import { TournamentListSources } from '../../rosters/TournamentListSources'
 import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
@@ -277,7 +277,7 @@ function TopFourLists({
       <SectionHeading title="Top-four tournament lists" count={lists.length} />
       <p className="text-sm text-dim">
         {lists.length} of the {of} {faction.displayName} lists that finished top four at tournaments outside Praetorium take {name}. The
-        lists come from <TopFourSources />.
+        lists come from <TournamentListSources />.
       </p>
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="eyebrow self-center">Copies</dt>

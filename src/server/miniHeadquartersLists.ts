@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { TOP_TOURNAMENT_PLACING, tournamentPlacingLimit } from '../core/tournamentDiscovery'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 
@@ -14,7 +15,6 @@ const WINDOW_DAYS = 180
 /** Results and lists can be published after an event ends, so one without them is checked again until it is this old. */
 const SETTLED_DAYS = 14
 const MAX_PAGES = 20
-const TOP_FOUR = 4
 /** A top four out of fewer players says little about a list; 40k Stats' smallest events are about twice this. */
 const MIN_PLAYERS = 12
 
@@ -28,6 +28,7 @@ export type MiniHeadquartersEvent = {
   player_count: number
   players: Placing[]
   source: 'miniheadquarters'
+  placingLimit?: number
 }
 
 const NAMED: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', copy: '©' }
@@ -101,10 +102,8 @@ async function page(url: string) {
 }
 
 /**
- * Fetches Mini Headquarters' finished Warhammer 40,000 events from the last six months that the cache does not hold,
- * writing each top-four placing's list into `lists` beside 40k Stats' own, then returns every cached event in that
- * window. An event is fetched once; player names only match a ranking to its list and are never kept. A failed fetch
- * still returns what the cache holds, with the error to report.
+ * Adds lists from finished events in the last six months and backfills events cached with a smaller cutoff.
+ * Player names only match a ranking to its list. A failed fetch still returns the cached events and the error.
  */
 export async function miniHeadquartersEvents(
   directory: string,
@@ -144,23 +143,31 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
   }
   for (const slug of new Set(slugs)) {
     const file = path.join(cache, `${slug}.json`)
-    if (await fs.stat(file).catch(() => null)) continue
+    const previous = await fs.readFile(file, 'utf8').then(
+      (text) => JSON.parse(text) as MiniHeadquartersEvent,
+      () => null,
+    )
+    if (previous && (previous.placingLimit ?? TOP_TOURNAMENT_PLACING) >= tournamentPlacingLimit(previous.player_count)) continue
     const date = slugDate(slug)!
     const { name, rounds, players } = eventResults((await page(`${TOURNAMENTS}/results/${slug}`)) ?? '', slug)
     const settled = date < daysBefore(now, SETTLED_DAYS)
     // A finished event without results, such as a cancelled one, is kept empty once settled so it is not asked for again.
     if (!players.length && !settled) continue
-    const placed = players.length >= MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= TOP_FOUR) : []
+    const placingLimit = tournamentPlacingLimit(players.length)
+    if (previous && (!players.length || placingLimit < tournamentPlacingLimit(previous.player_count))) continue
+    const placed = players.length >= MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
     const lists = placed.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
-    const placings: Placing[] = []
+    const placings = new Map(previous?.players.map((placing) => [placing.ranking, placing]))
     for (const { ranking, player, record } of placed) {
       const text = listOf(lists, player)
-      if (!text) continue
+      if (!text || placings.has(ranking)) continue
       const id = listId(slug, ranking)
       await writeList(id, text)
-      placings.push({ ranking, record, list: id })
+      placings.set(ranking, { ranking, record, list: id })
     }
-    if (placed.length && !placings.length && !settled) continue
+    if (placed.length && !placings.size && !settled) continue
+    // Keep an old cache eligible for another backfill if the lists page was temporarily unavailable.
+    if (previous && !lists.length) continue
     const event: MiniHeadquartersEvent = {
       eventId: slug,
       name,
@@ -168,8 +175,9 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
       date,
       rounds,
       player_count: players.length,
-      players: placings,
+      players: [...placings.values()],
       source: 'miniheadquarters',
+      placingLimit: settled || placings.size === placed.length ? placingLimit : undefined,
     }
     await replaceFile(file, (temporary) => fs.writeFile(temporary, JSON.stringify(event)))
   }
