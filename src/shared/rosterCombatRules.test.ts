@@ -57,4 +57,21 @@ describe('the weapon an Enhancement gives a VS pick', () => {
     const { carriers } = withEnhancementWeapons(loaded, pick, { profiles: [sword] } as never, catalogue, armed)
     expect(carriers[0]!.weapons).toHaveLength(1)
   })
+
+  it('is held once by a bearer VS Data arms with it under its name without the article', () => {
+    const thief = { id: 'thief-line', name: 'The Thief of Secrets', type: 'Melee Weapons', values: [] }
+    const given = { id: 'thief-option', name: 'The Thief of Secrets', profiles: [{ ...thief, typeName: 'Melee Weapons' }] }
+    const book = {
+      index: { definitions: new Map([[given.id, given]]), shared: new Map() },
+      vsRoster: { enhancements: { 'book/thief-option': 'book.thief' } },
+    } as never
+    const bearer = { entryId: 'lord', vs: { models: {}, options: {}, enhancement: 'book.thief' } }
+    const catalogued = [{ name: 'Lord', models: 1, weapons: [{ name: 'The Thief of Secrets', count: 1, profileIds: [thief.id] }] }]
+    const armed = {
+      sheet: { profiles: [] } as never,
+      carriers: [{ name: 'Lord', models: 1, weapons: [{ name: 'Thief of Secrets', count: 1, profileIds: ['vs:thief'] }] }],
+    }
+    const { carriers } = withEnhancementWeapons(book, bearer, { profiles: [thief] } as never, catalogued, armed)
+    expect(carriers[0]!.weapons).toHaveLength(1)
+  })
 })
