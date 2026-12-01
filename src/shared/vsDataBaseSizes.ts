@@ -17,12 +17,6 @@ function plainText(size: Plain): string {
 const singleText = (size: VsDataSingleBase) =>
   typeof size === 'object' && 'alternatives' in size ? size.alternatives.map(plainText).join(', ') : plainText(size)
 
-/** One stat line's own base, as its datasheet prints it: null where the line gives each of its models its own. */
-export function lineBaseText(size: VsDataBaseSize): string | null {
-  if (typeof size === 'object' && 'byModel' in size) return null
-  return singleText(typeof size === 'object' && 'withWargear' in size ? size.size : size)
-}
-
 /** Models or wargear as a line names them, each once, as several E-COGs are one. */
 const named = (names: readonly string[]) => [...new Set(names)].join(', ')
 

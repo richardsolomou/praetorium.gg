@@ -3,23 +3,13 @@ import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, 
 import { nonMatchedPlayKind } from '../core/name'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
-import { vsDataBaseSizeSchema } from './vsData'
-import { lineBaseText } from './vsDataBaseSizes'
 import { datasheetOf, idsIn, inBook } from './vsDataPoints'
 import type { PrintedTransport } from '../core/transport'
 
 /** A stat line's values as a datasheet prints them, by characteristic; a characteristic VS Data leaves out is absent. */
 export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
-/** `id` is the VS Data unit profile's record, `modelIds` the models it stands for, `saves` its invulnerable saves and `base` its base size. */
-type UnitLine = {
-  id: string
-  name: string
-  models?: string[]
-  modelIds?: string[]
-  values: VsStatValues
-  saves: InvulnerableSave[]
-  base?: string
-}
+/** `id` is the VS Data unit profile's record, `modelIds` the models it stands for, and `saves` its invulnerable saves. */
+type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
  * `id`, `name` and `wargear` are the VS Data weapon profile's record, its name as the catalogue prints one and the wargear
  * it is a profile of; `onlyAgainst` the target keywords it is limited to.
@@ -177,18 +167,7 @@ export function vsProfilesIndex(
       }
       const models = profile.data.models?.flatMap((id) => named('model', id) ?? [])
       const saves = profile.data.invulnerableSave === undefined ? [] : [profile.data.invulnerableSave].flat()
-      const typed = vsDataBaseSizeSchema.safeParse(profile.data.baseSize)
-      const base = typed.success ? lineBaseText(typed.data) : null
-      return [
-        {
-          id: profile.id,
-          name: profile.name,
-          ...(models ? { models, modelIds: profile.data.models } : {}),
-          values,
-          saves,
-          ...(base ? { base } : {}),
-        },
-      ]
+      return [{ id: profile.id, name: profile.name, ...(models ? { models, modelIds: profile.data.models } : {}), values, saves }]
     })
     const weapons = definitions.weaponProfilesOf(unit)
     const modes = new Map<string, number>()
