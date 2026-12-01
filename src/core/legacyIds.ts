@@ -118,6 +118,10 @@ export function legacyOptionSelections(
     else allegiance = translation.allegiance
     return true
   }
+  // A saved pick's choices aren't what its unit is built with: the builder sizes a Unit Composition from the model count,
+  // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice is read by
+  // the option the built unit holds, and a key beneath another option of it is read as not taken.
+  const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const choices: Record<string, string> = {}
   const spreads: Record<string, Record<string, number>> = {}
   for (const [key, value] of Object.entries(pick.floor ? (entry.floor ?? {}) : {}))
@@ -125,12 +129,9 @@ export function legacyOptionSelections(
     else spreads[key] = value
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
-  // A saved pick keeps what it chose beneath an option it has since left (`builtPickSelections` keeps a key its unit no
-  // longer builds), so a key beneath another option of a one-option choice is read as not taken. The built unit says
-  // which option that is: a saved choice can name another, as a Unit Composition the builder sizes from the model count.
+  for (const key of Object.keys(choices)) choices[key] = holds.get(key) ?? choices[key]!
   const offered = (choice: string, option: string) =>
     `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
-  const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const left = (key: string) =>
     pathSteps(key)
       .slice(0, -1)
