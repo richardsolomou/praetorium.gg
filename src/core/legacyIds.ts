@@ -91,12 +91,14 @@ export function pathSteps(key: string): [choice: string, step: string][] {
 /**
  * A BSData pick's choices read through its datasheet's entry of the per-choice map, as `legacyOptionsSchema` says: the
  * VS Data selections they add to the unit's defaults, and the allegiance one takes; null where a key or the base is
- * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding.
+ * unmatched. `firstHeld` is how many of an option a group holds at the datasheet's first fielding, and `built` the pick's
+ * choices as its unit is built.
  */
 export function legacyOptionSelections(
   entry: LegacyOptions[string],
   pick: { choices?: Readonly<Record<string, string>>; spreads?: Readonly<Record<string, Record<string, number>>>; floor?: boolean },
   firstHeld: (key: string, option: string) => number,
+  built: readonly { key: string; room: number; chosen: string }[],
 ): { selections: Selections; allegiance?: string } | null {
   if (entry.base === 'unmatched') return null
   const selections: Selections = {}
@@ -124,13 +126,15 @@ export function legacyOptionSelections(
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
   // A saved pick keeps what it chose beneath an option it has since left (`builtPickSelections` keeps a key its unit no
-  // longer builds), so a key beneath another option of a choice the pick holds is read as not taken.
+  // longer builds), so a key beneath another option of a one-option choice is read as not taken. The built unit says
+  // which option that is: a saved choice can name another, as a Unit Composition the builder sizes from the model count.
   const offered = (choice: string, option: string) =>
     `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
+  const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const left = (key: string) =>
     pathSteps(key)
       .slice(0, -1)
-      .some(([choice, step]) => choice in choices && choices[choice] !== step && offered(choice, step))
+      .some(([choice, step]) => holds.has(choice) && holds.get(choice) !== step && offered(choice, step))
   for (const [key, option] of Object.entries(choices)) if (!left(`${key}|${option}`) && !keyed(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads))
     for (const [option, n] of Object.entries(counts)) {
