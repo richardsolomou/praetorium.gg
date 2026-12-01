@@ -48,20 +48,25 @@ function viewerObjectives(view: BattleView, missions: Missions, referenceFor: Re
   return { table, yours, objectives }
 }
 
-/** The rules texts a watch snapshot describes: the viewer's reminders and the conditions of their objectives' awards. */
-export function watchBattleTexts(view: BattleView, missions: Missions, referenceFor: References, prompts: WatchReminderPrompt[]) {
+/** The rules texts a watch snapshot describes by their words: the conditions of the viewer's objectives' awards. */
+export function watchBattleTexts(view: BattleView, missions: Missions, referenceFor: References) {
   if (view.status === 'setup') return []
-  const { yours, objectives } = viewerObjectives(view, missions, referenceFor)
-  return [
-    ...(yours ? prompts : []).flatMap((prompt) => prompt.reminders.map((reminder) => reminder.description)),
-    ...objectives.flatMap(({ awards }) => awards.flatMap((award) => conditionLabel(award) ?? [])),
-  ]
+  return viewerObjectives(view, missions, referenceFor).objectives.flatMap(({ awards }) =>
+    awards.flatMap((award) => conditionLabel(award) ?? []),
+  )
+}
+
+/** The viewer's alerts a watch snapshot describes by their rule's summary; a mission action's is its own. */
+export function watchBattleReminders(view: BattleView, missions: Missions, referenceFor: References, prompts: WatchReminderPrompt[]) {
+  if (view.status === 'setup' || !viewerObjectives(view, missions, referenceFor).yours) return []
+  return prompts.flatMap((prompt) => prompt.reminders.filter((reminder) => !reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)))
 }
 
 /**
  * What a watch shows of a battle. A watch holds no rules text, so a rule's words are its own where it has them and
- * otherwise `described`, plain text the phone gives it, as a rule's summary; never a token cut short. A mission award or
- * action is described by its summary's `kind:id`.
+ * otherwise plain text the phone gives it as a rule's summary, never a token cut short: `described` by its text, and an
+ * alert by `describedReminder`, as its rule reads through the unit it alerts for. A mission award or action is described
+ * by its summary's `kind:id`.
  */
 export function watchBattle(
   view: BattleView,
@@ -72,14 +77,15 @@ export function watchBattle(
   updatedAt: number,
   liveUrl: string,
   described: (text: string) => string | null = () => null,
+  describedReminder: (reminder: RosterReminder) => string | null = () => null,
 ): WatchBattle | null {
   if (view.status === 'setup') return null
   const { table, yours, objectives } = viewerObjectives(view, missions, referenceFor)
   const plain = (text: string) => ownWords(text) ?? described(text)
-  const reminderText = (reminder: { key: string; description: string }) =>
+  const reminderText = (reminder: RosterReminder) =>
     reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)
       ? described(`mission-action:${reminder.description}`)
-      : plain(reminder.description)
+      : (ownWords(reminder.description) ?? describedReminder(reminder))
   const reminders = (yours ? prompts : []).flatMap((prompt) =>
     prompt.reminders.map((reminder) => ({
       id: clip(JSON.stringify([prompt.context.round, prompt.context.activePlayerId, prompt.context.phase, reminder.key]), 500),

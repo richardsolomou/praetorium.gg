@@ -24,6 +24,7 @@ import {
 import { EitherChoice, LoadoutLoading, type OptionNote, SpecialChoice, SpreadChoice, type StandingWargear } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
 import { SwapCard } from './SwapCard'
+import { vsTakesSteps } from './usePicks'
 import { drawsAsSwaps } from './weaponSwaps'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { BattleChoices, useBattleChoices } from './BattleChoices'
@@ -43,6 +44,8 @@ type Props = {
   onSpread: (key: string, update: SpreadUpdate) => void
   editable?: boolean
   embedded?: boolean
+  /** Only what the player can change: no stat line, saves, or weapons and models that come with no choice. */
+  controlsOnly?: boolean
   controlsDisabled?: boolean
   showOptions?: boolean
   reference?: ReactElement<{ providedSheet?: Datasheet | null }>
@@ -85,6 +88,7 @@ export function Loadout({
   onSpread,
   editable = true,
   embedded = false,
+  controlsOnly = false,
   controlsDisabled = false,
   showOptions = true,
   reference,
@@ -210,19 +214,21 @@ export function Loadout({
         >
           <div className="w-full min-w-0 space-y-4">
             {header}
-            <div className="space-y-1.5">
-              {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
-              {profile ? (
-                <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
-              ) : null}
-              <BattleChoices
-                choices={battle.choices}
-                chosen={battle.chosen}
-                onChoose={battle.choose}
-                rules={rules}
-                owners={{ abilities, detachments: ruleOwners, catalogueId }}
-              />
-            </div>
+            {controlsOnly ? null : (
+              <div className="space-y-1.5">
+                {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
+                {profile ? (
+                  <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
+                ) : null}
+                <BattleChoices
+                  choices={battle.choices}
+                  chosen={battle.chosen}
+                  onChoose={battle.choose}
+                  rules={rules}
+                  owners={{ abilities, detachments: ruleOwners, catalogueId }}
+                />
+              </div>
+            )}
             {viewed ? (
               <div className="space-y-6">
                 {viewed.ranged.length ? (
@@ -232,7 +238,7 @@ export function Loadout({
               </div>
             ) : unit.models.length ? (
               <div className="space-y-6">
-                {unit.models.map((model) =>
+                {(controlsOnly ? unit.models.filter((model) => model.rows.length || models.has(model)) : unit.models).map((model) =>
                   // A character's either-or swaps read as its weapons, each once; anything else keeps the counted card,
                   // as does a squad's lone champion and the simulator, whose odds are noted against each option.
                   editable &&
@@ -250,6 +256,7 @@ export function Loadout({
                       abilities={abilities}
                       rules={rules}
                       onChoose={onChoose}
+                      takes={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
                       controlsDisabled={controlsDisabled}
                       points={unit.points}
                     />
@@ -276,10 +283,14 @@ export function Loadout({
                     />
                   ),
                 )}
-                {extraRanged.length ? <WeaponSummary title="Equipped ranged weapons" weapons={extraRanged} rules={rules} /> : null}
-                {extraMelee.length ? <WeaponSummary title="Equipped melee weapons" weapons={extraMelee} rules={rules} /> : null}
+                {extraRanged.length && !controlsOnly ? (
+                  <WeaponSummary title="Equipped ranged weapons" weapons={extraRanged} rules={rules} />
+                ) : null}
+                {extraMelee.length && !controlsOnly ? (
+                  <WeaponSummary title="Equipped melee weapons" weapons={extraMelee} rules={rules} />
+                ) : null}
               </div>
-            ) : (
+            ) : controlsOnly ? null : (
               <>
                 {equippedRanged.length ? <WeaponSummary title="Equipped ranged weapons" weapons={equippedRanged} rules={rules} /> : null}
                 {equippedMelee.length ? <WeaponSummary title="Equipped melee weapons" weapons={equippedMelee} rules={rules} /> : null}

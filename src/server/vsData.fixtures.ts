@@ -113,5 +113,6 @@ export const missionPack = (parts: Partial<VsDataMissionPack> = {}): VsDataMissi
   primaries: [],
   secondaries: [],
   twists: [],
+  actions: [],
   ...parts,
 })

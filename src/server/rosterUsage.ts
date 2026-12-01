@@ -80,8 +80,10 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced || priced.units.map((unit) => unit.entryId).join() !== built.units.map((unit) => unit.entryId).join()) return list
   const units = built.units.map((unit, index) => {
-    const lines = priced.units[index]?.modelLines
-    return unit.modelLines || !lines || lines.reduce((total, line) => total + line.models, 0) !== unit.models
+    const { modelLines: lines, wounds } = priced.units[index] ?? {}
+    // Lines read off a sheet whose wounds the list was not sealed with would disagree with the wounds it froze.
+    const sealedWounds = wounds === undefined || wounds === unit.wounds
+    return unit.modelLines || !lines || !sealedWounds || lines.reduce((total, line) => total + line.models, 0) !== unit.models
       ? unit
       : { ...unit, modelLines: lines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
   })

@@ -61,9 +61,9 @@ const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
 
 const partsOf = (name: string) => name.split(' and ')
 
-/** "2× Master-crafted Power Weapon" as the weapon and how many. */
+/** "2× Master-crafted Power Weapon", or VS Data's "2 Heavy bolter", as the weapon and how many. */
 const partWeapon = (part: string) => {
-  const many = /^(\d+)×\s*/.exec(part)
+  const many = /^(\d+)(?:×\s*|\s+)/.exec(part)
   return many ? { name: part.slice(many[0].length), count: Number(many[1]) } : { name: part, count: 1 }
 }
 
@@ -101,18 +101,30 @@ export function swapGroupsOf(model: LoadoutModel, choices: readonly LoadoutChoic
 }
 
 /**
- * Whether a card reads as weapon swaps: one model, and every group an either-or named for the weapons it replaces.
+ * Whether a card reads as weapon swaps: one model, and every group an either-or named for the weapons it replaces, or
+ * one that replaces nothing, as a Lokhust Lord's Nanoscarab Amulet or Resurrection Orb, whose pieces are optional wargear.
  * Squads, models that are themselves an option, and groups named some other way keep the card that counts each row.
  */
 export function drawsAsSwaps(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
   const groups = swapGroupsOf(model, choices)
+  const pieces = (choice: LoadoutChoice) => choice.options.flatMap((option) => partsOf(option.name).map((part) => partWeapon(part).name))
+  // An add-on's pieces get a row of their own each, so one the model holds or another group gives, as a Chaos Rhino's
+  // second Combi-bolter, keeps the counted card.
+  const addOn = (choice: LoadoutChoice) =>
+    choice.addsOnly &&
+    choice.optional &&
+    !pieces(choice).some(
+      (name) =>
+        model.fixed.some((piece) => sameWargear(piece.name, name)) ||
+        groups.some((other) => other.choice !== choice && overlaps(pieces(other.choice), [name])),
+    )
   return (
     modelCount(model, choices) === 1 &&
     model.members.every((member) => !member.choiceKey) &&
     groups.length > 0 &&
     groups.every(
       ({ choice, gone }) =>
-        gone.length > 0 &&
+        (gone.length > 0 || addOn(choice)) &&
         choice.ownSlot &&
         choice.room <= 1 &&
         !choice.carried &&
@@ -235,11 +247,25 @@ const bandOf = (name: string, weapons: readonly WeaponProfileData[]): SwapBand =
  * Every weapon the card's model can hold, once, in the datasheet's order within ranged, melee and other wargear, and
  * what a tap on each would do from the picks as they stand.
  */
-export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice[], weapons: readonly WeaponProfileData[]): SwapRow[] {
+export function weaponSwaps(
+  model: LoadoutModel,
+  choices: readonly LoadoutChoice[],
+  weapons: readonly WeaponProfileData[],
+  /** Whether the unit takes a move's steps, pressed in order; one it would refuse part of is not offered. */
+  takes: (steps: [string, string][]) => boolean = () => true,
+): SwapRow[] {
   const groups = swapGroupsOf(model, choices)
-  const { now, moves } = movesFrom(model, groups)
+  const { now, moves: found } = movesFrom(model, groups)
+  const moves = found.filter((move) => takes(stepsFor(move, model, choices)))
   const starting = new Set(model.fixed.map((piece) => wargearKey(piece.name)))
-  const optional = new Set(groups.flatMap(({ choice }) => [...extrasOf(choice)]))
+  // An add-on group's pieces only ever come on top; so do the extras another group's options join to a weapon.
+  const optional = new Set(
+    groups.flatMap(({ choice }) =>
+      choice.addsOnly
+        ? choice.options.flatMap((option) => partsOf(option.name).map((part) => wargearKey(partWeapon(part).name)))
+        : [...extrasOf(choice)],
+    ),
+  )
 
   // A weapon put down without taking another is offered first; then going back to what the model starts with.
   const rank = (move: SwapMove) =>
@@ -260,7 +286,8 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
     const key = wargearKey(partWeapon(name).name)
     if (!order.includes(key)) order.push(key)
   }
-  for (const { choice, gone } of [...groups].sort((left, right) => left.gone.length - right.gone.length)) {
+  const swaps = groups.filter(({ choice }) => !choice.addsOnly)
+  for (const { choice, gone } of [...swaps].sort((left, right) => left.gone.length - right.gone.length)) {
     gone.forEach(place)
     const extras = extrasOf(choice)
     const parts = choice.options.flatMap((option) => partsOf(option.name))
@@ -268,6 +295,8 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
     parts.filter((part) => extras.has(wargearKey(partWeapon(part).name))).forEach(place)
   }
   for (const piece of model.fixed) place(piece.name)
+  // What an add-on group gives comes after everything the model holds.
+  for (const { choice } of groups) if (choice.addsOnly) choice.options.flatMap((option) => partsOf(option.name)).forEach(place)
   const names = new Map<string, string>()
   for (const piece of model.fixed) names.set(wargearKey(piece.name), piece.name)
   for (const { choice } of groups)
@@ -280,7 +309,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
   const rows = order.map((key): SwapRow => {
     const name = names.get(key)!
     const count = now.get(key)?.count ?? 0
-    const takes = leanest(moves.filter((move) => move.gains.some((gain) => gain.key === key)))
+    const reaching = leanest(moves.filter((move) => move.gains.some((gain) => gain.key === key)))
     const isOptional = optional.has(key)
     const slots = groups.flatMap((group): SwapSlot[] => {
       if (group.gone.length !== 1) return []
@@ -293,7 +322,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
     })
     // Breaking up a set is done the least way: a single swap, which hands back what the set replaced.
     const breaker =
-      !count && setParts.size > 0 && takes.length > 0 && takes.every(breaks)
+      !count && setParts.size > 0 && reaching.length > 0 && reaching.every(breaks)
         ? ([...moves]
             .filter((move) => move.gains.some((gain) => gain.key === key) && breaks(move))
             .sort(
@@ -302,7 +331,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
                 left.gains.length + left.losses.length - (right.gains.length + right.losses.length),
             )[0] ?? null)
         : null
-    const one = takes.length === 1 ? takes[0]! : null
+    const one = reaching.length === 1 ? reaching[0]! : null
     // Like a radio button, a weapon already taken answers a tap only where it is an extra to put down.
     const drop =
       count && isOptional
@@ -321,7 +350,7 @@ export function weaponSwaps(model: LoadoutModel, choices: readonly LoadoutChoice
       slots: slots.length > 1 ? slots : [],
       tap,
       // A weapon held can still be taken again in another place, as a Knight Tyrant's second Twin Desecrator Cannon.
-      ways: !tap && slots.length <= 1 && !(count && isOptional) ? takes : [],
+      ways: !tap && slots.length <= 1 && !(count && isOptional) ? reaching : [],
       points: count
         ? groups.reduce((total, { choice }) => {
             const option = choice.options.find((candidate) => candidate.id === answerOf(choice))
