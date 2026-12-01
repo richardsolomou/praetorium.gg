@@ -618,6 +618,46 @@ describe('force disposition', () => {
     ).toMatchObject({ detachmentPointsSpent: 4, detachmentPointsOver: true })
   })
 
+  it("prices a borrowed King of the Colosseum Detachment from VS Data's Detachment points", () => {
+    const loaded = bookOf({
+      name: 'Space Marines',
+      selectionEntries: [{ id: 'intercessors', name: 'Intercessors', type: 'unit' }],
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'choices',
+              name: 'Detachment',
+              selectionEntries: [
+                { id: 'one', name: 'First', type: 'upgrade' },
+                { id: 'three', name: 'Second', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    loaded.vsPoints = vsDetachmentPoints({ one: ['First', 1], three: ['Second', 3] })
+    expect(
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['one'],
+          disposition: null,
+          limit: 600,
+          units: [],
+          optionalRules: ['kotc-borrowed-disposition'],
+          borrowedDetachmentId: 'three',
+        },
+        loaded,
+        rulesWithout,
+      )?.borrowedError,
+    ).toBe('This combination costs 4 DP; the borrowed disposition rule allows 3 DP.')
+  })
+
   it('prices a parent detachment offered to a chapter from VS Data', () => {
     const detachment = (id: string, name: string) => ({
       id,
