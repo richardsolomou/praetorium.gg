@@ -23,8 +23,11 @@ afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-/** What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`. */
-function agentAnswer(summary: string, data?: Record<string, unknown>) {
+/**
+ * What agents read of a detachment whose Stratagem Game Datacards prints and VS Data summarizes as `summary`, under the
+ * record `id`.
+ */
+function agentAnswer(summary: string, data?: Record<string, unknown>, id = 'necrons.test.focused-fire') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reference-summaries-'))
   directories.push(directory)
   const base = composition.editions.filter((entry) => 'base' in entry && entry.base)
@@ -35,7 +38,7 @@ function agentAnswer(summary: string, data?: Record<string, unknown>) {
   const unpacked = path.join(directory, 'release')
   const record = {
     kind: 'ability',
-    id: 'necrons.test.focused-fire',
+    id,
     aliases: ['gdc.stratagem.f06fa0ef.917a.57c2.955d.325a082d942c'],
     summary,
     ...(data ? { data } : {}),
@@ -99,6 +102,8 @@ function agentAnswer(summary: string, data?: Record<string, unknown>) {
   const finder = ruleSummaryFinder(summaries)
   const published = <T>(value: T) => withTextPointers(value, locations, printedRuleSummary(finder))
   return {
+    finder,
+    text: detachment.stratagems[0]!.description,
     section: published(corpus.byId.get('detachment:necrons:test')!).sections.find((entry) => entry.title === 'Focused Fire')!,
     data: published(detachmentWithSummaries(finder, detachment)),
   }
@@ -119,4 +124,10 @@ it('serves a Stratagem’s summary in its parts in place of its words', () => {
 it('never serves a summary that repeats the official text', () => {
   const answer = agentAnswer(`Use it in your Shooting phase. ${effect}`)
   expect(JSON.stringify(answer)).not.toContain(effect)
+})
+
+it('finds a rule by the words it prints where its owner holds no rule of its name', () => {
+  const { finder, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
+  const found = finder.rule(text, { name: 'Unprinted Name', owner: { catalogueId: 'necrons', subject: 'necrons-unit' } })
+  expect(found).toEqual({ blocks: [{ paragraph: [{ text: 'Your unit hits more often this phase.' }] }], questions: [] })
 })

@@ -62,19 +62,14 @@ export function useUnitAbilitySummary(name: string | undefined, enabled: boolean
 }
 
 /**
- * The summary of a rule a datasheet or detachment around it prints, by `datasheetAbilitySummary`: the record its BSData
- * id is, then one of the records its words name (`printed`, as its caller read them), then its owner's own record of its
- * name. Undefined while asked for, null where there is none.
+ * The summary of the rule of this name the datasheet or detachment around it owns: its owner's record of the name, or
+ * its faction's (`datasheetAbilitySummary`). Undefined while asked for, null where there is none.
  */
-export function useDatasheetAbilitySummary(
-  name: string | undefined,
-  id?: string,
-  printed: readonly { id: string; summary: RuleSummary }[] = [],
-): RuleSummary | null | undefined {
+export function useDatasheetAbilitySummary(name: string | undefined): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const units = useVsDataUnits(catalogueId, Boolean(subject && name))
   if (units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, id, printed, name)
+  return datasheetAbilitySummary(units, subject, undefined, [], name)
 }
 
 // Each loaded answer's view from each book, as every rule a page draws reads the same few.
