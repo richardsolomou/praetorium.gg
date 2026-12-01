@@ -1,9 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { ability, bookOf, points } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
 import { rosterForUse, fieldedSealedList } from './rosterUsage'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -314,4 +315,157 @@ it('fields model lines onto a list sealed without them', async () => {
   const sealed = { ...snapshot, built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => unit) } }
   const fielded = await fieldedSealedList(sealed, 'owner')
   expect(fielded.built?.units[0]?.modelLines?.map((line) => line.name)).toEqual(['Sergeant', 'Trooper'])
+})
+
+describe('the wounds a battle freezes for a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const shield = 'host.captain.relic-shield'
+  const slab = 'host.bullgryns.slabshield'
+  const unitLine = (id: string, name: string, wounds: string) => ({
+    id,
+    name,
+    typeName: 'Unit',
+    characteristics: [{ name: 'W', typeId: 'w', $text: wounds }],
+  })
+  const hidden = (id: string, name: string) => ({
+    ...ability(id, name),
+    modifiers: [{ type: 'set' as const, field: 'hidden', value: true }],
+  })
+  const cost = (unit: string, models: number) => ({
+    id: unit,
+    name: unit,
+    tiers: [{ copies: { from: 1 }, costs: [{ models, points: 100 }] }],
+  })
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [{ id: 'test', factions: [{ id: 'host', detachments: [], units: [cost('host.captain', 1), cost('host.bullgryns', 3)] }] }],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: {
+            'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+            'host.bullgryns': record('Bullgryns', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
+          },
+          model: {
+            'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
+            'host.bullgryns.bone-ead': record('Bone Ead', { unit: 'host.bullgryns', min: 1, max: 1, wargear: { [slab]: 1 } }),
+            'host.bullgryns.bullgryn': record('Bullgryn', { unit: 'host.bullgryns', min: 2, max: 2, wargear: { [slab]: 1 } }),
+          },
+          wargear: {
+            [shield]: record('Relic Shield', { rules: [shield] }),
+            'host.captain.storm-shield': record('Storm Shield', {}),
+            [slab]: record('Slabshield', { rules: [slab] }),
+            'host.bullgryns.brute-shield': record('Brute Shield', {}),
+          },
+          'roster-option': {
+            'host.captain.shield-swap': record('Shield swap', {
+              unit: 'host.captain',
+              carrier: 'host.captain.captain',
+              choices: ['host.captain.storm-shield'],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { [shield]: 1 },
+            }),
+            'host.bullgryns.shield-swap': record('Shield swap', {
+              unit: 'host.bullgryns',
+              carrier: 'host.bullgryns.bone-ead',
+              choices: ['host.bullgryns.brute-shield'],
+              choose: { min: 0, max: 1 },
+              per: 'carrier',
+              replaces: { [slab]: 1 },
+            }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: { captain: 'host.captain', bullgryns: 'host.bullgryns' }, enhancements: {} },
+      null,
+      (id) => ({ captain: 'Captain', bullgryns: 'Bullgryns' })[id],
+    ),
+    facts: {
+      [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+      [`ability:${slab}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
+    },
+    abilities: {
+      records: { byId: { 'shield-profile': `ability:${shield}`, 'slab-profile': `ability:${slab}` }, bySheet: {} },
+      names: { [shield]: 'Relic Shield', [slab]: 'Slabshield' },
+    },
+  }
+  const catalogue = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          profiles: [unitLine('captain-line', 'Captain', '5'), hidden('shield-profile', 'Relic Shield (Captain)')],
+        },
+        {
+          id: 'bullgryns',
+          name: 'Bullgryns',
+          type: 'unit',
+          profiles: [
+            unitLine('bone-ead-line', 'Bone Ead', '3'),
+            unitLine('bullgryn-line', 'Bullgryn', '3'),
+            hidden('slab-profile', 'Slabshield (Bullgryns)'),
+          ],
+        },
+      ],
+    }),
+    vsRoster,
+  }
+  const fielding = async (picks: readonly Record<string, unknown>[]) => {
+    vi.mocked(app).mockReturnValue({
+      repository: { abilityRemindersByUser: async () => [] },
+      service: {
+        rosterService: {
+          usableRoster: async () => ({
+            roster: {
+              id: 'roster',
+              name: 'Army',
+              catalogueId: 'cat',
+              detachmentIds: [],
+              disposition: null,
+              limit: 2_000,
+              picks,
+              waivedRules: ['warlord'],
+            },
+            lentBy: null,
+          }),
+        },
+      },
+      catalogueFor: async () => catalogue,
+      rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
+    } as never)
+    return (await rosterForUse('owner', 'roster')).snapshot.built!.units
+  }
+
+  it('freezes each Captain at the wounds its own shield gives', async () => {
+    const units = await fielding([
+      { entryId: 'captain', vs: { models: { 'host.captain.captain': 1 }, options: {} } },
+      {
+        entryId: 'captain',
+        vs: { models: { 'host.captain.captain': 1 }, options: { 'host.captain.shield-swap': { 'host.captain.storm-shield': 1 } } },
+      },
+    ])
+    expect(units.map((unit) => unit.wounds)).toEqual([6, 5])
+  })
+
+  it('freezes a Bullgryn line at the wounds its slabshields give', async () => {
+    const units = await fielding([
+      {
+        entryId: 'bullgryns',
+        vs: {
+          models: { 'host.bullgryns.bone-ead': 1, 'host.bullgryns.bullgryn': 2 },
+          options: { 'host.bullgryns.shield-swap': { 'host.bullgryns.brute-shield': 1 } },
+        },
+      },
+    ])
+    expect(units[0]?.modelLines?.map(({ name, models, wounds }) => ({ name, models, wounds }))).toEqual([
+      { name: 'Bone Ead', models: 1, wounds: 3 },
+      { name: 'Bullgryn', models: 2, wounds: 4 },
+    ])
+  })
 })
