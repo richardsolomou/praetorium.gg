@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.4 (2026-12-01)
+
+### Patch Changes
+
+- a4f1599: [rosters] Imperial Navy Breachers now build as the official app prints them.
+
 ## 0.287.3 (2026-12-01)
 
 ### Patch Changes
