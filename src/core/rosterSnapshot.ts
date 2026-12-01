@@ -73,6 +73,7 @@ type UnitDetails = readonly {
   entryId: string
   wounds?: number
   transportRule?: string
+  transportAbility?: string
   transportCapacity?: PrintedTransport
 }[]
 
@@ -183,6 +184,7 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
         ? { modelLines: unit.modelLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
         : {}),
       ...(detail?.transportRule ? { transportRule: detail.transportRule } : {}),
+      ...(detail?.transportAbility ? { transportAbility: detail.transportAbility } : {}),
       ...(detail?.transportCapacity ? { transportCapacity: detail.transportCapacity } : {}),
       keywords: [...unit.keywords],
       group: unit.group,
