@@ -2,11 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { CatalogueIndex } from '../core/catalogue'
 import { vsPointsIn } from './vsDataPoints'
 
 let root: string
-const index = { definitions: new Map() } as unknown as CatalogueIndex
 const construction = (release: string) => ({
   release,
   rulesVersion: { edition: '11th', update: release },
@@ -27,5 +25,5 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
 it('prices an earlier rules version from its own release', () => {
-  expect(vsPointsIn(path.join(root, 'editions', 'marine-main'), index, 'marine-main')).not.toBeNull()
+  expect(vsPointsIn(path.join(root, 'editions', 'marine-main'), () => undefined, 'marine-main')).not.toBeNull()
 })

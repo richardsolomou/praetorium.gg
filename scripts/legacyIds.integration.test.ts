@@ -15,7 +15,9 @@ import { type DefinitionKind, type VsDataDefinitions, vsDataConstructionSchema, 
 import { idsIn } from '../src/shared/vsDataPoints'
 import { ownUnitInBook } from './lib/bookUnits'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
-import { legacyImportIds } from '../src/server/legacyNames'
+import { definedEntries, legacyImportIds, namedByVsLoaders } from '../src/server/legacyNames'
+import { frozenNameIn } from '../src/server/vsDataPoints'
+import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -275,6 +277,23 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
     expect([...new Set(unnamed)]).toEqual([])
   })
 
+  it('list every datasheet and Enhancement option of the current rules version VS Data names', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id ?? ''
+    const listed = [...(definedEntries.get(base) ?? [])]
+    expect(listed).toEqual([...namedByVsLoaders].filter((id) => catalogue.index.definitions.has(id)).toSorted())
+  })
+
+  // Enhancement prices and attachment hosts match by these names, so a rename the freeze hasn't caught breaks them unseen.
+  it('spell every listed entry of the current rules version as its catalogue does', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id
+    const name = frozenNameIn(base)
+    const { definitions } = catalogue.index
+    const respelled = [...(definedEntries.get(base ?? '') ?? [])].filter((id) => name(id) !== nameOf(definitions.get(id)!, definitions))
+    expect(respelled, 'refreeze with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
+  })
+
   // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds
   // reads as unknown there until it is frozen.
   it('name every entry of the current rules version', { timeout: 180_000 }, () => {
@@ -283,5 +302,10 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
       (id) => !legacyImportIds.datasheetNames.has(id) && !legacyImportIds.entryNames.has(id),
     )
     expect(unnamed, 'freeze their names with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
+  })
+
+  it('list the defined entries of every rules version the snapshot carries', () => {
+    const versions = readCatalogueComposition(source)?.editions.map((entry) => entry.edition.id) ?? []
+    expect(versions.filter((version) => !definedEntries.get(version)?.size)).toEqual([])
   })
 })
