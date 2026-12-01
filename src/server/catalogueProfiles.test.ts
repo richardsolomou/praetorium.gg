@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { contextualAbilityNamesIn, datasheetIn, datasheetViewsIn } from '../shared/catalogue'
 import { bookOf, bookWithFacts, fixtureToken, profileOperationCases } from './catalogue.fixtures'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
 
@@ -2395,5 +2397,34 @@ describe('the profile modifiers on a datasheet', () => {
     expect(datasheetIn(book, 'cat', 'captain', { selections: [{ id: 'captain' }], unitSelectionIndex: 0 })?.profiles[0]?.values).toEqual([
       { name: 'InSv', value: '4+' },
     ])
+  })
+})
+
+describe('the summary line of a unit in its loadout', () => {
+  const model = (id: string, name: string, count: number, wounds: string) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' }],
+    profiles: [{ id: `${id}-line`, name, typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: wounds }] }],
+  })
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'unit',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [model('bearer', 'Trooper w/ Shield', 1, '4'), model('trooper', 'Trooper', 4, '3')],
+      },
+    ],
+  })
+
+  it('is the line most of the unit’s models hold, read with the carriers the loadout reads', () => {
+    const sheets = rosterLoadoutDatasheets(
+      book,
+      { catalogueId: 'cat', entryId: 'unit', detachmentIds: [], picks: [{ entryId: 'unit' }], pickIndex: 0 },
+      null,
+    )
+    expect(primaryUnitProfile(sheets.selected!, sheets.carriers)?.name).toBe('Trooper')
   })
 })

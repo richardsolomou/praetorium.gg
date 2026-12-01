@@ -4,16 +4,33 @@ import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } f
 import type { Datasheet } from '../contracts/catalogue'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
+import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
 type AbilityKind = Datasheet['abilities'][number]['kind']
 
-export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>) {
+/**
+ * The unit line a unit's summary shows: the one most of its models hold (`carrierModelProfiles`), so a bearer's line
+ * printed first never stands for the rest; among lines held alike, without carriers, or when some carrier's models stand
+ * on no single line, the one named like the datasheet, else the first.
+ */
+export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>, carriers: readonly CombatCarrier[] = []) {
   const profiles = sheet.profiles.filter((profile) => datasheetProfileKindOf(profile) === 'unit')
+  const held = profiles.map(() => 0)
+  // A carrier whose models stand on no line, or on several, leaves the count short, as the simulator refuses it.
+  let counted = true
+  for (const carrier of carriers) {
+    if (carrier.unitWide) continue
+    const lines = carrierModelProfiles(carrier, profiles)
+    if (lines.length === 1) held[lines[0]!]! += carrier.models
+    else if (carrier.models) counted = false
+  }
+  const most = counted ? Math.max(0, ...held) : 0
+  const candidates = most ? profiles.filter((_, at) => held[at] === most) : profiles
   for (const name of normalizedNameVariants(sheet.name)) {
-    const profile = profiles.find((candidate) => normalizedName(candidate.name) === name)
+    const profile = candidates.find((candidate) => normalizedName(candidate.name) === name)
     if (profile) return profile
   }
-  return profiles[0]
+  return candidates[0]
 }
 
 export const abilitySections = {
