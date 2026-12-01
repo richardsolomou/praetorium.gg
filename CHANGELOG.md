@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.287.8 (2026-12-01)
+
+### Patch Changes
+
+- 8efcb6e: [rosters] Chaos Daemons Bloodcrushers, Bloodletters, Daemonettes, Plague Drones, Plaguebearers and Seekers now build as the official app prints them.
+- 341b4f2: [rosters] Death Guard Plague Drones and Plaguebearers now build as the official app prints them.
+- 915b8f6: [rosters] Emperor’s Children Daemonettes and Seekers now build as the official app prints them.
+- 341b4f2: [rosters] World Eaters Bloodcrushers and Bloodletters now build as the official app prints them.
+
 ## 0.287.7 (2026-12-01)
 
 ### Patch Changes
