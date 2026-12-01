@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, WeaponProfileData } from './loadoutModel'
 import { type OptionNote, WargearRow } from './LoadoutControls'
-import { answersOf, stepsFor, type SwapMove, undoSteps, weaponSwaps } from './weaponSwaps'
+import { answersOf, stepsFor, type SwapMove, type SwapRow, undoSteps, weaponSwaps } from './weaponSwaps'
 import { useCompactLoadout } from './compactLoadout'
 
 type Change = {
@@ -52,8 +52,11 @@ export function SwapCard({
   /** Whether the card names its kind of model, which only a unit of several kinds needs. */
   named: boolean
 }) {
-  const rows = weaponSwaps(model, choices, weapons, takes)
   const compact = useCompactLoadout()
+  // Without band headings to close it, a choice of one comes after every other row, so nothing reads as one of its answers.
+  const rows = weaponSwaps(model, choices, weapons, takes).toSorted((left, right) =>
+    compact ? Number(Boolean(left.oneOf)) - Number(Boolean(right.oneOf)) : 0,
+  )
   // The last change, shown under the weapon it came from until the next one.
   const [change, setChange] = useState<Change | null>(null)
 
@@ -77,6 +80,103 @@ export function SwapCard({
     setChange(null)
   }
 
+  const item = (row: SwapRow) => {
+    const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} riders={row.riders} /> : null
+    const annotation = row.oneOf ? null : row.slots.length ? (
+      <span className="mt-1 flex flex-wrap gap-1">
+        {row.slots.map((slot) => (
+          <button
+            key={slot.group.choice.key}
+            type="button"
+            disabled={controlsDisabled || (!slot.active && !slot.move)}
+            aria-pressed={slot.active}
+            aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
+            onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
+            className={`rounded-md border px-1 py-0.5 disabled:pointer-events-none disabled:opacity-50 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
+          >
+            {slot.active || !slot.move ? (
+              <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>
+            ) : (
+              <Delta move={slot.move} weapon={row.key} riders={row.riders} />
+            )}
+          </button>
+        ))}
+      </span>
+    ) : row.ways.length ? (
+      <span className="mt-1 flex flex-col items-start gap-1">
+        {row.ways.map((move) => (
+          <button
+            key={`${move.choice.key}/${move.optionId}`}
+            type="button"
+            disabled={controlsDisabled}
+            onClick={() => take(move, row.key)}
+            className="rounded-md border border-edge px-1 py-0.5 hover:bg-raised"
+          >
+            {/* A weapon held already shows the one it would add as well. */}
+            <Delta move={move} weapon={row.count ? '' : row.key} riders={row.riders} />
+          </button>
+        ))}
+      </span>
+    ) : !row.count && !row.tap ? (
+      <span className="mt-0.5 block font-rules text-2xs text-faint">not with this loadout</span>
+    ) : (
+      marks
+    )
+    const shown =
+      !row.oneOf && change?.key === row.key && change.elsewhere === elsewhere && (change.gains.length > 0 || change.losses.length > 0)
+    return (
+      <Fragment key={row.key}>
+        <WargearRow
+          name={row.name}
+          pieces={row.pieces}
+          count={row.count}
+          points={row.points || undefined}
+          each={false}
+          weapons={weapons}
+          abilities={abilities}
+          rules={rules}
+          annotation={
+            <>
+              {annotation}
+              {row.tap ? optionNote?.(row.tap.choice.key, row.tap.optionId) : null}
+            </>
+          }
+          optional={row.optional}
+          onSelect={row.tap && !controlsDisabled ? () => take(row.tap!, row.key) : undefined}
+          // A weapon nothing can replace is carried, not chosen, so it reads as a count rather than a selection.
+          highlightSelection={!row.fixed}
+          control={
+            row.fixed ? undefined : row.slots.length && !row.count ? (
+              <span />
+            ) : (
+              <TakenMark optional={row.optional && !row.oneOf} taken={row.count > 0} count={row.count} />
+            )
+          }
+        />
+        {shown ? (
+          <li className="-mt-2 flex flex-wrap items-center gap-1 rounded-b-lg border border-t-0 border-edge bg-raised px-2.5 py-1.5 font-rules text-2xs">
+            <span className="text-faint">Changed:</span>
+            <Chips gains={change.gains} losses={change.losses} />
+            {points !== change.points ? (
+              <span className="readout text-info">
+                {points > change.points ? '+' : '−'}
+                {Math.abs(points - change.points)} pts
+              </span>
+            ) : null}
+            <button
+              type="button"
+              disabled={controlsDisabled}
+              onClick={undo}
+              className="ml-auto rounded-md border border-info/50 px-2 py-0.5 text-info hover:bg-info/10"
+            >
+              Undo
+            </button>
+          </li>
+        ) : null}
+      </Fragment>
+    )
+  }
+
   return (
     <section>
       {named ? (
@@ -89,99 +189,22 @@ export function SwapCard({
       ) : null}
       <ul className="space-y-3">
         {rows.map((row, index) => {
-          const heading = !compact && (index === 0 || rows[index - 1]!.band !== row.band)
-          const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} riders={row.riders} /> : null
-          const annotation = row.slots.length ? (
-            <span className="mt-1 flex flex-wrap gap-1">
-              {row.slots.map((slot) => (
-                <button
-                  key={slot.group.choice.key}
-                  type="button"
-                  disabled={controlsDisabled || (!slot.active && !slot.move)}
-                  aria-pressed={slot.active}
-                  aria-label={`${row.name} instead of ${slot.group.gone[0]}`}
-                  onClick={() => (slot.active || !slot.move ? undefined : take(slot.move, row.key))}
-                  className={`rounded-md border px-1 py-0.5 disabled:pointer-events-none disabled:opacity-50 ${slot.active ? 'border-parchment/60 bg-parchment/10' : 'border-edge hover:bg-raised'}`}
-                >
-                  {slot.active || !slot.move ? (
-                    <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>
-                  ) : (
-                    <Delta move={slot.move} weapon={row.key} riders={row.riders} />
-                  )}
-                </button>
-              ))}
-            </span>
-          ) : row.ways.length ? (
-            <span className="mt-1 flex flex-col items-start gap-1">
-              {row.ways.map((move) => (
-                <button
-                  key={`${move.choice.key}/${move.optionId}`}
-                  type="button"
-                  disabled={controlsDisabled}
-                  onClick={() => take(move, row.key)}
-                  className="rounded-md border border-edge px-1 py-0.5 hover:bg-raised"
-                >
-                  {/* A weapon held already shows the one it would add as well. */}
-                  <Delta move={move} weapon={row.count ? '' : row.key} riders={row.riders} />
-                </button>
-              ))}
-            </span>
-          ) : !row.count && !row.tap ? (
-            <span className="mt-0.5 block font-rules text-2xs text-faint">not with this loadout</span>
-          ) : (
-            marks
-          )
-          const shown = change?.key === row.key && change.elsewhere === elsewhere && (change.gains.length > 0 || change.losses.length > 0)
+          const heading =
+            !compact && (index === 0 || rows[index - 1]!.band !== row.band) ? (
+              <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{row.band}</li>
+            ) : null
+          if (!row.oneOf)
+            return (
+              <Fragment key={row.key}>
+                {heading}
+                {item(row)}
+              </Fragment>
+            )
+          if (rows[index - 1]?.oneOf === row.oneOf) return null
           return (
-            <Fragment key={row.key}>
-              {heading ? <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{row.band}</li> : null}
-              <WargearRow
-                name={row.name}
-                pieces={row.pieces}
-                count={row.count}
-                points={row.points || undefined}
-                each={false}
-                weapons={weapons}
-                abilities={abilities}
-                rules={rules}
-                annotation={
-                  <>
-                    {annotation}
-                    {row.tap ? optionNote?.(row.tap.choice.key, row.tap.optionId) : null}
-                  </>
-                }
-                optional={row.optional}
-                onSelect={row.tap && !controlsDisabled ? () => take(row.tap!, row.key) : undefined}
-                // A weapon nothing can replace is carried, not chosen, so it reads as a count rather than a selection.
-                highlightSelection={!row.fixed}
-                control={
-                  row.fixed ? undefined : row.slots.length && !row.count ? (
-                    <span />
-                  ) : (
-                    <TakenMark optional={row.optional} taken={row.count > 0} count={row.count} />
-                  )
-                }
-              />
-              {shown ? (
-                <li className="-mt-2 flex flex-wrap items-center gap-1 rounded-b-lg border border-t-0 border-edge bg-raised px-2.5 py-1.5 font-rules text-2xs">
-                  <span className="text-faint">Changed:</span>
-                  <Chips gains={change.gains} losses={change.losses} />
-                  {points !== change.points ? (
-                    <span className="readout text-info">
-                      {points > change.points ? '+' : '−'}
-                      {Math.abs(points - change.points)} pts
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    disabled={controlsDisabled}
-                    onClick={undo}
-                    className="ml-auto rounded-md border border-info/50 px-2 py-0.5 text-info hover:bg-info/10"
-                  >
-                    Undo
-                  </button>
-                </li>
-              ) : null}
+            <Fragment key={row.oneOf}>
+              {heading}
+              <OneOf id={row.oneOf}>{rows.filter((other) => other.oneOf === row.oneOf).map((other) => item(other))}</OneOf>
             </Fragment>
           )
         })}
@@ -242,5 +265,15 @@ export function Chips({ gains, losses }: { gains: SwapMove['gains']; losses: Swa
         </span>
       ))}
     </>
+  )
+}
+
+/** Add-ons that exclude each other: one box of their answers, each pressed in place of the one taken. */
+export function OneOf({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <li className="space-y-1.5 rounded-xl border border-edge p-2" data-one-of={id}>
+      <p className="px-0.5 font-rules text-xs text-dim">One of these</p>
+      <ul className="space-y-2">{children}</ul>
+    </li>
   )
 }

@@ -100,7 +100,52 @@ const card = (fixed: string[], choices: LoadoutChoice[], counts: Record<string, 
   } satisfies LoadoutModel,
 })
 
+/** An Impulsor: a sponson swap, one of four arrays on top, and a heavy stubber that can join any of them. */
+const impulsor = (arrays = '') => {
+  const arrayGroup = {
+    ...group('wargear', 'wargear', ['Bellicatus Missile Array', 'Orbital Comms Array', 'Ironhail Skytalon Array', 'Shield Dome'], arrays),
+    addsOnly: true as const,
+  }
+  arrayGroup.options[1]!.points = 10
+  const { model, choices } = card(
+    ['Storm Bolters', 'Armoured Hull'],
+    [
+      group('sponsons', 'Storm Bolters', ['Fragstorm Grenade Launchers']),
+      arrayGroup,
+      { ...group('stubber', 'wargear', ['Ironhail Heavy Stubber']), addsOnly: true },
+    ],
+  )
+  const impulsorWeapons = [
+    ...[
+      'Storm Bolters',
+      'Fragstorm Grenade Launchers',
+      'Bellicatus Missile Array',
+      'Ironhail Skytalon Array',
+      'Ironhail Heavy Stubber',
+    ].map((name) => profile(name, 'Ranged Weapons')),
+    profile('Armoured Hull', 'Melee Weapons'),
+  ]
+  return weaponSwaps(model, choices, impulsorWeapons)
+}
+
 describe('weapon swaps', () => {
+  it('keeps a choice of one add-on together, apart from an add-on of its own', () => {
+    expect(impulsor().map((row) => [row.name, row.oneOf ?? null])).toEqual([
+      ['Storm Bolters', null],
+      ['Fragstorm Grenade Launchers', null],
+      ['Ironhail Heavy Stubber', null],
+      ['Armoured Hull', null],
+      ['Bellicatus Missile Array', 'wargear'],
+      ['Orbital Comms Array', 'wargear'],
+      ['Ironhail Skytalon Array', 'wargear'],
+      ['Shield Dome', 'wargear'],
+    ])
+  })
+
+  it('prices each answer of a choice of one while another is taken', () => {
+    expect(impulsor('Bellicatus Missile Array').find((row) => row.name === 'Orbital Comms Array')?.points).toBe(10)
+  })
+
   it('reads a character whose other group only adds wargear', () => {
     expect(drawsWith(addOn())).toBe(true)
   })

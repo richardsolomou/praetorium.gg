@@ -10,7 +10,7 @@ Press a weapon to take it. Before you press, the marks under it show what comes 
 
 Where several models or mounts can take a weapon, it has minus and plus buttons, and the weapon it replaces counts what's left, such as **7 of 9**. A line above says how many the unit can take, such as one of each and two in all per 10 models, and counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
 
-Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. Wargear that only adds, such as a Resurrection Orb, has a dashed edge and a square tick; press it again to take it off. Weapons nothing can replace are listed with their count and nothing to press.
+Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. Wargear that only adds, such as a Hunter-killer missile, has a dashed edge and a square tick; press it again to take it off. Where a unit can add only one of several, such as an Impulsor's four arrays, they share a box headed **One of these**: press one to take it instead of the one taken, or press it again to take it off. Weapons nothing can replace are listed with their count and nothing to press.
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
 

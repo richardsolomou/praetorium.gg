@@ -61,6 +61,8 @@ export type SwapRow = {
   pieces?: string[]
   /** Those riders, which its marks need not offer again as gains. */
   riders?: string[]
+  /** The add-on group this row is one answer of, where the group has room for one of several. */
+  oneOf?: string
 }
 
 export const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
@@ -385,7 +387,46 @@ export function weaponSwaps(
         : 0,
     }
   })
-  return withRiders(rows, groups, model, now).sort((left, right) => BANDS.indexOf(left.band) - BANDS.indexOf(right.band))
+  return pickOne(withRiders(rows, groups, model, now), groups)
+}
+
+/**
+ * Rows in band order, with each add-on group that has room for one of several kept together at the end of its band, so
+ * its answers read as one choice: among wargear where its options fall in different bands, as an Impulsor's four arrays.
+ */
+function pickOne(rows: SwapRow[], groups: readonly SwapGroup[]): SwapRow[] {
+  // A row is a weapon, not an answer, so only answers of one piece each are boxed as the choice they are.
+  const exclusive = groups.filter(
+    ({ choice }) =>
+      choice.addsOnly &&
+      choice.room === 1 &&
+      choice.options.length > 1 &&
+      choice.options.every((option) => partsOf(option.name).length === 1),
+  )
+  const keysOf = (choice: LoadoutChoice) =>
+    new Set(choice.options.flatMap((option) => partsOf(option.name).map((part) => wargearKey(partWeapon(part).name))))
+  const owner = (row: SwapRow) => exclusive.findIndex(({ choice }) => keysOf(choice).has(row.key))
+  const bandOfGroup = exclusive.map((_, at) => {
+    const bands = new Set(rows.filter((row) => owner(row) === at).map((row) => row.band))
+    return bands.size === 1 ? [...bands][0]! : 'Wargear'
+  })
+  return rows
+    .map((row) => {
+      const at = owner(row)
+      if (at < 0) return row
+      const { choice } = exclusive[at]!
+      // Each answer says what it costs, taken or not, since taking one only ever puts down another of the same box.
+      const option = choice.options.find((candidate) =>
+        partsOf(candidate.name).some((part) => wargearKey(partWeapon(part).name) === row.key),
+      )
+      return { ...row, band: bandOfGroup[at]!, oneOf: choice.key, points: option?.points ?? 0 }
+    })
+    .sort(
+      (left, right) =>
+        BANDS.indexOf(left.band) - BANDS.indexOf(right.band) ||
+        (left.oneOf ? 1 + exclusive.findIndex(({ choice }) => choice.key === left.oneOf) : 0) -
+          (right.oneOf ? 1 + exclusive.findIndex(({ choice }) => choice.key === right.oneOf) : 0),
+    )
 }
 
 /**

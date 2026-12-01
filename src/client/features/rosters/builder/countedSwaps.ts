@@ -28,7 +28,13 @@ export type CountedRow = { option: LoadoutOption; mode: CountedMode; gone: { nam
 /** A cap the rows under it share, said before the first press and counted as presses land. */
 export type CapLine = { text: string; taken: number; of: number }
 
-export type CountedGroup = { choice: LoadoutChoice; line: CapLine | null; rows: CountedRow[] }
+export type CountedGroup = {
+  choice: LoadoutChoice
+  line: CapLine | null
+  rows: CountedRow[]
+  /** Add-ons that exclude each other, drawn as one box of their answers. */
+  oneOf: boolean
+}
 
 export type CountedEntry =
   /** `answers` is the either-or group this weapon is the standing answer to, where pressing it puts that group's answer down. */
@@ -58,11 +64,7 @@ function modeOf(choice: LoadoutChoice, option: LoadoutOption, bodies: number): C
 
 function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number): CapLine | null {
   const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
-  // Add-ons that exclude each other say so before one is taken.
-  if (!scored.length)
-    return choice.addsOnly && choice.room === 1 && rows.length > 1 && rows.every((row) => row.mode === 'pick')
-      ? { text: 'One of these', taken: sum(rows.map((row) => row.option.count)), of: 1 }
-      : null
+  if (!scored.length) return null
   const ids = scored.map((row) => row.option.id)
   const caps = (choice.caps ?? []).filter((cap) => cap.choices.some((id) => ids.includes(id)))
   const singles = caps.filter((cap) => cap.choices.length === 1)
@@ -116,7 +118,8 @@ export function countedCard(
       const gone = (choice.replaces ?? []).map((piece) => ({ ...piece, count: piece.count * (mode === 'whole' ? holders : 1) }))
       return { option, mode, gone }
     })
-    return { choice, rows, line: capLine(choice, rows, bodies) }
+    const oneOf = Boolean(choice.addsOnly) && choice.room === 1 && rows.length > 1 && rows.every((row) => row.mode === 'pick')
+    return { choice, rows, line: capLine(choice, rows, bodies), oneOf }
   })
   const replacing = (name: string) => built.filter(({ choice }) => choice.replaces?.some((piece) => sameWargear(piece.name, name)))
   const placed = new Set<CountedGroup>()

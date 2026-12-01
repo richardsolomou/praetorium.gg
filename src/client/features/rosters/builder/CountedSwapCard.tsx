@@ -3,7 +3,7 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { modelCount } from './loadoutModel'
 import { type OptionNote, PoolStepper, WargearRow } from './LoadoutControls'
-import { Chips, TakenMark } from './SwapCard'
+import { Chips, OneOf, TakenMark } from './SwapCard'
 import { useCompactLoadout } from './compactLoadout'
 import { type CapLine, countedCard, type CountedGroup, type CountedRow, oneLess, oneMore, wholeSquad, wholeSquadDown } from './countedSwaps'
 
@@ -72,7 +72,7 @@ export function CountedSwapCard({
         ? answer(choice, '')
         : undefined
 
-  const row = (choice: LoadoutChoice, { option, mode, gone }: CountedRow) => {
+  const row = ({ choice, oneOf }: CountedGroup, { option, mode, gone }: CountedRow) => {
     const taken = option.count > 0
     const add = mode === 'step' || mode === 'toggle' ? press(choice, oneMore(choice, option)) : undefined
     const remove = mode === 'step' || mode === 'toggle' ? press(choice, oneLess(option)) : undefined
@@ -127,7 +127,12 @@ export function CountedSwapCard({
               onRemove={remove}
             />
           ) : (
-            <TakenMark optional={Boolean(choice.addsOnly)} taken={taken} count={option.count} />
+            <TakenMark
+              // An answer of add-ons that exclude each other is one choice, so it is marked round like a swap.
+              optional={Boolean(choice.addsOnly) && !oneOf}
+              taken={taken}
+              count={option.count}
+            />
           )
         }
         {...described}
@@ -177,15 +182,19 @@ export function CountedSwapCard({
                   }
                   {...described}
                 />
+              ) : entry.group.oneOf ? (
+                <OneOf key={entry.group.choice.key} id={entry.group.choice.key}>
+                  {entry.group.rows.map((counted) => row(entry.group, counted))}
+                </OneOf>
               ) : (
                 <Fragment key={entry.group.choice.key}>
                   {/* A cap line heads the rows it counts; answers given once, as a whole squad's, sit above it. */}
                   {entry.group.rows.some(counts)
-                    ? entry.group.rows.filter((counted) => !counts(counted)).map((counted) => row(entry.group.choice, counted))
+                    ? entry.group.rows.filter((counted) => !counts(counted)).map((counted) => row(entry.group, counted))
                     : null}
                   {entry.group.line ? <Cap line={entry.group.line} /> : null}
                   {(entry.group.rows.some(counts) ? entry.group.rows.filter(counts) : entry.group.rows).map((counted) =>
-                    row(entry.group.choice, counted),
+                    row(entry.group, counted),
                   )}
                 </Fragment>
               ),
