@@ -386,9 +386,10 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .locator('[data-unit="Impulsor"]')
     .getByRole('button', { name: /^Impulsor/ })
     .click()
-  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Select Fragstorm Grenade Launchers', exact: true }).click())
-  await expect(loadout.getByLabel('Fragstorm Grenade Launchers count', { exact: true })).toHaveText('1')
+  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the swaps card
+  // takes the launchers with a press on their row.
+  await waitForRosterSave(page, () => loadout.locator('li[role="button"][aria-label="Fragstorm Grenade Launchers"]').click())
+  await expect(page.locator('[data-unit="Impulsor"]')).toContainText('Fragstorm Grenade Launchers')
   await expect(loadout.getByRole('listitem', { name: 'Fragstorm Grenade Launchers', exact: true })).toHaveCount(1)
   await expect(loadout.getByText('2× Fragstorm Grenade Launchers', { exact: true })).toHaveCount(0)
 
