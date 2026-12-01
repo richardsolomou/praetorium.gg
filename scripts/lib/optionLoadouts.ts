@@ -14,10 +14,10 @@ type Entry = LegacyOptions[string]
 export type KeyReading =
   | { status: 'match' | 'fielded' | 'unread' }
   | { status: 'copies'; size: number }
-  | { status: 'differs' | 'core-count'; size: number; vs: string; bsdata: string }
+  | { status: 'differs'; size: number; vs: string; bsdata: string }
 export type BaseReading =
   | { status: 'match' | 'unread' }
-  | { status: 'differs' | 'core-count' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
+  | { status: 'differs' | 'ruled'; size: number; vs: string; bsdata: string; detail: string; why?: string }
 /** A difference a base may keep: the map key of its entry, a pattern for `BaseReading.detail`, and the card that shows it. */
 export type Ruling = { entry: string; detail: RegExp; why: string }
 
@@ -33,38 +33,11 @@ const written = (bag: Bag) =>
     .join(', ')
 
 /**
- * A selection with each collective entry counted for every copy of the entries above its nearest entry, groups between
- * them read through, as BattleScribe stores it: a collective entry's count is the total across that entry's count alone
- * (three Wardens' three spears, eighteen Shock Troopers' eighteen lasguns), and what a collective entry holds counts as
- * one copy of it. `fieldedCount` reads every collective count as the unit's total instead, so two Sergeants' laspistols,
- * one in each Sergeant's bundle, read as one; this reading tells that core miscount from a map fault. `outer` multiplies
- * the counts of the entries above `nearest`, the count of the entry `selection` is or sits in.
- */
-function perCarrier(selection: Selection, index: CatalogueIndex, outer = 1, nearest = selection.count ?? 1): Selection {
-  return {
-    ...selection,
-    selections: selection.selections?.map((child) => {
-      const definition = index.definitions.get(child.id)
-      const held = definition ? definitionAndTarget(definition, index) : []
-      const collective = held.some((part) => 'collective' in part && part.collective)
-      const group = definition !== undefined && resolve(definition, index).type === undefined
-      const read = group
-        ? perCarrier(child, index, outer, nearest)
-        : collective
-          ? perCarrier(child, index, outer, 1)
-          : perCarrier(child, index, outer * nearest, child.count ?? 1)
-      return collective ? { ...read, count: (child.count ?? 1) * outer } : read
-    }),
-  }
-}
-
-/**
  * Reads mapped `options.json` keys for the loadout gate (`scripts/checkOptionLoadouts.ts`): a key whose choice is in its
  * datasheet's first fielding passes, as the reader counts its spreads from there; any other is read through the map for a
  * BSData pick that takes it, its choice opened by the option above it, and the VS Data wargear that gives is compared with
- * BSData's for the same pick as players see it (`wargearOf`), through the reviewed spellings. A key that differs only by
- * `fieldedCount`'s collective miscount is a `core-count` case, not a map fault. A pick the map leaves unread falls back to
- * the catalogue.
+ * BSData's for the same pick as players see it (`wargearOf`), through the reviewed spellings. A pick the map leaves unread
+ * falls back to the catalogue.
  */
 export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinitions) {
   const bsdataBag = (selection: Selection, known: ReadonlySet<string>) => {
@@ -188,13 +161,12 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const known = vsKnownWargear(definitions, entry.unit)
     const vs = vsBag(entry.unit, models, reading.selections)
     const bsdata = bsdataBag(built.selection, known)
-    const counted = bsdataBag(perCarrier(built.selection, index), known)
     const less = (from: Bag, by: Bag) => {
       const difference: Bag = new Map(from)
       for (const [name, n] of by) add(difference, name, -n)
       return written(difference)
     }
-    return { vs: written(vs), bsdata: written(bsdata), gap: less(vs, bsdata), counted: less(vs, counted) }
+    return { vs: written(vs), bsdata: written(bsdata), gap: less(vs, bsdata) }
   }
 
   /**
@@ -241,7 +213,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     if (!read || !plain) return { status: 'unread' }
     if (read.gap === plain.gap) return { status: 'match' }
     const size = at.size.models
-    return { status: read.counted === plain.counted ? 'core-count' : 'differs', size, vs: read.vs, bsdata: read.bsdata }
+    return { status: 'differs', size, vs: read.vs, bsdata: read.bsdata }
   }
 
   const baseOf = (mapKey: string) => {
@@ -252,8 +224,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   /**
    * A mapped `base` read for BSData's first fielding at every size the datasheet takes: its choices through the map, the
    * VS Data gear that gives against BSData's, through the reviewed spellings. The first size that differs is reported
-   * with the difference, VS Data's count less BSData's for each item, which a ruling for the entry may excuse; one that
-   * differs only by `fieldedCount`'s collective miscount is a `core-count` case.
+   * with the difference, VS Data's count less BSData's for each item, which a ruling for the entry may excuse.
    */
   const readBase = (entry: Entry, mapKey: string, rulings: readonly Ruling[]): BaseReading => {
     const entryId = datasheetOf(mapKey)
@@ -288,11 +259,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
         .map(([name, n]) => `${n > 0 ? '+' : ''}${n}x ${name}`)
         .join(', ')
       const ruling = rulings.find((candidate) => candidate.entry === mapKey && candidate.detail.test(detail))
-      const status = ruling
-        ? 'ruled'
-        : written(bsdataBag(perCarrier(built.selection, index), known)) === written(vs)
-          ? 'core-count'
-          : 'differs'
+      const status = ruling ? 'ruled' : 'differs'
       return { status, size, vs: written(vs), bsdata: written(bsdata), detail, why: ruling?.why }
     }
     return { status: read ? 'match' : 'unread' }
@@ -300,7 +267,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
 
   /**
    * A key read at the datasheet's first size and at the largest other size VS Data fields: the first that differs, else
-   * a core-count case, else a match where either size reads it, else `fielded` where it is the fielding's own option.
+   * a match where either size reads it, else `fielded` where it is the fielding's own option.
    */
   const read = (entry: Entry, mapKey: string, key: string): KeyReading => {
     const entryId = datasheetOf(mapKey)
@@ -313,7 +280,6 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     const readings = [first, ...(second ? [second] : [])].map((at) => keyAt(entry, mapKey, key, first, at))
     return (
       readings.find(({ status }) => status === 'differs') ??
-      readings.find(({ status }) => status === 'core-count') ??
       readings.find(({ status }) => status === 'copies') ??
       readings.find(({ status }) => status === 'match') ??
       readings.find(({ status }) => status === 'fielded') ?? { status: 'unread' }
