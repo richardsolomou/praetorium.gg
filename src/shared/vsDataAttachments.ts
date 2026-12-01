@@ -188,20 +188,6 @@ export function vsTransportsIndex(
   return transports
 }
 
-/** Each transport's Firing Deck in one rules version, from VS Data's records. */
-export function vsFiringDecksIndex(
-  definitions: VsDataDefinitions,
-  units: Readonly<Record<string, string>>,
-  edition: string | null,
-): Record<string, number> {
-  const decks: Record<string, number> = {}
-  for (const [entryId, unit] of datasheetUnits(units, edition)) {
-    const deck = fielded(definitions, unit) ? definitions.get('transport-profile', unit)?.data.firingDeck : undefined
-    if (deck !== undefined) decks[entryId] = deck
-  }
-  return decks
-}
-
 /** Each datasheet's VS Data unit; its readers look a datasheet up without a book, so a book key (`<book>/<ID>`) has none. */
 const datasheetUnits = (units: Readonly<Record<string, string>>, edition: string | null) =>
   new Map([...idsIn(units, edition)].filter(([key]) => !key.includes('/')))

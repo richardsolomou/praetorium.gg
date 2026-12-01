@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] The Doomhammer's Firing Deck reads 12, not 6.
+[reference] A transport's Firing Deck reads VS Data's number in every rules version, such as the Doomhammer's 12.

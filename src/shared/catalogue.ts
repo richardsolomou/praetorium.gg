@@ -64,7 +64,8 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
+import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
@@ -870,15 +871,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
         withVsFiringDeck(
           vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
-          loaded.vsProfiles?.firingDecks?.[entryId],
+          vsFiringDeckOf(loaded, catalogueId, entryId),
         ),
         grantedAbilities,
       ),
-      (profileId) => {
-        const links = loaded.vsRoster?.abilities
-        const record = links && vsDataRecordOfBsdata(links.records, profileId, entryId)
-        return record?.startsWith('ability:') ? record : undefined
-      },
+      (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
     ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
@@ -1794,6 +1791,27 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
       return linked.has(name(ability)) && !ability.models ? [] : [ability]
     }),
   ]
+}
+
+/**
+ * The VS Data ability a profile on the datasheet stands for, as its summary reads it: a record shared from another unit
+ * is the book's own unit's record of that rule where it has one, as a chaos book's Titan reads its Chaos Titan's.
+ */
+function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
+  const roster = loaded.vsRoster
+  const links = roster?.abilities
+  const record = links && vsDataRecordOfBsdata(links.records, profileId, entryId)
+  if (!record?.startsWith('ability:')) return undefined
+  const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
+  const own = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
+  return own && links.names[own] ? `ability:${own}` : record
+}
+
+/** A transport's Firing Deck in the datasheet's own rules version, by VS Data. */
+function vsFiringDeckOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const roster = loaded.vsRoster
+  const unit = roster && inBook(roster.units, catalogueId, entryId)
+  return unit ? vsRosterDefinitions(roster).get('transport-profile', unit)?.data.firingDeck : undefined
 }
 
 /** The core Firing Deck the catalogue links, numbered as VS Data numbers the transport's. */

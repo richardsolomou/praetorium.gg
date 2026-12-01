@@ -63,7 +63,7 @@ describe('the transport section of a unit VS Data both types the capacity of and
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'blackstar') },
-        createElement(TransportRule, { text: 'Carries twelve models.', catalogueId: 'cat', entryId: 'blackstar' }),
+        createElement(TransportRule, { text: 'Carries twelve models.', catalogueId: 'cat', entryId: 'blackstar', abilities: [] }),
       ),
     ),
   )

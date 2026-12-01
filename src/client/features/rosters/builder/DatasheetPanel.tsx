@@ -145,7 +145,7 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} />
+      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
         <div className="border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
@@ -366,13 +366,14 @@ export function TransportRule({
   text,
   catalogueId,
   entryId,
+  abilities,
 }: {
   text: string | null
   catalogueId: string
   entryId: string
-  abilities?: readonly Pick<Datasheet['abilities'][number], 'name'>[]
+  abilities: readonly Pick<Datasheet['abilities'][number], 'name'>[]
 }) {
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text))
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities)
   if (!capacity) return null
   return (
     <section>

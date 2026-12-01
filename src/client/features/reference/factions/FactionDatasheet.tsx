@@ -598,7 +598,7 @@ export function TransportReference({
   entryId?: string
 }) {
   const shown = transport && separateTransport({ transport, abilities })
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown))
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown), abilities)
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
   if (!capacity) return transport ? anchors : null
   return (
