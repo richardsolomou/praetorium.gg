@@ -166,7 +166,8 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
     link.click()
   })
   await expect(page).toHaveURL(staleBuildMarker)
-  expect(await page.evaluate(() => 'previousDocument' in window)).toBe(false)
+  // The reload can still be replacing the document as the URL changes, which tears down an evaluate in flight.
+  await expect.poll(() => page.evaluate(() => 'previousDocument' in window)).toBe(false)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1200)
   await screenshot(page, 'stale-tab-reopened.png')
   await page.goBack()
