@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.287.9 (2026-12-01)
+
+### Patch Changes
+
+- 5f5fa8e: [rosters] A Terminator Sergeant's Thunder Hammer and Storm Shield now show as one choice, as they are always taken together.
+- 8c2804b: [app] On a phone, the tab you tap lights up straight away instead of once its screen has loaded.
+- 81d5b15: [app] Home, Rosters and Battles open faster when you switch between them, most of all on a phone.
+- 47943b6: [app] A screen you opened in the last half hour shows again at once when you come back to it, and updates in place.
+
 ## 0.287.8 (2026-12-01)
 
 ### Patch Changes
