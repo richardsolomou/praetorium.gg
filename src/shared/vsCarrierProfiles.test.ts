@@ -91,6 +91,45 @@ it('fires a Hunter mode VS Data limits to some targets against those targets alo
   expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['MONSTER', 'VEHICLE']])
 })
 
+describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
+  const fist = (id: string, extra: object = {}) => ({
+    id,
+    name: 'Chainfist',
+    melee: true,
+    keys: ['chainfist', 'chainfistmelee'],
+    wargear: 'vs-fist',
+    values: {},
+    ...extra,
+  })
+  const catalogueFist = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
+  const printedFists = [catalogueFist('std', '➤ Chainfist - Standard'), catalogueFist('hunt', '➤ Chainfist - Hunter: Monster/Vehicle')]
+  const carriers = [
+    { name: 'Terminator', models: 1, weapons: [{ name: 'Chainfist', count: 1, profileIds: ['std', 'hunt'], wargear: ['vs-fist'] }] },
+  ]
+  const firedFrom = (weapons: ReturnType<typeof fist>[]) =>
+    (
+      vsDataFiring(
+        { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons } } },
+        'book',
+        'entry',
+        carriers,
+        printedFists,
+      )?.weapons ?? printedFists
+    ).map((weapon) => [weapon.name, hunterTargets(weapon.name)])
+
+  it('fires the catalogue’s profiles, its Hunter mode limited to its targets', () =>
+    expect(firedFrom([fist('vs-standard'), fist('vs-hunter')])).toEqual([
+      ['➤ Chainfist - Standard', null],
+      ['➤ Chainfist - Hunter: Monster/Vehicle', ['Monster', 'Vehicle']],
+    ]))
+
+  it('fires VS Data’s profiles where VS Data limits one of them to its targets', () =>
+    expect(firedFrom([fist('vs-standard'), fist('vs-hunter', { onlyAgainst: ['MONSTER', 'VEHICLE'] })])).toEqual([
+      ['Chainfist', null],
+      ['Chainfist (Hunter: MONSTER/VEHICLE)', ['MONSTER', 'VEHICLE']],
+    ]))
+})
+
 describe('a VS pick defending on VS Data’s own stat lines, each model on its line by its VS Data ID', () => {
   type Line = VsProfilesIndex['lines'][string]['unit'][number]
   const line = (id: string, models: string[], wounds: string, saves: Line['saves'] = []): Line => ({
