@@ -1,7 +1,7 @@
 import { groupBy, RecentlyUsed, remember, uniqueBy } from './collections'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
-import { carrierModelProfiles, combatEquipmentMatches, type CombatCarrier } from './combatLoadout'
+import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
 import { combatKeyword, combatKeywordApplies, normalizeCombatKeyword as normalized } from './combatKeywords'
@@ -44,9 +44,7 @@ export function combatTarget(
   )
     return refuse('This unit has an unsupported invulnerable save.')
   if (!profiles.length) return refuse('This unit has no model profiles.')
-  const placed = (carrier: CombatCarrier) =>
-    sheet.defence && carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier
-  const carried = carriers.map((carrier) => carrierModelProfiles(placed(carrier), profiles))
+  const carried = carriers.map((carrier) => carrierModelProfiles(sheet.defence ? defendingCarrier(carrier) : carrier, profiles))
   // A model whose profile prints no Toughness, Save or Wounds, as a Tidewall's Defence Platform, is no target.
   const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
   const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))

@@ -38,6 +38,10 @@ const profileStats = (name: string, values: readonly string[]) => JSON.stringify
 
 type ModelProfile = Pick<StructuredDatasheetProfile, 'id' | 'name'> & { values: readonly { value: string; baseValue?: string }[] }
 
+/** A VS pick's carrier as it stands on the `defence` lines it defends on (`defenceProfileIds`), else as it is. */
+export const defendingCarrier = (carrier: CombatCarrier): CombatCarrier =>
+  carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier
+
 /** The indexes of the datasheet's model profiles a carrier's models use. */
 export function carrierModelProfiles(carrier: CombatCarrier, profiles: readonly ModelProfile[]) {
   const where = (matches: (profile: ModelProfile) => boolean) => profiles.flatMap((profile, index) => (matches(profile) ? [index] : []))

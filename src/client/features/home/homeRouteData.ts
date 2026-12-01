@@ -67,6 +67,8 @@ export async function loadHome(queryClient: QueryClient) {
         () => undefined,
       ),
     )
+  // A return to home within the app shows what it already holds at once, and the page refreshes it in place.
+  const held = (queryKey: readonly unknown[]) => queryClient.getQueryData(queryKey) !== undefined
   await Promise.all([
     timed('publicBattles', queryClient.infiniteQuery({ ...publicBattlesQuery(), staleTime: 'static' })),
     // Battle rows name their battlefield from it; without it the rows can only add it after hydration.
@@ -76,18 +78,19 @@ export async function loadHome(queryClient: QueryClient) {
     ),
     timed('me', queryClient.query({ ...meQuery(), staleTime: 'static' })).then((me): Promise<unknown> => {
       if (!me) return timed('standings', queryClient.query({ ...standingsQuery(), staleTime: 'static' }))
-      withinBudget(
-        Promise.all([playerProfile({ data: { userId: me.id } }), playerRankings({ data: { userId: me.id } })]),
-        ([profile, rankings]) => {
-          queryClient.setQueryData(playerProfileQuery(me.id).queryKey, profile)
-          queryClient.setQueryData(playerRankingsQuery(me.id).queryKey, rankings)
-        },
-      )
+      if (!held(playerProfileQuery(me.id).queryKey) || !held(playerRankingsQuery(me.id).queryKey))
+        withinBudget(
+          Promise.all([playerProfile({ data: { userId: me.id } }), playerRankings({ data: { userId: me.id } })]),
+          ([profile, rankings]) => {
+            queryClient.setQueryData(playerProfileQuery(me.id).queryKey, profile)
+            queryClient.setQueryData(playerRankingsQuery(me.id).queryKey, rankings)
+          },
+        )
       return Promise.all([
         timed('myBattles', queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' })),
         timed('friendBattles', queryClient.infiniteQuery({ ...friendBattlesQuery(), staleTime: 'static' })),
         timed('homeRosters', queryClient.query({ ...homeRostersQuery(), staleTime: 'static' })).then((home) => {
-          if (!home.count) return
+          if (!home.count || held(savedRosterChangedIdsQuery().queryKey)) return
           withinBudget(savedRosterChangedIds(), (ids) => queryClient.setQueryData(savedRosterChangedIdsQuery().queryKey, ids))
         }),
         timed('sealedEvents', queryClient.query({ ...sealedEventsQuery(), staleTime: 'static' })),

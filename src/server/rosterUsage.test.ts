@@ -329,6 +329,13 @@ describe('the wounds a battle freezes for a VS pick', () => {
     typeName: 'Unit',
     characteristics: [{ name: 'W', typeId: 'w', $text: wounds }],
   })
+  const vsLine = (id: string, name: string, modelIds: string[]) => ({
+    id,
+    name,
+    modelIds,
+    values: { toughness: '5', save: '2+', wounds: '3' },
+    saves: [],
+  })
   const hidden = (id: string, name: string) => ({
     ...ability(id, name),
     modifiers: [{ type: 'set' as const, field: 'hidden', value: true }],
@@ -357,6 +364,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
                   cost('host.broadsides', 1),
                   cost('host.guards', 3),
                   cost('host.wardens', 5),
+                  cost('host.packs', 5),
+                  cost('host.teams', 3),
                 ],
               },
             ],
@@ -370,6 +379,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
             'host.broadsides': record('Broadsides', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
             'host.guards': record('Guards', { faction: 'host', keywords: ['INFANTRY'], sizes: [3] }),
             'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+            'host.packs': record('Packs', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+            'host.teams': record('Teams', { faction: 'host', keywords: ['INFANTRY'], sizes: [3], wargear: { 'host.teams.banner': 1 } }),
           },
           model: {
             'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }),
@@ -395,6 +406,10 @@ describe('the wounds a battle freezes for a VS pick', () => {
               wargear: { 'host.wardens.claws': 1 },
             }),
             'host.wardens.terminator': record('Terminator', { unit: 'host.wardens', min: 4, max: 4, wargear: { 'host.wardens.claws': 1 } }),
+            'host.packs.leader': record('Pack Leader', { unit: 'host.packs', min: 1, max: 1, wargear: { 'host.packs.claws': 1 } }),
+            'host.packs.terminator': record('Pack Terminator', { unit: 'host.packs', min: 4, max: 4, wargear: { 'host.packs.claws': 1 } }),
+            'host.teams.sergeant': record('Team Sergeant', { unit: 'host.teams', min: 1, max: 1, wargear: {} }),
+            'host.teams.trooper': record('Team Trooper', { unit: 'host.teams', min: 2, max: 2, wargear: {} }),
           },
           wargear: {
             [shield]: record('Relic Shield', { rules: [shield] }),
@@ -404,6 +419,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
             [plate]: record('Plate', { rules: [plate] }),
             'host.wardens.claws': record('Claws', {}),
             [ward]: record('Storm Shield', { rules: [ward] }),
+            'host.packs.claws': record('Claws', {}),
+            'host.teams.banner': record('Banner', {}),
           },
           'roster-option': {
             'host.captain.shield-swap': record('Shield swap', {
@@ -442,11 +459,22 @@ describe('the wounds a battle freezes for a VS pick', () => {
           broadsides: 'host.broadsides',
           guards: 'host.guards',
           wardens: 'host.wardens',
+          packs: 'host.packs',
+          teams: 'host.teams',
         },
         enhancements: {},
       },
       null,
-      (id) => ({ captain: 'Captain', terminators: 'Terminators', broadsides: 'Broadsides', guards: 'Guards', wardens: 'Wardens' })[id],
+      (id) =>
+        ({
+          captain: 'Captain',
+          terminators: 'Terminators',
+          broadsides: 'Broadsides',
+          guards: 'Guards',
+          wardens: 'Wardens',
+          packs: 'Packs',
+          teams: 'Teams',
+        })[id],
     ),
     facts: {
       [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] },
@@ -519,11 +547,49 @@ describe('the wounds a battle freezes for a VS pick', () => {
             hidden('ward-profile', 'Storm Shield (Wardens)'),
           ],
         },
+        // The catalogue prints a storm shield bearer's line apart, so its lines' wounds differ where VS Data prints one line.
+        {
+          id: 'packs',
+          name: 'Packs',
+          type: 'unit',
+          profiles: [
+            unitLine('pack-leader-line', 'Pack Leader', '3'),
+            unitLine('pack-terminator-line', 'Pack Terminator', '3'),
+            unitLine('pack-shield-line', 'Pack Terminator w/ storm shield', '4'),
+          ],
+        },
+        // The unit holds a banner of its own, which no model carries.
+        {
+          id: 'teams',
+          name: 'Teams',
+          type: 'unit',
+          profiles: [unitLine('team-sergeant-line', 'Team Sergeant', '2'), unitLine('team-trooper-line', 'Team Trooper', '2')],
+        },
       ],
     }),
     vsRoster,
+    vsProfiles: {
+      units: { packs: 'host.packs', teams: 'host.teams' },
+      lines: {
+        'host.packs': { models: [], unit: [vsLine('host.packs', 'Packs', ['host.packs.leader', 'host.packs.terminator'])], weapons: [] },
+        'host.teams': {
+          models: [],
+          unit: [
+            {
+              ...vsLine('host.teams.sergeant', 'Team Sergeant', ['host.teams.sergeant']),
+              values: { toughness: '3', save: '5+', wounds: '2' },
+            },
+            {
+              ...vsLine('host.teams.trooper', 'Team Trooper', ['host.teams.trooper']),
+              values: { toughness: '3', save: '5+', wounds: '2' },
+            },
+          ],
+          weapons: [],
+        },
+      },
+    },
   }
-  const fielding = async (picks: readonly Record<string, unknown>[]) => {
+  const fielding = async (picks: readonly Record<string, unknown>[], shelf: object = catalogue) => {
     vi.mocked(app).mockReturnValue({
       repository: { abilityRemindersByUser: async () => [] },
       service: {
@@ -543,7 +609,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
           }),
         },
       },
-      catalogueFor: async () => catalogue,
+      catalogueFor: async () => shelf,
       rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
     } as never)
     return (await rosterForUse('owner', 'roster')).snapshot.built!.units
@@ -601,5 +667,51 @@ describe('the wounds a battle freezes for a VS pick', () => {
       },
     ])
     expect(units[0]?.modelLines?.find((line) => line.wargear.some((piece) => piece.name === 'Storm Shield'))?.wounds).toBe(4)
+  })
+
+  it('freezes each line of a squad VS Data names otherwise at the wounds VS Data’s lines give it', async () => {
+    const shelf = {
+      ...catalogue,
+      vsProfiles: {
+        units: { ...catalogue.vsProfiles.units, terminators: 'host.terminators' },
+        lines: {
+          ...catalogue.vsProfiles.lines,
+          'host.terminators': {
+            models: [],
+            unit: [vsLine('host.terminators', 'Terminators', ['host.terminators.sergeant', 'host.terminators.terminator'])],
+            weapons: [],
+          },
+        },
+      },
+    }
+    const units = await fielding(
+      [
+        {
+          entryId: 'terminators',
+          vs: {
+            models: { 'host.terminators.sergeant': 1, 'host.terminators.terminator': 4 },
+            options: { 'host.terminators.shield-swap': { [storm]: 1 } },
+          },
+        },
+      ],
+      shelf,
+    )
+    expect(units[0]?.modelLines?.map((line) => [line.models, line.wounds]).toSorted()).toEqual([
+      [1, 3],
+      [1, 4],
+      [3, 3],
+    ])
+  })
+
+  it('keeps naming each line’s wounds where the catalogue’s lines name them, though VS Data prints one', async () => {
+    const units = await fielding([
+      { entryId: 'packs', vs: { models: { 'host.packs.leader': 1, 'host.packs.terminator': 4 }, options: {} } },
+    ])
+    expect(units[0]?.modelLines?.map((line) => line.wounds)).toEqual([3, 3])
+  })
+
+  it('freezes a unit holding wargear of its own at the wounds every model shares', async () => {
+    const units = await fielding([{ entryId: 'teams', vs: { models: { 'host.teams.sergeant': 1, 'host.teams.trooper': 2 }, options: {} } }])
+    expect(units[0]?.wounds).toBe(2)
   })
 })

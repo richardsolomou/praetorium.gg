@@ -16,7 +16,7 @@ import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLi
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -186,11 +186,7 @@ function vsFielding(
         }
       : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
   )
-  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, (ability) => {
-    const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
-    const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
-    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
-  })
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
 }
 
 /**

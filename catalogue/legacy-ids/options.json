@@ -8394,6 +8394,13 @@
             }
           }
         },
+        "6bf3-f714-37d1-8726/370f-155c-d630-9146|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.ethereal.ethereal-wargear-2": {
+              "tau-empire.ethereal.gun-drone": 1
+            }
+          }
+        },
         "6bf3-f714-37d1-8726/f852-414-2bd4-d251|7b1c-902d-feb6-6fd6": {
           "options": {
             "tau-empire.ethereal.ethereal-wargear": {
@@ -8403,7 +8410,7 @@
         }
       },
       "unit": "tau-empire.ethereal",
-      "unmatched": ["6bf3-f714-37d1-8726/370f-155c-d630-9146|caf5-ab72-8da1-04a8"]
+      "unmatched": []
     },
     "2d53-9be6-18e0-6340": {
       "choices": {},
@@ -15580,6 +15587,55 @@
             }
           }
         },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|0e79-a06b-fae1-0f30": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-lasgun": {
+              "astra-militarum.death-korps-of-krieg.flamer": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|16f3-e986-07b4-7ee3": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-lasgun": {
+              "astra-militarum.death-korps-of-krieg.meltagun": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|1fea-9ec0-9dd4-d46a": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-lasgun": {
+              "astra-militarum.death-korps-of-krieg.plasma-gun": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|921e-c125-4dc1-7b60": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-lasgun": {
+              "astra-militarum.death-korps-of-krieg.grenade-launcher": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|feaf-4201-c37f-a3f3": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-lasgun": {
+              "astra-militarum.death-korps-of-krieg.long-las": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9|0a79-dff6-a84e-61fe": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-wargear-2": {
+              "astra-militarum.death-korps-of-krieg.death-korps-medi-pack": 1
+            }
+          }
+        },
+        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9|2d5e-cb1f-94bf-9944": {
+          "options": {
+            "astra-militarum.death-korps-of-krieg.death-korps-trooper-wargear": {
+              "astra-militarum.death-korps-of-krieg.vox-caster": 1
+            }
+          }
+        },
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/6688-b15f-87a4-6c21/03e9-d9fc-1627-8f0f/4f9d-35f1-6258-ece8/4633-edf0-0ed3-0c2a/355e-a772-5b81-9cc5|c9e8-e813-5f25-8783": {
           "options": {}
         },
@@ -15598,13 +15654,6 @@
       },
       "unit": "astra-militarum.death-korps-of-krieg",
       "unmatched": [
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|0e79-a06b-fae1-0f30",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|16f3-e986-07b4-7ee3",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|1fea-9ec0-9dd4-d46a",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|921e-c125-4dc1-7b60",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9/963b-3d0f-3619-2a42|feaf-4201-c37f-a3f3",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9|0a79-dff6-a84e-61fe",
-        "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/663b-198c-c001-7be9|2d5e-cb1f-94bf-9944",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/6688-b15f-87a4-6c21/03e9-d9fc-1627-8f0f/4f9d-35f1-6258-ece8/4633-edf0-0ed3-0c2a/355e-a772-5b81-9cc5|2e80-196b-6f5a-10be",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/6688-b15f-87a4-6c21/03e9-d9fc-1627-8f0f/4f9d-35f1-6258-ece8/4633-edf0-0ed3-0c2a/355e-a772-5b81-9cc5|bd4f-d5e0-e2e4-bc6a",
         "eeb5-da75-458b-3b0/fb5f-f0c4-e28-2496/6688-b15f-87a4-6c21/03e9-d9fc-1627-8f0f/4f9d-35f1-6258-ece8/4633-edf0-0ed3-0c2a/905b-190c-7abc-b726|38e6-666d-9654-c1d6",
@@ -16630,8 +16679,134 @@
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/2ec4-e203-332b-f30a|e68d-feb8-fe95-829c": {
           "options": {}
         },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-shield": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-fist": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.multi-melta": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-chainsword": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.missile-launcher": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.thunder-hammer": 1
+            }
+          }
+        },
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bc7e-9074-a9ba-6107": {
           "options": {}
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.meltagun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.combi-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.storm-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.lascannon": 1
+            }
+          }
         },
         "3b0b-ae33-ba2e-a2e8/db85-c6c5-42a8-378b/6a6a-bed0-1b8e-ac31|267c-370c-8f66-cd5e": {
           "options": {
@@ -16666,26 +16841,7 @@
         }
       },
       "unit": "space-marines.command-squad",
-      "unmatched": [
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a"
-      ]
+      "unmatched": []
     },
     "5341-6534-45db-30df": {
       "choices": {
@@ -21724,6 +21880,13 @@
             }
           }
         },
+        "63b1-cf27-e34a-b8e8/3673-4644-8d64-3604/1051-a2a2-9c34-e570/15f3-e055-4fce-f77e|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.stealth-battlesuits.stealth-shasvre-wargear-2": {
+              "tau-empire.stealth-battlesuits.gun-drone": 1
+            }
+          }
+        },
         "63b1-cf27-e34a-b8e8/3673-4644-8d64-3604/1051-a2a2-9c34-e570/64ed-7a58-bc2f-e280|9c83-dc2b-dcfe-3660": {
           "options": {
             "tau-empire.stealth-battlesuits.stealth-shasvre-burst-cannon": {
@@ -21757,10 +21920,7 @@
         }
       },
       "unit": "tau-empire.stealth-battlesuits",
-      "unmatched": [
-        "63b1-cf27-e34a-b8e8/3673-4644-8d64-3604/1051-a2a2-9c34-e570/15f3-e055-4fce-f77e|caf5-ab72-8da1-04a8",
-        "a463-a329-d423-f948/5429-90b5-398b-9e2d/31d5-a576-0462-f9ee|31d5-a576-0462-f9ee"
-      ]
+      "unmatched": ["a463-a329-d423-f948/5429-90b5-398b-9e2d/31d5-a576-0462-f9ee|31d5-a576-0462-f9ee"]
     },
     "6a36-465-ee24-331b": {
       "choices": {
@@ -33966,6 +34126,13 @@
             }
           }
         },
+        "1370-a13b-2ed7-f383/8274-3320-1e2a-8685/866-7d9d-cec9-ec88|a2c-25e-bb0c-50fc": {
+          "options": {
+            "tau-empire.crisis-sunforge-battlesuits.crisis-sunforge-shasui-wargear": {
+              "tau-empire.crisis-sunforge-battlesuits.gun-drone": 1
+            }
+          }
+        },
         "3ebf-0d47-1177-33ff/c366-4de0-f97-bbe/0851-ae81-0e05-a3ff/73fc-7f2f-5562-a421|40f2-977d-aec0-f31d": {
           "options": {
             "tau-empire.crisis-sunforge-battlesuits.crisis-sunforge-shasvre-wargear": {
@@ -33979,13 +34146,17 @@
               "tau-empire.crisis-sunforge-battlesuits.shield-drone": 1
             }
           }
+        },
+        "3ebf-0d47-1177-33ff/c366-4de0-f97-bbe/0851-ae81-0e05-a3ff/73fc-7f2f-5562-a421|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.crisis-sunforge-battlesuits.crisis-sunforge-shasvre-wargear": {
+              "tau-empire.crisis-sunforge-battlesuits.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.crisis-sunforge-battlesuits",
-      "unmatched": [
-        "1370-a13b-2ed7-f383/8274-3320-1e2a-8685/866-7d9d-cec9-ec88|a2c-25e-bb0c-50fc",
-        "3ebf-0d47-1177-33ff/c366-4de0-f97-bbe/0851-ae81-0e05-a3ff/73fc-7f2f-5562-a421|caf5-ab72-8da1-04a8"
-      ]
+      "unmatched": []
     },
     "a74c-27a6-a054-e13c": {
       "choices": {},
@@ -39325,6 +39496,13 @@
             }
           }
         },
+        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/d98e-bf62-b4c6-e435|a2c-25e-bb0c-50fc": {
+          "options": {
+            "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-wargear": {
+              "tau-empire.crisis-starscythe-battlesuits.gun-drone": 1
+            }
+          }
+        },
         "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/c8ef-16ea-8610-969c|40f2-977d-aec0-f31d": {
           "options": {
             "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasvre-wargear": {
@@ -39338,16 +39516,21 @@
               "tau-empire.crisis-starscythe-battlesuits.shield-drone": 1
             }
           }
+        },
+        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/c8ef-16ea-8610-969c|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasvre-wargear": {
+              "tau-empire.crisis-starscythe-battlesuits.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.crisis-starscythe-battlesuits",
       "unmatched": [
         "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|aec0-6731-a113-a8c5",
         "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|e0ad-d61c-64db-98f5",
-        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/d98e-bf62-b4c6-e435|a2c-25e-bb0c-50fc",
         "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54|2b4b-6b4e-001a-4c3c",
-        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54|7988-2344-a087-e5a0",
-        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/c8ef-16ea-8610-969c|caf5-ab72-8da1-04a8"
+        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54|7988-2344-a087-e5a0"
       ]
     },
     "c3b2-b8eb-da6b-b5ce": {
@@ -40001,6 +40184,13 @@
             }
           }
         },
+        "f798-1e14-b4a9-c46a/2af6-b5a5-4a1e-e2be/3fcf-5576-c034-13b4/25d5-4ee4-f75f-69bf|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.pathfinder-team.pathfinder-shasui-wargear": {
+              "tau-empire.pathfinder-team.gun-drone": 1
+            }
+          }
+        },
         "f798-1e14-b4a9-c46a/2af6-b5a5-4a1e-e2be/3fcf-5576-c034-13b4/74cb-a7a8-869a-53ee|296b-c47c-fbbc-bf11": {
           "options": {
             "tau-empire.pathfinder-team.pathfinder-shasui-wargear-3": {
@@ -40021,7 +40211,6 @@
         "60bc-2143-2514-bae5/164e-67ca-e0bb-4c42|68d2-39b6-1033-f3a",
         "60bc-2143-2514-bae5/164e-67ca-e0bb-4c42|bad1-a6d1-a65e-943b",
         "60bc-2143-2514-bae5|f1ca-59d2-49db-849f",
-        "f798-1e14-b4a9-c46a/2af6-b5a5-4a1e-e2be/3fcf-5576-c034-13b4/25d5-4ee4-f75f-69bf|caf5-ab72-8da1-04a8",
         "f798-1e14-b4a9-c46a/2af6-b5a5-4a1e-e2be/3fcf-5576-c034-13b4/74cb-a7a8-869a-53ee|124e-a9a3-efd7-8788",
         "f798-1e14-b4a9-c46a/2af6-b5a5-4a1e-e2be/3fcf-5576-c034-13b4|44be-4a7e-5a8b-cabc"
       ]
@@ -40172,13 +40361,17 @@
               "tau-empire.commander-in-coldstar-battlesuit.shield-drone": 1
             }
           }
+        },
+        "13b3-b221-a151-233b/256c-a2af-03c7-e3b2|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.commander-in-coldstar-battlesuit.commander-in-coldstar-battlesuit-wargear": {
+              "tau-empire.commander-in-coldstar-battlesuit.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.commander-in-coldstar-battlesuit",
-      "unmatched": [
-        "13b3-b221-a151-233b/1311-84d4-e5c5-e8ca|9341-a5b8-1f4a-6c9f",
-        "13b3-b221-a151-233b/256c-a2af-03c7-e3b2|caf5-ab72-8da1-04a8"
-      ]
+      "unmatched": ["13b3-b221-a151-233b/1311-84d4-e5c5-e8ca|9341-a5b8-1f4a-6c9f"]
     },
     "c7ae-a16f-ed19-c25a": {
       "choices": {
@@ -44605,10 +44798,17 @@
               "tau-empire.cadre-fireblade.shield-drone": 1
             }
           }
+        },
+        "cadd-8930-5c9d-f2a3/8c47-8ce8-951d-dec2|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.cadre-fireblade.cadre-fireblade-wargear": {
+              "tau-empire.cadre-fireblade.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.cadre-fireblade",
-      "unmatched": ["cadd-8930-5c9d-f2a3/8c47-8ce8-951d-dec2|caf5-ab72-8da1-04a8"]
+      "unmatched": []
     },
     "d950-10bf-1754-d11e": {
       "choices": {
@@ -44693,6 +44893,13 @@
             }
           }
         },
+        "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/fd9d-60c1-7293-c324|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasvre-wargear": {
+              "tau-empire.crisis-fireknife-battlesuits.gun-drone": 1
+            }
+          }
+        },
         "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/3a3c-5ce9-5a05-7c6e|3e61-1b73-7e00-4ef5": {
           "options": {
             "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-wargear": {
@@ -44706,14 +44913,19 @@
               "tau-empire.crisis-fireknife-battlesuits.marker-drone": 1
             }
           }
+        },
+        "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/3a3c-5ce9-5a05-7c6e|a2c-25e-bb0c-50fc": {
+          "options": {
+            "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-wargear": {
+              "tau-empire.crisis-fireknife-battlesuits.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.crisis-fireknife-battlesuits",
       "unmatched": [
         "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1|0926-4604-2901-2eae",
         "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1|5442-d1a8-bd84-861b",
-        "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/fd9d-60c1-7293-c324|caf5-ab72-8da1-04a8",
-        "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/3a3c-5ce9-5a05-7c6e|a2c-25e-bb0c-50fc",
         "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|0ea4-6323-6103-5675",
         "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|3b76-4791-cbc3-2534"
       ]
@@ -48432,6 +48644,13 @@
             }
           }
         },
+        "941d-ffc7-36e8-3e12/bf14-d428-e240-e593/7cd6-5380-2540-8db6/ab62-80ac-3434-886e|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.strike-team.fire-warrior-shasui-wargear": {
+              "tau-empire.strike-team.gun-drone": 1
+            }
+          }
+        },
         "acda-c68b-e687-90d6|1c19-f20d-8e7b-db5d": {
           "options": {}
         },
@@ -48444,7 +48663,7 @@
         }
       },
       "unit": "tau-empire.strike-team",
-      "unmatched": ["941d-ffc7-36e8-3e12/bf14-d428-e240-e593/7cd6-5380-2540-8db6/ab62-80ac-3434-886e|caf5-ab72-8da1-04a8"]
+      "unmatched": []
     },
     "ef2c-2932-39f4-7228": {
       "base": "unmatched",
@@ -50385,6 +50604,13 @@
             }
           }
         },
+        "b9b3-9409-ad48-4c64/6a04-101c-70b6-3e01|345a-f548-79e7-b25d": {
+          "options": {
+            "tau-empire.riptide-battlesuit.riptide-battlesuit-wargear": {
+              "tau-empire.riptide-battlesuit.missile-drone": 1
+            }
+          }
+        },
         "b9b3-9409-ad48-4c64/7a35-60cb-6bae-5e0d|c1f6-01e4-8fce-62f2": {
           "options": {}
         },
@@ -50404,7 +50630,7 @@
         }
       },
       "unit": "tau-empire.riptide-battlesuit",
-      "unmatched": ["b9b3-9409-ad48-4c64/6a04-101c-70b6-3e01|345a-f548-79e7-b25d"]
+      "unmatched": []
     },
     "f798-9d17-25ab-65af": {
       "base": "unmatched",
@@ -51616,11 +51842,17 @@
               "tau-empire.commander-in-enforcer-battlesuit.shield-drone": 1
             }
           }
+        },
+        "dac8-bba4-2c2e-9196/b18d-5e91-de36-fbd7|caf5-ab72-8da1-04a8": {
+          "options": {
+            "tau-empire.commander-in-enforcer-battlesuit.commander-in-enforcer-battlesuit-wargear": {
+              "tau-empire.commander-in-enforcer-battlesuit.gun-drone": 1
+            }
+          }
         }
       },
       "unit": "tau-empire.commander-in-enforcer-battlesuit",
       "unmatched": [
-        "dac8-bba4-2c2e-9196/b18d-5e91-de36-fbd7|caf5-ab72-8da1-04a8",
         "dac8-bba4-2c2e-9196/e3b2-b45e-4d3d-e5cf|03e0-4f26-faf9-48d5",
         "dac8-bba4-2c2e-9196/e3b2-b45e-4d3d-e5cf|2e46-a7fd-185c-8f94",
         "dac8-bba4-2c2e-9196/e3b2-b45e-4d3d-e5cf|7a59-e857-9ead-a189",

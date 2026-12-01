@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
-import { useEffect, useLayoutEffect, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { afterPaint } from '../../afterPaint'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
 import { historyBackStaysInTab, openedByTab, tabParents } from './nativeHistory'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
@@ -62,6 +64,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const staysInTab = Boolean(navigation.back) && historyBackStaysInTab(index, state)
   const notFound = useRouterState({ select: ({ matches }) => matches.some((match) => match.status === 'notFound' || match._notFound) })
   const moreActive = path === '/more' || !PRIMARY_TABS.some(({ section }) => section === active)
+  // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
+  // draw, and until the tab lights the press seems not to have landed.
+  const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
+  const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
     setNativeHistoryBack(staysInTab)
@@ -143,6 +149,12 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         step()
       })
     }
+    const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
+    // Parents opened without a cover are already on their way, and drawing one now would flash it past.
+    if (!parents.length) {
+      flushSync(() => setOpening(tab))
+      await afterPaint()
+    }
     await navigate({
       href: destination,
       // A tab with no memory opens at its top rather than at the last tab's scroll.
@@ -150,7 +162,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
       // Like a native tab bar, switching tabs cuts rather than fading through the screens on the way.
       viewTransition: false,
       state: (current) => ({ ...current, ...memory?.state, tabEntry: opened.tabEntry }) as typeof current,
-    })
+    }).finally(() => setOpening((current) => (current === tab ? null : current)))
     // Passing through the parents reset the tab's scroll memory, so the reopened screen restores it here unless it no longer exists.
     const section = memory && tabLocation(memory.href)?.section
     if (memory && parents.length && section && recallTab(section)?.href === memory.href) {
@@ -239,13 +251,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             to={to}
             onClick={(event) => openSection(event, section, to)}
             aria-current={active === section ? 'page' : undefined}
-            className={`flex ${tabClass(active === section)}`}
+            className={`flex ${tabClass(lit === section)}`}
           >
             <Icon className="size-5" />
             <span className="max-w-full truncate">{label}</span>
           </Link>
         ))}
-        <Link to="/more" className={`flex ${tabClass(moreActive)}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
+        <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
           <span className="relative">
             <Ellipsis className="size-5" />
             {unreadNotices ? (
