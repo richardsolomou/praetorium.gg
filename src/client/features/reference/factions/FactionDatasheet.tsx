@@ -39,16 +39,9 @@ import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
 import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText } from '../../../components/RuleText'
-import { Blocks, blocksText, RuleSummarySkeleton, RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
-import {
-  DatasheetUnit,
-  datasheetUnit,
-  unitLoadout,
-  unitOptions,
-  unitTransport,
-  useUnitAbilitySummary,
-  useVsDataUnit,
-} from '../../../components/UnitFromVsData'
+import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
+import { useTransportCapacity } from '../../../components/TransportCapacity'
+import { DatasheetUnit, datasheetUnit, unitLoadout, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition } from '../../../../shared/vsDataUnitLines'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
@@ -605,30 +598,14 @@ export function TransportReference({
   entryId?: string
 }) {
   const shown = transport && separateTransport({ transport, abilities })
-  const unit = useVsDataUnit(catalogueId, entryId)
-  const facts = unit ? unitTransport(unit) : []
-  // The rule's summary is VS Data's record of the unit's Transport ability, which states the capacity itself; VS Data's
-  // typed capacity stands in for it only where there is no summary, so the capacity is stated once.
-  const summary = useUnitAbilitySummary('Transport', Boolean(shown))
-  if (!transport && !facts.length) return null
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(shown))
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
-  // Only a summary of the rule and VS Data's transport facts are ever shown, so a rule with neither leaves no section.
-  if (!summary && !facts.length) return anchors
+  if (!capacity) return transport ? anchors : null
   return (
     <section>
       {anchors}
       <SectionHeading title="Transport" />
-      <div className="space-y-1 border-y border-edge py-3">
-        {summary ? (
-          <RuleSummaryText summary={summary} className="mt-0" />
-        ) : (
-          facts.map((line) => (
-            <p key={textOf(line)} className="text-sm text-dim">
-              <Runs runs={line} />
-            </p>
-          ))
-        )}
-      </div>
+      <div className="space-y-1 border-y border-edge py-3">{capacity}</div>
     </section>
   )
 }

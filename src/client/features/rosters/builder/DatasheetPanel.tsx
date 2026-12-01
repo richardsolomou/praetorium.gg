@@ -11,9 +11,9 @@ import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfile
 import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
-import { DatasheetUnit, datasheetUnit, unitTransport, useUnitAbilitySummary, useVsDataUnit } from '../../../components/UnitFromVsData'
+import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
-import { RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
+import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import type { ReminderSubject } from '../../../../core/reminders'
@@ -361,24 +361,14 @@ export function AbilitySummary({
   )
 }
 
-/** A transport's VS Data facts and its rule's summary, shown only where there is either, so neither leaves an empty section. */
+/** A transport's capacity, in a section shown only where there is one. */
 export function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
-  const unit = useVsDataUnit(catalogueId, entryId)
-  const facts = unit ? unitTransport(unit) : []
-  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
-  const summary = useUnitAbilitySummary('Transport', Boolean(text))
-  if (!summary && !facts.length) return null
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text))
+  if (!capacity) return null
   return (
     <section>
       <h2 className="rubric">Transport</h2>
-      <div className="mt-2 space-y-1 border-y border-edge px-2 py-2.5">
-        {facts.map((line) => (
-          <p key={textOf(line)} className="text-sm text-dim">
-            <Runs runs={line} />
-          </p>
-        ))}
-        {summary ? <RuleSummaryText summary={summary} /> : null}
-      </div>
+      <div className="mt-2 space-y-1 border-y border-edge px-2 py-2.5">{capacity}</div>
     </section>
   )
 }
