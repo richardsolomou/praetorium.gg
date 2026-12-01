@@ -280,7 +280,7 @@ it('shows the linked weapon profile when an enhancement ends by naming its weapo
   )
 })
 
-it('shows offered catalogue rules and points when the chapter has no detachment card', () => {
+it("shows offered catalogue rules and VS Data's points when the chapter has no detachment card", () => {
   const loaded = bookOf({
     sharedSelectionEntries: [
       {
@@ -296,7 +296,6 @@ it('shows offered catalogue rules and points when the chapter has no detachment 
                 id: 'anvil',
                 name: 'Anvil Siege Force',
                 type: 'upgrade',
-                costs: [{ name: 'Detachment Points', typeId: 'dp', value: 2 }],
                 rules: [{ id: 'shield', name: 'Shield of the Imperium', description: 'Hold the line.' }],
               },
             ],
@@ -305,7 +304,12 @@ it('shows offered catalogue rules and points when the chapter has no detachment 
       },
     ],
   })
-  loaded.index.costTypes.set('dp', { id: 'dp', name: 'Detachment Points' })
+  loaded.vsPoints = {
+    books: {},
+    factions: {},
+    units: {},
+    detachments: { anvil: { faction: 'host', name: 'Anvil Siege Force', dp: 2, enhancements: [] } },
+  }
   const rules = {
     attribution: 'Community data',
     factionKeys: new Map(),
