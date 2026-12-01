@@ -104,22 +104,30 @@ export function catalogueUnitErrors(index: CatalogueIndex, roster: readonly Sele
   return said([...roster, unit]).filter((error) => !before.has(error))
 }
 
-/** How many models of each name the built unit fields. */
-export function modelsByName(selection: Selection, index: CatalogueIndex) {
-  const found = new Map<string, number>()
+/** How many models of each kind (catalogue model ID, with its name) the built unit fields. */
+export function modelKinds(selection: Selection, index: CatalogueIndex) {
+  const found = new Map<string, { name: string; count: number }>()
+  const add = (id: string, name: string, count: number) => found.set(id, { name, count: (found.get(id)?.count ?? 0) + count })
   const walk = (node: Selection, carried: number) => {
     for (const child of node.selections ?? []) {
       const definition = index.definitions.get(child.id)
       const target = definition && resolve(definition, index)
       const count = (child.count ?? 1) * carried
-      if (target?.type === 'model') add(found, same(definition?.name ?? target.name ?? ''), count)
+      if (target?.type === 'model') add(child.id, definition?.name ?? target.name ?? '', count)
       walk(child, target?.type === 'model' ? 1 : count)
     }
   }
   const root = index.definitions.get(selection.id)
   const target = root && resolve(root, index)
-  if (target?.type === 'model') add(found, same(root?.name ?? target.name ?? ''), selection.count ?? 1)
+  if (target?.type === 'model') add(selection.id, root?.name ?? target.name ?? '', selection.count ?? 1)
   walk(selection, 1)
+  return found
+}
+
+/** How many models of each name the built unit fields. */
+export function modelsByName(selection: Selection, index: CatalogueIndex) {
+  const found = new Map<string, number>()
+  for (const { name, count } of modelKinds(selection, index).values()) add(found, same(name), count)
   return found
 }
 

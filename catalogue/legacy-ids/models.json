@@ -1,0 +1,109 @@
+{
+  "format": "praetorium.legacy-models.v1",
+  "units": {
+    "1058-f2e6-8f32-7483": {
+      "unit": "space-wolves.wolf-scouts",
+      "models": {
+        "1ee4-7ac7-12e1-2d8e": "space-wolves.wolf-scouts.wolf-scout",
+        "35f0-330a-45a2-aed5": "space-wolves.wolf-scouts.wolf-scout",
+        "5265-aebf-0654-d0cb": "space-wolves.wolf-scouts.wolf-scout",
+        "52ca-b98d-55d8-e045": "space-wolves.wolf-scouts.wolf-scout",
+        "a7f4-14af-04d4-eced": "space-wolves.wolf-scouts.wolf-scout",
+        "be02-a6da-0789-313c": "space-wolves.wolf-scouts.wolf-scout",
+        "ecf6-3629-0895-9208": "space-wolves.wolf-scouts.wolf-scout"
+      }
+    },
+    "1462-a777-45ab-a8b5": {
+      "unit": "grey-knights.brotherhood-terminator-squad",
+      "models": {
+        "22fd-3d1b-9957-2d5f": "grey-knights.brotherhood-terminator-squad.terminator",
+        "6215-3f01-f844-585": "grey-knights.brotherhood-terminator-squad.ancient",
+        "77d3-d321-bb86-dabe": "grey-knights.brotherhood-terminator-squad.terminator"
+      }
+    },
+    "187-93d6-1ac7-dbde": {
+      "unit": "orks.boyz",
+      "models": {
+        "6fc2-677d-fc5e-9329": "orks.boyz.boy",
+        "ca6b-d75f-c372-64ab": "orks.boyz.boy",
+        "daba-130f-7c6b-5707": "orks.boyz.boy"
+      }
+    },
+    "1e9b-5681-eaf7-5e08": {
+      "unit": "grey-knights.paladin-squad",
+      "models": {
+        "7f57-9a5a-c5bf-851a": "grey-knights.paladin-squad.paladin",
+        "b56e-da7a-04da-5cbd": "grey-knights.paladin-squad.paladin",
+        "c782-acdd-ccd7-6cc0": "grey-knights.paladin-squad.paladin-ancient"
+      }
+    },
+    "28f3-a24d-0739-681c": {
+      "unit": "space-wolves.wolf-guard-headtakers",
+      "models": {
+        "8491-4b79-75ca-5e34": "space-wolves.wolf-guard-headtakers.hunting-wolf",
+        "cbee-4afd-87ea-cfbb": "space-wolves.wolf-guard-headtakers.wolf-guard-headtaker",
+        "e212-9f2c-9824-2169": "space-wolves.wolf-guard-headtakers.wolf-guard-headtaker"
+      }
+    },
+    "3e0e-a813-a6ff-e8e9": {
+      "unit": "space-wolves.wolf-guard-headtakers",
+      "models": {
+        "ba6b-a45d-e59c-9a86": "space-wolves.wolf-guard-headtakers.hunting-wolf",
+        "c2ee-4f57-2ba8-e6b5": "space-wolves.wolf-guard-headtakers.wolf-guard-headtaker",
+        "fef4-300a-bd40-49fc": "space-wolves.wolf-guard-headtakers.wolf-guard-headtaker"
+      }
+    },
+    "728f-eb25-ba3d-e39": {
+      "unit": "aeldari.corsair-voidscarred",
+      "models": {
+        "356d-7fd4-fb4d-2d59": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "89ce-a26f-896e-dee": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "a05c-764f-33dc-4402": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "acb0-cb13-a7d2-30d": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "d94a-a685-548c-7e9c": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "e36e-6206-3f00-804e": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "f61d-c4c6-aee-4c2f": "aeldari.corsair-voidscarred.corsair-voidscarred"
+      }
+    },
+    "741b-1e69-dc1f-1691": {
+      "unit": "black-templars.crusader-squad",
+      "models": {
+        "747-523d-b30c-f8e": "black-templars.crusader-squad.initiate",
+        "78e6-1e4-33f8-36c7": "black-templars.crusader-squad.initiate",
+        "81cc-3eb1-a384-ca9f": "black-templars.crusader-squad.initiate",
+        "9455-ced-8432-d4e8": "black-templars.crusader-squad.neophyte",
+        "95a-584e-9cd9-b799": "black-templars.crusader-squad.initiate",
+        "dd70-8ed8-309c-1bf": "black-templars.crusader-squad.neophyte"
+      }
+    },
+    "d8d3-d93e-4ead-3e95": {
+      "unit": "space-wolves.wolf-scouts",
+      "models": {
+        "49-ecb-8274-59a0": "space-wolves.wolf-scouts.wolf-scout",
+        "5fbf-9493-68c6-4fdb": "space-wolves.wolf-scouts.wolf-scout",
+        "735a-75bd-e152-7ee3": "space-wolves.wolf-scouts.wolf-scout",
+        "7511-baa-331-5214": "space-wolves.wolf-scouts.wolf-scout",
+        "7724-9eef-c9c8-ddad": "space-wolves.wolf-scouts.wolf-scout",
+        "ded1-6c16-f6a1-bf93": "space-wolves.wolf-scouts.wolf-scout"
+      }
+    },
+    "eaf6-1117-17df-7fbf": {
+      "unit": "aeldari.corsair-voidscarred",
+      "models": {
+        "356d-7fd4-fb4d-2d59": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "89ce-a26f-896e-dee": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "a05c-764f-33dc-4402": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "acb0-cb13-a7d2-30d": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "d94a-a685-548c-7e9c": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "e36e-6206-3f00-804e": "aeldari.corsair-voidscarred.corsair-voidscarred",
+        "f61d-c4c6-aee-4c2f": "aeldari.corsair-voidscarred.corsair-voidscarred"
+      }
+    },
+    "fd9d-87f3-1895-3470": {
+      "unit": "orks.beast-snagga-boyz",
+      "models": {
+        "fb39-1402-5d38-83b2": "orks.beast-snagga-boyz.beast-snagga-boy"
+      }
+    }
+  }
+}

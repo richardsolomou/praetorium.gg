@@ -61,6 +61,18 @@ export const legacyOptionsSchema = z.object({
   ),
 })
 
+/**
+ * A frozen map from a catalogue model kind (the ID of a model entry a BSData datasheet builds, keyed as `options.json` keys
+ * the datasheet) to the VS Data model it is, for a kind whose name no model of the entry's unit shares, as Brotherhood
+ * Terminators' "Terminator with Ancient's Banner" is VS Data's Ancient. Each row is filled by hand from the app's card,
+ * never derived from names, and a kind the card does not settle stays out. Rows are only added; the current rules version
+ * only, like `options.json`.
+ */
+export const legacyModelsSchema = z.object({
+  format: z.literal('praetorium.legacy-models.v1'),
+  units: z.record(z.string(), z.object({ unit: z.string(), models: z.record(z.string(), z.string()) })),
+})
+
 /** The BSData game system and points cost type a `.ros` file names, which Yellowscribe picks its 11th edition reader by. */
 export const legacyBattleScribeSchema = z.object({
   format: z.literal('praetorium.legacy-battlescribe.v1'),

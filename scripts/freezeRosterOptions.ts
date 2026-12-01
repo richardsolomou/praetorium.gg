@@ -7,7 +7,7 @@ import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
-import { legacyOptionsSchema } from '../src/core/legacyIds'
+import { legacyModelsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
 import { datasheetOf } from '../src/shared/vsDataPoints'
 import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
@@ -757,6 +757,14 @@ for (const [entryId, held] of Object.entries(frozen)) {
     throw new Error(`options: ${entryId} floor is frozen as ${JSON.stringify(held.floor)}; this run names ${JSON.stringify(found.floor)}`)
   out[entryId] = found
 }
+// `models.json` places a datasheet's model kinds on its unit's models, so a move of a datasheet it holds rows for stops the run.
+const models = legacyModelsSchema.parse(
+  JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/models.json'), 'utf8')),
+).units
+const orphaned = Object.entries(models).flatMap(([entryId, held]) =>
+  out[entryId] && out[entryId].unit !== held.unit ? [`${entryId} holds model kinds of ${held.unit}; units.json moves it to ${out[entryId].unit}`] : [],
+)
+if (orphaned.length) throw new Error(`models: ${orphaned.join('; ')}`)
 const { pending, kept, errors, conflicts, written } = writeAllowlisted({
   file,
   allowlistFile: path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'),

@@ -73,12 +73,26 @@ function kindsOf(unit: PricedUnit) {
   return kinds
 }
 
-/** VS Data's model counts for a unit of `total` models: by name where they tell, else its fixed models and its one variable model. */
-export function vsModels(definitions: VsDataDefinitions, unit: string, named: ReadonlyMap<string, number>, total: number) {
+/**
+ * VS Data's model counts for a unit of `total` models: by name where they tell, counting `placed` (VS Data model → count,
+ * which `vsModelKinds` reads through `models.json`), else its fixed models and its one variable model.
+ */
+export function vsModels(
+  definitions: VsDataDefinitions,
+  unit: string,
+  named: ReadonlyMap<string, number>,
+  total: number,
+  placed: ReadonlyMap<string, number> = new Map(),
+) {
   const models = definitions.modelsOf(unit)
   const byName = new Map(models.map((model) => [same(model.name), model]))
   const counts: Record<string, number> = Object.fromEntries(models.map((model) => [model.id, 0]))
   let matched = 0
+  for (const [id, count] of placed) {
+    if (!(id in counts)) return null
+    counts[id]! += count
+    matched += count
+  }
   for (const [name, count] of named) {
     const model = byName.get(name)
     if (!model) continue
@@ -91,6 +105,21 @@ export function vsModels(definitions: VsDataDefinitions, unit: string, named: Re
   const fixed = bounds.filter(({ min, max }) => min === max).reduce((sum, { min }) => sum + min, 0)
   if (variable.length > 1) return null
   return Object.fromEntries(bounds.map((model) => [model.id, model === variable[0] ? total - fixed : model.min]))
+}
+
+/**
+ * A catalogue unit's model kinds (catalogue model ID → name and count) split for `vsModels`: those `models.json` places on
+ * a VS Data model, by that model, and every other by its name.
+ */
+export function vsModelKinds(kinds: ReadonlyMap<string, { name: string; count: number }>, frozen: Readonly<Record<string, string>> = {}) {
+  const named = new Map<string, number>()
+  const placed = new Map<string, number>()
+  for (const [id, { name, count }] of kinds) {
+    const model = frozen[id]
+    if (model) placed.set(model, (placed.get(model) ?? 0) + count)
+    else named.set(same(name), (named.get(same(name)) ?? 0) + count)
+  }
+  return { named, placed }
 }
 
 /** The model that holds a VS pick's Warlord: the unit's Character model, else its one model of a kind, as VS Data's checker reads it. */
