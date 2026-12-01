@@ -27,6 +27,7 @@ import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContex
 import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
+import { ARTICLE, vsKeySpelling } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
@@ -128,8 +129,11 @@ export function withEnhancementWeapons(
     const named = armed.carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
     return named < 0 ? first : named
   }
-  const holds = (at: number, name: string) =>
-    armed.carriers[at]?.weapons.some((weapon) => wargearKey(weapon.name, true) === wargearKey(name, true)) ?? false
+  // VS Data may spell a weapon it arms the bearer with otherwise, as Thief of Secrets for BSData's The Thief of Secrets.
+  const holds = (at: number, name: string) => {
+    const held = new Set(armed.carriers[at]?.weapons.map((weapon) => wargearKey(weapon.name, true).replace(ARTICLE, '')))
+    return held.has(vsKeySpelling(wargearKey(name, true), held))
+  }
   const given = catalogue.flatMap((carrier) => {
     const at = bearerOf(normalizedName(carrier.name))
     return carrier.weapons
