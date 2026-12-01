@@ -63,7 +63,7 @@ import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { matchesSearch } from '../../text'
-import { RosterRow } from './RosterRow'
+import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
@@ -681,15 +681,17 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <div className="divide-y divide-edge border-y border-edge">
+                            <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
-                            </div>
+                            </rosterMenus.List>
                           </CollapsibleContent>
                         </Collapsible>
                       ))}
                     </div>
                   ) : (
-                    <div className="divide-y divide-edge border-y border-edge">{groups.map(renderCard)}</div>
+                    <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
+                      {groups.map(renderCard)}
+                    </rosterMenus.List>
                   )}
                   {pageResults.some((result) => result.isError) || guestRow.failed ? (
                     <Button
@@ -769,7 +771,9 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div className="mt-2 divide-y divide-edge border-y border-edge">{archivedGroups.map(renderCard)}</div>
+              <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
+                {archivedGroups.map(renderCard)}
+              </rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
