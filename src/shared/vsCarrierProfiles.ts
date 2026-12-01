@@ -259,7 +259,7 @@ export function vsDefenderLines(
       }),
       ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
     ]
-    const grants: GrantedCharacteristics[] = held.map((grant) => ({
+    const granting: GrantedCharacteristics[] = held.map((grant) => ({
       source: grant.source,
       changes: grant.changes,
       bearers: bearing.includes(grant.ability) ? [line.name] : [],
@@ -268,7 +268,7 @@ export function vsDefenderLines(
       piece: grant.source,
       displacedBy: [],
     }))
-    return withGrantedCharacteristics(values, grants, line.name, '')
+    return withGrantedCharacteristics(values, granting, line.name, '')
   }
   const profiles = new Map(lines.map((line) => [lineId(line), { id: lineId(line), name: line.name, type: 'Unit', values: granted(line) }]))
   const standing = placed.map(({ carrier, line }) => {
