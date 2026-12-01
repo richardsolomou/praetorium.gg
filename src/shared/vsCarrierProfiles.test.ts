@@ -3,6 +3,7 @@ import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
 import { hunterTargets } from '../core/wargearNames'
 import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
+import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
@@ -206,6 +207,9 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         { models: 2, wounds: 2 },
         { models: 1, wounds: 3 },
       ]))
+
+    it('loses models as its catalogue lines let it, attacking or defending at reduced health', () =>
+      expect(combatSurvivors(fielded.carriers, 2, fielded.sheet)?.map((survivor) => survivor.models)).toEqual([2]))
   })
 })
 
