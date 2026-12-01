@@ -47,9 +47,11 @@ import {
   removedAbilitiesIn,
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
+  vsPrintedBearerLines,
   fieldedWoundsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
+import { vsCarriersOnBearerLines } from './vsCarrierProfiles'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
 import type { PickedGrant } from '../core/textFacts'
@@ -1235,8 +1237,8 @@ function calculateRoster(
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
-        const linesOn = (sheet: ReturnType<typeof datasheetIn>) =>
-          modelLinesOf(carriers, held, unit.size.models, sheet, loaded.index.textFacts)
+        const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers) =>
+          modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
         // sheet shows it; nothing else in the roster changes it, so it is kept with the built unit.
         const { vs, selection } = unit
@@ -1248,9 +1250,11 @@ function calculateRoster(
                 vsAtSelection: { 0: vs.unit },
               })
             : null
-        if (sheet) {
-          const fielded = fieldedWoundsOf(carriers, sheet)
-          const lines = linesOn(sheet)
+        if (vs && sheet) {
+          // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
+          const onLines = vsCarriersOnBearerLines(carriers, sheet.profiles, vsPrintedBearerLines(loaded, unit.entryId, vs.unit))
+          const fielded = fieldedWoundsOf(onLines, sheet)
+          const lines = linesOn(sheet, onLines)
           // Wounds that differ between its models are a battle's to track only where every line names its own.
           if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
         }
