@@ -361,7 +361,10 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
         : null
     },
     factionsFor: async () => editions.factions(),
-    factionFor: async (catalogueId: string) => editions.factionFor(catalogueId) ?? null,
+    factionFor: async (catalogueId: string) => {
+      await editions.loadForRequest(catalogueId)
+      return editions.factionFor(catalogueId) ?? null
+    },
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
   }

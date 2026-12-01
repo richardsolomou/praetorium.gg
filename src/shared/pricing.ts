@@ -58,7 +58,6 @@ import { factionDisplayName } from './factionNames'
 import { detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
-import { detachmentPoints } from './detachmentPoints'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
@@ -86,7 +85,7 @@ import { combatFactsIn, grantsReserveExemptionIn, pickedGrantsOf, reminderIn, re
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import type { PriceInput } from '../contracts/schemas'
@@ -650,7 +649,7 @@ function calculateRoster(
   const purchased = chosen.map((option) => ({
     id: option.id,
     name: option.name,
-    points: detachmentPoints(loaded, data.catalogueId, option.id, referenceFor(option)),
+    points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
   }))
   // The King of the Colosseum optional rule. The borrowed detachment is never added to the
   // roster, so it brings no rules, enhancements or stratagems: it sells its Force
@@ -664,7 +663,7 @@ function calculateRoster(
       ? (rosterDetachments(loaded, data.catalogueId, [data.borrowedDetachmentId]).chosen[0] ?? null)
       : null
   const borrowedReference = borrowedDetachment ? referenceFor(borrowedDetachment) : undefined
-  const borrowedPoints = borrowedDetachment ? detachmentPoints(loaded, data.catalogueId, borrowedDetachment.id, borrowedReference) : null
+  const borrowedPoints = borrowedDetachment ? (vsMfmDetachment(loaded.vsPoints, borrowedDetachment.id)?.dp ?? null) : null
   const ownPoints = purchased.some((option) => option.points === null)
     ? null
     : purchased.reduce((total, option) => total + (option.points ?? 0), 0)
