@@ -43,7 +43,7 @@ import {
   vsDefinitionsOf,
   vsOwnSelections,
   vsPickKeywordsFor,
-  vsPickLost,
+  vsUnitIdOf,
   vsPickPrices,
 } from './vsDataBuild'
 import {
@@ -435,9 +435,8 @@ function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof roster
           message: 'this saved datasheet is no longer available; choose a current unit',
         },
       ]
-    // Errors are said once per datasheet, so each carries what every copy needs reset. A VS pick built without its VS
-    // Data loadout fields the catalogue's default, so it asks for its options again too.
-    return unavailable.has(key) || (!unit.vs && vsPickLost(loaded, saved, data.catalogueId))
+    // Errors are said once per datasheet, so each carries what every copy needs reset.
+    return unavailable.has(key)
       ? [
           {
             entryId: saved.entryId,
@@ -516,10 +515,25 @@ function changedCountErrors(
 function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue) {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const saved = data.units.map((pick, key) => (byKey.get(key)?.vs ? { entryId: pick.entryId } : pick))
-  return unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
-    const unit = byKey.get(key)
-    return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
+  // A VS pick built without its VS Data loadout where VS Data defines its datasheet names what this release no longer
+  // holds, as retired wargear; with no catalogue choices of its own it fields the datasheet's default, so it is reported,
+  // and resetting it takes the unit's first VS pick. One saved in another rules version is left to that version's
+  // release, which a device's main thread cannot read.
+  const lost = data.units.flatMap((pick, pickIndex) => {
+    const unit = byKey.get(pickIndex)
+    const own = Object.keys(pick.choices ?? {}).length || Object.keys(pick.spreads ?? {}).length
+    if (!pick.vs || !unit || unit.vs || own || pick.rulesVersion) return []
+    if (!vsDefinitionsOf(loaded) || !vsUnitIdOf(loaded, data.catalogueId, pick.entryId)) return []
+    const vs = vsFirstPickOf(loaded, data, pick.entryId)
+    return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
+  return [
+    ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
+      const unit = byKey.get(key)
+      return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
+    }),
+    ...lost,
+  ]
 }
 
 export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatalogue | null) {

@@ -1,4 +1,4 @@
-import type { RosterPick } from './roster'
+import type { RosterPick, VsPick } from './roster'
 
 type OfferedChoice = { key: string; room?: number; chosen?: string; options?: readonly { id: string }[] }
 
@@ -21,7 +21,7 @@ export function unavailableRosterSelections(
     toggles: readonly { key: string }[]
   }[],
   resolveOption?: (pickIndex: number, key: string, optionId: string) => { key: string; optionId: string } | null,
-) {
+): UnavailableSelection[] {
   const byKey = new Map(units.map((unit) => [unit.key, unit]))
   return picks.flatMap((pick, pickIndex) => {
     const unit = byKey.get(pickIndex)
@@ -51,14 +51,25 @@ export function unavailableRosterSelections(
   })
 }
 
-export type UnavailableSelection = ReturnType<typeof unavailableRosterSelections>[number]
+/**
+ * A saved selection the build no longer offers: a datasheet, a choice, a spread or a toggle, or a VS pick whose VS Data
+ * loadout no longer reads, with the loadout resetting it takes.
+ */
+export type UnavailableSelection = {
+  pickIndex: number
+  entryId: string
+  kind: 'datasheet' | 'choice' | 'spread' | 'toggle' | 'vs'
+  key?: string
+  optionId?: string
+  vs?: VsPick
+}
 
 /**
  * A pick without the selections reported unavailable at its position, leaving every
  * other remembered choice alone. A report for another datasheet changes nothing, so a
  * list reordered since the report cannot lose the wrong unit's choices.
  */
-export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId' | 'choices' | 'spreads' | 'toggles'>>(
+export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId' | 'choices' | 'spreads' | 'toggles' | 'vs'>>(
   pick: T,
   pickIndex: number,
   unavailable: readonly UnavailableSelection[],
@@ -78,11 +89,13 @@ export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId
       else delete spreads[key]
     }
   }
+  const vs = dropped.find((problem) => problem.kind === 'vs')?.vs
   return {
     ...pick,
     ...(pick.choices ? { choices } : {}),
     ...(pick.spreads ? { spreads } : {}),
     ...(pick.toggles ? { toggles } : {}),
+    ...(vs ? { vs } : {}),
   }
 }
 

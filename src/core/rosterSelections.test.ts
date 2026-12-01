@@ -186,4 +186,10 @@ describe('resetting selections reported unavailable', () => {
     const other = { ...pick, entryId: 'other' }
     expect(withoutUnavailableSelections(other, 0, unavailable)).toBe(other)
   })
+
+  it('takes the reported loadout for a VS pick VS Data no longer reads', () => {
+    const fresh = { models: { 'host.mob.grunt': 10 }, options: {} }
+    const lost = { entryId: 'unit', vs: { models: { 'host.mob.grunt': 10 }, options: { 'host.mob.gun': { 'host.retired': 1 } } } }
+    expect(withoutUnavailableSelections(lost, 0, [{ pickIndex: 0, entryId: 'unit', kind: 'vs', vs: fresh }]).vs).toBe(fresh)
+  })
 })
