@@ -8,6 +8,7 @@ import rawDetachments from '../../catalogue/legacy-ids/detachment-names.json' wi
 import rawEntries from '../../catalogue/legacy-ids/entry-names.json' with { type: 'json' }
 import rawBooks from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import rawDefined from '../../catalogue/defined-entries.json' with { type: 'json' }
+import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 
 /**
  * The names BSData gave each book, datasheet and Detachment, by the ID a saved roster holds, frozen when the catalogue last
@@ -54,4 +55,17 @@ export const definedEntriesSchema = z.object({
 
 export const definedEntries: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   Object.entries(definedEntriesSchema.parse(rawDefined).versions).map(([version, ids]) => [version, new Set(ids)]),
+)
+
+/**
+ * The entries VS Data's loaders name, which `definedEntries` lists: each datasheet the units map keys and each Enhancement
+ * option the Enhancements map keys, by the ID past any `<rules version>~` and `<book or Detachment>/`.
+ */
+export const namedByVsLoaders: ReadonlySet<string> = new Set(
+  [...Object.keys(legacyImportIds.units), ...Object.keys(legacyIdsSchema.parse(rawEnhancements).ids)].map((key) =>
+    key
+      .slice(key.indexOf('~') + 1)
+      .split('/')
+      .at(-1)!,
+  ),
 )

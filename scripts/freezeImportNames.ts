@@ -2,12 +2,10 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { nameOf, resolve } from '../src/core/catalogue'
-import { definedEntriesSchema, legacyEntryNamesSchema, legacyNamesSchema } from '../src/server/legacyNames'
+import { definedEntriesSchema, legacyEntryNamesSchema, legacyNamesSchema, namedByVsLoaders } from '../src/server/legacyNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { readsAsRulesSentence } from './lib/rulesSentence'
-import rawUnits from '../catalogue/legacy-ids/units.json' with { type: 'json' }
-import rawEnhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 
 /**
  * Adds to `catalogue/legacy-ids/` the names every rules version of a catalogue snapshot gives each book, datasheet,
@@ -36,21 +34,13 @@ const found = sections()
 const models = new Set<string>()
 const sentences = new Set<string>()
 const add = (section: Map<string, Set<string>>, id: string, name: string) => section.set(id, (section.get(id) ?? new Set()).add(name))
-// The entries VS Data's loaders name: each datasheet the units map keys, and each Enhancement option the Enhancements map
-// keys, by the ID past any `<rules version>~` and `<book or Detachment>/`.
-const entryOf = (key: string) =>
-  key
-    .slice(key.indexOf('~') + 1)
-    .split('/')
-    .at(-1)!
-const loaderEntries = new Set([...Object.keys(rawUnits.ids), ...Object.keys(rawEnhancements.ids)].map(entryOf))
 const defined = new Map<string, string[]>()
 const editions = composition.editions.toSorted((left, right) => Number(right.base === true) - Number(left.base === true))
 for (const entry of editions) {
   const loaded = entry.base ? loadCatalogue(directory) : loadCatalogue(editionDirectory(directory, entry), entry.edition)
   if (!loaded) throw new Error(`${entry.edition.id} has no catalogue`)
   const { definitions } = loaded.index
-  const listed = [...loaderEntries].filter((id) => definitions.has(id)).toSorted()
+  const listed = [...namedByVsLoaders].filter((id) => definitions.has(id)).toSorted()
   if (!listed.length) throw new Error(`${entry.edition.id} defines none of the entries VS Data's loaders name`)
   defined.set(entry.edition.id, listed)
   const named = sections()
