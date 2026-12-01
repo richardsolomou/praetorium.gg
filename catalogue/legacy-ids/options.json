@@ -16630,8 +16630,134 @@
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/2ec4-e203-332b-f30a|e68d-feb8-fe95-829c": {
           "options": {}
         },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-shield": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-fist": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.multi-melta": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.heavy-flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.astartes-chainsword": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.missile-launcher": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.thunder-hammer": 1
+            }
+          }
+        },
         "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bc7e-9074-a9ba-6107": {
           "options": {}
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.grav-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.flamer": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.power-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.meltagun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-gun": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.combi-weapon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.storm-bolter": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.plasma-cannon": 1
+            }
+          }
+        },
+        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a": {
+          "options": {
+            "space-marines.command-squad.company-veterans-boltgun": {
+              "space-marines.command-squad.lascannon": 1
+            }
+          }
         },
         "3b0b-ae33-ba2e-a2e8/db85-c6c5-42a8-378b/6a6a-bed0-1b8e-ac31|267c-370c-8f66-cd5e": {
           "options": {
@@ -16666,26 +16792,7 @@
         }
       },
       "unit": "space-marines.command-squad",
-      "unmatched": [
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2075-16d6-3a7b-e138",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2234-5dfe-37f3-f863",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|25ef-87bf-9cef-f9d2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|2dc9-20d3-4474-d90",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|36a2-3b24-726d-68e0",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|5088-ceeb-19bb-dfe8",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9012-4f02-0eae-bee3",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|91de-5d39-2e2b-3c72",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|9ff3-e412-ae67-90dc",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|be0e-e37e-b5ff-1bf2",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|bf4b-7c6e-21c9-64f4",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|cea8-e281-b713-557a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de54-be4f-c3d-e9c7",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|de66-f567-8e3c-1465",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|df53-f5eb-0648-7389",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e4f8-03e4-5659-260a",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|e86a-b4bb-a085-bc98",
-        "3b0b-ae33-ba2e-a2e8/7fda-f23f-c551-4bfd/4c04-51ad-3658-7582|f00c-82ec-e4be-ab3a"
-      ]
+      "unmatched": []
     },
     "5341-6534-45db-30df": {
       "choices": {
