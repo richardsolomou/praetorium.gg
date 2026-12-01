@@ -1288,11 +1288,14 @@ function calculateRoster(
           )
         if (onVs?.sheet.defence) {
           const defending = defendingSheet(onVs.sheet)
-          const placed = onVs.carriers.map((carrier) =>
+          const onLines = onVs.carriers.map((carrier) =>
             carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier,
           )
           // Lines the catalogue's own lines name the wounds of stay named, though VS Data's agree.
-          return { modelLines: linesOn(defending, placed, woundsOf(printed.profiles) === null), wounds: fieldedWoundsOf(placed, defending) }
+          return {
+            modelLines: linesOn(defending, onLines, woundsOf(printed.profiles) === null),
+            wounds: fieldedWoundsOf(onLines, defending),
+          }
         }
         if (vs && sheet) {
           // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
