@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.6 (2026-12-01)
+
+### Patch Changes
+
+- ca3a8f7: [rosters] Breacher Teams, Broadside Battlesuits, Cadre Fireblades, Commanders in Coldstar and Enforcer Battlesuits, Ethereals and Strike Teams now build as the official app prints them.
+
 ## 0.287.5 (2026-12-01)
 
 ### Patch Changes
