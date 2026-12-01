@@ -18,11 +18,21 @@ import {
   recentMatchupsKey,
 } from './queries/queryKeys'
 
+/**
+ * How long a page's data stays in memory after the player leaves it. Loaders reuse what is held and the page refreshes
+ * it in place, so returning to a tab within this window never waits on the network. A server request's client keeps
+ * the library's default, which schedules no timer, so the request's data is freed with it.
+ */
+const UNUSED_DATA_KEPT_MS = typeof window === 'undefined' ? Infinity : 30 * 60_000
+
 /** One client per browser session and one per server request, so cached data never crosses between users. */
 export function createQueryClient() {
   const client = new QueryClient({
     // A second is long enough that queries hydrated from the server render are not fetched again straight away.
-    defaultOptions: { queries: { staleTime: 1000, networkMode: 'always' }, mutations: { networkMode: 'always' } },
+    defaultOptions: {
+      queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      mutations: { networkMode: 'always' },
+    },
     queryCache: new QueryCache({ onError: reportQueryFailure }),
     // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
     mutationCache: new MutationCache({
@@ -36,7 +46,10 @@ export function createQueryClient() {
   })
   const saved = offlineData()
   if (saved) {
-    client.setDefaultOptions({ queries: { retry: false, staleTime: 1000, networkMode: 'always' }, mutations: { networkMode: 'always' } })
+    client.setDefaultOptions({
+      queries: { retry: false, staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      mutations: { networkMode: 'always' },
+    })
     if (window.PraetoriumAppSnapshot) restoreAppSnapshot(client, window.PraetoriumAppSnapshot)
     if (client.getQueryData(meKey()) === undefined) client.setQueryData(meKey(), null)
     if (!client.getQueryData(meKey())) {

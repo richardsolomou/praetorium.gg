@@ -483,13 +483,15 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
     const at = members.findIndex((candidate) => candidate.pickIndex === index)
     const member = members[at]!
     const { models, startingModels, damage } = health[at]!
-    const enhancement = named.enhancements[index]
+    const priced = price?.units.find((unit) => unit.key === index)
+    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`.
+    const enhancement = named.enhancements[index] ?? priced?.enhancements[0]
     return {
       name: member.selected.name,
       models,
       ...(models < startingModels ? { startingModels } : {}),
       ...(damage ? { woundsLost: damage } : {}),
-      wargear: price?.units.find((unit) => unit.key === index)?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
+      wargear: priced?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
       ...(enhancement ? { enhancement } : {}),
       ...datasheetCitation(corpus, sheet),
     }

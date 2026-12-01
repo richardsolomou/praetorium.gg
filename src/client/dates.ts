@@ -1,11 +1,25 @@
 import { useHydrated } from './useClientValue'
 
+/**
+ * Formats as `toLocaleDateString` does, which builds a new formatter on every call, slow enough for a long list to feel
+ * on a phone; each formatter here is built on first use instead, once the reader's timezone is settled. An unparseable
+ * moment still reads "Invalid Date", where a formatter would throw.
+ */
+function formatter(...options: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+  let built: Intl.DateTimeFormat | undefined
+  return (at: string | number | Date) => {
+    const date = new Date(at)
+    return Number.isNaN(date.getTime()) ? 'Invalid Date' : (built ??= new Intl.DateTimeFormat(...options)).format(date)
+  }
+}
+
 /** The one date format every screen shows, so lists agree on how a moment reads. */
 const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const
-export const formatDate = (at: string | number | Date) => new Date(at).toLocaleDateString(undefined, dateOptions)
+export const formatDate = formatter(undefined, dateOptions)
 
 /** The one time-of-day format, for entries inside a single day's report. */
-export const formatTime = (at: string | number | Date) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const timeOptions = { hour: '2-digit', minute: '2-digit' } as const
+export const formatTime = formatter([], timeOptions)
 
 const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const UNITS = [
@@ -24,16 +38,17 @@ export function formatAgo(at: string | number | Date, now = Date.now()) {
 }
 
 /** A calendar day such as `2026-10-03`, which names the same day in every timezone. */
-const formatDay = (day: string, locale?: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { ...dateOptions, timeZone: 'UTC' })
+const dayStart = (day: string) => `${day}T00:00:00Z`
+const localDay = formatter(undefined, { ...dateOptions, timeZone: 'UTC' })
+const utcDate = formatter('en-GB', { ...dateOptions, timeZone: 'UTC' })
 
 const utc = {
-  date: (at: string | number | Date) => new Date(at).toLocaleDateString('en-GB', { ...dateOptions, timeZone: 'UTC' }),
-  day: (day: string) => formatDay(day, 'en-GB'),
-  time: (at: string | number | Date) => new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }),
+  date: utcDate,
+  day: (day: string) => utcDate(dayStart(day)),
+  time: formatter('en-US', { ...timeOptions, timeZone: 'UTC' }),
 }
 
-const local = { date: formatDate, time: formatTime, day: (day: string) => formatDay(day) }
+const local = { date: formatDate, time: formatTime, day: (day: string) => localDay(dayStart(day)) }
 /** Match the server's first frame, then show dates in the reader's timezone. */
 export function useDateFormatting() {
   return useHydrated() ? local : utc
