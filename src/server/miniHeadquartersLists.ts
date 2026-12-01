@@ -29,6 +29,10 @@ export type MiniHeadquartersEvent = {
   player_count: number
   players: Placing[]
   source: 'miniheadquarters'
+}
+
+type CachedMiniHeadquartersEvent = MiniHeadquartersEvent & {
+  extraPlacings?: Placing[]
   placingLimit?: number
 }
 
@@ -123,8 +127,12 @@ export async function miniHeadquartersEvents(
   const events: MiniHeadquartersEvent[] = []
   for (const file of await fs.readdir(cache)) {
     if (!file.endsWith('.json')) continue
-    const event = JSON.parse(await fs.readFile(path.join(cache, file), 'utf8')) as MiniHeadquartersEvent
-    if (event.date >= since) events.push(event)
+    const {
+      extraPlacings = [],
+      placingLimit: _limit,
+      ...event
+    } = JSON.parse(await fs.readFile(path.join(cache, file), 'utf8')) as CachedMiniHeadquartersEvent
+    if (event.date >= since) events.push({ ...event, players: [...event.players, ...extraPlacings] })
   }
   return { events, failure }
 }
@@ -145,7 +153,7 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
   for (const slug of new Set(slugs)) {
     const file = path.join(cache, `${slug}.json`)
     const previous = await fs.readFile(file, 'utf8').then(
-      (text) => JSON.parse(text) as MiniHeadquartersEvent,
+      (text) => JSON.parse(text) as CachedMiniHeadquartersEvent,
       () => null,
     )
     if (previous && (previous.placingLimit ?? TOP_TOURNAMENT_PLACING) >= tournamentPlacingLimit(previous.player_count)) continue
@@ -167,7 +175,8 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
     }
     const placed = players.length >= TOP_FOUR_MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
     const lists = placed.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
-    const placings = new Map(previous?.players.map((placing) => [placing.ranking, placing]))
+    const priorPlacings = [...(previous?.players ?? []), ...(previous?.extraPlacings ?? [])]
+    const placings = new Map(priorPlacings.map((placing) => [placing.ranking, placing]))
     for (const { ranking, player, record } of placed) {
       const text = listOf(lists, player)
       if (!text || placings.has(ranking)) continue
@@ -180,14 +189,17 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
       await finishBackfill()
       continue
     }
-    const event: MiniHeadquartersEvent = {
+    const entries = [...placings.values()]
+    const event: CachedMiniHeadquartersEvent = {
       eventId: slug,
       name,
       url: `${TOURNAMENTS}/results/${slug}`,
       date,
       rounds,
       player_count: players.length,
-      players: [...placings.values()],
+      // Older versions build their own event index from this field.
+      players: entries.filter(({ ranking }) => ranking <= TOP_TOURNAMENT_PLACING),
+      extraPlacings: entries.filter(({ ranking }) => ranking > TOP_TOURNAMENT_PLACING),
       source: 'miniheadquarters',
       placingLimit: settled || placings.size === placed.length ? placingLimit : undefined,
     }
