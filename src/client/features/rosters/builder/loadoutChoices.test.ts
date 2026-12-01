@@ -174,6 +174,16 @@ describe('choice card', () => {
     expect(box?.kind === 'box' && box.box.standing.map((standing) => standing.name)).toEqual(['Lasgun and Bayonet'])
   })
 
+  it('keeps what a model holds beyond what a swap of two weapons takes, as a Telemon’s second projector', () => {
+    const choices = [group('guns', ['Dual Caestus Fists', 'Twin Neutronium Cascade Projector'], ['Adrathic Desolator and Caestus Fist'])]
+    const model = loneModel(['Dual Caestus Fists', 'Twin Neutronium Cascade Projector'], choices)
+    const fixed = model.fixed.map((piece) => (piece.name === 'Dual Caestus Fists' ? piece : { ...piece, count: 2 }))
+    expect(read(choiceCard({ ...model, fixed }, choices))).toEqual([
+      ['One of these', ['Dual Caestus Fists and Twin Neutronium Cascade Projector', 'Adrathic Desolator and Caestus Fist']],
+      ['carried', 'Twin Neutronium Cascade Projector'],
+    ])
+  })
+
   it('says a squad’s caps once, before the first press', () => {
     const { choice, model } = squad()
     const box = choiceCard(model, [choice]).find((entry) => entry.kind === 'box')

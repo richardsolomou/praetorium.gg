@@ -139,7 +139,7 @@ export function ChoiceCard({
       (entry) => entry.kind === 'box' && entry.box.standing.length > 0 && entry.box.groups.some(({ choice }) => choice === group.choice),
     )
 
-  const standingRow = (standing: Standing) => {
+  const standingRow = (standing: Standing, inBox: boolean) => {
     const wholeAnswer = standing.answers.find(({ rows }) => rows.some((counted) => counted.mode === 'whole' && counted.option.count > 0))
     // A lone model gives its weapon back by putting down what replaced it; a whole squad by putting its swap down.
     const back = standing.count
@@ -149,13 +149,16 @@ export function ChoiceCard({
         : bodies === 1
           ? give(putBackSteps(standing))
           : undefined
-    const pressable = bodies === 1 || standing.answers.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
+    // Outside a box a weapon is carried until a set takes it, and only then is there anything to press.
+    const pressable =
+      (bodies === 1 || standing.answers.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))) && (inBox || !standing.count)
     return (
       <WargearRow
         key={`held/${standing.name}`}
         name={standing.name}
         pieces={standing.pieces}
         count={standing.count}
+        highlightSelection={inBox}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (
@@ -189,7 +192,7 @@ export function ChoiceCard({
           </>
         }
       >
-        {standing.map(standingRow)}
+        {standing.map((one) => standingRow(one, true))}
         {inside.flatMap((group) => [
           ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
           ...ordered(group).map((counted) => row(group, counted, lone)),
@@ -220,7 +223,7 @@ export function ChoiceCard({
           entry.kind === 'box' ? (
             box(entry.box)
           ) : entry.kind === 'standing' ? (
-            standingRow(entry.standing)
+            standingRow(entry.standing, false)
           ) : (
             <WargearRow
               key={`carried/${entry.name}`}

@@ -164,18 +164,23 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
       if (!boxOf(own)) {
         const pieces = own.choice.replaces!.map((gone) => gone.name)
         const held = model.fixed.filter((candidate) => pieces.some((name) => sameWargear(candidate.name, name))).map(standingOf)
+        const per = (name: string) => own.choice.replaces!.find((gone) => sameWargear(gone.name, name))?.count ?? 1
         // Weapons a group only replaces together are one answer: the model holds them all, or what takes their place.
+        const sets = Math.min(...held.map((one) => Math.floor(one.count / per(one.name))))
         const together: Standing =
           held.length === 1
             ? held[0]!
             : {
                 name: held.map((one) => one.name).join(' and '),
                 pieces: held.map((one) => one.name),
-                count: Math.min(...held.map((one) => one.count)),
+                count: sets,
                 of: held[0]!.of,
                 answers: [own],
               }
+        // What the model holds beyond what the answer takes stays, as a Telemon's second projector beside its guns.
+        const kept = held.length > 1 ? held.filter((one) => one.count > sets * per(one.name)) : []
         place({ key: own.choice.key, line: swapLine([own]), standing: [together], groups: [own], replacedBy: takenAway(pieces, [own]) })
+        for (const one of kept) entries.push({ kind: 'carried', name: one.name, count: one.count - sets * per(one.name) })
       }
     } else {
       // Groups that stand in for this weapon alone share its box; those replacing it with others come after their last weapon.
