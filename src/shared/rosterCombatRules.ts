@@ -15,7 +15,7 @@ import type { RosterPick } from '../core/roster'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
 import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -126,11 +126,7 @@ function vsFielding(
         carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
       }
     : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
-  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, (ability) => {
-    const rule = ability.startsWith('vs:') ? ability.slice('vs:'.length) : ability
-    const changes = vsRecordFactsOf(loaded, `ability:${rule}`)?.characteristics
-    return changes?.length ? { source: loaded.vsRoster?.abilities?.names[rule] ?? rule, changes } : undefined
-  })
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
 }
 
 /**

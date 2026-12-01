@@ -60,7 +60,8 @@ import {
   fieldedWoundsOf,
 } from './catalogue'
 import { combatCarriers } from '../core/combatLoadout'
-import { vsCarriersOnBearerLines } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
+import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
 import type { PickedGrant } from '../core/textFacts'
@@ -1273,6 +1274,24 @@ function calculateRoster(
                 vsAtSelection: { 0: vs.unit },
               })
             : null
+        // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`).
+        const printed = vs ? (sheet ?? datasheetIn(loaded, catalogueId, unit.entryId)) : null
+        const onVs =
+          printed &&
+          onVsLines(
+            loaded.vsProfiles,
+            catalogueId,
+            unit.entryId,
+            { sheet: printed, carriers: [...carriers] },
+            vsCharacteristicGrants(loaded),
+          )
+        if (onVs?.sheet.defence) {
+          const defending = defendingSheet(onVs.sheet)
+          const placed = onVs.carriers.map((carrier) =>
+            carrier.defenceProfileIds ? { ...carrier, modelProfileIds: carrier.defenceProfileIds } : carrier,
+          )
+          return { modelLines: linesOn(defending, placed), wounds: fieldedWoundsOf(placed, defending) }
+        }
         if (vs && sheet) {
           // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
           const onLines = vsCarriersOnBearerLines(carriers, sheet.profiles, vsPrintedBearerLines(loaded, unit.entryId, vs.unit))
