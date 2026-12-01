@@ -3,10 +3,16 @@ import { z } from 'zod'
 
 type Entry = { unit: string; base?: unknown; floor?: unknown; choices: Record<string, unknown>; unmatched: string[] }
 
-export const allowlistSchema = z.object({
-  format: z.literal('praetorium.legacy-options-allowlist.v1'),
-  fills: z.array(z.object({ entry: z.string(), key: z.string(), value: z.unknown() })),
-})
+/**
+ * `catalogue/legacy-ids/options-allowlist.json`: each fill a review read, as a choice key, `base` for an entry's opened
+ * base, or `entry` for a new or moved entry (its unit, base and floor), with the value the review saw.
+ */
+export const allowlistSchema = z
+  .object({
+    format: z.literal('praetorium.legacy-options-allowlist.v1'),
+    fills: z.array(z.object({ entry: z.string(), key: z.string(), value: z.unknown() }).strict()),
+  })
+  .strict()
 type Fill = z.infer<typeof allowlistSchema>['fills'][number]
 
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
@@ -19,8 +25,21 @@ export const sorted = (value: unknown): unknown =>
           .map(([key, inner]) => [key, sorted(inner)]),
       )
     : value
+const canonical = (value: unknown) => JSON.stringify(sorted(value))
+const header = ({ unit, base, floor }: Entry) => ({
+  unit,
+  ...(base === undefined ? {} : { base }),
+  ...(floor === undefined ? {} : { floor }),
+})
 
-/** The options map a freeze writes today, with each fill's value unread. */
+/**
+ * The options map a freeze may write: the frozen map with only the fills the allowlist lists taken from `derived`, a
+ * run's fresh derivation, each where the run derives the value the review saw. A held value is never changed: a run
+ * deriving another for an ordinary entry is an error, and a move or opened base is refused while any held value derives
+ * otherwise on the new unit or with the new base or no longer translates. Every change not taken is reported pending
+ * with its value, every held value the run does not derive as kept, and every listed fill the run cannot take as an
+ * error, which blocks the write.
+ */
 export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Readonly<Record<string, Entry>>, fills: readonly Fill[]) {
   const units: Record<string, Entry> = {}
   const pending: string[] = []
@@ -28,33 +47,92 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
   const errors: string[] = []
   for (const [entryId, held] of Object.entries(frozen))
     units[entryId] = { ...held, choices: { ...held.choices }, unmatched: [...held.unmatched] }
+  const listed = new Map<string, unknown>()
+  for (const { entry, key, value } of fills) {
+    if (listed.has(`${entry}\t${key}`)) errors.push(`${entry} ${key}: listed twice`)
+    listed.set(`${entry}\t${key}`, value)
+  }
+  /** Whether a change is listed with the value the run derives; one not listed is reported pending. */
+  const take = (entryId: string, key: string, value: unknown, line: string) => {
+    if (!listed.has(`${entryId}\t${key}`)) {
+      pending.push(`${line}\t${canonical(value)}`)
+      return false
+    }
+    const reviewed = listed.get(`${entryId}\t${key}`)
+    listed.delete(`${entryId}\t${key}`)
+    if (canonical(reviewed) === canonical(value)) return true
+    errors.push(`${entryId} ${key}: reviewed as ${canonical(reviewed)}; this run derives ${canonical(value)}`)
+    return false
+  }
+  const refuse = (entryId: string, key: string, reason: string) => {
+    if (listed.delete(`${entryId}\t${key}`)) errors.push(`${entryId} ${key}: ${reason}`)
+  }
+
   for (const [entryId, found] of Object.entries(derived)) {
-    const allowed = new Set(fills.filter(({ entry }) => entry === entryId).map(({ key }) => key))
-    const held = units[entryId]
-    if (!held || held.unit !== found.unit) {
-      if (allowed.has('entry')) units[entryId] = found
-      else pending.push(`${entryId}\t${found.unit}\t${held ? `moved from ${held.unit}` : 'entry added'}`)
-      continue
-    }
-    if (JSON.stringify(held.base) !== JSON.stringify(found.base)) {
-      if (allowed.has('base')) held.base = found.base
-      else pending.push(`${entryId}\t${found.unit}\tbase ${JSON.stringify(held.base)} -> ${JSON.stringify(found.base)}`)
-    }
-    for (const [key, translation] of Object.entries(found.choices)) {
-      if (key in held.choices) continue
-      if (!allowed.has(key)) {
-        pending.push(`${entryId}\t${found.unit}\tkey added\t${key}`)
+    const held = frozen[entryId]
+    const prefix = `${entryId}\t${found.unit}`
+    const moved = !held || held.unit !== found.unit
+    const opened = !moved && held.base === 'unmatched' && found.base !== 'unmatched'
+    const differing = Object.entries(held?.choices ?? {}).filter(([key, value]) => canonical(found.choices[key]) !== canonical(value))
+    const conflicts = differing.map(
+      ([key, value]) =>
+        `${key} frozen as ${canonical(value)}; this run ${key in found.choices ? `derives ${canonical(found.choices[key])}` : 'leaves it unmatched'}`,
+    )
+    if (moved || opened) {
+      if (held && moved && held.base !== 'unmatched' && canonical(held.base) !== canonical(found.base))
+        conflicts.push(`base frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`)
+      const [key, value, change]: [string, unknown, string] = moved
+        ? ['entry', header(found), held ? `moved from ${held.unit}` : 'entry added']
+        : ['base', found.base, 'base opened']
+      let open = false
+      if (conflicts.length) {
+        pending.push(`${prefix}\t${change}, refused while ${conflicts.length} held values conflict:`)
+        for (const conflict of conflicts) pending.push(`${prefix}\t  ${conflict}`)
+        refuse(entryId, key, `refused while ${conflicts.length} held values conflict`)
+      } else open = take(entryId, key, value, `${prefix}\t${change}`)
+      if (!open) {
+        for (const [added, translation] of Object.entries(found.choices))
+          if (!(added in (held?.choices ?? {}))) {
+            pending.push(`${prefix}\tkey added\t${added}\t${canonical(translation)}`)
+            refuse(entryId, added, `its entry's ${moved ? 'move' : 'base'} is not written`)
+          }
         continue
       }
-      held.choices[key] = translation
-      held.unmatched = held.unmatched.filter((unmatched) => unmatched !== key)
+      units[entryId] = { ...header(found), choices: { ...held?.choices }, unmatched: [...(held?.unmatched ?? [])] }
+    } else {
+      for (const [index, [key]] of differing.entries())
+        if (key in found.choices) errors.push(`${entryId} ${conflicts[index]}`)
+        else kept.push(`${prefix}\t${conflicts[index]}`)
+      if (canonical(held.base) !== canonical(found.base))
+        errors.push(`${entryId} base frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`)
+    }
+    const entry = units[entryId]!
+    for (const [key, translation] of Object.entries(found.choices)) {
+      if (key in entry.choices || !take(entryId, key, translation, `${prefix}\tkey added\t${key}`)) continue
+      entry.choices[key] = translation
+      entry.unmatched = entry.unmatched.filter((unmatched) => unmatched !== key)
     }
     for (const key of found.unmatched)
-      if (!(key in held.choices) && !held.unmatched.includes(key)) pending.push(`${entryId}\t${found.unit}\tnewly unmatched\t${key}`)
+      if (!(key in entry.choices) && !entry.unmatched.includes(key)) pending.push(`${prefix}\tnewly unmatched\t${key}`)
+  }
+  /** Why the run cannot take a listed fill it never reached. */
+  const unreached = (entryId: string, key: string) => {
+    const found = derived[entryId]
+    if (!found) return 'not an entry this run derives'
+    if (key in (frozen[entryId]?.choices ?? {})) return 'already written'
+    if (found.unmatched.includes(key)) return 'this run leaves it unmatched'
+    if (key === 'base') return 'this run opens no base for it'
+    if (key === 'entry') return 'neither new nor moved'
+    return 'not a key this run derives'
+  }
+  for (const listedFill of listed.keys()) {
+    const [entryId, key] = listedFill.split('\t') as [string, string]
+    errors.push(`${entryId} ${key}: ${unreached(entryId, key)}`)
   }
   return { units, pending, kept, errors }
 }
 
+/** Reads the allowlist and, given `write` and no refused fill, writes `allowlisted`'s map to `file`. */
 export function writeAllowlisted({
   file,
   allowlistFile,

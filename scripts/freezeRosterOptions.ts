@@ -23,11 +23,12 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 /**
  * Writes `catalogue/legacy-ids/options.json`: for each datasheet of the current rules version, the VS Data selections
  * each of its BSData choices stands for. `docs/development/catalogue-data.md` ("Saved IDs in VS Data") describes the
- * reading and `legacyOptionsSchema` how to apply it. Fails rather than change a frozen choice, base or floor, except
- * where `legacyOptionsSchema` lets an entry be derived afresh, and lists the entries it leaves out: retained rules versions' `~` IDs and IDs the current catalogue no longer holds.
+ * reading and `legacyOptionsSchema` how to apply it. Never changes a frozen choice, floor or mapped base,
+ * and lists the entries it leaves out: retained rules versions' `~` IDs and IDs the current catalogue no longer holds.
  *
- * A run writes nothing unless given `--write`, and then only the frozen map with the fills listed in
- * `catalogue/legacy-ids/options-allowlist.json` (`allowlisted`); it prints every other derived change as pending.
+ * A run writes nothing unless given `--write`, and then only the frozen map with the reviewed fills listed in
+ * `catalogue/legacy-ids/options-allowlist.json` (`allowlisted`). It prints every other derived change, with its value, as
+ * pending, and refuses to write while any listed fill is refused.
  *
  *   pnpm exec tsx scripts/freezeRosterOptions.ts <catalogue directory> <directory of unpacked releases, one per rules version> [--write]
  */
@@ -727,50 +728,26 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
 console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegiances + tally.unmatched })
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
 if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
-// Frozen like the other maps: a choice keeps the selections it was first given, a unit its base and floor, and this run
-// only adds, never a key a reviewed change withdrew. An entry is derived afresh, keeping every key it held, when `units.json` moves its datasheet to another unit,
-// or when a base frozen as unmatched now maps, since no pick translated before; where a moved datasheet's new unit cannot
-// be read, none of its picks translate.
+// Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
+// change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
+// picks don't translate.
 const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
 const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
 const withdrawn = z
   .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
   .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
-const differ = (one: unknown, other: unknown) => JSON.stringify(sorted(one)) !== JSON.stringify(sorted(other))
 for (const [entryId, held] of Object.entries(frozen)) {
-  const found = out[entryId] && keepWithdrawn(out[entryId], held, withdrawn[entryId] ?? [])
-  const keys = [...Object.keys(held.choices), ...held.unmatched]
   const unit = unitsMap[entryId]
-  const opened = found && held.base === 'unmatched' && found.base !== 'unmatched'
+  const found = out[entryId]
+    ? keepWithdrawn(out[entryId], held, withdrawn[entryId] ?? [])
+    : unit && unit !== held.unit
+      ? { unit, base: 'unmatched' as const, ...(held.floor ? { floor: held.floor } : {}), choices: {}, unmatched: [] }
+      : undefined
+  if (!found) continue
   // The floor is BSData's alone, so a moved or opened entry keeps it.
-  if (found && differ(held.floor, found.floor))
+  if (JSON.stringify(sorted(held.floor)) !== JSON.stringify(sorted(found.floor)))
     throw new Error(`options: ${entryId} floor is frozen as ${JSON.stringify(held.floor)}; this run names ${JSON.stringify(found.floor)}`)
-  if ((unit && unit !== held.unit) || opened) {
-    const fresh = found ?? {
-      unit: unit!,
-      base: 'unmatched' as const,
-      ...(held.floor ? { floor: held.floor } : {}),
-      choices: {},
-      unmatched: [],
-    }
-    out[entryId] = {
-      ...fresh,
-      unmatched: [...new Set([...fresh.unmatched, ...keys])].filter((key) => !(key in fresh.choices)).toSorted(byId),
-    }
-    continue
-  }
-  if (found && differ(held.base, found.base))
-    throw new Error(`options: ${entryId} base is frozen as ${JSON.stringify(held.base)}; this run names ${JSON.stringify(found.base)}`)
-  const choices = { ...held.choices }
-  for (const [key, selections] of Object.entries(found?.choices ?? {})) {
-    if (key in choices && differ(choices[key], selections))
-      throw new Error(
-        `options: ${entryId} ${key} is frozen as ${JSON.stringify(choices[key])}; this run names ${JSON.stringify(selections)}`,
-      )
-    choices[key] = selections
-  }
-  const unmatched = [...new Set([...held.unmatched, ...(found?.unmatched ?? [])])].filter((key) => !(key in choices)).toSorted(byId)
-  out[entryId] = { ...held, choices, unmatched }
+  out[entryId] = found
 }
 const { pending, kept, errors, written } = writeAllowlisted({
   file,
