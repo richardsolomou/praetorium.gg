@@ -45,10 +45,15 @@ export function combatTarget(
     return refuse('This unit has an unsupported invulnerable save.')
   if (!profiles.length) return refuse('This unit has no model profiles.')
   const carried = carriers.map((carrier) => carrierModelProfiles(carrier, profiles))
+  // A model whose profile prints no Toughness, Save or Wounds, as a Tidewall's Defence Platform, is no target.
+  const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
+  const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))
+  const targets = models - carriers.reduce((total, carrier, at) => total + (bystander[at] ? carrier.models : 0), 0)
   const held = (carrier: CombatCarrier) =>
     splitKeywords.filter((keyword) => carrier.keywords?.some((own) => normalized(own) === normalized(keyword)))
   // A profile's models holding different split keywords defend apart.
   const defences = profiles.flatMap((profile, index) => {
+    if (!defends(index)) return []
     const sets = uniqueBy(
       carriers.flatMap((carrier, at) => (!carrier.unitWide && carried[at]!.includes(index) ? [held(carrier)] : [])),
       (keywords) => keywords.join('\n'),
@@ -65,17 +70,18 @@ export function combatTarget(
   })
   const key = ({ name: _name, index: _index, ...stats }: (typeof defences)[number]) => JSON.stringify(stats)
   let counted: { defence: (typeof defences)[number]; models: number }[]
-  if (defences.every((defence) => key(defence) === key(defences[0]!))) counted = [{ defence: defences[0]!, models }]
+  if (!defences.length) return refuse('This unit has missing or unsupported defensive characteristics.')
+  if (defences.every((defence) => key(defence) === key(defences[0]!))) counted = [{ defence: defences[0]!, models: targets }]
   else {
     const counts = defences.map(() => 0)
     for (const [at, carrier] of carriers.entries()) {
-      if (carrier.unitWide) continue
+      if (carrier.unitWide || bystander[at]) continue
       const matching = carried[at]!
       if (matching.length !== 1) return refuse(`${carrier.name} could not be matched to a model profile.`)
       const keywords = held(carrier).join('\n')
       counts[defences.findIndex((defence) => defence.index === matching[0] && defence.keywords.join('\n') === keywords)]! += carrier.models
     }
-    if (counts.reduce((total, count) => total + count, 0) !== models) return refuse("Choose the defender's surviving models.")
+    if (counts.reduce((total, count) => total + count, 0) !== targets) return refuse("Choose the defender's surviving models.")
     counted = defences.map((defence, index) => ({ defence, models: counts[index]! }))
   }
   const groups = new Map<string, { labels: string[]; keywords: string[]; group: Record<string, number | null> }>()

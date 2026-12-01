@@ -107,7 +107,12 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     const fielded = vsDefenderLines(index(lines), 'book', 'entry', carriers)!
     const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: [...printed, ...fielded.profiles] })
     const target = combatUnitTarget(
-      { sheet: { ...sheet, profiles: fielded.profiles }, models: 3, carriers: fielded.carriers, rules: [] },
+      {
+        sheet: { ...sheet, profiles: fielded.profiles },
+        models: carriers.reduce((total, carrier) => total + carrier.models, 0),
+        carriers: fielded.carriers,
+        rules: [],
+      },
       'ranged',
     )
     return target.error ?? target.target?.groups.map(({ models, wounds, invulnerable }) => ({ models, wounds, invulnerable }))
@@ -132,6 +137,17 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       { models: 2, wounds: 2, invulnerable: null },
       { models: 1, wounds: 3, invulnerable: null },
     ]))
+
+  it('leaves a model whose line prints no Toughness, Save or Wounds out of the target, as a Tidewall’s Defence Platform', () =>
+    expect(
+      groups(
+        [
+          { ...line('platform', ['platform'], '-'), values: { movement: '-', toughness: '-', save: '-', wounds: '-' } },
+          line('wall', ['wall'], '10'),
+        ],
+        [carrier('wall', 1), carrier('platform', 1)],
+      ),
+    ).toEqual([{ models: 1, wounds: 10, invulnerable: null }]))
 
   it('leaves a unit to the catalogue where a model stands on no VS Data line', () =>
     expect(vsDefenderLines(index([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
