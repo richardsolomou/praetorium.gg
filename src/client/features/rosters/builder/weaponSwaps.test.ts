@@ -88,6 +88,18 @@ const drawsWith = (gear: LoadoutChoice) => {
   return drawsAsSwaps(model, choices)
 }
 
+const piece = (name: string, points = 0) => ({ name, count: 1, points })
+/** A lone model starting with `fixed`, answering each of `choices`. */
+const card = (fixed: string[], choices: LoadoutChoice[]) => ({
+  choices,
+  model: {
+    name: 'Lieutenant',
+    fixed: fixed.map((name) => ({ name, count: 1 })),
+    members: [{ id: 'lieutenant', choiceKey: null, baseCount: 1 }],
+    rows: choices.flatMap((choice) => choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name }))),
+  } satisfies LoadoutModel,
+})
+
 describe('weapon swaps', () => {
   it('reads a character whose other group only adds wargear', () => {
     expect(drawsWith(addOn())).toBe(true)
@@ -208,6 +220,34 @@ describe('weapon swaps', () => {
     expect(undoSteps(before, choices)).toEqual([
       ['bolter', ''],
       ['pair', 'Master-crafted Power Weapon and Neo-volkite Pistol'],
+    ])
+  })
+  it('reads what a group replaces from VS Data where its name does not say', () => {
+    const { model, choices } = card(
+      ['Bolt Pistol'],
+      [{ ...group('knives', 'Knives and Fists', ['Plasma Pistol']), replaces: [piece('Bolt Pistol')] }],
+    )
+    expect(said(weaponSwaps(model, choices, weapons).find((row) => row.name === 'Plasma Pistol')!.tap)?.losses).toEqual(['Bolt Pistol'])
+  })
+
+  it('prices a swap less the priced piece it takes away', () => {
+    const pistol = { ...group('pistol', 'Bolt Pistol', ['Heavy Bolt Pistol']), replaces: [piece('Bolt Pistol', 5)] }
+    const { model, choices } = card(['Bolt Pistol'], [{ ...pistol, options: pistol.options.map((option) => ({ ...option, points: 15 })) }])
+    expect(weaponSwaps(model, choices, weapons).find((row) => row.name === 'Heavy Bolt Pistol')!.tap?.points).toBe(10)
+  })
+
+  it('draws a piece that only comes and goes with a weapon on that weapon’s row', () => {
+    const { model, choices } = card(
+      ['Bolt Pistol', 'Storm Shield'],
+      [
+        { ...group('both', 'Bolt Pistol and Storm Shield', ['Plasma Pistol']), replaces: [piece('Bolt Pistol'), piece('Storm Shield')] },
+        { ...group('pistol', 'Bolt Pistol', ['Heavy Bolt Pistol']), replaces: [piece('Bolt Pistol')] },
+      ],
+    )
+    expect(weaponSwaps(model, choices, weapons).map((row) => row.name)).toEqual([
+      'Bolt Pistol and Storm Shield',
+      'Heavy Bolt Pistol and Storm Shield',
+      'Plasma Pistol',
     ])
   })
 })

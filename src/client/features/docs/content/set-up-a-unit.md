@@ -4,11 +4,19 @@ Select a unit card to open its loadout. Use the minus and plus buttons to change
 
 ## Wargear and enhancements
 
-Each kind of model has its own card with its weapons and choices. Choices for the whole unit are under **Wargear options**. If a plus is disabled, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room. Wargear the datasheet gives to all models or none, such as a Combat Shield on every Vanguard Veteran, has a single plus that equips the whole squad.
+Under **Loadout**, a unit lists the weapons it can hold once each, under **Ranged**, **Melee** and **Wargear**. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
 
-A single model whose wargear only swaps weapons or adds optional pieces, such as a Lieutenant, a Lokhust Lord or a Land Raider, lists each weapon it can hold once, under **Ranged**, **Melee** and **Wargear**. Press a weapon to take it. Before you press, the marks under it show what comes with it (+) and what it replaces (−). A weapon that can replace either of two weapons, such as a Power Fist for Ceramite Fists or a Master-crafted Bolter, has a button for each. After a change, the line under the weapon shows what changed and how the points moved, with **Undo**. Wargear that only adds to a set or to what the model holds, such as a Storm Shield or a Resurrection Orb, has a dashed edge and a square tick; press it again to take it off.
+Press a weapon to take it. Before you press, the marks under it show what comes with it (+), what it replaces (−) and how the points change. After a change on a single model, the line under the weapon shows what changed and how the points moved, with **Undo**. A weapon that can replace either of two weapons, such as a Power Fist for Ceramite Fists or a Master-crafted Bolter, has a button for each. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
-Pick enhancements and detachment **Unit upgrades** here too. **No enhancement** or **No upgrade** clears them.
+Where several models or mounts can take a weapon, it has minus and plus buttons, and the weapon it replaces counts what's left, such as **7 of 9**. A line above says how many the unit can take, such as one of each and two in all per 10 models, and counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once.
+
+Wargear that only comes and goes with a weapon shares its row, such as the Shield-Captain's Praesidium Shield with the Pyrithite Spear. Wargear that only adds, such as a Resurrection Orb, has a dashed edge and a square tick; press it again to take it off. Weapons nothing can replace are listed with their count and nothing to press.
+
+Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
+
+To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee** instead of sorted under those labels, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
+
+Some units, whose wargear Praetorium doesn't yet read from the current datasheets, count each option instead. If a plus is disabled there, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room.
 
 ## Warlord
 

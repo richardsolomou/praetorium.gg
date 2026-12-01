@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { CompactLoadout } from './builder/compactLoadout'
 import { useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
@@ -65,6 +66,7 @@ import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
+import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
 import { useReminderEditor } from './useReminderEditor'
@@ -239,6 +241,8 @@ export function ListBuilder({
   const [arrangement, setArrangement] = useState(keptArrangement ?? 'attached')
   const keptLayout = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.layout })
   const [layout, setLayout] = useState(keptLayout ?? 'cards')
+  const keptCompact = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.loaderData?.compactLoadout })
+  const [compactLoadout, setCompactLoadout] = useState(keptCompact ?? false)
   const frozenReference = Boolean(frozen) || (!editable && !resolvePersistedRoster)
   const pickerOpen = editable && (wideWorkspace || showing === 'picker')
   const pickerEnabled = workspaceMeasured && pickerOpen
@@ -717,305 +721,316 @@ export function ListBuilder({
   }
 
   return (
-    <RosterShell saving={saving} saveError={save.isError}>
-      <RosterHeader
-        name={name}
-        nameId="listname"
-        onNameChange={editable ? (event) => setName(event.target.value) : undefined}
-        maxLength={ROSTER_NAME_MAX_LENGTH}
-        placeholder={label || 'Named from what is in it'}
-        faction={faction}
-        edition={snapshotEdition}
-        factionLoading={factionLoading}
-        limit={limit}
-        pointsBudget={pointsBudget}
-        unitCount={fieldedUnitCount}
-        modelCount={
-          frozen
-            ? frozen.units.reduce((count, unit) => count + unit.models, 0)
-            : priced
-              ? units.reduce((count, unit) => count + unit.size.models, 0)
-              : undefined
-        }
-        detachments={
-          frozen
-            ? frozen.detachments
-            : detachmentIds.flatMap((id) => {
-                const detachment = faction?.detachments.find((candidate) => candidate.id === id)
-                return detachment ? [{ id, name: detachment.name }] : []
-              })
-        }
-        disposition={frozen ? disposition : priced?.disposition}
-        dispositions={frozen ? undefined : priced?.dispositions}
-        actions={
-          <RosterActionsMenu
+    <CompactLoadout.Provider value={compactLoadout}>
+      <RosterShell saving={saving} saveError={save.isError}>
+        <RosterHeader
+          name={name}
+          nameId="listname"
+          onNameChange={editable ? (event) => setName(event.target.value) : undefined}
+          maxLength={ROSTER_NAME_MAX_LENGTH}
+          placeholder={label || 'Named from what is in it'}
+          faction={faction}
+          edition={snapshotEdition}
+          factionLoading={factionLoading}
+          limit={limit}
+          pointsBudget={pointsBudget}
+          unitCount={fieldedUnitCount}
+          modelCount={
+            frozen
+              ? frozen.units.reduce((count, unit) => count + unit.models, 0)
+              : priced
+                ? units.reduce((count, unit) => count + unit.size.models, 0)
+                : undefined
+          }
+          detachments={
+            frozen
+              ? frozen.detachments
+              : detachmentIds.flatMap((id) => {
+                  const detachment = faction?.detachments.find((candidate) => candidate.id === id)
+                  return detachment ? [{ id, name: detachment.name }] : []
+                })
+          }
+          disposition={frozen ? disposition : priced?.disposition}
+          dispositions={frozen ? undefined : priced?.dispositions}
+          actions={
+            <RosterActionsMenu
+              editable={editable}
+              locked={locked}
+              guest={Boolean(guest)}
+              signedIn={Boolean(me)}
+              savedId={savedId}
+              saving={saving}
+              building={building}
+              hasUnits={positioned.length > 0}
+              frozen={Boolean(frozen)}
+              pricing={pricePending || priceLoading}
+              gradesAvailable={gradesAvailable}
+              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+              arrangement={arrangement}
+              setArrangement={setArrangement}
+              layout={layout}
+              setLayout={setLayout}
+              compactLoadout={compactLoadout}
+              setCompactLoadout={setCompactLoadout}
+              ownsSaved={ownsSaved}
+              discoverySource={discoverySource}
+              archived={initial.archived}
+              visibility={visibility}
+              variantCount={variants.length}
+              actions={actions}
+              variantMenu={variantMenu}
+              onAsk={account.ask}
+              onSetup={openSetup}
+              onShare={() => setSharing(true)}
+              onLend={() => setLending(true)}
+              onGrade={() => setGrading(true)}
+              onDelete={() => setDeleting(true)}
+              onTestTargets={() => openCombat(0, true)}
+              onReadOnlyMode={setReadOnlyMode}
+            />
+          }
+        >
+          <RosterHeaderNotices
             editable={editable}
             locked={locked}
-            guest={Boolean(guest)}
-            signedIn={Boolean(me)}
-            savedId={savedId}
-            saving={saving}
-            building={building}
-            hasUnits={positioned.length > 0}
             frozen={Boolean(frozen)}
-            pricing={pricePending || priceLoading}
-            gradesAvailable={gradesAvailable}
-            hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-            arrangement={arrangement}
-            setArrangement={setArrangement}
-            layout={layout}
-            setLayout={setLayout}
-            ownsSaved={ownsSaved}
-            discoverySource={discoverySource}
-            archived={initial.archived}
-            visibility={visibility}
-            variantCount={variants.length}
+            savedId={savedId}
+            signedInAs={me?.id}
             actions={actions}
-            variantMenu={variantMenu}
-            onAsk={account.ask}
+            requestRefusal={requestRefusal}
+            copiedFrom={copiedFrom}
+            lentBy={lentBy}
+            edition={faction?.edition}
+            currentRules={currentRules ? rulesVersionDetails(currentRules).name : null}
             onSetup={openSetup}
-            onShare={() => setSharing(true)}
-            onLend={() => setLending(true)}
-            onGrade={() => setGrading(true)}
-            onDelete={() => setDeleting(true)}
-            onTestTargets={() => openCombat(0, true)}
-            onReadOnlyMode={setReadOnlyMode}
+            onConvert={editable ? convertSetup : undefined}
+            detachmentError={priced?.detachmentError}
           />
-        }
-      >
-        <RosterHeaderNotices
-          editable={editable}
-          locked={locked}
-          frozen={Boolean(frozen)}
-          savedId={savedId}
-          signedInAs={me?.id}
-          actions={actions}
-          requestRefusal={requestRefusal}
-          copiedFrom={copiedFrom}
-          lentBy={lentBy}
-          edition={faction?.edition}
-          currentRules={currentRules ? rulesVersionDetails(currentRules).name : null}
-          onSetup={openSetup}
-          onConvert={editable ? convertSetup : undefined}
-          detachmentError={priced?.detachmentError}
-        />
 
-        {setupDialog}
-      </RosterHeader>
+          {setupDialog}
+        </RosterHeader>
 
-      <div className="hidden px-3 py-2 text-xs print:block">
-        <p>
-          {guest ? 'Draft on this device' : 'Roster'} · {points}/{budget} points
-        </p>
-        {!frozen && illegal ? <p>Resolve roster validation messages before playing this roster.</p> : null}
-        {!frozen && over ? <p>Over the points limit.</p> : null}
-        {!frozen && priced?.unhandled.length ? <p>Some restrictions could not be checked. Read the source rules before playing.</p> : null}
-        {waivedRules.length ? <p>Some construction rules are waived; check the roster setup.</p> : null}
-      </div>
+        <div className="hidden px-3 py-2 text-xs print:block">
+          <p>
+            {guest ? 'Draft on this device' : 'Roster'} · {points}/{budget} points
+          </p>
+          {!frozen && illegal ? <p>Resolve roster validation messages before playing this roster.</p> : null}
+          {!frozen && over ? <p>Over the points limit.</p> : null}
+          {!frozen && priced?.unhandled.length ? (
+            <p>Some restrictions could not be checked. Read the source rules before playing.</p>
+          ) : null}
+          {waivedRules.length ? <p>Some construction rules are waived; check the roster setup.</p> : null}
+        </div>
 
-      <RosterBody threeColumn={editable}>
-        {editable ? (
-          <div className="contents roster-wide:flex roster-wide:min-h-0 roster-wide:min-w-0">
+        <RosterBody threeColumn={editable}>
+          {editable ? (
+            <div className="contents roster-wide:flex roster-wide:min-h-0 roster-wide:min-w-0">
+              <Pane
+                variant="picker"
+                open={pickerOpen}
+                drawer={!wideWorkspace}
+                title="Add units"
+                onClose={closePane}
+                actions={
+                  selectedUnit ? (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setPreview(null)
+                        setShowing('loadout')
+                        if (selected !== null && picks[selected]) {
+                          updateLoadoutHistory({ workspace: workspacePath, pane: 'loadout', selectedKey: picks[selected].key })
+                        }
+                      }}
+                    >
+                      <SlidersHorizontal /> Loadout
+                    </Button>
+                  ) : null
+                }
+              >
+                {pickerOpen ? picker : null}
+              </Pane>
+            </div>
+          ) : null}
+
+          <RosterUnitShelves
+            cards={cards}
+            arrangement={arrangement}
+            layout={layout}
+            frozen={frozen}
+            frozenEmbarks={frozenEmbarks}
+            picks={picks}
+            units={units}
+            catalogueId={catalogueId}
+            factions={factionIndex?.factions}
+            relationships={cardRelationships}
+            selected={selected}
+            loadoutAvailable={loadoutAvailable}
+            editable={editable}
+            building={building}
+            loading={rosterLoading}
+            showReadiness={Boolean(me && !frozen && !guest && !print)}
+            reminderCounts={reminders.countsByUnit}
+            pricePending={pricePending}
+            held={held}
+            unitLimits={unitLimits}
+            limitUnlocks={limitUnlocks}
+            onSelect={selectUnit}
+            onRemove={drop}
+            onDuplicate={duplicate}
+            onSaveLoadout={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
+            onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
+            onDetach={detach}
+            onReport={reportUnit}
+            onAttach={attach}
+            onEmbark={embark}
+            onChooseUnit={openPicker}
+          />
+
+          {loadoutAvailable ? (
             <Pane
-              variant="picker"
-              open={pickerOpen}
-              drawer={!wideWorkspace}
-              title="Add units"
+              variant="loadout"
+              open={showing === 'loadout' && Boolean(selected !== null || preview)}
+              threeColumn={editable}
+              title={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit'}
+              ariaLabel={preview ? 'Datasheet' : 'Loadout'}
+              backLabel={paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined}
               onClose={closePane}
               actions={
-                selectedUnit ? (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => {
-                      setPreview(null)
-                      setShowing('loadout')
-                      if (selected !== null && picks[selected]) {
-                        updateLoadoutHistory({ workspace: workspacePath, pane: 'loadout', selectedKey: picks[selected].key })
-                      }
-                    }}
-                  >
-                    <SlidersHorizontal /> Loadout
-                  </Button>
-                ) : null
+                <LoadoutPaneActions
+                  preview={preview}
+                  building={building}
+                  canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
+                  limitMessageId={previewLimitMessage ? previewLimitId : undefined}
+                  onAdd={add}
+                  unit={optimisticUnit}
+                  frozenUnit={frozenSelected}
+                  selected={selected}
+                  requiredWarlord={requiredWarlord}
+                  edit={edit}
+                />
+              }
+              tools={
+                <LoadoutPaneTools
+                  frozen={Boolean(frozen)}
+                  preview={preview}
+                  selected={selected}
+                  combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId) || pricePending || priceLoading}
+                  onCombat={(pickIndex) => openCombat(pickIndex, false)}
+                  showReference={Boolean(inspectedEntryId)}
+                  referenceRoute={referenceRoute}
+                  extra={
+                    building && !preview && selected !== null ? (
+                      <CompactLoadoutToggle compact={compactLoadout} setCompact={setCompactLoadout} />
+                    ) : null
+                  }
+                />
               }
             >
-              {pickerOpen ? picker : null}
+              {preview ? (
+                <>
+                  {limitFailure}
+                  {previewLimitMessage ? (
+                    <output id={previewLimitId} className="block border-b border-edge px-3 py-2 text-xs text-discarded">
+                      {previewLimitMessage}
+                    </output>
+                  ) : null}
+                  {previewOver !== null ? (
+                    <output className="block border-b border-edge px-3 py-2 text-xs text-discarded">
+                      {previewOver} pts over the points limit.
+                    </output>
+                  ) : null}
+                  {datasheet}
+                </>
+              ) : fieldedFallback ? (
+                <FieldedUnit unit={fieldedFallback} />
+              ) : (
+                loadout
+              )}
             </Pane>
-          </div>
-        ) : null}
+          ) : null}
+        </RosterBody>
 
-        <RosterUnitShelves
-          cards={cards}
-          arrangement={arrangement}
-          layout={layout}
-          frozen={frozen}
-          frozenEmbarks={frozenEmbarks}
-          picks={picks}
-          units={units}
-          catalogueId={catalogueId}
-          factions={factionIndex?.factions}
-          relationships={cardRelationships}
-          selected={selected}
-          loadoutAvailable={loadoutAvailable}
-          editable={editable}
-          building={building}
+        <RosterBuilderFooter
           loading={rosterLoading}
-          showReadiness={Boolean(me && !frozen && !guest && !print)}
-          reminderCounts={reminders.countsByUnit}
-          pricePending={pricePending}
-          held={held}
-          unitLimits={unitLimits}
-          limitUnlocks={limitUnlocks}
-          onSelect={selectUnit}
-          onRemove={drop}
-          onDuplicate={duplicate}
-          onSaveLoadout={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
-          onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
-          onDetach={detach}
-          onReport={reportUnit}
-          onAttach={attach}
-          onEmbark={embark}
-          onChooseUnit={openPicker}
-        />
-
-        {loadoutAvailable ? (
-          <Pane
-            variant="loadout"
-            open={showing === 'loadout' && Boolean(selected !== null || preview)}
-            threeColumn={editable}
-            title={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit'}
-            ariaLabel={preview ? 'Datasheet' : 'Loadout'}
-            backLabel={paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined}
-            onClose={closePane}
-            actions={
-              <LoadoutPaneActions
-                preview={preview}
-                building={building}
-                canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
-                limitMessageId={previewLimitMessage ? previewLimitId : undefined}
-                onAdd={add}
-                unit={optimisticUnit}
-                frozenUnit={frozenSelected}
-                selected={selected}
-                requiredWarlord={requiredWarlord}
-                edit={edit}
-              />
-            }
-            tools={
-              <LoadoutPaneTools
-                frozen={Boolean(frozen)}
-                preview={preview}
-                selected={selected}
-                combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId) || pricePending || priceLoading}
-                onCombat={(pickIndex) => openCombat(pickIndex, false)}
-                showReference={Boolean(inspectedEntryId)}
-                referenceRoute={referenceRoute}
-              />
-            }
-          >
-            {preview ? (
+          over={over}
+          illegal={illegal}
+          points={points}
+          limit={budget}
+          hasUnits={Boolean(cards.length)}
+          editable={editable}
+          onAddUnits={openPicker}
+          saveFailed={save.isError}
+          saving={save.isPending}
+          onRetrySave={() => save.mutate()}
+          // Saving is only ever asked for here: the draft already follows every edit, and
+          // this hands over the one the screen shows rather than the last settled one.
+          onSave={
+            guest
+              ? () => {
+                  if (!guest.onDraftChange(draft)) return
+                  posthog.capture('guest_roster_save_started', { unit_count: attachedUnitCount(picks) })
+                  guest.onSave()
+                }
+              : undefined
+          }
+          errors={priced?.errors ?? []}
+          onResetOptions={pricePending ? undefined : edit.resetUnavailable}
+          unhandled={priced?.unhandled ?? []}
+          waivers={waivers}
+          frozen={Boolean(frozen)}
+          sealedEventWarning={
+            (editable || locked) && savedId && me ? (
               <>
-                {limitFailure}
-                {previewLimitMessage ? (
-                  <output id={previewLimitId} className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                    {previewLimitMessage}
-                  </output>
-                ) : null}
-                {previewOver !== null ? (
-                  <output className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                    {previewOver} pts over the points limit.
-                  </output>
-                ) : null}
-                {datasheet}
+                <OutdatedSealedEventRosters rosterId={savedId} saved={!save.isPending && applied()} />
+                <DueSealedEventRosters limit={limit} pointsBudget={pointsBudget} saved={!save.isPending && applied()} />
               </>
-            ) : fieldedFallback ? (
-              <FieldedUnit unit={fieldedFallback} />
-            ) : (
-              loadout
-            )}
-          </Pane>
+            ) : null
+          }
+        />
+        <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
+        <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
+        <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
+        {gradesAvailable ? (
+          <RosterGradesDialog open={grading} onClose={() => setGrading(false)} name={listName} setup={setup} picks={positioned} />
         ) : null}
-      </RosterBody>
-
-      <RosterBuilderFooter
-        loading={rosterLoading}
-        over={over}
-        illegal={illegal}
-        points={points}
-        limit={budget}
-        hasUnits={Boolean(cards.length)}
-        editable={editable}
-        onAddUnits={openPicker}
-        saveFailed={save.isError}
-        saving={save.isPending}
-        onRetrySave={() => save.mutate()}
-        // Saving is only ever asked for here: the draft already follows every edit, and
-        // this hands over the one the screen shows rather than the last settled one.
-        onSave={
-          guest
-            ? () => {
-                if (!guest.onDraftChange(draft)) return
-                posthog.capture('guest_roster_save_started', { unit_count: attachedUnitCount(picks) })
-                guest.onSave()
-              }
-            : undefined
-        }
-        errors={priced?.errors ?? []}
-        onResetOptions={pricePending ? undefined : edit.resetUnavailable}
-        unhandled={priced?.unhandled ?? []}
-        waivers={waivers}
-        frozen={Boolean(frozen)}
-        sealedEventWarning={
-          (editable || locked) && savedId && me ? (
-            <>
-              <OutdatedSealedEventRosters rosterId={savedId} saved={!save.isPending && applied()} />
-              <DueSealedEventRosters limit={limit} pointsBudget={pointsBudget} saved={!save.isPending && applied()} />
-            </>
-          ) : null
-        }
-      />
-      <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
-      <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
-      <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
-      {gradesAvailable ? (
-        <RosterGradesDialog open={grading} onClose={() => setGrading(false)} name={listName} setup={setup} picks={positioned} />
-      ) : null}
-      {account.prompt}
-      {savedId && (editable || locked) && !guest ? (
-        <>
-          <RosterLoanDialog rosterId={savedId} open={lending} onClose={() => setLending(false)} />
-        </>
-      ) : null}
-      {ownsSaved ? (
-        <ConfirmDialog
-          open={deleting}
-          title={`Delete ${shownName || 'this roster'}?`}
-          description="This removes the saved roster for good. Frozen copies in battles and tournaments are kept."
-          cancel="Keep roster"
-          confirm="Delete roster"
-          pendingLabel="Deleting…"
-          destructive
-          pending={removeRoster.isPending}
-          error={removeRoster.error}
-          onClose={() => setDeleting(false)}
-          onConfirm={() => removeRoster.mutate()}
-        />
-      ) : null}
-      {savingLoadout !== null && picks[savingLoadout.index] ? (
-        <SaveLoadoutDialog
-          picks={picks}
-          units={units}
-          index={savingLoadout.index}
-          whole={savingLoadout.whole}
-          catalogueId={catalogueId}
-          onClose={() => setSavingLoadout(null)}
-        />
-      ) : null}
-      {combatRoster ? (
-        <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
-      ) : null}
-      {reminders.dialog}
-    </RosterShell>
+        {account.prompt}
+        {savedId && (editable || locked) && !guest ? (
+          <>
+            <RosterLoanDialog rosterId={savedId} open={lending} onClose={() => setLending(false)} />
+          </>
+        ) : null}
+        {ownsSaved ? (
+          <ConfirmDialog
+            open={deleting}
+            title={`Delete ${shownName || 'this roster'}?`}
+            description="This removes the saved roster for good. Frozen copies in battles and tournaments are kept."
+            cancel="Keep roster"
+            confirm="Delete roster"
+            pendingLabel="Deleting…"
+            destructive
+            pending={removeRoster.isPending}
+            error={removeRoster.error}
+            onClose={() => setDeleting(false)}
+            onConfirm={() => removeRoster.mutate()}
+          />
+        ) : null}
+        {savingLoadout !== null && picks[savingLoadout.index] ? (
+          <SaveLoadoutDialog
+            picks={picks}
+            units={units}
+            index={savingLoadout.index}
+            whole={savingLoadout.whole}
+            catalogueId={catalogueId}
+            onClose={() => setSavingLoadout(null)}
+          />
+        ) : null}
+        {combatRoster ? (
+          <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
+        ) : null}
+        {reminders.dialog}
+      </RosterShell>
+    </CompactLoadout.Provider>
   )
 }

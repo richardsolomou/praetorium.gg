@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, WeaponProfileData } from './loadoutModel'
-import { WargearRow } from './LoadoutControls'
+import { type OptionNote, WargearRow } from './LoadoutControls'
 import { answersOf, stepsFor, type SwapMove, undoSteps, weaponSwaps } from './weaponSwaps'
+import { useCompactLoadout } from './compactLoadout'
 
 type Change = {
   key: string
@@ -11,6 +12,8 @@ type Change = {
   losses: SwapMove['losses']
   /** The unit's price when the change was made, which VS Data's wargear costs move once the price comes back. */
   points: number
+  /** The unit's other choices when the change was made; once one changes, the price no longer moves for this change alone. */
+  elsewhere: string
 }
 
 /**
@@ -30,6 +33,8 @@ export function SwapCard({
   takes,
   controlsDisabled = false,
   points,
+  optionNote,
+  named,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -42,16 +47,29 @@ export function SwapCard({
   controlsDisabled?: boolean
   /** The unit's price as last priced. */
   points: number
+  /** Something to say beside a weapon a press would take, as the simulator's odds for it. */
+  optionNote?: OptionNote
+  /** Whether the card names its kind of model, which only a unit of several kinds needs. */
+  named: boolean
 }) {
   const rows = weaponSwaps(model, choices, weapons, takes)
+  const compact = useCompactLoadout()
   // The last change, shown under the weapon it came from until the next one.
   const [change, setChange] = useState<Change | null>(null)
+
+  // What the unit holds outside this card, as its Enhancement or upgrade: a change there ends the line under the last swap,
+  // whose points would otherwise take on that change's cost too.
+  const own = new Set(model.rows.map((row) => row.choiceKey))
+  const elsewhere = choices
+    .filter((choice) => !own.has(choice.key))
+    .map((choice) => `${choice.key}:${choice.chosen}:${choice.options.map((option) => option.count).join(',')}`)
+    .join('|')
 
   const take = (move: SwapMove, key: string) => {
     if (controlsDisabled) return
     const before = answersOf(model, choices)
     for (const [choiceKey, optionId] of stepsFor(move, model, choices)) onChoose(choiceKey, optionId)
-    setChange({ key, before, gains: move.gains, losses: move.losses, points })
+    setChange({ key, before, gains: move.gains, losses: move.losses, points, elsewhere })
   }
   const undo = () => {
     if (!change || controlsDisabled) return
@@ -61,16 +79,18 @@ export function SwapCard({
 
   return (
     <section>
-      <p className="eyebrow mb-2 flex items-center justify-between gap-2 text-bone">
-        <span className="min-w-0">{model.name}</span>
-        <span className="readout normal-case text-dim" aria-label={`${model.name} models`}>
-          1
-        </span>
-      </p>
+      {named ? (
+        <p className="eyebrow mb-2 flex items-center justify-between gap-2 text-bone">
+          <span className="min-w-0">{model.name}</span>
+          <span className="readout normal-case text-dim" aria-label={`${model.name} models`}>
+            1
+          </span>
+        </p>
+      ) : null}
       <ul className="space-y-3">
         {rows.map((row, index) => {
-          const heading = index === 0 || rows[index - 1]!.band !== row.band
-          const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} /> : null
+          const heading = !compact && (index === 0 || rows[index - 1]!.band !== row.band)
+          const marks = row.count ? null : row.tap ? <Delta move={row.tap} weapon={row.key} riders={row.riders} /> : null
           const annotation = row.slots.length ? (
             <span className="mt-1 flex flex-wrap gap-1">
               {row.slots.map((slot) => (
@@ -86,7 +106,7 @@ export function SwapCard({
                   {slot.active || !slot.move ? (
                     <span className="font-rules text-2xs text-parchment">instead of {slot.group.gone[0]}</span>
                   ) : (
-                    <Delta move={slot.move} weapon={row.key} />
+                    <Delta move={slot.move} weapon={row.key} riders={row.riders} />
                   )}
                 </button>
               ))}
@@ -102,7 +122,7 @@ export function SwapCard({
                   className="rounded-md border border-edge px-1 py-0.5 hover:bg-raised"
                 >
                   {/* A weapon held already shows the one it would add as well. */}
-                  <Delta move={move} weapon={row.count ? '' : row.key} />
+                  <Delta move={move} weapon={row.count ? '' : row.key} riders={row.riders} />
                 </button>
               ))}
             </span>
@@ -111,25 +131,34 @@ export function SwapCard({
           ) : (
             marks
           )
-          const shown = change?.key === row.key && (change.gains.length > 0 || change.losses.length > 0)
+          const shown = change?.key === row.key && change.elsewhere === elsewhere && (change.gains.length > 0 || change.losses.length > 0)
           return (
             <Fragment key={row.key}>
               {heading ? <li className={`eyebrow text-faint ${index ? 'pt-2' : ''}`}>{row.band}</li> : null}
               <WargearRow
                 name={row.name}
+                pieces={row.pieces}
                 count={row.count}
                 points={row.points || undefined}
+                each={false}
                 weapons={weapons}
                 abilities={abilities}
                 rules={rules}
-                annotation={annotation}
+                annotation={
+                  <>
+                    {annotation}
+                    {row.tap ? optionNote?.(row.tap.choice.key, row.tap.optionId) : null}
+                  </>
+                }
                 optional={row.optional}
                 onSelect={row.tap && !controlsDisabled ? () => take(row.tap!, row.key) : undefined}
+                // A weapon nothing can replace is carried, not chosen, so it reads as a count rather than a selection.
+                highlightSelection={!row.fixed}
                 control={
-                  row.slots.length && !row.count ? (
+                  row.fixed ? undefined : row.slots.length && !row.count ? (
                     <span />
                   ) : (
-                    <TakenMark optional={row.optional} taken={row.count > 0} fixed={row.starts && row.count > 0} count={row.count} />
+                    <TakenMark optional={row.optional} taken={row.count > 0} count={row.count} />
                   )
                 }
               />
@@ -161,15 +190,15 @@ export function SwapCard({
   )
 }
 
-/** Taken or not: round for a swap, square for an extra; a weapon the model starts with is held, not pressed. */
-function TakenMark({ optional, taken, fixed, count }: { optional: boolean; taken: boolean; fixed: boolean; count: number }) {
+/** Taken or not: round for a swap, square for an extra. */
+export function TakenMark({ optional, taken, count }: { optional: boolean; taken: boolean; count: number }) {
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {count > 1 ? <span className="readout text-xs text-parchment">{count}×</span> : null}
       <span
         aria-hidden
         className={`flex size-4 items-center justify-center border-[1.5px] text-[10px] leading-none ${optional ? 'rounded-sm' : 'rounded-full'} ${
-          taken ? `border-parchment ${fixed ? 'bg-parchment/40' : 'bg-parchment'} text-panel` : 'border-faint'
+          taken ? `border-parchment bg-parchment text-panel` : 'border-faint'
         }`}
       >
         {taken ? '✓' : ''}
@@ -178,10 +207,13 @@ function TakenMark({ optional, taken, fixed, count }: { optional: boolean; taken
   )
 }
 
-/** What a pick brings besides the weapon pressed, what it takes away, and what it costs. */
-function Delta({ move, weapon }: { move: SwapMove; weapon: string }) {
-  const gains = move.gains.flatMap((gain) => (gain.key === weapon ? (gain.count > 1 ? [{ ...gain, count: gain.count - 1 }] : []) : [gain]))
-  if (!gains.length && !move.losses.length && !move.points) return <span className="block font-rules text-2xs text-faint">adds only</span>
+/** What a pick brings besides the weapon pressed and what rides with it, what it takes away, and what it costs. */
+function Delta({ move, weapon, riders = [] }: { move: SwapMove; weapon: string; riders?: readonly string[] }) {
+  const gains = move.gains.flatMap((gain) =>
+    riders.includes(gain.key) ? [] : gain.key === weapon ? (gain.count > 1 ? [{ ...gain, count: gain.count - 1 }] : []) : [gain],
+  )
+  // A pick that only adds says nothing: every one that takes something away says what.
+  if (!gains.length && !move.losses.length && !move.points) return null
   return (
     <span className="mt-1 flex flex-wrap gap-1 font-rules text-2xs">
       <Chips gains={gains} losses={move.losses} />
@@ -195,7 +227,7 @@ function Delta({ move, weapon }: { move: SwapMove; weapon: string }) {
   )
 }
 
-function Chips({ gains, losses }: { gains: SwapMove['gains']; losses: SwapMove['losses'] }) {
+export function Chips({ gains, losses }: { gains: SwapMove['gains']; losses: SwapMove['losses'] }) {
   const counted = (entry: SwapMove['gains'][number]) => `${entry.count > 1 ? `${entry.count}× ` : ''}${entry.name}`
   return (
     <>

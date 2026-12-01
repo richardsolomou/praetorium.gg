@@ -45,6 +45,8 @@ export type SwapRow = {
   band: SwapBand
   /** A weapon the model starts with, which is put down only by taking something in its place. */
   starts: boolean
+  /** A weapon the model starts with that nothing can replace, which is carried rather than chosen. */
+  fixed: boolean
   /** A piece that only ever comes on top of another, as a Resurrection Orb or a Storm Shield. */
   optional: boolean
   /** The groups this weapon stands in for one starting weapon in, where there are two or more. */
@@ -55,9 +57,13 @@ export type SwapRow = {
   ways: SwapMove[]
   /** What the answer that gave a weapon now held costs, as the counted card prints beside an option. */
   points: number
+  /** The weapon and the pieces that ride with it, where a piece only ever comes and goes with it. */
+  pieces?: string[]
+  /** Those riders, which its marks need not offer again as gains. */
+  riders?: string[]
 }
 
-const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
+export const BANDS: readonly SwapBand[] = ['Ranged', 'Melee', 'Wargear']
 
 const partsOf = (name: string) => name.split(' and ')
 
@@ -87,9 +93,16 @@ const overlaps = (left: readonly string[], right: readonly string[]) => left.som
  * where every part is a weapon the model starts with; a group named otherwise is not a swap.
  */
 function replaced(choice: LoadoutChoice, model: LoadoutModel) {
+  if (!choice.optional) return []
+  // VS Data says what an option replaces, which a name such as "Knives and Fists" cannot; this card takes one of each.
   const prefix = `${model.name} `
-  if (!choice.optional || !choice.name.startsWith(prefix)) return []
-  const names = choice.name.slice(prefix.length).split(' and ')
+  const names = choice.replaces?.length
+    ? choice.replaces.every((piece) => piece.count === 1)
+      ? choice.replaces.map((piece) => piece.name)
+      : []
+    : choice.name.startsWith(prefix)
+      ? choice.name.slice(prefix.length).split(' and ')
+      : []
   return names.every((name) => model.fixed.some((piece) => sameWargear(piece.name, name))) ? names : []
 }
 
@@ -208,7 +221,11 @@ function movesFrom(model: LoadoutModel, groups: readonly SwapGroup[]) {
         holding(model, groups, (candidate) => next.get(candidate.key) ?? ''),
       )
       if (!gains.length && !losses.length) continue
-      const pointsOf = (group: LoadoutChoice, id: string | undefined) => group.options.find((option) => option.id === id)?.points ?? 0
+      // An answer costs its own points less those of the priced pieces it takes away, as a Shield-Captain's Praesidium Shield.
+      const pointsOf = (group: LoadoutChoice, id: string | undefined) => {
+        const option = group.options.find((candidate) => candidate.id === id)
+        return option ? option.points - (group.replaces ?? []).reduce((total, piece) => total + piece.points * piece.count, 0) : 0
+      }
       const points = groups.reduce(
         (total, { choice: group }) => total + pointsOf(group, next.get(group.key)) - pointsOf(group, answerOf(group)),
         0,
@@ -236,7 +253,7 @@ function extrasOf(choice: LoadoutChoice) {
   return extras
 }
 
-const bandOf = (name: string, weapons: readonly WeaponProfileData[]): SwapBand => {
+export const bandOf = (name: string, weapons: readonly WeaponProfileData[]): SwapBand => {
   const matching = weaponProfilesFor({ name }, weapons)
   if (matching.some((profile) => profile.type === 'Ranged Weapons')) return 'Ranged'
   if (matching.some((profile) => profile.type === 'Melee Weapons')) return 'Melee'
@@ -258,6 +275,9 @@ export function weaponSwaps(
   const { now, moves: found } = movesFrom(model, groups)
   const moves = found.filter((move) => takes(stepsFor(move, model, choices)))
   const starting = new Set(model.fixed.map((piece) => wargearKey(piece.name)))
+  // What a priced piece the model starts with costs, which an answer that takes it away saves.
+  const heldPrice = (name: string) =>
+    groups.flatMap(({ choice }) => choice.replaces ?? []).find((piece) => sameWargear(piece.name, name))?.points ?? 0
   // An add-on group's pieces only ever come on top; so do the extras another group's options join to a weapon.
   const optional = new Set(
     groups.flatMap(({ choice }) =>
@@ -346,13 +366,15 @@ export function weaponSwaps(
       count,
       band: bandOf(name, weapons),
       starts: starting.has(key),
+      fixed: starting.has(key) && !groups.some(({ gone }) => gone.some((piece) => sameWargear(piece, name))),
       optional: isOptional,
       slots: slots.length > 1 ? slots : [],
       tap,
       // A weapon held can still be taken again in another place, as a Knight Tyrant's second Twin Desecrator Cannon.
       ways: !tap && slots.length <= 1 && !(count && isOptional) ? reaching : [],
       points: count
-        ? groups.reduce((total, { choice }) => {
+        ? (starting.has(key) ? heldPrice(name) : 0) +
+          groups.reduce((total, { choice }) => {
             const option = choice.options.find((candidate) => candidate.id === answerOf(choice))
             const gives = option?.points && partsOf(option.name).some((part) => sameWargear(partWeapon(part).name, name))
             return total + (gives ? option.points : 0)
@@ -360,7 +382,57 @@ export function weaponSwaps(
         : 0,
     }
   })
-  return rows.sort((left, right) => BANDS.indexOf(left.band) - BANDS.indexOf(right.band))
+  return withRiders(rows, groups, model, now).sort((left, right) => BANDS.indexOf(left.band) - BANDS.indexOf(right.band))
+}
+
+/**
+ * Rows with the pieces that ride on them. A piece the model starts with that no answer gives or takes away on its own, as
+ * a Shield-Captain's Praesidium Shield, is part of the weapon it comes with, the Pyrithite Spear, and of any answer that
+ * replaces only that weapon and keeps it, the Paragon Blade; it has no row of its own.
+ */
+function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: LoadoutModel, now: Map<string, Counted>): SwapRow[] {
+  const gives = (key: string) =>
+    groups.some(({ choice }) =>
+      choice.options.some((option) => partsOf(option.name).some((part) => wargearKey(partWeapon(part).name) === key)),
+    )
+  const riders = model.fixed.flatMap((piece) => {
+    const key = wargearKey(piece.name)
+    const removers = groups.filter(({ gone }) => gone.some((name) => wargearKey(name) === key))
+    if (gives(key) || !removers.length || removers.some(({ gone }) => gone.length < 2)) return []
+    // What it comes with: the rest of what takes it away, and the answers that replace only that and leave it held.
+    const mates = new Set(removers.flatMap(({ gone }) => gone.map(wargearKey)).filter((mate) => mate !== key))
+    for (const { choice, gone } of groups)
+      if (gone.length && gone.every((name) => mates.has(wargearKey(name))))
+        for (const option of choice.options) for (const part of partsOf(option.name)) mates.add(wargearKey(partWeapon(part).name))
+    return [{ key, name: piece.name, mates }]
+  })
+  if (!riders.length) return rows
+  const held = (key: string) => (now.get(key)?.count ?? 0) > 0
+  return rows
+    .filter((row) => !riders.some((rider) => rider.key === row.key))
+    .map((row) => {
+      const move = row.tap ?? row.ways[0]
+      const riding = riders.filter(
+        (rider) =>
+          rider.mates.has(row.key) &&
+          (row.count
+            ? held(rider.key)
+            : move
+              ? move.gains.some((gain) => gain.key === rider.key) ||
+                (held(rider.key) && !move.losses.some((loss) => loss.key === rider.key))
+              : false),
+      )
+      if (!riding.length) return row
+      const price = (rider: { name: string }) =>
+        groups.flatMap(({ choice }) => choice.replaces ?? []).find((piece) => sameWargear(piece.name, rider.name))?.points ?? 0
+      return {
+        ...row,
+        name: [row.name, ...riding.map((rider) => rider.name)].join(' and '),
+        pieces: [row.name, ...riding.map((rider) => rider.name)],
+        riders: riding.map((rider) => rider.key),
+        points: row.count ? row.points + riding.reduce((total, rider) => total + price(rider), 0) : row.points,
+      }
+    })
 }
 
 /** The group answers a move gives, in order: first putting down any answer in its way, then its own. */

@@ -359,10 +359,11 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
   // VS Data counts the tank's fixed guns on the model and spells its pintle mounts as the app prints them; the swaps
-  // card lists each once, the mounts as pressable rows that add only.
+  // card lists each once, the mounts as pressable rows that take nothing away.
   await expect(loadout.locator('li[aria-label="Flamestorm Cannon"]')).toContainText('2×')
   for (const weapon of ['Hunter-killer Missile', 'Multi-melta', 'Storm Bolter']) {
-    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toContainText('adds only')
+    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).toBeVisible()
+    await expect(loadout.locator(`li[role="button"][aria-label="${weapon}"]`)).not.toContainText('−')
     await expect(page.locator('[data-unit="Land Raider Redeemer"]')).not.toContainText(weapon)
   }
   await expect(page.getByRole('button', { name: /Land Raider Redeemer Warlord/ })).toHaveCount(0)
@@ -534,7 +535,7 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.locator('aside[aria-label="Add units"]')).toBeVisible()
-  await expect(loadout.getByText('Equipped ranged weapons', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('Ranged', { exact: true }).first()).toBeVisible()
 })
 
 test('attachment relationships stay inside the two-column unit pane', async ({ page }) => {
@@ -694,7 +695,7 @@ test('a squad the catalogue files one loadout per weapon is one card', async ({ 
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
   await expect(loadout.getByLabel('Warrior models')).toHaveText('10')
-  await expect(loadout.getByText('Wargear options', { exact: true })).toBeHidden()
+  await expect(loadout.locator('li[aria-label="Gauss reaper"]')).toHaveCount(1)
 
   // Both guns are on the one card, and the squad divides itself between them.
   await loadout.getByRole('button', { name: 'More Gauss reaper' }).click()
@@ -718,7 +719,7 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   const loadout = page.locator('aside[aria-label="Loadout"]')
   const warriors = loadout.locator('section').filter({ has: page.getByLabel('Hearthkyn Warrior models') })
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
-  await expect(loadout.getByText('Wargear options', { exact: true })).toBeHidden()
+  await expect(loadout.locator('li[aria-label="Magna-rail rifle"]')).toHaveCount(1)
   // The gun each warrior carries and the heavy weapon one of them may take instead.
   await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('9')
   await expect(warriors.getByLabel('Magna-rail rifle count')).toBeVisible()
@@ -986,8 +987,8 @@ async function orkLoadoutVariants(page: Page) {
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
-  const melee = loadout.locator('section').filter({ has: page.getByRole('heading', { name: 'Equipped melee weapons' }) })
-  const ranged = loadout.locator('section').filter({ has: page.getByRole('heading', { name: 'Equipped ranged weapons' }) })
+  const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
+  const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
   await expect(melee.getByRole('heading', { name: 'Kustom Choppa (War Horde)', exact: true })).toBeVisible()
   await expect(ranged.getByRole('region', { name: /kombi-skorcha profiles/i })).toBeVisible()
   await expect(loadout.getByRole('button', { name: 'Fewer Kustom Choppa', exact: true })).toHaveCount(0)
@@ -1044,7 +1045,7 @@ test('Ork loadout variants share compact model cards', async ({ page }) => {
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
   await page.locator('[data-unit="Nobz"]').getByRole('button', { name: /^Nobz/ }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByRole('heading', { name: /^Equipped ranged weapons/ })).toBeVisible()
+  await expect(loadout.getByText('Ranged', { exact: true }).first()).toBeVisible()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
 })

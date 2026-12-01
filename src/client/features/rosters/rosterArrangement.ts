@@ -1,4 +1,4 @@
-import { ROSTER_ARRANGEMENT_COOKIE, ROSTER_LAYOUT_COOKIE } from '../../../contracts/rosterCookies'
+import { ROSTER_ARRANGEMENT_COOKIE, ROSTER_LAYOUT_COOKIE, ROSTER_LOADOUT_COOKIE } from '../../../contracts/rosterCookies'
 import type { ShelfArrangement } from './builder/shelves'
 import { setRosterCookie } from './rosterCookie'
 
@@ -17,4 +17,11 @@ export const keptRosterLayout = (value: string | undefined): RosterLayout => (va
 
 export function keepRosterLayout(layout: RosterLayout) {
   setRosterCookie(ROSTER_LAYOUT_COOKIE, layout === 'cards' ? null : layout)
+}
+
+/** Whether loadouts tag weapons by type and fold their profiles, which a player turns on; off without a cookie. */
+export const keptCompactLoadout = (value: string | undefined) => value === 'compact'
+
+export function keepCompactLoadout(compact: boolean) {
+  setRosterCookie(ROSTER_LOADOUT_COOKIE, compact ? 'compact' : null)
 }
