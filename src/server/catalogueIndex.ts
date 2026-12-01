@@ -23,7 +23,7 @@ import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
-import { vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
+import { baseRulesVersionIn, frozenNameIn, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
 import { readSharedJson } from './sharedJson'
 import { type DefinitionTexts, type LoadedCatalogue, catalogueFromIndex } from '../shared/catalogueIndex'
@@ -115,7 +115,8 @@ export function* loadCatalogueSteps(
   cardFacts = cards.textFacts
   const datacards = withoutAbsentDetachmentRules(publishedDatacards(cards, texts.token), absentDetachmentRuleFor(directory, edition?.id))
   const release = compactReleaseIn(directory, edition?.id)
-  const vsRoster = vsRosterDefinitionsIn(directory, index, edition?.id) ?? undefined
+  const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
+  const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id) ?? undefined
   const ownTexts: LoadedCatalogue = {
     ...catalogueFromIndex(index, selected, datacards, vsRoster),
     definitions: texts,
@@ -159,7 +160,7 @@ export function* loadCatalogueSteps(
       get: () => (combat === undefined ? (combat = combatOfVsDataOrWords(vsData, roles)) : combat),
     })
   }
-  const vsProfiles = vsProfilesIn(directory, index, ownTexts.keywords ?? [], edition?.id)
+  const vsProfiles = vsProfilesIn(directory, names, ownTexts.keywords ?? [], edition?.id)
   const loaded: LoadedCatalogue = {
     ...ownTexts,
     index: {
@@ -179,21 +180,23 @@ export function* loadCatalogueSteps(
     datacards: shownCards,
   }
   yield
-  const vsPoints = vsPointsIn(directory, loaded.index, edition?.id)
+  const vsPoints = vsPointsIn(directory, names, edition?.id)
   return {
     ...loaded,
     mfm: yield* loadMfmSteps(directory),
     ...(vsPoints ? { vsPoints } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     // The current rules read a pick saved in an earlier rules version there, by that version's own release.
-    ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory, loaded.index) }),
+    ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
   }
 }
 
 /** Each rules version's roster definitions and points from the snapshot's releases, read once when first asked for. */
-function savedVersionsIn(directory: string, index: LoadedCatalogue['index']) {
+function savedVersionsIn(directory: string) {
   const read = new Map<string, VsRosterData | null>()
-  return (rulesVersion: string) => remember(read, rulesVersion, () => vsRosterDefinitionsIn(directory, index, rulesVersion))
+  // Named as the current rules version names its entries, which a saved pick is read against.
+  const names = frozenNameIn(baseRulesVersionIn(directory))
+  return (rulesVersion: string) => remember(read, rulesVersion, () => vsRosterDefinitionsIn(directory, names, rulesVersion))
 }
 
 /** Cards with the catalogue's words they quote swapped for the catalogue's tokens. */
