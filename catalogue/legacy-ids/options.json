@@ -3288,15 +3288,12 @@
           "options": {}
         },
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|3ef3-5f25-c32b-6555": {
-          "options": {
-            "adepta-sororitas.dominion-squad.dominion-loadout": {
-              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": 1
-            }
-          }
+          "options": {}
         },
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|f7e0-497c-c3-ca00": {
           "options": {
             "adepta-sororitas.dominion-squad.dominion-loadout": {
+              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": -1,
               "adepta-sororitas.dominion-squad.ministorum-flamer": 1
             }
           }
@@ -3304,6 +3301,7 @@
         "f4c7-9742-3061-53a2/4230-7ed8-fd90-b9b6/277d-c75c-b09c-4dec|fc05-599e-2f63-d4e4": {
           "options": {
             "adepta-sororitas.dominion-squad.dominion-loadout": {
+              "adepta-sororitas.dominion-squad.artificer-crafted-storm-bolter": -1,
               "adepta-sororitas.dominion-squad.meltagun": 1
             }
           }
@@ -9256,6 +9254,7 @@
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|3845-704c-f117-d6c9": {
           "options": {
             "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
+              "astra-militarum.munitorum-servitors.heavy-bolter": -1,
               "astra-militarum.munitorum-servitors.plasma-cannon": 1
             }
           }
@@ -9263,16 +9262,13 @@
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|6683-a1f9-60ae-4f15": {
           "options": {
             "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
+              "astra-militarum.munitorum-servitors.heavy-bolter": -1,
               "astra-militarum.munitorum-servitors.multi-melta": 1
             }
           }
         },
         "13fc-c701-a60e-7f27/7d97-1421-c456-d7b8/9590-2faf-8982-8de3|cc00-dc37-26b5-1a48": {
-          "options": {
-            "astra-militarum.munitorum-servitors.munitorum-servitors-servitors-servo-arm": {
-              "astra-militarum.munitorum-servitors.heavy-bolter": 1
-            }
-          }
+          "options": {}
         },
         "13fc-c701-a60e-7f27|7d97-1421-c456-d7b8": {
           "options": {
@@ -22232,15 +22228,12 @@
     "6cd-6624-587-13dd": {
       "choices": {
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|1de-cf40-1854-b7dd": {
-          "options": {
-            "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
-              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": 1
-            }
-          }
+          "options": {}
         },
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|2681-7961-8d53-546e": {
           "options": {
             "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
+              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": -1,
               "space-marines.astartes-servitors.plasma-cannon-and-close-combat-weapon": 1
             }
           }
@@ -22248,6 +22241,7 @@
         "a355-953b-1ec-ab45/9b-de6b-32bc-392e/563a-8b12-35db-fae2|49a5-cbeb-8a1d-f7f8": {
           "options": {
             "space-marines.astartes-servitors.astartes-servitors-servitor-servo-arm": {
+              "space-marines.astartes-servitors.heavy-bolter-and-close-combat-weapon": -1,
               "space-marines.astartes-servitors.multi-melta-and-close-combat-weapon": 1
             }
           }
@@ -29493,33 +29487,19 @@
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.meltagun": 1
             }
           }
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/626c-9f61-24a3-fbc0/815a-af8b-be03-d81|cfe7-3098-c6d7-8904": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.meltagun": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/7281-9fba-d635-602/eb21-23c9-458-12ed|4da2-139c-49e6-ba0d": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.plasma-gun": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/7281-9fba-d635-602/eb21-23c9-458-12ed|f1d9-59d-9090-fea6": {
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.plasma-gun": 1
             }
           }
         },
@@ -29527,33 +29507,19 @@
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.flamer": 1
             }
           }
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/b4-8945-1738-4dac/1efd-37a-cd81-24e7|b4ca-3173-442d-fa71": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-loadout": {
-              "chaos-space-marines.chaos-bikers.flamer": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/c10f-b066-53fa-33d8/fe97-358d-c703-da52|3e11-57ca-1378-f646": {
-          "options": {
-            "chaos-space-marines.chaos-bikers.chaos-biker-combi-bolter": {
-              "chaos-space-marines.chaos-bikers.combi-weapon": 1
-            }
-          }
+          "options": {}
         },
         "cf84-bb8c-bc0c-3380/efae-d485-fac2-5a6c/c10f-b066-53fa-33d8/fe97-358d-c703-da52|ec0-9420-add0-5c1c": {
           "options": {
             "chaos-space-marines.chaos-bikers.chaos-biker-bolt-pistol": {
               "chaos-space-marines.chaos-bikers.astartes-chainsword": 1
-            },
-            "chaos-space-marines.chaos-bikers.chaos-biker-combi-bolter": {
-              "chaos-space-marines.chaos-bikers.combi-weapon": 1
             }
           }
         },
@@ -35694,6 +35660,22 @@
       "unit": "tyranids.broodlord",
       "unmatched": []
     },
+    "b0ae-12a5-c84-ea45/bae0-e71d-e269-e7af": {
+      "choices": {
+        "378d-9a17-1665-b19d|483c-496e-2bd2-e86d": {
+          "options": {
+            "astra-militarum.ministorum-priest.ministorum-priest-zealots-vindictor": {
+              "astra-militarum.ministorum-priest.holy-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "378d-9a17-1665-b19d|9d92-f59c-e9fb-6457": {
+          "options": {}
+        }
+      },
+      "unit": "astra-militarum.ministorum-priest",
+      "unmatched": []
+    },
     "b0b0-e68a-cf7a-20f8": {
       "choices": {
         "aadd-6ea5-a13a-2cbf/ebac-f97c-a529-97f2/c1cd-7e0e-e7c8-4cd7|befd-b1f1-66e6-e5b3": {
@@ -36204,6 +36186,48 @@
     "b391-1ca8-ca39-ece7": {
       "choices": {},
       "unit": "grey-knights.brotherhood-champion",
+      "unmatched": []
+    },
+    "b39e-4401-8f3e-fdf7/b5c8-8283-a1da-d5a1": {
+      "choices": {
+        "3610-79a8-91cf-97bc/d873-44dc-54cb-a042|f09e-982f-65f5-728f": {
+          "options": {}
+        },
+        "94a4-4e64-a0ce-b2d1|94a4-4e64-a0ce-b2d1": {
+          "options": {
+            "adepta-sororitas.sanctifiers.sanctifier-sanctifier-melee-weapon": {
+              "adepta-sororitas.sanctifiers.close-combat-weapon-and-ministorum-hand-flamer": 1
+            }
+          }
+        },
+        "f3f0-3f6f-7247-8073|f3f0-3f6f-7247-8073": {
+          "options": {
+            "adepta-sororitas.sanctifiers.sanctifier-sanctifier-melee-weapon": {
+              "adepta-sororitas.sanctifiers.close-combat-weapon-and-simulacrum-imperialis": 1
+            }
+          }
+        }
+      },
+      "unit": "adepta-sororitas.sanctifiers",
+      "unmatched": [
+        "3610-79a8-91cf-97bc/882e-6343-ba20-3dcb|882e-6343-ba20-3dcb",
+        "3610-79a8-91cf-97bc/d873-44dc-54cb-a042|abf2-e2c6-0000-4634"
+      ]
+    },
+    "b39e-4401-8f3e-fdf7/bae0-e71d-e269-e7af": {
+      "choices": {
+        "378d-9a17-1665-b19d|483c-496e-2bd2-e86d": {
+          "options": {
+            "adepta-sororitas.ministorum-priest.ministorum-priest-zealots-vindictor": {
+              "adepta-sororitas.ministorum-priest.holy-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "378d-9a17-1665-b19d|9d92-f59c-e9fb-6457": {
+          "options": {}
+        }
+      },
+      "unit": "adepta-sororitas.ministorum-priest",
       "unmatched": []
     },
     "b3a8-4106-40fb-3b68": {
@@ -50479,6 +50503,49 @@
         }
       },
       "unit": "astra-militarum.commissar",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/155b-1e42-3f86-598c": {
+      "choices": {},
+      "unit": "deathwatch.watch-master",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/9477-fc22-9705-df3c": {
+      "choices": {},
+      "unit": "deathwatch.watch-captain-artemis",
+      "unmatched": []
+    },
+    "f89b-84e0-6e3b-f1e2/d7fd-0cd9-53ee-97b1": {
+      "choices": {
+        "d2a4-578b-e7d2-ed3a/96d3-cc3b-433c-fb4f|8817-444f-e500-aeef": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-blackstar-rocket-launcher": {
+              "deathwatch.corvus-blackstar.2-stormstrike-missile-launcher": 1
+            }
+          }
+        },
+        "d2a4-578b-e7d2-ed3a/96d3-cc3b-433c-fb4f|bb47-b401-917e-a7be": {
+          "options": {}
+        },
+        "d2a4-578b-e7d2-ed3a/ad85-69a3-97af-48d5|dbfb-a0f3-e4b6-0dfd": {
+          "options": {}
+        },
+        "d2a4-578b-e7d2-ed3a/ad85-69a3-97af-48d5|e3bd-7e14-38c8-ff49": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-twin-assault-cannon": {
+              "deathwatch.corvus-blackstar.twin-lascannon": 1
+            }
+          }
+        },
+        "d2a4-578b-e7d2-ed3a|b638-8b43-0d40-58e7": {
+          "options": {
+            "deathwatch.corvus-blackstar.corvus-blackstar-wargear": {
+              "deathwatch.corvus-blackstar.hurricane-bolter": 1
+            }
+          }
+        }
+      },
+      "unit": "deathwatch.corvus-blackstar",
       "unmatched": []
     },
     "f89d-80b7-730f-0d1b": {

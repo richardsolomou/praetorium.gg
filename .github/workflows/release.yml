@@ -53,6 +53,17 @@ jobs:
       revision: ${{ needs.release.outputs.sha || github.sha }}
     secrets: inherit
 
+  # Not required: the deploy went out on the last good catalogue, and this fails the run so a refused refresh is seen.
+  catalogue-stale:
+    needs: [dokploy-production]
+    if: needs.dokploy-production.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The live catalogue refresh was refused because the frozen names are stale. The dokploy-production catalogue job's summary lists each entry to re-freeze."
+          exit 1
+
   announce-discord:
     needs: [release, dokploy-production]
     if: needs.release.outputs.created == 'true'

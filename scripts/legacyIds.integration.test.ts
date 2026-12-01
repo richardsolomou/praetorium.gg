@@ -13,8 +13,11 @@ import rawOptions from '../catalogue/legacy-ids/options.json' with { type: 'json
 import { legacyOptionsSchema } from '../src/core/legacyIds'
 import { type DefinitionKind, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { idsIn } from '../src/shared/vsDataPoints'
+import { ownUnitInBook } from './lib/bookUnits'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
-import { legacyImportIds } from '../src/server/legacyNames'
+import { definedEntries, legacyImportIds, namedByVsLoaders } from '../src/server/legacyNames'
+import { frozenNameIn } from '../src/server/vsDataPoints'
+import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -110,7 +113,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(wrong).toEqual([])
   })
 
-  it('read a datasheet under a book only as a unit an ally entry offers that book’s faction, or as its own unit', () => {
+  it('read a datasheet under a book only as a unit an ally entry offers that book’s faction, as that faction’s own unit of its name, or as its own unit', () => {
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
@@ -126,7 +129,21 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
         return [...unitOf].flatMap(([key, unit]) => {
           // A rules version that reads the datasheet as its own unit in the book says so under its own book key.
           if (!key.includes('/') || unitOf.get(key.slice(key.indexOf('/') + 1)) === unit) return []
-          const faction = definitions.get('faction', factionOf.get(key.slice(0, key.indexOf('/'))) ?? '')
+          const bookFaction = factionOf.get(key.slice(0, key.indexOf('/'))) ?? ''
+          const faction = definitions.get('faction', bookFaction)
+          // A datasheet the book links from another faction's catalogue reads as the unit `ownUnitInBook` gives it: the
+          // book faction's own unit of its name, as the Deathwatch book's Watch Master does.
+          const own = unitOf.get(key.slice(key.indexOf('/') + 1))
+          const ownDefinition = own ? definitions.get('unit', own) : undefined
+          if (
+            ownDefinition &&
+            ownUnitInBook(
+              { faction: bookFaction, parent: faction?.data.parent },
+              { id: ownDefinition.id, name: ownDefinition.name, legends: ownDefinition.data.legends },
+              definitions.all('unit'),
+            ) === unit
+          )
+            return []
           return faction?.data.allies?.some((ally) => ally.units.includes(unit)) ? [] : [`${edition} ${key}: ${unit}`]
         })
       })
@@ -260,6 +277,23 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
     expect([...new Set(unnamed)]).toEqual([])
   })
 
+  it('list every datasheet and Enhancement option of the current rules version VS Data names', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id ?? ''
+    const listed = [...(definedEntries.get(base) ?? [])]
+    expect(listed).toEqual([...namedByVsLoaders].filter((id) => catalogue.index.definitions.has(id)).toSorted())
+  })
+
+  // Enhancement prices and attachment hosts match by these names, so a rename the freeze hasn't caught breaks them unseen.
+  it('spell every listed entry of the current rules version as its catalogue does', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id
+    const name = frozenNameIn(base)
+    const { definitions } = catalogue.index
+    const respelled = [...(definedEntries.get(base ?? '') ?? [])].filter((id) => name(id) !== nameOf(definitions.get(id)!, definitions))
+    expect(respelled, 'refreeze with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
+  })
+
   // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds
   // reads as unknown there until it is frozen.
   it('name every entry of the current rules version', { timeout: 180_000 }, () => {
@@ -268,5 +302,10 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
       (id) => !legacyImportIds.datasheetNames.has(id) && !legacyImportIds.entryNames.has(id),
     )
     expect(unnamed, 'freeze their names with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
+  })
+
+  it('list the defined entries of every rules version the snapshot carries', () => {
+    const versions = readCatalogueComposition(source)?.editions.map((entry) => entry.edition.id) ?? []
+    expect(versions.filter((version) => !definedEntries.get(version)?.size)).toEqual([])
   })
 })
