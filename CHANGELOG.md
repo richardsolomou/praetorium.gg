@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.285.21 (2026-12-01)
+
+### Patch Changes
+
+- 36e09b9: [simulator] A Tidewall Shieldline with its Defence Platform is attacked as the Shieldline alone, instead of counting the platform as a second Shieldline.
+- a5a5db5: [simulator] Units whose models have different stat lines, such as a Dark Commune or a Catachan Command Squad, now lose models in the order their datasheet prints them, which changes some expected losses and the Survive a volley grade those units get.
+- 357d9f9: [simulator] Units the simulator refused as a target because their models are named differently in the army data, such as Saint Celestine or a Terminator Assault Squad, now calculate.
+
 ## 0.285.20 (2026-12-01)
 
 ### Patch Changes
