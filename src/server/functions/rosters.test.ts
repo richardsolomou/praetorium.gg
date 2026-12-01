@@ -28,7 +28,6 @@ vi.mock('../app', () => ({
         discoverRosters: mocks.discover,
         rostersLentTo: mocks.lent,
         rosterAccess: mocks.access,
-        rosterAccessAndSource: mocks.access,
       },
     },
   }),

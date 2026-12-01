@@ -110,7 +110,6 @@ type Props = {
   /** How this variant's saved row differs from its base's. */
   differences?: NamedRosterDifferences | null
   /** The readable roster this one was duplicated from. */
-  copiedFrom?: { id: string; name: string; ownerId: string; ownerName: string } | null
   /** The friend lending this reader the roster, who can take it back or have it returned. */
   lentBy?: { id: string; name: string } | null
   editable?: boolean
@@ -168,7 +167,6 @@ export function ListBuilder({
   frozen,
   variants = NO_VARIANTS,
   differences = null,
-  copiedFrom = null,
   lentBy = null,
   editable = true,
   locked = false,
@@ -798,7 +796,6 @@ export function ListBuilder({
             signedInAs={me?.id}
             actions={actions}
             requestRefusal={requestRefusal}
-            copiedFrom={copiedFrom}
             lentBy={lentBy}
             edition={faction?.edition}
             currentRules={currentRules ? rulesVersionDetails(currentRules).name : null}

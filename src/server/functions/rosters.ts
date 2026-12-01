@@ -252,7 +252,7 @@ export const sharedRoster = createServerFn({ method: 'GET' })
 
 /** A reader's access to a roster, with the variant group its owner can switch between. */
 async function rosterAccessDetails(
-  access: NonNullable<Awaited<ReturnType<RosterService['rosterAccessAndSource']>>>,
+  access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>,
   userId: string | null,
 ) {
   const owned = access.editable && userId
@@ -265,7 +265,7 @@ async function rosterAccessDetails(
 
 async function accessibleRoster(data: { id: string }) {
   const userId = await currentUserId()
-  const access = await app().service.rosterService.rosterAccessAndSource(data.id, userId)
+  const access = await app().service.rosterService.rosterAccess(data.id, userId)
   if (!access) return null
   const [details, faction] = await Promise.all([rosterAccessDetails(access, userId), app().factionFor(access.roster.catalogueId)])
   return { ...details, faction }
@@ -380,7 +380,7 @@ export const rosterBootstrap = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const userId = await currentUserId()
-      const access = await app().service.rosterService.rosterAccessAndSource(data.id, userId)
+      const access = await app().service.rosterService.rosterAccess(data.id, userId)
       if (!access) return null
       // The faction index omits exact root IDs a saved roster may still carry, so resolve the book as the builder would.
       const [details, faction, price] = await Promise.all([

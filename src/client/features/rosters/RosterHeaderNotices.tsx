@@ -13,7 +13,7 @@ import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
 import type { RosterActions } from './useRosterActions'
 
-/** What the roster header says below the name: the lock, what an action could not do, where the list came from, and what its setup needs. */
+/** What the roster header says below the name: the lock, what an action could not do, and what its setup needs. */
 export function RosterHeaderNotices({
   editable,
   locked,
@@ -22,7 +22,6 @@ export function RosterHeaderNotices({
   signedInAs,
   actions: { lockRoster, duplicateRoster, createVariant, splitVariant, share, exchange },
   requestRefusal,
-  copiedFrom,
   lentBy,
   edition,
   currentRules,
@@ -37,7 +36,6 @@ export function RosterHeaderNotices({
   signedInAs?: string
   actions: RosterActions
   requestRefusal: string | null
-  copiedFrom: { id: string; name: string; ownerId: string; ownerName: string } | null
   lentBy: { id: string; name: string } | null
   edition: Parameters<typeof RosterRulesNotice>[0]['edition']
   currentRules: string | null
@@ -85,18 +83,6 @@ export function RosterHeaderNotices({
         <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-discarded">
           <TriangleAlert className="size-3 shrink-0" aria-hidden />
           The unit was not added. {requestRefusal}
-        </p>
-      ) : null}
-      {copiedFrom ? (
-        <p data-roster-copied-from className="mt-1 text-xs text-dim">
-          Copied from{' '}
-          <Link to="/rosters/$id" params={{ id: copiedFrom.id }} className="text-info hover:text-parchment">
-            {copiedFrom.name}
-          </Link>{' '}
-          by{' '}
-          <Link to="/users/$userId" params={{ userId: copiedFrom.ownerId }} className="text-info hover:text-parchment">
-            {copiedFrom.ownerName}
-          </Link>
         </p>
       ) : null}
       {lentBy && savedId && signedInAs ? <LentBy rosterId={savedId} borrowerId={signedInAs} lender={lentBy} /> : null}
