@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.285.11 (2026-12-01)
+
+### Patch Changes
+
+- 7a21f39: [rosters] The Tidewall Shieldline's datasheet shows its Tidewall Defence Platform ability.
+
 ## 0.285.10 (2026-12-01)
 
 ### Patch Changes
