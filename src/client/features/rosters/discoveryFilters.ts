@@ -16,7 +16,7 @@ type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['faction
 export const DISCOVER_SOURCES = [
   { value: 'community', label: 'Community' },
   { value: 'played', label: 'Battle' },
-  { value: 'tournament', label: 'Tournament top four' },
+  { value: 'tournament', label: 'Tournament lists' },
 ] as const
 
 export function discoverSources(search: DiscoverSearch) {

@@ -84,7 +84,7 @@ import {
 } from './discoveryFilters'
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
-import { TopFourSources } from './TopFourSources'
+import { TournamentListSources } from './TournamentListSources'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
@@ -420,7 +420,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
         introduction
         description={
           discover
-            ? 'Explore community rosters, armies fielded in battles, and top-four tournament lists.'
+            ? 'Explore community rosters, armies fielded in battles, and tournament lists.'
             : 'Build, import, organize, and share your armies, or find one your friends and other players made public.'
         }
         actions={
@@ -868,7 +868,7 @@ function DiscoverResults({
       {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
       {sources.tournament ? (
         <p className="text-xs text-dim">
-          Tournament list sources: <TopFourSources />.
+          Tournament list sources: <TournamentListSources />.
         </p>
       ) : null}
     </section>
@@ -1108,7 +1108,7 @@ function DiscoveredRosterSkeleton() {
         <RosterSummarySkeleton />
       </div>
       <div className={ROSTER_ROW_FOOT}>
-        <SkeletonText className="chip shrink-0">Tournament top four</SkeletonText>
+        <SkeletonText className="chip shrink-0">Tournament list</SkeletonText>
         <SkeletonText>Shared at an event by a player</SkeletonText>
         <SkeletonText>Fielded by a player</SkeletonText>
         <span className={ROSTER_ROW_ACTIONS}>

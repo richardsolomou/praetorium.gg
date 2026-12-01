@@ -24,9 +24,9 @@ You can bring in several lists at once from these apps.
 3. Lists that matched completely are ticked. Choose **Import 1 roster** or **Import 2 rosters**, whichever it says, to save them.
 4. A list with anything to check shows **Review**. **Back to the lists** returns to the others.
 
-## Import a top-four tournament list
+## Import a tournament list
 
-In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament top four** under **Source** to see lists from Warhammer 40,000 tournaments outside Praetorium, as published by 40k Stats and Mini Headquarters. It shows every list that imports with nothing to fix, however long ago it was played. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker count only lists legal today. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
+In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament lists** under **Source** to see the published lists that Praetorium can import. Discover shows up to tenth place at tournaments with at least 16 players, and up to fourth place at smaller events. Each card shows the placing and record. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker and the tournament comparison in roster grades use top-four lists that are legal today. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
 
 1. Filter by faction, detachment, unit, placing, event size or legality, or search for a list, event or unit.
 2. Choose a list to read it in full, unit by unit, without saving anything.

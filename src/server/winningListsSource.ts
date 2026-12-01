@@ -23,7 +23,14 @@ const read = async (file: string) => {
 }
 
 const safeKey = (key: string) => {
-  if (key !== 'events.json' && !key.startsWith('lists/') && !key.startsWith('miniheadquarters/')) return null
+  if (
+    key !== 'events.json' &&
+    key !== 'discover-events.json' &&
+    key !== 'listhammer.json' &&
+    !key.startsWith('lists/') &&
+    !key.startsWith('miniheadquarters/')
+  )
+    return null
   const normalized = path.posix.normalize(key)
   if (normalized !== key || normalized.startsWith('../') || normalized.includes('/../')) return null
   return normalized
