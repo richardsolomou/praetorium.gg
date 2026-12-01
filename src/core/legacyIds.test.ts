@@ -101,3 +101,42 @@ it('reads a one-option choice by the option the unit is built with, where the sa
   const built = [{ key: felarch, room: 1, chosen: '3878-3965-4758-16b7' }]
   expect(legacyOptionSelections(voidscarred, { choices: { [felarch]: '9270-01ab-edbd-d24d' } }, () => 0, built)?.selections).toEqual({})
 })
+
+it('reads a choice the map fields a pick with as the map holds it, not as the unit is built', () => {
+  // An Einhyr Hearthguard pick fielded with the map's floor, whose gauntlet choice the floor leaves unmatched.
+  const gauntlet = '35b8-185c-c7f5-78ad/6be0-87e2-a6a6-4d89'
+  const crest = '35b8-185c-c7f5-78ad/2196-580e-e955-7438'
+  const hearthguard: LegacyOptions[string] = {
+    unit: 'leagues-of-votann.einhyr-hearthguard',
+    choices: {
+      [`${gauntlet}|65c7-0826-fdc5-4c70`]: { options: { 'hesyr-concussion-gauntlet': { 'graviton-hammer': 1 } } },
+      [`${crest}|fee2-1d3d-f0af-903d`]: { options: { 'hesyr-weavefield-crest': { 'teleport-crest': 1 } } },
+    },
+    unmatched: [`${gauntlet}|`],
+    floor: { [gauntlet]: '' },
+  }
+  const pick = { floor: true, choices: { [crest]: 'fee2-1d3d-f0af-903d' }, spreads: { [gauntlet]: { '65c7-0826-fdc5-4c70': 1 } } }
+  const built = [
+    { key: gauntlet, room: 1, chosen: '65c7-0826-fdc5-4c70' },
+    { key: crest, room: 1, chosen: 'fee2-1d3d-f0af-903d' },
+  ]
+  expect(legacyOptionSelections(hearthguard, pick, () => 0, built)).toBeNull()
+})
+
+it('reads nothing of a pick whose saved keys sit beneath a composition it never saved and is not built at', () => {
+  // Allarus Custodians saved beneath one Unit Composition option, built at the other, the composition itself unsaved.
+  const composition = 'pc-b139cbeb2d877261459acf38'
+  const left = `${composition}/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd`
+  const allarus: LegacyOptions[string] = {
+    unit: 'adeptus-custodes.allarus-custodians',
+    choices: {
+      [`${composition}|pc-5f0dbfb66da23c867c1d0e4d`]: { options: {} },
+      [`${composition}|pc-e37294357ffee1c00c5eeca0`]: { options: {} },
+      [`${left}|pc-a553b07898bde0271f9f0464`]: { options: {} },
+    },
+    unmatched: [`${left}|pc-9b1e1489aa9959306552e493`],
+  }
+  const pick = { spreads: { [left]: { 'pc-a553b07898bde0271f9f0464': 0, 'pc-9b1e1489aa9959306552e493': 2 } } }
+  const built = [{ key: composition, room: 1, chosen: 'pc-e37294357ffee1c00c5eeca0' }]
+  expect(legacyOptionSelections(allarus, pick, () => 0, built)).toBeNull()
+})
