@@ -510,8 +510,8 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
  */
 const HELD_BACK = new Map([
   [
-    'imperial-agents.imperial-navy-breachers',
-    'richardsolomou/vs-data#201: each Armsman picks freely, where the card fixes one las-volley and one endurant shield',
+    'imperial-agents.sanctifiers',
+    'app build 995: each Missionary picks freely, where the card fixes one plasma gun and one Ministorum flamer',
   ],
 ])
 const RULED_SUFFIX = ' (ruled for VS Data)'
