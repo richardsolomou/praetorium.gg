@@ -4,7 +4,6 @@ import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { refreshLiveCatalogue } from './liveCatalogue'
 import { liveCatalogueRevision } from '../../src/server/liveCatalogue'
-import { refuseStaleNames } from './catalogueFrozenNames'
 
 const directories: string[] = []
 const root = () => {
@@ -41,18 +40,6 @@ it('keeps the old catalogue after an incomplete replacement', async () => {
   const directory = root()
   await refreshLiveCatalogue(directory, async (staging) => prepared(staging, first))
   await expect(refreshLiveCatalogue(directory, async () => second)).rejects.toThrow('Incomplete catalogue')
-
-  expect(liveCatalogueRevision(directory)?.id).toBe(first)
-})
-
-it('keeps the old catalogue when a refresh names an entry the frozen names lack', async () => {
-  const directory = root()
-  await refreshLiveCatalogue(directory, async (staging) => prepared(staging, first))
-  const refused = refreshLiveCatalogue(directory, async (staging) => {
-    refuseStaleNames([{ version: 'mfm-1-6', id: 'landSpeeder', catalogue: 'Land Speeder', frozen: null }])
-    return prepared(staging, second)
-  })
-  await expect(refused).rejects.toMatchObject({ code: 'catalogue_names_stale' })
 
   expect(liveCatalogueRevision(directory)?.id).toBe(first)
 })

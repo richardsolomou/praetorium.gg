@@ -54,10 +54,6 @@ export function staleNames(version: string, catalogueName: EntryName, frozenName
   })
 }
 
-export function refuseStaleNames(stale: readonly StaleName[]) {
-  if (stale.length) throw new CatalogueNamesStale(stale)
-}
-
 /** Refuses a catalogue directory any of whose rules versions names an entry VS Data's loaders name otherwise than the freeze. */
 export function checkFrozenNames(directory: string) {
   const stale = (readCatalogueComposition(directory)?.editions ?? []).flatMap((entry) => {
@@ -72,5 +68,5 @@ export function checkFrozenNames(directory: string) {
     }
     return staleNames(entry.edition.id, catalogueName, frozenNameIn(entry.edition.id), namedByVsLoaders)
   })
-  refuseStaleNames(stale)
+  if (stale.length) throw new CatalogueNamesStale(stale)
 }
