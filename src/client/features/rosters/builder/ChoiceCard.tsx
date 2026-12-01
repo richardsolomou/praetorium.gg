@@ -11,6 +11,7 @@ import {
   type CountedRow,
   oneLess,
   oneMore,
+  pointsChange,
   putBackSteps,
   type Standing,
   stepsFor,
@@ -101,17 +102,24 @@ export function ChoiceCard({
               ? remove
               : add
             : undefined
+    // An option not taken says what taking it changes, counting what it puts down; a taken one says what it costs.
+    const change = mode === 'pick' && !taken ? pointsChange(stepsFor(group, option.id, card), card) : null
     return (
       <WargearRow
         key={`${choice.key}/${option.id}`}
         name={option.name}
         pieces={option.pieces}
         count={option.count}
-        points={option.points || undefined}
+        points={change === null ? option.points || undefined : undefined}
         each={bodies > 1}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
-        annotation={optionNote?.(choice.key, option.id)}
+        annotation={
+          <>
+            {change ? <PointsChange points={change} /> : null}
+            {optionNote?.(choice.key, option.id)}
+          </>
+        }
         onSelect={editable && mode !== 'step' ? select : undefined}
         control={
           mode === 'step' ? (
@@ -159,6 +167,7 @@ export function ChoiceCard({
         pieces={standing.pieces}
         count={standing.count}
         highlightSelection={inBox}
+        annotation={back && bodies === 1 ? <PointsChange points={pointsChange(putBackSteps(standing), card)} /> : undefined}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (
@@ -176,11 +185,6 @@ export function ChoiceCard({
 
   const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
     const lone = key === 'optional'
-    // Whole-squad answers come first, then the rows the line counts.
-    const ordered = (group: ChoiceGroup) => [
-      ...group.rows.filter((counted) => !counts(counted)),
-      ...group.rows.filter((counted) => counts(counted)),
-    ]
     return (
       <OneOf
         key={key}
@@ -194,8 +198,9 @@ export function ChoiceCard({
       >
         {standing.map((one) => standingRow(one, true))}
         {inside.flatMap((group) => [
+          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone)),
           ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
-          ...ordered(group).map((counted) => row(group, counted, lone)),
+          ...group.rows.filter(counts).map((counted) => row(group, counted, lone)),
         ])}
       </OneOf>
     )
@@ -245,9 +250,9 @@ const counts = ({ mode }: CountedRow) => mode === 'step' || mode === 'toggle'
 /** One choice: the line saying what it allows, then its rows. */
 function OneOf({ id, header, children }: { id: string; header: ReactNode; children: ReactNode }) {
   return (
-    <li className="space-y-1.5 rounded-xl border border-edge p-2" data-one-of={id}>
+    <li className="space-y-1 rounded-xl border border-edge p-1.5" data-one-of={id}>
       {header}
-      <ul className="space-y-2">{children}</ul>
+      <ul className="space-y-1.5">{children}</ul>
     </li>
   )
 }
@@ -299,4 +304,14 @@ function Cap({ line }: { line: CapLine }) {
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
     </div>
   )
+}
+
+/** What a press changes the unit's points by. */
+function PointsChange({ points }: { points: number }) {
+  return points ? (
+    <span className="readout block text-2xs text-info">
+      {points > 0 ? '+' : '−'}
+      {Math.abs(points)} pts
+    </span>
+  ) : null
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, oneMore, stepsFor } from './loadoutChoices'
+import { type CardEntry, choiceCard, oneMore, pointsChange, stepsFor } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -130,6 +130,35 @@ describe('choice card', () => {
     const boxes = choiceCard(model, choices).flatMap((entry) => (entry.kind === 'box' ? [entry.box] : []))
     expect(boxes.find((box) => box.key === 'weapon:Master-crafted Bolter')?.replacedBy).toEqual([
       'Master-crafted Power Weapon and Neo-volkite Pistol',
+    ])
+  })
+
+  it('prices a swap less the set it puts down', () => {
+    const { choices, model } = lieutenant({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
+    choices.find((choice) => choice.key === 'pair')!.options[0]!.points = 10
+    choices.find((choice) => choice.key === 'bolter')!.options[1]!.points = 5
+    const card = choiceCard(model, choices)
+    const bolter = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : [])).find(({ choice }) => choice.key === 'bolter')!
+    expect(pointsChange(stepsFor(bolter, 'Plasma Pistol', card), card)).toBe(-5)
+  })
+
+  it('counts the few who swap apart from the squad’s whole swap', () => {
+    const { choice, model } = squad()
+    const shields: LoadoutChoice = {
+      ...choice,
+      room: 10,
+      replaces: [{ name: 'Lasgun', count: 1, points: 0 }],
+      caps: [{ choices: ['Plasma pistol'], max: 2, each: 2, perModels: 5 }],
+      options: [
+        { id: 'Combat Shield', name: 'Combat Shield', points: 0, count: 0, min: 0, max: 10, wholeSquad: true },
+        { id: 'Plasma pistol', name: 'Plasma pistol', points: 0, count: 0, min: 0, max: 2 },
+      ],
+    }
+    const rows = shields.options.map((option) => ({ choiceKey: shields.key, optionId: option.id, name: option.name }))
+    const box = choiceCard({ ...model, rows }, [shields]).find((entry) => entry.kind === 'box')
+    expect(box?.kind === 'box' && [box.box.line.text, box.box.groups[0]!.line?.text]).toEqual([
+      'One of these',
+      'In place of Lasgun · up to 2 per 5 models',
     ])
   })
 

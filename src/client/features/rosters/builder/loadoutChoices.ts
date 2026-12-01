@@ -179,7 +179,15 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
               }
         // What the model holds beyond what the answer takes stays, as a Telemon's second projector beside its guns.
         const kept = held.length > 1 ? held.filter((one) => one.count > sets * per(one.name)) : []
-        place({ key: own.choice.key, line: swapLine([own]), standing: [together], groups: [own], replacedBy: takenAway(pieces, [own]) })
+        // A whole squad's swap with a few substitutes is one choice for the squad, then a line counting the few.
+        const few = own.rows.some((row) => row.mode === 'whole') && own.rows.some((row) => row.mode === 'step')
+        place({
+          key: own.choice.key,
+          line: few ? bare('One of these') : swapLine([own]),
+          standing: [together],
+          groups: [few ? { ...own, line: capLine(own.choice, own.rows, bodies, false) } : own],
+          replacedBy: takenAway(pieces, [own]),
+        })
         for (const one of kept) entries.push({ kind: 'carried', name: one.name, count: one.count - sets * per(one.name) })
       }
     } else {
@@ -248,6 +256,27 @@ export const putBackSteps = (standing: Standing): [string, string][] =>
   standing.answers
     .filter(({ choice }) => choice.options.some((option) => option.count > 0))
     .map(({ choice }): [string, string] => [choice.key, ''])
+
+/**
+ * How the unit's points change if `steps` are given: each answer's price less that of the answer it puts down, either
+ * less what the priced weapons it replaces cost, as a Shield-Captain's Praesidium Shield.
+ */
+export function pointsChange(steps: readonly [string, string][], entries: readonly CardEntry[]) {
+  const groups = entries.flatMap((entry) =>
+    entry.kind === 'box' ? entry.box.groups : entry.kind === 'standing' ? entry.standing.answers : [],
+  )
+  const priceOf = (choice: LoadoutChoice, id: string) => {
+    const option = choice.options.find((candidate) => candidate.id === id)
+    return option ? option.points - sum((choice.replaces ?? []).map((piece) => piece.points * piece.count)) : 0
+  }
+  return sum(
+    steps.map(([key, id]) => {
+      const choice = groups.find((group) => group.choice.key === key)?.choice
+      const now = choice?.options.find((option) => option.count > 0)?.id ?? ''
+      return choice ? priceOf(choice, id) - priceOf(choice, now) : 0
+    }),
+  )
+}
 
 /** The counts one more of `option` leaves, where its group has room and nothing else gives way; else none. */
 export function oneMore(choice: LoadoutChoice, option: LoadoutOption): SpreadUpdate {
