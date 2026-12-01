@@ -20703,8 +20703,22 @@
         "ae81-1cbf-bd9d-bb9c/3f37-595a-56ef-4143/85e9-adb6-d660-d448/d68c-6a7f-eb5a-546a|7227-dd49-014c-a31c": {
           "options": {}
         },
+        "ae81-1cbf-bd9d-bb9c/3f37-595a-56ef-4143/deab-9e66-b5d0-e583/8808-1d05-7b6f-00db|c839-f647-afdf-5151": {
+          "options": {
+            "imperial-agents.aquila-kill-team.deathwatch-veteran-with-stalker-bolt-rifle-bolt-pistol-and-knives-and-fists-stalker-bolt-rifle": {
+              "imperial-agents.aquila-kill-team.plasma-incinerator": 1
+            }
+          }
+        },
         "ae81-1cbf-bd9d-bb9c/3f37-595a-56ef-4143/deab-9e66-b5d0-e583/8808-1d05-7b6f-00db|de2c-7723-f9e6-f06e": {
           "options": {}
+        },
+        "ae81-1cbf-bd9d-bb9c/f88d-6aef-ffd0-68d4/8d8d-984a-96a1-0c38/8808-1d05-7b6f-00db|c839-f647-afdf-5151": {
+          "options": {
+            "imperial-agents.aquila-kill-team.deathwatch-veteran-with-stalker-bolt-rifle-bolt-pistol-and-knives-and-fists-stalker-bolt-rifle": {
+              "imperial-agents.aquila-kill-team.plasma-incinerator": 1
+            }
+          }
         },
         "ae81-1cbf-bd9d-bb9c/f88d-6aef-ffd0-68d4/8d8d-984a-96a1-0c38/8808-1d05-7b6f-00db|de2c-7723-f9e6-f06e": {
           "options": {}
@@ -20744,10 +20758,7 @@
         }
       },
       "unit": "imperial-agents.aquila-kill-team",
-      "unmatched": [
-        "ae81-1cbf-bd9d-bb9c/3f37-595a-56ef-4143/deab-9e66-b5d0-e583/8808-1d05-7b6f-00db|c839-f647-afdf-5151",
-        "ae81-1cbf-bd9d-bb9c/f88d-6aef-ffd0-68d4/8d8d-984a-96a1-0c38/8808-1d05-7b6f-00db|c839-f647-afdf-5151"
-      ]
+      "unmatched": []
     },
     "651c-b742-247a-2f02": {
       "choices": {},
