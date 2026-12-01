@@ -1794,23 +1794,23 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
 }
 
 /**
- * The sheet's abilities, each once: a wargear ability by the VS Data ability it stands for (`recordOf`, or the one VS Data
- * adds it as), whose one summary the sheet shows however the catalogue words its profiles, any other by its name and text.
+ * The sheet's abilities, each once: first by name and text, then, but for core rules, by the VS Data ability each stands
+ * for (`recordOf`, or the one VS Data adds it as), whose one summary the sheet shows however the catalogue names or words it.
  */
 function uniqueAbilities(abilities: Datasheet['abilities'], recordOf: (profileId: string) => string | undefined) {
   const wargearNames = new Set(
     abilities.filter((ability) => ability.kind === 'wargear').map((ability) => ability.name.trim().toLowerCase()),
   )
-  return uniqueBy(
+  const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
-    (ability) => {
-      const record =
-        ability.kind === 'wargear' ? (recordOf(ability.id) ?? (ability.vsDataId ? `ability:${ability.vsDataId}` : undefined)) : undefined
-      return record
-        ? JSON.stringify({ kind: ability.kind, record })
-        : JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) })
-    },
+    (ability) =>
+      JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
+  return uniqueBy(worded, (ability) => {
+    const record =
+      ability.kind === 'core' ? undefined : (recordOf(ability.id) ?? (ability.vsDataId ? `ability:${ability.vsDataId}` : undefined))
+    return record ? JSON.stringify({ kind: ability.kind, record }) : ability
+  })
 }
 
 export function datasheetInBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
