@@ -400,7 +400,7 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
     const removers = groups.filter(({ gone }) => gone.some((name) => wargearKey(name) === key))
     if (gives(key) || !removers.length || removers.some(({ gone }) => gone.length < 2)) return []
     // What it comes with: the rest of what takes it away, and the answers that replace only that and leave it held.
-    const mates = new Set(removers.flatMap(({ gone }) => gone.map(wargearKey)).filter((mate) => mate !== key))
+    const mates = new Set(removers.flatMap(({ gone }) => gone.map((name) => wargearKey(name))).filter((mate) => mate !== key))
     for (const { choice, gone } of groups)
       if (gone.length && gone.every((name) => mates.has(wargearKey(name))))
         for (const option of choice.options) for (const part of partsOf(option.name)) mates.add(wargearKey(partWeapon(part).name))

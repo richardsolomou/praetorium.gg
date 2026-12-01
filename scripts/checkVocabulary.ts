@@ -9,6 +9,8 @@ const EXEMPT = [
   // Generated from the module, so it repeats the names below.
   /^src\/spacetime\/generated\//,
   /^catalogue\//,
+  // Real lists as imported, whose catalogue ids and event names are not ours to word.
+  /^scripts\/seedPreviewTournamentLists\.json$/,
   /^CHANGELOG\.md$/,
   /^changelog\//,
   /^\.changeset\//,

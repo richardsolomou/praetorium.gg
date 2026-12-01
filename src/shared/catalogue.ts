@@ -1528,7 +1528,7 @@ function vsOfferedAbilities(
 ): Datasheet['abilities'] {
   const picked = context.vsAtSelection?.[at]
   const definitions = picked ? vsDefinitionsOf(loaded) : null
-  const names = loaded.vsRoster?.abilities.names
+  const names = loaded.vsRoster?.abilities?.names
   if (!picked || !definitions || !names) return []
   const pieces = new Set([
     ...definitions.modelsOf(picked.unit).flatMap((model) => Object.keys(model.data.wargear)),
