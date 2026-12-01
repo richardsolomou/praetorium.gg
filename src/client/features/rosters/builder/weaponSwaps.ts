@@ -413,9 +413,9 @@ function withRiders(rows: SwapRow[], groups: readonly SwapGroup[], model: Loadou
     return [{ key, name: piece.name, mates }]
   })
   // Pieces that only ever go together ride on the first of them, which keeps its row.
-  const riding = new Set(riders.map((rider) => rider.key))
-  for (const rider of riders) if ([...rider.mates].every((mate) => riding.has(mate))) riding.delete(rider.key)
-  riders.splice(0, riders.length, ...riders.filter((rider) => riding.has(rider.key)))
+  const riderKeys = new Set(riders.map((rider) => rider.key))
+  for (const rider of riders) if ([...rider.mates].every((mate) => riderKeys.has(mate))) riderKeys.delete(rider.key)
+  riders.splice(0, riders.length, ...riders.filter((rider) => riderKeys.has(rider.key)))
   if (!riders.length) return rows
   const held = (key: string) => heldCount(key) > 0
   return rows
