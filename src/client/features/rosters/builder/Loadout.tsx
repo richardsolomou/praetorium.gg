@@ -24,6 +24,7 @@ import {
 import { EitherChoice, LoadoutLoading, type OptionNote, SpecialChoice, SpreadChoice, type StandingWargear } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
 import { SwapCard } from './SwapCard'
+import { vsTakesSteps } from './usePicks'
 import { drawsAsSwaps } from './weaponSwaps'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { BattleChoices, useBattleChoices } from './BattleChoices'
@@ -255,6 +256,7 @@ export function Loadout({
                       abilities={abilities}
                       rules={rules}
                       onChoose={onChoose}
+                      takes={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
                       controlsDisabled={controlsDisabled}
                       points={unit.points}
                     />

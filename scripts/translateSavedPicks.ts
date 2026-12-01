@@ -3,7 +3,8 @@ import path from 'node:path'
 import { type CatalogueIndex, resolve } from '../src/core/catalogue'
 import { modelProfileOf } from '../src/core/definitions'
 import { battleSizeSelection, type Selection } from '../src/core/evaluate'
-import { buildUnit, type CatalogueUnit, type RosterPick, type VsPick } from '../src/core/roster'
+import { buildUnit, type RosterPick, type VsPick } from '../src/core/roster'
+import { builtPickSelections } from '../src/core/rosterSelections'
 import { legacyOptionSelections, legacyOptionsSchema } from '../src/core/legacyIds'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
@@ -91,13 +92,14 @@ function guessOf(
   catalogueId: string,
   entryId: string,
   pick: { choices?: Record<string, string>; spreads?: Record<string, Counts>; floor?: boolean },
-  built: CatalogueUnit,
+  built: NonNullable<ReturnType<typeof buildUnit>>,
 ) {
   const entry = inBook(map, catalogueId, entryId)
   const first = buildUnit(entryId, catalogue.index)
   const held = (key: string, option: string) =>
     first?.choices.find((choice) => choice.key === key)?.options.find(({ id }) => id === option)?.count ?? 0
-  return (entry && legacyOptionSelections(entry, pick, held, built.choices)?.selections) ?? null
+  // A group saved fuller than the build fields is read as the build fields it.
+  return (entry && legacyOptionSelections(entry, builtPickSelections(pick, built), held, built.choices)?.selections) ?? null
 }
 
 /** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */

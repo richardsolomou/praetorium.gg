@@ -1,5 +1,36 @@
 # praetorium
 
+## 0.285.13 (2026-12-01)
+
+### Patch Changes
+
+- 686af8f: [rosters] A saved or imported Dominion Squad, Servitors or Chaos Bikers unit with a special weapon no longer also keeps the weapon it was swapped for, such as a Dominion's storm bolter beside her meltagun.
+
+## 0.285.12 (2026-12-01)
+
+### Patch Changes
+
+- 6d48a55: [rosters] Characters and vehicles with optional wargear, such as a Lokhust Lord's Resurrection Orb or a Land Raider's hunter-killer missile, now get the wargear card that lists each weapon once.
+- 5448418: [rosters] The wargear card that lists each weapon once no longer offers a weapon there's no room for under a shared limit, such as a second Bellatus Reaper Chainsword on a Knight Destrier; pressing one did nothing or dropped a weapon.
+
+## 0.285.11 (2026-12-01)
+
+### Patch Changes
+
+- 7a21f39: [rosters] The Tidewall Shieldline's datasheet shows its Tidewall Defence Platform ability.
+
+## 0.285.10 (2026-12-01)
+
+### Patch Changes
+
+- e07fa59: [rosters] Lists on MFM 1.4 and 1.5 no longer offer Detachments those rules versions didn't have.
+
+## 0.285.9 (2026-12-01)
+
+### Patch Changes
+
+- 016a153: [rosters] A squad given a different weapon on some of its models, such as Invader ATVs with one multi-melta, keeps every model's own gear.
+
 ## 0.285.8 (2026-12-01)
 
 ### Patch Changes

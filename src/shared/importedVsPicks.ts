@@ -1,6 +1,7 @@
 import { remember } from '../core/collections'
 import { type LegacyOptions, legacyOptionSelections } from '../core/legacyIds'
 import type { buildUnit, RosterPick, VsPick } from '../core/roster'
+import { builtPickSelections } from '../core/rosterSelections'
 import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
@@ -132,9 +133,10 @@ function translated<T extends RosterPick>(
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
   const choices = pick.choices && Object.fromEntries(Object.entries(pick.choices).filter(([key]) => !special.has(key)))
+  // A group saved fuller than the build fields, as one a specialist since joined, is read as the build fields it.
   const read = legacyOptionSelections(
     entry,
-    { ...pick, choices },
+    builtPickSelections({ ...pick, choices }, unit),
     (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
     unit.choices,
   )
