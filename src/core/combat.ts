@@ -1182,8 +1182,11 @@ function resolveCombat(input: CombatInput, layout: Allocation, initial: State, m
       // Mortal wounds spill one at a time, so spilling the capped total of every roll at once resolves the same.
       let total: Weights = [1]
       for (let i = 0; i < ability.rolls; i++) total = convolve(total, attempt)
-      const capped = total.slice(0, ability.limit + 1)
-      capped[ability.limit] = total.slice(ability.limit).reduce((left, weight) => left + weight, 0)
+      // Rolls that cannot reach the cap need no capping; padding them to it would leave holes `spill` reads as certain.
+      const capped =
+        total.length > ability.limit + 1
+          ? [...total.slice(0, ability.limit), total.slice(ability.limit).reduce((left, weight) => left + weight, 0)]
+          : total
       state = spill(state, capped, layout, prevention)
     }
   }

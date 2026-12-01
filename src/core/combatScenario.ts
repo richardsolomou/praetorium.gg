@@ -72,6 +72,25 @@ function ruledAttack(
   return { weapons, mortalWounds, profileIds: carried.map(({ profile }) => profile.id) }
 }
 
+/**
+ * An attached unit rolls a per-model mortal wound rule its members share once, for every model in it, so a cap such as
+ * "to a maximum of 6" bounds the whole unit's rolls rather than each member's.
+ */
+function pooledMortals(mortals: ReturnType<typeof combatRuleMortals>) {
+  const pooled = new Map<string, ReturnType<typeof combatRuleMortals>[number]>()
+  return mortals.flatMap((ability) => {
+    if (!ability.perModel) return [ability]
+    const held = pooled.get(ability.rule)
+    if (held) {
+      held.rolls += ability.rolls
+      return []
+    }
+    const own = { ...ability }
+    pooled.set(ability.rule, own)
+    return [own]
+  })
+}
+
 /** Which weapons attack in each phase once the attacker's and the defender's rules apply. */
 /** Each member's datasheet with its rules applied against the defender, which no weapon preference changes. */
 export function attackerRuleProfiles(unit: CombatAttacker, defender: CombatOpponent) {
@@ -136,7 +155,7 @@ export function combatAttacks(
           !tooMany && parts.every((part) => part.base)
             ? {
                 weapons: parts.flatMap((part) => part.base!.weapons),
-                mortalWounds: parts.flatMap((part) => part.base!.mortalWounds),
+                mortalWounds: pooledMortals(parts.flatMap((part) => part.base!.mortalWounds)),
                 profileIds: parts.flatMap((part) => part.base!.profileIds),
               }
             : null,

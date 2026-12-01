@@ -1013,7 +1013,7 @@ export function combatRuleMortals(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [{ ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
+      return [{ ...mortals, rule: rule.name, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
     }),
   )
 }
