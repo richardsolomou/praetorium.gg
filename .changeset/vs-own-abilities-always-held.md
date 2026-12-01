@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] The Tidewall Shieldline, Thunderhawk Gunship and Cthonian Earthshakers datasheets show abilities they always have.
+[reference] The Tidewall Shieldline's datasheet shows its Tidewall Defence Platform ability.
