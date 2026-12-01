@@ -55,6 +55,8 @@ type PricedRoster = {
     toggles: readonly { name: string; selected: boolean }[]
     size: { models: number; resizable: boolean }
     modelLines?: readonly ModelLine[]
+    /** Its models' wounds as its datasheet in this roster reads them, null where they differ; absent where its printed lines decide. */
+    wounds?: number | null
     attachment: Attachment | null
     wargear: readonly { name: string; count: number }[]
     enhancements: readonly string[]
@@ -170,6 +172,7 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
   const detailsByEntry = new Map(details.map((entry) => [entry.entryId, entry]))
   return units.map((unit, index) => {
     const detail = detailsByEntry.get(unit.entryId)
+    const wounds = unit.wounds === undefined ? detail?.wounds : unit.wounds
     const { nickname, note } = picks[unit.key] ?? {}
     return {
       key: `${index}-${unit.entryId}`,
@@ -179,7 +182,7 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
       ...(note ? { note } : {}),
       points: unit.points,
       models: unit.size.models,
-      ...(detail?.wounds ? { wounds: detail.wounds } : {}),
+      ...(wounds ? { wounds } : {}),
       ...(unit.modelLines
         ? { modelLines: unit.modelLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
         : {}),

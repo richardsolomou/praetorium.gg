@@ -1557,6 +1557,15 @@ function characteristicsInSelectedUnit(
   )
 }
 
+/** Whether the wargear a VS pick carries changes a characteristic, which only its datasheet in a roster shows. */
+export function vsCarriesCharacteristicChanges(loaded: LoadedCatalogue, picked: VsRosterUnit) {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return false
+  return [...vsCarriedAbilities(definitions, picked)].some(
+    (ability) => vsRecordFactsOf(loaded, `ability:${ability}`)?.characteristics?.length,
+  )
+}
+
 type GrantedCharacteristics = {
   source: string
   changes: readonly CharacteristicChange[]
