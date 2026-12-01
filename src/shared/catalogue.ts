@@ -871,6 +871,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         vsSheetAbilities(loaded, context, [...abilities.values()]).filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
         grantedAbilities,
       ),
+      (profileId) => {
+        const links = loaded.vsRoster?.abilities
+        const record = links && vsDataRecordOfBsdata(links.records, profileId, entryId)
+        return record?.startsWith('ability:') ? record : undefined
+      },
     ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
@@ -1788,14 +1793,23 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
   ]
 }
 
-function uniqueAbilities(abilities: Datasheet['abilities']) {
+/**
+ * The sheet's abilities, each once: a wargear ability by the VS Data ability it stands for (`recordOf`, or the one VS Data
+ * adds it as), whose one summary the sheet shows however the catalogue words its profiles, any other by its name and text.
+ */
+function uniqueAbilities(abilities: Datasheet['abilities'], recordOf: (profileId: string) => string | undefined) {
   const wargearNames = new Set(
     abilities.filter((ability) => ability.kind === 'wargear').map((ability) => ability.name.trim().toLowerCase()),
   )
   return uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
-    (ability) =>
-      JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
+    (ability) => {
+      const record =
+        ability.kind === 'wargear' ? (recordOf(ability.id) ?? (ability.vsDataId ? `ability:${ability.vsDataId}` : undefined)) : undefined
+      return record
+        ? JSON.stringify({ kind: ability.kind, record })
+        : JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) })
+    },
   )
 }
 

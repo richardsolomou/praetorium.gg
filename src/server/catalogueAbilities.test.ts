@@ -1122,7 +1122,7 @@ describe('the wargear abilities a datasheet lists', () => {
   const shield = (id: string, text: string) => ({
     id,
     name: 'Relic Shield',
-    type: 'upgrade',
+    type: 'upgrade' as const,
     profiles: [{ ...ability(`${id}-ability`, 'Relic Shield'), characteristics: [{ name: 'Description', $text: text }] }],
   })
   const book = bookOf({
@@ -1159,7 +1159,7 @@ describe('the wargear abilities a datasheet lists', () => {
             names: {},
           },
         },
-      } as typeof book,
+      },
       'cat',
       'captain',
     )?.abilities.filter((listed) => listed.kind === 'wargear').length

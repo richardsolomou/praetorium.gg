@@ -607,7 +607,8 @@ export function TransportReference({
   const shown = transport && separateTransport({ transport, abilities })
   const unit = useVsDataUnit(catalogueId, entryId)
   const facts = unit ? unitTransport(unit) : []
-  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
+  // The rule's summary is VS Data's record of the unit's Transport ability, which states the capacity itself; VS Data's
+  // typed capacity stands in for it only where there is no summary, so the capacity is stated once.
   const summary = useUnitAbilitySummary('Transport', Boolean(shown))
   if (!transport && !facts.length) return null
   const anchors = <ReferenceAnchors prefix="profile" ids={profiles.map((profile) => profile.id)} />
@@ -618,12 +619,15 @@ export function TransportReference({
       {anchors}
       <SectionHeading title="Transport" />
       <div className="space-y-1 border-y border-edge py-3">
-        {facts.map((line) => (
-          <p key={textOf(line)} className="text-sm text-dim">
-            <Runs runs={line} />
-          </p>
-        ))}
-        {summary ? <RuleSummaryText summary={summary} className={facts.length ? 'mt-2' : 'mt-0'} /> : null}
+        {summary ? (
+          <RuleSummaryText summary={summary} className="mt-0" />
+        ) : (
+          facts.map((line) => (
+            <p key={textOf(line)} className="text-sm text-dim">
+              <Runs runs={line} />
+            </p>
+          ))
+        )}
       </div>
     </section>
   )
