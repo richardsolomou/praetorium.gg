@@ -99,15 +99,15 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     values: { movement: '6"', toughness: '4', save: '3+', wounds, leadership: '6+', 'objective-control': '1' },
     saves,
   })
-  const index = (lines: Line[]): VsProfilesIndex => ({
+  const withLines = (lines: Line[]): VsProfilesIndex => ({
     units: { entry: 'unit' },
     lines: { unit: { models: [], unit: lines, weapons: [] } },
   })
   // The catalogue prints its own lines under names VS Data does not use, which no carrier names.
-  const printed = [{ id: 'cat', name: 'Catalogue Name', type: 'Unit', values: [{ name: 'W', value: '9' }] }]
+  const catalogueLines = [{ id: 'cat', name: 'Catalogue Name', type: 'Unit', values: [{ name: 'W', value: '9' }] }]
   const groups = (lines: Line[], carriers: CombatCarrier[]) => {
-    const fielded = vsDefenderLines(index(lines), 'book', 'entry', carriers)!
-    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: [...printed, ...fielded.profiles] })
+    const fielded = vsDefenderLines(withLines(lines), 'book', 'entry', carriers)!
+    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: [...catalogueLines, ...fielded.profiles] })
     const target = combatUnitTarget(
       {
         sheet: { ...sheet, profiles: fielded.profiles },
@@ -152,7 +152,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     ).toEqual([{ models: 1, wounds: 10, invulnerable: null }]))
 
   it('leaves a unit to the catalogue where a model stands on no VS Data line', () =>
-    expect(vsDefenderLines(index([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
+    expect(vsDefenderLines(withLines([line('a', ['a'], '2')]), 'book', 'entry', [carrier('a', 1), carrier('b', 1)])).toBeNull())
 
   describe('a bearer of wargear VS Data changes a characteristic for', () => {
     const drone = {
@@ -166,7 +166,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         : undefined
     const target = (rules: (typeof drone)[]) => {
       const fielded = vsDefenderLines(
-        index([line('ui', ['ui'], '4'), line('vre', ['vre'], '4')]),
+        withLines([line('ui', ['ui'], '4'), line('vre', ['vre'], '4')]),
         'book',
         'entry',
         [carrier('ui', 1), carrier('vre', 1), { ...carrier('ui', 1), abilities: { 'vs:drone': 1 } }],
@@ -188,13 +188,14 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
   })
 
   describe('a VS pick’s own sheet beside the lines it defends on', () => {
-    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: printed })
-    const fielded = onVsLines(index([line('a', ['a'], '2'), line('b', ['b'], '3')]), 'book', 'entry', {
+    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines })
+    const fielded = onVsLines(withLines([line('a', ['a'], '2'), line('b', ['b'], '3')]), 'book', 'entry', {
       sheet,
       carriers: [carrier('a', 2), carrier('b', 1)],
     })
 
-    it('keeps the catalogue’s lines, which the datasheet, grades and summary read', () => expect(fielded.sheet.profiles).toEqual(printed))
+    it('keeps the catalogue’s lines, which the datasheet, grades and summary read', () =>
+      expect(fielded.sheet.profiles).toEqual(catalogueLines))
 
     it('defends on VS Data’s lines', () =>
       expect(
