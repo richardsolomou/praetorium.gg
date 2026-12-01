@@ -149,7 +149,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
   expect(markup).toContain('It carries three loads at once.')
 })
 
-it('states a transport’s capacity once, by its Transport ability’s summary, where VS Data has both', () => {
+describe('a transport VS Data both types the capacity of and summarises', () => {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -185,7 +185,13 @@ it('states a transport’s capacity once, by its Transport ability’s summary, 
     ),
   )
 
-  expect(markup).not.toContain('Carries ')
+  it('states the capacity by the Transport ability’s summary', () => {
+    expect(markup).toContain('This model can carry 12 HOST INFANTRY models.')
+  })
+
+  it('leaves out the typed capacity the summary already states', () => {
+    expect(markup).not.toContain('Carries ')
+  })
 })
 
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {

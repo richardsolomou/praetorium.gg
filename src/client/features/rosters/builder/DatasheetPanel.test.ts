@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { expect, it } from 'vitest'
-import { AbilitySummary } from './DatasheetPanel'
-import { DatasheetUnit } from '../../../components/UnitFromVsData'
+import { describe, expect, it } from 'vitest'
+import { AbilitySummary, TransportRule } from './DatasheetPanel'
+import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
@@ -36,4 +36,43 @@ it('explains a unit’s ability that the list’s detachment gives it by that de
     ),
   )
   expect(markup).toContain('The detachment’s fury.')
+})
+
+describe('the transport section of a unit VS Data both types the capacity of and summarises', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {
+      blackstar: {
+        id: 'host.blackstar',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {
+      'host.blackstar.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 12 HOST INFANTRY models.' }] }], questions: [] },
+    },
+    aliases: {},
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'blackstar') },
+        createElement(TransportRule, { text: 'Carries twelve models.', catalogueId: 'cat', entryId: 'blackstar' }),
+      ),
+    ),
+  )
+
+  it('states the capacity by the Transport ability’s summary', () => {
+    expect(markup).toContain('This model can carry 12 HOST INFANTRY models.')
+  })
+
+  it('leaves out the typed capacity the summary already states', () => {
+    expect(markup).not.toContain('Carries ')
+  })
 })

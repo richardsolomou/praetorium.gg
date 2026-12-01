@@ -362,7 +362,7 @@ export function AbilitySummary({
 }
 
 /** A transport's VS Data facts and its rule's summary, shown only where there is either, so neither leaves an empty section. */
-function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
+export function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
   const unit = useVsDataUnit(catalogueId, entryId)
   const facts = unit ? unitTransport(unit) : []
   // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
