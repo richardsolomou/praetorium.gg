@@ -259,4 +259,14 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData n
     ]
     expect([...new Set(unnamed)]).toEqual([])
   })
+
+  // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds
+  // reads as unknown there until it is frozen.
+  it('name every entry of the current rules version', { timeout: 180_000 }, () => {
+    const { catalogue } = sharedSnapshot(source)
+    const unnamed = [...catalogue.index.definitions.keys()].filter(
+      (id) => !legacyImportIds.datasheetNames.has(id) && !legacyImportIds.entryNames.has(id),
+    )
+    expect(unnamed, 'freeze their names with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
+  })
 })

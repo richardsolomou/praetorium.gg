@@ -885,6 +885,147 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
     ]))
 })
 
+describe('the characteristics a VS pick’s wargear changes', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const shield = 'host.captain.relic-shield'
+  const bookWith = (entry: Record<string, unknown> = {}, line = 'Captain') => ({
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          ...entry,
+          profiles: [
+            { id: 'captain-line', name: line, typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: '5' }] },
+            { ...ability('shield', 'Relic Shield (Captain)'), modifiers: [{ type: 'set' as const, field: 'hidden', value: true }] },
+          ],
+        },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+            model: { 'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { [shield]: 1 } }) },
+            wargear: {
+              [shield]: record('Relic Shield', { rules: [shield] }),
+              'host.captain.storm-shield': record('Storm Shield', {}),
+              'host.captain.thunder-hammer': record('Thunder Hammer', {}),
+              'host.captain.relic-shield-and-thunder-hammer': record('Relic Shield and Thunder Hammer', {
+                includes: { [shield]: 1, 'host.captain.thunder-hammer': 1 },
+              }),
+            },
+            'roster-option': {
+              'host.captain.shield-swap': record('Shield swap', {
+                unit: 'host.captain',
+                carrier: 'host.captain.captain',
+                choices: ['host.captain.storm-shield'],
+                choose: { min: 0, max: 1 },
+                per: 'carrier',
+                replaces: { [shield]: 1 },
+              }),
+              // A bundle still holding the shield, so it takes nothing of the shield's from its bearer.
+              'host.captain.hammer-swap': record('Hammer swap', {
+                unit: 'host.captain',
+                carrier: 'host.captain.captain',
+                choices: ['host.captain.relic-shield-and-thunder-hammer'],
+                choose: { min: 0, max: 1 },
+                per: 'carrier',
+                replaces: { [shield]: 1 },
+              }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { captain: 'host.captain' }, enhancements: {} },
+        null,
+        () => 'Captain',
+      ),
+      facts: { [`ability:${shield}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] } },
+      abilities: { records: { byId: { shield: `ability:${shield}` }, bySheet: {} }, names: { [shield]: 'Relic Shield' } },
+    },
+  })
+  const book = bookWith()
+  const captainLine = (shelf: ReturnType<typeof bookWith>, selections: unknown[] = [{ id: 'captain' }]) =>
+    datasheetIn(shelf, 'cat', 'captain', {
+      selections: selections as never,
+      unitSelectionIndex: 0,
+      vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+    })?.profiles.find((profile) => profile.type === 'Unit')?.values
+
+  it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
+    expect(captainLine(book)).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  const annotatedFor = (piece: string) =>
+    captainLine(
+      bookWith({
+        selectionEntries: [
+          {
+            id: 'piece-entry',
+            name: piece,
+            type: 'upgrade',
+            modifiers: [{ type: 'set' as const, value: piece, field: 'annotation', scope: 'parent', affects: 'self.profiles.Unit' }],
+          },
+        ],
+      }),
+      [{ id: 'captain', selections: [{ id: 'piece-entry' }] }],
+    )
+
+  it('keeps a bearer’s change off a line annotated for a piece taken in place of its own', () =>
+    expect(annotatedFor('Storm shield')).toEqual([{ name: 'W', value: '5' }]))
+
+  it('keeps a bearer’s change on a line annotated for a piece beside its own', () =>
+    expect(annotatedFor('Burrowing claws')).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  it('keeps a bearer’s change on a line annotated for a bundle holding its own piece', () =>
+    expect(annotatedFor('Relic Shield and Thunder Hammer')).toEqual([
+      { name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] },
+    ]))
+
+  it('changes a line the catalogue renames for the bearer, by the name it prints', () =>
+    expect(
+      captainLine(
+        bookWith(
+          {
+            selectionEntries: [
+              {
+                id: 'rank-entry',
+                name: 'Rank',
+                type: 'upgrade',
+                modifiers: [{ type: 'set' as const, value: 'Captain', field: 'name', scope: 'parent', affects: 'self.profiles.Unit' }],
+              },
+            ],
+          },
+          'Veteran',
+        ),
+        [{ id: 'captain', selections: [{ id: 'rank-entry' }] }],
+      ),
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
+    expect(
+      captainLine(
+        bookWith({
+          selectionEntries: [
+            {
+              id: 'shield-entry',
+              name: 'Relic shield',
+              type: 'upgrade',
+              modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+            },
+          ],
+        }),
+        [{ id: 'captain', selections: [{ id: 'shield-entry' }] }],
+      ),
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+})
+
 describe('the invulnerable save a Detachment VS Data defines gives', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const unitOf = (id: string, name: string, keyword: number) => ({
