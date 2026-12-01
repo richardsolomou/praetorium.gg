@@ -120,8 +120,9 @@ export function legacyOptionSelections(
     return true
   }
   // A saved pick's choices aren't what its unit is built with: the builder sizes a Unit Composition from the model count,
-  // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice is read by
-  // the option the built unit holds, and a key beneath another option of it is read as not taken.
+  // and `builtPickSelections` keeps a key beneath an option the unit has since left. So a one-option choice the pick
+  // saved is read by the option the built unit holds, and a key beneath another option of it is read as not taken; where
+  // that choice's own key isn't read as the built option, nothing says what the unit carries, so the pick reads as null.
   const holds = new Map(built.flatMap(({ key, room, chosen }) => (room === 1 && chosen ? [[key, chosen] as const] : [])))
   const choices: Record<string, string> = {}
   const spreads: Record<string, Record<string, number>> = {}
@@ -130,18 +131,26 @@ export function legacyOptionSelections(
     else spreads[key] = value
   Object.assign(choices, pick.choices)
   Object.assign(spreads, pick.spreads)
-  for (const key of Object.keys(choices)) choices[key] = holds.get(key) ?? choices[key]!
+  for (const key of Object.keys(pick.choices ?? {})) choices[key] = holds.get(key) ?? choices[key]!
   const offered = (choice: string, option: string) =>
     `${choice}|${option}` in entry.choices || entry.unmatched.includes(`${choice}|${option}`)
-  const left = (key: string) =>
-    pathSteps(key)
-      .slice(0, -1)
-      .some(([choice, step]) => holds.has(choice) && holds.get(choice) !== step && offered(choice, step))
-  for (const [key, option] of Object.entries(choices)) if (!left(`${key}|${option}`) && !keyed(`${key}|${option}`, 1)) return null
+  // Whether a key is skipped as beneath a left option: null where the choice it was left in isn't read as built.
+  const skipped = (key: string) => {
+    const [choice] =
+      pathSteps(key)
+        .slice(0, -1)
+        .find(([group, step]) => holds.has(group) && holds.get(group) !== step && offered(group, step)) ?? []
+    return choice === undefined ? false : choices[choice] === holds.get(choice) ? true : null
+  }
+  const read = (key: string, times: number) => {
+    const skip = skipped(key)
+    return skip === null ? false : skip || keyed(key, times)
+  }
+  for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads))
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
-      if (times && !left(`${key}|${option}`) && !keyed(`${key}|${option}`, times)) return null
+      if (times && !read(`${key}|${option}`, times)) return null
     }
   return { selections, ...(allegiance ? { allegiance } : {}) }
 }
