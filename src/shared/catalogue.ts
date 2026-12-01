@@ -128,12 +128,14 @@ export function modelLinesOf(
   models: number,
   sheet: Datasheet | null,
   facts?: TextFactsByKey,
+  /** Name each line's wounds even where the sheet's lines agree, as where the catalogue's lines a unit stood on differ. */
+  named = false,
 ): ModelLine[] | undefined {
   const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts))
   if (lines.length < 2 || lines.length > MODEL_LINES_MAX || lines.reduce((total, line) => total + line.models, 0) !== models)
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
-  const mixed = woundsOf(profiles) === null
+  const mixed = named || woundsOf(profiles) === null
   return lines.map(({ carriers: [first], ...line }) => {
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
     return { ...line, ...(wounds === null ? {} : { wounds }) }
