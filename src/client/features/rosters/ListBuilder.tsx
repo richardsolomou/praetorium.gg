@@ -45,6 +45,7 @@ import { DueSealedEventRosters } from './DueSealedEventRosters'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
+import { EditorVariantsPrototype, VariantPrototypeSwitcher } from './RosterVariantComparison.prototype'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
@@ -687,16 +688,24 @@ export function ListBuilder({
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
   const variantMenu = savedId ? (
-    <RosterVariantMenu
+    // PROTOTYPE: the variant comparison prototype swaps this control in development builds.
+    <EditorVariantsPrototype
       current={savedId}
       variants={variants}
-      differences={differences}
-      setup={{
-        factionName: faction?.displayName,
-        detachmentName: (id) => faction?.detachments.find((entry) => entry.id === id)?.name,
-        disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
-      }}
       disabled={saving}
+      today={
+        <RosterVariantMenu
+          current={savedId}
+          variants={variants}
+          differences={differences}
+          setup={{
+            factionName: faction?.displayName,
+            detachmentName: (id) => faction?.detachments.find((entry) => entry.id === id)?.name,
+            disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
+          }}
+          disabled={saving}
+        />
+      }
     />
   ) : null
 
@@ -1026,6 +1035,7 @@ export function ListBuilder({
           <RosterCombatDialog roster={combatRoster} startWithRosters={compareTargets} onClose={() => setCombatRoster(null)} />
         ) : null}
         {reminders.dialog}
+        {savedId && variants.length > 1 ? <VariantPrototypeSwitcher /> : null}
       </RosterShell>
     </CompactLoadout.Provider>
   )

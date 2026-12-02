@@ -93,6 +93,7 @@ import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
 import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { LibraryGroupPrototype, VariantPrototypeSwitcher } from './RosterVariantComparison.prototype'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -463,17 +464,28 @@ export function RosterLibraryPage({
       />
     )
     return variants.length ? (
-      <div
+      // PROTOTYPE: the variant comparison prototype swaps this card in development builds.
+      <LibraryGroupPrototype
         key={head.roster.id}
-        data-roster-group={head.roster.id}
-        className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
-      >
-        {row(head, 'base')}
-        {variants.map((variant) => row(variant, 'variant'))}
-        {detachingFrom === head.roster.id ? (
-          <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
-        ) : null}
-      </div>
+        headId={head.roster.id}
+        headRow={row(head, 'base')}
+        variantRows={variants.map((variant) => row(variant, 'variant'))}
+        today={
+          <div
+            key={head.roster.id}
+            data-roster-group={head.roster.id}
+            className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
+          >
+            {row(head, 'base')}
+            {variants.map((variant) => row(variant, 'variant'))}
+            {detachingFrom === head.roster.id ? (
+              <p className="border-t border-edge px-3 py-2 text-xs text-dim">
+                Drop it anywhere outside this card to make it its own roster.
+              </p>
+            ) : null}
+          </div>
+        }
+      />
     ) : (
       row(head, 'card')
     )
@@ -777,6 +789,7 @@ export function RosterLibraryPage({
             </CollapsibleContent>
           </Collapsible>
         ) : null}
+        {cards.some((card) => card.variants.length) ? <VariantPrototypeSwitcher /> : null}
       </PageContent>
 
       <MoveToFolderDialog
