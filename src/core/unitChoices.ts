@@ -47,9 +47,9 @@ import {
   keywordsOf,
   modelBounds,
   modelCounts,
+  musteredCharacter,
   type VsRoster,
   type VsRosterUnit,
-  withKeywordChanges,
 } from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
@@ -1064,11 +1064,7 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const warlord = picked.warlord ?? vsWarlordModel(definitions, unit.id, roster)
   if (!warlord) return []
   // The Warlord's model holds the unit's keywords and its own, as a Command Squad's Commander is its one CHARACTER.
-  const held = withKeywordChanges(definitions, picked, [
-    ...keywordsOf(definitions, roster, picked),
-    ...(definitions.get('model', warlord)?.data.keywords ?? []),
-  ])
-  const character = held.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+  const character = musteredCharacter(definitions, roster, picked, warlord)
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
   if (!models.some((id) => granted.has(id)) && (!able || !character || allied || !own.includes(unit.data.faction))) return []

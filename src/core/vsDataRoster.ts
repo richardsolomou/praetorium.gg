@@ -156,6 +156,16 @@ export function countedKeywordsOf(definitions: VsDataDefinitions, roster: VsRost
   return withKeywordChanges(definitions, picked, [...new Set([...keywordsOf(definitions, roster, picked), ...fielded])])
 }
 
+/**
+ * Whether a picked unit's model is a CHARACTER when the Warlord is chosen: at Select Units, before Enhancements and
+ * upgrades, so a CHARACTER keyword either grants, as the Flyboss upgrade's, doesn't count.
+ */
+export function musteredCharacter(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit, model: string): boolean {
+  const mustered = { ...picked, enhancement: undefined }
+  const own = [...keywordsOf(definitions, roster, mustered), ...(definitions.get('model', model)?.data.keywords ?? [])]
+  return withKeywordChanges(definitions, mustered, own).some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+}
+
 const holdsAll = (keywords: readonly string[], wanted: readonly string[]) => wanted.every((keyword) => keywords.includes(keyword))
 const upper = (keywords: readonly string[]) => keywords.map((keyword) => keyword.toUpperCase())
 
@@ -695,8 +705,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
       if (warlords > 1) add('warlord-repeated', 'a roster has one warlord')
       // A unit read by its size alone fields the Warlord's model as the catalogue builds it.
       const fielded = picked.size !== undefined && !picked.models ? true : (modelCounts(definitions, picked).get(warlord) ?? 0) > 0
-      const held = [...keywords, ...(models.find((model) => model.id === warlord)?.data.keywords ?? [])]
-      const character = held.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+      const character = musteredCharacter(definitions, roster, picked, warlord)
       const barred = models.find((model) => model.id === warlord)?.data.warlord === false
       if (inUnit && !fielded) add('warlord-ineligible', `model:${warlord} is not fielded in ${unit.name}`)
       else if (inUnit && !granted.has(warlord) && (barred || !character || offered.length > 0 || !own.has(unit.data.faction)))
