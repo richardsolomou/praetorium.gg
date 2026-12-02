@@ -240,7 +240,7 @@ describe('a choice labelled with its place on the model', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     // Another box has used the limit this one shares, so none of its options has room left.
     const choices = unit.choices.map((one) =>
-      one.key === 'host.tank.hull' ? { ...one, options: one.options.map((option) => ({ ...option, max: 0 })) } : one,
+      one.key === 'host.tank.hull' ? { ...one, options: one.options.map((offered) => ({ ...offered, max: 0 })) } : one,
     )
 
     expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
