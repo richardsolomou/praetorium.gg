@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.290.2 (2026-12-02)
+
+### Patch Changes
+
+- a35e3f0: [rosters] An imported official app list now brings in a unit it prints without model lines, such as a lone Piranha, as one model at its printed points.
+- aa1fd17: [rosters] A list imported in the official app's names, such as an official app or Warscribe export, now keeps each unit at the size it prints, and says when the datasheet no longer fields that size.
+
 ## 0.290.1 (2026-12-02)
 
 ### Patch Changes
