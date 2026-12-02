@@ -156,7 +156,15 @@ function AssessmentResults({ review }: { review: RosterReview }) {
             })}
           </ol>
         </div>
-        <p className="border-t border-edge pt-3 text-sm text-dim">{review.plan}</p>
+        <div className="grid gap-3 border-t border-edge pt-3 text-sm">
+          <p className="text-dim">{review.plan}</p>
+          {review.improvement ? (
+            <section className="grid gap-1" aria-label="What to work on">
+              <h3 className="font-semibold text-bone">What to work on</h3>
+              <p className="text-dim">{review.improvement}</p>
+            </section>
+          ) : null}
+        </div>
       </section>
       <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
         {CATEGORIES.map(({ key, label, icon: Icon, area }) => {

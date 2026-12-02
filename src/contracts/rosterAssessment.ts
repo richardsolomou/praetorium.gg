@@ -68,6 +68,7 @@ const category = z.strictObject({
 export const rosterReviewSchema = z.strictObject({
   overall: score,
   plan: insight,
+  improvement: z.string().trim().min(1).max(360),
   categories: z.strictObject({
     control: category,
     mobility: category,

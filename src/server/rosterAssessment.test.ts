@@ -145,6 +145,7 @@ it('retries an invalid score, shares the result with simultaneous requests and r
   const expected = {
     overall: 75,
     plan: 'Hold home with Scouts.',
+    improvement: 'The Scouts have no backup for holding home. Keep them out of early fights so they can stay on that job.',
     categories: {
       control: category,
       mobility: category,
