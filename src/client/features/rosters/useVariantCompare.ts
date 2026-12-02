@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { comparedPicks } from '../../../shared/comparedPicks'
 import { isOffline } from '../../offline/reads'
@@ -73,7 +73,12 @@ export function useVariantCompare({
   const priced = useMemo(
     () =>
       comparing && units && livePoints !== null
-        ? { picks: comparedPicks(annotated, units), points: livePoints, keys: picks.map((pick) => pick.key) }
+        ? {
+            picks: comparedPicks(annotated, units),
+            points: livePoints,
+            keys: picks.map((pick) => pick.key),
+            entries: picks.map((pick) => pick.entryId),
+          }
         : null,
     [annotated, comparing, livePoints, picks, units],
   )
@@ -93,8 +98,19 @@ export function useVariantCompare({
 
   const marks = useMemo((): RosterMarks | null => {
     if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
-    return rosterMarks(comparison, open, reference, live.keys)
-  }, [comparing, comparison, live, open, reference])
+    const { byKey, removed } = rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
+    // A list taken in from another tab numbers its units afresh, so a held mark stays only on a unit of the same datasheet.
+    const now = new Map(picks.map((pick) => [pick.key, pick.entryId]))
+    const then = new Map(live.keys.map((key, at) => [key, live.entries[at]]))
+    return { byKey: new Map([...byKey].filter(([key]) => now.get(key) === then.get(key))), removed }
+  }, [comparing, comparison, live, open, picks, reference])
+
+  // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default.
+  const fallback = defaultAgainst(variants, savedId)
+  const gone = Boolean(comparing && query.data && !query.isPlaceholderData && !reference && against !== fallback)
+  useEffect(() => {
+    if (gone) setAgainst(fallback)
+  }, [fallback, gone, setAgainst])
 
   const status = ((): CompareStatus => {
     if (!comparison) return isOffline() ? 'offline' : query.isError ? 'failed' : 'loading'

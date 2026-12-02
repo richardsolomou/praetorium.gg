@@ -83,15 +83,20 @@ export type RemovedUnitView = { key: string; group: UnitGroup; name: string; lin
 export type RosterMarks = { byKey: ReadonlyMap<number, UnitMarkView>; removed: readonly RemovedUnitView[] }
 
 /**
- * The open list's units marked against the comparison list, and the units it lacks. `keys` holds the editor's key for the
- * unit at each position of the open list as it was compared.
+ * The open list's units marked against the comparison list, datasheet by datasheet, and the units it lacks. `keys` holds the
+ * editor's key for the unit at each position of the open list as it was compared.
  */
-export function rosterMarks(comparison: Comparison, open: Member, against: Member, keys: readonly number[]): RosterMarks {
+export function rosterMarks(
+  datasheets: Comparison['datasheets'],
+  open: NonNullable<Member['units']>,
+  against: NonNullable<Member['units']>,
+  keys: readonly number[],
+): RosterMarks {
   const byKey = new Map<number, UnitMarkView>()
   const removed: RemovedUnitView[] = []
   const keyOf = (unit: ComparedUnit) => keys[unit.position] ?? -1
-  for (const { datasheet, name, group } of comparison.datasheets) {
-    const { units, removed: gone } = compareCell(unitsOn(open.units, datasheet), unitsOn(against.units, datasheet))
+  for (const { datasheet, name, group } of datasheets) {
+    const { units, removed: gone } = compareCell(unitsOn(open, datasheet), unitsOn(against, datasheet))
     for (const marked of units)
       if (marked.mark === 'added') byKey.set(keyOf(marked.unit), { mark: 'added' })
       else if (marked.mark === 'changed')
@@ -105,6 +110,7 @@ export function rosterMarks(comparison: Comparison, open: Member, against: Membe
 function setupParts(member: Member) {
   const said = {
     faction: 'Faction changed',
+    version: 'Rules version changed',
     size: `${member.budget} points`,
     detachment: `Detachment: ${member.detachments.join(' + ') || 'none'}`,
     disposition: 'Disposition changed',

@@ -291,7 +291,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(against).toHaveText('Variant 2')
   await expect(lychguardTag).toBeHidden()
   await expect(page.locator('[data-compare-strip]').getByRole('status')).toHaveCount(0)
-  await expect(page.locator('[data-unit-mark]')).toHaveCount(0)
+  await expect(page.getByText(/^(Added|Changed|Removed)$/)).toHaveCount(0)
   // Opening another list of the group keeps comparing.
   await entries.first().click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')

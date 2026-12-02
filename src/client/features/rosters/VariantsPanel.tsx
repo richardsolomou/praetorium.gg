@@ -127,7 +127,8 @@ export function VariantsPanel({
               </span>
             ) : status === 'loading' ? (
               <Skeleton className="mt-1 h-4 w-3/4" />
-            ) : differences ? (
+            ) : differences && variant.id === open ? (
+              // The device's own changes are the open list's, from its base, so no other list shows them.
               <span className="mt-1 block">
                 <RosterDifferenceChips differences={differences} setup={setup} />
               </span>
