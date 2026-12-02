@@ -32,6 +32,9 @@ import {
   withDraftSpreadCounts,
 } from './loadoutModel'
 import { sameWargear } from '../../../../core/wargearNames'
+import { vsModelKinds } from '../../../../core/unitChoices'
+import { vsFirstFielding, vsWithChoice } from '../../../../core/vsDataUnit'
+import { definitions } from '../../../../core/vsUnit.fixtures'
 
 const option = (id: string, count: number, max: number) => ({ id, name: id, points: 0, count, min: 0, max })
 
@@ -128,6 +131,20 @@ describe('melee weapons by kind of model', () => {
 
     expect(viewedWeapons({ ...unit(alpha()), models: [] }, profiles, profiles).melee[0]?.choose).toBe(true)
   })
+})
+
+it('counts each weapon a bundle holds, as a tank with a flamer and a pair of flamer sponsons holds three', () => {
+  const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+  const tank = vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 })
+  const taken = (key: string, id: string) => ({ ...choice([option(id, 1, 1)], 1, true), key })
+  const unit = {
+    models: vsModelKinds(definitions, tank),
+    choices: [taken('host.tank.hull', 'host.flamer'), taken('host.tank.sponsons', 'host.flamers')],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const profiles = [weapon('Flamer', 'Ranged Weapons')]
+
+  expect(viewedWeapons(unit, profiles, profiles).ranged.map((profile) => profile.count)).toEqual([3])
 })
 
 it('shows an equipped enhancement weapon outside the model loadout without repeating its other weapons', () => {
