@@ -1117,11 +1117,21 @@ export async function chooseOption(page: Page, control: string, name: string | R
 export async function takeWargear(scope: Locator, name: string | RegExp) {
   const page = scope.page()
   const listbox = page.getByRole('listbox')
-  for (const dropdown of await scope.getByRole('combobox').all()) {
+  // Only the loadout's own boxes: a unit's model count is a combobox too. They draw after the pane opens.
+  const boxes = scope.locator('[data-one-of]')
+  await expect(boxes.first()).toBeVisible()
+  for (const dropdown of await boxes.getByRole('combobox').all()) {
     if (await dropdown.isDisabled()) continue
-    await dropdown.click()
-    await expect(listbox).toBeVisible()
-    const option = listbox.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
+    // A retry pressing a list that opened late would close it again.
+    await retryUntilVisible(listbox, async () => {
+      if ((await dropdown.getAttribute('aria-expanded')) !== 'true') await dropdown.click()
+    })
+    // The list's options arrive after it opens; counting them sooner would read an empty list.
+    await expect(listbox.getByRole('option').first()).toBeVisible()
+    // What the dropdown holds now, or can't take, is no answer: another dropdown may offer it.
+    const option = listbox
+      .locator('[role="option"]:not([aria-selected="true"]):not([aria-disabled="true"])')
+      .filter({ has: page.getByText(name, { exact: true }) })
     if (await option.count()) {
       await option.first().click()
       await expect(listbox).toBeHidden()

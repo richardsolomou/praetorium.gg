@@ -118,7 +118,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
 
   await simulator.getByRole('region', { name: 'Attacker', exact: true }).getByRole('button', { name: 'Loadout', exact: true }).click()
   const loadout = page.getByRole('dialog', { name: 'Attacker · Intercessor Squad', exact: true })
-  await takeWargear(loadout, 'Power Fist')
+  await loadout.locator('li[role="button"][aria-label="Power Fist"]').click()
   await expect(loadout.locator('li[aria-label="Power Fist"]')).toHaveAttribute('data-taken')
   for (const width of [1440, 390, 900]) {
     await page.setViewportSize({ width, height: 1000 })

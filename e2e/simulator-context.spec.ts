@@ -9,7 +9,6 @@ import {
   expectNoHorizontalOverflow,
   expectNoPageOverflow,
   chooseOption,
-  takeWargear,
   nextFrames,
 } from './account'
 import { chooseCombatUnit, openCombatControls, combatSettled, simulatorState } from './combat'
@@ -272,17 +271,18 @@ for (const { context, companion, width, deadline } of editors) {
               },
             }
           : (() => {
-              // A VS pick's weapon is taken from a dropdown or a row, and the weapon it replaced is taken back the same way.
+              // A VS pick's weapon is a row pressed to take it, and the weapon it replaced is pressed to put it back.
               const [taken, original] = companion ? ['Voidscythe', 'Staff of light'] : ['Tesla carbine', 'Gauss blaster']
-              const held = (name: string) => loadout.locator(`li[aria-label="${name}"][data-taken]`)
+              const row = (name: string) => loadout.locator(`li[aria-label="${name}"]`)
+              const press = (name: string) => loadout.locator(`li[role="button"][aria-label="${name}"]`).click()
               return {
                 take: async () => {
-                  await takeWargear(loadout, taken)
-                  await expect(held(taken)).toHaveCount(1)
+                  await press(taken)
+                  await expect(row(taken)).toHaveAttribute('data-taken')
                 },
                 undo: async () => {
-                  await takeWargear(loadout, original)
-                  await expect(held(taken)).toHaveCount(0)
+                  await press(original)
+                  await expect(row(taken)).not.toHaveAttribute('data-taken')
                 },
               }
             })()

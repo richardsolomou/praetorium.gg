@@ -72,7 +72,8 @@ export function ChoiceCard({
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
   // A lone model's weapons and optional wargear are slots; what's left, as a squad's counted swaps, stays boxed.
-  const { slots, rest } = weaponSlots(card, bodies)
+  // The simulator's odds compare every option side by side, so where they are shown the card keeps its boxes.
+  const { slots, rest } = optionNote ? { slots: [], rest: card } : weaponSlots(card, bodies)
   const twins = twinNotes(card)
   const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
   const described = { weapons, abilities, rules }
@@ -268,6 +269,7 @@ export function ChoiceCard({
                 <WeaponPick
                   label={`${option.name} swap`}
                   value={option.id}
+                  each
                   disabled={!editable || controlsDisabled}
                   items={offered.map(({ option: candidate }) => ({
                     option: candidate,
@@ -293,6 +295,7 @@ export function ChoiceCard({
             <WeaponPick
               label={`Swap a ${weapon.name}`}
               placeholder={`+ Swap a ${weapon.name}`}
+              each
               value={null}
               disabled={controlsDisabled || !adds.some(({ take }) => take)}
               items={adds}
@@ -386,8 +389,9 @@ export function ChoiceCard({
   }
 
   /** What a lone model holds in one place, changed from a dropdown of what may take its place. */
-  const slotRow = ({ key, held, replaces, line, offers }: WeaponSlot) => {
+  const slotRow = ({ key, held, replaces, line, offers }: WeaponSlot, label: string) => {
     const name = held?.name ?? 'None'
+    const count = held?.count ?? 0
     const note = replaces ? `In place of ${listed(replaces)}` : line
     return (
       <WargearRow
@@ -395,7 +399,7 @@ export function ChoiceCard({
         name={name}
         pieces={held?.pieces}
         split
-        count={held ? 1 : 0}
+        count={count}
         points={held?.points || undefined}
         each={false}
         highlightSelection={Boolean(held)}
@@ -403,25 +407,36 @@ export function ChoiceCard({
         title={
           editable && offers.length ? (
             <WeaponPick
-              label={held ? `Change ${name}` : `Choose ${line ?? name}`}
+              label={label}
               value="held"
               disabled={controlsDisabled}
               unavailable="Not available"
               items={[
                 { option: { id: 'held', name }, take: undefined },
                 ...offers.map((offer) => ({
-                  option: { id: offer.key, name: offer.name, note: offer.note, points: offer.points },
+                  // An option offered both on top of the weapons and in place of one says which this is.
+                  option: { id: offer.key, name: offer.name, note: offer.note ?? twins.get(offer.key)?.form, points: offer.points },
                   take: give(offer.steps),
                 })),
               ]}
             />
           ) : undefined
         }
-        control={<span />}
+        // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing.
+        control={count > 1 ? undefined : <span />}
         {...described}
       />
     )
   }
+  /** Each slot's dropdown named for what it holds, numbered where two would read the same. */
+  const slotLabels = (() => {
+    const names = slots.map(({ held, line }) => (held ? `Change ${held.name}` : `Choose ${line ?? 'None'}`))
+    return names.map((label, at) =>
+      names.filter((other) => other === label).length > 1
+        ? `${label} ${names.slice(0, at + 1).filter((other) => other === label).length}`
+        : label,
+    )
+  })()
 
   const specialists = ({ key, specials, weapon }: SquadLoadout) => (
     <OneOf key={`${key}/specialists`} id={`${key}/specialists`} header={<Cap line={bare('Specialists, one model each')} />}>
@@ -464,7 +479,7 @@ export function ChoiceCard({
         {rest.filter((entry) => entry.kind !== 'box').map(draw)}
         {slots.length ? (
           <OneOf key="wargear" id="wargear" header={<Cap line={bare('Wargear')} />}>
-            {slots.map(slotRow)}
+            {slots.map((slot, at) => slotRow(slot, slotLabels[at]!))}
           </OneOf>
         ) : null}
         {rest.filter((entry) => entry.kind === 'box').map(draw)}
@@ -545,6 +560,7 @@ function WeaponPick({
   disabled,
   items,
   unavailable = 'At its limit',
+  each = false,
 }: {
   label: string
   placeholder?: string
@@ -554,6 +570,8 @@ function WeaponPick({
   items: readonly { option: Pick<LoadoutOption, 'id' | 'name'> & { note?: string; points?: number }; take: (() => void) | undefined }[]
   /** Why an answer the unit refuses can't be picked. */
   unavailable?: string
+  /** Whether a price is per model taking it. */
+  each?: boolean
 }) {
   return (
     <Select
@@ -578,11 +596,12 @@ function WeaponPick({
             <span className="flex min-w-0 flex-col">
               <span>{option.name}</span>
               {option.note ? <span className="font-rules text-2xs text-faint">{option.note}</span> : null}
+              {option.id !== value && !take ? <span className="font-rules text-2xs">{unavailable}</span> : null}
             </span>
-            {option.id !== value && !take ? (
-              <span className="ml-auto shrink-0 font-rules text-2xs">{unavailable}</span>
-            ) : option.points ? (
-              <span className="readout ml-auto shrink-0 text-2xs text-info">+{option.points} pts</span>
+            {option.points ? (
+              <span className="readout ml-auto shrink-0 text-2xs text-info">
+                +{option.points} {each ? 'each' : 'pts'}
+              </span>
             ) : null}
           </SelectItem>
         ))}

@@ -413,12 +413,15 @@ describe('weapon slots', () => {
     ])
   })
 
-  it('draws a taken set as one slot in place of the weapons it replaced, offering them back', () => {
+  it('draws a taken set as one slot in place of the weapons it replaced, offering them back and their own swaps', () => {
     const { choices, model } = lieutenant({ pair: PAIR })
     const card = choiceCard(model, choices)
     expect(slotsRead(card)).toEqual([
       ['Ceramite Fists', ['Power Fist', 'Master-crafted Power Weapon', ALL]],
-      [PAIR, ['Bolt Pistol and Master-crafted Bolter']],
+      [
+        PAIR,
+        ['Bolt Pistol and Master-crafted Bolter', 'Heavy Bolt Pistol', 'Master-crafted Power Weapon', 'Plasma Pistol', 'Power Fist', ALL],
+      ],
     ])
     const set = weaponSlots(card, 1).slots[1]!
     expect(set.replaces).toEqual(['Bolt Pistol', 'Master-crafted Bolter'])
@@ -466,6 +469,37 @@ describe('weapon slots', () => {
         ['Bellicatus Missile Array', [['arrays', 'Bellicatus Missile Array']]],
       ],
     ])
+  })
+
+  it('takes a weapon one of a set’s weapons could swap to by putting the set down first', () => {
+    const { choices, model } = lieutenant({ pair: PAIR })
+    const set = weaponSlots(choiceCard(model, choices), 1).slots[1]!
+    expect(set.offers.find((offer) => offer.name === 'Plasma Pistol')!.steps).toEqual([
+      ['pair', ''],
+      ['bolter', 'Plasma Pistol'],
+    ])
+  })
+
+  it('offers a set that alone replaces the weapons it starts with once, as a Telemon’s guns', () => {
+    const guns = ['Adrathic Desolator', 'Arachnus Storm Cannon']
+    const choices = [group('gun', ['Dual Caestus Fists', 'Twin Neutronium Cascade Projectors'], guns)]
+    const card = choiceCard(loneModel(['Dual Caestus Fists', 'Twin Neutronium Cascade Projectors'], choices), choices)
+    expect(slotsRead(card)).toEqual([['Dual Caestus Fists and Twin Neutronium Cascade Projectors', guns]])
+  })
+
+  it('keeps a set a lone model counts in its box, out of the other weapons’ menus', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 0, min: 0, max: 2 }],
+    }
+    const choices = [group('a', ['Mount A'], ['Lance']), mounts]
+    const card = choiceCard(loneModel(['Mount A', 'Mount B'], choices), choices)
+    expect(slotsRead(card)).toEqual([
+      ['Mount B', []],
+      ['Mount A', ['Lance']],
+    ])
+    expect(weaponSlots(card, 1).rest.map((entry) => entry.kind === 'box' && entry.box.key)).toEqual(['mounts'])
   })
 
   it('leaves a squad’s card to its boxes', () => {

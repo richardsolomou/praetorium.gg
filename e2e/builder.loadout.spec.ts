@@ -445,8 +445,9 @@ test('the first character added is the warlord, which its unit editor can hand o
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
   }
-  // A weapon the Overlord can take is pressed to take it.
-  await expect(loadout.getByRole('button', { name: 'Voidscythe', exact: true })).toBeVisible()
+  // A weapon the Overlord can take is in a dropdown and holds its place once taken.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Voidscythe'))
+  await expect(loadout.locator('li[aria-label="Voidscythe"][data-taken]')).toHaveCount(1)
   const stats = await profile.boundingBox()
   const lastStat = await profile.locator(':scope > div').last().boundingBox()
   expect(stats).not.toBeNull()
@@ -998,7 +999,8 @@ async function orkLoadoutVariants(page: Page) {
   await page.reload()
   await expect(boyz).toContainText('Big Choppa')
   await boyz.getByRole('button', { name: /^Boyz/ }).click()
-  await press('Kustom Choppa')
+  // The Big Choppa took both of the Nob's starting weapons, so his dropdown gives them back together.
+  await press('Kombi-skorcha and Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
