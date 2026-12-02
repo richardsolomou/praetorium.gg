@@ -975,13 +975,20 @@ const slotsOf =
   }
 
 /**
- * How many copies of `name` one answer of `choice` replaces, where it names them one by one or as a counted set, as a
- * Termite's swap replaces its "2 Combi-bolter" the model's card lists as two Combi-bolters.
+ * How many copies of `name` one answer of `choice` replaces, where it names them one by one, as a counted set, or within
+ * a named set: a Termite's "2 Combi-bolter" its card lists as two Combi-bolters, or a Dreadnought's "Armoured Feet and
+ * Ballistus Missile Launcher" whose launcher its card lists alone.
  */
 function replacedCopies(choice: LoadoutChoice, name: string) {
   return (choice.replaces ?? []).reduce((total, piece) => {
     const set = piece.name.match(/^(\d+)×?\s+(.+)$/)
-    const copies = sameWargear(piece.name, name) ? 1 : set && sameWargear(set[2]!, name) ? Number(set[1]) : 0
+    const copies = sameWargear(piece.name, name)
+      ? 1
+      : set && sameWargear(set[2]!, name)
+        ? Number(set[1])
+        : piece.name.split(' and ').some((part) => sameWargear(part, name))
+          ? 1
+          : 0
     return total + copies * piece.count
   }, 0)
 }
@@ -1007,7 +1014,9 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
             ? unit.choices.flatMap((choice) => {
                 const each = choice.slotLabel && boxes.has(choice.key) ? replacedCopies(choice, entry.name) : 0
                 // Only the room the box has left: a swap already taken holds its place with what it gave.
-                const left = choice.room - choice.options.reduce((total, option) => total + option.count, 0)
+                // A box a shared limit has closed offers no option with room, so it can replace nothing more.
+                const open = choice.options.some((option) => option.max > option.count)
+                const left = open ? choice.room - choice.options.reduce((total, option) => total + option.count, 0) : 0
                 return each && left > 0 ? [{ label: choice.slotLabel!, copies: each * left }] : []
               })
             : []
