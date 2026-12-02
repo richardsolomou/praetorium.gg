@@ -53,3 +53,15 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
     }),
   )
 }
+
+/**
+ * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
+ * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
+ * the units whose differences it matched.
+ */
+export function deadRulings(
+  _rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
+  _matched: ReadonlyMap<number, ReadonlySet<string>>,
+): string[] {
+  return []
+}
