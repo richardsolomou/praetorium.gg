@@ -236,7 +236,7 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
     }
     const key = vsKeySpelling(wargearKey(selection.name), keys)
     const piece = pieces.get(key)
-    if (!piece && key in CARRIED) {
+    if (!piece && Object.hasOwn(CARRIED, key)) {
       carried.add(key)
       add(target, key, selection.count)
       continue

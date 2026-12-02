@@ -91,6 +91,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       '     ◦ 1x XV pulse pistol',
     ]
     const unit = ['The Twin Lance (240 Points)', ...rider("Ri'Lantar", 'Fusion eliminator'), ...rider("Ri'Locai", 'Ion scattercannon')]
-    expect(carried(unit.join('\n'))?.models).toEqual({ [`${lance}.rilantar`]: 1, [`${lance}.rilocai`]: 1 })
+    const pick = carried(unit.join('\n'))
+    expect({ models: pick?.models, options: pick?.options }).toEqual({
+      models: { [`${lance}.rilantar`]: 1, [`${lance}.rilocai`]: 1 },
+      options: {},
+    })
   })
 })

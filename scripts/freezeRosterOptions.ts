@@ -12,7 +12,7 @@ import { datasheetOf } from '../src/shared/vsDataPoints'
 import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
-import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsSpelling, withoutCarried } from '../src/shared/wargearSpellings'
 import { takenTogether } from './lib/optionKeyPaths'
 import { groupRoom } from './lib/groupRoom'
 import { sorted, writeAllowlisted } from './lib/allowlistWrite'
@@ -305,7 +305,7 @@ function bsdataBag(built: CatalogueUnit, index: CatalogueIndex, vsKeys: Readonly
   })
   const bag: Bag = new Map()
   for (const { name, count } of wargearOf(kept(built.selection), index)) add(bag, vsSpelling(name, vsKeys), count)
-  return bag
+  return withoutCarried(bag, vsKeys)
 }
 
 /** Two sets of selections as one. */
