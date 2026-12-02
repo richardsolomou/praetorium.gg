@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
 import { rosterAssessmentContentKey } from '../../../contracts/rosterAssessment'
+import { saveRosterSchema } from '../../../contracts/schemas'
 import { picksAfterDetachmentChange, picksAfterSetupChange } from '../../../core/rosterSetup'
 import { annotatedPicks, normalisePicks } from './rosterPicks'
 
@@ -98,6 +99,7 @@ it('matches the saved assessment key when a pick retains an earlier rules versio
     limit: 2000,
     picks: [{ entryId: 'squad', vs: { models: { trooper: 4 }, options: {} }, rulesVersion: 'earlier' }],
   }
-  const draft = { ...saved, picks: annotatedPicks(saved.picks) }
+  const draft = saveRosterSchema.parse({ ...saved, name: 'Converted roster', prep: null, picks: annotatedPicks(saved.picks) })
+  expect(draft.picks[0]?.rulesVersion).toBe('earlier')
   expect(await rosterAssessmentContentKey(draft)).toBe(await rosterAssessmentContentKey(saved))
 })

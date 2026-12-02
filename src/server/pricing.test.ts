@@ -23,6 +23,7 @@ import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from '
 import type { LoadedRules } from '../shared/rules'
 import type { RosterPick } from '../core/roster'
 import type { VsPointsIndex } from '../shared/vsDataPoints'
+import { normalisePicks } from '../client/features/rosters/rosterPicks'
 
 const cappedLord = (id: string, name: string) => ({
   id,
@@ -2011,7 +2012,7 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
     vsRoster: version('MFM 1.6', 'trooper', 80),
     vsRosterIn: (rulesVersion: string) => (rulesVersion === 'legacy' ? legacy : null),
   }
-  const price = (veterans: number) =>
+  const price = (veterans: number, picksForPrice: (picks: RosterPick[]) => RosterPick[] = (picks) => picks) =>
     calculateRosterPrice(
       {
         catalogueId: 'cat',
@@ -2019,7 +2020,9 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
         disposition: null,
         waivedRules: ['warlord'],
         limit: 2000,
-        units: [{ entryId: 'squad', vs: { models: { 'host.squad.veteran': veterans }, options: {} }, rulesVersion: 'legacy' }],
+        units: picksForPrice([
+          { entryId: 'squad', vs: { models: { 'host.squad.veteran': veterans }, options: {} }, rulesVersion: 'legacy' },
+        ]),
       },
       loaded,
       rulesWithout,
@@ -2027,6 +2030,14 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
 
   it('costs what its saved rules version charges', () => {
     expect(price(1)?.points).toBe(90)
+  })
+
+  it('still uses the earlier price when the roster builder prepares the picks', () => {
+    const assessment = price(1, normalisePicks)
+    expect(assessment?.points).toBe(90)
+    expect(assessment?.unhandled).toContain(
+      'Squad is kept as saved under MFM 1.4, since MFM 1.6 no longer has its loadout. Remove it and add it again to field it under MFM 1.6.',
+    )
   })
 
   it('says the unit is kept as saved, and how to field it under the current rules', () => {
