@@ -76,10 +76,13 @@ export function CollectionPhoto({
         <button
           type="button"
           className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info"
-          aria-label={label}
           onClick={() => setOpen(true)}
         >
-          <Camera className="size-5" aria-hidden /> Add a photo
+          {/* The visible words start the button's name, so a player can say what they see to press it. */}
+          <Camera className="size-5" aria-hidden />
+          <span>
+            Add photos<span className="sr-only"> of your {name}</span>
+          </span>
         </button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>

@@ -299,6 +299,8 @@ test('collection photos are added together and removed only after confirmation',
     .getByLabel('Choose photos of your Overlord')
     .setInputFiles([{ name: 'first.png', mimeType: 'image/png', buffer: largePhoto }, png('second.png')])
   await loaded(photo(2).locator('img'))
+  // The browser must hold photo 1's thumbnail for the revalidation check after the reload below.
+  await loaded(photo(1).locator('img'))
   const first = (await photo(1).locator('img').getAttribute('src'))!
   const second = (await photo(2).locator('img').getAttribute('src'))!
   expect(new URL(first, page.url()).searchParams.get('size')).toBe('thumbnail')
