@@ -48,7 +48,7 @@ export const rosterRowFrame: Record<RosterRowLayout, string> = {
   variant: 'border-t border-edge py-1.5 pl-3 hover:bg-raised',
 }
 
-/** The library rules its lists apart with hairlines, so a row is only its hover; a variant's arrow sits in its base's mark column. */
+/** The library rules its lists apart with hairlines, so a row is only its hover; a variant hangs off its base's line. */
 const libraryRowFrame: Record<RosterRowLayout, string> = {
   card: 'py-1.5 hover:bg-raised',
   base: 'py-1.5 hover:bg-raised',

@@ -16,6 +16,7 @@ import {
 import { childFolders, folderAndInside, folderPath, ROSTER_FOLDER_DEPTH_MAX, type RosterFolder } from '../../../core/rosterFolders'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { NESTED_ROWS } from './builder/AttachedUnitBlock'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { currentRulesFor } from '../../../core/currentRules'
@@ -482,7 +483,13 @@ export function RosterLibraryPage({
         className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
       >
         {row(head, 'base')}
-        {variants.map((variant) => row(variant, 'variant'))}
+        {/*
+         * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
+         * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
+         */}
+        <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+          {variants.map((variant) => row(variant, 'variant'))}
+        </div>
         {detachingFrom === head.roster.id ? (
           <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
         ) : null}

@@ -319,20 +319,27 @@ export function RosterVariantSummary({
   const title = rosterTitle(roster, faction, label)
   return (
     // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
-    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-left sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-      {heading ? (
-        // In the library the arrow takes the base's mark column, so the variant's name starts where the base's does.
-        <span className="flex w-8 justify-center pr-1 sm:w-10" aria-hidden>
-          <CornerDownRight className="size-4 text-faint" />
-        </span>
-      ) : (
-        <CornerDownRight className="size-4 text-faint" aria-hidden />
+    // In the library the base's line leads to the variant instead of an arrow, its tick level with the variant's name as a
+    // nested unit's is in the editor, so the name sits at the top rather than centred on its points.
+    <span
+      className={cn(
+        'grid min-w-0 flex-1 gap-x-2 gap-y-1.5 text-left',
+        heading
+          ? 'grid-cols-[minmax(0,1fr)_auto] items-start sm:grid-cols-[auto_minmax(0,1fr)_auto]'
+          : 'grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]',
       )}
-      <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">
+    >
+      {heading ? null : <CornerDownRight className="size-4 text-faint" aria-hidden />}
+      <span className={cn('min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64', heading && 'mt-0.75')}>
         <span data-slot="variant-heading">{heading ?? title}</span>
         {heading && heading !== title ? <span className="sr-only">, {title}</span> : null}
       </span>
-      <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+      <span
+        className={cn(
+          'flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:row-start-1',
+          heading ? 'col-span-2 col-start-1 row-start-2 sm:col-start-2 sm:mt-1.25' : 'col-span-2 col-start-2 row-start-2 sm:col-start-3',
+        )}
+      >
         {roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
         {differences ? (
@@ -352,7 +359,7 @@ export function RosterVariantSummary({
         problem={problem}
         compact
         showVisibility={showVisibility}
-        className="col-start-3 row-start-1 sm:col-start-4"
+        className={heading ? 'col-start-2 row-start-1 sm:col-start-3' : 'col-start-3 row-start-1 sm:col-start-4'}
       />
     </span>
   )
