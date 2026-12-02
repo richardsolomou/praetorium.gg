@@ -68,9 +68,16 @@ export function RosterBuilderFooter({
           ? { label: 'Limit off', tone: 'text-dim' }
           : { label: 'Legal', tone: 'text-achieved' }
   return (
-    <footer className="sticky bottom-0 z-20 border-t border-edge bg-void px-4 py-2.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <span data-onboarding="roster-points" className="block min-w-0 max-w-sm flex-1">
+    <footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
+      {/* Along the top edge, over the border, so it takes no line of its own. */}
+      <span className="absolute inset-x-0 -top-px block h-1.5 bg-edge" aria-hidden>
+        <span
+          className={`block h-full transition-[width] ${over ? 'bg-destructive' : 'bg-parchment'}`}
+          style={{ width: `${limit > 0 ? Math.min(points / limit, 1) * 100 : 0}%` }}
+        />
+      </span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span data-onboarding="roster-points" className="block min-w-min @max-2xl:flex-1">
           {loading ? null : (
             <span className="sr-only">
               {over
@@ -83,7 +90,10 @@ export function RosterBuilderFooter({
             </span>
           )}
           <span className="flex flex-wrap items-baseline gap-x-3">
-            <span data-stat="points" className={`figure text-[2.125rem] leading-none ${over ? 'text-destructive' : 'text-bone'}`}>
+            <span
+              data-stat="points"
+              className={`figure text-[2.125rem] leading-none whitespace-nowrap ${over ? 'text-destructive' : 'text-bone'}`}
+            >
               {loading ? (
                 <span aria-label="Loading roster points">…</span>
               ) : (
@@ -94,32 +104,33 @@ export function RosterBuilderFooter({
               )}
               <span className="text-xl text-faint">/{limit}</span>
             </span>
+            {/* Beside the total rather than under it, so the bar is one line shorter wherever both fit. */}
+            {loading ? (
+              <Skeleton className="h-4 w-32 self-center" aria-hidden />
+            ) : (
+              <span className={`flex items-center gap-1 text-2xs whitespace-nowrap ${status.tone}`}>
+                {over || illegal ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
+                {status.label ? <span aria-hidden>{status.label} · </span> : null}
+                <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
+              </span>
+            )}
             <WaiverChip rules={waivers} />
             {sealedEventWarning}
           </span>
-          {loading ? (
-            <Skeleton className="mt-1 h-4 w-32" aria-hidden />
-          ) : (
-            <span className={`mt-0.5 flex items-center gap-1 text-2xs ${status.tone}`}>
-              {over || illegal ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
-              {status.label ? <span aria-hidden>{status.label} · </span> : null}
-              <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
-            </span>
-          )}
-          <span className="mt-1 block h-1.5 bg-edge" aria-hidden>
-            <span
-              className={`block h-full transition-[width] ${over ? 'bg-destructive' : 'bg-parchment'}`}
-              style={{ width: `${limit > 0 ? Math.min(points / limit, 1) * 100 : 0}%` }}
-            />
-          </span>
         </span>
 
-        <span className="flex items-center gap-2">
+        {onSave && hasUnits ? (
+          // Between the total and the buttons where the footer is wide enough for all three, so it stays one row; else below.
+          <p className="order-last min-w-0 basis-full text-right text-2xs text-dim @2xl:order-none @2xl:flex-1 @2xl:basis-0">
+            Kept on this device until you save it to an account.
+          </p>
+        ) : null}
+        <span className="ml-auto flex items-center gap-2">
           {editable ? (
             <Button
               data-onboarding="roster-picker"
               variant={onSave ? 'outline' : 'default'}
-              className="h-11 px-4.5 text-base roster-wide:hidden"
+              className="h-9 px-4.5 text-base roster-wide:hidden"
               onClick={() => {
                 advanceOnboarding('roster', 'roster-picker', 'roster-search')
                 onAddUnits()
@@ -129,17 +140,12 @@ export function RosterBuilderFooter({
             </Button>
           ) : null}
           {onSave ? (
-            <Button className="h-11 px-4.5 text-base" onClick={onSave} disabled={!hasUnits} aria-label="Save roster">
+            <Button className="h-9 px-4.5 text-base" onClick={onSave} disabled={!hasUnits} aria-label="Save roster">
               Save<span className="max-sm:hidden"> roster</span>
             </Button>
           ) : null}
         </span>
       </div>
-      {onSave && hasUnits ? (
-        <p className="mt-1 text-right text-2xs text-dim">
-          Kept on this device. Choose Save roster, create an account or sign in, then return to your saved army.
-        </p>
-      ) : null}
       {editable && saveFailed ? (
         <div
           role="alert"
