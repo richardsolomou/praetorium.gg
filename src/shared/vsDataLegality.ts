@@ -486,10 +486,17 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
         problem.message,
       )
     case 'option-group-count':
-      return words(
-        new RegExp(`^${ids('roster-option')} together take (at most|at least) (\\d+), have (\\d+)$`),
-        (options, side, n, has) => `takes ${side} ${n} from ${joined(names(options), 'and')} together, has ${has}`,
-        problem.message,
+      return (
+        words(
+          new RegExp(`^${ids('wargear')} together take (at most|at least) (\\d+), have (\\d+)$`),
+          (wargear, side, n, has) => `takes ${side} ${n} ${joined(names(wargear), 'or')}, has ${has}`,
+          problem.message,
+        ) ??
+        words(
+          new RegExp(`^${ids('roster-option')} together take (at most|at least) (\\d+), have (\\d+)$`),
+          (options, side, n, has) => `takes ${side} ${n} from ${joined(names(options), 'and')} together, has ${has}`,
+          problem.message,
+        )
       )
     // IDs the unit's datasheet no longer holds, as a saved choice the builder can no longer offer.
     case 'missing-definition':
