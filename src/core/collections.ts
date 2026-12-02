@@ -66,8 +66,14 @@ export function withEntry<V>(record: Readonly<Record<string, V>>, key: string, v
 export const chunks = <T>(values: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
 
-/** Whether two lists hold the same values as often as each other, in any order. */
+/** Whether two lists hold the same values, in any order and however many times each. */
 export function sameSet<T>(left: readonly T[] = [], right: readonly T[] = []) {
+  const [these, those] = [new Set(left), new Set(right)]
+  return these.size === those.size && [...these].every((value) => those.has(value))
+}
+
+/** Whether two lists hold the same values as often as each other, in any order. */
+export function sameCounts<T>(left: readonly T[] = [], right: readonly T[] = []) {
   if (left.length !== right.length) return false
   const counts = new Map<T, number>()
   for (const value of left) counts.set(value, (counts.get(value) ?? 0) + 1)

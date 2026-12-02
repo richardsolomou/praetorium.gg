@@ -1,5 +1,5 @@
-import { sameSet } from './collections'
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { sameCounts, sameSet } from './collections'
+import { currentCatalogueFamilyId, currentEntryId } from './retiredCatalogueIds'
 import { canonicalJson } from './text'
 import type { RosterPick } from './roster'
 
@@ -30,21 +30,32 @@ type RosterDifferences = {
   loadouts: number
 }
 
+/** Each value of `from` beyond as many times as `than` holds it, so a list holding a detachment twice gains one copy. */
+function extraOf(from: readonly string[], than: readonly string[]) {
+  const left = [...than]
+  return from.filter((value) => {
+    const at = left.indexOf(value)
+    if (at === -1) return true
+    left.splice(at, 1)
+    return false
+  })
+}
+
 /**
- * The datasheet a unit of a list is, the same however its book is written: by family, so a list moved to another rules
- * version keeps it, and blank for the list's own book, which a unit may name or leave out.
+ * The datasheet a unit of a list is, the same however its book and entry are written: by book family and current entry, so
+ * a list moved to another rules version keeps it, and blank for the list's own book, which a unit may name or leave out.
  */
 export function datasheetOf(pick: { entryId: string; catalogueId?: string }, listBook: string) {
   const book = pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''
-  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${pick.entryId}`
+  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${currentEntryId(pick.entryId)}`
 }
 
 /** Units grouped by datasheet, each keyed by everything a player chose for it. */
 function unitsOf(picks: readonly RosterPick[], listBook: string) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
   // The nickname and note are the player's own words, not part of the loadout. The book is the datasheet's, part of its
-  // identity rather than its loadout, and a conversion to another rules version renames it and stamps the version it came from.
-  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, rulesVersion: _version, ...pick } of picks) {
+  // identity rather than its loadout. A rules-version stamp stays in: it can decide which loadout builds.
+  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, ...pick } of picks) {
     const identity = datasheetOf({ entryId: pick.entryId, catalogueId }, listBook)
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
     const joins = attachedTo === undefined ? null : (picks[attachedTo]?.entryId ?? null)
@@ -79,7 +90,12 @@ export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSet
   if (base.catalogueId !== variant.catalogueId)
     setup.push(currentCatalogueFamilyId(base.catalogueId) === currentCatalogueFamilyId(variant.catalogueId) ? 'version' : 'faction')
   if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
-  if (!sameSet(base.detachmentIds, variant.detachmentIds) || (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null))
+  // A detachment saved twice counts twice toward its points, so detachments compare by how often each appears; rules apply
+  // by being present, so they compare as sets.
+  if (
+    !sameCounts(base.detachmentIds, variant.detachmentIds) ||
+    (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null)
+  )
     setup.push('detachment')
   if (base.disposition !== variant.disposition) setup.push('disposition')
   if (!sameSet(base.waivedRules, variant.waivedRules) || !sameSet(base.optionalRules, variant.optionalRules)) setup.push('rules')
@@ -96,8 +112,8 @@ export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSet
 export function rosterDifferences(base: Compared, variant: Compared): RosterDifferences {
   const setup = setupChanges(base, variant)
   const detachments = {
-    added: variant.detachmentIds.filter((id) => !base.detachmentIds.includes(id)),
-    removed: base.detachmentIds.filter((id) => !variant.detachmentIds.includes(id)),
+    added: extraOf(variant.detachmentIds, base.detachmentIds),
+    removed: extraOf(base.detachmentIds, variant.detachmentIds),
     replaced: base.detachmentIds.length > 0 && base.detachmentIds.every((id) => !variant.detachmentIds.includes(id)),
   }
   if (setup.includes('faction')) return { setup, detachments, added: [], removed: [], loadouts: 0 }

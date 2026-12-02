@@ -119,9 +119,18 @@ describe('how a variant differs from its base', () => {
     })
   })
 
-  it("reads a unit naming the list's own book, or stamped with the rules version it was converted from, as unchanged", () => {
-    const stamped = { ...warriors, catalogueId: 'necrons', rulesVersion: 'previous' }
-    expect(sameRoster(rosterDifferences(list([warriors]), list([stamped])))).toBe(true)
+  it("reads a unit naming the list's own book as unchanged", () => {
+    expect(sameRoster(rosterDifferences(list([warriors]), list([{ ...warriors, catalogueId: 'necrons' }])))).toBe(true)
+  })
+
+  it('names the detachment copy a variant gains and drops, and reads format rules saved twice as the same rules', () => {
+    expect(
+      rosterDifferences(
+        list([], { detachmentIds: ['awakened', 'awakened', 'hypercrypt'] }),
+        list([], { detachmentIds: ['awakened', 'hypercrypt', 'hypercrypt'] }),
+      ).detachments,
+    ).toMatchObject({ added: ['hypercrypt'], removed: ['awakened'] })
+    expect(rosterDifferences(list([], { waivedRules: ['warlord', 'warlord'] }), list([], { waivedRules: ['warlord'] })).setup).toEqual([])
   })
 
   it('finds a detachment change where a list saved a detachment twice, which pricing counts twice', () => {
