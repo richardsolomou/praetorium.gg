@@ -62,6 +62,9 @@ export async function verifySetupReview(review: RosterSetupReview) {
   if ((localOwner()?.id ?? null) !== review.ownerId) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   const current = await priceSetup(review.candidate)
   if ((localOwner()?.id ?? null) !== review.ownerId) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
-  if (JSON.stringify(current) !== JSON.stringify(review.after))
+  // Whether pricing built every unit as saved is not a rule or a point, and a review priced before it was reported lacks it.
+  const { builtAsSaved: _now, ...priced } = current
+  const { builtAsSaved: _then, ...reviewed } = review.after
+  if (JSON.stringify(priced) !== JSON.stringify(reviewed))
     throw new Error('The rules or points changed after this review. Go back and review the changes again.')
 }

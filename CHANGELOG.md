@@ -1,5 +1,42 @@
 # praetorium
 
+## 0.290.2 (2026-12-02)
+
+### Patch Changes
+
+- a35e3f0: [rosters] An imported official app list now brings in a unit it prints without model lines, such as a lone Piranha, as one model at its printed points.
+- aa1fd17: [rosters] A list imported in the official app's names, such as an official app or Warscribe export, now keeps each unit at the size it prints, and says when the datasheet no longer fields that size.
+
+## 0.290.1 (2026-12-02)
+
+### Patch Changes
+
+- d6b4536: [rosters] A variant's row in the library now reads as the Variants panel does: "Variant 2" unless you renamed it, with the units it adds, removes and changes named in place of counts.
+
+## 0.290.0 (2026-12-02)
+
+### Minor Changes
+
+- 57b470c: [rosters] Variants in the roster editor now compares your list with the others in its group in place: each unit is marked added, changed or removed as you edit, and the panel beside the roster shows what every list changes from the base.
+
+## 0.289.2 (2026-12-02)
+
+### Patch Changes
+
+- 98238eb: [rosters] A variant no longer counts a unit as a changed loadout when only its nickname or note differs from its base.
+
+## 0.289.1 (2026-12-02)
+
+### Patch Changes
+
+- 99a0f81: [rosters] An imported list holding a T'au Commander in Enforcer or Coldstar Battlesuit, or a Defiler, whose weapons could sit in either of two slots now keeps the unit's wargear choices editable as the builder offers them.
+
+## 0.289.0 (2026-12-02)
+
+### Minor Changes
+
+- 980d0aa: [app] Your collection now shows each datasheet with a large photo of your models, with more room between armies.
+
 ## 0.288.9 (2026-12-02)
 
 ### Patch Changes

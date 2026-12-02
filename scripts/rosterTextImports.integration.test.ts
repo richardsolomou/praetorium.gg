@@ -869,6 +869,63 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
+  // The official app prints every model, so the size an export prints is the one it fields.
+  const custodes = (unit: string) =>
+    `Imported (2,000 Points)\n\nAdeptus Custodes\nLions of the Emperor (3 Detachment Points)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.7.1 (146), Data Version: v972`
+  const wardens = custodes(`Custodian Wardens (210 points)
+  • 4x Custodian Warden
+    • 4x Guardian spear
+      1x Vexilla`)
+
+  it('keeps the four Custodian Wardens an export from older app data prints, for the list check to refuse', () => {
+    expect(onServer(wardens).units[0]!.models).toBe(4)
+  })
+
+  it('says the Custodian Wardens datasheet no longer fields the four the list prints', () => {
+    expect(onServer(wardens).unplaced).toContainEqual({
+      unit: 'Custodian Wardens',
+      choices: [{ name: '4 models', reason: 'this datasheet fields 2 or 3 models' }],
+    })
+  })
+
+  it('says the Custodian Guard datasheet fields three when a list prints four', () => {
+    const file = custodes(`Custodian Guard (180 points)
+  • 4x Custodian Guard
+    • 4x Guardian spear`)
+    expect(onServer(file).unplaced).toContainEqual({
+      unit: 'Custodian Guard',
+      choices: [{ name: '4 models', reason: 'this datasheet fields 3 models' }],
+    })
+  })
+
+  it('reads no size from model lines where one names no model of the datasheet', () => {
+    const file = officialApp(
+      'Space Marines',
+      `Devastator Squad (120 Points)
+  • 1x Devastator Sergeant
+     ◦ 1x Close combat weapon
+     ◦ 1x Plasma pistol
+     ◦ 1x Power fist
+  • 4x Devastator
+     ◦ 4x Bolt pistol
+     ◦ 4x Close combat weapon
+     ◦ 4x Plasma cannon`,
+    )
+    expect(onServer(file).units[0]!.models).toBe(5)
+  })
+
+  it('imports the one Piranha an export prints without model lines at its 65 points', () => {
+    const file = officialApp(
+      "T'au Empire",
+      `Piranhas (65 Points)
+  • 1x Armoured hull
+  • 1x Piranha fusion blaster
+  • 2x Seeker missile
+  • 2x Twin pulse carbine`,
+    )
+    expect(onServer(file).currentPoints).toBe(65)
+  })
+
   it('arms cyclone Terminators with their default fists, leaving the hammer to the plain Terminator', () => {
     const unit = imported(
       officialApp(
@@ -1021,6 +1078,43 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 
   it("reads a Voidscarred squad's Corsair shredder as VS Data's Shredder", () => {
     expect(vsWargear(voidscarred, 'Corsair Voidscarred')).toContain('1x shredder')
+  })
+
+  // Either weapon fits either arm the Defiler swaps, and both ways arm it alike.
+  it("reads a Defiler's swapped weapons as the first of its alike selections", () => {
+    const defiler = officialApp(
+      'World Eaters',
+      [
+        'Defiler (190 Points)',
+        '  • 2x Excruciator cannon',
+        '  • 1x Electroscourge',
+        '  • 1x Hades battle cannon',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Shearing claws',
+      ].join('\n'),
+    )
+    expect(imported(defiler).units[0]!.vs?.options).toEqual({
+      'world-eaters.defiler.defiler-heavy-baleflamer': { 'world-eaters.defiler.electroscourge': 1 },
+      'world-eaters.defiler.defiler-heavy-missile-launcher': { 'world-eaters.defiler.heavy-reaper-autocannon': 1 },
+    })
+  })
+
+  // The icon may go on the Champion or a Khorne Berzerker, and the list says neither.
+  it('keeps a Khorne Berzerkers icon the list prints on no model as a catalogue pick', () => {
+    const berzerkers = officialApp(
+      'World Eaters',
+      [
+        'Khorne Berzerkers (180 Points)',
+        '  • 1x Icon of Khorne',
+        '  • 1x Khorne Berzerker Champion',
+        '     ◦ 1x Bolt pistol',
+        '     ◦ 1x Chainblade',
+        '  • 9x Khorne Berzerker',
+        '     ◦ 9x Bolt pistol',
+        '     ◦ 9x Chainblade',
+      ].join('\n'),
+    )
+    expect(imported(berzerkers).units[0]!.vs).toBeUndefined()
   })
 
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {

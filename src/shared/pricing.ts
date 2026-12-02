@@ -1038,9 +1038,13 @@ function calculateRoster(
     !warlordUnmet && error.limit === undefined && isRosterToggle(error.entryName)
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
-  const reported = [
+  // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
+  const savedChanges = [
     ...savedSelectionErrors(data, picked, loaded),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
+  ]
+  const reported = [
+    ...savedChanges,
     ...whole.errors.filter(
       (error) =>
         !isDetachmentWrapperLimit(error, chosen.length) &&
@@ -1166,6 +1170,8 @@ function calculateRoster(
     dispositions: [...allowedDispositions, ...borrowedDispositions],
     borrowedDetachment: borrowedDetachment?.name ?? null,
     borrowedError,
+    /** Whether every unit was built as saved, rather than with something the data no longer offers set aside. */
+    builtAsSaved: !savedChanges.length,
     strategicReserveFactsComplete,
     points,
     errors,

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CompactLoadout } from './builder/compactLoadout'
 import { useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
-import { SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -46,6 +46,8 @@ import { DueSealedEventRosters } from './DueSealedEventRosters'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
+import { CompareStrip, VariantsPanel } from './VariantsPanel'
+import { useVariantCompare } from './useVariantCompare'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
@@ -185,7 +187,7 @@ export function ListBuilder({
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
-  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey } = usePicks(initial.picks)
+  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
@@ -219,6 +221,7 @@ export function ListBuilder({
     workspaceMeasured,
     paneHistory,
     closePane,
+    closeAllPanes,
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
@@ -509,6 +512,21 @@ export function ListBuilder({
         factionIndex?.factions.map((candidate) => candidate.id),
       )
   const cards = useMemo(() => rosterCards(frozen, units, picks), [frozen, units, picks])
+  const variantCompare = useVariantCompare({
+    savedId,
+    variants,
+    picks,
+    takenIn,
+    annotated,
+    units: priced && !pricePending ? units : null,
+    livePoints: priced && !pricePending ? priced.points : null,
+    // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
+    builtAsSaved: priced?.builtAsSaved ?? true,
+    listBook: catalogueId,
+    // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
+    priceFailed: priceFailed || (!priceLoading && !pricePending && priced === null),
+    retryPrice,
+  })
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (
@@ -690,19 +708,30 @@ export function ListBuilder({
 
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
+  const variantSetup = {
+    factionName: faction?.displayName,
+    detachmentName: (id: string) => faction?.detachments.find((entry) => entry.id === id)?.name,
+    disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
+  }
   const variantMenu = savedId ? (
     <RosterVariantMenu
-      current={savedId}
       variants={variants}
-      differences={differences}
-      setup={{
-        factionName: faction?.displayName,
-        detachmentName: (id) => faction?.detachments.find((entry) => entry.id === id)?.name,
-        disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
-      }}
-      disabled={saving}
+      comparing={variantCompare.comparing}
+      onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
     />
   ) : null
+  // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
+  const variantsShown =
+    variantCompare.comparing &&
+    variantCompare.panelShown &&
+    (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
+  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
+  const backToVariants = () => {
+    closeAllPanes()
+    setSelected(null)
+    setPreview(null)
+    variantCompare.setPanelShown(true)
+  }
 
   const openCombat = (pickIndex: number, compare: boolean) => {
     if (simulatorSource && !compare) {
@@ -810,6 +839,21 @@ export function ListBuilder({
           {setupDialog}
         </RosterHeader>
 
+        {variantCompare.comparing ? (
+          <CompareStrip
+            open={savedId ?? ''}
+            variants={variants}
+            against={variantCompare.against}
+            onAgainst={variantCompare.setAgainst}
+            // A unit's card or a datasheet in the pane, or a phone's pane put away, leaves the strip a way back to the panel.
+            panelShown={variantsShown}
+            onShowPanel={backToVariants}
+            onDone={variantCompare.stop}
+            status={variantCompare.status}
+            onRetry={variantCompare.retry}
+          />
+        ) : null}
+
         <div className="hidden px-3 py-2 text-xs print:block">
           <p>
             {guest ? 'Draft on this device' : 'Roster'} · {points}/{budget} points
@@ -886,49 +930,76 @@ export function ListBuilder({
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
+            marks={variantCompare.marks}
           />
 
           {loadoutAvailable ? (
             <Pane
               variant="loadout"
-              open={showing === 'loadout' && Boolean(selected !== null || preview)}
+              open={variantsShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
-              title={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit'}
-              ariaLabel={preview ? 'Datasheet' : 'Loadout'}
-              backLabel={paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined}
-              onClose={closePane}
+              title={variantsShown ? 'Variants' : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')}
+              ariaLabel={variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
+              backLabel={
+                variantsShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
+              }
+              onClose={variantsShown ? () => variantCompare.setPanelShown(false) : closePane}
               actions={
-                <LoadoutPaneActions
-                  preview={preview}
-                  building={building}
-                  canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
-                  limitMessageId={previewLimitMessage ? previewLimitId : undefined}
-                  onAdd={add}
-                  unit={optimisticUnit}
-                  frozenUnit={frozenSelected}
-                  selected={selected}
-                  requiredWarlord={requiredWarlord}
-                  edit={edit}
-                />
+                variantsShown ? undefined : (
+                  <>
+                    {variantCompare.comparing ? (
+                      <Button variant="ghost" size="xs" onClick={backToVariants}>
+                        <ArrowLeft aria-hidden /> Variants
+                      </Button>
+                    ) : null}
+                    <LoadoutPaneActions
+                      preview={preview}
+                      building={building}
+                      canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
+                      limitMessageId={previewLimitMessage ? previewLimitId : undefined}
+                      onAdd={add}
+                      unit={optimisticUnit}
+                      frozenUnit={frozenSelected}
+                      selected={selected}
+                      requiredWarlord={requiredWarlord}
+                      edit={edit}
+                    />
+                  </>
+                )
               }
               tools={
-                <LoadoutPaneTools
-                  frozen={Boolean(frozen)}
-                  preview={preview}
-                  selected={selected}
-                  combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId)}
-                  onCombat={(pickIndex) => openCombat(pickIndex, false)}
-                  showReference={Boolean(inspectedEntryId)}
-                  referenceRoute={referenceRoute}
-                  extra={
-                    building && !preview && selected !== null ? (
-                      <CompactLoadoutToggle compact={compactLoadout} setCompact={setCompactLoadout} />
-                    ) : null
-                  }
-                />
+                variantsShown ? undefined : (
+                  <LoadoutPaneTools
+                    frozen={Boolean(frozen)}
+                    preview={preview}
+                    selected={selected}
+                    combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId)}
+                    onCombat={(pickIndex) => openCombat(pickIndex, false)}
+                    showReference={Boolean(inspectedEntryId)}
+                    referenceRoute={referenceRoute}
+                    extra={
+                      building && !preview && selected !== null ? (
+                        <CompactLoadoutToggle compact={compactLoadout} setCompact={setCompactLoadout} />
+                      ) : null
+                    }
+                  />
+                )
               }
             >
-              {preview ? (
+              {variantsShown ? (
+                <VariantsPanel
+                  open={savedId ?? ''}
+                  variants={variants}
+                  comparison={variantCompare.comparison}
+                  status={variantCompare.status}
+                  against={variantCompare.against}
+                  hold={saving}
+                  differences={differences}
+                  setup={variantSetup}
+                  onShowOpen={variantCompare.inline ? undefined : () => variantCompare.setPanelShown(false)}
+                  onOpenOther={openOther}
+                />
+              ) : preview ? (
                 <>
                   {limitFailure}
                   {previewLimitMessage ? (

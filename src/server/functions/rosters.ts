@@ -20,6 +20,7 @@ import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { variantDifferences } from '../rosterDifferences'
+import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
 import { discoverCountsFor } from '../discoverIndex'
@@ -43,6 +44,7 @@ import {
   importRosterSchema,
   priceSchema,
   rosterIdSchema,
+  rosterComparisonSchema,
   rosterDiscoverySchema,
   rosterIdsSchema,
   rosterArchiveSchema,
@@ -271,6 +273,11 @@ async function accessibleRoster(data: { id: string }) {
 export const rosterAccess = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(() => accessibleRoster(data)))
+
+/** Every list in the reader's own variant group of a roster, priced, with one row per datasheet across them; null for anyone else's. */
+export const rosterVariantComparison = createServerFn({ method: 'GET' })
+  .validator(rosterComparisonSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id, data.against))))
 
 /**
  * How many recorded data updates a saved list is compared against, newest first. A list

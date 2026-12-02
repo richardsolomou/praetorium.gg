@@ -210,29 +210,29 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await chooseLibraryAction(page, 'Dynasty 2k', 'Create variant')
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  const variantMenu = page.getByRole('button', { name: 'Variant 2 of 2' })
-  const differences = page.getByRole('dialog').locator('[data-slot="roster-differences"]')
-  await variantMenu.click()
-  await expect(page.getByRole('dialog')).toContainText('Changes from Dynasty 2k')
-  await expect(differences).toHaveText('No changes')
-  await page.keyboard.press('Escape')
+  const variants = page.getByRole('button', { name: 'Variants (2)' })
+  const entries = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
+  await variants.click()
+  await expect(variants).toHaveAttribute('aria-pressed', 'true')
+  await expect(entries.nth(1)).toContainText('The same as the base')
+  // Comparing stays open while the player edits, and the roster marks the unit as it is added, before it saves.
   await waitForRosterSave(page, async () => {
     const picker = page.getByLabel('Add a unit')
     if (!(await picker.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
     await picker.fill('Lychguard')
     await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
+    await expect(page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })).toBeVisible()
   })
-  await variantMenu.click()
-  await expect(differences).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText([/Lychguard$/])
-  await page.keyboard.press('Escape')
+  await expect(entries.nth(1)).toContainText('+ Lychguard')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(variants).toHaveAttribute('aria-pressed', 'false')
 
   await page.goto('/rosters')
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
   await expect(second).toHaveAttribute('data-variant', 'true')
-  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  await second.locator('[data-slot="tooltip-trigger"]').hover()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Lychguard')
+  // A variant in the library is named by its place in its group and reads its changes as the Variants panel does.
+  await expect(second.locator('[data-slot="variant-heading"]')).toHaveText('Variant 2')
+  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText('+ Lychguard')
   await expect
     .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))
     .toEqual(['Dynasty 2k', 'Dynasty 2k · 2', 'Another list'])
@@ -243,11 +243,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(baseDetails).toHaveText(/1 unit · updated/, { useInnerText: true })
   await page.setViewportSize(PHONE)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  // A chip breaks onto a second line inside itself when the row leaves it too little room.
-  const chipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...chipHeights)).toBeLessThan(30)
+  // A variant's changes keep to one line, cut short rather than wrapping when the row leaves them too little room.
+  const lineHeights = await page
+    .locator('[data-variant] [data-slot="roster-differences"]')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
+  expect(Math.max(...lineHeights)).toBeLessThan(30)
   await screenshot(page, 'roster-variants-library-phone.png', { fullPage: true })
   await page.setViewportSize({ width: 1440, height: 900 })
 
@@ -265,25 +265,39 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
   const firstFrame = await firstFrameContext.newPage()
   await firstFrame.goto(page.url())
-  await expect(firstFrame.getByRole('button', { name: 'Variant 3 of 3' })).toBeVisible()
+  await expect(firstFrame.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
   await firstFrameContext.close()
 
   await page.setViewportSize(PHONE)
-  await expect(page.getByRole('button', { name: 'Variant 3 of 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
   await expectNoPageOverflow(page)
   await screenshot(page, 'roster-variants-switcher-phone.png')
   await page.setViewportSize({ width: 1440, height: 900 })
 
   const header = page.getByLabel('List name').locator('xpath=ancestor::header[1]')
   const variantHeight = (await header.boundingBox())!.height
-  await page.getByRole('button', { name: 'Variant 3 of 3' }).click()
-  const lists = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
-  await expect(lists).toHaveText([/^Dynasty 2k\s*Base$/, 'Dynasty 2k · 2', 'Dynasty 2k · 3'])
-  await expect(lists.nth(2)).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Variants (3)' }).click()
+  await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3 · open\s*\d+\/2000/])
+  await expect(entries.nth(2)).toHaveAttribute('aria-current', 'page')
+  await expect(entries.nth(2)).toContainText('+ Lychguard')
+  // Against the base, the Lychguard variant 2 added reads as added on variant 3 too.
+  const lychguardTag = page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })
+  await expect(lychguardTag).toBeVisible()
   await screenshot(page, 'roster-variants-switcher.png')
-  await lists.first().click()
+  // Against variant 2, which it was made from, variant 3 changed only its detachment, so no unit is marked.
+  const against = page.getByRole('combobox', { name: 'Showing changes from' })
+  await against.click()
+  await page.getByRole('option', { name: 'Variant 2' }).click()
+  // The select's chevron carries a text glyph, so its text holds more than the list's name.
+  await expect(against).toContainText('Variant 2')
+  await expect(lychguardTag).toBeHidden()
+  await expect(page.locator('[data-compare-strip]').getByRole('status')).toHaveCount(0)
+  await expect(page.getByText(/^(Added|Changed|Removed)$/)).toHaveCount(0)
+  // Opening another list of the group keeps comparing.
+  await entries.first().click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await expect(page.getByRole('button', { name: 'Variant 1 of 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Variants (3)' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Done' }).click()
   await screenshot(page, 'roster-base-refreshed.png')
 
   await page.goto('/rosters')
@@ -291,10 +305,10 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(third).toHaveAttribute('data-variant', 'true')
   await expect(third.locator('[data-slot="roster-differences"]')).toContainText('Skyshroud Spearhead')
   await page.setViewportSize(PHONE)
-  const variantChipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...variantChipHeights)).toBeLessThan(30)
+  const variantLineHeights = await page
+    .locator('[data-variant] [data-slot="roster-differences"]')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
+  expect(Math.max(...variantLineHeights)).toBeLessThan(30)
   // A phone puts a base's name beside its points, and its chips on a line running beneath them.
   const baseRow = page.locator('[data-roster="Dynasty 2k"]')
   const baseName = await baseRow.getByText('Dynasty 2k', { exact: true }).boundingBox()

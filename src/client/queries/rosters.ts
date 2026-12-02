@@ -40,6 +40,7 @@ import {
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
+  rosterVariantComparison,
   rosterLoans,
   rostersLentToMe,
   savedRosterLoadoutDatasheets,
@@ -50,6 +51,7 @@ import {
   unitLoadouts,
   units,
 } from '../functions'
+import { isOffline } from '../offline/reads'
 import { inFamilies, savedRosterFamilies } from '../productSignals'
 import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
@@ -69,6 +71,7 @@ import {
   homeRostersKey,
   rosterAccessKey,
   rosterBootstrapKey,
+  rosterVariantComparisonKey,
   savedRosterPageKey,
   savedRosterSummariesKey,
   sharedRosterKey,
@@ -513,6 +516,19 @@ export const rosterLoansQuery = (id: string) =>
 /** Rosters friends have lent the signed-in player. */
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
+
+/** The player's own variant group of a roster, up to the lists compared, priced and with each list's units by datasheet. */
+export const rosterVariantComparisonQuery = (id: string, against: string) =>
+  queryOptions({
+    queryKey: rosterVariantComparisonKey(id, against),
+    queryFn: ({ signal }) => rosterVariantComparison({ data: { id, against }, signal }),
+    staleTime: SSR_STALE_TIME,
+    // Offline, a held comparison stays as it is rather than trying a read that can't reach the server.
+    refetchOnWindowFocus: () => !isOffline(),
+    refetchOnMount: () => !isOffline(),
+    // The app's queries run whatever the connection, which leaves reconnecting to them; this one reads again when it returns.
+    refetchOnReconnect: true,
+  })
 
 export const rosterAccessQuery = (id: string) =>
   queryOptions({

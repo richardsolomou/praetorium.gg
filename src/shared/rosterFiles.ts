@@ -319,6 +319,7 @@ export function matchParsedRoster(
     names = NO_IMPORT_NAMES,
     dataBuild,
     vsMaps,
+    officialApp,
   }: {
     factionNames?: readonly string[]
     translations?: CatalogueTranslations
@@ -326,6 +327,7 @@ export function matchParsedRoster(
     names?: ImportNames
     dataBuild?: number
     vsMaps?: ImportVsMaps
+    officialApp?: boolean
   } = {},
 ) {
   if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
@@ -336,6 +338,7 @@ export function matchParsedRoster(
     names: { ...NO_IMPORT_NAMES, ...names },
     dataBuild,
     vsMaps,
+    officialApp,
   })
 }
 
@@ -353,13 +356,14 @@ export function importParsedRoster(
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
 ) {
-  const { prints, ...result } = matchParsedRoster(parsed, loaded, {
+  const { prints, keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
     factionNames,
     translations,
     removed,
     names: rules?.importNames,
     dataBuild: rules?.appDataBuild,
     vsMaps,
+    officialApp: format === 'roster-file' && parsed.dataVersion !== undefined,
   })
   const price = (units: readonly RosterPick[]) =>
     result.catalogueId
@@ -376,7 +380,7 @@ export function importParsedRoster(
         )
       : null
   const priced = price(result.units)
-  const built = priced ? asBuilt(result.units, priced, price) : result.units
+  const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
   const units: ((typeof built)[number] & { vs?: VsPick })[] =
     priced && vsMaps && loaded && result.catalogueId
       ? withImportedVsPicks(
@@ -387,6 +391,7 @@ export function importParsedRoster(
           vsMaps,
           priced,
           price,
+          keptSizes,
         )
       : built
   const final = units === built ? priced : price(units)
@@ -493,17 +498,19 @@ const buildShape = (priced: PricedUnits) =>
 
 /**
  * An import's picks saved as they build, so the list check never reads a size or count the matcher settled differently
- * as a data change. Selections are rewritten only when the rewrite builds the same units.
+ * as a data change; a size the list printed (`keptSizes`, by pick) stays for the check to refuse. Selections are
+ * rewritten only when the rewrite builds the same units.
  */
 function asBuilt<T extends RosterPick>(
   picks: readonly T[],
   priced: PricedUnits,
   price: (units: readonly RosterPick[]) => PricedUnits | null,
+  keptSizes: ReadonlySet<number>,
 ): T[] {
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   const sized = picks.map((pick, key) => {
     const unit = built.get(key)
-    return unit && pick.models !== unit.size.models ? { ...pick, models: unit.size.models } : pick
+    return unit && !keptSizes.has(key) && pick.models !== unit.size.models ? { ...pick, models: unit.size.models } : pick
   })
   const selected = sized.map((pick, key) => {
     const unit = built.get(key)
@@ -592,6 +599,8 @@ type Spellings = {
   appFirst?: boolean
   /** The frozen maps, which only the server holds, that read a list spelled in BSData's names straight into VS Data. */
   vsMaps?: ImportVsMaps
+  /** The official app's own export, which names the models of any unit of more than one. */
+  officialApp?: boolean
 }
 
 /**
@@ -656,6 +665,7 @@ function importTextRoster(
       unknown: [{ name: parsed.faction, reason: unmatchedFactionReason(parsed.faction, factionNames) }],
       unplaced: [],
       prints: [],
+      keptSizes: new Set<number>(),
     }
   }
 
@@ -704,6 +714,7 @@ function importTextRoster(
   const detachmentIds = detachments.map((detachment) => detachment.id)
   const detachmentSelections = rosterDetachments(loaded, faction.id, detachmentIds).selections
   const sourceToImported = new Map<number, number>()
+  const keptSizes = new Set<number>()
   const unplaced = new Map<number, Map<string, string>>()
   const prints: PrintedUnit[] = []
   const label = (unit: TextRosterUnit, at: number) =>
@@ -824,6 +835,7 @@ function importTextRoster(
         ]
       : []
     if (read.unplaced.length || allegiance.length) note(unplaced, sourceIndex, [...allegiance, ...read.unplaced])
+    if (read.keptSize) keptSizes.add(sourceToImported.get(sourceIndex)!)
     return [read.pick]
   })
 
@@ -887,6 +899,7 @@ function importTextRoster(
     })),
     olderData,
     prints,
+    keptSizes,
   }
 }
 
@@ -1226,7 +1239,7 @@ function textRosterPick(
   detachmentIds: readonly string[],
   roster: readonly Selection[],
   loaded: LoadedCatalogue,
-  { translations, removed, names: appNames, appFirst }: Spellings,
+  { translations, removed, names: appNames, appFirst, officialApp }: Spellings,
 ) {
   const stated = new Map<string, number>()
   const labels = new Map<string, string>()
@@ -1373,10 +1386,32 @@ function textRosterPick(
   const ownNames = [unit.name, nameOf(loaded.index.definitions.get(entryId)!, loaded.index.definitions)].flatMap(nameVariants)
   const namedForUnit = (name: string) => !respelled.has(spellingKey(name)) && ownNames.some((own) => name.startsWith(`${own} `))
   const statedModels = [...stated].reduce((total, [name, count]) => total + (models.has(name) || namedForUnit(name) ? count : 0), 0)
-  // Model lines size the unit; without them, its most numerous wargear stands in.
+  // Only a stated size counts: an export that prints no model count leaves one to be inferred from its weapons, and
+  // "1x" counts one entry of any size. The official app's model lines, the counted lines others sit under, state one
+  // where each names a model of the unit; one that does not, as a Devastator Squad's "Devastator", leaves the size unread.
+  const heads = new Set(unit.selections.flatMap((selection) => (selection.model ? [normalized(selection.model)] : [])))
+  const headModels = unit.selections.reduce(
+    (total, selection) => total + (!selection.model && heads.has(normalized(selection.name)) ? selection.count : 0),
+    0,
+  )
+  const statedSize =
+    unit.models !== undefined && unit.models !== null && unit.models !== 1
+      ? unit.models
+      : appFirst && headModels && headModels === statedModels
+        ? headModels
+        : undefined
+  // Model lines size the unit; without them, its most numerous wargear stands in, except in the official app's own
+  // export, which names the models of any unit of more than one, so a unit it prints without them fields one.
+  const flat = !unit.selections.some((selection) => selection.model)
   const requestedModels =
-    unit.models ?? (unit.defaultSize ? undefined : statedModels || Math.max(1, ...unit.selections.map((selection) => selection.count)))
+    statedSize ??
+    unit.models ??
+    (unit.defaultSize
+      ? undefined
+      : statedModels || (officialApp && flat ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))))
   const built = buildUnit(entryId, loaded.index, requestedModels, {}, context)
+  // The app's stated size stays, where the datasheet no longer fields it, for the list check to refuse.
+  const keptSize = Boolean(appFirst && built && statedSize !== undefined && built.size.models !== statedSize)
   const warlordNames = warlordAliases(entryId, loaded.index)
   const warlord = unit.warlord || [...warlordNames].some((name) => stated.has(name))
   const pickFrom = (selection: Selection, earlier: RosterPick['spreads'] = {}) => {
@@ -1765,7 +1800,7 @@ function textRosterPick(
     const pick = {
       entryId,
       catalogueId,
-      models: built?.size.models ?? 1,
+      models: keptSize ? statedSize! : (built?.size.models ?? 1),
       choices: Object.fromEntries(
         choices.flatMap((choice) =>
           singlePicks.has(choice.key) && !absent.some((prefix) => choice.key.startsWith(prefix))
@@ -1836,13 +1871,12 @@ function textRosterPick(
   }
   for (const line of unit.unread ?? []) unplaced.push({ name: line, reason: 'this line is not understood by the text importer' })
   // A crown this datasheet cannot wear, and a squad size it does not field, are both
-  // choices the list states and this build could not take. Only a stated size counts:
-  // an export that prints no model count leaves one to be inferred from its weapons, and "1x" counts one entry of any size.
+  // choices the list states and this build could not take.
   if (warlord && !Object.keys(toggles).length) unplaced.push({ name: 'Warlord', reason: WARLORD_REASON })
-  if (unit.models !== undefined && unit.models !== null && unit.models !== 1 && built && built.size.models !== unit.models) {
-    unplaced.push({ name: `${unit.models} models`, reason: squadSizeReason(built.size) })
+  if (statedSize !== undefined && built && built.size.models !== statedSize) {
+    unplaced.push({ name: `${statedSize} models`, reason: squadSizeReason(built.size) })
   }
-  return { pick, unplaced }
+  return { pick, unplaced, keptSize }
 }
 
 /**
