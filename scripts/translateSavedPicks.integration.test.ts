@@ -162,3 +162,56 @@ describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names ot
     })
   })
 })
+
+describe.skipIf(!loaded)('translating saved picks whose BSData unit folds a model VS Data fixes at one into a larger kind', () => {
+  let rows: Row[]
+  let frozen: Record<string, unknown>
+  const modelsOf = (list: string) =>
+    (frozen[rows.find((each) => each.list === list)?.key ?? ''] as { models?: unknown } | undefined)?.models
+
+  beforeAll(() => {
+    ;({ rows, frozen } = translated([
+      {
+        id: 'possessed',
+        catalogueId: 'c8da-e875-58f7-f6d6',
+        detachmentIds: ['1c30-e099-1aca-8708'],
+        picks: [{ entryId: 'e472-f78e-1f6-b4f' }],
+      },
+      {
+        id: 'iron-master',
+        catalogueId: 'f616-3f08-ee8e-3349',
+        detachmentIds: ['01b8-fa17-620e-8e79'],
+        picks: [{ entryId: '4e9a-b459-0e51-a548' }],
+      },
+      {
+        id: 'aquilons',
+        catalogueId: 'b0ae-12a5-c84-ea45',
+        detachmentIds: ['05ed-772d-bd3a-a790'],
+        picks: [{ entryId: '8c31-ea58-28e3-d4dd' }],
+      },
+    ]))
+  }, 600_000)
+
+  it('fields a Possessed Champion from the Possessed BSData counts', () => {
+    expect(modelsOf('possessed')).toEqual({
+      'chaos-space-marines.possessed.possessed': 4,
+      'chaos-space-marines.possessed.possessed-champion': 1,
+    })
+  })
+
+  it('fields each of a Brôkhyr Iron-master’s E-COGs as the one its wargear makes it', () => {
+    const unit = 'leagues-of-votann.brokhyr-iron-master'
+    expect(modelsOf('iron-master')).toEqual({
+      [`${unit}.brokhyr-iron-master`]: 1,
+      [`${unit}.e-cog`]: 1,
+      [`${unit}.e-cog-2`]: 1,
+      [`${unit}.e-cog-3`]: 1,
+      [`${unit}.ironkin-assistant`]: 1,
+    })
+  })
+
+  it('fields a Gunfighter from the Tempestus Aquilons BSData counts', () => {
+    const unit = 'astra-militarum.tempestus-aquilons'
+    expect(modelsOf('aquilons')).toEqual({ [`${unit}.gunfighter`]: 1, [`${unit}.tempestor-aquilon`]: 1, [`${unit}.tempestus-aquilon`]: 8 })
+  })
+})
