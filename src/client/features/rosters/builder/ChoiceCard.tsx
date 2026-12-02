@@ -344,7 +344,9 @@ export function ChoiceCard({
           <>
             {note ? <span className="block font-rules text-2xs text-faint">{note}</span> : null}
             {both && held ? (
-              <label className="mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-bone has-disabled:cursor-default has-disabled:text-dim has-focus-visible:outline-2 has-focus-visible:outline-primary">
+              // `relative` holds the hidden checkbox inside the scrolled panel: positioned against the scroll area's
+              // clipped root instead, focusing it scrolls that root and hides the whole loadout.
+              <label className="relative mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-bone has-disabled:cursor-default has-disabled:text-dim has-focus-visible:outline-2 has-focus-visible:outline-primary">
                 <input
                   type="checkbox"
                   className="sr-only"
