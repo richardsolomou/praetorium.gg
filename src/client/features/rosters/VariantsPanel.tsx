@@ -151,6 +151,7 @@ export function VariantsPanel({
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
   if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
+  if (status === 'unbuilt') return <output>Can't compare this list until its reset choices are fixed.</output>
   if (status === 'failed')
     return (
       <span className="flex items-center gap-2">

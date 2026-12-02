@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
+import { canonicalJson } from '../../../core/text'
 import { comparedPicks } from '../../../shared/comparedPicks'
 import { isOffline } from '../../offline/reads'
 import { useMediaQuery } from '../../useMediaQuery'
@@ -9,13 +10,17 @@ import { LOADOUT_INLINE } from './builder/useRosterPanes'
 import { rosterVariantComparisonQuery } from '../../queries/rosters'
 import type { KeyedPick } from './rosterPicks'
 import type { RosterVariant } from './RosterVariantMenu'
-import { type Comparison, type RosterMarks, rosterMarks, withLiveList } from './variantCompare'
+import { type Comparison, type RosterMarks, heldMarks, rosterMarks, withLiveList } from './variantCompare'
 
 /**
- * Where comparing stands: read and marked, still reading, offline before the group was read, failed to read, or unable to
- * build the list compared with from the current army data, so nothing can be marked against it.
+ * Where comparing stands: read and marked, still reading, offline before the group was read, failed to read, unable to
+ * build the list compared with from the current army data, or unable to build the open list as saved, so nothing can be
+ * marked.
  */
-export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable'
+export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable' | 'unbuilt'
+
+/** A unit's saved choices, by which a held mark knows it is still on the unit it was worked out for. */
+const choicesOf = (pick: KeyedPick) => canonicalJson(pick)
 
 /** The list a list is compared with unless the player chooses another: the base, or from the base its first variant. */
 export const defaultAgainst = (variants: readonly RosterVariant[], open: string | undefined) =>
@@ -33,6 +38,7 @@ export function useVariantCompare({
   annotated,
   units,
   livePoints,
+  builtAsSaved,
 }: {
   savedId: string | undefined
   variants: readonly RosterVariant[]
@@ -43,6 +49,8 @@ export function useVariantCompare({
   /** The editor's priced units, or null while they are being priced. */
   units: Parameters<typeof comparedPicks>[1] | null
   livePoints: number | null
+  /** Whether the editor's price built every unit as saved, rather than setting aside something the data no longer offers. */
+  builtAsSaved: boolean
 }) {
   const navigate = useNavigate()
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
@@ -77,7 +85,7 @@ export function useVariantCompare({
             picks: comparedPicks(annotated, units),
             points: livePoints,
             keys: picks.map((pick) => pick.key),
-            entries: picks.map((pick) => pick.entryId),
+            choices: new Map(picks.map((pick) => [pick.key, choicesOf(pick)])),
           }
         : null,
     [annotated, comparing, livePoints, picks, units],
@@ -87,7 +95,8 @@ export function useVariantCompare({
   // by its key, so a unit removed meanwhile takes its mark with it rather than passing it to the next one.
   const [lastPriced, setLastPriced] = useState(priced)
   if (priced?.picks && priced !== lastPriced) setLastPriced(priced)
-  const shown = priced?.picks ? priced : comparing ? lastPriced : null
+  // A list priced with something set aside is not the list as saved, so it is not compared, as no other list would be.
+  const shown = !builtAsSaved ? null : priced?.picks ? priced : comparing ? lastPriced : null
   const live = shown?.picks ? shown : null
   const comparison = useMemo(
     (): Comparison | null => (query.data && savedId ? withLiveList(query.data, savedId, live) : null),
@@ -98,21 +107,22 @@ export function useVariantCompare({
 
   const marks = useMemo((): RosterMarks | null => {
     if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
-    const { byKey, removed } = rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
-    // A list taken in from another tab numbers its units afresh, so a held mark stays only on a unit of the same datasheet.
-    const now = new Map(picks.map((pick) => [pick.key, pick.entryId]))
-    const then = new Map(live.keys.map((key, at) => [key, live.entries[at]]))
-    return { byKey: new Map([...byKey].filter(([key]) => now.get(key) === then.get(key))), removed }
+    const marks = rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
+    return heldMarks(marks, live.choices, new Map(picks.map((pick) => [pick.key, choicesOf(pick)])))
   }, [comparing, comparison, live, open, picks, reference])
 
-  // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default.
+  // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default, or
+  // to the first other list the read holds when the default is the one gone.
   const fallback = defaultAgainst(variants, savedId)
-  const gone = Boolean(comparing && query.data && !query.isPlaceholderData && !reference && against !== fallback)
+  const gone = Boolean(comparing && query.data && !query.isPlaceholderData && !reference)
+  const replacement =
+    against !== fallback ? fallback : query.data?.members.find((member) => member.id !== savedId && member.id !== against)?.id
   useEffect(() => {
-    if (gone) setAgainst(fallback)
-  }, [fallback, gone, setAgainst])
+    if (gone && replacement) setAgainst(replacement)
+  }, [gone, replacement, setAgainst])
 
   const status = ((): CompareStatus => {
+    if (!builtAsSaved) return 'unbuilt'
     if (!comparison) return isOffline() ? 'offline' : query.isError ? 'failed' : 'loading'
     if (reference) return reference.units ? 'ready' : 'unbuildable'
     // A list outside the lists already read is read anew, the earlier read standing in meanwhile.

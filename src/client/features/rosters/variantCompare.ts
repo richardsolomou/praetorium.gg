@@ -106,13 +106,25 @@ export function rosterMarks(
   return { byKey, removed }
 }
 
+/**
+ * The marks of a list as last priced, kept only on the units they were worked out for: a mark stays where the unit at its key
+ * is unchanged since, so a list taken in from another tab, which numbers its units afresh, passes no mark to another unit.
+ * `then` and `now` hold each unit's saved choices by key, as last priced and as the editor holds them.
+ */
+export function heldMarks(marks: RosterMarks, then: ReadonlyMap<number, string>, now: ReadonlyMap<number, string>): RosterMarks {
+  return { ...marks, byKey: new Map([...marks.byKey].filter(([key]) => now.get(key) === then.get(key))) }
+}
+
 /** The setup a list changes from the base's, in a few words each. */
-function setupParts(member: Member) {
+function setupParts(member: Member, base: Member) {
+  // The detachments it takes or borrows that the base doesn't, and the base's it drops, so a dropped borrow is named too.
+  const gained = member.detachments.filter((name) => !base.detachments.includes(name)).map((name) => `+ ${name}`)
+  const dropped = base.detachments.filter((name) => !member.detachments.includes(name)).map((name) => `− ${name}`)
   const said = {
     faction: 'Faction changed',
     version: 'Rules version changed',
     size: `${member.budget} points`,
-    detachment: `Detachment: ${member.detachments.join(' + ') || 'none'}`,
+    detachment: `Detachment: ${[...gained, ...dropped].join(', ') || member.detachments.join(' + ') || 'none'}`,
     disposition: 'Disposition changed',
     rules: 'Format rules changed',
   }
@@ -123,7 +135,7 @@ export type SummaryPart = { tone: 'added' | 'removed' | 'changed'; text: string 
 
 /** A list's changes from the base in a few words each, in the order its roster reads. */
 export function summaryOf(comparison: Comparison, member: Member, base: Member): SummaryPart[] {
-  const parts: SummaryPart[] = setupParts(member).map((text) => ({ tone: 'changed', text }))
+  const parts: SummaryPart[] = setupParts(member, base).map((text) => ({ tone: 'changed', text }))
   for (const { datasheet, name } of comparison.datasheets) {
     const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length
