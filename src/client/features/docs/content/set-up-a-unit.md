@@ -15,7 +15,7 @@ Each option shows what it costs beside its name, as an Enhancement does. Weapons
 
 A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
-Wargear offered both on top of a model's weapons and in place of one, such as a Tempestus Command Squad's Hot-shot laspistol and Medi-pack, says under each row whether it keeps that weapon or goes without it. Its rules are said once, and taking one form says why the other can't be taken too.
+Wargear offered both on top of a model's weapons and in place of one, such as a Tempestus Command Squad's Hot-shot laspistol and Medi-pack, says under each row whether it keeps that weapon or goes without it. Its rules are said once. While one form is taken, a row of another form that can't be pressed says which form holds it.
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed.
 
