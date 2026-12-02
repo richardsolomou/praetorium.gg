@@ -289,6 +289,7 @@ export function vsPrintReading(
     definitions,
     id,
     map,
+    bsDataNamed,
     models,
     lines,
     under,
@@ -322,10 +323,9 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   if (!id || !isVsNative(loaded, id)) return undefined
   const reading = vsPrintReading(loaded, list, entryId, unit, bsData)
   if (!reading || reading.enhancements.length > 1) return undefined
-  const { definitions, map, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading
+  const { definitions, map, bsDataNamed, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading
   let { allegiance } = reading
   const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
-  const bsDataNamed = (bsDataId: string, name: string) => (bsData?.entryNames.get(bsDataId) ?? []).some((own) => same(own) === same(name))
   // A list spelled in BSData's names names an Enhancement by the catalogue option VS Data files it under.
   const enhancementsNamed = (name: string) => [
     ...new Set(
@@ -385,12 +385,19 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
 
 /**
  * Where a VS pick parts from what a list spelled in the app's names prints, in VS Data's names: the printed pieces it
- * lacks, and what it holds of every piece the two differ on. Undefined where they agree, the print does not read or
- * prints no wargear, or the pick fields another number of models than the list prints.
+ * lacks, and what it holds of every piece the two differ on. A NewRecruit list, read in BSData's names (`bsData`), leaves
+ * out wargear a model always carries, so of it only the printed pieces the pick lacks are said. Undefined where they
+ * agree, the print does not read or prints no wargear, or the pick fields another number of models than the list prints.
  */
-export function printedWargearNote(loaded: VsLoaded, list: List, unit: TextRosterUnit, pick: RosterPick): UnplacedChoice | undefined {
+export function printedWargearNote(
+  loaded: VsLoaded,
+  list: List,
+  unit: TextRosterUnit,
+  pick: RosterPick,
+  bsData?: BsDataNames,
+): UnplacedChoice | undefined {
   if (!pick.vs) return undefined
-  const reading = vsPrintReading(loaded, list, pick.entryId, unit, undefined, pick.vs.models)
+  const reading = vsPrintReading(loaded, list, pick.entryId, unit, bsData, pick.vs.models)
   if (!reading?.printsWargear) return undefined
   const { definitions, id, models } = reading
   const held = vsBag(definitions, id, models, pick.vs.options)
@@ -408,8 +415,9 @@ export function printedWargearNote(loaded: VsLoaded, list: List, unit: TextRoste
       .map(([n, name]) => `${n}x ${name}`)
       .join(', ')
   const lacking = [...apart].flatMap(([item, n]) => (n > 0 ? [item] : []))
+  if (bsData && !lacking.length) return undefined
   const holding = counted(
-    [...apart.keys()].filter((item) => held.has(item)),
+    (bsData ? lacking : [...apart.keys()]).filter((item) => held.has(item)),
     (item) => held.get(item)!,
   )
   if (!lacking.length) return { name: 'Wargear', reason: `it came in with ${holding}, which the list does not print` }
