@@ -1,5 +1,5 @@
 import { sameCounts, sameSet } from './collections'
-import { currentCatalogueFamilyId, currentEntryId } from './retiredCatalogueIds'
+import { currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { canonicalJson } from './text'
 import type { RosterPick } from './roster'
 
@@ -42,12 +42,13 @@ function extraOf(from: readonly string[], than: readonly string[]) {
 }
 
 /**
- * The datasheet a unit of a list is, the same however its book and entry are written: by book family and current entry, so
- * a list moved to another rules version keeps it, and blank for the list's own book, which a unit may name or leave out.
+ * The datasheet a unit of a list is, the same however its book is written: by family, so a list moved to another rules
+ * version keeps it, and blank for the list's own book, which a unit may name or leave out. The entry stays as saved, since
+ * an older edition can reuse one datasheet's id for another.
  */
 export function datasheetOf(pick: { entryId: string; catalogueId?: string }, listBook: string) {
   const book = pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''
-  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${currentEntryId(pick.entryId)}`
+  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${pick.entryId}`
 }
 
 /** Units grouped by datasheet, each keyed by everything a player chose for it. */
