@@ -618,7 +618,7 @@ export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, 
   )
 }
 
-function OptionAbilities({
+export function OptionAbilities({
   option,
   abilities,
   rules,
