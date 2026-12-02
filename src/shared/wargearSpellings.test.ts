@@ -40,6 +40,12 @@ describe('withoutBsdataExtras', () => {
     expect(held.get('close-combat-weapon')).toBe(9)
   })
 
+  it('leaves another unit as BSData arms it', () => {
+    const held = bag([['close-combat-weapon', 10]])
+    withoutBsdataExtras(held, 'aeldari.corsair-voidreavers', 10, specialists)
+    expect(held.get('close-combat-weapon')).toBe(10)
+  })
+
   it('leaves any other surplus for translation to refuse', () => {
     const held = bag([
       ['close-combat-weapon', 10],

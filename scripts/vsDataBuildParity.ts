@@ -65,7 +65,7 @@ function priced(list: { catalogueId: string; detachmentIds: string[] }, pick: Ro
   return price?.units[0] ?? null
 }
 
-function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean, unitId = ''): Facts {
+function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean, unitId: string): Facts {
   const countOf = (choiceKey: string, optionId: string) =>
     unit.choices.find((choice) => choice.key === choiceKey)?.options.find((option) => option.id === optionId)?.count ?? 0
   const kinds = new Map<string, number>()
@@ -154,7 +154,7 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
 
   const first = vsFirstFielding(definitions, unitId)
   const firstPriced = priced(list, { entryId, vs: vsPick(first) })
-  if (firstPriced) compare('first fielding', unitId, bsFacts, factsOf(firstPriced, vsKeys, true))
+  if (firstPriced) compare('first fielding', unitId, bsFacts, factsOf(firstPriced, vsKeys, true, unitId))
 
   // The map's `base` turns VS Data's bare first fielding, its defaults alone, into BSData's.
   const smallest = Math.min(...unit.data.sizes)
@@ -163,7 +163,7 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
   )
   const start = taking({ unit: unitId, models, options: structuredClone(unit.data.defaults ?? {}) }, entry.base?.options ?? {})
   const startPriced = priced(list, { entryId, vs: vsPick(start) })
-  if (startPriced) compare('default', unitId, bsFacts, factsOf(startPriced, vsKeys, true))
+  if (startPriced) compare('default', unitId, bsFacts, factsOf(startPriced, vsKeys, true, unitId))
   if (vsUnitProblems(definitions, start).length) count('default: VS Data refuses the mapped base')
 
   /** The BSData pick holding one more of `optionId` in the group `choiceKey`, as the map reads a key; null where it can't. */
@@ -214,7 +214,7 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
       continue
     }
     count('mapped choices')
-    compare('mapped choice', `${unitId} ${key}`, factsOf(bsdata, vsKeys, false, unitId), factsOf(vs, vsKeys, true))
+    compare('mapped choice', `${unitId} ${key}`, factsOf(bsdata, vsKeys, false, unitId), factsOf(vs, vsKeys, true, unitId))
   }
 }
 

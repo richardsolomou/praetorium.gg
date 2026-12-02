@@ -302,7 +302,7 @@ function translate({
     if (!specials.has(wargearKey(name))) add(target, vsSpelling(name, known), count)
   withoutCarried(target, known)
   const fielded = vsModelCount(definitions, unit, models)
-  const extra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
+  const bsdataExtra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
   const delta = new Map(target)
   for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit
@@ -386,7 +386,7 @@ function translate({
     )
     for (const bag of bs.values()) withoutCarried(bag, known)
     // The models BSData alone arms with the item hold none where the unit's bag drops it.
-    if (extra) for (const model of extra.models) bs.get(same(model))?.delete(extra.item)
+    if (bsdataExtra) for (const model of bsdataExtra.models) bs.get(same(model))?.delete(bsdataExtra.item)
     const count = (kinds: Map<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
     const placed = (kinds: Map<string, Bag>, entries: readonly [string, string][]) =>
       entries.every(([kind, item]) => count(kinds, kind, item) >= count(bs, kind, item))
