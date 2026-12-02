@@ -93,6 +93,8 @@ export type UnitChoice = {
   addsOnly?: true
   /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
+  /** The place on the model, or the role in the squad, a VS Data option's every choice fills, as Sponsons. */
+  slotLabel?: string
   /** What each choice of a VS Data option takes away from its carrier, and what each piece of it costs. */
   replaces?: { name: string; count: number; points: number }[]
   /** A VS Data option's caps at the unit's size, by choice ID, with what one block allows where a cap grows with the unit. */
@@ -900,6 +902,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       ownSlot: true,
       ...(!Object.keys(definition.data.replaces ?? {}).length ? { addsOnly: true as const } : {}),
       ...(oneWith.length ? { oneWith } : {}),
+      ...(definition.data.slotLabel ? { slotLabel: definition.data.slotLabel } : {}),
       replaces: Object.entries(option.replaces).map(([id, count]) => ({ name: wargearName(definitions, id), count, points: priceOf(id) })),
       caps: option.caps,
       ...(option.joint.length ? { joint: option.joint } : {}),

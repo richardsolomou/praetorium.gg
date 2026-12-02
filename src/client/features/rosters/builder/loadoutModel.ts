@@ -42,6 +42,8 @@ export type LoadoutChoice = {
   addsOnly?: true
   /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
+  /** The place on the model, or the role in the squad, every option of the choice fills, as Sponsons. */
+  slotLabel?: string
   replaces?: { name: string; count: number; points: number }[]
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
   /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
@@ -965,6 +967,24 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
 }
 
 /**
+ * The places each weapon the unit holds was taken for, by its name's wargear key: the label of every choice holding it
+ * now, in the order the models list them. A weapon no labelled choice holds, as one a model always carries, has none.
+ */
+function slotLabels(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
+  const slots = new Map<string, string[]>()
+  for (const model of unit.models) {
+    if (!modelCount(model, unit.choices)) continue
+    for (const row of model.rows) {
+      const labels = loadoutRowSources(row, unit.choices).flatMap(({ choice, option }) => (option.count > 0 ? (choice.slotLabel ?? []) : []))
+      if (!labels.length) continue
+      for (const profile of weaponProfilesFor({ name: row.name, pieces: modelRowPieces(row, model.rows) }, available))
+        for (const key of weaponProfileNames(profile).map(wargearKey)) slots.set(key, [...new Set([...(slots.get(key) ?? []), ...labels])])
+    }
+  }
+  return (name: string) => slots.get(wargearKey(name))?.join(', ')
+}
+
+/**
  * What a read-only loadout shows: every gun the unit fires in one list, and its melee
  * weapons by the kind of model carrying them only where that answers something. A model
  * fights with one melee weapon unless it has [EXTRA ATTACKS], so `choose` marks models
@@ -1001,6 +1021,8 @@ export function viewedWeapons(
   return {
     ranged: carried.filter(isRanged),
     melee: answered.some((group) => group.choose) ? answered : [{ ...whole, choose: false }],
+    /** The places a weapon was taken for, said before its name, or nothing where no labelled choice holds it. */
+    slotOf: slotLabels(unit, available),
   }
 }
 

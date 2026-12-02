@@ -17,8 +17,11 @@ export type CountedMode = 'whole' | 'pick' | 'toggle' | 'step'
 
 export type CountedRow = { option: LoadoutOption; mode: CountedMode }
 
-/** A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at all. */
-export type CapLine = { text: string; taken: number; of: number; bare?: true }
+/**
+ * A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at
+ * all. `label` is the place or role its rows fill, said before the text, which is empty where the label is all it says.
+ */
+export type CapLine = { text: string; taken: number; of: number; bare?: true; label?: string }
 
 /** An option group, and the cap its rows share where they count. */
 export type ChoiceGroup = { choice: LoadoutChoice; rows: CountedRow[]; line: CapLine | null }
@@ -119,6 +122,23 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
 /** A line saying what a box allows, with no meter. */
 export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
+/**
+ * A box with its choices' places said: beside its own line where every choice in it fills the same one, else beside each
+ * choice's line, so a label never reads as covering rows of another choice.
+ */
+function labelled(box: ChoiceBox): ChoiceBox {
+  const labels = box.groups.map(({ choice }) => choice.slotLabel)
+  const [first] = labels
+  if (first && labels.every((label) => label === first)) return { ...box, line: { ...box.line, label: first } }
+  if (!labels.some(Boolean)) return box
+  return {
+    ...box,
+    groups: box.groups.map((group) =>
+      group.choice.slotLabel ? { ...group, line: { ...(group.line ?? bare('')), label: group.choice.slotLabel } } : group,
+    ),
+  }
+}
+
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
   const bodies = modelCount(model, choices)
@@ -148,8 +168,9 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   const boxes = new Map<string, ChoiceBox>()
   const boxOf = (group: ChoiceGroup) => [...boxes.values()].find((box) => box.groups.some(({ choice }) => choice === group.choice))
   const entries: CardEntry[] = []
-  const place = (box: ChoiceBox) => {
-    if (boxes.has(box.key)) return
+  const place = (unlabelled: ChoiceBox) => {
+    if (boxes.has(unlabelled.key)) return
+    const box = labelled(unlabelled)
     boxes.set(box.key, box)
     entries.push({ kind: 'box', box })
   }
@@ -344,6 +365,8 @@ export type SquadLoadout = {
   weapons: CountedRow[]
   specials: Special[]
   header: CapLine
+  /** The place or role the specialists fill, where every choice offering one fills the same. */
+  specialsLabel?: string
   addOns: string[]
 }
 
@@ -420,13 +443,17 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
     if (specials.some(({ swap: inSwap, addOn, most }) => inSwap && addOn && most > 1)) return null
     // An add-on's bearer keeps the weapon, so it is counted among the specialists, not those only holding the weapon.
     const bearers = sum(addOns.flatMap(({ rows }) => rows.map((row) => row.option.count)))
+    const header = swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials)
+    const offering = [...new Set(specials.flatMap((special) => [special.swap, special.addOn].flatMap((group) => group ?? [])))]
+    const [specialsLabel] = offering.map(({ choice }) => choice.slotLabel)
     return {
       key: box.key,
       swap: swap!,
       weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
       weapons,
       specials,
-      header: swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials),
+      header: box.line.label ? { ...header, label: box.line.label } : header,
+      ...(specialsLabel && offering.every(({ choice }) => choice.slotLabel === specialsLabel) ? { specialsLabel } : {}),
       addOns: partners.map((partner) => partner.key),
     }
   }

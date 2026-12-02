@@ -12,7 +12,7 @@ import { wargearKey } from '../../../../core/wargearNames'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
-import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSummary } from '../../../components/DatasheetProfiles'
+import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSlotLabel, WeaponSummary } from '../../../components/DatasheetProfiles'
 import {
   BANDS,
   bandOf,
@@ -317,10 +317,12 @@ export function Loadout({
               // Not a section of its own, so a model's card is the only section a weapon sits in.
               <div>
                 <h2 className="rubric mb-3">Loadout</h2>
-                <div className="space-y-4">
-                  {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
-                  <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
-                </div>
+                <WeaponSlotLabel.Provider value={viewed.slotOf}>
+                  <div className="space-y-4">
+                    {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
+                    <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
+                  </div>
+                </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
               <div>

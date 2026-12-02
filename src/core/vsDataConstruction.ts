@@ -134,6 +134,8 @@ export type OptionData = {
   choices: string[]
   caps?: { choices: string[]; max: number; per?: Per; bySize?: SizeMaximum[] }[]
   requires?: Requirement | Requirement[]
+  /** The place on the model, or the role in the squad, every choice of the option fills, as Sponsons or Special weapons. */
+  slotLabel?: string
 }
 /**
  * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it

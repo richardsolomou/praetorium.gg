@@ -224,11 +224,17 @@ export function ChoiceCard({
         }
       >
         {standing.map((one) => standingRow(one, true, sharedIds))}
-        {inside.flatMap((group) => [
-          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
-          ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
-          ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
-        ])}
+        {inside.flatMap((group) => {
+          const line = group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []
+          // A line that only names its choice's place heads all its rows; one with a cap sits over the rows it counts.
+          const heads = Boolean(group.line && !group.line.text)
+          return [
+            ...(heads ? line : []),
+            ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
+            ...(heads ? [] : line),
+            ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
+          ]
+        })}
         {sharedIds.length ? (
           <li key="abilities" className="space-y-2 rounded-lg border border-edge px-2.5 pb-2">
             <AbilityNotes matching={sharedIds.map((id) => shared.find((ability) => ability.id === id)!)} rules={rules} />
@@ -380,8 +386,12 @@ export function ChoiceCard({
     )
   }
 
-  const specialists = ({ key, specials, weapon }: SquadLoadout) => (
-    <OneOf key={`${key}/specialists`} id={`${key}/specialists`} header={<Cap line={bare('Specialists, one model each')} />}>
+  const specialists = ({ key, specials, weapon, specialsLabel }: SquadLoadout) => (
+    <OneOf
+      key={`${key}/specialists`}
+      id={`${key}/specialists`}
+      header={<Cap line={{ ...bare('Specialists, one model each'), ...(specialsLabel ? { label: specialsLabel } : {}) }} />}
+    >
       {specials.map((special) => specialRow(special, weapon.name))}
     </OneOf>
   )
@@ -461,7 +471,14 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
     <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
         <span className={`flex min-w-0 flex-wrap items-center gap-2 ${over ? 'text-destructive' : 'text-dim'}`}>
-          {line.text}
+          {line.label ? (
+            <span>
+              <span className="font-semibold text-bone">{line.label}</span>
+              {line.text ? ` · ${line.text}` : null}
+            </span>
+          ) : (
+            line.text
+          )}
           {tag ? <span className="rounded-sm border border-runner px-1.5 text-2xs font-medium">{tag}</span> : null}
         </span>
         {line.bare ? null : (

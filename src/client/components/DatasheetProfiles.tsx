@@ -126,6 +126,7 @@ export function WeaponProfiles({
         <h3 className="flex items-baseline justify-between gap-2 text-xs">
           {showName ? (
             <span className={state?.fallen ? 'line-through' : undefined}>
+              <SlotLabel name={name} />
               {showCount && carried(first, state) > 1 ? `${carried(first, state)}× ${name}` : name}
             </span>
           ) : null}
@@ -159,6 +160,14 @@ const marked = (state?: ReturnType<WeaponMark>) => ({
 /** Something to say under a weapon profile, such as its odds in a combat simulation; most screens say nothing. */
 export const WeaponProfileNote = createContext<((weapon: Profile) => ReactNode) | null>(null)
 
+/** The places a weapon was taken for, by its name, said before it; only a read loadout says them. */
+export const WeaponSlotLabel = createContext<((name: string) => string | undefined) | null>(null)
+
+function SlotLabel({ name }: { name: string }) {
+  const label = useContext(WeaponSlotLabel)?.(name)
+  return label ? <span className="font-rules font-medium text-dim">{label} · </span> : null
+}
+
 function WeaponProfile({
   weapon,
   rules,
@@ -188,6 +197,7 @@ function WeaponProfile({
         <h3
           className={`${label ? 'font-rules text-xs font-medium normal-case text-dim' : 'text-xs'} ${state?.fallen ? 'line-through' : ''}`}
         >
+          {label ? null : <SlotLabel name={weapon.name} />}
           {showCount && carried(weapon, state) > 1 ? `${carried(weapon, state)}× ${weapon.name}` : (label ?? weapon.name)}
         </h3>
       ) : null}

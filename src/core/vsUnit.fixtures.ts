@@ -176,6 +176,7 @@ export const definitions = vsDataDefinitions({
         choose: { min: 0, max: 1 },
         replaces: { 'host.cannon': 1 },
         choices: ['host.flamer'],
+        slotLabel: 'Hull weapon',
       }),
       'host.tank.sponsons': record('Tank sponsons', {
         unit: 'host.tank',
@@ -183,6 +184,7 @@ export const definitions = vsDataDefinitions({
         per: 'carrier',
         choose: { min: 0, max: 1 },
         choices: ['host.flamers'],
+        slotLabel: 'Sponsons',
       }),
     },
     wargear: {

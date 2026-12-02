@@ -32,7 +32,9 @@ import {
   withDraftSpreadCounts,
 } from './loadoutModel'
 import { sameWargear } from '../../../../core/wargearNames'
-import { vsModelKinds } from '../../../../core/unitChoices'
+import { vsModelKinds, vsUnitChoices } from '../../../../core/unitChoices'
+import type { VsRosterUnit } from '../../../../core/vsDataRoster'
+import { choiceCard } from './loadoutChoices'
 import { vsFirstFielding, vsWithChoice } from '../../../../core/vsDataUnit'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 
@@ -145,6 +147,45 @@ it('counts each weapon a bundle holds, as a tank with a flamer and a pair of fla
   const profiles = [weapon('Flamer', 'Ranged Weapons')]
 
   expect(viewedWeapons(unit, profiles, profiles).ranged.map((profile) => profile.count)).toEqual([3])
+})
+
+describe('a choice labelled with its place on the model', () => {
+  const read = (picked: VsRosterUnit) => {
+    const unit = {
+      models: vsModelKinds(definitions, picked),
+      choices: vsUnitChoices(definitions, picked),
+      size: { min: 1, max: 10, models: 1, resizable: false },
+    }
+    const captions = unit.models
+      .flatMap((model) => choiceCard(model, unit.choices))
+      .flatMap((entry) => (entry.kind === 'box' ? [entry.box.line] : []))
+      .map((line) => [line.label, line.text])
+    return { unit, captions }
+  }
+  const profiles = ['Cannon', 'Flamer', 'Rifle', 'Sword', 'Pistol'].map((name) => weapon(name, 'Ranged Weapons'))
+
+  it('says the place beside the caption when built, and before each weapon a choice holds when read', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit, captions } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }))
+
+    expect(captions).toEqual([
+      ['Hull weapon', 'One of these'],
+      ['Sponsons', 'Optional'],
+    ])
+    expect(viewedWeapons(unit, profiles, profiles).slotOf('Flamer')).toBe('Hull weapon, Sponsons')
+  })
+
+  it('says nothing more for a choice without a label', () => {
+    const { unit, captions } = read(
+      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.squad'), 'host.squad.sergeant-rifle', { 'host.sword': 1 }),
+    )
+
+    expect(captions).toEqual([
+      [undefined, 'One of these'],
+      [undefined, 'One of these each · up to 1'],
+    ])
+    expect(viewedWeapons(unit, profiles, profiles).slotOf('Sword')).toBeUndefined()
+  })
 })
 
 it('shows an equipped enhancement weapon outside the model loadout without repeating its other weapons', () => {
