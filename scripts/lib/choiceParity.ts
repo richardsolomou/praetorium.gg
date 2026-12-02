@@ -53,3 +53,11 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
     }),
   )
 }
+
+/**
+ * Whether VS Data grants the keywords a catalogue option gives, given the VS Data choices the options map files the
+ * option under (`mapped`), those of its name (`named`), and whether one choice's build has the option's keywords.
+ */
+export function optionGrantsAgree<T>(mapped: readonly T[], named: readonly T[], agrees: (choice: T) => boolean) {
+  return [...mapped, ...named].some(agrees)
+}

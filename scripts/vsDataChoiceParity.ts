@@ -55,7 +55,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
-import { abilitiesAgree, bearerSaveLines, parityListing } from './lib/choiceParity'
+import { abilitiesAgree, bearerSaveLines, optionGrantsAgree, parityListing } from './lib/choiceParity'
 import { carriedKeywords } from './lib/carriedKeywords'
 
 const { values, positionals } = parseArgs({
@@ -937,19 +937,19 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     // for it, by the options map or by name, changes VS Data's alike, as a Spotter in place of a Flare launcher takes Smoke
     // from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
-    const standingFor = (key: string, optionId: string, name: string) =>
-      vsUnitOptions(definitions, first).flatMap((option) =>
-        option.choices.flatMap((choice) =>
-          shell?.[option.id]?.[choice.id]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId) ||
-          same(definitions.get('wargear', choice.id)?.name ?? '') === same(name)
-            ? [vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })]
-            : [],
-        ),
-      )
+    const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
+      option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
+    )
     const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
       const taking = bsdataKeywordsOf(faction.id, pick)
       if (sworn(option) || taking === bsKeywords) return []
-      return standingFor(key, optionId, option).some((taken) => vsKeywordsOf(vsPickOf(taken), taking) === taking) ? [] : [option]
+      const mapped = vsChoices.filter(({ option: vsOption, choice }) =>
+        shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
+      )
+      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
+        vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
+      return optionGrantsAgree(mapped, named, takes) ? [] : [option]
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
