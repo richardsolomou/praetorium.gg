@@ -320,7 +320,7 @@ export function withSingles(
     const allowed = new Map<string, number>()
     for (const [id, n] of Object.entries(single.data.wargear)) leaves(definitions, id, n, allowed)
     for (const option of definitions.optionsOf(unit))
-      if (`${unit}.${option.data.carrier}` === single.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, allowed)
+      if (option.data.carrier === single.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, allowed)
     const from = movable.find(
       (model) => model.left && next[model.kind]! > most(model.kind) && [...model.bag.keys()].every((item) => allowed.has(item)),
     )
