@@ -996,7 +996,6 @@ export function ListBuilder({
           <RosterGradesDialog
             open={grading}
             onClose={() => setGrading(false)}
-            name={listName}
             assessment={
               assessmentSource ??
               (savedId && !guest && !fielded && visibility === 'public' ? { source: 'public', id: savedId, roster: draft } : undefined)

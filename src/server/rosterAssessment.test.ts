@@ -193,7 +193,7 @@ it('blocks a third new assessment from one address while returning its cached re
   }
 })
 
-it('retries an invalid score, shares the result with simultaneous requests and restores it after undo', async () => {
+it('retries an invalid score, shares the result with simultaneous requests past the rate limit and restores it after undo', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const category = {
@@ -284,13 +284,15 @@ it('retries an invalid score, shares the result with simultaneous requests and r
   const request = new Request('https://praetorium.gg')
   const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
 
-  const [result, simultaneous] = await Promise.all([
+  // More waiting requests than the per-minute limit, as when the dialog is reopened during a slow assessment.
+  const [result, ...simultaneous] = await Promise.all([
+    generateRosterAssessment(listSource, request),
     generateRosterAssessment(listSource, request),
     generateRosterAssessment(listSource, request),
   ])
   const { review } = result
   expect(review).toEqual(expected)
-  expect(simultaneous).toEqual(result)
+  expect(simultaneous).toEqual([result, result])
 
   sharedRoster.mockResolvedValue({ ...list, name: 'Renamed', picks: [{ ...list.picks[0], nickname: 'New nickname' }] })
   await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })

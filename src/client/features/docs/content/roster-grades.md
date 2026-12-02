@@ -12,6 +12,6 @@ Praetorium’s AI uses its game reference and simulator to assess the list. The 
 
 ## After an edit
 
-An earlier assessment stays visible and marked with its version while the app checks the saved roster. When you open grades for saved changes, the app looks for a cached assessment before starting a new one. Undoing an edit can restore the earlier result from the cache.
+An earlier assessment stays visible and marked with its version while the app checks the saved roster. When you open grades for saved changes, the app looks for a cached assessment before starting a new one. A new assessment usually takes under a minute, and the dialog says while it is running. Undoing an edit can restore the earlier result from the cache.
 
 You can also use [your own assistant](/docs/connect-an-assistant) to assess a roster, discuss a matchup or test swaps.

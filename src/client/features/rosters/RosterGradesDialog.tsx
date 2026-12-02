@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Crosshair, Flag, Footprints, GitBranch, Shield } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { gradeOf, type Grade } from '../../../core/rosterGrades'
 import { sharedRosterQuery } from '../../queries'
 import type { GuestDraft } from './guestDraft'
-import { RosterAssessment } from './RosterAssessment'
+import { AssessmentStatus, RosterAssessment } from './RosterAssessment'
 import type { AssessmentTarget, RosterReview } from '../../../contracts/rosterAssessment'
 
 /**
@@ -32,7 +32,6 @@ const CATEGORIES = [
 export function RosterGradesDialog({
   open,
   onClose,
-  name,
   loading = false,
   failed = false,
   assessment,
@@ -40,7 +39,6 @@ export function RosterGradesDialog({
 }: {
   open: boolean
   onClose: () => void
-  name: string
   loading?: boolean
   failed?: boolean
   assessment?: AssessmentTarget
@@ -51,14 +49,13 @@ export function RosterGradesDialog({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Roster grades</DialogTitle>
-          <DialogDescription>
-            How well {name || 'this roster'} supports its game plan. Cloudflare processes eligible rosters, rules and simulation evidence
-            for the AI assessment.
-          </DialogDescription>
         </DialogHeader>
         <DialogBody className="gap-5">
           {loading ? (
-            <AssessmentLoading />
+            <>
+              <AssessmentStatus>Loading this roster…</AssessmentStatus>
+              <AssessmentLoading />
+            </>
           ) : failed ? (
             <Problem>Could not load this roster for assessment.</Problem>
           ) : assessment ? (
@@ -94,23 +91,12 @@ export function RosterGradesDialog({
   )
 }
 
-export function SavedRosterGradesDialog({
-  id,
-  guest,
-  name,
-  onClose,
-}: {
-  id: string
-  guest: GuestDraft | null
-  name: string
-  onClose: () => void
-}) {
+export function SavedRosterGradesDialog({ id, guest, onClose }: { id: string; guest: GuestDraft | null; onClose: () => void }) {
   const saved = useQuery({ ...sharedRosterQuery(id), enabled: !guest })
   return (
     <RosterGradesDialog
       open
       onClose={onClose}
-      name={name}
       loading={!guest && saved.isPending}
       failed={!guest && (saved.isError || saved.data === null)}
       assessment={!guest && saved.data?.visibility === 'public' ? { source: 'public', id, roster: saved.data } : undefined}
@@ -120,15 +106,14 @@ export function SavedRosterGradesDialog({
 
 function AssessmentLoading() {
   return (
-    <output className="grid gap-5" aria-label="Grading this roster">
-      <span className="sr-only">Grading this roster…</span>
+    <div className="grid gap-5" aria-hidden>
       <Skeleton className="h-40 rounded-xl" />
       <div className="grid gap-5 md:grid-cols-2">
         {CATEGORIES.map(({ key }) => (
           <Skeleton key={key} className="h-48 rounded-xl" />
         ))}
       </div>
-    </output>
+    </div>
   )
 }
 

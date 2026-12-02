@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { requestRosterAssessment } from '../../functions'
 import { rosterAssessmentQuery } from '../../queries/rosters'
 import { assessmentRequest, type AssessmentTarget, type RosterReview } from '../../../contracts/rosterAssessment'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
+
+const SAVING = 'Waiting for this roster version to finish saving. If it was edited elsewhere, reopen the roster to load the latest version.'
 
 export function RosterAssessment({
   source,
@@ -39,6 +42,8 @@ export function RosterAssessment({
     data && !disabled && !data.current && !data.waitingForSave && !data.quotaSpent && !syncing && !current.isError,
   )
   const shouldStart = needsAssessment && isIdle
+  // A request from an earlier opening of the dialog can land first, so current grades end the wait.
+  const grading = shouldStart || (generate.isPending && !data?.current)
   useEffect(() => {
     if (!shouldStart || attempted.current) return
     attempted.current = true
@@ -48,14 +53,30 @@ export function RosterAssessment({
   return (
     <>
       <section aria-label="Roster assessment" className="grid gap-3">
-        {stale ? <p className="text-xs text-dim">This assessment is from an earlier version of the list.</p> : null}
+        {grading ? (
+          <AssessmentStatus
+            detail={
+              data?.review
+                ? 'The AI usually takes under a minute. Until it finishes, the grades below are from an earlier version of the list.'
+                : 'The AI usually takes under a minute. Your grades will appear here when it finishes.'
+            }
+          >
+            {data?.review ? 'Updating the grades for your latest changes…' : 'Grading this roster…'}
+          </AssessmentStatus>
+        ) : ready && current.isFetching && !generate.isSuccess ? (
+          // Only the check this dialog opened with, or one asked for; not the refresh after its own assessment.
+          <AssessmentStatus>Checking for saved grades…</AssessmentStatus>
+        ) : stale ? (
+          <p className="text-xs text-dim">This assessment is from an earlier version of the list.</p>
+        ) : null}
         <output className="sr-only">{generate.isSuccess && data?.current ? 'Assessment ready.' : null}</output>
         {current.isError ? <Problem>{errorMessage(current.error)}</Problem> : null}
         {generate.isError && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
-        {!ready || data?.waitingForSave ? (
-          <output className="text-sm text-dim">
-            Waiting for this roster version to finish saving. If it was edited elsewhere, reopen the roster to load the latest version.
-          </output>
+        {/* Only a save still running on this device gets the spinner; a version saved elsewhere waits for a reopen. */}
+        {!ready ? (
+          <AssessmentStatus>{SAVING}</AssessmentStatus>
+        ) : data?.waitingForSave ? (
+          <output className="text-sm text-dim">{SAVING}</output>
         ) : null}
         {disabled ? <p className="text-sm text-dim">Built-in AI assessment is turned off on this server.</p> : null}
         {data === null && ready ? (
@@ -87,7 +108,20 @@ export function RosterAssessment({
           </Link>
         </div>
       </section>
-      {children(data?.review ?? null, syncing || shouldStart || generate.isPending)}
+      {children(data?.review ?? null, syncing || grading)}
     </>
+  )
+}
+
+/** What the dialog is doing while the grades below it are missing or out of date. */
+export function AssessmentStatus({ children, detail }: { children: ReactNode; detail?: string }) {
+  return (
+    <output className="flex items-start gap-2 text-sm">
+      <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-info motion-safe:animate-spin" />
+      <span className="grid gap-0.5">
+        <span className="text-bone">{children}</span>
+        {detail ? <span className="text-dim">{detail}</span> : null}
+      </span>
+    </output>
   )
 }

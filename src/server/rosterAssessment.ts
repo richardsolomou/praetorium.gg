@@ -272,10 +272,11 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   if (!current.matches) throw saveMismatch()
   const cached = reviews.get(current.key)
   if (cached) return { review: cached, current: true, waitingForSave: false, quotaSpent: quotaSpent(request) }
-  if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
   const workKey = canonicalJson([source.source, source.id, current.key])
   let work = pending.get(workKey)
+  // Waiting on an assessment that is already running costs nothing, so reopening the dialog meanwhile is never refused.
   if (!work) {
+    if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
     if (pending.size >= 2) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
     const address = clientAddress(request) || 'unknown'
     checkBudget(address)

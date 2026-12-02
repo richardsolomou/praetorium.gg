@@ -385,7 +385,7 @@ export function RosterLibraryPage({
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
   const startBattle = useNewBattle()
-  const [grading, setGrading] = useState<{ id: string; name: string } | null>(null)
+  const [grading, setGrading] = useState<string | null>(null)
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
@@ -453,7 +453,7 @@ export function RosterLibraryPage({
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
-        onGrade={() => setGrading({ id: roster.id, name: rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) })}
+        onGrade={() => setGrading(roster.id)}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
@@ -912,7 +912,7 @@ export function RosterLibraryPage({
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      {grading ? <SavedRosterGradesDialog id={grading.id} guest={guest} name={grading.name} onClose={() => setGrading(null)} /> : null}
+      {grading ? <SavedRosterGradesDialog id={grading} guest={guest} onClose={() => setGrading(null)} /> : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>
