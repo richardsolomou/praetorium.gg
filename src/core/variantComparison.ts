@@ -109,8 +109,8 @@ function closestPairs(before: ComparedUnit[], after: ComparedUnit[]) {
     let closest = { from: 0, to: 0, change: loadoutChange(before[0]!, after[0]!) }
     before.forEach((from, fromAt) =>
       after.forEach((to, toAt) => {
-        const change = loadoutChange(from, to)
-        if (distance(change) < distance(closest.change)) closest = { from: fromAt, to: toAt, change }
+        const candidate = loadoutChange(from, to)
+        if (distance(candidate) < distance(closest.change)) closest = { from: fromAt, to: toAt, change: candidate }
       }),
     )
     pairs.push({ from: before.splice(closest.from, 1)[0]!, to: after.splice(closest.to, 1)[0]!, change: closest.change })
