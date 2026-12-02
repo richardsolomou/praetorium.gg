@@ -1,17 +1,25 @@
 import type { ReactNode } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Datasheet } from '../../../../contracts/catalogue'
-import type { LoadoutChoice, LoadoutModel, SpreadUpdate, WeaponProfileData } from './loadoutModel'
-import { modelCount } from './loadoutModel'
+import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
+import { modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
 import {
+  bare,
   type CapLine,
   type ChoiceBox,
   type ChoiceGroup,
   choiceCard,
   type CountedRow,
+  listed,
+  moveTo,
+  oneAdded,
   oneLess,
   oneMore,
   putBackSteps,
+  type Special,
+  type SquadLoadout,
+  squadLoadout,
   type Standing,
   stepsFor,
   twinNotes,
@@ -47,8 +55,8 @@ export function ChoiceCard({
   rules: Datasheet['keywordRules']
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
-  /** Whether the unit takes a change to one group's counts, so a press it would refuse is not offered. */
-  takesSpread?: (key: string, update: SpreadUpdate) => boolean
+  /** Whether the unit takes changes to its groups' counts, made in turn, so a press it would refuse is not offered. */
+  takesSpread?: (updates: readonly (readonly [string, SpreadUpdate])[]) => boolean
   /** Whether the unit takes these answers, given in order, so a press it would refuse part of is not offered. */
   takesSteps?: (steps: [string, string][]) => boolean
   editable: boolean
@@ -61,15 +69,21 @@ export function ChoiceCard({
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
   const twins = twinNotes(card)
+  const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
   const described = { weapons, abilities, rules }
 
-  /** A press of `update` on a group, where its counts change and the unit takes the change. */
-  const press = (choice: LoadoutChoice, update: SpreadUpdate) =>
+  /** Presses of `update` on groups, made in turn, where each group's counts change and the unit takes every change. */
+  const pressAll = (updates: readonly (readonly [LoadoutChoice, SpreadUpdate])[]) =>
     !controlsDisabled &&
-    update(Object.fromEntries(choice.options.map((candidate) => [candidate.id, candidate.count]))) &&
-    takesSpread(choice.key, update)
-      ? () => onSpread(choice.key, update)
+    updates.every(([choice, update]) => update(Object.fromEntries(choice.options.map((candidate) => [candidate.id, candidate.count])))) &&
+    takesSpread(updates.map(([choice, update]) => [choice.key, update] as const))
+      ? () => {
+          for (const [choice, update] of updates) onSpread(choice.key, update)
+        }
       : undefined
+
+  /** A press of `update` on a group, where its counts change and the unit takes the change. */
+  const press = (choice: LoadoutChoice, update: SpreadUpdate) => pressAll([[choice, update]])
 
   /** Answers given in order, where the unit takes them all. */
   const give = (steps: [string, string][]) =>
@@ -224,6 +238,137 @@ export function ChoiceCard({
     )
   }
 
+  const pieces = (option: Pick<LoadoutOption, 'name' | 'pieces'>) => option.pieces ?? option.name.split(' and ')
+  const armed = (piece: string) => weaponProfilesFor({ name: piece }, weapons).length > 0
+
+  /** The squad's weapon swap model by model: those keeping the weapon, then each group holding another. */
+  const squadWeapons = ({ key, swap, weapon, weapons: offered, line }: SquadLoadout) => {
+    const { choice } = swap
+    const adds = offered.map(({ option }) => ({ option, take: press(choice, oneMore(choice, option)) }))
+    return (
+      <OneOf key={key} id={key} header={<Cap line={bare(`In place of ${weapon.name}${line ? ` · ${line}` : ''}`)} />}>
+        <WargearRow key="kept" name={weapon.name} count={weapon.count} highlightSelection={false} {...described} />
+        {offered
+          .filter(({ option }) => option.count > 0)
+          .map(({ option }) => (
+            <WargearRow
+              key={option.id}
+              name={option.name}
+              pieces={option.pieces}
+              split
+              count={option.count}
+              points={option.points || undefined}
+              each
+              title={
+                <WeaponPick
+                  label={`${option.name} swap`}
+                  value={option.id}
+                  disabled={!editable || controlsDisabled}
+                  items={offered.map(({ option: candidate }) => ({
+                    option: candidate,
+                    take: candidate.id === option.id ? undefined : press(choice, moveTo(option.id, candidate.id)),
+                  }))}
+                />
+              }
+              control={
+                <PoolStepper
+                  name={option.name}
+                  count={option.count}
+                  editable={editable}
+                  disabled={controlsDisabled}
+                  onAdd={press(choice, oneMore(choice, option))}
+                  onRemove={press(choice, oneLess(option))}
+                />
+              }
+              {...described}
+            />
+          ))}
+        {editable ? (
+          <li key="add">
+            <WeaponPick
+              label={`Swap a ${weapon.name}`}
+              placeholder={`+ Swap a ${weapon.name}`}
+              value={null}
+              disabled={controlsDisabled || !adds.some(({ take }) => take)}
+              items={adds}
+            />
+          </li>
+        ) : null}
+      </OneOf>
+    )
+  }
+
+  /** A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. */
+  const specialRow = (special: Special, weapon: string) => {
+    const { option, swap, addOn, form } = special
+    const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
+    const held = form === 'swap' ? swap : form === 'addOn' ? addOn : undefined
+    // Taking a specialist offered both ways gives it the add-on, which keeps the weapon as well.
+    const offered = addOn ?? swap!
+    const toggle = held ? press(held.choice, oneLess(own(held))) : press(offered.choice, oneMore(offered.choice, own(offered)))
+    const other = form === 'swap' ? addOn : form === 'addOn' ? swap : undefined
+    const switchForm =
+      held && other
+        ? pressAll([
+            [held.choice, oneLess(own(held))],
+            [other.choice, oneAdded(option.id)],
+          ])
+        : undefined
+    const gear = pieces(option).filter((piece) => !armed(piece))
+    const arms = listed(pieces(option).filter(armed))
+    const both = Boolean(swap && addOn)
+    const swapped = `${arms ? `${arms} in place` : 'In place'} of ${weapon}`
+    const note = both
+      ? form === 'swap'
+        ? swapped
+        : form === 'addOn'
+          ? arms
+          : `${arms}, with or without ${weapon}`
+      : swap
+        ? swapped
+        : `Keeps ${weapon}${arms ? `, with ${arms}` : ''}`
+    return (
+      <WargearRow
+        key={option.id}
+        name={option.name}
+        pieces={option.pieces}
+        title={<span>{gear.length ? listed(gear) : option.name}</span>}
+        count={held ? 1 : 0}
+        points={own(held ?? offered).points || undefined}
+        each
+        optional
+        muted={!held && !toggle}
+        annotation={
+          <>
+            {note ? <span className="block font-rules text-2xs text-faint">{note}</span> : null}
+            {both && held ? (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={form === 'addOn'}
+                disabled={!editable || !switchForm}
+                onClick={switchForm}
+                className="mt-1 flex items-center gap-1.5 text-xs text-bone disabled:text-dim"
+              >
+                <TakenMark optional taken={form === 'addOn'} count={1} />
+                Keeps {weapon}
+              </button>
+            ) : null}
+          </>
+        }
+        onSelect={editable ? toggle : undefined}
+        control={<TakenMark optional taken={Boolean(held)} count={1} />}
+        {...described}
+      />
+    )
+  }
+
+  const specialists = ({ key, specials, weapon }: SquadLoadout) => (
+    <OneOf key={`${key}/specialists`} id={`${key}/specialists`} header={<Cap line={bare('Specialists, one model each')} />}>
+      {specials.map((special) => specialRow(special, weapon.name))}
+    </OneOf>
+  )
+
   return (
     <section>
       {named ? (
@@ -237,7 +382,11 @@ export function ChoiceCard({
       <ul className="space-y-3">
         {card.map((entry) =>
           entry.kind === 'box' ? (
-            box(entry.box)
+            squad && entry.box.key === squad.key ? (
+              [squadWeapons(squad), specialists(squad)]
+            ) : squad?.addOns.includes(entry.box.key) ? null : (
+              box(entry.box)
+            )
           ) : entry.kind === 'standing' ? (
             standingRow(entry.standing, false)
           ) : (
@@ -317,5 +466,46 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
       </span>
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
     </div>
+  )
+}
+
+/** A choice among weapons from a list, each taken by its press where the unit allows it. */
+function WeaponPick({
+  label,
+  placeholder,
+  value,
+  disabled,
+  items,
+}: {
+  label: string
+  placeholder?: string
+  value: string | null
+  disabled: boolean
+  items: readonly { option: LoadoutOption; take: (() => void) | undefined }[]
+}) {
+  return (
+    <Select
+      items={items.map(({ option }) => ({ value: option.id, label: option.name }))}
+      value={value}
+      disabled={disabled}
+      onValueChange={(chosen) => items.find(({ option }) => option.id === chosen)?.take?.()}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={`h-8 min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
+          placeholder ? 'w-full justify-center border-dashed font-normal text-dim' : 'w-fit max-w-full'
+        }`}
+      >
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent align="start" alignItemWithTrigger={false} className="min-w-56">
+        {items.map(({ option, take }) => (
+          <SelectItem key={option.id} value={option.id} disabled={option.id !== value && !take}>
+            {option.name}
+            {option.id !== value && !take ? <span className="ml-auto shrink-0 font-rules text-2xs">At its limit</span> : null}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

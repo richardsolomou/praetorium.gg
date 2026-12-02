@@ -39,6 +39,8 @@ export type LoadoutChoice = {
   ownSlot?: true
   /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
   addsOnly?: true
+  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  oneWith?: string[]
   replaces?: { name: string; count: number; points: number }[]
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
   /** The squad answers this once for all of it, however many models carry it. */

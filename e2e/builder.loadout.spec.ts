@@ -805,8 +805,12 @@ test('Cadian Shock Troops can take their full special weapon allowance', async (
   await page.locator('[data-unit="Cadian Shock Troops"]').getByRole('button', { name: 'Cadian Shock Troops', exact: true }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Meltagun' }).click())
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Plasma gun' }).click())
+  const swap = async (weapon: string) => {
+    await loadout.getByRole('combobox', { name: 'Swap a Lasgun' }).click()
+    await waitForRosterSave(page, () => page.getByRole('option', { name: weapon, exact: true }).click())
+  }
+  await swap('Meltagun')
+  await swap('Plasma gun')
   await expect(loadout.getByLabel('Meltagun count')).toHaveText('1')
   await expect(loadout.getByLabel('Plasma gun count')).toHaveText('1')
 

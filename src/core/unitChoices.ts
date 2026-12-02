@@ -91,6 +91,8 @@ export type UnitChoice = {
   ownSlot?: true
   /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
   addsOnly?: true
+  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  oneWith?: string[]
   /** What each choice of a VS Data option takes away from its carrier, and what each piece of it costs. */
   replaces?: { name: string; count: number; points: number }[]
   /** A VS Data option's caps at the unit's size, by choice ID, with what one block allows where a cap grows with the unit. */
@@ -868,6 +870,10 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
     return found.ok ? found.points : 0
   }
+  // Options whose every choice each model takes at most one of together, as a Tempestus Scion's swap and its add-ons.
+  const perModel = (unit.data.optionGroups ?? [])
+    .filter((group) => group.per === 'carrier' && group.max === 1 && group.options.every((member) => !member.choices && !member.weight))
+    .map((group) => group.options.map((member) => member.option))
   for (const option of vsUnitOptions(definitions, picked)) {
     if (!option.open || (option.bounds.max === 0 && option.taken === 0)) continue
     const full = option.taken >= option.bounds.max
@@ -879,6 +885,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     }
     const definition = definitions.get('roster-option', option.id)!
     const perCarrier = definition.data.per === 'carrier' ? definition.data.choose.max : option.bounds.max
+    const oneWith = [...new Set(perModel.filter((group) => group.includes(option.id)).flat())].filter((id) => id !== option.id)
     choices.push({
       key: option.id,
       name: option.name,
@@ -890,6 +897,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       ...(option.carrier && perCarrier > 1 ? { multiplePerModel: true as const } : {}),
       ownSlot: true,
       ...(!Object.keys(definition.data.replaces ?? {}).length ? { addsOnly: true as const } : {}),
+      ...(oneWith.length ? { oneWith } : {}),
       replaces: Object.entries(option.replaces).map(([id, count]) => ({ name: wargearName(definitions, id), count, points: priceOf(id) })),
       caps: option.caps,
       uniform: option.uniform && !option.substitutes.length,

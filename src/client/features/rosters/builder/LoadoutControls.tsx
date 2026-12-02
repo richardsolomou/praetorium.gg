@@ -155,6 +155,7 @@ export function WargearRow({
   split = false,
   skipAbilities,
   onSelect,
+  title,
 }: Described & {
   name: string
   pieces?: readonly string[]
@@ -178,6 +179,8 @@ export function WargearRow({
   split?: boolean
   /** Abilities said once for the rows around this one, which it leaves out. */
   skipAbilities?: readonly string[]
+  /** What the row's heading says in place of its name, which still finds its profiles and labels it. */
+  title?: ReactNode
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
@@ -193,15 +196,16 @@ export function WargearRow({
   const label = (
     <span className="min-w-0 flex-1">
       <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${fallen ? 'line-through' : ''}`}>
-        {split && name.split(' and ').length > 2 ? (
-          <span className="flex flex-col">
-            {name.split(' and ').map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </span>
-        ) : (
-          <span>{name}</span>
-        )}
+        {title ??
+          (split && name.split(' and ').length > 2 ? (
+            <span className="flex flex-col">
+              {name.split(' and ').map((part) => (
+                <span key={part}>{part}</span>
+              ))}
+            </span>
+          ) : (
+            <span>{name}</span>
+          ))}
         {compact
           ? kinds.map((kind) => (
               <span key={kind} className={`${OUTLINE_TAG} border-runner text-dim`}>

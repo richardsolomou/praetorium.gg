@@ -45,7 +45,8 @@ export type CardEntry =
 
 const sum = (counts: readonly number[]) => counts.reduce((total, n) => total + n, 0)
 const counted = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}× ${name}` : name)
-const listed = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+export const listed = (names: readonly string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 /** Whether a card can be drawn this way: every option on it is a VS Data option, and no model on it is itself an option. */
 export const drawsCounted = (model: LoadoutModel, choices: readonly LoadoutChoice[]) =>
@@ -104,7 +105,8 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
   return { text, taken, of }
 }
 
-const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
+/** A line saying what a box allows, with no meter. */
+export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
@@ -290,6 +292,100 @@ export const wholeSquad =
     const cleared = Object.fromEntries(whole.map((id) => [id, 0]))
     return (counts[option.id] ?? 0) > 0 ? { ...counts, ...cleared } : { ...counts, ...cleared, [option.id]: choice.room }
   }
+
+/** A group of models moving from one weapon to another together, as a squad's two plasma gunners taking meltaguns. */
+export const moveTo =
+  (from: string, to: string): SpreadUpdate =>
+  (counts) =>
+    from !== to && (counts[from] ?? 0) > 0 ? { ...counts, [from]: 0, [to]: (counts[to] ?? 0) + counts[from]! } : null
+
+/**
+ * One more of an option, leaving the unit to say whether it has room: an option's own maximum counts what the unit holds
+ * now, so it reads none left for a specialist that is only moving from one form to the other.
+ */
+export const oneAdded =
+  (optionId: string): SpreadUpdate =>
+  (counts) => ({ ...counts, [optionId]: (counts[optionId] ?? 0) + 1 })
+
+/** A specialist: an answer that takes a model of its own, offered as a swap, an add-on or both; `form` is the one taken. */
+export type Special = { option: LoadoutOption; swap?: ChoiceGroup; addOn?: ChoiceGroup; form: 'swap' | 'addOn' | null }
+
+/**
+ * A squad whose weapon swap and add-ons each model answers only one of, as a Tempestus Command Squad, read model by model:
+ * those keeping the weapon, groups swapping it for another weapon, and each specialist once, though its option may be
+ * offered both as a swap and on top of the weapon. `addOns` are the boxes the specialists stand for.
+ */
+export type SquadLoadout = {
+  key: string
+  swap: ChoiceGroup
+  weapon: { name: string; count: number }
+  weapons: CountedRow[]
+  specials: Special[]
+  line: string | null
+  addOns: string[]
+}
+
+/** The squad's swap read model by model, where its card has one; `special` tells a specialist from a plain weapon. */
+export function squadLoadout(card: readonly CardEntry[], bodies: number, special: (option: LoadoutOption) => boolean): SquadLoadout | null {
+  if (bodies < 2) return null
+  const boxes = card.flatMap((entry) => (entry.kind === 'box' ? [entry.box] : []))
+  for (const box of boxes) {
+    const swap = box.groups[0]
+    if (box.standing.length !== 1 || box.groups.length !== 1 || !swap!.rows.every((row) => row.mode === 'step')) continue
+    const partners = boxes.filter(
+      (other) =>
+        other.groups.length === 1 && other.groups[0]!.choice.addsOnly && swap!.choice.oneWith?.includes(other.groups[0]!.choice.key),
+    )
+    if (!partners.length) continue
+    const addOns = partners.map((partner) => partner.groups[0]!)
+    const offered = [...swap!.rows.filter((row) => special(row.option)), ...addOns.flatMap(({ rows }) => rows)].map((row) => row.option)
+    const specials = [...new Map(offered.map((option) => [option.id, option])).values()].map((option): Special => {
+      const inSwap = swap!.rows.find((row) => row.option.id === option.id)
+      const addOn = addOns.find(({ rows }) => rows.some((row) => row.option.id === option.id))
+      const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
+      return {
+        option,
+        ...(inSwap ? { swap: swap! } : {}),
+        ...(addOn ? { addOn } : {}),
+        form: inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null,
+      }
+    })
+    // A specialist is one model, so a squad offering several of one is left as its boxes draw it.
+    const forms = specials.flatMap(({ option, swap: inSwap, addOn }) =>
+      [inSwap, addOn].flatMap((group) => group?.rows.filter((row) => row.option.id === option.id) ?? []),
+    )
+    if (forms.some(({ option }) => option.max > 1)) return null
+    const weapons = swap!.rows.filter((row) => !special(row.option))
+    // An add-on's bearer keeps the weapon, so it is counted among the specialists, not those only holding the weapon.
+    const bearers = sum(addOns.flatMap(({ rows }) => rows.map((row) => row.option.count)))
+    return {
+      key: box.key,
+      swap: swap!,
+      weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
+      weapons,
+      specials,
+      line: limits(
+        swap!.choice,
+        weapons.map((row) => row.option.id),
+      ),
+      addOns: partners.map((partner) => partner.key),
+    }
+  }
+  return null
+}
+
+/** The caps a squad's weapon swaps share, said once: how many of each, and how many in all. */
+function limits(choice: LoadoutChoice, ids: readonly string[]): string | null {
+  const caps = choice.caps ?? []
+  const singles = ids.map((id) => caps.find((cap) => cap.choices.length === 1 && cap.choices[0] === id))
+  const each = singles.length && singles.every((cap) => cap && cap.each === singles[0]!.each) ? singles[0]!.each : null
+  const all = caps.find((cap) => cap.choices.length > 1 && ids.every((id) => cap.choices.includes(id)))
+  const parts = [
+    ...(each !== null ? [`${each === 1 ? 'one' : each} of each`] : []),
+    ...(all ? [`${all.each} in all${all.perModels ? ` per ${all.perModels} models` : ''}`] : []),
+  ]
+  return parts.length ? parts.join(', ') : null
+}
 
 /** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */
 export type TwinNote = { form: string; taken: string | null; rules: boolean }
