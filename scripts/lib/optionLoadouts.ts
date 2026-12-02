@@ -7,7 +7,8 @@ import { wargearOf } from '../../src/core/wargear'
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { vsModels } from '../../src/shared/importedVsPicks'
 import { datasheetOf } from '../../src/shared/vsDataPoints'
-import { vsKnownWargear, vsSpelling, vsWargear, withoutCarried } from '../../src/shared/wargearSpellings'
+import { vsKnownWargear, vsSpelling, vsWargear, withoutBsdataExtras, withoutCarried } from '../../src/shared/wargearSpellings'
+import { selectionModelCount } from './vsDataRosters'
 
 type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
@@ -40,10 +41,13 @@ const written = (bag: Bag) =>
  * falls back to the catalogue.
  */
 export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinitions) {
-  const bsdataBag = (selection: Selection, known: ReadonlySet<string>) => {
+  const bsdataBag = (selection: Selection, known: ReadonlySet<string>, unit: string) => {
     const bag: Bag = new Map()
     for (const { name, count } of wargearOf(selection, index)) add(bag, vsSpelling(name, known), count)
-    return withoutCarried(bag, known)
+    const fielded = selectionModelCount(selection, index)
+    withoutCarried(bag, known)
+    withoutBsdataExtras(bag, unit, fielded.total, fielded.count)
+    return bag
   }
   const vsBag = (unit: string, models: Record<string, number>, selections: Record<string, Record<string, number>>) => {
     const options: Record<string, Record<string, number>> = {}
@@ -161,7 +165,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
     if (!reading || !models) return null
     const known = vsKnownWargear(definitions, entry.unit)
     const vs = vsBag(entry.unit, models, reading.selections)
-    const bsdata = bsdataBag(built.selection, known)
+    const bsdata = bsdataBag(built.selection, known, entry.unit)
     const less = (from: Bag, by: Bag) => {
       const difference: Bag = new Map(from)
       for (const [name, n] of by) add(difference, name, -n)
@@ -251,7 +255,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
       const models = vsFielding(entry.unit, built.size.models)
       if (!reading || !models) continue
       read = true
-      const bsdata = bsdataBag(built.selection, known)
+      const bsdata = bsdataBag(built.selection, known, entry.unit)
       const vs = vsBag(entry.unit, models, reading.selections)
       const difference: Bag = new Map(vs)
       for (const [name, n] of bsdata) add(difference, name, -n)

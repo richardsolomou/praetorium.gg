@@ -7,7 +7,7 @@ import { buildUnit } from '../../src/core/roster'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { wargearOf } from '../../src/core/wargear'
 import { wargearKey } from '../../src/core/wargearNames'
-import { leaves, vsSpelling, withoutCarried } from '../../src/shared/wargearSpellings'
+import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../../src/shared/wargearSpellings'
 import { same } from '../../src/shared/vsDataModelNames'
 import { vsModels } from '../../src/shared/importedVsPicks'
 import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
@@ -122,6 +122,15 @@ export function modelKinds(selection: Selection, index: CatalogueIndex) {
   if (target?.type === 'model') addKind(selection.id, root?.name ?? target.name ?? '', selection.count ?? 1)
   walk(selection, 1)
   return found
+}
+
+/** The built unit's model total, and how many models of a `same` name it fields. */
+export function selectionModelCount(selection: Selection, index: CatalogueIndex) {
+  const kinds = [...modelKinds(selection, index).values()]
+  return {
+    total: kinds.reduce((n, kind) => n + kind.count, 0),
+    count: (name: string) => kinds.reduce((n, kind) => n + (same(kind.name) === name ? kind.count : 0), 0),
+  }
 }
 
 /** How many models of each name the built unit fields. */
@@ -266,6 +275,8 @@ function wargearSelections(
     add(bag, vsSpelling(name, known), count)
   }
   withoutCarried(bag, known)
+  const fielded = vsModelCount(definitions, read.unit, read.models)
+  withoutBsdataExtras(bag, read.unit, fielded.total, fielded.count)
   const delta = new Map(bag)
   for (const [name, n] of base) add(delta, name, -n)
   return delta.size ? selectionsFor(definitions, read, delta) : {}
