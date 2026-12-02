@@ -508,12 +508,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
  * ID, so the builder keeps adding them as the catalogue builds them until a release with the fix is pinned.
  */
-const HELD_BACK = new Map([
-  [
-    'imperial-agents.sanctifiers',
-    "app build 995: VS Data caps neither the Missionaries' Ministorum flamer at one nor their plasma gun, meltagun and holy fire at one in total",
-  ],
-])
+const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
