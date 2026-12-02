@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.288.9 (2026-12-02)
+
+### Patch Changes
+
+- 5245c81: [rosters] Switching whether a specialist such as a Tempestus medic keeps their lasgun no longer empties the unit panel.
+
 ## 0.288.8 (2026-12-02)
 
 ### Patch Changes

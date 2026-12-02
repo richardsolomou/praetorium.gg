@@ -12,7 +12,8 @@ import { datasheetOf } from '../src/shared/vsDataPoints'
 import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
-import { ARTICLE, vsSpelling, withoutCarried } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
+import { selectionModelCount } from './lib/vsDataRosters'
 import { takenTogether } from './lib/optionKeyPaths'
 import { groupRoom } from './lib/groupRoom'
 import { sorted, writeAllowlisted } from './lib/allowlistWrite'
@@ -294,7 +295,13 @@ const reach = (changes: readonly ReadonlyMap<string, number>[], sign: number) =>
 }
 
 /** What a BSData-built unit carries, as named items in VS Data's spelling, leaving out Enhancements it holds. */
-function bsdataBag(built: CatalogueUnit, index: CatalogueIndex, vsKeys: ReadonlySet<string>, enhancementIds: ReadonlySet<string>) {
+function bsdataBag(
+  built: CatalogueUnit,
+  index: CatalogueIndex,
+  vsKeys: ReadonlySet<string>,
+  enhancementIds: ReadonlySet<string>,
+  unit: string,
+) {
   const enhancement = (id: string) => {
     const definition = enhancementIds.has(id) ? index.definitions.get(id) : undefined
     return Boolean(definition) && !vsKeys.has(vsSpelling(nameOf(definition!, index.definitions), vsKeys))
@@ -305,7 +312,10 @@ function bsdataBag(built: CatalogueUnit, index: CatalogueIndex, vsKeys: Readonly
   })
   const bag: Bag = new Map()
   for (const { name, count } of wargearOf(kept(built.selection), index)) add(bag, vsSpelling(name, vsKeys), count)
-  return withoutCarried(bag, vsKeys)
+  const fielded = selectionModelCount(built.selection, index)
+  withoutCarried(bag, vsKeys)
+  withoutBsdataExtras(bag, unit, fielded.total, fielded.count)
+  return bag
 }
 
 /** Two sets of selections as one. */
@@ -372,7 +382,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     tally.datasheets++
     const vsKeys = vsKeysOf(release, unit)
-    const bagOf = (built: CatalogueUnit) => bsdataBag(built, index, vsKeys, enhancementIds)
+    const bagOf = (built: CatalogueUnit) => bsdataBag(built, index, vsKeys, enhancementIds, unitId)
     /** Whether an option is a model, named for the loadout it carries, as Plague Marine w/ meltagun. */
     const isModel = (id: string) => {
       const definition = index.definitions.get(id)
