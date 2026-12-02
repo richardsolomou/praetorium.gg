@@ -1,55 +1,28 @@
 import { pointsBudgetOf } from '../core/battleFormat'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { chunks } from '../core/collections'
-import { datasheetOf, setupChanges } from '../core/rosterDifferences'
+import { setupChanges } from '../core/rosterDifferences'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
-import { hasWarlordToggle } from '../core/unitChoices'
-import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
+import { comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
+import { comparedPicks } from '../shared/comparedPicks'
 import { app } from './app'
 import { cachedServedRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
 
 type SavedRoster = Parameters<typeof cachedServedRosterPrice>[0]
-type Price = NonNullable<Awaited<ReturnType<typeof cachedServedRosterPrice>>>
-
-/**
- * Each unit a priced list fields, named as the roster names it; null when the current data cannot build every one as saved,
- * such as a saved choice or size it no longer offers, which pricing builds as something else.
- */
-function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[] | null {
-  if (!price?.builtAsSaved) return null
-  const built = new Map(price.units.map((unit) => [unit.key, unit]))
-  if (roster.picks.some((_, position) => !built.has(position))) return null
-  const nameAt = (position: number | undefined) => (position === undefined ? null : (built.get(position)?.name ?? null))
-  return roster.picks.map((pick, position) => {
-    const unit = built.get(position)!
-    return {
-      // Keyed as the chips key it, so a converted ally or a unit naming the list's own book reads as the same datasheet.
-      datasheet: datasheetOf(pick, roster.catalogueId),
-      name: unit.name,
-      group: unit.group,
-      models: unit.size.models,
-      points: unit.points,
-      wargear: unit.wargear.map(({ name, count }) => ({ name, count })),
-      warlord: hasWarlordToggle(unit.toggles),
-      enhancement: unit.enhancements[0] ?? null,
-      upgrades: unit.upgrades,
-      joins: nameAt(pick.attachedTo),
-      rides: nameAt(pick.embarkedIn),
-      position,
-    }
-  })
-}
 
 /** At most how many lists of a group are compared, within the batch the repository reads at once. */
 const COMPARED_LISTS = ROSTER_LIBRARY_BATCH_SIZE
 /** How many lists are priced together before the server turns to other requests, since a cold price runs synchronously. */
 const PRICED_AT_ONCE = 5
 
-/** A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full. */
+/**
+ * A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full as
+ * saved, such as a saved choice or size it no longer offers, which pricing builds as something else.
+ */
 async function pricedList(list: SavedRoster) {
   const price = await cachedServedRosterPrice(list)
-  return { list, price, picks: comparedPicks(list, price) }
+  return { list, price, picks: price?.builtAsSaved ? comparedPicks(list.picks, price.units, list.catalogueId) : null }
 }
 
 /**

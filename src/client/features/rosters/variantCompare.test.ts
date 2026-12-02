@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import type { ComparedUnit } from '../../../core/variantComparison'
+import { type Comparison, type Member, rosterMarks, summaryOf } from './variantCompare'
+
+const unit = (position: number, models: number): ComparedUnit => ({
+  models,
+  points: models * 10,
+  wargear: [],
+  warlord: false,
+  enhancement: null,
+  upgrades: [],
+  joins: null,
+  rides: null,
+  position,
+})
+const datasheets = [{ datasheet: ':warriors', name: 'Necron Warriors', group: 'battleline' as const }]
+
+describe('marking the open list against another', () => {
+  it("puts each mark on the editor's key for the unit, not on its position", () => {
+    const { byKey } = rosterMarks(datasheets, { ':warriors': [unit(0, 10), unit(1, 20)] }, { ':warriors': [unit(0, 10)] }, [7, 3])
+    expect([...byKey]).toEqual([[3, { mark: 'added' }]])
+  })
+})
+
+describe('what the panel says a list changes from the base', () => {
+  it('names a detachment taken and a borrowed one dropped', () => {
+    const member = (id: string, detachments: string[], setup: Member['setup']): Member => ({
+      id,
+      points: 2000,
+      budget: 2000,
+      detachments,
+      setup,
+      units: {},
+    })
+    const base = member('base', ['Awakened Dynasty', 'Hypercrypt Legion (borrowed)'], [])
+    const variant = member('variant', ['Awakened Dynasty', 'Annihilation Legion'], ['detachment'])
+    const comparison: Comparison = { total: 2, datasheets: [], members: [base, variant] }
+    expect(summaryOf(comparison, variant, base)).toEqual([
+      { tone: 'changed', text: 'Detachment: + Annihilation Legion, − Hypercrypt Legion (borrowed)' },
+    ])
+  })
+})

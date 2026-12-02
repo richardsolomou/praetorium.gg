@@ -13,6 +13,7 @@ const queryFamilies = {
     'saved-roster-summaries',
     'home-rosters',
     'saved-roster-page',
+    'roster-variant-comparison',
     'saved-roster-changed-ids',
     'roster-changes',
     'saved-roster-loadout-datasheets',

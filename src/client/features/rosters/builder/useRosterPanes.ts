@@ -134,6 +134,21 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     }
   }, [backFromPane, paneHistory])
 
+  /**
+   * Leave every pane, including a preview stacked over the picker on a narrow screen, so the roster shows beneath; one
+   * step back would land on the picker that opened the preview.
+   */
+  const closeAllPanes = useCallback(() => {
+    const stacked =
+      paneHistory?.pane === 'loadout' &&
+      Boolean(paneHistory.returnToPicker) &&
+      router.history.location.state.__TSR_index - 1 > openedAt.current
+    if (!stacked) return closePane()
+    paneHistoryBackPending.current = true
+    paneAfterHistoryBack.current = null
+    router.history.go(-2)
+  }, [closePane, paneHistory, router])
+
   const openPicker = useCallback(() => {
     setShowing('picker')
     if (!wideWorkspace) pushPaneHistory({ workspace: workspacePath, pane: 'picker' })
@@ -186,6 +201,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     workspaceMeasured,
     paneHistory,
     closePane,
+    closeAllPanes,
     openPicker,
     updateLoadoutHistory,
   }
