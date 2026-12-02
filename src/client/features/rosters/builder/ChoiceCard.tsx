@@ -11,7 +11,6 @@ import {
   type CountedRow,
   oneLess,
   oneMore,
-  pointsChange,
   putBackSteps,
   type Standing,
   stepsFor,
@@ -100,8 +99,6 @@ export function ChoiceCard({
               ? remove
               : add
             : undefined
-    // An option not taken says what taking it changes, counting what it puts down; a taken one says what it costs.
-    const change = mode === 'pick' && !taken ? pointsChange(stepsFor(group, option.id, card), card) : null
     return (
       <WargearRow
         key={`${choice.key}/${option.id}`}
@@ -110,8 +107,8 @@ export function ChoiceCard({
         split
         skipAbilities={shared}
         count={option.count}
-        points={change ?? (option.points || undefined)}
-        each={change === null && bodies > 1}
+        points={option.points || undefined}
+        each={bodies > 1}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
         annotation={optionNote?.(choice.key, option.id)}
@@ -164,8 +161,6 @@ export function ChoiceCard({
         skipAbilities={shared}
         count={standing.count}
         highlightSelection={inBox}
-        points={back && bodies === 1 ? pointsChange(putBackSteps(standing), card) || undefined : undefined}
-        each={false}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (

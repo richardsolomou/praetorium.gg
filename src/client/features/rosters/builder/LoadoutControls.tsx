@@ -360,12 +360,11 @@ function ChoiceOption({
   )
 }
 
-/** What an option costs, or what pressing it changes the unit's points by, as every wargear and Enhancement row shows it. */
+/** What an option costs, as every wargear and Enhancement row shows it. */
 function PointsBadge({ points, each = false }: { points: number; each?: boolean }) {
   return (
     <span className="chip shrink-0 text-info">
-      {points > 0 ? '+' : '−'}
-      {Math.abs(points)} {each ? 'each' : 'pts'}
+      +{points} {each ? 'each' : 'pts'}
     </span>
   )
 }
