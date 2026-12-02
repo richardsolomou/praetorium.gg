@@ -14,6 +14,7 @@ import {
   putBackSteps,
   type Standing,
   stepsFor,
+  twinNotes,
   wholeSquad,
   wholeSquadDown,
 } from './loadoutChoices'
@@ -59,6 +60,7 @@ export function ChoiceCard({
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
+  const twins = twinNotes(card)
   const described = { weapons, abilities, rules }
 
   /** A press of `update` on a group, where its counts change and the unit takes the change. */
@@ -99,19 +101,31 @@ export function ChoiceCard({
               ? remove
               : add
             : undefined
+    const twin = twins.get(`${choice.key}/${option.id}`)
+    const open = mode === 'step' || mode === 'toggle' ? add : select
+    const note = optionNote?.(choice.key, option.id)
     return (
       <WargearRow
         key={`${choice.key}/${option.id}`}
         name={option.name}
         pieces={option.pieces}
         split
-        skipAbilities={shared}
+        skipAbilities={twin && !twin.rules ? [...shared, ...optionAbilities(option, abilities).map((ability) => ability.id)] : shared}
         count={option.count}
         points={option.points || undefined}
         each={bodies > 1}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
-        annotation={optionNote?.(choice.key, option.id)}
+        annotation={
+          twin ? (
+            <>
+              <span className="block font-rules text-2xs text-faint">{!taken && !open && twin.taken ? twin.taken : twin.form}</span>
+              {note}
+            </>
+          ) : (
+            note
+          )
+        }
         onSelect={editable && mode !== 'step' ? select : undefined}
         control={
           mode === 'step' ? (

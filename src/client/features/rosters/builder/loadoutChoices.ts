@@ -290,3 +290,34 @@ export const wholeSquad =
     const cleared = Object.fromEntries(whole.map((id) => [id, 0]))
     return (counts[option.id] ?? 0) > 0 ? { ...counts, ...cleared } : { ...counts, ...cleared, [option.id]: choice.room }
   }
+
+/** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */
+export type TwinNote = { form: string; taken: string | null; rules: boolean }
+
+/**
+ * Each row of an option the card offers both in place of a weapon and on top of what the model holds, as a Tempestus
+ * Scion's Medi-pack: which form it is, what holds it when another form is taken, and whether it says the option's rules.
+ * The add-on gives all a swap does and keeps the weapons, so it says them unless a swap is the form taken.
+ */
+export function twinNotes(card: readonly CardEntry[]): Map<string, TwinNote> {
+  const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
+  const weapons = (group: ChoiceGroup) => (group.choice.addsOnly ? [] : (group.choice.replaces ?? []).map(counted))
+  const notes = new Map<string, TwinNote>()
+  for (const group of groups) {
+    for (const { option } of group.rows) {
+      const offering = groups.filter(({ rows }) => rows.some((row) => row.option.id === option.id))
+      const addOn = offering.find(({ choice }) => choice.addsOnly)
+      const swaps = offering.filter((other) => weapons(other).length)
+      if (!addOn || !swaps.length || (group !== addOn && !swaps.includes(group))) continue
+      const kept = listed([...new Set(swaps.flatMap(weapons))])
+      const held = offering.find(({ rows }) => rows.some((row) => row.option.id === option.id && row.option.count > 0))
+      const elsewhere = held && held !== group && (held === addOn || swaps.includes(held)) ? held : undefined
+      notes.set(`${group.choice.key}/${option.id}`, {
+        form: group === addOn ? `Keeps ${kept}` : `Without ${listed(weapons(group))}`,
+        taken: elsewhere ? `Already taken, ${elsewhere === addOn ? `keeping ${kept}` : `without ${listed(weapons(elsewhere))}`}` : null,
+        rules: (held ?? addOn) === group,
+      })
+    }
+  }
+  return notes
+}
