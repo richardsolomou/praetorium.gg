@@ -42,12 +42,16 @@ const veteran = (toughness: string) => ({
   ],
 })
 const veteranLine = 'Deathwatch Veteran:6"/5/3+/2/6+/2/32mm'
-const shieldSave = [{ model: 'Deathwatch Veteran', value: '4+' }]
+const shield = ['Storm shield']
 
-it('leaves out a line VS Data’s sheet adds for a model bearing the save its wargear brings', () => {
-  expect([...bearerSaveLines([veteran('5')], [veteranLine], shieldSave)]).toEqual(['Deathwatch Veteran (Storm Shield):6"/5/3+/2/6+/2/4+/32mm'])
+it('leaves out a line VS Data’s sheet adds for a model bearing the save its selected wargear brings', () => {
+  expect([...bearerSaveLines([veteran('5')], [veteranLine], shield)]).toEqual(['Deathwatch Veteran (Storm Shield):6"/5/3+/2/6+/2/4+/32mm'])
 })
 
 it('keeps a bearer’s line whose other characteristics differ from the catalogue’s line for the model', () => {
-  expect(bearerSaveLines([veteran('6')], [veteranLine], shieldSave).size).toBe(0)
+  expect(bearerSaveLines([veteran('6')], [veteranLine], shield).size).toBe(0)
+})
+
+it('keeps a bearer’s line named for wargear the VS build did not select', () => {
+  expect(bearerSaveLines([veteran('5')], [veteranLine], ['Combat shield']).size).toBe(0)
 })
