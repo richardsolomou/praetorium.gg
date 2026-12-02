@@ -19,7 +19,7 @@ const LOOKUPS = new Set(['get_skill', 'search_reference', 'get_reference', 'get_
 const MAX_TOOLS = 3
 const MAX_MATCHUPS = 2
 const TOOL_RESULT_BYTES = 5_000
-const OUTPUT_TOKENS = 1_600
+const OUTPUT_TOKENS = 2_400
 const outputSchema = z.toJSONSchema(rosterReviewSchema)
 
 const toolCall = z.object({
@@ -148,25 +148,13 @@ export async function assessWithModel(
   }
   if (!hasReference) await read('search_reference', { query: context.detachments[0] ?? context.faction })
 
-  const example = {
-    score: null,
-    insight: 'One short explanation',
-    evidence: 'roster',
-    measures: [{ label: 'Job', score: null, detail: 'One short reason', evidence: 'roster' }],
-  }
-  const format = JSON.stringify({
-    overall: null,
-    plan: 'One sentence describing the game plan',
-    categories: { control: example, mobility: example, damage: example, durability: example },
-  })
   const result = await complete(
     [
       {
         role: 'system',
         content:
           ASSESSMENT_RUBRIC +
-          '\nReturn only JSON with exactly the keys and nested shape shown here. Replace the example values with the actual scores and analysis. Use a single measure per category. ' +
-          format +
+          '\nReturn a JSON object with overall, plan, and categories. In categories include control, mobility, damage and durability. Each category has score, insight, evidence and measures. Use a single measure per category with label, score, detail and evidence. Name the roster’s units and write what they contribute. Give a score wherever roster facts and tool results support a judgment.' +
           '\nEach evidence value is a single string from: ' +
           [...citations].join(', ') +
           '.',
