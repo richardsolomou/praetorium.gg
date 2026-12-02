@@ -3,13 +3,23 @@ import { abilitiesAgree, bearerSaveLines, parityListing } from './choiceParity'
 
 it('compares each book’s datasheet where books share one catalogue entry', () => {
   // The Ministorum Priest's one BSData entry stands for a datasheet in each of three books.
-  const priest = (catalogueId: string, unitId: string) => ({ catalogueId, entryId: 'bae0-e71d-e269-e7af', unitId, own: true, direct: false })
+  const priest = (catalogueId: string, unitId: string) => ({
+    catalogueId,
+    entryId: 'bae0-e71d-e269-e7af',
+    unitId,
+    own: true,
+    direct: false,
+  })
   const listing = parityListing([
     priest('sororitas', 'adepta-sororitas.ministorum-priest'),
     priest('militarum', 'astra-militarum.ministorum-priest'),
     priest('agents', 'imperial-agents.ministorum-priest'),
   ])
-  expect([...listing.keys()].toSorted()).toEqual(['adepta-sororitas.ministorum-priest', 'astra-militarum.ministorum-priest', 'imperial-agents.ministorum-priest'])
+  expect([...listing.keys()].toSorted()).toEqual([
+    'adepta-sororitas.ministorum-priest',
+    'astra-militarum.ministorum-priest',
+    'imperial-agents.ministorum-priest',
+  ])
 })
 
 it('compares a datasheet by its own entry, not another book’s datasheet its catalogue takes in', () => {
