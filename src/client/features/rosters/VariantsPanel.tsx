@@ -148,17 +148,12 @@ export function VariantsPanel({
 
 /** What the strip says beside the list compared with while nothing can be marked against it yet, or at all. */
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
-  if (status === 'loading')
-    return (
-      <span role="status" className="animate-pulse text-faint">
-        Comparing…
-      </span>
-    )
-  if (status === 'unbuildable') return <span role="status">Can't compare with {label} with the current army data</span>
+  if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
+  if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
   if (status === 'failed')
     return (
-      <span role="status" className="flex items-center gap-2">
-        Couldn't read the other lists.
+      <span className="flex items-center gap-2">
+        <output>Couldn't read the other lists.</output>
         <Button variant="link" size="xs" className="h-auto p-0" onClick={onRetry}>
           Try again
         </Button>
