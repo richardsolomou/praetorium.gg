@@ -101,7 +101,6 @@ export function useRosterAutosave({
 
     lastApplied.current = incoming
     lastSaved.current = incoming
-    savedAt.current = initial.updatedAt ?? 0
     adoptSaved()
   }, [annotated, currentDraftKey, initial, listName, prep, save.isPending, savedId, settledListName, settledPicks])
   const saveDraft = () => {

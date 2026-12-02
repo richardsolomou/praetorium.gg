@@ -139,6 +139,60 @@ it('waits for the displayed roster contents before allowing an assessment', asyn
   await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 409 })
 })
 
+it('blocks a third new assessment from one address while returning its cached review', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const category = {
+    score: 70,
+    insight: 'Scouts can screen a lane.',
+    evidence: 'roster',
+    label: 'Screening',
+    detail: 'Keep a unit in reserve.',
+  }
+  const modeled = {
+    overall: 70,
+    plan: 'Screen with Scouts.',
+    improvement: 'Leave room for the Scouts to reposition.',
+    categories: { control: category, mobility: category, damage: category, durability: category, resilience: category },
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(modeled) } }] })),
+  )
+  const request = new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.25' } })
+  const timestamp = Date.UTC(2026, 11, 2, 1)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(timestamp)
+  try {
+    const first = { ...roster, pointsBudget: 1910, picks: [{ entryId: 'scouts', models: 1 }] }
+    const firstSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: first })
+    sharedRoster.mockResolvedValue(first)
+    const initial = await generateRosterAssessment(firstSource, request)
+    expect(initial).toMatchObject({ current: true, quotaSpent: false })
+
+    const second = { ...first, pointsBudget: 1920 }
+    const secondSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: second })
+    sharedRoster.mockResolvedValue(second)
+    await expect(generateRosterAssessment(secondSource, request)).resolves.toMatchObject({ current: true, quotaSpent: true })
+
+    // Let the per-minute request window expire within the same UTC day.
+    now.mockReturnValue(timestamp + 61_000)
+    const third = { ...first, pointsBudget: 1930 }
+    const thirdSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: third })
+    sharedRoster.mockResolvedValue(third)
+    await expect(rosterAssessmentStatus(thirdSource, request)).resolves.toMatchObject({ current: false, quotaSpent: true })
+    await expect(generateRosterAssessment(thirdSource, request)).rejects.toMatchObject({ status: 429 })
+
+    sharedRoster.mockResolvedValue(first)
+    await expect(generateRosterAssessment(firstSource, request)).resolves.toMatchObject({
+      review: initial.review,
+      current: true,
+      quotaSpent: true,
+    })
+  } finally {
+    now.mockRestore()
+  }
+})
+
 it('retries an invalid score, shares the result with simultaneous requests and restores it after undo', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')

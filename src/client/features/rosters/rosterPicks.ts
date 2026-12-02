@@ -17,7 +17,7 @@ export type KeyedPick = RosterPick & { key: number }
  * have to produce the same object or the page refetches what it was just given.
  * Nicknames, notes and starting embarks change nothing a price reads, so editing one must not reprice.
  */
-const construction = ({ entryId, catalogueId, models, choices, spreads, toggles, attachedTo, floor, vs }: RosterPick): RosterPick => ({
+const construction = ({
   entryId,
   catalogueId,
   models,
@@ -27,6 +27,18 @@ const construction = ({ entryId, catalogueId, models, choices, spreads, toggles,
   attachedTo,
   floor,
   vs,
+  rulesVersion,
+}: RosterPick): RosterPick => ({
+  entryId,
+  catalogueId,
+  models,
+  choices,
+  spreads,
+  toggles,
+  attachedTo,
+  floor,
+  vs,
+  rulesVersion,
 })
 
 /** Each pick as it is priced and shown: a translation it was served stands in for the `vs` it lacks. */
