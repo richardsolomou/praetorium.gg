@@ -13,7 +13,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
-import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, legacyIds, savedVsUnit, specialOf } from './lib/vsDataRosters'
 import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
 import {
@@ -102,21 +102,13 @@ function compare(saved: Listed, loadout: boolean) {
     const pick = read.picks[priced.key]!
     const unit = key(ids.units, pick.entryId)
     if (!unit || !definitions.get('unit', unit)) return []
-    const vs = pick.vs
-    const vsUnit: VsRosterUnit = vs
-      ? {
-          unit,
-          models: vs.models,
-          options: vs.options,
-          ...(vs.enhancement ? { enhancement: vs.enhancement } : {}),
-          ...(vs.allegiance ? { allegiance: vs.allegiance } : {}),
-          ...(vs.warlord ? { warlord: vs.warlord } : {}),
-        }
-      : { unit, size: priced.size.models }
-    return [{ priced, pick, vsUnit }]
+    const vsUnit: VsRosterUnit = pick.vs ? savedVsUnit(unit, pick.vs) : { unit, size: priced.size.models }
+    return [{ priced, pick, vsUnit, native: Boolean(saved.picks[priced.key]!.vs) }]
   })
   const vsPrice = priceVsRoster(definitions, { faction: faction ?? '', detachments, units: units.map(({ vsUnit }) => vsUnit) })
-  const translated = units.flatMap((entry, at) => (entry.pick.vs ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
+  // A pick the builder saved as VS Data has no catalogue choices to compare against; it counts in the list's points only.
+  count('native units', units.filter(({ native }) => native).length)
+  const translated = units.flatMap((entry, at) => (entry.pick.vs && !entry.native ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
   if (translated.length) count('lists with translated units')
   let bsData = 0
   let vsData = 0

@@ -498,6 +498,12 @@ function translateAll(
   const battleSize = loadout ? undefined : definitions.all('battle-size').find((size) => size.data.points === limit)?.id
   for (const priced of price.units) {
     const pick = list.picks[priced.key]!
+    if (pick.vs) {
+      count('native')
+      note('native')
+      results.push({ kind, list: id, pick: priced.key, edition, entryId: pick.entryId, models: priced.size.models, outcome: 'native' })
+      continue
+    }
     const result = translate({
       definitions,
       loaded,
@@ -518,6 +524,7 @@ function translateAll(
     if (result.guess) note(`guess ${result.guess}: ${result.outcome}`)
     const key = savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick)
     // The key leaves out the battle size and whether the pick is a loadout's, so a key read any other way anywhere is not frozen.
+    // It leaves out `vs` too, which is why a pick the builder saved as VS Data is skipped above rather than disputing it.
     if (!result.vs) disputed.add(key)
     else {
       const before = frozen.get(key)
