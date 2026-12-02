@@ -153,14 +153,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   })
 
   describe('the keywords its wargear and upgrades grant', () => {
-    const keywordsOf = (faction: string, unit: string, vs: RosterPick['vs'], detachment?: string) => {
+    const unitOf = (faction: string, unit: string, vs: RosterPick['vs'], detachment?: string) => {
       const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
       const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
       const options = loaded.detachments.get(catalogueId)!.options
       const detachmentIds = [(detachment ? options.find((option) => option.name === detachment) : options[0])!.id]
       const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }
-      return calculateRosterPrice(roster, loaded, rules)!.units[0]!.keywords
+      return calculateRosterPrice(roster, loaded, rules)!.units[0]!
     }
+    const keywordsOf = (...args: Parameters<typeof unitOf>) => unitOf(...args).keywords
 
     it('gives a Broadside with a Marker Drone Markerlight', () => {
       const vs = {
@@ -175,10 +176,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       expect(keywordsOf('Drukhari', 'drukhari.hellions', vs)).toEqual(expect.arrayContaining(['Smoke', 'Grenades']))
     })
 
-    it('gives Achilles Ridgerunners with a Spotter in place of the Flare Launcher no Smoke', () => {
+    it('gives Achilles Ridgerunners carrying a Spotter in place of the Flare Launcher no Smoke', () => {
       const ridgerunners = 'genestealer-cults.achilles-ridgerunners'
       const vs = { models: {}, options: { [`${ridgerunners}.achilles-ridgerunner-flare-launcher`]: { [`${ridgerunners}.spotter`]: 1 } } }
-      expect(keywordsOf('Genestealer Cults', ridgerunners, vs)).not.toContain('Smoke')
+      expect(unitOf('Genestealer Cults', ridgerunners, vs)).toMatchObject({
+        wargear: expect.arrayContaining([{ name: 'Spotter', count: 1 }]),
+        keywords: expect.not.arrayContaining(['Smoke']),
+      })
     })
 
     it('gives a Wazbom Blastajet with the Flyboss upgrade Character', () => {

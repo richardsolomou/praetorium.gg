@@ -17,6 +17,7 @@ export function carriedKeywords(loaded: LoadedCatalogue, catalogueId: string, pi
       const definition = loaded.index.definitions.get(child.id)
       const own = definition ? definitionAndTarget(definition, loaded.index) : []
       const profiles = own.flatMap((entry) => entry.profiles ?? [])
+      // Static `categoryLinks` only: a modifier that removes or hides one of these categories is not applied.
       if (child.count !== 0 && profiles.some(isAbilityProfile) && !profiles.some((profile) => weaponPhase(profile.typeName ?? '')))
         for (const entry of own) for (const link of entry.categoryLinks ?? []) ids.add(link.targetId)
       visit(child)

@@ -933,9 +933,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },
     })
     // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
-    // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where the VS Data choice standing
-    // for it, by the options map or by name, changes VS Data's alike, as a Spotter in place of a Flare launcher takes Smoke
-    // from both.
+    // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
+    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
+    // of a Flare launcher takes Smoke from both.
     const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
     const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
       option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
@@ -943,13 +943,13 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
       const taking = bsdataKeywordsOf(faction.id, pick)
       if (sworn(option) || taking === bsKeywords) return []
-      const mapped = vsChoices.filter(({ option: vsOption, choice }) =>
+      const filed = vsChoices.filter(({ option: vsOption, choice }) =>
         shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
       )
       const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
-      return optionGrantsAgree(mapped, named, takes) ? [] : [option]
+      return optionGrantsAgree(filed, named, takes) ? [] : [option]
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
