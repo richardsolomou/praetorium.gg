@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { comparedPicks } from '../../../shared/comparedPicks'
 import { isOffline } from '../../offline/reads'
@@ -56,9 +56,10 @@ export function useVariantCompare({
     [comparing, livePoints, positioned, units],
   )
   // While the editor prices an edit, the list as last priced stands in, so the marks and the panel change once, not twice.
-  const lastPriced = useRef(priced)
-  if (priced?.picks) lastPriced.current = priced
-  const shown = priced?.picks ? priced : comparing ? lastPriced.current : null
+  // Kept as state set while rendering, React's way to remember a value from an earlier render.
+  const [lastPriced, setLastPriced] = useState(priced)
+  if (priced?.picks && priced !== lastPriced) setLastPriced(priced)
+  const shown = priced?.picks ? priced : comparing ? lastPriced : null
   const live = shown?.picks ?? null
   const comparison = useMemo((): Comparison | null => {
     // A group made or left since it was read keeps the view to what the editor and the read both hold.

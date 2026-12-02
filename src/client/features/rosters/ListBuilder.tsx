@@ -507,7 +507,7 @@ export function ListBuilder({
         factionIndex?.factions.map((candidate) => candidate.id),
       )
   const cards = useMemo(() => rosterCards(frozen, units, picks), [frozen, units, picks])
-  const compare = useVariantCompare({
+  const variantCompare = useVariantCompare({
     savedId,
     variants,
     positioned,
@@ -701,17 +701,21 @@ export function ListBuilder({
     disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
   }
   const variantMenu = savedId ? (
-    <RosterVariantMenu variants={variants} comparing={compare.comparing} onToggle={compare.comparing ? compare.stop : compare.start} />
+    <RosterVariantMenu
+      variants={variants}
+      comparing={variantCompare.comparing}
+      onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
+    />
   ) : null
   // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
   const variantsShown =
-    compare.comparing &&
-    compare.panelShown &&
+    variantCompare.comparing &&
+    variantCompare.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
   const backToVariants = () => {
     closePane()
     setSelected(null)
-    compare.setPanelShown(true)
+    variantCompare.setPanelShown(true)
   }
 
   const openCombat = (pickIndex: number, compare: boolean) => {
@@ -820,15 +824,15 @@ export function ListBuilder({
           {setupDialog}
         </RosterHeader>
 
-        {compare.comparing ? (
+        {variantCompare.comparing ? (
           <CompareStrip
             variants={variants}
-            against={compare.against}
-            onAgainst={compare.setAgainst}
+            against={variantCompare.against}
+            onAgainst={variantCompare.setAgainst}
             panelShown={variantsShown || showing === 'loadout'}
             onShowPanel={backToVariants}
-            onDone={compare.stop}
-            available={!compare.unavailable}
+            onDone={variantCompare.stop}
+            available={!variantCompare.unavailable}
           />
         ) : null}
 
@@ -908,7 +912,7 @@ export function ListBuilder({
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
-            marks={compare.marks}
+            marks={variantCompare.marks}
           />
 
           {loadoutAvailable ? (
@@ -921,11 +925,11 @@ export function ListBuilder({
               backLabel={
                 variantsShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
               }
-              onClose={variantsShown ? () => compare.setPanelShown(false) : closePane}
+              onClose={variantsShown ? () => variantCompare.setPanelShown(false) : closePane}
               actions={
                 variantsShown ? undefined : (
                   <>
-                    {compare.comparing ? (
+                    {variantCompare.comparing ? (
                       <Button variant="ghost" size="xs" onClick={backToVariants}>
                         <ArrowLeft aria-hidden /> Variants
                       </Button>
@@ -968,9 +972,9 @@ export function ListBuilder({
                 <VariantsPanel
                   open={savedId ?? ''}
                   variants={variants}
-                  comparison={compare.comparison}
-                  pending={compare.pending && !compare.unavailable}
-                  against={compare.against}
+                  comparison={variantCompare.comparison}
+                  pending={variantCompare.pending && !variantCompare.unavailable}
+                  against={variantCompare.against}
                   hold={saving}
                   differences={differences}
                   setup={variantSetup}
