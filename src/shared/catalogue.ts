@@ -1568,12 +1568,13 @@ function vsOfferedAbilities(
     ...definitions.optionsOf(picked.unit).flatMap((option) => option.data.choices),
   ])
   for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
-  const named = new Set(abilities.map((ability) => ability.name.toLowerCase()))
+  const key = (name: string) => plainQuotes(name).toLowerCase()
+  const named = new Set(abilities.map((ability) => key(ability.name)))
   const rules = [...new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))]
   return rules.flatMap((ability) => {
     const name = names[ability] ?? ability
-    if (named.has(name.toLowerCase())) return []
-    named.add(name.toLowerCase())
+    if (named.has(key(name))) return []
+    named.add(key(name))
     return [{ id: vsAbilityId(ability), name, description: null, kind: 'wargear' as const, vsDataId: ability }]
   })
 }

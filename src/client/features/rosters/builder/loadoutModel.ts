@@ -40,8 +40,12 @@ export type LoadoutChoice = {
   ownSlot?: true
   /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
   addsOnly?: true
+  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  oneWith?: string[]
   replaces?: { name: string; count: number; points: number }[]
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
+  joint?: { choices: string[]; max: number }[]
   /** The squad answers this once for all of it, however many models carry it. */
   uniform: boolean
   owner: { id: string; name: string; profile: string | null } | null
@@ -446,6 +450,8 @@ const normalizeName = (name: string) =>
     .toLocaleLowerCase()
     .replaceAll(/\s+/g, '')
     .replaceAll(/[‘’]/g, "'")
+
+export const sameName = (one: string, other: string) => normalizeName(one) === normalizeName(other)
 
 /**
  * Whether a wargear option and a profile or rule are the same thing.

@@ -766,12 +766,13 @@ test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts 
   await card.getByRole('button', { name: /^Deathwing Terminator Squad/ }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const cyclone = 'Cyclone Missile Launcher'
   const plasma = 'Plasma Cannon'
+  // At five models the squad has room for one cyclone, a specialist the card ticks; its row is pressable only while there is room.
+  const cyclone = loadout.locator('li[aria-label="Cyclone Missile Launcher"]')
   await expect(card).toContainText('190')
   // The cyclone is carried beside the Terminator's storm bolter, and costs points.
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${cyclone}`, exact: true }).click())
-  await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
+  await waitForRosterSave(page, () => cyclone.click())
+  await expect(cyclone).toHaveAttribute('data-taken', 'true')
   await expect(card).toContainText('5x Storm Bolter')
   await expect(card).toContainText('200')
   const firingProfiles = loadout.getByRole('region', { name: /^cyclone missile launcher profiles$/i }).first()
@@ -779,19 +780,21 @@ test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts 
   await expect(firingProfiles.getByRole('heading', { name: 'Krak', exact: true })).toBeVisible()
 
   // One heavy weapon for every five models, the cyclone among them, so it is put down before a plasma cannon is taken.
-  await expect(loadout.getByRole('button', { name: `More ${plasma}`, exact: true })).toBeDisabled()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `Fewer ${cyclone}`, exact: true }).click())
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${plasma}`, exact: true }).click())
+  const swap = loadout.getByRole('combobox', { name: 'Swap a Storm Bolter' })
+  await expect(swap).toBeDisabled()
+  await waitForRosterSave(page, () => cyclone.click())
+  await swap.click()
+  await waitForRosterSave(page, () => page.getByRole('option', { name: plasma, exact: true }).click())
   await expect(loadout.getByLabel(`${plasma} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('0')
+  await expect(cyclone).not.toHaveAttribute('data-taken')
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: `Fewer ${plasma}`, exact: true }).click())
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${cyclone}`, exact: true }).click())
-  await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
-  await expect(loadout.getByLabel(`${plasma} count`, { exact: true })).toHaveText('0')
+  await waitForRosterSave(page, () => cyclone.click())
+  await expect(cyclone).toHaveAttribute('data-taken', 'true')
+  await expect(loadout.getByLabel(`${plasma} count`, { exact: true })).toHaveCount(0)
 
   await page.reload()
   await card.getByRole('button', { name: /^Deathwing Terminator Squad/ }).click()
-  await expect(loadout.getByLabel(`${cyclone} count`, { exact: true })).toHaveText('1')
+  await expect(cyclone).toHaveAttribute('data-taken', 'true')
 })
 
 /**
@@ -805,8 +808,12 @@ test('Cadian Shock Troops can take their full special weapon allowance', async (
   await page.locator('[data-unit="Cadian Shock Troops"]').getByRole('button', { name: 'Cadian Shock Troops', exact: true }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Meltagun' }).click())
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Plasma gun' }).click())
+  const swap = async (weapon: string) => {
+    await loadout.getByRole('combobox', { name: 'Swap a Lasgun' }).click()
+    await waitForRosterSave(page, () => page.getByRole('option', { name: weapon, exact: true }).click())
+  }
+  await swap('Meltagun')
+  await swap('Plasma gun')
   await expect(loadout.getByLabel('Meltagun count')).toHaveText('1')
   await expect(loadout.getByLabel('Plasma gun count')).toHaveText('1')
 
@@ -857,10 +864,14 @@ async function plagueMarineVariants(page: Page) {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   await expect(loadout.getByLabel('Plague Champion models', { exact: true })).toHaveText('1')
   await expect(loadout.getByLabel('Plague Marine models', { exact: true })).toHaveText('4')
-  const icon = 'Icon of Despair (Aura)'
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `More ${icon}`, exact: true }).click())
-  await expect(loadout.getByRole('button', { name: `More ${icon}`, exact: true })).toBeDisabled()
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'More Meltagun', exact: true }).click())
+  // The Icon is a specialist, one model's, so the card ticks it rather than counting it.
+  const icon = loadout.getByRole('button', { name: 'Icon of Despair (Aura)', exact: true })
+  await waitForRosterSave(page, () => icon.click())
+  await expect(icon).toHaveAttribute('data-taken', 'true')
+  await expect(loadout.getByRole('button', { name: 'More Icon of Despair (Aura)' })).toHaveCount(0)
+  await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
+  await waitForRosterSave(page, () => page.getByRole('option', { name: 'Meltagun', exact: true }).click())
+  await expect(loadout.getByLabel('Meltagun count')).toHaveText('1')
   await expect(card).toContainText('4x Boltgun')
   await expect(card).toContainText('Icon of Despair')
   await expect(card).toContainText('Meltagun')
@@ -873,7 +884,7 @@ async function plagueMarineVariants(page: Page) {
   await expect(card).toContainText('Meltagun')
   await expect(loadout.getByLabel('Plague Marine models', { exact: true })).toHaveText('4')
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Meltagun', exact: true }).click())
-  await waitForRosterSave(page, () => loadout.getByRole('button', { name: `Fewer ${icon}`, exact: true }).click())
+  await waitForRosterSave(page, () => icon.click())
   await expect(card).toContainText('5x Boltgun')
   await expect(card).not.toContainText('Icon of Despair')
   await expect(card).not.toContainText('Meltagun')
@@ -1019,7 +1030,8 @@ test('Plague Marine variants share a model card', async ({ page }) => {
   for (let model = 5; model < 10; model++)
     await waitForRosterSave(page, () => page.getByRole('button', { name: 'More models in Plague Marines' }).click())
   await expect(marines.getByLabel('Plague Marine models', { exact: true })).toHaveText('9')
-  await waitForRosterSave(page, () => marines.getByRole('button', { name: 'More Plague spewer', exact: true }).click())
+  await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
+  await waitForRosterSave(page, () => page.getByRole('option', { name: 'Plague spewer', exact: true }).click())
   for (let model = 10; model > 5; model--)
     await waitForRosterSave(page, () => page.getByRole('button', { name: 'Fewer models in Plague Marines' }).click())
   await expect(marines.getByLabel('Plague Marine models', { exact: true })).toHaveText('4')
