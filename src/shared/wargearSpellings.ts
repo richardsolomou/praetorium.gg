@@ -16,6 +16,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'axe-morkai': 'axe-of-morkai',
   'befouled-fangs-and-claws': 'befouled-claws-and-fangs',
   'bladed-horn': 'juggernauts-bladed-horn',
+  'bolt-rifle-focused-fire': 'bolt-rifle',
   'cavalry-sabre-clawed-limbs': 'cavalry-sabre-and-clawed-limbs',
   chainsword: 'astartes-chainsword',
   'channeler-stones': 'channeller-stones',
