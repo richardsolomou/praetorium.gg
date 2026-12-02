@@ -314,7 +314,7 @@ test('collection photos are added together and removed only after confirmation',
   expect((await maintenance.backfillThumbnails()).generated).toBeGreaterThan(0)
   expect(await objects.head(`collection-photos/${firstId}.thumbnail.webp`)).toBe(true)
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Photos of your Overlord', exact: true })).toHaveText('2')
+  await expect(page.getByRole('button', { name: 'Photos of your Overlord', exact: true })).toHaveText('2 photos')
 
   const owner = (await savedWork(page))!.owner
   const guestContext = await browser.newContext({ viewport: PHONE })
@@ -326,15 +326,18 @@ test('collection photos are added together and removed only after confirmation',
   const revalidated = await guest.request.get(new URL(second, page.url()).href, { headers: { 'If-None-Match': etag } })
   expect([revalidated.status(), await revalidated.text()]).toEqual([304, ''])
 
+  // The shelf shows the full photo, so the dialog's thumbnails are what revalidate from the cache.
   const cachedThumbnail = page.waitForRequest((request) => request.url() === new URL(first, page.url()).href)
   await page.reload()
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Photos of your Overlord', exact: true }).click())
   expect((await (await cachedThumbnail).allHeaders())['if-none-match']).toBe(`"${firstId}-thumbnail-v1"`)
-  await loaded(page.getByRole('button', { name: 'Photos of your Overlord', exact: true }).locator('img'))
+  await loaded(photo(1).locator('img'))
   const downloaded = await page.evaluate((src) => {
     const resource = performance.getEntriesByName(new URL(src, location.href).href).at(-1) as PerformanceResourceTiming
     return resource.encodedBodySize
   }, first)
   expect(downloaded).toBe(0)
+  await page.keyboard.press('Escape')
   await guest.goto(new URL(`/users/${owner}?tab=collection`, page.url()).href)
   const thumbnail = guest
     .locator('[data-collection-unit="Overlord"]')
@@ -747,7 +750,7 @@ test('photos of another build stay with the models they show and appear on that 
   await expect(gallery.getByRole('button', { name: `Immortals from ${player}’s collection`, exact: true })).toHaveCount(2)
   await page.goto('/collection')
   await expect(page.locator('[data-unit]')).toHaveCount(1)
-  await expect(card.getByRole('button', { name: 'Photos of your Necron Warriors', exact: true })).toHaveText('2')
+  await expect(card.getByRole('button', { name: 'Photos of your Necron Warriors', exact: true })).toHaveText('2 photos')
 
   await card.getByRole('button', { name: 'Actions for Necron Warriors', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Can also be…', exact: true }).click()
