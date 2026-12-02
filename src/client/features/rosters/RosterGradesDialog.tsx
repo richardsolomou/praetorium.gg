@@ -1,8 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Crosshair, Flag, Footprints, GitBranch, Shield } from 'lucide-react'
+import { Bot, Crosshair, Flag, Footprints, Gauge as GaugeIcon, GitBranch, Globe, LoaderCircle, Shield } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { buttonClass } from '../../components/buttonClass'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { gradeOf, type Grade } from '../../../core/rosterGrades'
 import { sharedRosterQuery } from '../../queries'
@@ -29,6 +32,9 @@ const CATEGORIES = [
   { key: 'resilience', label: 'Plan resilience', icon: GitBranch, area: 'md:[grid-area:resilience]' },
 ] as const
 
+/** Sharing the owner's private roster publicly, offered where built-in grades need it. */
+export type MakePublic = { start: () => void; pending: boolean; error?: unknown }
+
 export function RosterGradesDialog({
   open,
   onClose,
@@ -36,6 +42,7 @@ export function RosterGradesDialog({
   failed = false,
   assessment,
   assessmentReady = true,
+  makePublic,
 }: {
   open: boolean
   onClose: () => void
@@ -43,6 +50,7 @@ export function RosterGradesDialog({
   failed?: boolean
   assessment?: AssessmentTarget
   assessmentReady?: boolean
+  makePublic?: MakePublic
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -63,17 +71,37 @@ export function RosterGradesDialog({
               {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
             </RosterAssessment>
           ) : (
-            <div className="grid gap-3 text-sm text-dim">
-              <p>Built-in AI grades are available for public rosters and tournament examples.</p>
-              <Link
-                to="/docs/$docId"
-                params={{ docId: 'connect-an-assistant' }}
-                className="text-info underline-offset-4 hover:underline"
-                onClick={onClose}
-              >
-                Use your own assistant
-              </Link>
-            </div>
+            <PageState
+              headingLevel={2}
+              icon={GaugeIcon}
+              title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
+              explanation={
+                makePublic
+                  ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
+                  : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
+              }
+              action={
+                <div className="grid justify-items-center gap-3">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {makePublic ? (
+                      <Button disabled={makePublic.pending} onClick={makePublic.start}>
+                        {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
+                        Make public and grade
+                      </Button>
+                    ) : null}
+                    <Link
+                      to="/docs/$docId"
+                      params={{ docId: 'connect-an-assistant' }}
+                      className={buttonClass({ variant: 'outline' })}
+                      onClick={onClose}
+                    >
+                      <Bot /> Use your own assistant
+                    </Link>
+                  </div>
+                  {makePublic?.error ? <Problem error={makePublic.error} /> : null}
+                </div>
+              }
+            />
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">
@@ -91,7 +119,18 @@ export function RosterGradesDialog({
   )
 }
 
-export function SavedRosterGradesDialog({ id, guest, onClose }: { id: string; guest: GuestDraft | null; onClose: () => void }) {
+export function SavedRosterGradesDialog({
+  id,
+  guest,
+  onClose,
+  makePublic,
+}: {
+  id: string
+  guest: GuestDraft | null
+  onClose: () => void
+  /** The owner's way to share the roster publicly; offered only while it is private. */
+  makePublic?: MakePublic
+}) {
   const saved = useQuery({ ...sharedRosterQuery(id), enabled: !guest })
   return (
     <RosterGradesDialog
@@ -99,7 +138,8 @@ export function SavedRosterGradesDialog({ id, guest, onClose }: { id: string; gu
       onClose={onClose}
       loading={!guest && saved.isPending}
       failed={!guest && (saved.isError || saved.data === null)}
-      assessment={!guest && saved.data?.visibility === 'public' ? { source: 'public', id, roster: saved.data } : undefined}
+      assessment={!guest && saved.data && saved.data.visibility !== 'private' ? { source: 'public', id, roster: saved.data } : undefined}
+      makePublic={saved.data?.visibility === 'private' ? makePublic : undefined}
     />
   )
 }

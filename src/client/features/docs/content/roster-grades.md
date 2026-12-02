@@ -1,4 +1,4 @@
-Choose **Grade this roster** from the roster’s **⋮** menu or from its card on the Rosters page. For public rosters and tournament examples in the pilot, opening the dialog starts an AI assessment. Cloudflare processes the unit selections, loadouts, relevant rules and simulator results for the assessment.
+Choose **Grade this roster** from the roster’s **⋮** menu or from its card on the Rosters page. For public and unlisted rosters and tournament examples in the pilot, opening the dialog starts an AI assessment. On your own private roster, the dialog offers to make it public first. Cloudflare processes the unit selections, loadouts, relevant rules and simulator results for the assessment.
 
 ## How scores work
 

@@ -100,19 +100,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('distinguishes a server with the pilot switched off from a roster that is not public', async () => {
+it('distinguishes a server with the pilot switched off from a roster that is not shared', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', '')
   vi.stubEnv('ROSTER_AI_TOKEN', '')
   await expect(rosterAssessmentStatus(source)).resolves.toMatchObject({ disabled: true, review: null })
 })
 
-it('stops offering a review when a public roster becomes unlisted', async () => {
+it('offers a review for an unlisted roster and stops when it becomes private', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
-  sharedRoster.mockResolvedValueOnce(roster)
+  sharedRoster.mockResolvedValueOnce({ ...roster, visibility: 'unlisted' })
   await expect(rosterAssessmentStatus(source)).resolves.toEqual({ review: null, current: false, waitingForSave: false, quotaSpent: false })
 
-  sharedRoster.mockResolvedValue({ ...roster, visibility: 'unlisted' })
+  sharedRoster.mockResolvedValue({ ...roster, visibility: 'private' })
   await expect(rosterAssessmentStatus(source)).resolves.toBeNull()
   await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 404 })
 })

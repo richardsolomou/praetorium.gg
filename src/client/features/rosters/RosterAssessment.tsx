@@ -82,7 +82,7 @@ export function RosterAssessment({
         {data === null && ready ? (
           <p className="text-sm text-dim">
             {source.source === 'public'
-              ? 'The server can’t assess this roster yet. Check that the roster has synced and its sharing is set to Public.'
+              ? 'The server can’t assess this roster yet. Check that the roster has synced and its sharing is set to Public or Unlisted.'
               : 'AI assessment is unavailable for this tournament example.'}
           </p>
         ) : null}

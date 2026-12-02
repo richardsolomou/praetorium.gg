@@ -912,7 +912,22 @@ export function RosterLibraryPage({
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      {grading ? <SavedRosterGradesDialog id={grading} guest={guest} onClose={() => setGrading(null)} /> : null}
+      {grading ? (
+        <SavedRosterGradesDialog
+          id={grading}
+          guest={guest}
+          onClose={() => setGrading(null)}
+          makePublic={
+            guest
+              ? undefined
+              : {
+                  start: () => actions.access.mutate({ id: grading, visibility: 'public' }),
+                  pending: actions.access.isPending && actions.access.variables?.id === grading,
+                  error: actions.access.isError && actions.access.variables?.id === grading ? actions.access.error : undefined,
+                }
+          }
+        />
+      ) : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>

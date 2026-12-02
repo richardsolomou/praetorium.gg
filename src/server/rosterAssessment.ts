@@ -59,13 +59,14 @@ function configuration() {
   return account && token ? { account, token } : null
 }
 
-async function savedPublicRoster(id: string) {
+/** Anyone holding an unlisted roster's link can already open it, so its owner has shared it as far as grading needs. */
+async function savedSharedRoster(id: string) {
   const roster = await app().service.rosterService.sharedRoster(id)
-  return roster?.visibility === 'public' ? roster : null
+  return roster && roster.visibility !== 'private' ? roster : null
 }
 
 async function publicRoster(source: AssessmentSource) {
-  if (source.source === 'public') return savedPublicRoster(source.id)
+  if (source.source === 'public') return savedSharedRoster(source.id)
   const found = await app().winningLists.list(source.id)
   return found ? { ...found.draft, pointsBudget: found.draft.pointsBudget ?? null } : null
 }
