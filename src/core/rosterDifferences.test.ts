@@ -119,13 +119,16 @@ describe('how a variant differs from its base', () => {
     })
   })
 
-  it('reads a unit naming the list's own book, or stamped with the rules version it was converted from, as unchanged', () => {
+  it("reads a unit naming the list's own book, or stamped with the rules version it was converted from, as unchanged", () => {
     const stamped = { ...warriors, catalogueId: 'necrons', rulesVersion: 'previous' }
     expect(sameRoster(rosterDifferences(list([warriors]), list([stamped])))).toBe(true)
   })
 
   it('finds a detachment change beside a detachment the base saved twice', () => {
-    expect(rosterDifferences(list([], { detachmentIds: ['awakened', 'awakened'] }), list([], { detachmentIds: ['awakened', 'hypercrypt'] })).setup).toEqual(['detachment'])
+    expect(
+      rosterDifferences(list([], { detachmentIds: ['awakened', 'awakened'] }), list([], { detachmentIds: ['awakened', 'hypercrypt'] }))
+        .setup,
+    ).toEqual(['detachment'])
   })
 
   it('calls the same faction in another rules version a version change, and still compares its units', () => {
