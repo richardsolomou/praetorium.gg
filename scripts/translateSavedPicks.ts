@@ -26,7 +26,7 @@ import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/save
 import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
-import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
+import { leaves, vsSpelling, withoutCarried } from '../src/shared/wargearSpellings'
 import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, sorted, vsBag } from '../src/shared/vsDataSolver'
 
 /**
@@ -300,6 +300,7 @@ function translate({
   const target: Bag = new Map()
   for (const { name, count } of wargearOf(built.selection, loaded.index))
     if (!specials.has(wargearKey(name))) add(target, vsSpelling(name, known), count)
+  withoutCarried(target, known)
   const delta = new Map(target)
   for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit

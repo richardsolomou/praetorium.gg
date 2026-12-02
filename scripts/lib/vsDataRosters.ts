@@ -7,7 +7,7 @@ import { buildUnit } from '../../src/core/roster'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { wargearOf } from '../../src/core/wargear'
 import { wargearKey } from '../../src/core/wargearNames'
-import { leaves, vsSpelling } from '../../src/shared/wargearSpellings'
+import { leaves, vsSpelling, withoutCarried } from '../../src/shared/wargearSpellings'
 import { same } from '../../src/shared/vsDataModelNames'
 import { vsModels } from '../../src/shared/importedVsPicks'
 import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
@@ -265,6 +265,7 @@ function wargearSelections(
     if (specials.has(wargearKey(name))) continue
     add(bag, vsSpelling(name, known), count)
   }
+  withoutCarried(bag, known)
   const delta = new Map(bag)
   for (const [name, n] of base) add(delta, name, -n)
   return delta.size ? selectionsFor(definitions, read, delta) : {}
