@@ -1,9 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { type MouseEvent, useId, useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { variantName } from '../../../core/rosterVariants'
@@ -132,15 +131,13 @@ export function VariantsPanel({
 }
 
 /**
- * The strip under the header while comparing: which list the marks are against, whether they show, a way back to the
- * Variants panel once it is put away, and Done, which leaves comparing.
+ * The strip under the header while comparing: which list the marks are against, a way back to the Variants panel once
+ * it is put away, and Done, which leaves comparing.
  */
 export function CompareStrip({
   variants,
   against,
   onAgainst,
-  marks,
-  onMarks,
   panelShown,
   onShowPanel,
   onDone,
@@ -149,14 +146,11 @@ export function CompareStrip({
   variants: readonly RosterVariant[]
   against: string
   onAgainst: (id: string) => void
-  marks: boolean
-  onMarks: (shown: boolean) => void
   panelShown: boolean
   onShowPanel: () => void
   onDone: () => void
   available: boolean
 }) {
-  const marksId = useId()
   return (
     // It sits above the roster's own scroll area, so it stays in view while the roster scrolls beneath it.
     <div
@@ -165,31 +159,25 @@ export function CompareStrip({
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
       {available ? (
-        <>
-          <span className="flex items-center gap-2">
-            Showing changes from
-            <Select
-              items={variants.map((variant, index) => ({ value: variant.id, label: memberLabel(index) }))}
-              value={against}
-              onValueChange={(value) => value && onAgainst(value)}
-            >
-              <SelectTrigger size="sm" aria-label="Showing changes from">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {variants.map((variant, index) => (
-                  <SelectItem key={variant.id} value={variant.id}>
-                    {memberLabel(index)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </span>
-          <span className="flex items-center gap-2">
-            <Switch id={marksId} checked={marks} onCheckedChange={onMarks} />
-            <label htmlFor={marksId}>Show changes</label>
-          </span>
-        </>
+        <span className="flex items-center gap-2">
+          Showing changes from
+          <Select
+            items={variants.map((variant, index) => ({ value: variant.id, label: memberLabel(index) }))}
+            value={against}
+            onValueChange={(value) => value && onAgainst(value)}
+          >
+            <SelectTrigger size="sm" aria-label="Showing changes from">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {variants.map((variant, index) => (
+                <SelectItem key={variant.id} value={variant.id}>
+                  {memberLabel(index)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </span>
       ) : (
         <span>Comparing with another list needs a connection.</span>
       )}

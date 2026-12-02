@@ -825,8 +825,6 @@ export function ListBuilder({
             variants={variants}
             against={compare.against}
             onAgainst={compare.setAgainst}
-            marks={compare.marksShown}
-            onMarks={compare.setMarksShown}
             panelShown={variantsShown || showing === 'loadout'}
             onShowPanel={backToVariants}
             onDone={compare.stop}

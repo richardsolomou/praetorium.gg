@@ -33,7 +33,6 @@ export function useVariantCompare({
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
   const comparing = Boolean(savedId && requested && variants.length > 1)
   const against = variants.some((variant) => variant.id === requested) ? requested! : (variants[0]?.id ?? '')
-  const [marksShown, setMarksShown] = useState(true)
   // A phone starts on the marked roster and opens the panel from the strip; a wide screen shows both at once.
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
@@ -74,9 +73,9 @@ export function useVariantCompare({
 
   const reference = variants.findIndex((variant) => variant.id === against)
   const marks = useMemo((): RosterMarks | null => {
-    if (!comparing || !marksShown || !comparison || !live || reference < 0 || reference === open) return null
+    if (!comparing || !comparison || !live || reference < 0 || reference === open) return null
     return comparison.members[reference]!.compared ? rosterMarks(comparison, open, reference) : null
-  }, [comparing, comparison, live, marksShown, open, reference])
+  }, [comparing, comparison, live, open, reference])
 
   return {
     comparing,
@@ -91,8 +90,6 @@ export function useVariantCompare({
     pending: query.isPending,
     unavailable: !comparison && (query.isError || (query.isPending && isOffline())),
     marks,
-    marksShown,
-    setMarksShown,
     panelShown,
     setPanelShown,
   }
