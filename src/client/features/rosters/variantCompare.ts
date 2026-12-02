@@ -116,6 +116,14 @@ function extraOf(from: readonly string[], than: readonly string[]) {
   })
 }
 
+/** The words for a setup change that names nothing, shared by the Variants panel and the library's variant rows. */
+export const SETUP_WORDS = {
+  faction: 'Faction changed',
+  version: 'Rules version changed',
+  disposition: 'Disposition changed',
+  rules: 'Format rules changed',
+} as const
+
 /** The setup a list changes from the base's, in a few words each. */
 function setupParts(member: Member, base: Member) {
   // The detachments it takes or borrows more often than the base, and the base's it holds less often, so a dropped borrow
@@ -123,12 +131,9 @@ function setupParts(member: Member, base: Member) {
   const gained = extraOf(member.detachments, base.detachments).map((name) => `+ ${name}`)
   const dropped = extraOf(base.detachments, member.detachments).map((name) => `− ${name}`)
   const said = {
-    faction: 'Faction changed',
-    version: 'Rules version changed',
+    ...SETUP_WORDS,
     size: `${member.budget} points`,
     detachment: `Detachment: ${[...gained, ...dropped].join(', ') || member.detachments.join(' + ') || 'none'}`,
-    disposition: 'Disposition changed',
-    rules: 'Format rules changed',
   }
   return member.setup.map((change) => said[change])
 }

@@ -231,7 +231,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
   await expect(second).toHaveAttribute('data-variant', 'true')
   // A variant in the library is named by its place in its group and reads its changes as the Variants panel does.
-  await expect(second.getByText('Variant 2', { exact: true })).toBeVisible()
+  await expect(second.locator('[data-slot="variant-heading"]')).toHaveText('Variant 2')
   await expect(second.locator('[data-slot="roster-differences"]')).toHaveText('+ Lychguard')
   await expect
     .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))

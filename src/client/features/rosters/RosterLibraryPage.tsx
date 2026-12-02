@@ -434,13 +434,15 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
-    // A variant is named by its place in its group, as the editor's Variants panel names it, whatever order the library sorts.
+    // A variant is named by its place in its whole group, as the editor's Variants panel names it, whatever the library sorts,
+    // pages or archives onto another card.
+    const key = head.roster.baseRosterId ?? head.roster.id
     const group = orderVariantGroup(
-      [head, ...variants].map(({ roster }) => roster),
-      head.roster.id,
+      saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
+      key,
     )
     const headingOf = (roster: SavedRoster) => {
-      const at = group.indexOf(roster)
+      const at = group.findIndex((member) => member.id === roster.id)
       return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
     }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (

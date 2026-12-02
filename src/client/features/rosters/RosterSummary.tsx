@@ -329,7 +329,7 @@ export function RosterVariantSummary({
         <CornerDownRight className="size-4 text-faint" aria-hidden />
       )}
       <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">
-        {heading ?? title}
+        <span data-slot="variant-heading">{heading ?? title}</span>
         {heading && heading !== title ? <span className="sr-only">, {title}</span> : null}
       </span>
       <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">

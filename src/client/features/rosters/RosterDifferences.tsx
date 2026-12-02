@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { type NamedRosterDifferences, sameRoster } from '../../../core/rosterDifferences'
 import { dispositionTone } from '../../components/rosterSetup'
 import { countLabel } from '../../text'
+import { SETUP_WORDS } from './variantCompare'
 
 type UnitChange = NamedRosterDifferences['added'][number]
 
@@ -162,7 +163,7 @@ function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; 
   )
 }
 
-type LinePart = { key: string; tone: string; text: ReactNode }
+type LinePart = { key: string; tone: string; text: ReactNode; said?: string }
 
 /**
  * A variant's changes from its base in one line, worded as the Variants panel words them: its setup, then each datasheet it
@@ -175,18 +176,19 @@ export function RosterDifferenceLine({ differences, setup }: { differences: Name
   const { added, removed } = differences.detachments
   const detachment = [...added.map((id) => `+ ${named(id)}`), ...removed.map((id) => `− ${named(id)}`)].join(', ')
   const parts: (LinePart | null)[] = [
-    changed.has('faction') && setup.factionName ? { key: 'faction', tone: 'text-info', text: setup.factionName } : null,
+    changed.has('faction') ? { key: 'faction', tone: 'text-info', text: SETUP_WORDS.faction } : null,
     changed.has('detachment')
       ? { key: 'detachment', tone: 'text-info', text: detachment ? `Detachment: ${detachment}` : 'Borrowed detachment changed' }
       : null,
-    changed.has('disposition') && setup.disposition ? { key: 'disposition', tone: 'text-info', text: setup.disposition.name } : null,
-    changed.has('version') ? { key: 'version', tone: 'text-info', text: 'Rules version changed' } : null,
-    changed.has('rules') ? { key: 'rules', tone: 'text-info', text: 'Rules changed' } : null,
+    changed.has('disposition') ? { key: 'disposition', tone: 'text-info', text: SETUP_WORDS.disposition } : null,
+    changed.has('version') ? { key: 'version', tone: 'text-info', text: SETUP_WORDS.version } : null,
+    changed.has('rules') ? { key: 'rules', tone: 'text-info', text: SETUP_WORDS.rules } : null,
     ...differences.added.map((unit) => ({ key: `+${unit.name}`, tone: 'text-achieved', text: `+ ${counted(unit)}` })),
     ...differences.removed.map((unit) => ({ key: `−${unit.name}`, tone: 'text-destructive', text: `− ${counted(unit)}` })),
     ...(differences.changed ?? []).map((unit) => ({
       key: `~${unit.name}`,
       tone: 'text-info',
+      said: `${counted(unit)} changed`,
       text: (
         <>
           {counted(unit)}
@@ -200,8 +202,10 @@ export function RosterDifferenceLine({ differences, setup }: { differences: Name
       : null,
   ]
   const shown = parts.filter((part): part is LinePart => part !== null)
+  // The whole line on hover, since a long one is cut short; the row's link already reads all of it out.
+  const full = shown.map((part) => part.said ?? part.text).join(' · ')
   return (
-    <span data-slot="roster-differences" className="block min-w-0 truncate text-xs">
+    <span data-slot="roster-differences" className="block min-w-0 truncate text-xs" title={full || undefined}>
       {shown.length ? (
         shown.map((part, at) => (
           <span key={part.key}>
