@@ -56,6 +56,7 @@ import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
 import { abilitiesAgree, bearerSaveLines, parityListing } from './lib/choiceParity'
+import { carriedKeywords } from './lib/carriedKeywords'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -122,8 +123,11 @@ const price = (catalogueId: string, entryId: string, detachmentIds: string[], mo
  * conditional keyword (Shadow Legion) and allegiances (Undivided) instead: they say nothing about the datasheet a player sees.
  */
 const legalityCategory = (keyword: string) => keyword.startsWith('allies') || ['shadowlegion', 'undivided'].includes(keyword)
-const keywordsOf = (unit: Priced | undefined) =>
-  [...new Set((unit?.keywords ?? []).map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+const keywordsOf = (keywords: readonly string[] = []) =>
+  [...new Set(keywords.map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+/** A catalogue pick's keywords: its unit's, and those its carried wargear gives. */
+const bsdataKeywordsOf = (catalogueId: string, pick: RosterPick, unit = priceOf(catalogueId, pick)) =>
+  keywordsOf([...(unit?.keywords ?? []), ...carriedKeywords(loaded, catalogueId, pick)])
 
 /** Differences where VS Data follows the app, which leave a datasheet VS-native. */
 const LISTED_SIZES = 'sizes the field manual lists'
@@ -774,7 +778,6 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
 
-    // VS Data's options grant no keywords yet, so a datasheet whose BSData keywords follow its wargear keeps BSData.
     count('keywords')
     // A catalogue datasheet that stands for one of a VS Data unit's allegiances, as one Soul Grinder datasheet per god does,
     // is compared with the VS pick taking that allegiance.
@@ -784,15 +787,17 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const fromModels = new Set(
       definitions.modelsOf(unitId).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []).map(same) : [])),
     )
-    const bsKeywords = keywordsOf(plain)
-    const vsKeywords = keywordsOf(priceOf(faction.id, { entryId, vs: { models: {}, options: {}, ...firstPick } }))
-      .split(',')
-      // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
-      .filter(
-        (keyword) =>
-          (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsKeywords.split(',').includes(keyword),
-      )
-      .join()
+    const bsKeywords = bsdataKeywordsOf(faction.id, { entryId }, plain)
+    const vsKeywordsOf = (pick: RosterPick, bs: string) =>
+      keywordsOf(priceOf(faction.id, pick)?.keywords)
+        .split(',')
+        // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
+        .filter(
+          (keyword) =>
+            (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bs.split(',').includes(keyword),
+        )
+        .join()
+    const vsKeywords = vsKeywordsOf({ entryId, vs: { models: {}, options: {}, ...firstPick } }, bsKeywords)
     if (vsKeywords !== bsKeywords) differ('keywords', unitId, `BSData ${bsKeywords}, VS Data ${vsKeywords}`)
     // A VS pick's datasheet (characteristics and abilities) is read from its catalogue tree, which follows the pick's VS
     // Data choices through the options map (`vsShellSpreads`), with the abilities VS Data's links hold for it in place of
@@ -901,6 +906,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const plainSheet = sheetOf({ entryId })
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
     const catalogueOption = (key: string, optionId: string, name: string) => ({
+      key,
+      optionId,
       name,
       pick:
         (choiceAt.get(key)?.room ?? 1) > 1
@@ -914,18 +921,31 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           .filter((option) => option.count === 0 && option.max > 0)
           .map((option) => catalogueOption(choice.key, option.id, option.name)),
       )
-    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
-    // allegiance, not its wargear.
-    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
-    const granting = optionPicks.flatMap(({ name: option, pick }) =>
-      sworn(option) || keywordsOf(priceOf(faction.id, pick)) === keywordsOf(plain) ? [] : [option],
-    )
-    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const shell = vsShellIn(loaded, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },
     })
+    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
+    // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where the VS Data choice standing
+    // for it, by the options map or by name, changes VS Data's alike, as a Spotter in place of a Flare launcher takes Smoke
+    // from both.
+    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
+    const standingFor = (key: string, optionId: string, name: string) =>
+      vsUnitOptions(definitions, first).flatMap((option) =>
+        option.choices.flatMap((choice) =>
+          shell?.[option.id]?.[choice.id]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId) ||
+          same(definitions.get('wargear', choice.id)?.name ?? '') === same(name)
+            ? [vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })]
+            : [],
+        ),
+      )
+    const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
+      const bs = bsdataKeywordsOf(faction.id, pick)
+      if (sworn(option) || bs === bsKeywords) return []
+      return standingFor(key, optionId, option).some((taken) => vsKeywordsOf(vsPickOf(taken), bs) === bs) ? [] : [option]
+    })
+    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
     if (!agrees(first, plainSheet)) changing.push('the default loadout')
     for (const option of vsUnitOptions(definitions, first))
