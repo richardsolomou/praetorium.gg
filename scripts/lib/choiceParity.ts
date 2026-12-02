@@ -9,11 +9,11 @@ export type ListedDatasheet = { catalogueId: string; entryId: string; unitId: st
  * The datasheets to compare, as main compared them: each entry once, by the first catalogue listing it, or by its own
  * book's where one does, as an ally's Detachments are not the roster's. An entry several books print as their own (the
  * Ministorum Priests' one BSData entry) is compared once for each unit that owns it, leaving out the units for which it
- * is another book's datasheet taken in (not `direct`) where they have an entry of their own.
+ * is another book's datasheet taken in (not `direct`) where their own book prints an entry of theirs.
  */
 export function parityListing(listed: Iterable<ListedDatasheet>) {
   const rows = [...listed]
-  const hasOwnEntry = new Set(rows.flatMap((row) => (row.direct ? [row.unitId] : [])))
+  const hasOwnEntry = new Set(rows.flatMap((row) => (row.own && row.direct ? [row.unitId] : [])))
   const owned = new Set(rows.flatMap((row) => (row.own ? [row.entryId] : [])))
   const listing = new Map<string, { catalogueId: string; entryId: string; unitId: string }>()
   const listedEntries = new Set<string>()
