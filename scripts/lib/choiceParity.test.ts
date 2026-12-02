@@ -89,3 +89,25 @@ it('compares an entry no book prints as its own once, by the first catalogue lis
   ])
   expect(entriesOf(listing, 'titan-legions.reaver-titan')).toEqual([])
 })
+
+it('compares a unit by its own entry when its only direct entry is another catalogue’s ally, which is compared as another unit', () => {
+  const listing = parityListing([
+    { catalogueId: 'x', entryId: 'E2', unitId: 'W', own: false, direct: false },
+    { catalogueId: 'y', entryId: 'E2', unitId: 'U', own: false, direct: true },
+    { catalogueId: 'z', entryId: 'E1', unitId: 'U', own: true, direct: false },
+  ])
+  expect(entriesOf(listing, 'U')).toEqual(['E1'])
+})
+
+it('leaves out an ally row of an entry a book prints as its own', () => {
+  const listing = parityListing([
+    { catalogueId: 'a', entryId: 'E', unitId: 'A', own: true, direct: true },
+    { catalogueId: 'b', entryId: 'E', unitId: 'B', own: false, direct: true },
+  ])
+  expect(entriesOf(listing, 'B')).toEqual([])
+})
+
+it('keeps a bearer’s line that carries no invulnerable save', () => {
+  const plain = { ...veteran('5'), values: veteran('5').values.filter((value) => value.name !== 'InSv') }
+  expect(bearerSaveLines([plain], [veteranLine], shield).size).toBe(0)
+})
