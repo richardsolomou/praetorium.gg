@@ -557,7 +557,7 @@ Created with newrecruit.eu v36.47`,
     )
   })
 
-  const officialApp = (faction: string, unit: string) => `Imported (2,000 Points)
+  const officialApp = (faction: string, unit: string, dataVersion = 995) => `Imported (2,000 Points)
 
 ${faction}
 Strike Force (2,000 Points)
@@ -566,7 +566,7 @@ OTHER DATASHEETS
 
 ${unit}
 
-Exported with App Version: v2.8.1 (1), Data Version: v995`
+Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 
   // Lists that placed at tournaments, each placing wargear where the catalogue nests or shares it.
   it.each([
@@ -855,12 +855,17 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   • 5x Bullgryn
      ◦ 5x Brute Shield
      ◦ 5x Bullgryn maul`
-    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'))).unplaced
+    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild!)).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
   it("leaves the points of an export from older app data to that data's own prices", () => {
     const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  it("leaves the points of an export from newer app data to that data's own prices", () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1)).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
@@ -1120,6 +1125,18 @@ Created with newrecruit.eu v36.47`
     expect(wargear(file, 'Crisis Starscythe Battlesuits')).toEqual(
       expect.arrayContaining(['3x twin pulse carbine', '2x shield drone', '1x marker drone']),
     )
+  })
+
+  it('reports a Crisis squad that came in with fewer of the Shield Drones New Recruit lists', () => {
+    const file = newRecruit(
+      "Xenos - T'au Empire",
+      `3x Crisis Sunforge Battlesuits (125 pts)
+• 1x Crisis Sunforge Shas’vre: Marker Drone, Shield Drone, 2x Fusion blaster, Battlesuit fists
+• 2x Crisis Sunforge Shas’ui: 2 with Gun Drone, Shield Drone, Battlesuit fists, 2x Fusion blaster`,
+    )
+    expect(onServer(file).unplaced).toEqual([
+      { unit: 'Crisis Sunforge Battlesuits', choices: [{ name: '3x Shield Drone', reason: 'it came in as 2x Shield Drone' }] },
+    ])
   })
 
   it('gives each Harlequin Player only their own weapons', () => {
