@@ -156,23 +156,18 @@ export function summaryOf(comparison: Comparison, member: Member, base: Member):
     if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added, datasheet })
     if (removed.length)
       parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`, units: removed.length, datasheet })
-    const changed = units.filter((marked) => marked.mark === 'changed')
-    // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line.
+    // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line;
+    // each unit's change is still said in full.
+    const changed = units.flatMap((marked) => {
+      if (marked.mark !== 'changed') return []
+      const { models } = marked.change
+      const [first] = changedParts(marked.from, marked.unit, marked.change)
+      const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
+      return [`${name} ${text}`.trim()]
+    })
     if (changed.length > 1)
-      parts.push({
-        tone: 'changed',
-        text: `${name} ×${changed.length}`,
-        said: `${name} ×${changed.length} changed`,
-        units: changed.length,
-        datasheet,
-      })
-    else
-      for (const marked of changed) {
-        const { models } = marked.change
-        const [first] = changedParts(marked.from, marked.unit, marked.change)
-        const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
-        parts.push({ tone: 'changed', text: `${name} ${text}`.trim(), units: 1, datasheet })
-      }
+      parts.push({ tone: 'changed', text: `${name} ×${changed.length}`, said: changed.join(', '), units: changed.length, datasheet })
+    else if (changed.length) parts.push({ tone: 'changed', text: changed[0]!, units: 1, datasheet })
   }
   return parts
 }

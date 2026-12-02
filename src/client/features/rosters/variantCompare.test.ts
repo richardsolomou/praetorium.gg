@@ -39,4 +39,27 @@ describe('what the panel says a list changes from the base', () => {
       { tone: 'changed', text: 'Detachment: + Annihilation Legion, − Hypercrypt Legion (borrowed)' },
     ])
   })
+
+  it("names a datasheet's changed squads as one part, saying each change", () => {
+    const member = (id: string, models: number): Member => ({
+      id,
+      points: 2000,
+      budget: 2000,
+      detachments: [],
+      setup: [],
+      units: { ':warriors': [unit(0, models), unit(1, models)] },
+    })
+    const base = member('base', 10)
+    const variant = member('variant', 20)
+    const comparison: Comparison = { total: 2, datasheets, members: [base, variant] }
+    expect(summaryOf(comparison, variant, base)).toEqual([
+      {
+        tone: 'changed',
+        text: 'Necron Warriors ×2',
+        said: 'Necron Warriors 10 → 20 models, Necron Warriors 10 → 20 models',
+        units: 2,
+        datasheet: ':warriors',
+      },
+    ])
+  })
 })

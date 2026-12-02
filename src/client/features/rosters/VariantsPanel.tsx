@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { ChangeSummary, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
+import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
@@ -118,7 +118,7 @@ export function VariantsPanel({
             ) : differences && variant.id === open ? (
               // The device's own changes are the open list's, from its base, so no other list shows them.
               <span className="mt-1 block">
-                <RosterDifferenceLine differences={differences} setup={setup} />
+                <RosterDifferenceChips differences={differences} setup={setup} />
               </span>
             ) : null}
           </Link>
