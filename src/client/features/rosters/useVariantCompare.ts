@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
@@ -6,6 +6,7 @@ import { comparedPicks } from '../../../shared/comparedPicks'
 import { isOffline } from '../../offline/reads'
 import { useMediaQuery } from '../../useMediaQuery'
 import { LOADOUT_INLINE } from './builder/useRosterPanes'
+import { rosterVariantComparisonKey } from '../../queries/queryKeys'
 import { rosterVariantComparisonQuery } from '../../queries/rosters'
 import type { KeyedPick } from './rosterPicks'
 import type { RosterVariant } from './RosterVariantMenu'
@@ -60,6 +61,7 @@ export function useVariantCompare({
   retryPrice: () => void
 }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
   const comparing = Boolean(savedId && requested && variants.length > 1)
   // A list is never compared with itself: one carried over from the list compared with before falls back to the default.
@@ -133,13 +135,15 @@ export function useVariantCompare({
   const gone = Boolean(comparing && query.data && !query.isPlaceholderData && !reference)
   const replacement =
     against !== fallback ? fallback : query.data?.members.find((member) => member.id !== savedId && member.id !== against)?.id
+  // A group the read finds holds only the open list, such as after its last variant split off, has nothing to compare.
   useEffect(() => {
-    if (gone && replacement) setAgainst(replacement)
+    if (gone) setAgainst(replacement)
   }, [gone, replacement, setAgainst])
 
   const status = ((): CompareStatus => {
     if (!comparison && isOffline()) return 'offline'
     if (!builtAsSaved) return 'unbuilt'
+    if (priceFailed) return 'unpriced'
     if (!comparison) return query.isError ? 'failed' : 'loading'
     // With no price of the open list yet, or only one from before a list was taken in whole, the marks wait for its price.
     if (!live || live.takenIn !== takenIn) return priceFailed ? 'unpriced' : 'loading'
@@ -160,6 +164,17 @@ export function useVariantCompare({
     comparison,
     status,
     retry: () => (status === 'unpriced' ? retryPrice() : void query.refetch()),
+    /**
+     * Puts the group as read on screen for another list of it before that list opens, so its marks and panel show at once;
+     * stale from the start, so the opened list reads its own group afresh.
+     */
+    seed: (target: string, targetAgainst: string) => {
+      const data = query.data
+      const key = rosterVariantComparisonKey(target, targetAgainst)
+      if (!data || queryClient.getQueryData(key)) return
+      if (!data.members.some((member) => member.id === target) || !data.members.some((member) => member.id === targetAgainst)) return
+      queryClient.setQueryData(key, data, { updatedAt: 0 })
+    },
     marks,
     panelShown,
     setPanelShown,

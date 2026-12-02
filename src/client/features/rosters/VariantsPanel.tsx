@@ -70,6 +70,7 @@ export function VariantsPanel({
   differences,
   setup,
   onShowOpen,
+  onOpenOther,
 }: {
   open: string
   variants: readonly RosterVariant[]
@@ -83,8 +84,11 @@ export function VariantsPanel({
   setup: VariantSetup
   /** Where the panel covers the roster, as on a phone, choosing the open list puts the panel away to show its roster. */
   onShowOpen?: () => void
+  /** As another list opens, so the editor can carry what it keeps across and the list's comparison is on screen at once. */
+  onOpenOther?: (id: string, against: string) => void
 }) {
   const [notice, setNotice] = useState(false)
+  const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
   const heading = (variant: RosterVariant, index: number) => (
     <>
       <span className="flex items-baseline justify-between gap-2">
@@ -116,12 +120,15 @@ export function VariantsPanel({
             to="/rosters/$id"
             params={{ id: variant.id }}
             // The list opened keeps being compared with the same one, unless it is that one.
-            search={{ compare: variant.id === against ? defaultAgainst(variants, variant.id) : against }}
+            search={{ compare: compareFor(variant.id) }}
+            // Loaded as the pointer rests on it or it takes focus, so choosing it opens it at once.
+            preload="intent"
             aria-current={variant.id === open ? 'page' : undefined}
             aria-disabled={hold || undefined}
             onClick={(event: MouseEvent) => {
               if (hold || variant.id === open) event.preventDefault()
               if (!hold && variant.id === open) onShowOpen?.()
+              if (!hold && variant.id !== open) onOpenOther?.(variant.id, compareFor(variant.id))
             }}
             className={ENTRY}
           >

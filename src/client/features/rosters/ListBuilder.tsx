@@ -47,6 +47,7 @@ import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
 import { useVariantCompare } from './useVariantCompare'
+import { keepAcrossSwitch, keptAcrossSwitch } from './variantSwitch'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
@@ -220,8 +221,10 @@ export function ListBuilder({
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
-  const [pickerQuery, setPickerQuery] = useState('')
-  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(new Set())
+  // A list opened from the Variants panel takes up the picker's search and filters, and the roster's scroll, where the last left them.
+  const [carried] = useState(() => keptAcrossSwitch(initial.id))
+  const [pickerQuery, setPickerQuery] = useState(carried?.query ?? '')
+  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(() => new Set(carried?.filters))
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
     enabled: Boolean(catalogueId) && initialFaction?.id !== catalogueId,
@@ -521,6 +524,15 @@ export function ListBuilder({
     priceFailed,
     retryPrice,
   })
+  const rosterScroller = () => document.querySelector<HTMLElement>('[data-roster-builder] [data-slot="roster-units"]')
+  // The roster scrolls back to where the list that opened this one left it, once its units are drawn.
+  const scrollRestored = useRef(false)
+  useLayoutEffect(() => {
+    if (!carried || scrollRestored.current || !cards.length) return
+    scrollRestored.current = true
+    const scroller = rosterScroller()
+    if (scroller) scroller.scrollTop = carried.scrollTop
+  }, [cards.length, carried])
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (
@@ -719,6 +731,16 @@ export function ListBuilder({
     variantCompare.comparing &&
     variantCompare.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
+  const openOther = (target: string, against: string) => {
+    keepAcrossSwitch({
+      target,
+      scrollTop: rosterScroller()?.scrollTop ?? 0,
+      query: pickerQuery,
+      filters: [...pickerFilters],
+      at: Date.now(),
+    })
+    variantCompare.seed(target, against)
+  }
   const backToVariants = () => {
     closePane()
     setSelected(null)
@@ -989,6 +1011,7 @@ export function ListBuilder({
                   differences={differences}
                   setup={variantSetup}
                   onShowOpen={variantCompare.inline ? undefined : () => variantCompare.setPanelShown(false)}
+                  onOpenOther={openOther}
                 />
               ) : preview ? (
                 <>
