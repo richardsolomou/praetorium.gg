@@ -288,7 +288,8 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const against = page.getByRole('combobox', { name: 'Showing changes from' })
   await against.click()
   await page.getByRole('option', { name: 'Variant 2' }).click()
-  await expect(against).toHaveText('Variant 2')
+  // The select's chevron carries a text glyph, so its text holds more than the list's name.
+  await expect(against).toContainText('Variant 2')
   await expect(lychguardTag).toBeHidden()
   await expect(page.locator('[data-compare-strip]').getByRole('status')).toHaveCount(0)
   await expect(page.getByText(/^(Added|Changed|Removed)$/)).toHaveCount(0)
