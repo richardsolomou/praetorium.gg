@@ -71,4 +71,4 @@ it('gives a wargear rule no heading when it only repeats its option’s name, sp
         }),
       ),
     ),
-  ).not.toContain('eyebrow'))
+  ).not.toContain('Pech'))

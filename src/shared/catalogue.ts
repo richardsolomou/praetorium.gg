@@ -1568,8 +1568,7 @@ function vsOfferedAbilities(
     ...definitions.optionsOf(picked.unit).flatMap((option) => option.data.choices),
   ])
   for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
-  // VS Data spells some names with a curly apostrophe the catalogue prints straight, as a Kroot Farstalker's Pech'ra.
-  const key = (name: string) => name.toLowerCase().replaceAll('’', "'")
+  const key = (name: string) => plainQuotes(name).toLowerCase()
   const named = new Set(abilities.map((ability) => key(ability.name)))
   const rules = [...new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))]
   return rules.flatMap((ability) => {

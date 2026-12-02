@@ -1063,7 +1063,7 @@ it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data sp
     vsAtSelection: { 0: { unit: 'host.stalkers', models: {}, options: {} } },
     everyWargearAbility: true,
   })?.abilities
-  expect(offered?.filter((ability) => /^pech/i.test(ability.name))).toHaveLength(1)
+  expect(offered?.filter((offer) => /^pech/i.test(offer.name))).toHaveLength(1)
 })
 
 describe('the stat lines a VS pick’s carried wargear changes for some of a line’s models', () => {
