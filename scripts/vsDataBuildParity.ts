@@ -20,7 +20,8 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { same } from '../src/shared/vsDataModelNames'
-import { ARTICLE, vsSpelling, withoutCarried } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
+import { pricedModelCount } from '../src/shared/importedVsPicks'
 import { wargearKey } from '../src/core/wargearNames'
 
 const { values, positionals } = parseArgs({
@@ -64,7 +65,7 @@ function priced(list: { catalogueId: string; detachmentIds: string[] }, pick: Ro
   return price?.units[0] ?? null
 }
 
-function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean): Facts {
+function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean, unitId = ''): Facts {
   const countOf = (choiceKey: string, optionId: string) =>
     unit.choices.find((choice) => choice.key === choiceKey)?.options.find((option) => option.id === optionId)?.count ?? 0
   const kinds = new Map<string, number>()
@@ -80,7 +81,10 @@ function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean): Facts 
     const key = vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, vsKeys)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
-  if (!vs) withoutCarried(wargear, vsKeys)
+  if (!vs) {
+    withoutCarried(wargear, vsKeys)
+    withoutBsdataExtras(wargear, unitId, unit.size.models, pricedModelCount(unit))
+  }
   const sorted = (entries: Iterable<[string, number]>) =>
     [...entries]
       .filter(([, n]) => n !== 0)
@@ -146,7 +150,7 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
   }
   datasheets++
   const vsKeys = new Set(definitions.all('wargear').map((wargear) => wargearKey(wargear.name).replace(ARTICLE, '')))
-  const bsFacts = factsOf(bsdataDefault, vsKeys, false)
+  const bsFacts = factsOf(bsdataDefault, vsKeys, false, unitId)
 
   const first = vsFirstFielding(definitions, unitId)
   const firstPriced = priced(list, { entryId, vs: vsPick(first) })
@@ -210,7 +214,7 @@ for (const [entryId, entry] of Object.entries(map).slice(0, values.limit ? Numbe
       continue
     }
     count('mapped choices')
-    compare('mapped choice', `${unitId} ${key}`, factsOf(bsdata, vsKeys, false), factsOf(vs, vsKeys, true))
+    compare('mapped choice', `${unitId} ${key}`, factsOf(bsdata, vsKeys, false, unitId), factsOf(vs, vsKeys, true))
   }
 }
 
