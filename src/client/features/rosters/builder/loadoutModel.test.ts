@@ -324,6 +324,14 @@ describe('matching a wargear name to what describes it', () => {
     ).toEqual(['Astraeus las-ripper'])
   })
 
+  it('finds the profile of wargear VS Data spells with a Unicode hyphen', () => {
+    expect(
+      weaponProfilesFor({ name: 'Sentry hot\u2010shot volley gun' }, [weapon('Sentry hot-shot volley gun', 'Ranged Weapons')]).map(
+        (profile) => profile.name,
+      ),
+    ).toEqual(['Sentry hot-shot volley gun'])
+  })
+
   it('keeps the single fist profile out of a bundle containing dual fists', () => {
     expect(
       weaponProfilesFor({ name: 'Dual Caestus Fists + 2 Projectors', pieces: ['Dual Caestus Fists', 'Projectors'] }, [

@@ -396,11 +396,9 @@ export function weaponProfilesFor(
 ): WeaponProfileData[] {
   const found = namedProfiles(option, profiles)
   if (found.length || option.pieces?.length) return found
-  // A VS Data name the datasheet spells otherwise reads the profile under the datasheet's spelling.
-  const spellings = bsdataSpellings(option.name)
-  return spellings.length
-    ? uniqueWeaponProfiles(profiles.filter((profile) => weaponProfileNames(profile).some((name) => spellings.includes(wargearKey(name)))))
-    : found
+  // A name the loose match misses, as one spelt with other punctuation or listed in the spelling table, matches by wargear key.
+  const keys = new Set([wargearKey(option.name), ...bsdataSpellings(option.name)])
+  return uniqueWeaponProfiles(profiles.filter((profile) => weaponProfileNames(profile).some((name) => keys.has(wargearKey(name)))))
 }
 
 function namedProfiles(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
