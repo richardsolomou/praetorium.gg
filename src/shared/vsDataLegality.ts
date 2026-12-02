@@ -447,7 +447,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
   }
   // A list of IDs, each named apart, since a name may hold a comma itself (Pulsa Rokkit (Once per battle, per unit)).
   const names = (ids: string) => ids.split(', ').map(named)
-  const ids = (kind: string) => `((?:${kind}:[\\w.-]+, )*${kind}:[\\w.-]+)`
+  const ids = (kind: string, suffix = '') => `((?:${kind}:[\\w.-]+(?:${suffix})?, )*${kind}:[\\w.-]+(?:${suffix})?)`
   switch (problem.code) {
     case 'model-count':
       return words(/^(.+) needs (\d+)-(\d+) models, has (-?\d+)$/, (model, min, max, has) => {
@@ -488,7 +488,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
     case 'option-group-count':
       return (
         words(
-          new RegExp(`^${ids('wargear')} together take (at most|at least) (\\d+), have (\\d+)$`),
+          new RegExp(`^${ids('wargear', ' \\(counts as \\d+\\)')} together take (at most|at least) (\\d+), have (\\d+)$`),
           (wargear, side, n, has) => `takes ${side} ${n} ${joined(names(wargear), 'or')}, has ${has}`,
           problem.message,
         ) ??
