@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.287.21 (2026-12-02)
+
+### Patch Changes
+
+- 0fc454c: [reference] A character's aura or psychic rule printed under its own heading, such as Commissar Yarrick's Inspiring Hero, now shows its summary.
+- 1e726b6: [rosters] Wargear a unit can take either alongside a weapon or in its place, such as the Tempestus Command Squad's Medi-pack, now says which row keeps the weapon and shows its rules once.
+- fa1123e: [rosters] Wargear options whose name differs from their datasheet's only by a hyphen, space or apostrophe, such as Tempestus Aquilons' sentry hot-shot volley gun, now show their weapon profile.
+
 ## 0.287.20 (2026-12-02)
 
 ### Patch Changes
