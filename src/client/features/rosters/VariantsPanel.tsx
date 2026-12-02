@@ -152,6 +152,7 @@ export function VariantsPanel({
 /** What the strip says beside the list compared with while nothing can be marked against it yet, or at all. */
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
+  if (status === 'offline') return <output>Comparing with another list needs a connection.</output>
   if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
   if (status === 'unbuilt') return <output>Can't compare this list until its reset choices are fixed.</output>
   if (status === 'unpriced')
@@ -211,28 +212,23 @@ export function CompareStrip({
       data-print-hide
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
-      {status === 'offline' ? (
-        <span>Comparing with another list needs a connection.</span>
-      ) : (
-        <>
-          <span className="flex items-center gap-2">
-            Showing changes from
-            <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
-              <SelectTrigger size="sm" aria-label="Showing changes from">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {choices.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </span>
-          <StatusNote status={status} label={label} onRetry={onRetry} />
-        </>
-      )}
+      {/* Offline the picker stays, so a list already read can still be chosen, beside a note that others need a connection. */}
+      <span className="flex items-center gap-2">
+        Showing changes from
+        <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
+          <SelectTrigger size="sm" aria-label="Showing changes from">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </span>
+      <StatusNote status={status} label={label} onRetry={onRetry} />
       <span className="ml-auto flex items-center gap-1">
         {panelShown ? null : (
           <Button variant="ghost" size="sm" onClick={onShowPanel}>

@@ -128,13 +128,16 @@ describe('how a variant differs from its base', () => {
     expect(sameRoster(rosterDifferences(list([warriors]), list([{ ...warriors, catalogueId: 'necrons' }])))).toBe(true)
   })
 
-  it('names the detachment copy a variant gains and drops, and reads format rules saved twice as the same rules', () => {
+  it('names the detachment copy a variant gains and drops', () => {
     expect(
       rosterDifferences(
         list([], { detachmentIds: ['awakened', 'awakened', 'hypercrypt'] }),
         list([], { detachmentIds: ['awakened', 'hypercrypt', 'hypercrypt'] }),
       ).detachments,
     ).toMatchObject({ added: ['hypercrypt'], removed: ['awakened'] })
+  })
+
+  it('reads format rules saved twice as the same rules', () => {
     expect(rosterDifferences(list([], { waivedRules: ['warlord', 'warlord'] }), list([], { waivedRules: ['warlord'] })).setup).toEqual([])
   })
 

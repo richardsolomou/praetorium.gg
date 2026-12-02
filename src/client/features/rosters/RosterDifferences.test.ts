@@ -81,7 +81,7 @@ describe('the line naming what a variant changes', () => {
       .replace(/<[^>]+>/g, '')
       .trim()
 
-  it('names the units added, removed and changed, reading a changed one out as changed', () => {
+  it('names the units added, removed and changed in one line, a changed one by name', () => {
     expect(line({ added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 })).toBe(
       '+ Broodlord · − Tyrannofex · Hormagaunts changed',
     )
