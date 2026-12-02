@@ -1,5 +1,96 @@
 # praetorium
 
+## 0.289.1 (2026-12-02)
+
+### Patch Changes
+
+- 99a0f81: [rosters] An imported list holding a T'au Commander in Enforcer or Coldstar Battlesuit, or a Defiler, whose weapons could sit in either of two slots now keeps the unit's wargear choices editable as the builder offers them.
+
+## 0.289.0 (2026-12-02)
+
+### Minor Changes
+
+- 980d0aa: [app] Your collection now shows each datasheet with a large photo of your models, with more room between armies.
+
+## 0.288.9 (2026-12-02)
+
+### Patch Changes
+
+- 5245c81: [rosters] Switching whether a specialist such as a Tempestus medic keeps their lasgun no longer empties the unit panel.
+
+## 0.288.8 (2026-12-02)
+
+### Patch Changes
+
+- bd1b34d: [rosters] An imported list that prints a Pathfinder Team's drone burst cannon or The Twin Lance's twin pulse blasters now keeps the unit's wargear choices editable as the builder offers them.
+
+## 0.288.7 (2026-12-02)
+
+### Patch Changes
+
+- 4cabccf: [rosters] A limit on how many of a piece of wargear a unit can take now names the wargear, such as a Tempestus Command Squad taking at most 1 Hot-shot laspistol and Medi-pack, instead of naming its option groups.
+- a0d5847: [rosters] A Tempestus Command Squad, Plague Marines, Deathwing Terminators and squads like them now list the models keeping their weapon, a group for each weapon swapped in, and each specialist such as a Master Vox once, with what counts toward the squad's limit on swaps.
+
+## 0.288.6 (2026-12-02)
+
+### Patch Changes
+
+- 11ec276: [rosters] Wargear such as a Kroot Farstalker's Pech'ra or a Grey Knights Terminator's Ancient's Banner now shows its rule once in the loadout, without repeating its name above it.
+
+## 0.288.5 (2026-12-02)
+
+### Patch Changes
+
+- 0533277: [rosters] Custodian Wardens are now built as the official app prints them, with its sizes, weapon counts and wargear.
+
+## 0.288.4 (2026-12-02)
+
+### Patch Changes
+
+- 2ba26dc: [rosters] Wolf Scouts, Pathfinder Teams and Stealth Battlesuits are now built as the official app prints them, with its sizes, weapon counts and wargear.
+
+## 0.288.3 (2026-12-02)
+
+### Patch Changes
+
+- 87112ed: [rosters] A unit's loadout in View mode and in battles counts every weapon its paired sponsons carry, so a Leman Russ with heavy flamer sponsons shows three heavy flamers and a fully sponsoned Baneblade four lascannons and five twin heavy bolters.
+
+## 0.288.2 (2026-12-02)
+
+### Patch Changes
+
+- 2b191cd: [rosters] Roster grades now say when the AI is checking, grading or updating your roster, so you know the result is on its way.
+- 2b191cd: [rosters] Reopening Roster grades while an assessment is still running no longer says you have hit the assessment limit.
+- 9573c9a: [rosters] Unlisted rosters can now get built-in AI grades, and grading your own private roster offers to make it public first.
+
+## 0.288.1 (2026-12-02)
+
+### Patch Changes
+
+- f972dda: [rosters] A Tempestus Command Squad's Scion plasma gun and grenade launcher no longer read as if the Tempestor Prime carried them.
+
+## 0.288.0 (2026-12-02)
+
+### Minor Changes
+
+- b5bcb90: [rosters] Ask AI how a public roster plays and what its plan depends on.
+
+### Patch Changes
+
+- 91d6cf2: [rosters] Let AI choose combat examples that fit the roster’s game plan and explain the conditions behind the result.
+- c691576: [rosters] See who can take over a key job if your game plan loses a unit or its support.
+- bc2083b: [rosters] See the biggest weakness in your roster’s game plan and one concrete adjustment to try.
+- c7b8513: [rosters] Roster grades use the army rules and the abilities, stats and weapons your units actually field.
+- f013130: [rosters] Roster grades wait for your saved changes to sync when you make a roster public.
+
+## 0.287.21 (2026-12-02)
+
+### Patch Changes
+
+- 0fc454c: [reference] A character's aura or psychic rule printed under its own heading, such as Commissar Yarrick's Inspiring Hero, now shows its summary.
+- 1e726b6: [rosters] Wargear a unit can take either alongside a weapon or in its place, such as the Tempestus Command Squad's Medi-pack, now says which row keeps the weapon and shows its rules once.
+- fa1123e: [rosters] Wargear options whose name differs from their datasheet's only by a hyphen, space or apostrophe, such as Tempestus Aquilons' sentry hot-shot volley gun, now show their weapon profile.
+
 ## 0.287.20 (2026-12-02)
 
 ### Patch Changes

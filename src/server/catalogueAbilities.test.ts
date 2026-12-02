@@ -1029,6 +1029,43 @@ describe('the characteristics a VS pick’s wargear changes', () => {
     ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
 })
 
+it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const pechra = 'host.stalkers.pechra'
+  const book = {
+    ...bookOf({
+      selectionEntries: [{ id: 'stalkers', name: 'Stalkers', type: 'unit', profiles: [ability('pechra', "Pech'ra")] }],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.stalkers': record('Stalkers', { faction: 'host', keywords: [], sizes: [1] }) },
+            model: { 'host.stalkers.stalker': record('Stalker', { unit: 'host.stalkers', min: 1, max: 1, wargear: { [pechra]: 1 } }) },
+            wargear: { [pechra]: record('Pech’ra', { rules: [pechra] }) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { stalkers: 'host.stalkers' }, enhancements: {} },
+        null,
+        () => 'Stalkers',
+      ),
+      abilities: { records: { byId: {}, bySheet: {} }, names: { [pechra]: 'Pech’ra' } },
+    },
+  }
+  const offered = datasheetIn(book, 'cat', 'stalkers', {
+    selections: [{ id: 'stalkers' }] as never,
+    unitSelectionIndex: 0,
+    vsAtSelection: { 0: { unit: 'host.stalkers', models: {}, options: {} } },
+    everyWargearAbility: true,
+  })?.abilities
+  expect(offered?.filter((offer) => /^pech/i.test(offer.name))).toHaveLength(1)
+})
+
 describe('the stat lines a VS pick’s carried wargear changes for some of a line’s models', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const drone = 'host.team.shield-drone'

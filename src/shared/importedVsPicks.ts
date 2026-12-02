@@ -12,7 +12,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
-import { ARTICLE, vsKnownWargear, vsSpelling } from './wargearSpellings'
+import { ARTICLE, vsKnownWargear, vsSpelling, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 
 /**
  * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
@@ -55,7 +55,28 @@ export function vsSpelledWargear(
     const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
+  if (!pick.vs) {
+    withoutCarried(wargear, known)
+    if (id) withoutBsdataExtras(wargear, id, unit.size.models, pricedModelCount(unit))
+  }
   return [...wargear].map(([key, count]) => `${count}x ${key}`).toSorted()
+}
+
+/** How many models of a `same` name the priced unit fields, a model a choice adds by that option's name. */
+export function pricedModelCount(unit: PricedUnit) {
+  return (name: string) =>
+    unit.models.reduce(
+      (total, kind) =>
+        total +
+        kind.members.reduce((n, member) => {
+          const option = member.choiceKey
+            ? unit.choices.find((choice) => choice.key === member.choiceKey)?.options.find((held) => held.id === member.id)
+            : undefined
+          if (same(option?.name ?? kind.name) !== name) return n
+          return n + (member.choiceKey ? (option?.count ?? 0) : member.baseCount)
+        }, 0),
+      0,
+    )
 }
 
 /** How many models of each kind the priced unit fields, by `same` name. */

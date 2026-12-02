@@ -17,7 +17,7 @@ const databaseName = process.env.SPACETIME_TEST_DATABASE
 const token = process.env.SPACETIME_TEST_OPERATOR_TOKEN
 
 it.skipIf(!url || !databaseName || !token)(
-  'seeds the same SpacetimeDB preview after replacing its SQLite auth store',
+  'seeds the same SpacetimeDB preview after an unconfirmed write partway through a league and after replacing its SQLite auth store',
   { timeout: 180_000 },
   async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'praetorium-preview-spacetime-'))
@@ -67,7 +67,25 @@ it.skipIf(!url || !databaseName || !token)(
       vi.stubEnv('AUTH_RATE_LIMIT', 'off')
       vi.stubEnv('PRAETORIUM_SEED_PREVIEW', 'true')
       vi.stubEnv('AUTH_SQLITE_PATH', sqlitePath)
+      const forward = globalThis.fetch
+      let unconfirmed = false
+      // SpacetimeDB applies the league's draw, the first of its writes, but can't confirm in time that it reached disk.
+      vi.stubGlobal('fetch', async (input: URL | RequestInfo, init?: RequestInit) => {
+        const response = await forward(input, init)
+        const called = input instanceof Request ? input.url : input.toString()
+        const command = called.endsWith('/call/group_command')
+          ? (JSON.parse(JSON.parse(init?.body as string)[0]) as { op: string; token: string })
+          : null
+        if (unconfirmed || command?.op !== 'league-draw' || command.token !== 'preview-group') return response
+        unconfirmed = true
+        return new Response(
+          'The module instance encountered a fatal error: durability confirmation timed out; outcome unknown, do not retry without deduplication: deadline has elapsed',
+          { status: 500 },
+        )
+      })
       await seedPreview(snapshots)
+      vi.unstubAllGlobals()
+      expect(unconfirmed).toBe(true)
       await seedPreview(snapshots)
       vi.stubEnv('AUTH_SQLITE_PATH', replacementPath)
       await seedPreview(snapshots)
@@ -80,6 +98,7 @@ it.skipIf(!url || !databaseName || !token)(
       expect((await repository.adminUsers({ pageSize: 50 })).users.find((row) => row.id === preview.id)?.rosterCount).toBe(41)
       expect((await repository.sealedEventByToken('preview-tournament-doubles', preview.id))?.entries).toHaveLength(4)
       expect((await repository.battleHistoryByToken('preview-tournament-battle-duel'))?.players).toHaveLength(2)
+      expect((await repository.battleByToken('preview-group-league-battle'))?.players).toHaveLength(2)
       const replacementRepository = new SpacetimeRepository(new SqliteAccountRepository(replacement.database), product)
       expect((await replacementRepository.battleByToken('preview-casual-incursion'))?.players).toHaveLength(2)
       expect(await product.practiceOpponentIds()).toEqual(['practice-opponent-1', 'practice-opponent-2', 'practice-opponent-3'])
@@ -90,6 +109,7 @@ it.skipIf(!url || !databaseName || !token)(
       expect(practiceCredentials).toEqual([])
     } finally {
       vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
       const rows = [
         ...(await local.database.select({ id: user.id }).from(user)),
         ...(await replacement.database.select({ id: user.id }).from(user)),

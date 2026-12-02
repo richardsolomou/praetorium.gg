@@ -399,6 +399,28 @@ describe('the profile modifiers on a datasheet', () => {
     expect(datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }] })?.profiles[0]?.name).toBe('Blade — Masterwork (Cold Fervour)')
   })
 
+  it('leaves out an annotation naming one of the unit’s models, as the Tempestor Prime ability’s, which reads as the bearer', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Command Squad',
+          type: 'unit',
+          profiles: [
+            { id: 'prime', name: 'Tempestor Prime', typeName: 'Unit', characteristics: [{ name: 'M', $text: '6"' }] },
+            { id: 'gun', name: 'Plasma gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '7' }] },
+          ],
+          modifiers: [
+            { type: 'append', field: 'annotation', value: 'Tempestor Prime', join: ', ', affects: 'profiles.Ranged Weapons' },
+            { type: 'append', field: 'annotation', value: 'Cold Fervour', join: ', ', affects: 'profiles.Ranged Weapons' },
+          ],
+        },
+      ],
+    })
+    const sheet = datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }] })
+    expect(sheet?.profiles.find((profile) => profile.id === 'gun')?.name).toBe('Plasma gun (Cold Fervour)')
+  })
+
   it('applies modifiers declared directly on a profile', () => {
     const book = bookOf({
       selectionEntries: [

@@ -9,6 +9,7 @@ const queryFamilies = {
     'roster-bootstrap',
     'roster-access',
     'shared-roster',
+    'roster-assessment',
     'saved-roster-summaries',
     'home-rosters',
     'saved-roster-page',

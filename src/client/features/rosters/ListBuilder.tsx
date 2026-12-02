@@ -39,6 +39,7 @@ import { RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPr
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
 import { RosterGradesDialog } from './RosterGradesDialog'
+import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
@@ -121,6 +122,8 @@ type Props = {
   fielded?: boolean
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
+  /** Public tournament example read directly from the tournament catalogue. */
+  assessmentSource?: AssessmentTarget
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
   resolvePersistedRoster?: boolean
   /**
@@ -174,6 +177,7 @@ export function ListBuilder({
   print = false,
   fielded = false,
   simulatorSource,
+  assessmentSource,
   resolvePersistedRoster = true,
   guest,
   requested,
@@ -1060,7 +1064,20 @@ export function ListBuilder({
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
         {gradesAvailable ? (
-          <RosterGradesDialog open={grading} onClose={() => setGrading(false)} name={listName} setup={setup} picks={positioned} />
+          <RosterGradesDialog
+            open={grading}
+            onClose={() => setGrading(false)}
+            assessment={
+              assessmentSource ??
+              (savedId && !guest && !fielded && visibility !== 'private' ? { source: 'public', id: savedId, roster: draft } : undefined)
+            }
+            makePublic={
+              ownsSaved && !guest && visibility === 'private'
+                ? { start: () => access.mutate('public'), pending: access.isPending, error: access.isError ? access.error : undefined }
+                : undefined
+            }
+            assessmentReady={!editable || (!save.isPending && applied())}
+          />
         ) : null}
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (

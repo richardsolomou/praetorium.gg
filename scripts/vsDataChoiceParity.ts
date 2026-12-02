@@ -31,7 +31,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -55,7 +55,8 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
-import { abilitiesAgree, bearerSaveLines, parityListing } from './lib/choiceParity'
+import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing, vsPairFielding } from './lib/choiceParity'
+import { carriedKeywords } from './lib/carriedKeywords'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -122,8 +123,11 @@ const price = (catalogueId: string, entryId: string, detachmentIds: string[], mo
  * conditional keyword (Shadow Legion) and allegiances (Undivided) instead: they say nothing about the datasheet a player sees.
  */
 const legalityCategory = (keyword: string) => keyword.startsWith('allies') || ['shadowlegion', 'undivided'].includes(keyword)
-const keywordsOf = (unit: Priced | undefined) =>
-  [...new Set((unit?.keywords ?? []).map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+const keywordsOf = (keywords: readonly string[] = []) =>
+  [...new Set(keywords.map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+/** A catalogue pick's keywords: its unit's, and those its carried wargear gives. */
+const bsdataKeywordsOf = (catalogueId: string, pick: RosterPick, unit = priceOf(catalogueId, pick)) =>
+  keywordsOf([...(unit?.keywords ?? []), ...carriedKeywords(loaded, catalogueId, pick)])
 
 /** Differences where VS Data follows the app, which leave a datasheet VS-native. */
 const LISTED_SIZES = 'sizes the field manual lists'
@@ -157,6 +161,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: new Set(keywordRulings),
     detail: /.*/,
     why: 'VS Data follows the app (build 995): its plural and name keywords stand, and Recon Augury, Harlequin Allies and the categories BSData gives wargear such as Terminator Armour are no keywords any source prints',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['leagues-of-votann.kapricus-carrier', 'leagues-of-votann.kapricus-defenders']),
+    detail: /^BSData keywords change with Smoke launcher$/,
+    why: 'the app (build 995) gives the Smoke Launcher’s bearer SMOKE, which VS Data records but does not grant (vs-data-tools#299)',
   },
   {
     check: 'warlord',
@@ -275,13 +285,6 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
     detail: /^characteristics or abilities differ with the default loadout$/,
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
-  },
-  {
-    check: 'datasheet',
-    units: /^genestealer-cults\.achilles-ridgerunners$/,
-    detail:
-      /^characteristics or abilities differ with genestealer-cults\.achilles-ridgerunners\.spotter with genestealer-cults\.achilles-ridgerunners\.survey-augur, which loses Survey Augur$/,
-    why: 'the card lets any number of Ridgerunners take each swap, which the catalogue’s one group cannot hold together',
   },
   {
     check: 'wargear counts',
@@ -513,15 +516,20 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** The units whose differences each ruling matched, by its place in `RULED`. */
+const ruledUnits = new Map<number, Set<string>>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
 const differ = (check: string, unit: string, detail: string) => {
   const name = definitions.get('unit', unit)?.name ?? unit
-  const ruled = RULED.some(
-    (row) =>
-      row.check === check &&
-      (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
-      row.detail.test(detail),
+  const rulings = RULED.flatMap((row, at) =>
+    row.check === check &&
+    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
+    row.detail.test(detail)
+      ? [at]
+      : [],
   )
+  for (const at of rulings) ruledUnits.set(at, (ruledUnits.get(at) ?? new Set()).add(unit))
+  const ruled = rulings.length > 0
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -774,7 +782,6 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
 
-    // VS Data's options grant no keywords yet, so a datasheet whose BSData keywords follow its wargear keeps BSData.
     count('keywords')
     // A catalogue datasheet that stands for one of a VS Data unit's allegiances, as one Soul Grinder datasheet per god does,
     // is compared with the VS pick taking that allegiance.
@@ -784,15 +791,17 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const fromModels = new Set(
       definitions.modelsOf(unitId).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []).map(same) : [])),
     )
-    const bsKeywords = keywordsOf(plain)
-    const vsKeywords = keywordsOf(priceOf(faction.id, { entryId, vs: { models: {}, options: {}, ...firstPick } }))
-      .split(',')
-      // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
-      .filter(
-        (keyword) =>
-          (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsKeywords.split(',').includes(keyword),
-      )
-      .join()
+    const bsKeywords = bsdataKeywordsOf(faction.id, { entryId }, plain)
+    const vsKeywordsOf = (pick: RosterPick, bsdata: string) =>
+      keywordsOf(priceOf(faction.id, pick)?.keywords)
+        .split(',')
+        // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
+        .filter(
+          (keyword) =>
+            (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsdata.split(',').includes(keyword),
+        )
+        .join()
+    const vsKeywords = vsKeywordsOf({ entryId, vs: { models: {}, options: {}, ...firstPick } }, bsKeywords)
     if (vsKeywords !== bsKeywords) differ('keywords', unitId, `BSData ${bsKeywords}, VS Data ${vsKeywords}`)
     // A VS pick's datasheet (characteristics and abilities) is read from its catalogue tree, which follows the pick's VS
     // Data choices through the options map (`vsShellSpreads`), with the abilities VS Data's links hold for it in place of
@@ -901,6 +910,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const plainSheet = sheetOf({ entryId })
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
     const catalogueOption = (key: string, optionId: string, name: string) => ({
+      key,
+      optionId,
       name,
       pick:
         (choiceAt.get(key)?.room ?? 1) > 1
@@ -914,18 +925,31 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           .filter((option) => option.count === 0 && option.max > 0)
           .map((option) => catalogueOption(choice.key, option.id, option.name)),
       )
-    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
-    // allegiance, not its wargear.
-    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
-    const granting = optionPicks.flatMap(({ name: option, pick }) =>
-      sworn(option) || keywordsOf(priceOf(faction.id, pick)) === keywordsOf(plain) ? [] : [option],
-    )
-    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const shell = vsShellIn(loaded, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },
     })
+    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
+    // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
+    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
+    // of a Flare launcher takes Smoke from both.
+    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
+    const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
+      option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
+    )
+    const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
+      const taking = bsdataKeywordsOf(faction.id, pick)
+      if (sworn(option) || taking === bsKeywords) return []
+      const filed = vsChoices.filter(({ option: vsOption, choice }) =>
+        shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
+      )
+      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
+        vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
+      return optionGrantsAgree(filed, named, takes) ? [] : [option]
+    })
+    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
     if (!agrees(first, plainSheet)) changing.push('the default loadout')
     for (const option of vsUnitOptions(definitions, first))
@@ -966,13 +990,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     takes.forEach((one, at) =>
       takes.slice(at + 1).forEach((other) => {
-        // Two choices of one option are taken together in it, as a Tankbusta squad's pulsa rokkit beside a busta rokkit launcha.
-        const both =
-          one.option === other.option
-            ? vsWithChoice(definitions, first, one.option, { [one.choice]: 1, [other.choice]: 1 })
-            : vsWithChoice(definitions, one.once, other.option, { [other.choice]: 1 })
-        // A pair VS Data refuses, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
-        if (vsUnitProblems(definitions, both).length) return
+        // A pair VS Data refuses at every size, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
+        const both = vsPairFielding(definitions, first, sizes, one, other)
+        if (!both) return
         const missing = lost(both, [...one.gives, ...other.gives])
         if (missing.length) changing.push(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
@@ -1226,6 +1246,12 @@ if (values.json) {
   fs.mkdirSync(path.dirname(values.json), { recursive: true })
   fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
 }
+
+// A ruling only a full comparison can find unused; the current rules version's are settled against its app build, so
+// writing it refuses to trust one that no longer settles anything.
+const dead = only ? [] : deadRulings(RULED, ruledUnits)
+for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
+if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every matched-play one compared that differs only where VS Data follows the app.
 if (values.write) {

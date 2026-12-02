@@ -814,6 +814,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   )
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
   const bearersOf = new Map<string, string>()
+  // An ability named after one of the unit's models, as the Tempestor Prime's, annotates its profiles with that name, which reads as their owner.
+  const modelNames = new Set(walkedProfiles.flatMap(({ profile }) => (profile.typeName === 'Unit' && profile.name ? [profile.name] : [])))
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -841,7 +843,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const hidden = modifiedProfileField(String(profile.hidden ?? false), 'hidden', profileType, profileLineage, owner, modifiers).value
     if (hidden === 'true') return []
     const changedName = modifiedProfileField(profile.name, 'name', profileType, profileLineage, owner, modifiers)
-    const annotation = modifiedProfileField('', 'annotation', profileType, profileLineage, owner, modifiers).value
+    const annotated = modifiedProfileField('', 'annotation', profileType, profileLineage, owner, modifiers).value
+    const notes = annotated.split(/,\s/)
+    const annotation = notes.some((note) => modelNames.has(note)) ? notes.filter((note) => !modelNames.has(note)).join(', ') : annotated
     const vsData = vsLines[at]
     const values = (profile.characteristics ?? []).flatMap((value) => {
       if (!value.name) return []
@@ -1564,12 +1568,13 @@ function vsOfferedAbilities(
     ...definitions.optionsOf(picked.unit).flatMap((option) => option.data.choices),
   ])
   for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
-  const named = new Set(abilities.map((ability) => ability.name.toLowerCase()))
+  const key = (name: string) => plainQuotes(name).toLowerCase()
+  const named = new Set(abilities.map((ability) => key(ability.name)))
   const rules = [...new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))]
   return rules.flatMap((ability) => {
     const name = names[ability] ?? ability
-    if (named.has(name.toLowerCase())) return []
-    named.add(name.toLowerCase())
+    if (named.has(key(name))) return []
+    named.add(key(name))
     return [{ id: vsAbilityId(ability), name, description: null, kind: 'wargear' as const, vsDataId: ability }]
   })
 }

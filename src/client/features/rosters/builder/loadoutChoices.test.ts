@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, oneMore, stepsFor } from './loadoutChoices'
+import { type CardEntry, choiceCard, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -213,5 +213,174 @@ describe('choice card', () => {
   it('takes no more once the group is full, rather than trading one away', () => {
     const taken = { Flamer: 1, 'Grenade Launcher': 1, Meltagun: 0 }
     expect(oneMore(squad(taken).choice, squad(taken).choice.options[2]!)(taken)).toBeNull()
+  })
+})
+
+describe('one option offered in place of a weapon and on top of it, as a Tempestus Scion’s Medi-pack', () => {
+  const scion = (taken: '' | 'loadout' | 'wargear' = '') => {
+    const swap = group('loadout', ['Hot-shot lasgun'], ['Flamer', 'Medi-pack'], taken === 'loadout' ? 'Medi-pack' : '')
+    const addOn = group('wargear', [], ['Regimental Standard', 'Medi-pack'], taken === 'wargear' ? 'Medi-pack' : '')
+    return twinNotes(choiceCard(loneModel(['Hot-shot lasgun'], [swap, addOn]), [swap, addOn]))
+  }
+
+  it('says the swap goes without the weapon', () => {
+    expect(scion().get('loadout/Medi-pack')?.form).toBe('Without Hot-shot lasgun')
+  })
+
+  it('says the add-on keeps it', () => {
+    expect(scion().get('wargear/Medi-pack')?.form).toBe('Keeps Hot-shot lasgun')
+  })
+
+  it('says the add-on is out of reach because the swap holds it', () => {
+    expect(scion('loadout').get('wargear/Medi-pack')?.taken).toBe('Already taken, without Hot-shot lasgun')
+  })
+
+  it('says its rules once, under the form taken', () => {
+    expect(scion('wargear').get('loadout/Medi-pack')?.rules).toBe(false)
+  })
+
+  it('says its rules under the add-on while neither form is taken', () => {
+    expect(scion().get('wargear/Medi-pack')?.rules).toBe(true)
+  })
+
+  it('leaves an option offered once alone', () => {
+    expect(scion().has('loadout/Flamer')).toBe(false)
+  })
+  const twoSwaps = () => {
+    const rifle = group('loadout', ['Hot-shot lasgun'], ['Medi-pack'])
+    const pistol = group('pistol', ['Hot-shot laspistol'], ['Medi-pack'])
+    const addOn = group('wargear', [], ['Medi-pack'])
+    return twinNotes(choiceCard(loneModel(['Hot-shot lasgun', 'Hot-shot laspistol'], [rifle, pistol, addOn]), [rifle, pistol, addOn]))
+  }
+
+  it('says each swap goes without its own weapon', () => {
+    expect(twoSwaps().get('pistol/Medi-pack')?.form).toBe('Without Hot-shot laspistol')
+  })
+
+  it('says the add-on keeps every weapon a swap would take', () => {
+    expect(twoSwaps().get('wargear/Medi-pack')?.form).toBe('Keeps Hot-shot lasgun and Hot-shot laspistol')
+  })
+})
+
+describe('a squad whose weapon swap and add-ons share each model, as a Tempestus Command Squad', () => {
+  const VOX = 'Hot-shot laspistol and Master Vox'
+  const MEDI = 'Hot-shot laspistol and Medi-pack'
+  const STANDARD = 'Regimental Standard'
+  const scions = (taken: { loadout?: Record<string, number>; wargear?: Record<string, number> } = {}, shared = true) => {
+    const options = (names: string[], counts: Record<string, number> = {}) =>
+      names.map((name) => ({ id: name, name, points: 0, count: counts[name] ?? 0, min: 0, max: 1 }))
+    const base = { chosen: '', optional: true, carried: false, room: 4, ownSlot: true as const, uniform: false, owner: null }
+    const swap: LoadoutChoice = {
+      ...base,
+      key: 'loadout',
+      name: 'loadout',
+      replaces: [{ name: 'Hot-shot lasgun', count: 1, points: 0 }],
+      caps: ['Meltagun', 'Plasma gun', VOX, MEDI].map((name) => ({ choices: [name], max: 1, each: 1 })),
+      options: options(['Meltagun', 'Plasma gun', VOX, MEDI], taken.loadout),
+      ...(shared ? { oneWith: ['wargear'] } : {}),
+    }
+    const addOn: LoadoutChoice = {
+      ...base,
+      key: 'wargear',
+      name: 'wargear',
+      addsOnly: true,
+      replaces: [],
+      caps: [{ choices: [STANDARD], max: 1, each: 1 }],
+      options: options([STANDARD, MEDI], taken.wargear),
+      ...(shared ? { oneWith: ['loadout'] } : {}),
+    }
+    const swapped = Object.values(taken.loadout ?? {}).reduce((total, n) => total + n, 0)
+    const model: LoadoutModel = {
+      name: 'Tempestus Scion',
+      fixed: [
+        { name: 'Close combat weapon', count: 4 },
+        { name: 'Hot-shot lasgun', count: 4 - swapped },
+      ],
+      members: [{ id: 'scion', choiceKey: null, baseCount: 4 }],
+      rows: [swap, addOn].flatMap((choice) =>
+        choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name })),
+      ),
+    }
+    const choices = [swap, addOn]
+    return squadLoadout(choiceCard(model, choices), 4, (option) => option.name !== 'Meltagun' && option.name !== 'Plasma gun')
+  }
+
+  it('counts the Scions keeping their lasgun apart from the Standard bearer', () => {
+    expect(scions({ loadout: { 'Plasma gun': 1 }, wargear: { [STANDARD]: 1 } })?.weapon.count).toBe(2)
+  })
+
+  it('offers only plain weapons in place of the lasgun', () => {
+    expect(scions()?.weapons.map(({ option }) => option.name)).toEqual(['Meltagun', 'Plasma gun'])
+  })
+
+  it('gives each specialist one row, the medi-pack once', () => {
+    expect(scions()?.specials.map(({ option }) => option.name)).toEqual([VOX, MEDI, STANDARD])
+  })
+
+  it('says the medi-pack keeps the lasgun when taken as an add-on', () => {
+    expect(scions({ wargear: { [MEDI]: 1 } })?.specials.find(({ option }) => option.name === MEDI)?.form).toBe('addOn')
+  })
+
+  it('says a swap of one of each weapon once', () => {
+    expect(scions()?.header.text).toBe('In place of Hot-shot lasgun · 1 of each')
+  })
+
+  it('leaves a squad whose add-ons come on top of its swaps as it is', () => {
+    expect(scions({}, false)).toBeNull()
+  })
+
+  it('moves a group of Scions to another weapon', () => {
+    expect(moveTo('Plasma gun', 'Meltagun')({ 'Plasma gun': 1, Meltagun: 0 })).toEqual({ 'Plasma gun': 0, Meltagun: 1 })
+  })
+})
+
+describe('a squad whose specialist counts among its swapped weapons, as a Deathwing Terminator Squad’s cyclone', () => {
+  const CYCLONE = 'Cyclone Missile Launcher'
+  const terminators = (plasma = 0, cyclones = 0) => {
+    const joint = [{ choices: ['Assault Cannon', 'Plasma Cannon', CYCLONE], max: 2 }]
+    const base = { chosen: '', optional: true, carried: false, room: 9, ownSlot: true as const, uniform: false, owner: null, joint }
+    const swap: LoadoutChoice = {
+      ...base,
+      key: 'loadout',
+      name: 'loadout',
+      replaces: [{ name: 'Storm Bolter', count: 1, points: 0 }],
+      caps: [{ choices: ['Assault Cannon', 'Plasma Cannon'], max: 2, each: 1, perModels: 5 }],
+      options: [
+        { id: 'Assault Cannon', name: 'Assault Cannon', points: 0, count: 0, min: 0, max: 2 - plasma - cyclones },
+        { id: 'Plasma Cannon', name: 'Plasma Cannon', points: 0, count: plasma, min: 0, max: 2 - cyclones },
+      ],
+      oneWith: ['wargear'],
+    }
+    // The cyclone's own maximum shrinks as heavy weapons fill the limit it shares with them.
+    const addOn: LoadoutChoice = {
+      ...base,
+      key: 'wargear',
+      name: 'wargear',
+      addsOnly: true,
+      replaces: [],
+      options: [{ id: CYCLONE, name: CYCLONE, points: 10, count: cyclones, min: 0, max: 2 - plasma }],
+      oneWith: ['loadout'],
+    }
+    const model: LoadoutModel = {
+      name: 'Deathwing Terminator',
+      fixed: [{ name: 'Storm Bolter', count: 9 - plasma }],
+      members: [{ id: 'terminator', choiceKey: null, baseCount: 9 }],
+      rows: [swap, addOn].flatMap((choice) =>
+        choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name })),
+      ),
+    }
+    return squadLoadout(choiceCard(model, [swap, addOn]), 9, (option) => option.name === CYCLONE)
+  }
+
+  it('says the cyclone counts toward the swaps’ limit', () => {
+    expect(terminators()?.header.text).toBe('In place of Storm Bolter · 1 in all per 5 models, counting Cyclone Missile Launcher')
+  })
+
+  it('meters the swaps and cyclones together', () => {
+    expect(terminators(1, 1)?.header.taken).toBe(2)
+  })
+
+  it('keeps room for as many cyclones as the squad’s size allows while a heavy weapon is taken', () => {
+    expect(terminators(1)?.specials[0]?.most).toBe(2)
   })
 })

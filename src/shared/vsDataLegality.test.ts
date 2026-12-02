@@ -55,6 +55,15 @@ const data = vsRosterData(
           keywords: ['INFANTRY'],
           sizes: [5, 10],
           uniformOptions: [['host.squad.trooper-carbines', 'host.squad.sergeant-carbine']],
+          optionGroups: [
+            {
+              max: 1,
+              options: [
+                { option: 'host.squad.guns', choices: ['host.squad.melta'] },
+                { option: 'host.squad.rokkits', choices: ['host.squad.melta'] },
+              ],
+            },
+          ],
         }),
         'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
@@ -286,6 +295,15 @@ describe('vsDataErrors', () => {
       expect(errors([squad({ options: { 'host.squad.rokkits': { 'host.squad.pulsa': 1, 'host.squad.melta': 1 } } })])).toEqual([
         { entryId: 'bs-squad', entryName: 'Squad', message: 'takes at most 1 Pulsa Rokkit (Once per battle, per unit) or Meltagun, has 2' },
       ])
+    })
+
+    it('names the wargear a limit across options counts, not the options', () => {
+      const options = { 'host.squad.guns': { 'host.squad.melta': 1 }, 'host.squad.rokkits': { 'host.squad.melta': 1 } }
+      expect(errors([squad({ options })])).toContainEqual({
+        entryId: 'bs-squad',
+        entryName: 'Squad',
+        message: 'takes at most 1 Meltagun, has 2',
+      })
     })
 
     it('takes one choice across options its datasheet ties together', () => {
