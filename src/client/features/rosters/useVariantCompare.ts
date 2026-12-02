@@ -49,7 +49,9 @@ export function useVariantCompare({
   const comparing = Boolean(savedId && requested && variants.length > 1)
   // A list is never compared with itself: one carried over from the list compared with before falls back to the default.
   const against =
-    requested && requested !== savedId && variants.some((variant) => variant.id === requested) ? requested : defaultAgainst(variants, savedId)
+    requested && requested !== savedId && variants.some((variant) => variant.id === requested)
+      ? requested
+      : defaultAgainst(variants, savedId)
   // A phone starts on the marked roster and opens the panel from the strip; a wide screen shows both at once.
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)

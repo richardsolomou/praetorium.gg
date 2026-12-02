@@ -139,7 +139,9 @@ export function VariantsPanel({
           </button>
         )
       })}
-      {notice && status === 'offline' ? <p className="px-3 py-2 text-xs text-dim">Comparing with another list needs a connection.</p> : null}
+      {notice && status === 'offline' ? (
+        <p className="px-3 py-2 text-xs text-dim">Comparing with another list needs a connection.</p>
+      ) : null}
     </nav>
   )
 }
