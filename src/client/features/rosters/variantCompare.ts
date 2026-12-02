@@ -8,15 +8,22 @@ import {
   unitsOn,
 } from '../../../core/variantComparison'
 import { extraOf } from '../../../core/rosterDifferences'
+import { renamedVariant } from '../../../core/rosterVariants'
+import type { SummaryPart } from '../../../core/variantSummary'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
 import { countLabel } from '../../text'
+import type { RosterVariant } from './RosterVariantMenu'
 
 export type Comparison = NonNullable<Awaited<ReturnType<typeof rosterVariantComparison>>>
 export type Member = Comparison['members'][number]
 
 /** What a list is called in its group: the base, or a variant by its place. */
 export const memberLabel = (index: number) => (index ? `Variant ${index + 1}` : 'Base')
+
+/** What the editor calls a list of its group: its own name once renamed, as the library does, or else its place. */
+export const variantLabel = (group: readonly RosterVariant[], index: number) =>
+  renamedVariant(group, index) ? group[index]!.name || 'Unnamed roster' : memberLabel(index)
 
 const wargearText = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}x ${name}` : name)
 
@@ -129,22 +136,21 @@ function setupParts(member: Member, base: Member) {
   return member.setup.map((change) => said[change])
 }
 
-export type SummaryPart = { tone: 'added' | 'removed' | 'changed'; text: string }
-
-/** A list's changes from the base in a few words each, in the order its roster reads. */
+/** A list's changes from the base in a few words each, in the order its roster reads, each unit part with how many units. */
 export function summaryOf(comparison: Comparison, member: Member, base: Member): SummaryPart[] {
   const parts: SummaryPart[] = setupParts(member, base).map((text) => ({ tone: 'changed', text }))
   for (const { datasheet, name } of comparison.datasheets) {
     const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length
-    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}` })
-    if (removed.length) parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}` })
+    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added })
+    if (removed.length)
+      parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`, units: removed.length })
     for (const marked of units)
       if (marked.mark === 'changed') {
         const { models } = marked.change
         const [first] = changedParts(marked.from, marked.unit, marked.change)
         const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
-        parts.push({ tone: 'changed', text: `${name} ${text}`.trim() })
+        parts.push({ tone: 'changed', text: `${name} ${text}`.trim(), units: 1 })
       }
   }
   return parts

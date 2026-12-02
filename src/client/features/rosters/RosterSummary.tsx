@@ -240,6 +240,7 @@ function RosterStanding({
   showVisibility = true,
   visibilityInDetails = false,
   legal = false,
+  detail = true,
   className = '',
 }: {
   roster: RosterCardFacts
@@ -251,10 +252,12 @@ function RosterStanding({
   legal?: boolean
   /** A phone reads the legality and visibility in the details line instead, so the points take one line. */
   visibilityInDetails?: boolean
+  /** Whether the line under the points says why the list can't be fielded and who can read it; without it the points alone go red. */
+  detail?: boolean
   className?: string
 }) {
   const wideOnly = visibilityInDetails ? 'hidden sm:inline' : ''
-  const visibility = showVisibility ? roster.visibility : undefined
+  const visibility = showVisibility && detail ? roster.visibility : undefined
   return (
     // Wide enough for a warning beside the visibility, so one arriving late moves nothing; a phone's row cannot spare it.
     <span className={cn('ml-auto shrink-0 text-right sm:min-w-28', className)}>
@@ -271,7 +274,7 @@ function RosterStanding({
       {legal ? (
         <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>Legal</span>
       ) : null}
-      {problem || visibility ? (
+      {(problem && detail) || visibility ? (
         <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>
           {problem ? <span className="font-semibold text-destructive">{PROBLEM_LABEL[problem]}</span> : null}
           {problem && visibility ? <span className={wideOnly}> · </span> : null}
@@ -359,6 +362,8 @@ export function RosterVariantSummary({
         problem={problem}
         compact
         showVisibility={showVisibility}
+        // A library variant row keeps to one line, so only its points' colour says it is over the limit.
+        detail={!heading}
         className={heading ? 'col-start-2 row-start-1 sm:col-start-3' : 'col-start-3 row-start-1 sm:col-start-4'}
       />
     </span>

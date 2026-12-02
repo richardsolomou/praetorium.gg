@@ -5,31 +5,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { renamedVariant } from '../../../core/rosterVariants'
-import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
+import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
-import { type Comparison, type Member, memberLabel, summaryOf } from './variantCompare'
-
-const TONE = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
+import { type Comparison, type Member, summaryOf, variantLabel } from './variantCompare'
 
 function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
-  if (member === base) return <span className="text-faint">The list the others were made from</span>
-  if (!member.units || !base.units) return <span className="text-faint">Can't be compared with the current army data</span>
+  if (member === base) return <span className="block truncate text-faint">The list the others were made from</span>
+  if (!member.units || !base.units) return <span className="block truncate text-faint">Can't be compared with the current army data</span>
   const parts = summaryOf(comparison, member, base)
-  if (!parts.length) return <span className="text-faint">The same as the base</span>
-  return (
-    <>
-      {parts.map((part, at) => (
-        // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
-        <span key={at}>
-          {at ? <span className="text-faint"> · </span> : null}
-          <span className={TONE[part.tone]}>{part.text}</span>
-        </span>
-      ))}
-    </>
-  )
+  if (!parts.length) return <span className="block truncate text-faint">The same as the base</span>
+  return <ChangeSummary parts={parts} />
 }
 
 function Points({ member }: { member: Member | undefined }) {
@@ -79,17 +66,15 @@ export function VariantsPanel({
 }) {
   const [notice, setNotice] = useState(false)
   const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
+  // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
   const heading = (variant: RosterVariant, index: number) => (
-    <>
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold text-bone">
-          {memberLabel(index)}
-          {variant.id === open ? <span className="font-normal text-faint"> · open</span> : null}
-        </span>
-        <Points member={comparison?.members.find((member) => member.id === variant.id)} />
+    <span className="flex min-w-0 items-baseline gap-2">
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-bone">
+        {variantLabel(variants, index)}
+        {variant.id === open ? <span className="font-normal text-faint"> · open</span> : null}
       </span>
-      {renamedVariant(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
-    </>
+      <Points member={comparison?.members.find((member) => member.id === variant.id)} />
+    </span>
   )
   // A large group is compared across the lists the read chose; the rest stay reachable from the list compared with.
   const shown = comparison ? variants.filter((variant) => comparison.members.some((member) => member.id === variant.id)) : variants
@@ -124,7 +109,7 @@ export function VariantsPanel({
           >
             {heading(variant, index)}
             {comparison && member ? (
-              <span className="mt-1 line-clamp-2 block text-xs">
+              <span className="mt-1 block text-xs">
                 <Summary comparison={comparison} member={member} />
               </span>
             ) : status === 'loading' ? (
@@ -203,7 +188,9 @@ export function CompareStrip({
   onRetry: () => void
 }) {
   // A list is not compared with itself, so the open one is not offered.
-  const choices = variants.flatMap((variant, index) => (variant.id === open ? [] : [{ value: variant.id, label: memberLabel(index) }]))
+  const choices = variants.flatMap((variant, index) =>
+    variant.id === open ? [] : [{ value: variant.id, label: variantLabel(variants, index) }],
+  )
   const label = choices.find((choice) => choice.value === against)?.label ?? ''
   return (
     // It sits above the roster's own scroll area, so it stays in view while the roster scrolls beneath it.
@@ -213,16 +200,17 @@ export function CompareStrip({
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
       {/* Offline the picker stays, so a list already read can still be chosen, beside a note that others need a connection. */}
-      <span className="flex items-center gap-2">
-        Showing changes from
+      {/* A long name is cut short in the picker and its list, which are as wide as the picker. */}
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0">Showing changes from</span>
         <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
-          <SelectTrigger size="sm" aria-label="Showing changes from">
-            <SelectValue />
+          <SelectTrigger size="sm" aria-label="Showing changes from" className="max-w-48 min-w-0" title={label || undefined}>
+            <SelectValue className="min-w-0">{() => <span className="min-w-0 truncate">{label}</span>}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {choices.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
+              <SelectItem key={choice.value} value={choice.value} title={choice.label}>
+                <span className="min-w-0 truncate">{choice.label}</span>
               </SelectItem>
             ))}
           </SelectContent>
