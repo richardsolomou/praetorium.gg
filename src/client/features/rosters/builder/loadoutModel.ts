@@ -10,6 +10,7 @@ import { weaponProfileGroups } from '../../../datasheet'
 import {
   modelFixedCount,
   modelRowCount,
+  modelRowPieceCount,
   modelRowPieces,
   modelRowSources,
   type ModelKind,
@@ -931,6 +932,12 @@ const extraAttacks = (profile: WeaponProfileData) => profile.values.some((value)
 const isRanged = (profile: WeaponProfileData) => profile.type === 'Ranged Weapons'
 const isMeleeProfile = (profile: WeaponProfileData) => profile.type === 'Melee Weapons'
 
+/** How many of a profile's weapon one of a row holds: a pair of sponsons holds two of its heavy flamer. */
+const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
+  const piece = row.pieces?.find((name) => weaponProfileNames(profile).some((candidate) => weaponPieceMatches(name, candidate)))
+  return piece ? modelRowPieceCount(row, piece) : 1
+}
+
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
 function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
   return unit.models.flatMap((model) => {
@@ -940,7 +947,11 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
-        return carried ? weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({ ...profile, count: carried })) : []
+        if (!carried) return []
+        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({
+          ...profile,
+          count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1),
+        }))
       }),
     )
     return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons }]
