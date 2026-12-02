@@ -65,18 +65,16 @@ export function useVariantCompare({
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
   const comparing = Boolean(savedId && requested && variants.length > 1)
   // A list is never compared with itself: one carried over from the list compared with before falls back to the default.
-  // The lists the last read of the group held, which can be newer than the editor's own, as after a split in another tab.
-  const [readMembers, setReadMembers] = useState<readonly string[]>([])
-  const known = (id: string) => variants.some((variant) => variant.id === id) || readMembers.includes(id)
-  const against = requested && requested !== savedId && known(requested) ? requested : defaultAgainst(variants, savedId)
+  const against =
+    requested && requested !== savedId && variants.some((variant) => variant.id === requested)
+      ? requested
+      : defaultAgainst(variants, savedId)
   // A phone starts on the marked roster and opens the panel from the strip; a wide screen shows both at once.
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
   const panelShown = panelChoice ?? inline
   // The previous read stays up while the list compared with changes, so the view does not empty between reads.
   const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? '', against), enabled: comparing, placeholderData: keepPreviousData })
-  const memberIds = query.data?.members.map((member) => member.id) ?? readMembers
-  if (memberIds.join() !== readMembers.join()) setReadMembers(memberIds)
 
   const setAgainst = useCallback(
     (id: string | undefined) =>
@@ -132,16 +130,17 @@ export function useVariantCompare({
     return rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
   }, [comparing, comparison, live, open, priceFailed, reference, takenIn])
 
-  // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default, or
-  // to the first other list the read holds when the default is the one gone.
-  const fallback = defaultAgainst(variants, savedId)
-  const gone = Boolean(comparing && query.data && !query.isPlaceholderData && !reference)
-  const replacement =
-    against !== fallback ? fallback : query.data?.members.find((member) => member.id !== savedId && member.id !== against)?.id
-  // A group the read finds holds only the open list, such as after its last variant split off, has nothing to compare.
+  // A fresh read without the list compared with, or holding only the open list, as after a split in another tab, ends
+  // comparing: the group the editor knows is no longer the group there is.
+  const gone = Boolean(
+    comparing &&
+    query.data &&
+    !query.isPlaceholderData &&
+    (!query.data.members.some((member) => member.id === against) || query.data.members.length < 2),
+  )
   useEffect(() => {
-    if (gone) setAgainst(replacement)
-  }, [gone, replacement, setAgainst])
+    if (gone) setAgainst(undefined)
+  }, [gone, setAgainst])
 
   const status = ((): CompareStatus => {
     if (!comparison && isOffline()) return 'offline'

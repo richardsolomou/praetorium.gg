@@ -107,10 +107,21 @@ export function rosterMarks(
 }
 
 /** The setup a list changes from the base's, in a few words each. */
+/** Each name of `from` beyond as many times as `than` holds it. */
+function extraOf(from: readonly string[], than: readonly string[]) {
+  const left = [...than]
+  return from.filter((name) => {
+    const at = left.indexOf(name)
+    if (at !== -1) left.splice(at, 1)
+    return at === -1
+  })
+}
+
 function setupParts(member: Member, base: Member) {
-  // The detachments it takes or borrows that the base doesn't, and the base's it drops, so a dropped borrow is named too.
-  const gained = member.detachments.filter((name) => !base.detachments.includes(name)).map((name) => `+ ${name}`)
-  const dropped = base.detachments.filter((name) => !member.detachments.includes(name)).map((name) => `− ${name}`)
+  // The detachments it takes or borrows more often than the base, and the base's it holds less often, so a dropped borrow
+  // or a copy gained is named too.
+  const gained = extraOf(member.detachments, base.detachments).map((name) => `+ ${name}`)
+  const dropped = extraOf(base.detachments, member.detachments).map((name) => `− ${name}`)
   const said = {
     faction: 'Faction changed',
     version: 'Rules version changed',

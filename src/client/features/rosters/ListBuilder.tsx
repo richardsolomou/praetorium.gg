@@ -47,7 +47,6 @@ import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
 import { useVariantCompare } from './useVariantCompare'
-import { keepAcrossSwitch, keptAcrossSwitch } from './variantSwitch'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
@@ -161,9 +160,6 @@ const NO_VARIANTS: readonly RosterVariant[] = []
  * The price and the legality both come from the server, because the catalogue is
  * 90MB and the browser has no business holding it.
  */
-/** The roster's own scroll area, which a list opened from the Variants panel scrolls as the last one left it. */
-const rosterScroller = () => document.querySelector<HTMLElement>('[data-roster-builder] [data-slot="roster-units"]')
-
 export function ListBuilder({
   prep,
   initial,
@@ -224,10 +220,8 @@ export function ListBuilder({
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
-  // A list opened from the Variants panel takes up the picker's search and filters, and the roster's scroll, where the last left them.
-  const [carried] = useState(() => keptAcrossSwitch(initial.id))
-  const [pickerQuery, setPickerQuery] = useState(carried?.query ?? '')
-  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(() => new Set(carried?.filters))
+  const [pickerQuery, setPickerQuery] = useState('')
+  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(new Set())
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
     enabled: Boolean(catalogueId) && initialFaction?.id !== catalogueId,
@@ -524,17 +518,10 @@ export function ListBuilder({
     // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
     builtAsSaved: priced?.builtAsSaved ?? true,
     listBook: catalogueId,
-    priceFailed,
+    // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
+    priceFailed: priceFailed || (!priceLoading && !pricePending && priced === null),
     retryPrice,
   })
-  // The roster scrolls back to where the list that opened this one left it, once its units are drawn.
-  const scrollRestored = useRef(false)
-  useLayoutEffect(() => {
-    if (!carried || scrollRestored.current || !(cards.length || variantCompare.marks?.removed.length)) return
-    scrollRestored.current = true
-    const scroller = rosterScroller()
-    if (scroller) scroller.scrollTop = carried.scrollTop
-  }, [cards.length, carried, variantCompare.marks?.removed.length])
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (
@@ -733,16 +720,7 @@ export function ListBuilder({
     variantCompare.comparing &&
     variantCompare.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
-  const openOther = (target: string, against: string) => {
-    keepAcrossSwitch({
-      target,
-      scrollTop: rosterScroller()?.scrollTop ?? 0,
-      query: pickerQuery,
-      filters: [...pickerFilters],
-      at: Date.now(),
-    })
-    variantCompare.seed(target, against)
-  }
+  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const backToVariants = () => {
     closePane()
     setSelected(null)
