@@ -54,7 +54,7 @@ export function unitsByDatasheet(picks: readonly ComparedPick[]): Record<string,
 }
 
 /** Every datasheet the lists field, shelved as the editor shelves units and named within a shelf. */
-export function comparedDatasheets(lists: readonly (readonly ComparedPick[])[]): ComparedDatasheet[] {
+export function comparedDatasheets(lists: readonly (readonly ComparedDatasheet[])[]): ComparedDatasheet[] {
   return uniqueBy(lists.flat(), (pick) => pick.datasheet)
     .map(({ datasheet, name, group }) => ({ datasheet, name, group }))
     .sort((left, right) => UNIT_GROUPS.indexOf(left.group) - UNIT_GROUPS.indexOf(right.group) || compareText(left.name, right.name))

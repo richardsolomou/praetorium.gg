@@ -21,11 +21,11 @@ const renamed = (variants: readonly RosterVariant[], index: number) =>
       variants.slice(0, index).map((variant) => variant.name),
     )
 
-function Summary({ comparison, index }: { comparison: Comparison; index: number }) {
-  if (!index) return <span className="text-faint">The list the others were made from</span>
-  if (!comparison.members[index]!.compared || !comparison.members[0]!.compared)
-    return <span className="text-faint">Can't be compared with the current army data</span>
-  const parts = summaryOf(comparison, index)
+function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
+  const base = comparison.members[0]!
+  if (member === base) return <span className="text-faint">The list the others were made from</span>
+  if (!member.units || !base.units) return <span className="text-faint">Can't be compared with the current army data</span>
+  const parts = summaryOf(comparison, member, base)
   if (!parts.length) return <span className="text-faint">The same as the base</span>
   return (
     <>
@@ -90,10 +90,19 @@ export function VariantsPanel({
       {renamed(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
     </>
   )
+  // A large group is compared across the lists the read chose; the rest stay reachable from the list compared with.
+  const shown = comparison ? variants.filter((variant) => comparison.members.some((member) => member.id === variant.id)) : variants
   return (
     <nav aria-label="Variants" className="divide-y divide-edge overflow-y-auto">
-      {variants.map((variant, index) =>
-        comparison || variant.id === open ? (
+      {comparison && comparison.total > comparison.members.length ? (
+        <p className="px-3 py-2 text-xs text-dim">
+          Showing {comparison.members.length} of {comparison.total} lists. Choose another in Showing changes from to compare with it.
+        </p>
+      ) : null}
+      {shown.map((variant) => {
+        const index = variants.indexOf(variant)
+        const member = comparison?.members.find((candidate) => candidate.id === variant.id)
+        return comparison || variant.id === open ? (
           <Link
             key={variant.id}
             to="/rosters/$id"
@@ -107,9 +116,9 @@ export function VariantsPanel({
             className={ENTRY}
           >
             {heading(variant, index)}
-            {comparison ? (
+            {comparison && member ? (
               <span className="mt-1 line-clamp-2 block text-xs">
-                <Summary comparison={comparison} index={index} />
+                <Summary comparison={comparison} member={member} />
               </span>
             ) : pending ? (
               <Skeleton className="mt-1 h-4 w-3/4" />
@@ -123,8 +132,8 @@ export function VariantsPanel({
           <button key={variant.id} type="button" className={ENTRY} onClick={() => setNotice(true)}>
             {heading(variant, index)}
           </button>
-        ),
-      )}
+        )
+      })}
       {notice && !comparison ? <p className="px-3 py-2 text-xs text-dim">Comparing with another list needs a connection.</p> : null}
     </nav>
   )

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
@@ -37,7 +37,8 @@ export function useVariantCompare({
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
   const panelShown = panelChoice ?? inline
-  const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? ''), enabled: comparing })
+  // The previous read stays up while the list compared with changes, so the view does not empty between reads.
+  const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? '', against), enabled: comparing, placeholderData: keepPreviousData })
 
   const setAgainst = useCallback(
     (id: string | undefined) =>
@@ -50,7 +51,6 @@ export function useVariantCompare({
     [navigate],
   )
 
-  const open = variants.findIndex((variant) => variant.id === savedId)
   const priced = useMemo(
     () => (comparing && units && livePoints !== null ? { picks: comparedPicks(positioned, units), points: livePoints } : null),
     [comparing, livePoints, positioned, units],
@@ -60,23 +60,18 @@ export function useVariantCompare({
   const [lastPriced, setLastPriced] = useState(priced)
   if (priced?.picks && priced !== lastPriced) setLastPriced(priced)
   const shown = priced?.picks ? priced : comparing ? lastPriced : null
-  const live = shown?.picks ?? null
-  const comparison = useMemo((): Comparison | null => {
-    // A group made or left since it was read keeps the view to what the editor and the read both hold.
-    if (!query.data || query.data.members.length !== variants.length) return null
-    const withLive = withLiveList(query.data, open, live)
-    if (!live || !shown) return withLive
-    return {
-      ...withLive,
-      members: withLive.members.map((member, index) => (index === open ? { ...member, points: shown.points, compared: true } : member)),
-    }
-  }, [live, open, query.data, shown, variants.length])
+  const live = shown?.picks ? shown : null
+  const comparison = useMemo(
+    (): Comparison | null => (query.data && savedId ? withLiveList(query.data, savedId, live) : null),
+    [live, query.data, savedId],
+  )
 
-  const reference = variants.findIndex((variant) => variant.id === against)
   const marks = useMemo((): RosterMarks | null => {
-    if (!comparing || !comparison || !live || reference < 0 || reference === open) return null
-    return comparison.members[reference]!.compared ? rosterMarks(comparison, open, reference) : null
-  }, [comparing, comparison, live, open, reference])
+    const open = comparison?.members.find((member) => member.id === savedId)
+    const reference = comparison?.members.find((member) => member.id === against)
+    if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
+    return rosterMarks(comparison, open, reference)
+  }, [against, comparing, comparison, live, savedId])
 
   return {
     comparing,

@@ -1,4 +1,12 @@
-import { type ComparedPick, type ComparedUnit, type LoadoutChange, compareCell, comparisonRows } from '../../../core/variantComparison'
+import {
+  type ComparedPick,
+  type ComparedUnit,
+  type LoadoutChange,
+  compareCell,
+  comparedDatasheets,
+  unitsByDatasheet,
+  unitsOn,
+} from '../../../core/variantComparison'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
 import { countLabel } from '../../text'
@@ -48,17 +56,20 @@ export function changedParts(from: ComparedUnit, to: ComparedUnit, change: Loado
   ].filter((part) => part !== null)
 }
 
-/** The group with the open list read from the editor, so its column changes as the player edits rather than when it saves. */
-export function withLiveList(comparison: Comparison, open: number, live: ComparedPick[] | null): Comparison {
-  if (!live || open < 0) return comparison
-  const lists = comparison.members.map((_, column) =>
-    column === open
-      ? live
-      : comparison.rows.flatMap((row) =>
-          row.cells[column]!.map((unit) => ({ ...unit, datasheet: row.datasheet, name: row.name, group: row.group })),
-        ),
-  )
-  return { ...comparison, rows: comparisonRows(lists) }
+/** The group with the open list read from the editor, so its units and points change as the player edits, not when it saves. */
+export function withLiveList(
+  comparison: Comparison,
+  open: string,
+  live: { picks: ComparedPick[] | null; points: number } | null,
+): Comparison {
+  if (!live?.picks) return comparison
+  return {
+    ...comparison,
+    datasheets: comparedDatasheets([comparison.datasheets, live.picks]),
+    members: comparison.members.map((member) =>
+      member.id === open ? { ...member, units: unitsByDatasheet(live.picks), points: live.points } : member,
+    ),
+  }
 }
 
 /** How a unit on the open list reads against the comparison list; a unit with no mark is the same there. */
@@ -70,23 +81,17 @@ export type RemovedUnitView = { key: string; group: UnitGroup; name: string; lin
 export type RosterMarks = { byPosition: ReadonlyMap<number, UnitMarkView>; removed: readonly RemovedUnitView[] }
 
 /** The open list's units marked against the comparison list, by their position on the list, and the units it lacks. */
-export function rosterMarks(comparison: Comparison, open: number, against: number): RosterMarks {
+export function rosterMarks(comparison: Comparison, open: Member, against: Member): RosterMarks {
   const byPosition = new Map<number, UnitMarkView>()
   const removed: RemovedUnitView[] = []
-  for (const row of comparison.rows) {
-    const { units, removed: gone } = compareCell(row.cells[open]!, row.cells[against]!)
+  for (const { datasheet, name, group } of comparison.datasheets) {
+    const { units, removed: gone } = compareCell(unitsOn(open.units, datasheet), unitsOn(against.units, datasheet))
     for (const marked of units)
       if (marked.mark === 'added') byPosition.set(marked.unit.place.position, { mark: 'added' })
       else if (marked.mark === 'changed')
         byPosition.set(marked.unit.place.position, { mark: 'changed', parts: changedParts(marked.from, marked.unit, marked.change) })
     for (const unit of gone)
-      removed.push({
-        key: `${row.datasheet}:${unit.place.position}`,
-        group: row.group,
-        name: row.name,
-        line: unitLine(unit),
-        points: unit.points,
-      })
+      removed.push({ key: `${datasheet}:${unit.place.position}`, group, name, line: unitLine(unit), points: unit.points })
   }
   return { byPosition, removed }
 }
@@ -104,19 +109,19 @@ function setupChanges(member: Member, base: Member) {
 export type SummaryPart = { tone: 'added' | 'removed' | 'changed'; text: string }
 
 /** A list's changes from the base in a few words each, in the order its roster reads. */
-export function summaryOf(comparison: Comparison, index: number): SummaryPart[] {
-  const parts: SummaryPart[] = setupChanges(comparison.members[index]!, comparison.members[0]!).map((text) => ({ tone: 'changed', text }))
-  for (const row of comparison.rows) {
-    const { units, removed } = compareCell(row.cells[index]!, row.cells[0]!)
+export function summaryOf(comparison: Comparison, member: Member, base: Member): SummaryPart[] {
+  const parts: SummaryPart[] = setupChanges(member, base).map((text) => ({ tone: 'changed', text }))
+  for (const { datasheet, name } of comparison.datasheets) {
+    const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length
-    if (added) parts.push({ tone: 'added', text: `+ ${row.name}${added > 1 ? ` ×${added}` : ''}` })
-    if (removed.length) parts.push({ tone: 'removed', text: `− ${row.name}${removed.length > 1 ? ` ×${removed.length}` : ''}` })
+    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}` })
+    if (removed.length) parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}` })
     for (const marked of units)
       if (marked.mark === 'changed') {
         const { models } = marked.change
         const [first] = changedParts(marked.from, marked.unit, marked.change)
         const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
-        parts.push({ tone: 'changed', text: `${row.name} ${text}`.trim() })
+        parts.push({ tone: 'changed', text: `${name} ${text}`.trim() })
       }
   }
   return parts

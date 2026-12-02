@@ -514,11 +514,11 @@ export const rosterLoansQuery = (id: string) =>
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
 
-/** Every list in the player's own variant group of a roster, priced, with one row per datasheet across them. */
-export const rosterVariantComparisonQuery = (id: string) =>
+/** The player's own variant group of a roster, up to the lists compared, priced and with each list's units by datasheet. */
+export const rosterVariantComparisonQuery = (id: string, against: string) =>
   queryOptions({
-    queryKey: rosterVariantComparisonKey(id),
-    queryFn: ({ signal }) => rosterVariantComparison({ data: { id }, signal }),
+    queryKey: rosterVariantComparisonKey(id, against),
+    queryFn: ({ signal }) => rosterVariantComparison({ data: { id, against }, signal }),
     staleTime: SSR_STALE_TIME,
   })
 
