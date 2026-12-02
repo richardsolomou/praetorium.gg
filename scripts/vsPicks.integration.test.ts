@@ -175,6 +175,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       expect(keywordsOf('Drukhari', 'drukhari.hellions', vs)).toEqual(expect.arrayContaining(['Smoke', 'Grenades']))
     })
 
+    it('gives Achilles Ridgerunners with a Spotter in place of the Flare Launcher no Smoke', () => {
+      const ridgerunners = 'genestealer-cults.achilles-ridgerunners'
+      const vs = { models: {}, options: { [`${ridgerunners}.achilles-ridgerunner-flare-launcher`]: { [`${ridgerunners}.spotter`]: 1 } } }
+      expect(keywordsOf('Genestealer Cults', ridgerunners, vs)).not.toContain('Smoke')
+    })
+
     it('gives a Wazbom Blastajet with the Flyboss upgrade Character', () => {
       const vs = { models: {}, options: {}, enhancement: 'orks.flyboyz.flyboss-upgrade' }
       expect(keywordsOf('Orks', 'orks.wazbom-blastajet', vs, 'Flyboyz')).toContain('Character')
