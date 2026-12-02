@@ -1,10 +1,11 @@
 import { pointsBudgetOf } from '../core/battleFormat'
-import { byId, chunks } from '../core/collections'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { chunks } from '../core/collections'
 import type { RosterPick } from '../core/roster'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { compareText } from '../core/text'
 import { hasWarlordToggle } from '../core/unitChoices'
-import { type ComparedPick, comparisonRows } from '../core/variantComparison'
+import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
 import { app } from './app'
 import { cachedRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
@@ -37,41 +38,43 @@ function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[]
   })
 }
 
-/** The reader's saved lists with these ids, read in the bounded batches the repository takes, since a group can hold more. */
-async function ownedRosters(userId: string, ids: readonly string[]) {
-  const service = app().service.rosterService
-  const batches = await Promise.all(
-    chunks([...new Set(ids)], ROSTER_LIBRARY_BATCH_SIZE).map((batch) => service.savedRostersByIds(userId, batch)),
-  )
-  return byId(batches.flat())
-}
+/** At most how many lists of a group are compared, within the batch the repository reads at once. */
+const COMPARED_LISTS = ROSTER_LIBRARY_BATCH_SIZE
+/** How many lists are priced together before the server turns to other requests, since a cold price runs synchronously. */
+const PRICED_AT_ONCE = 5
 
 const sorted = (ids: readonly string[]) => ids.toSorted(compareText)
 
 /**
- * Every list in the variant group of a roster the reader owns, base first, each with its points and setup, and one row per
- * datasheet across them; null for a roster they do not own. A list the current data cannot fully build is not `compared`
- * and has no points and no units in the rows.
+ * The variant group of a roster the reader owns, base first, as many lists as are compared: each with its points and setup
+ * and its units by datasheet, and every datasheet they field; null for a roster they do not own. The base, the open list and
+ * `against` are always among them. A list the current data cannot fully build has no points and no units.
  */
-export async function variantGroupComparison(userId: string, id: string) {
+export async function variantGroupComparison(userId: string, id: string, against: string | undefined) {
   const service = app().service.rosterService
-  const roster = (await ownedRosters(userId, [id])).get(id)
+  const [roster] = await service.savedRostersByIds(userId, [id])
   if (!roster) return null
-  const members = (await service.rosterGroup(userId, roster)).map((member) => member.id)
-  const saved = await ownedRosters(userId, members)
-  // Priced as the editor prices them, with the translations their owner is served, which the price cache assumes.
-  const lists = members.flatMap((member) => saved.get(member) ?? []).map((list) => servedRoster(list))
-  if (!lists.length) return null
-  const prices = await Promise.all(lists.map((list) => cachedRosterPrice(list)))
+  const group = (await service.rosterGroup(userId, roster)).map((member) => member.id)
+  const chosen = comparedMembers(group, id, against, COMPARED_LISTS)
+  if (!chosen.length) return null
+  // The repository returns an owner's rows in the order asked for and leaves out the rest.
+  const lists = (await service.savedRostersByIds(userId, chosen)).map((list) => servedRoster(list))
+  const prices: Awaited<ReturnType<typeof cachedRosterPrice>>[] = []
+  for (const batch of chunks(lists, PRICED_AT_ONCE)) {
+    prices.push(...(await Promise.all(batch.map((list) => cachedRosterPrice(list)))))
+    await yieldToEventLoop()
+  }
   const picks = lists.map((list, index) => comparedPicks(list, prices[index] ?? null))
   return {
+    /** How many lists the group holds, of which `members` are compared. */
+    total: group.length,
+    datasheets: comparedDatasheets(picks.map((units) => units ?? [])),
     members: lists.map((list, index) => ({
       id: list.id,
       name: list.name,
       // A list the data cannot build in full would total only the units it could, so it has no total.
       points: picks[index] ? (prices[index]?.points ?? null) : null,
       budget: pointsBudgetOf(list),
-      compared: picks[index] !== null,
       detachments: prices[index]?.detachments.map((detachment) => detachment.name) ?? [],
       detachmentIds: sorted(list.detachmentIds),
       disposition: list.disposition,
@@ -81,7 +84,7 @@ export async function variantGroupComparison(userId: string, id: string) {
         ...(list.optionalRules ?? []),
         ...(list.borrowedDetachmentId ? [list.borrowedDetachmentId] : []),
       ]),
+      units: picks[index] ? unitsByDatasheet(picks[index]) : null,
     })),
-    rows: comparisonRows(picks.map((units) => units ?? [])),
   }
 }

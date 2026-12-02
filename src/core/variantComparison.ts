@@ -22,8 +22,11 @@ export type ComparedUnit = {
 /** A unit and the datasheet it is a unit of, keyed so an allied datasheet stays apart from the primary force's. */
 export type ComparedPick = ComparedUnit & { datasheet: string; name: string; group: UnitGroup }
 
-/** One datasheet across a variant group: what each list, by position, fields of it. */
-export type ComparisonRow = { datasheet: string; name: string; group: UnitGroup; cells: ComparedUnit[][] }
+/** A datasheet some list of a group fields, named and shelved as the editor shelves it. */
+export type ComparedDatasheet = { datasheet: string; name: string; group: UnitGroup }
+
+/** A list's units keyed by datasheet, or null when the current data cannot build every unit in it. */
+export type ComparedList = Readonly<Record<string, readonly ComparedUnit[]>> | null
 
 type Change<T> = { from: T; to: T } | null
 const change = <T>(from: T, to: T): Change<T> => (from === to ? null : { from, to })
@@ -41,21 +44,35 @@ export type LoadoutChange = {
   rides: Change<string | null>
 }
 
-/** The rows of a whole variant group, shelved as the editor shelves units and named within a shelf; each list's units in key order. */
-export function comparisonRows(lists: readonly (readonly ComparedPick[])[]): ComparisonRow[] {
-  const rows = new Map<string, ComparisonRow>()
-  lists.forEach((units, column) => {
-    for (const { datasheet, name, group, ...unit } of units) {
-      let row = rows.get(datasheet)
-      if (!row) rows.set(datasheet, (row = { datasheet, name, group, cells: lists.map(() => []) }))
-      row.cells[column]!.push(unit)
-    }
-  })
-  for (const row of rows.values())
-    for (const cell of row.cells) cell.sort((left, right) => compareText(loadoutKey(left), loadoutKey(right)))
-  return [...rows.values()].sort(
+/** A list's units keyed by datasheet, each datasheet's units in loadout order. */
+export function unitsByDatasheet(picks: readonly ComparedPick[]): Record<string, ComparedUnit[]> {
+  const units: Record<string, ComparedUnit[]> = {}
+  for (const { datasheet, name: _name, group: _group, ...unit } of picks) (units[datasheet] ??= []).push(unit)
+  for (const list of Object.values(units)) list.sort((left, right) => compareText(loadoutKey(left), loadoutKey(right)))
+  return units
+}
+
+/** Every datasheet the lists field, shelved as the editor shelves units and named within a shelf. */
+export function comparedDatasheets(lists: readonly (readonly ComparedPick[])[]): ComparedDatasheet[] {
+  const named = new Map<string, ComparedDatasheet>()
+  for (const picks of lists)
+    for (const { datasheet, name, group } of picks) if (!named.has(datasheet)) named.set(datasheet, { datasheet, name, group })
+  return [...named.values()].sort(
     (left, right) => UNIT_GROUPS.indexOf(left.group) - UNIT_GROUPS.indexOf(right.group) || compareText(left.name, right.name),
   )
+}
+
+/** The units a list fields of a datasheet: none when it fields none, or cannot be built and so is not compared. */
+export const unitsOn = (list: ComparedList, datasheet: string) => list?.[datasheet] ?? []
+
+/**
+ * The lists of a group to compare, in the group's order and at most `cap`: the base, which every list's changes are read
+ * from, the open list and the one it is compared with always, then the rest as the group orders them.
+ */
+export function comparedMembers(group: readonly string[], open: string, against: string | undefined, cap: number) {
+  const kept = new Set([group[0], open, against].filter((id): id is string => id !== undefined && group.includes(id)))
+  for (const id of group) if (kept.size < cap) kept.add(id)
+  return group.filter((id) => kept.has(id))
 }
 
 function wargearDelta(from: readonly Wargear[], to: readonly Wargear[]) {

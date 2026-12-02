@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { type ComparedPick, type ComparedUnit, compareCell, comparisonRows, sameCell } from './variantComparison'
+import {
+  type ComparedPick,
+  type ComparedUnit,
+  compareCell,
+  comparedDatasheets,
+  comparedMembers,
+  sameCell,
+  unitsByDatasheet,
+  unitsOn,
+} from './variantComparison'
 
 const unit = (fields: Partial<ComparedUnit> = {}): ComparedUnit => ({
   models: 10,
@@ -88,20 +97,16 @@ describe('comparing a datasheet across a variant group', () => {
   })
 })
 
-describe('the rows of a variant group', () => {
-  it('shelves datasheets by unit group, then by name, with each list in its own column', () => {
-    const rows = comparisonRows([
+describe('a variant group laid out for comparing', () => {
+  it('shelves the datasheets of every list by unit group, then by name', () => {
+    const datasheets = comparedDatasheets([
       [pick('warriors', 'Necron Warriors', 'battleline'), pick('overlord', 'Overlord', 'character')],
       [pick('immortals', 'Immortals', 'infantry'), pick('overlord', 'Overlord', 'character')],
     ])
-    expect(rows.map((row) => [row.name, row.cells.map((cell) => cell.length)])).toEqual([
-      ['Overlord', [1, 1]],
-      ['Necron Warriors', [1, 0]],
-      ['Immortals', [0, 1]],
-    ])
+    expect(datasheets.map((sheet) => sheet.name)).toEqual(['Overlord', 'Necron Warriors', 'Immortals'])
   })
 
-  it('finds a datasheet every list fields alike the same, whatever order the lists hold its units in or their wargear', () => {
+  it('finds a datasheet two lists field alike the same, whatever order they hold its units in or their wargear', () => {
     const tesla = pick('immortals', 'Immortals', 'infantry', [
       { name: 'Tesla carbine', count: 4 },
       { name: 'Gauss blaster', count: 1 },
@@ -111,10 +116,14 @@ describe('the rows of a variant group', () => {
       { name: 'Tesla carbine', count: 4 },
     ])
     const gaussPick = pick('immortals', 'Immortals', 'infantry', [{ name: 'Gauss blaster', count: 5 }])
-    const [row] = comparisonRows([
-      [tesla, gaussPick],
-      [gaussPick, teslaListedOtherwise],
-    ])
-    expect(sameCell(compareCell(row!.cells[0]!, row!.cells[1]!))).toBe(true)
+    const first = unitsByDatasheet([tesla, gaussPick])
+    const second = unitsByDatasheet([gaussPick, teslaListedOtherwise])
+    expect(sameCell(compareCell(unitsOn(first, 'immortals'), unitsOn(second, 'immortals')))).toBe(true)
+  })
+
+  it('compares at most the cap, always keeping the base, the open list and the one compared with', () => {
+    const group = ['base', 'v2', 'v3', 'v4', 'v5', 'v6']
+    expect(comparedMembers(group, 'v6', 'v5', 4)).toEqual(['base', 'v2', 'v5', 'v6'])
+    expect(comparedMembers(group, 'v2', undefined, 3)).toEqual(['base', 'v2', 'v3'])
   })
 })

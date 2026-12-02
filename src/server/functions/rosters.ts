@@ -44,6 +44,7 @@ import {
   importRosterSchema,
   priceSchema,
   rosterIdSchema,
+  rosterComparisonSchema,
   rosterDiscoverySchema,
   rosterIdsSchema,
   rosterArchiveSchema,
@@ -275,8 +276,8 @@ export const rosterAccess = createServerFn({ method: 'GET' })
 
 /** Every list in the reader's own variant group of a roster, priced, with one row per datasheet across them; null for anyone else's. */
 export const rosterVariantComparison = createServerFn({ method: 'GET' })
-  .validator(rosterIdSchema)
-  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id))))
+  .validator(rosterComparisonSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id, data.against))))
 
 /**
  * How many recorded data updates a saved list is compared against, newest first. A list
