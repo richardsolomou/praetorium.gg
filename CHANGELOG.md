@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.1 (2026-12-02)
+
+### Patch Changes
+
+- d6b4536: [rosters] A variant's row in the library now reads as the Variants panel does: "Variant 2" unless you renamed it, with the units it adds, removes and changes named in place of counts.
+
 ## 0.290.0 (2026-12-02)
 
 ### Minor Changes
