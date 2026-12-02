@@ -69,6 +69,7 @@ describe('WTC text import', () => {
           leading: null,
           warlord: true,
           attachedToEntry: 1,
+          points: 70,
         },
         {
           name: 'Crisis Fireknife Battlesuits',
@@ -80,6 +81,7 @@ describe('WTC text import', () => {
           leading: null,
           warlord: false,
           entry: 1,
+          points: 130,
         },
         {
           name: 'Commander in Enforcer Battlesuit',
@@ -89,6 +91,7 @@ describe('WTC text import', () => {
           ],
           leading: null,
           warlord: false,
+          points: 100,
         },
       ],
     })

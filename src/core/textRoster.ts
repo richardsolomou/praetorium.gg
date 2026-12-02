@@ -25,6 +25,8 @@ export type TextRosterUnit = {
   leading: string | null
   leader?: string | null
   models?: number | null
+  /** The points the list prints for the unit. */
+  points?: number
   /** The list prints no size, which means the datasheet's own rather than one read from its wargear. */
   defaultSize?: boolean
   entry?: number

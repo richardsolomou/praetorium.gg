@@ -77,6 +77,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'twin-killsaw': 'twin-killsaws',
   'twin-power-fist': 'twin-power-fists',
   'twin-pulse-carbine': 'gun-drone',
+  'vertus-hurricane-bolter': 'hurricane-bolter',
   'zealots-vindicator': 'zealots-vindictor',
 }
 
