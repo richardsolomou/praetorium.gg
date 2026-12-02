@@ -5,6 +5,8 @@ vi.mock('./app', () => ({
   app: () => ({
     catalogue: () => ({ index: { revision: 'test-snapshot' } }),
     catalogueFor: async () => ({ index: {} }),
+    canonicalCatalogueFor: async () => null,
+    rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
     service: { rosterService: { sharedRoster } },
   }),
