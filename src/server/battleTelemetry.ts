@@ -31,9 +31,9 @@ function gameKind(view: BattleView) {
  */
 const savedSource = (roster: { id?: string; built?: unknown } | null | undefined) => (roster?.built ? roster.id : undefined)
 
-async function variantProperties(userId: string, command: Command, view: BattleView | undefined) {
-  // Only the list of the player it is fielded for, so a lent list does not credit its borrower with the lender's variants.
-  if (command.kind === 'attach-roster') return rosterVariantProperties(savedSource(command.roster), { owner: command.playerId ?? userId })
+async function variantProperties(command: Command, view: BattleView | undefined) {
+  // A friend's loan reports nothing, so it does not credit its borrower with the lender's variants.
+  if (command.kind === 'attach-roster') return rosterVariantProperties(command.roster.lentBy ? undefined : savedSource(command.roster))
   if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => savedSource(player.roster)))
   return {}
 }
@@ -66,7 +66,6 @@ export async function captureBattleCommand(
   const kind = screen ? gameKind(screen.view) : {}
   // A draft becomes a battle once its last army is chosen, which is when it counts as created.
   if (filled) captureWrite(userId, 'battle_created', delivery, { battle_id: battleId, draft: true, ...kind })
-  if (event)
-    captureWrite(userId, event, delivery, { battle_id: battleId, ...kind, ...(await variantProperties(userId, command, screen?.view)) })
+  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind, ...(await variantProperties(command, screen?.view)) })
   if (finished) captureWrite(userId, 'battle_finished', delivery, { battle_id: battleId, reason: finished, ...kind })
 }

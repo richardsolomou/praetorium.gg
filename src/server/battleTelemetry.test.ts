@@ -21,7 +21,12 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('./app', () => ({
   app: () => ({
-    repository: { roster: async (id: string) => mocks.rosters.get(id) },
+    repository: {
+      roster: async (id: string) => {
+        if (id === 'unreadable') throw new Error('read failed')
+        return mocks.rosters.get(id)
+      },
+    },
     service: {
       rosterService: {
         // Like the real read, a group comes back only from its owner's library.
@@ -159,6 +164,30 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     armies_with_variants: 1,
     delivery: 'direct',
   })
+})
+
+it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {
+  const view = {
+    settings: { playerCount: 2, limit: 2000, manual: false },
+    players: ['their-base', 'unreadable'].map((id, at) => ({
+      id: `player-${at}`,
+      automated: false,
+      roster: { name: 'List', text: '', id, built: {} },
+    })),
+    sealedEventToken: null,
+    round: 1,
+  } as unknown as BattleView
+
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    { kind: 'begin-battle', firstPlayerId: 'player' },
+    { ...appended, screen: { view } },
+    1,
+    'direct',
+  )
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).not.toHaveProperty('saved_armies')
 })
 
 it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
