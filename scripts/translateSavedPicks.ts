@@ -55,7 +55,7 @@ import {
  * Writes `data-dev/saved-pick-translations.ndjson`, which names lists by ID; `data-dev/saved-pick-gaps.json`, the picks left
  * on BSData for what VS Data or the reviewed spellings lack, counted by datasheet, option paths and cause, with no list
  * named; and `data-dev/saved-picks.json` (`savedPicksRunSchema`), written once it reads whole: the copy's capture time,
- * the key of every pick its live records hold, and the frozen translations, every translated pick by `savedPickKey`
+ * the key of every catalogue pick its live records hold, and the frozen translations, every translated pick by `savedPickKey`
  * less any key another pick reads differently or not at all. All are derived from players' lists, so they stay in
  * `data-dev`. Prints counts by kind and rules version.
  *
@@ -470,9 +470,10 @@ function translateAll(
 ) {
   const loaded = editions.catalogueFor(list.catalogueId)
   const edition = rulesVersionOf(list.catalogueId, loaded, base!.edition.id)
-  // Every pick's key, translated or not: a publication may not drop one a live record still holds.
+  // Every catalogue pick's key, translated or not: a publication may not drop one a live record still holds. A pick saved
+  // as VS Data never reads a translation, so its key, which it shares with its datasheet's catalogue pick, holds nothing.
   for (const pick of list.picks)
-    live.add(savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick))
+    if (!pick.vs) live.add(savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick))
   const counts = (byKind[`${kind} ${edition}`] ??= {})
   const count = (outcome: string, n = 1) => (counts[outcome] = (counts[outcome] ?? 0) + n)
   const definitions = loaded && definitionsOf(edition)
@@ -497,6 +498,12 @@ function translateAll(
   const battleSize = loadout ? undefined : definitions.all('battle-size').find((size) => size.data.points === limit)?.id
   for (const priced of price.units) {
     const pick = list.picks[priced.key]!
+    if (pick.vs) {
+      count('native')
+      note('native')
+      results.push({ kind, list: id, pick: priced.key, edition, entryId: pick.entryId, models: priced.size.models, outcome: 'native' })
+      continue
+    }
     const result = translate({
       definitions,
       loaded,
@@ -517,6 +524,7 @@ function translateAll(
     if (result.guess) note(`guess ${result.guess}: ${result.outcome}`)
     const key = savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick)
     // The key leaves out the battle size and whether the pick is a loadout's, so a key read any other way anywhere is not frozen.
+    // It leaves out `vs` too, which is why a pick the builder saved as VS Data is skipped above rather than disputing it.
     if (!result.vs) disputed.add(key)
     else {
       const before = frozen.get(key)
