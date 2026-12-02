@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.289.0 (2026-12-02)
+
+### Minor Changes
+
+- 980d0aa: [app] Your collection now shows each datasheet with a large photo of your models, with more room between armies.
+
 ## 0.288.9 (2026-12-02)
 
 ### Patch Changes
