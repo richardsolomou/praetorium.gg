@@ -1,6 +1,6 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
-import type { TextFacts, VsRecordFacts } from '../core/textFacts'
+import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import type { BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
@@ -49,8 +49,9 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
     // A keyword given only under one of the rule's options is no keyword the rule always gives.
     const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) => {
       if (!('written' in grant) || grant.option) return []
-      const always = grant.keyword && !grant.attached && !grant.target && !grant.condition && !grant.conditional && !grant.linked
-      return [{ keyword: grant.written, recipient: grant.recipient, ...(always && !grant.recipients ? { held: true as const } : {}) }]
+      return [
+        { keyword: grant.written, recipient: grant.recipient, ...(grant.keyword && grantedOutright(grant) ? { held: true as const } : {}) },
+      ]
     })
     if (removed.length || granted.length) changes.set(key.slice('ability:'.length), { removed, granted })
   }

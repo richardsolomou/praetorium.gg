@@ -43,6 +43,7 @@ import { isResizable, modelCountOf, sizeOf } from './unitSize'
 import type { VsDataDefinitions } from './vsDataConstruction'
 import { pointsAt } from './vsDataPoints'
 import {
+  beforeEnhancement,
   enhancementAdmits,
   keywordsOf,
   modelBounds,
@@ -906,7 +907,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     })
   }
   const roster = rosterOf(context)
-  const keywords = keywordsOf(definitions, roster, picked)
+  const keywords = keywordsOf(definitions, roster, beforeEnhancement(picked))
   const held = new Set(picked.enhancement ? [picked.enhancement] : [])
   const admitted = definitions
     .all('enhancement')

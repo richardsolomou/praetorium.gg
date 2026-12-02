@@ -157,11 +157,17 @@ export function countedKeywordsOf(definitions: VsDataDefinitions, roster: VsRost
 }
 
 /**
+ * A picked unit as mustered, before its Enhancement or upgrade: what the Warlord and Enhancement eligibility read, so
+ * neither counts a keyword the unit's own Enhancement slot grants.
+ */
+export const beforeEnhancement = (picked: VsRosterUnit): VsRosterUnit => ({ ...picked, enhancement: undefined })
+
+/**
  * Whether a picked unit's model is a CHARACTER when the Warlord is chosen: at Select Units, before Enhancements and
  * upgrades, so a CHARACTER keyword either grants, as the Flyboss upgrade's, doesn't count.
  */
 export function musteredCharacter(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit, model: string): boolean {
-  const mustered = { ...picked, enhancement: undefined }
+  const mustered = beforeEnhancement(picked)
   const own = [...keywordsOf(definitions, roster, mustered), ...(definitions.get('model', model)?.data.keywords ?? [])]
   return withKeywordChanges(definitions, mustered, own).some((keyword) => keyword.toUpperCase() === 'CHARACTER')
 }
@@ -211,7 +217,11 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
   return new Set(counted).size
 }
 
-/** Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. */
+/**
+ * Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. `keywords` are the
+ * unit's before its own Enhancement (`keywordsOf` on `beforeEnhancement`), so a unit is admitted by no keyword an
+ * Enhancement or upgrade it holds grants.
+ */
 export function enhancementAdmits(
   definitions: VsDataDefinitions,
   enhancement: Definition<'enhancement'>,
@@ -237,7 +247,8 @@ export function enhancementAdmits(
   const sizeOnly = picked.size !== undefined && !picked.models
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
-  const withModel = (model: Definition<'model'>) => withKeywordChanges(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
+  const withModel = (model: Definition<'model'>) =>
+    withKeywordChanges(definitions, beforeEnhancement(picked), [...keywords, ...(model.data.keywords ?? [])])
   if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true
@@ -740,7 +751,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
           add('enhancement-exclusive', `${unit.name} takes only ${keeper.name} enhancements`)
       }
       if (entry >= 0 && !allies[entry]!.enhancements) add('ally-enhancement', `${unit.name} cannot take enhancements`)
-      if (!enhancementAdmits(definitions, enhancement, picked, keywords))
+      if (!enhancementAdmits(definitions, enhancement, picked, keywordsOf(definitions, roster, beforeEnhancement(picked))))
         add('enhancement-keywords', `${unit.name} cannot take ${enhancement.name}`)
       if (enhancement.data.eligibility.notWarlord && picked.warlord !== undefined)
         add('enhancement-keywords', `${enhancement.name} cannot be taken by the warlord`)

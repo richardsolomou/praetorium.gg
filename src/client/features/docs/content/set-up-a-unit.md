@@ -23,7 +23,7 @@ Some units, whose wargear Praetorium doesn't yet read from the current datasheet
 
 ## Warlord
 
-The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it.
+The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it. A unit that's a character only through its upgrade, such as a Wazbom Blastajet with Flyboss, can't be your Warlord.
 
 ## Names and notes
 

@@ -36,7 +36,7 @@ import { wargearKey } from '../core/wargearNames'
 import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
 import { modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
-import { readText, type TextFactsByKey } from '../core/textFacts'
+import { grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { routeSlug } from '../core/slug'
@@ -254,20 +254,17 @@ export function contextualAbilityNamesIn(
 
 /**
  * The abilities a VS pick's Enhancement gives the bearer's own unit outright by VS Data's facts, as Mistweave's
- * Infiltrators, which its catalogue tree names only by the Enhancement's name. A grant to a unit it leads, while attached,
- * to a unit of some kind or under a condition is left out.
+ * Infiltrators, which its catalogue tree names only by the Enhancement's name. Only a grant it gives outright counts
+ * (`grantedOutright`).
  */
 export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): string[] {
   const grants = picked.enhancement ? vsRecordFactsOf(loaded, `ability:${picked.enhancement}`)?.abilityGrants?.grants : undefined
-  return (grants ?? []).flatMap((grant) =>
-    'written' in grant && grant.recipient !== 'leader' && !grant.attached && !grant.target && !grant.conditional ? [grant.written] : [],
-  )
+  return (grants ?? []).flatMap((grant) => (grantedOutright(grant) ? [grant.written] : []))
 }
 
 /**
  * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
- * its catalogue tree holds no profile for. A grant to a unit it leads, while attached, to a unit of some kind, under a
- * condition or under one of the rule's options is left out, as for an Enhancement's (`vsEnhancementGrantsOf`).
+ * its catalogue tree holds no profile for. Only a grant it gives outright counts (`grantedOutright`).
  */
 function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
   const definitions = vsDefinitionsOf(loaded)
@@ -275,14 +272,7 @@ function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datas
   const names = loaded.vsRoster?.abilities?.names
   return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) =>
     (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) =>
-      'written' in grant &&
-      grant.recipient !== 'leader' &&
-      !grant.attached &&
-      !grant.target &&
-      !grant.condition &&
-      !grant.conditional &&
-      !grant.option &&
-      !grant.recipients
+      grantedOutright(grant)
         ? [
             {
               id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,

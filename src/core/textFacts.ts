@@ -101,6 +101,19 @@ export type WrittenAbilityGrant =
     }
   | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
+
+/** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */
+export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<WrittenAbilityGrant, { written: string }> =>
+  'written' in grant &&
+  grant.recipient !== 'leader' &&
+  !grant.attached &&
+  !grant.target &&
+  !grant.linked &&
+  !grant.condition &&
+  !grant.conditional &&
+  !grant.option &&
+  !grant.recipients
+
 /**
  * An ability a rule gives up to `count` units the player picks as the battle begins, each matching one of `recipients`
  * (any unit where it names none), within `withinInches` of the bearer where the rule says so; `limited` where the rule
