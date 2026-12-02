@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.288.2 (2026-12-02)
+
+### Patch Changes
+
+- 2b191cd: [rosters] Roster grades now say when the AI is checking, grading or updating your roster, so you know the result is on its way.
+- 2b191cd: [rosters] Reopening Roster grades while an assessment is still running no longer says you have hit the assessment limit.
+- 9573c9a: [rosters] Unlisted rosters can now get built-in AI grades, and grading your own private roster offers to make it public first.
+
 ## 0.288.1 (2026-12-02)
 
 ### Patch Changes
