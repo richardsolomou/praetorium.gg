@@ -287,8 +287,9 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
 }
 
 /**
- * The places of the weapons a model on a card of its own starts with, as its card shows them: a weapon standing in
- * labelled boxes only, with no copy carried outside a box or in a box without a label, is in each of those boxes' places.
+ * The places of the weapons a model on a card of its own starts with, as its card shows them. A stack standing in a box
+ * is in the place of each open choice there whose one answer replaces all of it, and only where every such choice has a
+ * label. A copy outside any box, or a stack no one answer can replace, as a Malcador's seven heavy bolters, has none.
  */
 export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
   const card = choiceCard(model, choices)
@@ -303,27 +304,27 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
       )
       .map((name) => wargearKey(name)),
   )
-  // `null` marks a weapon that also stands in a box without a label.
+  // `null` marks a weapon a stack of which has no place.
   const places = new Map<string, string[] | null>()
   for (const entry of card) {
     if (entry.kind !== 'box') continue
-    const labels = entry.box.groups.map(({ choice }) => choice.slotLabel)
-    const named = entry.box.line.label ? [entry.box.line.label] : labels.every(Boolean) ? (labels as string[]) : null
-    for (const standing of entry.box.standing.filter((one) => one.count > 0))
-      for (const name of standing.pieces ?? [standing.name]) {
-        const key = wargearKey(name)
-        // A box whose answers can replace only some of a stack, as a Malcador's two of seven heavy bolters, is not where
-        // the rest are.
-        // Only the room each box has left and open: a taken answer holds its place with what it gave, and a box a shared
-        // limit has closed offers no option with room.
-        const room = entry.box.groups.reduce((total, { choice }) => {
-          const open = choice.options.some((option) => option.max > option.count)
-          const left = open ? choice.room - choice.options.reduce((taken, option) => taken + option.count, 0) : 0
-          return total + Math.max(0, left) * (choice.replaces?.find((gone) => sameWargear(gone.name, name))?.count ?? 0)
-        }, 0)
+    for (const standing of entry.box.standing.filter((one) => one.count > 0)) {
+      const pieces = standing.pieces ?? [standing.name]
+      // One answer replaces a set of several pieces once, or that many copies of a single one.
+      const covers = ({ choice }: ChoiceGroup) =>
+        choice.options.some((option) => option.max > option.count) &&
+        pieces.every((piece) => {
+          const gone = choice.replaces?.find((one) => sameWargear(one.name, piece))
+          return gone && standing.count <= (pieces.length > 1 ? 1 : gone.count)
+        })
+      const placing = entry.box.groups.filter(covers)
+      const named =
+        placing.length && placing.every(({ choice }) => choice.slotLabel) ? placing.map(({ choice }) => choice.slotLabel!) : null
+      for (const key of pieces.map((piece) => wargearKey(piece))) {
         const now = places.get(key)
-        places.set(key, now === null || !named || standing.count > room ? null : [...new Set([...(now ?? []), ...named])])
+        places.set(key, now === null || !named ? null : [...new Set([...(now ?? []), ...named])])
       }
+    }
   }
   return (name: string) => {
     const key = wargearKey(name)
