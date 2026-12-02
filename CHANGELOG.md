@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.288.3 (2026-12-02)
+
+### Patch Changes
+
+- 87112ed: [rosters] A unit's loadout in View mode and in battles counts every weapon its paired sponsons carry, so a Leman Russ with heavy flamer sponsons shows three heavy flamers and a fully sponsoned Baneblade four lascannons and five twin heavy bolters.
+
 ## 0.288.2 (2026-12-02)
 
 ### Patch Changes
