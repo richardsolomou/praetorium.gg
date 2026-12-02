@@ -61,7 +61,7 @@ import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MA
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
-import { countBy, toggled } from '../../../core/collections'
+import { countBy, groupBy, toggled } from '../../../core/collections'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -92,8 +92,9 @@ import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
-import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { orderVariantGroup, variantCards, variantGroups } from '../../../core/rosterVariants'
 import { useRosterPages } from './rosterPages'
+import { VariantGroupFold } from './VariantComparison'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
@@ -258,6 +259,13 @@ export function RosterLibraryPage({
     (needsAssessment && assessed.results.some((result) => result.isError))
   const here = shown.filter(atLevel)
   const active = here.filter((roster) => !roster.archived)
+  // Each list's place in its variant group, counted over every list in it as the comparison orders them, so a filter or
+  // sort never renumbers one.
+  const groupPositions = new Map(
+    [...groupBy(saved, (roster) => roster.baseRosterId ?? roster.id)].flatMap(([baseId, members]) =>
+      orderVariantGroup(members, baseId).map((roster, index) => [roster.id, index] as const),
+    ),
+  )
   const archived = here.filter((roster) => roster.archived)
   const inside = folder ? folderAndInside(folders.folders, folder.id) : null
   // Matches only in folders below still count as results, so the level does not claim nothing matched.
@@ -433,7 +441,7 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
-    const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
+    const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant', position?: number) => (
       <RosterRow
         key={roster.id}
         roster={roster}
@@ -460,6 +468,7 @@ export function RosterLibraryPage({
         onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
+        position={position}
       />
     )
     return variants.length ? (
@@ -469,7 +478,8 @@ export function RosterLibraryPage({
         className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
       >
         {row(head, 'base')}
-        {variants.map((variant) => row(variant, 'variant'))}
+        {variants.map((variant) => row(variant, 'variant', groupPositions.get(variant.roster.id)))}
+        {guest ? null : <VariantGroupFold id={head.roster.id} />}
         {detachingFrom === head.roster.id ? (
           <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
         ) : null}

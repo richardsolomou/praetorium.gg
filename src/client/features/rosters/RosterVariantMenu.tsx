@@ -8,13 +8,13 @@ import {
   CompareAllDialog,
   ComparisonLoading,
   ComparisonUnavailable,
-  ListNumber,
   MemberLink,
   MemberPoints,
   VariantDifferences,
   memberName,
   useVariantComparison,
 } from './VariantComparison'
+import { ListNumber } from './ListNumber'
 
 export type RosterVariant = { id: string; name: string }
 

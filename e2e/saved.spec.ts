@@ -233,9 +233,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await page.goto('/rosters')
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
   await expect(second).toHaveAttribute('data-variant', 'true')
-  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  await second.locator('[data-slot="tooltip-trigger"]').hover()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Lychguard')
+  // A variant row carries its number in the group, and the card's foot says where the lists differ.
+  await expect(second.getByRole('link')).toHaveText(/^2\s*Dynasty 2k · 2/)
+  const card = page.locator('[data-roster-group]').filter({ has: second })
+  await card.getByRole('button', { name: /^Where they differ from the base/ }).click()
+  await expect(card.getByRole('listitem').filter({ hasText: /^Lychguard/ })).toHaveText(/^Lychguard\s*1\s*—\s*2\s*×1$/)
   await expect
     .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))
     .toEqual(['Dynasty 2k', 'Dynasty 2k · 2', 'Another list'])
@@ -246,11 +248,6 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(baseDetails).toHaveText(/1 unit · updated/, { useInnerText: true })
   await page.setViewportSize(PHONE)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  // A chip breaks onto a second line inside itself when the row leaves it too little room.
-  const chipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...chipHeights)).toBeLessThan(30)
   await screenshot(page, 'roster-variants-library-phone.png', { fullPage: true })
   await page.setViewportSize({ width: 1440, height: 900 })
 
@@ -296,12 +293,16 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await page.goto('/rosters')
   const third = page.locator('[data-roster="Dynasty 2k · 3"]')
   await expect(third).toHaveAttribute('data-variant', 'true')
-  await expect(third.locator('[data-slot="roster-differences"]')).toContainText('Skyshroud Spearhead')
+  const thirdCard = page.locator('[data-roster-group]').filter({ has: third })
+  await thirdCard.getByRole('button', { name: /^Where they differ from the base/ }).click()
+  await expect(thirdCard.getByRole('listitem').filter({ hasText: /^Detachment/ })).toContainText('Skyshroud Spearhead')
+  // The table lays all three lists side by side, says which side has what, and folds what every list fields alike.
+  await thirdCard.getByRole('button', { name: 'Compare all' }).click()
+  const table = page.getByRole('dialog', { name: 'Compare variants' })
+  await expect(table.getByRole('row', { name: /^Lychguard/ })).toHaveText(/^Lychguard\s*—.*Not in the base.*Not in the base$/)
+  await expect(table).toContainText('1 datasheet is the same in every list.')
+  await page.keyboard.press('Escape')
   await page.setViewportSize(PHONE)
-  const variantChipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...variantChipHeights)).toBeLessThan(30)
   // A phone puts a base's name beside its points, and its chips on a line running beneath them.
   const baseRow = page.locator('[data-roster="Dynasty 2k"]')
   const baseName = await baseRow.getByText('Dynasty 2k', { exact: true }).boundingBox()
@@ -312,10 +313,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
   // A phone reads the visibility in the details line, leaving the points one line.
   await expect(baseRow.getByText('Public', { exact: true })).toBeHidden()
   await expect(baseDetails).toHaveText(/1 unit · Public · updated/, { useInnerText: true })
-  // A phone gives a variant's chips their own line, running beneath its points rather than squeezed beside them.
-  const chipLine = await third.locator('[data-slot="roster-differences"]').boundingBox()
-  const thirdPoints = await third.getByText(/^\d+\/2000$/).boundingBox()
-  expect(chipLine!.x + chipLine!.width).toBeGreaterThan(thirdPoints!.x)
+  await expectNoPageOverflow(page)
   await screenshot(page, 'roster-variants-library-detachments-phone.png', { fullPage: true })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('link', { name: /Another list/ }).click()

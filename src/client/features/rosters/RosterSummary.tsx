@@ -12,6 +12,7 @@ import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { CornerDownRight, Lock } from 'lucide-react'
 import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { SavedRoster } from './rosterLibrary'
+import { ListNumber } from './ListNumber'
 import { VISIBILITY_NAME } from './visibility'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
@@ -283,14 +284,16 @@ function RosterStanding({
 }
 
 /**
- * A variant inside its base's card: the name and what it changes, since the faction,
- * detachments and size it shares with the base are already printed above it.
+ * A variant inside its base's card: its number in the group and its name, since the faction, detachments and size it
+ * shares with the base are already printed above it; the library card's foot says where the lists differ, and elsewhere
+ * its chips say what it changes.
  */
 export function RosterVariantSummary({
   roster,
   faction,
   points,
   label,
+  position,
   dispositionName,
   pointsLoading = false,
   problem = null,
@@ -302,9 +305,12 @@ export function RosterVariantSummary({
   faction?: RosterSummaryFaction
   points?: number | null
   label?: string
+  /** Its place in the group, as the library card's foot numbers each list; without one, a mark that it hangs off the base. */
+  position?: number
   dispositionName?: string
   pointsLoading?: boolean
   problem?: RosterProblem | null
+  /** What it changes from its base, where nothing beside it compares the group, as a battle's roster chooser; null while it loads. */
   differences?: NamedRosterDifferences | null
   /** Only when it differs from the base's, which the card already shows. */
   showVisibility: boolean
@@ -313,14 +319,14 @@ export function RosterVariantSummary({
   return (
     // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
     <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-left sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-      <CornerDownRight className="size-4 text-faint" aria-hidden />
+      {position === undefined ? <CornerDownRight className="size-4 text-faint" aria-hidden /> : <ListNumber index={position} ghost />}
       <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">{rosterTitle(roster, faction, label)}</span>
-      <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+      <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 empty:hidden sm:col-span-1 sm:col-start-3 sm:row-start-1">
         {roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
         {differences ? (
           <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
-        ) : pointsLoading ? (
+        ) : differences === null && pointsLoading ? (
           <Skeleton className="h-4 w-40" aria-label="Loading changes from base" />
         ) : null}
       </span>

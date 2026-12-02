@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Table2 } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { capitalised } from '../../../core/text'
@@ -14,12 +15,14 @@ import {
   rowDiffers,
   sameCell,
 } from '../../../core/variantComparison'
+import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import type { rosterVariantComparisons } from '../../functions'
 import { rosterVariantComparisonQuery } from '../../queries/rosters'
 import { countLabel, formatList } from '../../text'
 import { GROUPS } from '../../unitGroups'
 import { useDispositionNames } from '../battle/setup/chrome'
+import { ListNumber } from './ListNumber'
 
 export type VariantComparisonData = NonNullable<Awaited<ReturnType<typeof rosterVariantComparisons>>[number]['comparison']>
 type Member = VariantComparisonData['members'][number]
@@ -32,11 +35,6 @@ export const memberName = (member: { name: string }) => member.name || 'Unnamed 
 /** The variant group of a roster the player owns, or null for a group with no list left; nothing is asked for until `enabled`. */
 export const useVariantComparison = (id: string, enabled = true) =>
   useQuery({ ...rosterVariantComparisonQuery(id), enabled, select: (data) => (data?.members.length ? data : null) })
-
-/** A list's place in its group, the way every comparison names it; the open list's in Field Green. */
-export function ListNumber({ index, current = false, ghost = false }: { index: number; current?: boolean; ghost?: boolean }) {
-  return <span className={cn('part-tag', ghost && 'part-tag-ghost', current && 'bg-parchment text-parchment-ink')}>{index + 1}</span>
-}
 
 export function MemberPoints({ member, className }: { member: Member; className?: string }) {
   return (
@@ -466,4 +464,40 @@ function ShelfRows({
       ))}
     </>
   )
+}
+
+/**
+ * The foot of a variant group's card in the library: where its lists differ from the base, folded, and the whole group as
+ * a table. Its count arrives with the other rows the library reads.
+ */
+export function VariantGroupFold({ id }: { id: string }) {
+  const { data, isPending, isError } = useVariantComparison(id)
+  const [comparing, setComparing] = useState(false)
+  return (
+    <Collapsible className="pl-4 sm:pl-12">
+      <div className="flex items-center gap-2 pr-1">
+        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-xs text-dim hover:text-bone">
+          <DisclosureChevron />
+          Where they differ from the base
+          {data ? <DifferenceCount data={data} /> : isPending ? <Skeleton className="h-3 w-4" /> : null}
+        </CollapsibleTrigger>
+        <CompareAllButton onClick={() => setComparing(true)} />
+      </div>
+      <CollapsibleContent className="pr-3 pb-3">
+        {data ? (
+          <VariantDifferences data={data} current={null} />
+        ) : isPending ? (
+          <ComparisonLoading />
+        ) : isError ? (
+          <ComparisonUnavailable />
+        ) : null}
+      </CollapsibleContent>
+      <CompareAllDialog id={id} current={null} open={comparing} onOpenChange={setComparing} />
+    </Collapsible>
+  )
+}
+
+function DifferenceCount({ data }: { data: VariantComparisonData }) {
+  const { facts, differing } = useWhereTheyDiffer(data)
+  return <span className="readout text-faint">{facts.length + differing.length}</span>
 }
