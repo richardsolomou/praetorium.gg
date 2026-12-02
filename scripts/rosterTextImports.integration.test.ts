@@ -847,6 +847,18 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 390 points' })
   })
 
+  it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
+    const bullgryns = (points: number) => `Bullgryn Squad (${points} Points)
+  • 1x Bullgryn Bone ’ead
+     ◦ 1x Brute Shield
+     ◦ 1x Bullgryn maul
+  • 5x Bullgryn
+     ◦ 5x Brute Shield
+     ◦ 5x Bullgryn maul`
+    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'))).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
+  })
+
   it("leaves the points of an export from older app data to that data's own prices", () => {
     const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
