@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { assessmentRequest } from '../contracts/rosterAssessment'
 
-const { sharedRoster } = vi.hoisted(() => ({ sharedRoster: vi.fn() }))
+const { sharedRoster, simulateRosterMatchup } = vi.hoisted(() => ({ sharedRoster: vi.fn(), simulateRosterMatchup: vi.fn() }))
 vi.mock('./app', () => ({
   app: () => ({
     catalogue: () => ({ index: { revision: 'test-snapshot' } }),
@@ -26,8 +26,9 @@ vi.mock('./referenceService', () => ({
   referenceFactions: vi.fn(),
   referenceIndex: vi.fn(),
 }))
-vi.mock('./rosterGrades', () => ({
-  calculateRosterGrades: async () => ({ categories: [], units: [] }),
+vi.mock('./combatTools', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./combatTools')>()),
+  simulateRosterMatchup,
 }))
 vi.mock('./rosterTools', () => ({
   rosterSummary: async () => ({
@@ -35,7 +36,7 @@ vi.mock('./rosterTools', () => ({
     detachments: [],
     problems: ['Unknown unit: player-entered text'],
     unchecked: [],
-    units: [{ name: 'Scouts', entry: 1, enhancements: [], upgrades: [] }],
+    units: [{ name: 'Scouts', entry: 1, models: 5, wargear: [], enhancements: [], upgrades: [] }],
   }),
 }))
 
@@ -56,6 +57,7 @@ const source = await assessmentRequest({ source: 'public', id: 'public-roster', 
 
 afterEach(() => {
   sharedRoster.mockReset()
+  simulateRosterMatchup.mockReset()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -93,7 +95,7 @@ it('waits for the displayed roster contents before allowing an assessment', asyn
   await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 409 })
 })
 
-it('shares simultaneous requests and restores a previous result after undo', async () => {
+it('uses a model-selected simulation, shares simultaneous requests and restores cached results after undo', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const category = {
@@ -105,8 +107,26 @@ it('shares simultaneous requests and restores a previous result after undo', asy
   const expected = {
     overall: 75,
     plan: 'Hold home with Scouts.',
-    categories: { control: category, mobility: category, damage: category, durability: category },
+    categories: {
+      control: category,
+      mobility: category,
+      damage: { ...category, insight: 'Scouts average two wounds against a Rhino in cover at 18 inches.', evidence: 'mcp2' },
+      durability: category,
+    },
   }
+  const scenario = {
+    entry: 1,
+    role: 'attacker',
+    opponentFaction: 'Space Marines',
+    opponentUnit: 'Rhino',
+    phase: 'shooting',
+    cover: true,
+    distance: 18,
+  }
+  simulateRosterMatchup.mockResolvedValue({
+    content: [],
+    structuredContent: { status: 'estimated', expectedWoundsLost: 2, conditions: { cover: true, distance: 18 } },
+  })
   const assess = vi.fn(async (_url: string, requestInit: RequestInit) => {
     const { body } = requestInit
     if (typeof body !== 'string') throw new Error('Expected a JSON request body')
@@ -122,6 +142,11 @@ it('shares simultaneous requests and restores a previous result after undo', asy
                   type: 'function',
                   function: { name: 'get_reference_record', arguments: JSON.stringify({ id: 'datasheet:scouts' }) },
                 },
+                {
+                  id: 'matchup-call',
+                  type: 'function',
+                  function: { name: 'simulate_roster_matchup', arguments: JSON.stringify(scenario) },
+                },
               ],
             },
           },
@@ -130,7 +155,7 @@ it('shares simultaneous requests and restores a previous result after undo', asy
     return Response.json({ choices: [{ message: { content: JSON.stringify(expected) } }] })
   })
   vi.stubGlobal('fetch', assess)
-  const list = { ...roster, picks: [{ entryId: 'scouts', models: 5 }] }
+  const list = { ...roster, picks: [{ entryId: 'scouts', models: 5, choices: { weapon: 'shotgun' } }] }
   sharedRoster.mockResolvedValue(list)
   const request = new Request('https://praetorium.gg')
   const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
@@ -159,4 +184,6 @@ it('shares simultaneous requests and restores a previous result after undo', asy
   await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })
   expect(assess).toHaveBeenCalledTimes(2)
   expect(assess.mock.calls[0]?.[1].body).not.toContain('player-entered text')
+  expect(assess.mock.calls[1]?.[1].body).toContain('expectedWoundsLost')
+  expect(simulateRosterMatchup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ units: list.picks }), scenario)
 })

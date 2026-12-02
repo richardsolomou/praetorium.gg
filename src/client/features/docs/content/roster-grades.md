@@ -6,7 +6,7 @@ The assessment states the game plan it sees in the roster. It scores the plan ov
 
 A score of 85 or above means the roster covers the job strongly and reliably for its game plan. A score of 65 starts a B, and 40 starts a C. The grades use the roster’s likely plan without assuming a specific mission or opponent. A dash means the evidence was insufficient to score the job.
 
-Praetorium’s AI uses its game reference and simulator to assess the list. Simulator damage describes full-strength potential under the conditions measured. A unit’s position, the opponent and the mission can change what it achieves on the table.
+Praetorium’s AI uses its game reference and simulator to assess the list. The AI can test a matchup that matters to the plan, using the roster’s saved loadout and attachments. A result describes one full-strength encounter, such as shooting into cover at a given range. A unit’s position, the opponent and the mission can change what it achieves on the table.
 
 ## After an edit
 

@@ -2,17 +2,14 @@ import { createHash } from 'node:crypto'
 import { rosterAssessmentContentKey, type AssessmentSource, type RosterReview } from '../contracts/rosterAssessment'
 import { RecentlyUsed } from '../core/collections'
 import { canonicalJson } from '../core/text'
-import { gradedTargets } from '../core/rosterGrades'
 import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
-import { agentPoolWork } from './agentPoolWork'
 import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
 import { activeReferenceCorpus } from './referenceApi'
 import { factionDatasheets, referenceDetachment } from './referenceService'
 import { datasheetSummaries, detachmentSummaries, servedRuleSummary } from './referenceSummaries'
-import { calculateRosterGrades } from './rosterGrades'
 import { rosterSummary } from './rosterTools'
 import { snapshotRevision } from './snapshotMemo'
 import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
@@ -96,8 +93,6 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   ])
   if (!roster || !loaded || !corpus) throw new Response('Roster evidence is unavailable right now.', { status: 503 })
 
-  const grades = await agentPoolWork(() => calculateRosterGrades(input, AbortSignal.timeout(45_000), { attachedShares: true }))
-  if (!grades) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
   const currentIds = currentFactionIdsOf(factions?.factions ?? [])
   const sheets = factionDatasheets(corpus, loaded, input.catalogueId, currentIds)
   const unitRules = [...new Set(units.map((unit) => unit.entryId))].flatMap((id) => {
@@ -132,7 +127,6 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
         options,
       }
     })
-  const simulated = new Set(['survive', ...gradedTargets(input.limit).map(({ key }) => key)])
   const evidence = {
     roster: {
       faction: roster.faction,
@@ -149,19 +143,13 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
         return { ...unit, embarkedInEntry: carrier === undefined ? undefined : carrier + 1 }
       }),
     },
-    simulation: grades.categories.flatMap(({ rows }) =>
-      rows
-        .filter(({ key }) => simulated.has(key))
-        .map(({ label, detail, units: contributingUnits, notCalculated }) => ({ label, detail, units: contributingUnits, notCalculated })),
-    ),
-    attachments: grades.units.flatMap(({ name, attached }) => (attached?.length ? [{ name, attached }] : [])),
     detachments,
     unitRules,
   }
   const context = {
     faction: roster.faction,
     detachments: roster.detachments.map(({ name }) => name),
-    units: [...new Set(roster.units.map(({ name }) => name))],
+    units: roster.units.map(({ entry, name, models, attachedToEntry, wargear }) => ({ entry, name, models, attachedToEntry, wargear })),
   }
   const full = canonicalJson(evidence)
   if (Buffer.byteLength(full) <= PROMPT_BYTES) return { text: full, context }
@@ -182,7 +170,7 @@ async function generate(
 ) {
   const evidence = await assessmentEvidence(current.input)
   let charged = false
-  const review = await assessWithModel(config, evidence.text, evidence.context, async () => {
+  const review = await assessWithModel(config, evidence.text, evidence.context, current.input, async () => {
     // The owner can change publication while we wait for the simulator or a reference lookup.
     const checked = await assessmentInput(source)
     if (!checked?.matches || checked.key !== current.key) throw saveMismatch()
