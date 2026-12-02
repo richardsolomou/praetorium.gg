@@ -988,6 +988,7 @@ export function ListBuilder({
                   hold={saving}
                   differences={differences}
                   setup={variantSetup}
+                  onShowOpen={variantCompare.inline ? undefined : () => variantCompare.setPanelShown(false)}
                 />
               ) : preview ? (
                 <>

@@ -69,6 +69,7 @@ export function VariantsPanel({
   hold,
   differences,
   setup,
+  onShowOpen,
 }: {
   open: string
   variants: readonly RosterVariant[]
@@ -80,6 +81,8 @@ export function VariantsPanel({
   hold: boolean
   differences: NamedRosterDifferences | null
   setup: VariantSetup
+  /** Where the panel covers the roster, as on a phone, choosing the open list puts the panel away to show its roster. */
+  onShowOpen?: () => void
 }) {
   const [notice, setNotice] = useState(false)
   const heading = (variant: RosterVariant, index: number) => (
@@ -118,6 +121,7 @@ export function VariantsPanel({
             aria-disabled={hold || undefined}
             onClick={(event: MouseEvent) => {
               if (hold || variant.id === open) event.preventDefault()
+              if (!hold && variant.id === open) onShowOpen?.()
             }}
             className={ENTRY}
           >

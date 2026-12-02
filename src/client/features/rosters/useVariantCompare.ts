@@ -163,5 +163,7 @@ export function useVariantCompare({
     marks,
     panelShown,
     setPanelShown,
+    /** Whether the panel sits beside the roster, rather than over it as on a phone. */
+    inline,
   }
 }
