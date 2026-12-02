@@ -18,7 +18,7 @@ vi.mock('../../offline/localRuntime', () => ({
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-it('waits for the saved roster before automatically showing AI grades and advice', async () => {
+it('waits for the saved roster and says while the AI grades it before showing grades and advice', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('crypto', webcrypto)
   const container = document.createElement('div')
@@ -42,17 +42,22 @@ it('waits for the saved roster before automatically showing AI grades and advice
   const saved = { ...idle, review, current: true }
   queued.mockResolvedValue(true)
   read.mockResolvedValue(null)
-  generate.mockImplementation(async () => {
-    read.mockResolvedValue(saved)
-    return saved
-  })
+  let finish = () => {}
+  generate.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () => {
+          read.mockResolvedValue(saved)
+          resolve(saved)
+        }
+      }),
+  )
   try {
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
           <RosterGradesDialog
             open
-            name="Public roster"
             onClose={() => {}}
             assessment={{
               source: 'public',
@@ -75,9 +80,15 @@ it('waits for the saved roster before automatically showing AI grades and advice
     read.mockResolvedValue(idle)
     await act(async () => {
       await client.invalidateQueries({ queryKey: ['roster-assessment'] })
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce())
+      await vi.advanceTimersByTimeAsync(1)
     })
+    // A fresh assessment can take a while, so the dialog says so instead of showing only placeholders.
+    expect(dialog()?.querySelector('output')?.textContent).toContain('Grading this roster…')
+    expect(dialog()?.querySelector('[aria-label="Scores"]')).toBeNull()
+
     await act(async () => {
+      finish()
       await vi.waitFor(() => expect(client.getQueryData(key)).toMatchObject({ current: true, review }))
       await vi.advanceTimersByTimeAsync(1)
     })

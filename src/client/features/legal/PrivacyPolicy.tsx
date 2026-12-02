@@ -138,8 +138,8 @@ export function PrivacyPolicy() {
           <li>Our hosting provider, to run the service.</li>
           <li>PostHog, for the usage measurement described above.</li>
           <li>
-            Cloudflare Workers AI, when a visitor opens Roster grades for a public roster or tournament example in the pilot. It receives
-            unit selections, loadouts, rules and simulation evidence.
+            Cloudflare Workers AI, when a visitor opens Roster grades for a public or unlisted roster or a tournament example in the pilot.
+            It receives unit selections, loadouts, rules and simulation evidence.
           </li>
           <li>An email delivery provider, to send account email.</li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>

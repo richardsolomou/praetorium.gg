@@ -996,10 +996,14 @@ export function ListBuilder({
           <RosterGradesDialog
             open={grading}
             onClose={() => setGrading(false)}
-            name={listName}
             assessment={
               assessmentSource ??
-              (savedId && !guest && !fielded && visibility === 'public' ? { source: 'public', id: savedId, roster: draft } : undefined)
+              (savedId && !guest && !fielded && visibility !== 'private' ? { source: 'public', id: savedId, roster: draft } : undefined)
+            }
+            makePublic={
+              ownsSaved && !guest && visibility === 'private'
+                ? { start: () => access.mutate('public'), pending: access.isPending, error: access.isError ? access.error : undefined }
+                : undefined
             }
             assessmentReady={!editable || (!save.isPending && applied())}
           />
