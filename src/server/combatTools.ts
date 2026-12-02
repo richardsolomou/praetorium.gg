@@ -530,7 +530,7 @@ export async function namedCombatant(
 }
 
 /** The rules a side can change and the recognised rules the calculation cannot apply. */
-function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, opponent: Pick<Combatant, 'snapshot'>) {
+function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, opponent: { snapshot: CombatantSnapshot }) {
   const keywords = combatUnitKeywords(opponent.snapshot)
   const options = (rule: CombatRule) =>
     combatRuleChoices(rule)
@@ -730,7 +730,7 @@ export async function simulateRosterMatchup(data: PriceInput, scenario: z.infer<
       phase,
       conditions,
       rosterUnit: [projection, ...projection.companions].map(({ selected, models }) => ({ name: selected.name, models })),
-      opponent: opponent.units.map(({ name, models }) => ({ name, models })),
+      opponent: opponent.units.map(({ name: unitName, models }) => ({ name: unitName, models })),
     }
     if (calculated.status !== 'estimated')
       return structured({
@@ -745,8 +745,8 @@ export async function simulateRosterMatchup(data: PriceInput, scenario: z.infer<
       expectedWoundsLost: calculated.expectedWoundsLost,
       destroyedChance: calculated.destroyedChance,
       notCalculated: [
-        ...ruleSummary(attacker, defender).notCalculated.map(({ name }) => name),
-        ...ruleSummary(defender, attacker).notCalculated.map(({ name }) => name),
+        ...ruleSummary(attacker, defender).notCalculated.map((rule) => rule.name),
+        ...ruleSummary(defender, attacker).notCalculated.map((rule) => rule.name),
       ],
     })
   } catch (error) {

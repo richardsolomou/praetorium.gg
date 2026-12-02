@@ -142,8 +142,8 @@ export async function assessWithModel(
   }
 
   for (const call of plan?.success ? (plan.data.choices[0].message.tool_calls ?? []) : []) {
-    const input = z.record(z.string(), z.unknown()).safeParse(fromJson(call.function.arguments))
-    const args = input.success ? Object.fromEntries(Object.entries(input.data).filter(([, value]) => value !== null)) : null
+    const parsed = z.record(z.string(), z.unknown()).safeParse(fromJson(call.function.arguments))
+    const args = parsed.success ? Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== null)) : null
     await read(call.function.name, args)
   }
   if (!hasReference) await read('search_reference', { query: context.detachments[0] ?? context.faction })
