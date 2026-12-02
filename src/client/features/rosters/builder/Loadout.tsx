@@ -16,6 +16,7 @@ import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSummary } from '../
 import {
   BANDS,
   bandOf,
+  type LoadoutChoice,
   type LoadoutModel,
   type LoadoutUnit,
   type WeaponProfileData,
@@ -219,6 +220,20 @@ export function Loadout({
   const ordered = orderedChoices(visibleLoose, weapons)
   const wargearLoose = ordered.filter((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE)
   const specialLoose = ordered.filter((choice) => choice.kind)
+  // An Enhancement the unit carries without choosing it reads as a chosen one, with nothing to change.
+  const fixed: LoadoutChoice[] = (unit.fixedEnhancements ?? []).map((enhancement) => ({
+    key: `fixed-enhancement:${enhancement.id}`,
+    name: 'Enhancement',
+    kind: 'enhancement',
+    chosen: enhancement.id,
+    optional: false,
+    carried: true,
+    room: 1,
+    uniform: false,
+    owner: null,
+    options: [{ ...enhancement, count: 1, min: 1, max: 1 }],
+  }))
+  const specials = [...specialLoose, ...fixed]
   const allegiance = ordered.filter((choice) => !choice.kind && choice.key === VS_ALLEGIANCE)
   const hasLoadout = (unit.models.length ? cards.length > 0 : !controlsOnly) || wargearLoose.length > 0
   /** One of the unit's own choices, its label shown where its section's heading does not already say it. */
@@ -367,16 +382,30 @@ export function Loadout({
                 </div>
               </div>
             ) : null}
-            {specialLoose.length ? (
+            {specials.length ? (
               <section>
                 <h2 className="rubric mb-3">
-                  {specialLoose.some((choice) => choice.kind === 'enhancement')
-                    ? specialLoose.some((choice) => choice.kind === 'upgrade')
+                  {specials.some((choice) => choice.kind === 'enhancement')
+                    ? specials.some((choice) => choice.kind === 'upgrade')
                       ? 'Enhancements and upgrades'
                       : 'Enhancements'
                     : 'Unit upgrades'}
                 </h2>
-                <div className="grid gap-5">{specialLoose.map((choice) => looseChoice(choice, specialLoose.length > 1))}</div>
+                <div className="grid gap-5">
+                  {specialLoose.map((choice) => looseChoice(choice, specials.length > 1))}
+                  {fixed.map((choice) => (
+                    <SpecialChoice
+                      key={choice.key}
+                      choice={choice}
+                      unitName={unit.name}
+                      labelled={specials.length > 1}
+                      editable={false}
+                      onChoose={onChoose}
+                      reminders={reminders}
+                      detachmentRuleOwners={ruleOwners}
+                    />
+                  ))}
+                </div>
               </section>
             ) : null}
             {allegiance.length ? (

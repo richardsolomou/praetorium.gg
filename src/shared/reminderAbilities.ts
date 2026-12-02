@@ -13,6 +13,7 @@ type FieldedUnit = {
   key: number
   name: string
   choices: readonly { kind?: 'enhancement' | 'upgrade'; chosen: string; options?: readonly { id: string; description?: string | null }[] }[]
+  fixedEnhancements?: readonly { id: string; description?: string | null }[]
 }
 
 /** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
@@ -58,11 +59,14 @@ function currentDescriptions(loaded: LoadedCatalogue, rules: LoadedRules | null,
     const reference = option && rules && detachmentReference(loaded, rules, roster.catalogueId, routeSlug(option.name))
     reference?.rules.forEach((rule) => add(detachmentRuleSubject(id, rule)))
   }
-  for (const { choices } of units)
+  for (const { choices, fixedEnhancements = [] } of units) {
     for (const { kind, chosen, options: chosenFrom } of choices) {
       const option = kind && chosenFrom?.find((candidate) => candidate.id === chosen)
       if (option) add({ id: option.id, kind, name: '', description: option.description })
     }
+    for (const enhancement of fixedEnhancements)
+      add({ id: enhancement.id, kind: 'enhancement', name: '', description: enhancement.description })
+  }
   return descriptions
 }
 

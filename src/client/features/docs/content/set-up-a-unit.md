@@ -15,7 +15,7 @@ An option you haven't taken shows how taking it would change the unit's points, 
 
 A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
-Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them.
+Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed.
 
 To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
 

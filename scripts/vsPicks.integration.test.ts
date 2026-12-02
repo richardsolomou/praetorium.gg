@@ -140,6 +140,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     })
   })
 
+  it('names the Enhancement its Detachment gives it beside the points it costs', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
+    const pantheon = loaded.detachments.get(catalogueId)!.options.find((option) => option.name === 'Pantheon of Woe')!
+    const voidDragon = Object.entries(loaded.vsRoster!.units).find(([, unit]) => unit === 'necrons.ctan-shard-of-the-void-dragon')![0]
+    const units = calculateRosterPrice(
+      { catalogueId, detachmentIds: [pantheon.id], disposition: null, limit: 2000, units: [{ entryId: voidDragon }] },
+      loaded,
+      rules,
+    )!.units
+    expect(units[0]!.fixedEnhancements).toContainEqual(expect.objectContaining({ name: 'Animus Damper', points: 35 }))
+  })
+
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)

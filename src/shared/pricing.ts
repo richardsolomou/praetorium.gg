@@ -1267,6 +1267,45 @@ function calculateRoster(
             }),
         }
       })
+      // An Enhancement the unit's catalogue tree is forced to take, as each C'tan's in Pantheon of Woe, is no choice to offer:
+      // its entry in that tree gives its cost, and the frozen maps its VS Data record by that entry's id.
+      const offered = new Set(
+        describedChoices.flatMap((choice) =>
+          choice.kind === 'enhancement' ? choice.options.filter((option) => option.count > 0).map((option) => cardName(option.name)) : [],
+        ),
+      )
+      const unforced = selectedEnhancements.filter((name) => !offered.has(cardName(name)))
+      // Pricing runs inside the loadout search and roster comparisons, so only a unit holding one walks its tree.
+      const treeEntries = new Map<string, string>()
+      const walk = (node: Selection) => {
+        const held = loaded.index.definitions.get(node.id)
+        const name = held && (targetOf(held, loaded.index.definitions).name ?? held.name)
+        if (name) treeEntries.set(cardName(name), node.id)
+        node.selections?.forEach(walk)
+      }
+      if (unforced.length && unit.selection) walk(unit.selection)
+      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give.
+      const fixedEnhancements = unforced.flatMap((name) => {
+        const entryId = treeEntries.get(cardName(name))
+        const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
+        if (!entryId || !entry) return []
+        const cost = targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
+        const filed = vsDataEnhancement(entryId)
+        const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
+        const detachment = filed?.detachment ?? enhancementDetachment(entryId, name)
+        return [
+          {
+            // Keyed as a chosen one would be, by its VS Data record where it has one, so an alert set on it reaches a battle.
+            id: filed?.vsDataId ?? entryId,
+            name,
+            points: cost?.value ?? 0,
+            description,
+            keywordRules: rulesReferencedIn(loaded, [description]),
+            ...(detachment ? { detachment } : {}),
+            ...(filed ? { vsDataId: filed.vsDataId } : {}),
+          },
+        ]
+      })
       const models = modelKindsFor(unit)
       const replacementPairs = unit.vs
         ? new Map<string, ReplacementSource[]>()
@@ -1366,6 +1405,7 @@ function calculateRoster(
         // A VS pick's own records, which the builder edits it against on the device.
         ...(vsDefinitions && unit.vs ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit) ?? undefined } : {}),
         enhancements: selectedEnhancements,
+        ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
         // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
