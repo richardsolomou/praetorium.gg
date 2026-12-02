@@ -530,11 +530,11 @@ export function ListBuilder({
   // The roster scrolls back to where the list that opened this one left it, once its units are drawn.
   const scrollRestored = useRef(false)
   useLayoutEffect(() => {
-    if (!carried || scrollRestored.current || !cards.length) return
+    if (!carried || scrollRestored.current || !(cards.length || variantCompare.marks?.removed.length)) return
     scrollRestored.current = true
     const scroller = rosterScroller()
     if (scroller) scroller.scrollTop = carried.scrollTop
-  }, [cards.length, carried])
+  }, [cards.length, carried, variantCompare.marks?.removed.length])
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (

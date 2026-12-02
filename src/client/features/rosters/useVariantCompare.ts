@@ -65,16 +65,18 @@ export function useVariantCompare({
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
   const comparing = Boolean(savedId && requested && variants.length > 1)
   // A list is never compared with itself: one carried over from the list compared with before falls back to the default.
-  const against =
-    requested && requested !== savedId && variants.some((variant) => variant.id === requested)
-      ? requested
-      : defaultAgainst(variants, savedId)
+  // The lists the last read of the group held, which can be newer than the editor's own, as after a split in another tab.
+  const [readMembers, setReadMembers] = useState<readonly string[]>([])
+  const known = (id: string) => variants.some((variant) => variant.id === id) || readMembers.includes(id)
+  const against = requested && requested !== savedId && known(requested) ? requested : defaultAgainst(variants, savedId)
   // A phone starts on the marked roster and opens the panel from the strip; a wide screen shows both at once.
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
   const panelShown = panelChoice ?? inline
   // The previous read stays up while the list compared with changes, so the view does not empty between reads.
   const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? '', against), enabled: comparing, placeholderData: keepPreviousData })
+  const memberIds = query.data?.members.map((member) => member.id) ?? readMembers
+  if (memberIds.join() !== readMembers.join()) setReadMembers(memberIds)
 
   const setAgainst = useCallback(
     (id: string | undefined) =>
@@ -122,12 +124,13 @@ export function useVariantCompare({
   const reference = comparison?.members.find((member) => member.id === against)
 
   const marks = useMemo((): RosterMarks | null => {
-    if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
+    // A failed price leaves no cards of the list as edited, so no mark is drawn against them.
+    if (!comparing || priceFailed || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
     // Marks held from before the editor took in a list whole may name units by keys that now belong to others, so they wait
     // for its price; an edit here never reuses a key, so its held marks stay.
     if (live.takenIn !== takenIn) return null
     return rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
-  }, [comparing, comparison, live, open, reference, takenIn])
+  }, [comparing, comparison, live, open, priceFailed, reference, takenIn])
 
   // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default, or
   // to the first other list the read holds when the default is the one gone.
@@ -144,12 +147,14 @@ export function useVariantCompare({
     if (!comparison && isOffline()) return 'offline'
     if (!builtAsSaved) return 'unbuilt'
     if (priceFailed) return 'unpriced'
-    if (!comparison) return query.isError ? 'failed' : 'loading'
+    // A read that failed, or found no group to read, says so even with an earlier or seeded read still on screen.
+    if (query.isError || (query.isSuccess && query.data === null)) return 'failed'
+    if (!comparison) return 'loading'
     // With no price of the open list yet, or only one from before a list was taken in whole, the marks wait for its price.
     if (!live || live.takenIn !== takenIn) return priceFailed ? 'unpriced' : 'loading'
     if (reference) return reference.units ? 'ready' : 'unbuildable'
-    // A list outside the lists already read is read anew, the earlier read standing in meanwhile.
-    return query.isError ? 'failed' : 'loading'
+    // A list outside the lists already read is read anew, the earlier read standing in meanwhile, which needs a connection.
+    return isOffline() ? 'offline' : 'loading'
   })()
 
   return {
