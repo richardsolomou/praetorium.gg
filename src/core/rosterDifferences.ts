@@ -33,7 +33,7 @@ type RosterDifferences = {
 }
 
 /** Each value of `from` beyond as many times as `than` holds it, so a list holding a detachment twice gains one copy. */
-function extraOf(from: readonly string[], than: readonly string[]) {
+export function extraOf(from: readonly string[], than: readonly string[]) {
   const left = [...than]
   return from.filter((value) => {
     const at = left.indexOf(value)

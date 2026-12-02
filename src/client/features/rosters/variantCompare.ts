@@ -7,6 +7,7 @@ import {
   unitsByDatasheet,
   unitsOn,
 } from '../../../core/variantComparison'
+import { extraOf } from '../../../core/rosterDifferences'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
 import { countLabel } from '../../text'
@@ -104,16 +105,6 @@ export function rosterMarks(
     for (const unit of gone) removed.push({ key: `${datasheet}:${unit.position}`, group, name, line: unitLine(unit), points: unit.points })
   }
   return { byKey, removed }
-}
-
-/** Each name of `from` beyond as many times as `than` holds it. */
-function extraOf(from: readonly string[], than: readonly string[]) {
-  const left = [...than]
-  return from.filter((name) => {
-    const at = left.indexOf(name)
-    if (at !== -1) left.splice(at, 1)
-    return at === -1
-  })
 }
 
 /** The words for a setup change that names nothing, shared by the Variants panel and the library's variant rows. */
