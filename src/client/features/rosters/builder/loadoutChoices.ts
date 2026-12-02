@@ -154,20 +154,30 @@ export function groupLines({ line, rows }: ChoiceGroup): { head: CapLine | null;
 
 /**
  * A choice with what it replaces named as the model's card lists it: a counted set, as a Termite's "2 Combi-bolter", or a
- * named set, as a Dreadnought's "Armoured Feet and Ballistus Missile Launcher", read as the pieces the card holds.
+ * named set, as a Dreadnought's "Armoured Feet and Ballistus Missile Launcher", read as the pieces the card holds. Only
+ * where the set is every copy of its pieces the models started with, so a piece also held on its own stays where it was.
  */
-function asListed(model: LoadoutModel, choice: LoadoutChoice): LoadoutChoice {
-  const onCard = (name: string) => model.fixed.some((piece) => sameWargear(piece.name, name))
+function asListed(model: LoadoutModel, choice: LoadoutChoice, choices: readonly LoadoutChoice[]): LoadoutChoice {
+  const onCard = (name: string) => model.fixed.find((piece) => sameWargear(piece.name, name))
   if (!choice.replaces?.length || choice.replaces.every((gone) => onCard(gone.name))) return choice
+  const bodies = modelCount(model, choices)
+  const taken = choice.options.reduce((total, option) => total + option.count, 0)
+  // Every copy started in the set where those held now and those the answers taken replaced make one set a body.
+  const whole = (name: string, each: number) => {
+    const piece = onCard(name)
+    return Boolean(piece) && loadoutFixedCount(model, piece!, choices) + taken * each === bodies * each
+  }
   return {
     ...choice,
     replaces: choice.replaces.flatMap((gone) => {
       const set = gone.name.match(/^(\d+)×?\s+(.+)$/)
       const parts = gone.name.split(' and ')
       if (onCard(gone.name)) return [gone]
-      if (set && onCard(set[2]!)) return [{ ...gone, name: set[2]!, count: gone.count * Number(set[1]) }]
+      const each = set ? gone.count * Number(set[1]) : gone.count
+      if (set && whole(set[2]!, each)) return [{ ...gone, name: set[2]!, count: each }]
       // The set's points go with its first piece, so the set costs what it did.
-      if (parts.length > 1 && parts.every(onCard)) return parts.map((name, at) => ({ ...gone, name, points: at ? 0 : gone.points }))
+      if (parts.length > 1 && parts.every((name) => whole(name, gone.count)))
+        return parts.map((name, at) => ({ ...gone, name, points: at ? 0 : gone.points }))
       return [gone]
     }),
   }
@@ -180,7 +190,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   const groups: ChoiceGroup[] = keys
     .flatMap((key) => choices.filter((choice) => choice.key === key && !choice.kind))
     .map((offered) => {
-      const choice = asListed(model, offered)
+      const choice = asListed(model, offered, choices)
       const rows = choice.options.map((option) => ({ option, mode: modeOf(choice, option, bodies) }))
       return { choice, rows, line: null }
     })
@@ -332,9 +342,16 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
     const labels = entry.box.groups.map(({ choice }) => choice.slotLabel)
     const named = entry.box.line.label ? [entry.box.line.label] : labels.every(Boolean) ? (labels as string[]) : null
     for (const standing of entry.box.standing.filter((one) => one.count > 0))
-      for (const key of (standing.pieces ?? [standing.name]).map((name) => wargearKey(name))) {
+      for (const name of standing.pieces ?? [standing.name]) {
+        const key = wargearKey(name)
+        // A box whose answers can replace only some of a stack, as a Malcador's two of seven heavy bolters, is not where
+        // the rest are.
+        const room = entry.box.groups.reduce(
+          (total, { choice }) => total + choice.room * (choice.replaces?.find((gone) => sameWargear(gone.name, name))?.count ?? 0),
+          0,
+        )
         const now = places.get(key)
-        places.set(key, now === null || !named ? null : [...new Set([...(now ?? []), ...named])])
+        places.set(key, now === null || !named || standing.count > room ? null : [...new Set([...(now ?? []), ...named])])
       }
   }
   return (name: string) => {

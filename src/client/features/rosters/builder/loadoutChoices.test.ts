@@ -109,6 +109,17 @@ describe('choice card', () => {
     expect(read(choiceCard(model, choices))).toEqual([['One of these', ['Combi-bolter', '2 Heavy flamer']]])
   })
 
+  it('leaves a weapon outside a counted set it also holds alone where it was', () => {
+    // Two Combi-bolters come as a set and a third on its own, so the set is not every Combi-bolter the model holds.
+    const choices = [group('weapons', ['2 Combi-bolter'], ['2 Heavy flamer'], '2 Heavy flamer')]
+    const model = { ...loneModel([], choices), fixed: [{ name: 'Combi-bolter', count: 1 }] }
+
+    expect(read(choiceCard(model, choices))).toEqual([
+      ['carried', 'Combi-bolter'],
+      ['In place of 2 Combi-bolter', ['2 Heavy flamer']],
+    ])
+  })
+
   it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
     const choices = [{ ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' }, group('missile', [], ['Hunter-killer missile'])]
     const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')

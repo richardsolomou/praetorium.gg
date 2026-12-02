@@ -294,6 +294,14 @@ describe('a choice labelled with its place on the model', () => {
     ])
   })
 
+  it('says no place before a stack of default weapons its box can replace only some of', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    // As a Malcador Defender: seven cannons, and a hull swap for one of them.
+    const models = unit.models.map((model) => ({ ...model, fixed: [{ name: 'Cannon', count: 7 }] }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
