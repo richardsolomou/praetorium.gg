@@ -79,39 +79,45 @@ export type UnitMarkView = { mark: 'added' } | { mark: 'changed'; parts: Changed
 /** A unit only the comparison list has, drawn struck through on the shelf it sat on. */
 export type RemovedUnitView = { key: string; group: UnitGroup; name: string; line: string; points: number }
 
-export type RosterMarks = { byPosition: ReadonlyMap<number, UnitMarkView>; removed: readonly RemovedUnitView[] }
+/** Marks by the editor's own key for each unit, so a mark stays with its unit while an earlier one is removed. */
+export type RosterMarks = { byKey: ReadonlyMap<number, UnitMarkView>; removed: readonly RemovedUnitView[] }
 
-/** The open list's units marked against the comparison list, by their position on the list, and the units it lacks. */
-export function rosterMarks(comparison: Comparison, open: Member, against: Member): RosterMarks {
-  const byPosition = new Map<number, UnitMarkView>()
+/**
+ * The open list's units marked against the comparison list, and the units it lacks. `keys` holds the editor's key for the
+ * unit at each position of the open list as it was compared.
+ */
+export function rosterMarks(comparison: Comparison, open: Member, against: Member, keys: readonly number[]): RosterMarks {
+  const byKey = new Map<number, UnitMarkView>()
   const removed: RemovedUnitView[] = []
+  const keyOf = (unit: ComparedUnit) => keys[unit.position] ?? -1
   for (const { datasheet, name, group } of comparison.datasheets) {
     const { units, removed: gone } = compareCell(unitsOn(open.units, datasheet), unitsOn(against.units, datasheet))
     for (const marked of units)
-      if (marked.mark === 'added') byPosition.set(marked.unit.place.position, { mark: 'added' })
+      if (marked.mark === 'added') byKey.set(keyOf(marked.unit), { mark: 'added' })
       else if (marked.mark === 'changed')
-        byPosition.set(marked.unit.place.position, { mark: 'changed', parts: changedParts(marked.from, marked.unit, marked.change) })
-    for (const unit of gone)
-      removed.push({ key: `${datasheet}:${unit.place.position}`, group, name, line: unitLine(unit), points: unit.points })
+        byKey.set(keyOf(marked.unit), { mark: 'changed', parts: changedParts(marked.from, marked.unit, marked.change) })
+    for (const unit of gone) removed.push({ key: `${datasheet}:${unit.position}`, group, name, line: unitLine(unit), points: unit.points })
   }
-  return { byPosition, removed }
+  return { byKey, removed }
 }
 
-/** The setup a list differs from the base in, by the ids behind it. */
-function setupChanges(member: Member, base: Member) {
-  return [
-    member.detachmentIds.join() !== base.detachmentIds.join() ? `Detachment: ${member.detachments.join(' + ') || 'none'}` : null,
-    member.disposition !== base.disposition ? 'Disposition changed' : null,
-    member.budget !== base.budget ? `${member.budget} points` : null,
-    member.rules.join() !== base.rules.join() ? 'Format rules changed' : null,
-  ].filter((part) => part !== null)
+/** The setup a list changes from the base's, in a few words each. */
+function setupParts(member: Member) {
+  const said = {
+    faction: 'Faction changed',
+    size: `${member.budget} points`,
+    detachment: `Detachment: ${member.detachments.join(' + ') || 'none'}`,
+    disposition: 'Disposition changed',
+    rules: 'Format rules changed',
+  }
+  return member.setup.map((change) => said[change])
 }
 
 export type SummaryPart = { tone: 'added' | 'removed' | 'changed'; text: string }
 
 /** A list's changes from the base in a few words each, in the order its roster reads. */
 export function summaryOf(comparison: Comparison, member: Member, base: Member): SummaryPart[] {
-  const parts: SummaryPart[] = setupChanges(member, base).map((text) => ({ tone: 'changed', text }))
+  const parts: SummaryPart[] = setupParts(member).map((text) => ({ tone: 'changed', text }))
   for (const { datasheet, name } of comparison.datasheets) {
     const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length

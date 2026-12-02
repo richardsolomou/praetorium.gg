@@ -510,7 +510,8 @@ export function ListBuilder({
   const variantCompare = useVariantCompare({
     savedId,
     variants,
-    positioned,
+    picks,
+    annotated,
     units: priced && !pricePending ? units : null,
     livePoints: priced && !pricePending ? priced.points : null,
   })
@@ -826,13 +827,15 @@ export function ListBuilder({
 
         {variantCompare.comparing ? (
           <CompareStrip
+            open={savedId ?? ''}
             variants={variants}
             against={variantCompare.against}
             onAgainst={variantCompare.setAgainst}
             panelShown={variantsShown || showing === 'loadout'}
             onShowPanel={backToVariants}
             onDone={variantCompare.stop}
-            available={!variantCompare.unavailable}
+            status={variantCompare.status}
+            onRetry={variantCompare.retry}
           />
         ) : null}
 
@@ -973,7 +976,7 @@ export function ListBuilder({
                   open={savedId ?? ''}
                   variants={variants}
                   comparison={variantCompare.comparison}
-                  pending={variantCompare.pending && !variantCompare.unavailable}
+                  status={variantCompare.status}
                   against={variantCompare.against}
                   hold={saving}
                   differences={differences}

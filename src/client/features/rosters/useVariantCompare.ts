@@ -7,8 +7,19 @@ import { isOffline } from '../../offline/reads'
 import { useMediaQuery } from '../../useMediaQuery'
 import { LOADOUT_INLINE } from './builder/useRosterPanes'
 import { rosterVariantComparisonQuery } from '../../queries/rosters'
+import type { KeyedPick } from './rosterPicks'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type Comparison, type RosterMarks, rosterMarks, withLiveList } from './variantCompare'
+
+/**
+ * Where comparing stands: read and marked, still reading, offline before the group was read, failed to read, or unable to
+ * build the list compared with from the current army data, so nothing can be marked against it.
+ */
+export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable'
+
+/** The list a list is compared with unless the player chooses another: the base, or from the base its first variant. */
+export const defaultAgainst = (variants: readonly RosterVariant[], open: string | undefined) =>
+  (variants[0]?.id === open ? variants[1]?.id : variants[0]?.id) ?? ''
 
 /**
  * Comparing the open list with the others of its variant group, inside the editor. The mode and the list compared with live
@@ -18,13 +29,17 @@ import { type Comparison, type RosterMarks, rosterMarks, withLiveList } from './
 export function useVariantCompare({
   savedId,
   variants,
-  positioned,
+  picks,
+  annotated,
   units,
   livePoints,
 }: {
   savedId: string | undefined
   variants: readonly RosterVariant[]
-  positioned: readonly RosterPick[]
+  /** The editor's picks with their own keys, which a mark follows. */
+  picks: readonly KeyedPick[]
+  /** The same picks by position with their starting transports, as a saved list keeps them. */
+  annotated: readonly RosterPick[]
   /** The editor's priced units, or null while they are being priced. */
   units: Parameters<typeof comparedPicks>[1] | null
   livePoints: number | null
@@ -32,7 +47,9 @@ export function useVariantCompare({
   const navigate = useNavigate()
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
   const comparing = Boolean(savedId && requested && variants.length > 1)
-  const against = variants.some((variant) => variant.id === requested) ? requested! : (variants[0]?.id ?? '')
+  // A list is never compared with itself: one carried over from the list compared with before falls back to the default.
+  const against =
+    requested && requested !== savedId && variants.some((variant) => variant.id === requested) ? requested : defaultAgainst(variants, savedId)
   // A phone starts on the marked roster and opens the panel from the strip; a wide screen shows both at once.
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
@@ -52,11 +69,15 @@ export function useVariantCompare({
   )
 
   const priced = useMemo(
-    () => (comparing && units && livePoints !== null ? { picks: comparedPicks(positioned, units), points: livePoints } : null),
-    [comparing, livePoints, positioned, units],
+    () =>
+      comparing && units && livePoints !== null
+        ? { picks: comparedPicks(annotated, units), points: livePoints, keys: picks.map((pick) => pick.key) }
+        : null,
+    [annotated, comparing, livePoints, picks, units],
   )
   // While the editor prices an edit, the list as last priced stands in, so the marks and the panel change once, not twice.
-  // Kept as state set while rendering, React's way to remember a value from an earlier render.
+  // Kept as state set while rendering, React's way to remember a value from an earlier render. Its marks follow each unit
+  // by its key, so a unit removed meanwhile takes its mark with it rather than passing it to the next one.
   const [lastPriced, setLastPriced] = useState(priced)
   if (priced?.picks && priced !== lastPriced) setLastPriced(priced)
   const shown = priced?.picks ? priced : comparing ? lastPriced : null
@@ -65,13 +86,20 @@ export function useVariantCompare({
     (): Comparison | null => (query.data && savedId ? withLiveList(query.data, savedId, live) : null),
     [live, query.data, savedId],
   )
+  const open = comparison?.members.find((member) => member.id === savedId)
+  const reference = comparison?.members.find((member) => member.id === against)
 
   const marks = useMemo((): RosterMarks | null => {
-    const open = comparison?.members.find((member) => member.id === savedId)
-    const reference = comparison?.members.find((member) => member.id === against)
     if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
-    return rosterMarks(comparison, open, reference)
-  }, [against, comparing, comparison, live, savedId])
+    return rosterMarks(comparison, open, reference, live.keys)
+  }, [comparing, comparison, live, open, reference])
+
+  const status = ((): CompareStatus => {
+    if (!comparison) return isOffline() ? 'offline' : query.isError ? 'failed' : 'loading'
+    if (reference) return reference.units ? 'ready' : 'unbuildable'
+    // A list outside the lists already read is read anew, the earlier read standing in meanwhile.
+    return query.isError ? 'failed' : 'loading'
+  })()
 
   return {
     comparing,
@@ -79,12 +107,12 @@ export function useVariantCompare({
     setAgainst,
     start: () => {
       setPanelShown(null)
-      setAgainst(variants[0]?.id)
+      setAgainst(defaultAgainst(variants, savedId))
     },
     stop: () => setAgainst(undefined),
     comparison,
-    pending: query.isPending,
-    unavailable: !comparison && (query.isError || (query.isPending && isOffline())),
+    status,
+    retry: () => void query.refetch(),
     marks,
     panelShown,
     setPanelShown,

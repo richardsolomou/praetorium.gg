@@ -20,7 +20,7 @@ import { RosterReadiness } from './RosterReadiness'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
 import type { KeyedPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
-import { MarkedUnit, RemovedUnit } from './UnitMarks'
+import { MarkedRow, MarkedUnit, RemovedUnit } from './UnitMarks'
 import type { RosterMarks } from './variantCompare'
 import { GROUPS } from '../../unitGroups'
 
@@ -155,8 +155,13 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
     return shelf || removed.length ? [{ id, plural, count: shelf?.count ?? 0, entries: shelf?.entries ?? [], removed }] : []
   })
   const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
+  const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
   const listRow = (members: RosterCard[]) => (
-    <MarkedUnit key={members[0]!.key} mark={marks?.byPosition.get(members[0]!.index)}>
+    <MarkedRow
+      key={members[0]!.key}
+      // One unit's row is marked as its card is; several drawn together each name their own mark.
+      members={members.map((member) => ({ key: member.key, name: members.length > 1 ? member.name : '', mark: markOf(member) }))}
+    >
       <RosterListRow
         key={members[0]!.key}
         members={members.map(({ index, name, models, warlord, unit }) => ({
@@ -171,7 +176,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         selected={selected}
         onSelect={loadoutAvailable ? onSelect : undefined}
       />
-    </MarkedUnit>
+    </MarkedRow>
   )
   const renderCard = ({ unit, index, joined, warlord, models }: RosterCard, inUnit = false) => {
     if (frozen)
@@ -196,7 +201,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       )
     const cardRelationships = relationships.get(picks[index]?.key ?? -1)
     return (
-      <MarkedUnit key={picks[index]?.key ?? unit.entryId} mark={marks?.byPosition.get(index)}>
+      <MarkedUnit key={picks[index]?.key ?? unit.entryId} mark={marks?.byKey.get(picks[index]?.key ?? -1)}>
         <BuilderUnitCard
           unit={unit}
           models={models}
@@ -237,7 +242,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
 
   return (
     <RosterUnits onboarding="roster-list">
-      {cards.length ? (
+      {/* A list emptied while comparing still shows, struck through, what the list compared with holds. */}
+      {cards.length || marks?.removed.length ? (
         <>
           {markedShelves.map(({ id, plural, count, entries, removed }) => (
             <Section
@@ -291,7 +297,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
             </Section>
           ))}
         </>
-      ) : loading ? (
+      ) : null}
+      {cards.length ? null : loading ? (
         <div aria-busy>
           <output className="sr-only">Loading roster units…</output>
           <RosterUnitSkeleton rows={picks.map((pick) => pick.key)} layout={layout} />

@@ -1,7 +1,8 @@
 import { Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-export type RosterVariant = { id: string; name: string }
+/** A list of the group, and whether its name is one the app gave it rather than the player's own. */
+export type RosterVariant = { id: string; name: string; automaticName?: boolean }
 
 /**
  * An owned list's variant group, as one labelled control beside the header's actions. It turns comparing on and off: the

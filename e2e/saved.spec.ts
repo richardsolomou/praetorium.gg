@@ -221,7 +221,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
     if (!(await picker.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
     await picker.fill('Lychguard')
     await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
-    await expect(page.locator('[data-unit-mark="added"]').filter({ hasText: 'Lychguard' })).toBeVisible()
+    await expect(page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })).toBeVisible()
   })
   await expect(entries.nth(1)).toContainText('+ Lychguard')
   await page.getByRole('button', { name: 'Done' }).click()
@@ -280,10 +280,17 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3 · open\s*\d+\/2000/])
   await expect(entries.nth(2)).toHaveAttribute('aria-current', 'page')
   await expect(entries.nth(2)).toContainText('+ Lychguard')
+  // Against the base, the Lychguard variant 2 added reads as added on variant 3 too.
+  const lychguardTag = page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })
+  await expect(lychguardTag).toBeVisible()
   await screenshot(page, 'roster-variants-switcher.png')
   // Against variant 2, which it was made from, variant 3 changed only its detachment, so no unit is marked.
-  await page.getByRole('combobox', { name: 'Showing changes from' }).click()
+  const against = page.getByRole('combobox', { name: 'Showing changes from' })
+  await against.click()
   await page.getByRole('option', { name: 'Variant 2' }).click()
+  await expect(against).toHaveText('Variant 2')
+  await expect(lychguardTag).toBeHidden()
+  await expect(page.locator('[data-compare-strip]').getByRole('status')).toHaveCount(0)
   await expect(page.locator('[data-unit-mark]')).toHaveCount(0)
   // Opening another list of the group keeps comparing.
   await entries.first().click()

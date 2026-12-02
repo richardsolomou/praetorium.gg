@@ -8,6 +8,7 @@ import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { variantName } from '../../../core/rosterVariants'
 import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
+import { type CompareStatus, defaultAgainst } from './useVariantCompare'
 import { type Comparison, type Member, memberLabel, summaryOf } from './variantCompare'
 
 const TONE = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
@@ -15,6 +16,7 @@ const TONE = { added: 'text-achieved', removed: 'text-destructive', changed: 'te
 /** Whether a variant's name is the player's own rather than the one it was made with; the base's name is the group's. */
 const renamed = (variants: readonly RosterVariant[], index: number) =>
   index > 0 &&
+  !variants[index]!.automaticName &&
   variants[index]!.name !==
     variantName(
       variants[0]!.name,
@@ -30,7 +32,8 @@ function Summary({ comparison, member }: { comparison: Comparison; member: Membe
   return (
     <>
       {parts.map((part, at) => (
-        <span key={`${part.tone}:${part.text}`}>
+        // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
+        <span key={at}>
           {at ? <span className="text-faint"> · </span> : null}
           <span className={TONE[part.tone]}>{part.text}</span>
         </span>
@@ -60,7 +63,7 @@ export function VariantsPanel({
   open,
   variants,
   comparison,
-  pending,
+  status,
   against,
   hold,
   differences,
@@ -70,7 +73,7 @@ export function VariantsPanel({
   variants: readonly RosterVariant[]
   /** The group with the open list as the player is editing it; null when it cannot be read. */
   comparison: Comparison | null
-  pending: boolean
+  status: CompareStatus
   /** The list every other is compared with, carried to the list the player opens. */
   against: string
   hold: boolean
@@ -102,12 +105,14 @@ export function VariantsPanel({
       {shown.map((variant) => {
         const index = variants.indexOf(variant)
         const member = comparison?.members.find((candidate) => candidate.id === variant.id)
-        return comparison || variant.id === open ? (
+        // Offline before the group was read, only the open list's changes can be shown; online every list opens.
+        return status !== 'offline' || variant.id === open ? (
           <Link
             key={variant.id}
             to="/rosters/$id"
             params={{ id: variant.id }}
-            search={{ compare: against }}
+            // The list opened keeps being compared with the same one, unless it is that one.
+            search={{ compare: variant.id === against ? defaultAgainst(variants, variant.id) : against }}
             aria-current={variant.id === open ? 'page' : undefined}
             aria-disabled={hold || undefined}
             onClick={(event: MouseEvent) => {
@@ -120,7 +125,7 @@ export function VariantsPanel({
               <span className="mt-1 line-clamp-2 block text-xs">
                 <Summary comparison={comparison} member={member} />
               </span>
-            ) : pending ? (
+            ) : status === 'loading' ? (
               <Skeleton className="mt-1 h-4 w-3/4" />
             ) : differences ? (
               <span className="mt-1 block">
@@ -134,32 +139,60 @@ export function VariantsPanel({
           </button>
         )
       })}
-      {notice && !comparison ? <p className="px-3 py-2 text-xs text-dim">Comparing with another list needs a connection.</p> : null}
+      {notice && status === 'offline' ? <p className="px-3 py-2 text-xs text-dim">Comparing with another list needs a connection.</p> : null}
     </nav>
   )
 }
 
+/** What the strip says beside the list compared with while nothing can be marked against it yet, or at all. */
+function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
+  if (status === 'loading')
+    return (
+      <span role="status" className="animate-pulse text-faint">
+        Comparing…
+      </span>
+    )
+  if (status === 'unbuildable') return <span role="status">Can't compare with {label} with the current army data</span>
+  if (status === 'failed')
+    return (
+      <span role="status" className="flex items-center gap-2">
+        Couldn't read the other lists.
+        <Button variant="link" size="xs" className="h-auto p-0" onClick={onRetry}>
+          Try again
+        </Button>
+      </span>
+    )
+  return null
+}
+
 /**
- * The strip under the header while comparing: which list the marks are against, a way back to the Variants panel once
- * it is put away, and Done, which leaves comparing.
+ * The strip under the header while comparing: which list the marks are against, and why nothing is marked while that list
+ * is read or cannot be built, a way back to the Variants panel once it is put away, and Done, which leaves comparing.
  */
 export function CompareStrip({
+  open,
   variants,
   against,
   onAgainst,
   panelShown,
   onShowPanel,
   onDone,
-  available,
+  status,
+  onRetry,
 }: {
+  open: string
   variants: readonly RosterVariant[]
   against: string
   onAgainst: (id: string) => void
   panelShown: boolean
   onShowPanel: () => void
   onDone: () => void
-  available: boolean
+  status: CompareStatus
+  onRetry: () => void
 }) {
+  // A list is not compared with itself, so the open one is not offered.
+  const choices = variants.flatMap((variant, index) => (variant.id === open ? [] : [{ value: variant.id, label: memberLabel(index) }]))
+  const label = choices.find((choice) => choice.value === against)?.label ?? ''
   return (
     // It sits above the roster's own scroll area, so it stays in view while the roster scrolls beneath it.
     <div
@@ -167,28 +200,27 @@ export function CompareStrip({
       data-print-hide
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
-      {available ? (
-        <span className="flex items-center gap-2">
-          Showing changes from
-          <Select
-            items={variants.map((variant, index) => ({ value: variant.id, label: memberLabel(index) }))}
-            value={against}
-            onValueChange={(value) => value && onAgainst(value)}
-          >
-            <SelectTrigger size="sm" aria-label="Showing changes from">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {variants.map((variant, index) => (
-                <SelectItem key={variant.id} value={variant.id}>
-                  {memberLabel(index)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </span>
-      ) : (
+      {status === 'offline' ? (
         <span>Comparing with another list needs a connection.</span>
+      ) : (
+        <>
+          <span className="flex items-center gap-2">
+            Showing changes from
+            <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
+              <SelectTrigger size="sm" aria-label="Showing changes from">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {choices.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </span>
+          <StatusNote status={status} label={label} onRetry={onRetry} />
+        </>
       )}
       <span className="ml-auto flex items-center gap-1">
         {panelShown ? null : (

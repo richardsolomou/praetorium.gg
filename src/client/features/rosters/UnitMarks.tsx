@@ -14,23 +14,56 @@ function Tag({ mark }: { mark: keyof typeof TAG }) {
   return <span className={cn('rounded-sm px-1.5 text-3xs font-bold', TAG[mark])}>{TAG_NAME[mark]}</span>
 }
 
+/** A mark's tag and, for a changed loadout, its old and new values, after the unit's name where a row holds several. */
+function MarkLine({ name, mark }: { name?: string; mark: UnitMarkView }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 pt-1.5 text-xs">
+      <Tag mark={mark.mark} />
+      {name ? <span className="font-semibold text-bone">{name}</span> : null}
+      {mark.mark === 'changed'
+        ? mark.parts.map((part) => (
+            <span key={`${part.was}>${part.now}`}>
+              {part.was ? <s className="text-destructive">{part.was}</s> : <span className="text-faint">none</span>}
+              <span className="text-faint"> → </span>
+              {part.now ? <span className="text-achieved">{part.now}</span> : <span className="text-faint">none</span>}
+            </span>
+          ))
+        : null}
+    </div>
+  )
+}
+
 /** A roster card marked against the list it is compared with: its bar, its tag, and a changed loadout's old and new values. */
 export function MarkedUnit({ mark, children }: { mark: UnitMarkView | undefined; children: ReactNode }) {
   if (!mark) return children
   return (
     <div data-unit-mark={mark.mark} className={cn('rounded-md border-l-3 pl-1', BAR[mark.mark])}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 pt-1.5 text-xs">
-        <Tag mark={mark.mark} />
-        {mark.mark === 'changed'
-          ? mark.parts.map((part) => (
-              <span key={`${part.was}>${part.now}`}>
-                {part.was ? <s className="text-destructive">{part.was}</s> : <span className="text-faint">none</span>}
-                <span className="text-faint"> → </span>
-                {part.now ? <span className="text-achieved">{part.now}</span> : <span className="text-faint">none</span>}
-              </span>
-            ))
-          : null}
-      </div>
+      <MarkLine mark={mark} />
+      {children}
+    </div>
+  )
+}
+
+/**
+ * A list row of units drawn together, such as a leader and its bodyguard, with each marked one named beside its own tag.
+ * The bar takes their mark when they share one, and reads as changed when they differ.
+ */
+export function MarkedRow({
+  members,
+  children,
+}: {
+  members: readonly { key: number | string; name: string; mark: UnitMarkView | undefined }[]
+  children: ReactNode
+}) {
+  const marked = members.flatMap(({ key, name, mark }) => (mark ? [{ key, name, mark }] : []))
+  const first = marked[0]
+  if (!first) return children
+  const bar = marked.every(({ mark }) => mark.mark === first.mark.mark) ? first.mark.mark : 'changed'
+  return (
+    <div data-unit-mark={bar} className={cn('rounded-md border-l-3 pl-1', BAR[bar])}>
+      {marked.map(({ key, name, mark }) => (
+        <MarkLine key={key} name={name} mark={mark} />
+      ))}
       {children}
     </div>
   )
