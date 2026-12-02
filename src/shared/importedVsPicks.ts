@@ -243,8 +243,9 @@ const facts = (loaded: VsLoaded, list: List, unit: PricedUnit | undefined, pick:
 /**
  * An import's picks as the builder would add them: each of a datasheet it adds by VS Data (`isVsNative`) in the list's
  * rules version as a VS pick, read through the frozen per-choice map, where VS Data's checker accepts it and it prices
- * to the same points, models, Enhancement and wargear as the catalogue pick; any other stays as the catalogue reads it.
- * The picks themselves come back where none comes in as a VS pick.
+ * to the same points, models, Enhancement and wargear as the catalogue pick; any other, and any whose printed size the
+ * datasheet no longer fields (`keptSizes`, by pick), stays as the catalogue reads it. The picks themselves come back
+ * where none comes in as a VS pick.
  */
 export function withImportedVsPicks<T extends RosterPick>(
   picks: (T & { vs?: VsPick })[],
@@ -254,13 +255,14 @@ export function withImportedVsPicks<T extends RosterPick>(
   maps: ImportVsMaps,
   priced: Price,
   price: (units: readonly RosterPick[]) => Price | null,
+  keptSizes: ReadonlySet<number> = new Set(),
 ): (T & { vs?: VsPick })[] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return picks
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   let next: (T & { vs?: VsPick })[] = picks.map((pick, key) => {
     const unit = built.get(key)
-    return (!pick.vs && unit && translated(loaded, firstFielding, definitions, maps, list, pick, unit)) || pick
+    return (!pick.vs && unit && !keptSizes.has(key) && translated(loaded, firstFielding, definitions, maps, list, pick, unit)) || pick
   })
   // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it was read with.
   for (let round = 0; round < 3; round++) {
