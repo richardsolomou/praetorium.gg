@@ -107,8 +107,8 @@ export function useVariantCompare({
 
   const marks = useMemo((): RosterMarks | null => {
     if (!comparing || !comparison || !live || !open?.units || !reference?.units || open === reference) return null
-    const marks = rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
-    return heldMarks(marks, live.choices, new Map(picks.map((pick) => [pick.key, choicesOf(pick)])))
+    const marked = rosterMarks(comparison.datasheets, open.units, reference.units, live.keys)
+    return heldMarks(marked, live.choices, new Map(picks.map((pick) => [pick.key, choicesOf(pick)])))
   }, [comparing, comparison, live, open, picks, reference])
 
   // A list compared with that the group no longer holds, such as one split off in another tab, gives way to the default, or
