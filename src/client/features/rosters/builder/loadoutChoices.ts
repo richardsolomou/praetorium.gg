@@ -288,8 +288,9 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
 
 /**
  * The places of the weapons a model on a card of its own starts with, as its card shows them. A stack standing in a box
- * is in the place of each untaken, open choice there whose one answer replaces all of it, and only where every such
- * choice has a label. A copy outside any box, or a stack no one answer can replace, as a Malcador's seven heavy bolters, has none.
+ * none of whose choices is taken is in the place of each open choice there whose one answer replaces all of it, and only
+ * where every such choice has a label. A copy outside any box, or a stack no one answer can replace, as a Malcador's
+ * seven heavy bolters, has none.
  */
 export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
   const card = choiceCard(model, choices)
@@ -319,7 +320,9 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
           const gone = choice.replaces?.find((one) => sameWargear(one.name, piece))
           return gone && standing.count <= (pieces.length > 1 ? 1 : gone.count)
         })
-      const placing = entry.box.groups.filter(covers)
+      // A box where any answer is taken places nothing it holds: pressing another of its choices may put that answer back.
+      const taken = entry.box.groups.some(({ choice }) => choice.options.some((option) => option.count > 0))
+      const placing = taken ? [] : entry.box.groups.filter(covers)
       const named =
         placing.length && placing.every(({ choice }) => choice.slotLabel) ? placing.map(({ choice }) => choice.slotLabel!) : null
       for (const key of pieces.map((piece) => wargearKey(piece))) {
