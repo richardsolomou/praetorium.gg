@@ -142,6 +142,15 @@ describe('choice card', () => {
     expect(pointsChange(stepsFor(bolter, 'Plasma Pistol', card), card)).toBe(-5)
   })
 
+  it('prices a swap less the priced weapon it replaces', () => {
+    const shield = group('shield', ['Praesidium Shield'], ['Misericordia'])
+    shield.replaces![0]!.points = 10
+    shield.options[0]!.points = 15
+    const card = choiceCard(loneModel(['Praesidium Shield'], [shield]), [shield])
+    const [answers] = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
+    expect(pointsChange(stepsFor(answers!, 'Misericordia', card), card)).toBe(5)
+  })
+
   it('counts the few who swap apart from the squad’s whole swap', () => {
     const { choice, model } = squad()
     const shields: LoadoutChoice = {
