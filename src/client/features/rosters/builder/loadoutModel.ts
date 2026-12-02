@@ -447,6 +447,8 @@ const normalizeName = (name: string) =>
     .replaceAll(/\s+/g, '')
     .replaceAll(/[‘’]/g, "'")
 
+export const sameName = (one: string, other: string) => normalizeName(one) === normalizeName(other)
+
 /**
  * Whether a wargear option and a profile or rule are the same thing.
  *

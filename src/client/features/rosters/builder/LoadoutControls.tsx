@@ -23,6 +23,7 @@ import {
   weaponProfileNames,
   weaponPieceMatches,
   optionNameMatches,
+  sameName,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
@@ -632,11 +633,7 @@ export function OptionAbilities({
   const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id))
   return matching.length ? (
     <div data-slot="option-abilities" className="space-y-2 border-t border-edge px-2.5 pb-2">
-      <AbilityNotes
-        matching={matching}
-        rules={rules}
-        named={(ability) => ability.name.toLocaleLowerCase() !== option.name.toLocaleLowerCase()}
-      />
+      <AbilityNotes matching={matching} rules={rules} named={(ability) => !sameName(ability.name, option.name)} />
     </div>
   ) : null
 }
