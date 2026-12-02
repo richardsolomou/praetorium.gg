@@ -411,6 +411,7 @@ export function importParsedRoster(
             loaded,
             { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
             pointsCurrent,
+            keptSizes,
           )
         : result.unplaced,
     source: savedSource(format),
@@ -430,7 +431,7 @@ type PrintedUnit = { label: string; unit: TextRosterUnit; read?: { bsData?: BsDa
 
 /**
  * An import's notes with each unit whose wargear came in apart from what its list prints and, where `pointsCurrent`,
- * each whose points did.
+ * each whose points did. A size the datasheet no longer fields (`keptSizes`) has no price of its own to check.
  */
 function withPrintNotes(
   unplaced: readonly UnplacedChoices[],
@@ -440,6 +441,7 @@ function withPrintNotes(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   pointsCurrent: boolean,
+  keptSizes: ReadonlySet<number>,
 ) {
   const notes = new Map(unplaced.map((entry) => [entry.unit, entry.choices]))
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
@@ -451,7 +453,7 @@ function withPrintNotes(
     const total = totals.get(pick.entryId) ?? { printed: 0, current: 0, copies: 0 }
     totals.set(pick.entryId, {
       printed: total.printed + (prints[key]?.unit.points ?? Number.NaN),
-      current: total.current + (built.get(key)?.points ?? Number.NaN),
+      current: total.current + (keptSizes.has(key) ? Number.NaN : (built.get(key)?.points ?? Number.NaN)),
       copies: total.copies + 1,
     })
   }
