@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.288.1 (2026-12-02)
+
+### Patch Changes
+
+- f972dda: [rosters] A Tempestus Command Squad's Scion plasma gun and grenade launcher no longer read as if the Tempestor Prime carried them.
+
 ## 0.288.0 (2026-12-02)
 
 ### Minor Changes
