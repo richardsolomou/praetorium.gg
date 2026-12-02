@@ -3,7 +3,7 @@ import { savedPickTranslations, savedPicksPinSchema, savedPicksSchema } from '..
 
 /**
  * One translator run's local output, written only once every part of it is read: the copy's capture time, the key of
- * every pick its live records hold, and the translations. It names no list, but is derived from players' lists, so it
+ * every catalogue pick its live records hold, and the translations. It names no list, but is derived from players' lists, so it
  * stays in `data-dev`.
  */
 export const savedPicksRunSchema = z.strictObject({

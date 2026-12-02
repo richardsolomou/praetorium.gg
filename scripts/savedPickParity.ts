@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { battleSizeSelection } from '../src/core/evaluate'
 import { buildUnit } from '../src/core/roster'
+import { vsPickedUnit } from '../src/core/vsDataBuild'
 import { withVsLoadout, withVsPicks } from '../src/core/savedPicks'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
@@ -13,7 +14,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
-import { catalogueUnitErrors, legacyIds, savedVsUnit, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
 import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
 import {
@@ -102,11 +103,11 @@ function compare(saved: Listed, loadout: boolean) {
     const pick = read.picks[priced.key]!
     const unit = key(ids.units, pick.entryId)
     if (!unit || !definitions.get('unit', unit)) return []
-    const vsUnit: VsRosterUnit = pick.vs ? savedVsUnit(unit, pick.vs) : { unit, size: priced.size.models }
+    const vsUnit: VsRosterUnit = pick.vs ? vsPickedUnit(unit, pick.vs) : { unit, size: priced.size.models }
     return [{ priced, pick, vsUnit, native: Boolean(saved.picks[priced.key]!.vs) }]
   })
   const vsPrice = priceVsRoster(definitions, { faction: faction ?? '', detachments, units: units.map(({ vsUnit }) => vsUnit) })
-  // A pick the builder saved as VS Data has no catalogue choices to compare against; it counts in the list's points only.
+  // A pick the builder saved as VS Data has no catalogue choices to compare against; it only shares the roster translated units price in.
   count('native units', units.filter(({ native }) => native).length)
   const translated = units.flatMap((entry, at) => (entry.pick.vs && !entry.native ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
   if (translated.length) count('lists with translated units')

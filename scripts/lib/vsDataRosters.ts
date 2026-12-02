@@ -3,7 +3,8 @@ import path from 'node:path'
 import { z } from 'zod'
 import { type CatalogueIndex, resolve } from '../../src/core/catalogue'
 import { battleSizeSelection, evaluate, type Selection } from '../../src/core/evaluate'
-import { buildUnit, type VsPick } from '../../src/core/roster'
+import { buildUnit } from '../../src/core/roster'
+import { vsPickedUnit } from '../../src/core/vsDataBuild'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { wargearOf } from '../../src/core/wargear'
 import { wargearKey } from '../../src/core/wargearNames'
@@ -142,16 +143,6 @@ export function modelsByName(selection: Selection, index: CatalogueIndex) {
 
 export type ReadGap = { unit?: number; reason: string }
 
-/** A pick the builder saved as VS Data, read as it was saved rather than rebuilt from its catalogue choices. */
-export const savedVsUnit = (unit: string, vs: VsPick): VsRosterUnit => ({
-  unit,
-  models: vs.models,
-  options: vs.options,
-  ...(vs.enhancement ? { enhancement: vs.enhancement } : {}),
-  ...(vs.allegiance ? { allegiance: vs.allegiance } : {}),
-  ...(vs.warlord ? { warlord: vs.warlord } : {}),
-})
-
 /**
  * A saved roster as a VS Data roster: its book, Detachments and datasheets through the frozen maps, and each unit's
  * models, wargear, Enhancement, Warlord and allegiance read from the unit Praetorium builds today, its wargear as the
@@ -196,9 +187,11 @@ export function vsRosterOf(
       })
       return []
     }
+    // Read as saved, without `vsPickIn`, which reads one this rules version no longer holds as its catalogue choices: once
+    // no catalogue is left to fall back to, that refusal is what players meet, so the gate surfaces it.
     if (pick.vs) {
       keys.push(at)
-      return [savedVsUnit(unit, pick.vs)]
+      return [vsPickedUnit(unit, pick.vs)]
     }
     const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, {
       primaryCatalogueId: input.catalogueId,
