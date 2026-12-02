@@ -21,18 +21,34 @@ export function RosterAssessment({ source, ready }: { source: AssessmentSource; 
     },
   })
   const data = current.data
-  if (!data) return null
+  if (current.isError && !data) return <Problem>{errorMessage(current.error)}</Problem>
+  if (current.isFetching && data === undefined)
+    return (
+      <p role="status" className="text-sm text-dim">
+        Loading roster assessment…
+      </p>
+    )
+  if (!data && !generate.isError) return null
   const syncing = !ready || current.isFetching
-  const stale = Boolean(data.review && (!ready || !data.current))
+  const stale = Boolean(data?.review && (!ready || !data.current || current.isError))
   return (
     <section aria-label="Roster assessment" className="grid gap-3 border-b border-edge pb-4">
-      <h3 className="text-sm font-semibold text-bone">Roster assessment</h3>
+      <h3 className="text-sm font-semibold text-bone">AI roster assessment</h3>
       {stale ? <p className="text-xs text-dim">This assessment is from an earlier version of the list.</p> : null}
-      {data.review ? <p className="whitespace-pre-line text-sm text-bone">{data.review}</p> : null}
+      <span role="status" className="sr-only">
+        {generate.isPending ? 'Assessing…' : generate.isSuccess ? 'Assessment ready.' : null}
+      </span>
+      {data?.review ? <p className="whitespace-pre-line text-sm text-bone">{data.review}</p> : null}
+      {current.isError && data ? <Problem>{errorMessage(current.error)}</Problem> : null}
       {generate.isError ? <Problem>{errorMessage(generate.error)}</Problem> : null}
       <div className="flex flex-wrap items-center gap-3">
-        {!data.current || stale ? (
-          <Button size="sm" variant="outline" disabled={syncing || generate.isPending || data.quotaSpent} onClick={() => generate.mutate()}>
+        {data && (!data.current || stale) ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={syncing || generate.isPending || data.quotaSpent || current.isError}
+            onClick={() => generate.mutate()}
+          >
             {generate.isPending ? 'Assessing…' : data.review ? 'Update assessment' : 'Assess with AI'}
           </Button>
         ) : null}
@@ -40,10 +56,12 @@ export function RosterAssessment({ source, ready }: { source: AssessmentSource; 
           Use your own assistant
         </Link>
       </div>
-      {data.quotaSpent && !data.current ? (
+      {data?.quotaSpent && !data.current ? (
         <p className="text-xs text-dim">Today’s assessments have been used. You can try again tomorrow.</p>
       ) : null}
-      {!data.review ? <p className="text-xs text-dim">Cloudflare processes the units, loadouts and rules for this assessment.</p> : null}
+      <p className="text-xs text-dim">
+        Cloudflare processes this roster’s units, loadouts, rules and simulation results when you request an assessment.
+      </p>
     </section>
   )
 }

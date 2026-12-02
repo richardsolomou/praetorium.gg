@@ -10,18 +10,17 @@ import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
 import { activeReferenceCorpus } from './referenceApi'
-import { factionDatasheets } from './referenceService'
+import { factionDatasheets, referenceDetachment } from './referenceService'
 import { datasheetSummaries, detachmentSummaries, servedRuleSummary } from './referenceSummaries'
 import { calculateRosterGrades } from './rosterGrades'
 import { rosterSummary } from './rosterTools'
 import { snapshotRevision } from './snapshotMemo'
 
-const MODEL = '@cf/qwen/qwen3-30b-a3b-fp8'
-const PROMPT = `/no_think
-Assess this Warhammer 40,000 roster using only the supplied evidence. Give three short paragraphs: its likely game plan, the units it depends on, and one tradeoff the player should consider. Name the relevant units and explain why they matter together. Treat reference damage as full-strength potential and distinguish shooting from melee when the evidence supports it. State uncertainty about missing rules or an unknown mission. Do not give a numerical grade, odds of winning, or claims from memory. Respond in plain text.`
+const MODEL = '@cf/openai/gpt-oss-20b'
+const PROMPT = `Assess this Warhammer 40,000 roster using only the supplied evidence. Give three short paragraphs: its likely game plan, the units it depends on, and one tradeoff the player should consider. Name the relevant units and explain why they matter together. Treat reference damage as full-strength potential and distinguish shooting from melee when the evidence supports it. State uncertainty about missing rules or an unknown mission. Do not give a numerical grade, odds of winning, or claims from memory. Respond in plain text.`
 const PROMPT_BYTES = 24_000
-const OUTPUT_TOKENS = 512
-const DAILY_RUNS = 50
+const OUTPUT_TOKENS = 1_024
+const DAILY_RUNS = 20
 const DAILY_RUNS_PER_ADDRESS = 5
 const CACHE_SIZE = 256
 const limitGeneration = fixedWindowRateLimit('Too many roster assessments. Try again in a minute.', 2)
@@ -64,6 +63,8 @@ async function publicRoster(source: AssessmentSource) {
 async function assessmentInput(source: AssessmentSource) {
   const roster = await publicRoster(source)
   if (!roster) return null
+  if (source.source === 'public' && (!('updatedAt' in roster) || roster.updatedAt !== source.updatedAt))
+    throw new Response('The saved roster changed. Reopen the roster to assess this version.', { status: 409 })
   const picks = roster.picks.map(({ nickname: _nickname, note: _note, ...pick }) => pick)
   if (!picks.length) return null
   const input = {
@@ -100,7 +101,8 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
 
   const grades = await agentPoolWork(() => calculateRosterGrades(input, AbortSignal.timeout(45_000), { attachedShares: true }))
   if (!grades) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
-  const sheets = factionDatasheets(corpus, loaded, input.catalogueId, currentFactionIdsOf(factions?.factions ?? []))
+  const currentIds = currentFactionIdsOf(factions?.factions ?? [])
+  const sheets = factionDatasheets(corpus, loaded, input.catalogueId, currentIds)
   const unitRules = [...new Set(units.map((unit) => unit.entryId))].flatMap((id) => {
     const sheet = sheets.get(id)
     if (!sheet) return []
@@ -114,8 +116,8 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     ]
   })
   const selected = new Set(roster.units.flatMap((unit) => [...unit.enhancements, ...unit.upgrades]))
-  const detachments = corpus.catalogue.detachments
-    .filter((detachment) => detachment.catalogueId === input.catalogueId && input.detachmentIds.includes(detachment.id))
+  const detachments = input.detachmentIds
+    .flatMap((id) => referenceDetachment(corpus, loaded, input.catalogueId, id, currentIds) ?? [])
     .map((detachment) => {
       const summaries = detachmentSummaries(corpus.summaries, detachment)
       const optionSummaries = [...summaries.enhancements, ...summaries.upgrades]
@@ -146,7 +148,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     simulation: grades.categories.flatMap(({ rows }) =>
       rows
         .filter(({ key }) => !['movement', 'generation'].includes(key))
-        .map(({ label, detail, units, notCalculated }) => ({ label, detail, units, notCalculated })),
+        .map(({ label, detail, units: contributingUnits, notCalculated }) => ({ label, detail, units: contributingUnits, notCalculated })),
     ),
     attachments: grades.units.flatMap(({ name, attached }) => (attached?.length ? [{ name, attached }] : [])),
     detachments,
@@ -164,9 +166,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
 }
 
 const responseSchema = z.object({
-  result: z.object({
-    choices: z.tuple([z.object({ finish_reason: z.string().optional(), message: z.object({ content: z.string().max(5_000) }) })]),
-  }),
+  choices: z.tuple([z.object({ finish_reason: z.string().optional(), message: z.object({ content: z.string().max(5_000) }) })]),
 })
 
 async function generate(
@@ -182,23 +182,28 @@ async function generate(
   const today = checkBudget(address)
   today.used++
   today.addresses.set(address, (today.addresses.get(address) ?? 0) + 1)
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.account)}/ai/run/${MODEL}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messages: [
-        { role: 'system', content: PROMPT },
-        { role: 'user', content: evidence },
-      ],
-      max_tokens: OUTPUT_TOKENS,
-    }),
-    signal: AbortSignal.timeout(30_000),
-  }).catch(() => null)
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.account)}/ai/v1/chat/completions`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: MODEL,
+        reasoning_effort: 'low',
+        messages: [
+          { role: 'system', content: PROMPT },
+          { role: 'user', content: evidence },
+        ],
+        max_tokens: OUTPUT_TOKENS,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    },
+  ).catch(() => null)
   if (response?.status === 429) throw new Response('The assessment service is at its limit right now. Try again later.', { status: 429 })
   if (!response?.ok) throw new Response('The roster assessment service is unavailable right now.', { status: 503 })
   const result = responseSchema.safeParse(await response.json().catch(() => null))
   if (!result.success) throw new Response('The assessment could not be read. Try again later.', { status: 503 })
-  const choice = result.data.result.choices[0]
+  const choice = result.data.choices[0]
   const review = choice.message.content.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim()
   if (!review || choice.finish_reason === 'length') throw new Response('The assessment did not finish. Try again later.', { status: 503 })
   reviews.set(current.key, review)
@@ -212,16 +217,18 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   const cached = reviews.get(current.key)
   if (cached) return { review: cached, current: true, quotaSpent: dailyBudget().used >= DAILY_RUNS }
   if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
-  let work = pending.get(current.key)
+  const workKey = canonicalJson([source.source, source.id, current.key])
+  let work = pending.get(workKey)
   if (!work) {
     if (pending.size >= 2) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
     const address = clientAddress(request) || 'unknown'
     checkBudget(address)
-    work = generate(source, current, config, address).finally(() => pending.delete(current.key))
-    pending.set(current.key, work)
+    work = generate(source, current, config, address).finally(() => pending.delete(workKey))
+    pending.set(workKey, work)
   }
   const review = await work
-  const latest = await assessmentInput(source)
+  const latest = await publicRoster(source)
   if (!latest) throw new Response('This roster is unavailable for assessment.', { status: 404 })
-  return { review, current: latest.key === current.key, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  const sameVersion = source.source !== 'public' || ('updatedAt' in latest && latest.updatedAt === source.updatedAt)
+  return { review, current: sameVersion, quotaSpent: dailyBudget().used >= DAILY_RUNS }
 }

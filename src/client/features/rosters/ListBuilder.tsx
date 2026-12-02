@@ -264,7 +264,7 @@ export function ListBuilder({
   const togglePickerFilter = useCallback((filter: PickerFilter) => setPickerFilters((current) => toggled(current, filter)), [])
 
   const listName = name.trim()
-  const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
+  const { draft, storedPrep, save, saving, applied, markSaved, savedUpdatedAt } = useRosterAutosave({
     initial,
     prep,
     name,
@@ -1000,7 +1000,10 @@ export function ListBuilder({
             setup={setup}
             picks={positioned}
             assessment={
-              assessmentSource ?? (savedId && !guest && !fielded && visibility === 'public' ? { source: 'public', id: savedId } : undefined)
+              assessmentSource ??
+              (savedId && !guest && !fielded && visibility === 'public'
+                ? { source: 'public', id: savedId, updatedAt: savedUpdatedAt }
+                : undefined)
             }
             assessmentReady={!editable || (!save.isPending && applied())}
           />

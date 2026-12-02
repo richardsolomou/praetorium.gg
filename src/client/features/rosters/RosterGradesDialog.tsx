@@ -138,7 +138,7 @@ export function SavedRosterGradesDialog({
       name={name}
       setup={roster ?? { catalogueId: '', detachmentIds: [], disposition: null, limit: 0 }}
       picks={picks}
-      assessment={!guest && roster?.visibility === 'public' ? { source: 'public', id } : undefined}
+      assessment={!guest && saved.data?.visibility === 'public' ? { source: 'public', id, updatedAt: saved.data.updatedAt } : undefined}
       failed={!guest && (saved.isError || saved.data === null)}
     />
   )
