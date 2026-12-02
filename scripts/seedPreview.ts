@@ -469,12 +469,28 @@ async function againFromScratchIfOutcomeUnknown(startOver: () => Promise<void>, 
     await seed()
   } catch (error) {
     // A procedure reports it as a 500 and a reducer as a 504, with the same message.
-    if (!(error instanceof SpacetimeRequestError && [500, 504].includes(error.status) && error.message.includes('outcome unknown')))
+    if (
+      !(error instanceof SpacetimeRequestError) ||
+      ![500, 504].includes(error.status) ||
+      !error.message.includes('outcome unknown') ||
+      !disposableDatabase()
+    )
       throw error
     console.error(`Preview seed: ${error.message}; clearing the preview accounts and seeding again`)
     await startOver()
     await seed()
   }
+}
+
+/**
+ * Only a pull request's preview, a local or browser-test stack, or the integration lane's database may lose the preview
+ * accounts' data; production, staging and the released-server check never do, whatever runs the seed.
+ */
+function disposableDatabase() {
+  return (
+    process.env.PRAETORIUM_SEED_PREVIEW === 'true' &&
+    /^praetorium-(?:pr-\d+|local-\d+|integration)$/.test(process.env.SPACETIME_DATABASE ?? '')
+  )
 }
 
 /**
