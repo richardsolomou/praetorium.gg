@@ -432,6 +432,22 @@ function withPrintNotes(
 ) {
   const notes = new Map(unplaced.map((entry) => [entry.unit, entry.choices]))
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
+  // A later copy of a datasheet, or an Enhancement two detachments offer at different costs, costs more on one copy than
+  // another, and the app's print need not order the copies as it counted them; so a datasheet's copies are checked by
+  // their total.
+  const totals = new Map<string, { printed: number; current: number; copies: number }>()
+  for (const [key, pick] of picks.entries()) {
+    const total = totals.get(pick.entryId) ?? { printed: 0, current: 0, copies: 0 }
+    totals.set(pick.entryId, {
+      printed: total.printed + (prints[key]?.unit.points ?? Number.NaN),
+      current: total.current + (built.get(key)?.points ?? Number.NaN),
+      copies: total.copies + 1,
+    })
+  }
+  const balanced = (entryId: string) => {
+    const total = totals.get(entryId)!
+    return total.copies > 1 && total.printed === total.current
+  }
   for (const [key, pick] of picks.entries()) {
     const unit = built.get(key)
     const print = prints[key]
@@ -439,7 +455,7 @@ function withPrintNotes(
     const { points } = print.unit
     const found = [
       print.read ? printedWargearNote(loaded, list, print.unit, pick) : undefined,
-      pointsCurrent && points !== undefined && points !== unit.points
+      pointsCurrent && points !== undefined && points !== unit.points && !balanced(pick.entryId)
         ? { name: `${points} points`, reason: `it came in at ${unit.points} points` }
         : undefined,
     ].filter((choice) => choice !== undefined)

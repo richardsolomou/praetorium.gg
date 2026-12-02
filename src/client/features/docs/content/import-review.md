@@ -31,7 +31,7 @@ These units imported, but some choices didn't, so they keep their datasheet defa
 - "the list names no god, so it came in as …": swap the unit if it serves another god.
 - A model count such as "4 models" with "this datasheet fields 5 to 10 models".
 - Wargear such as "2x Diabolus heavy stubber" with "it came in as …": the official app's export prints wargear the unit didn't come in with. Set it in the builder.
-- Points such as "400 points" with "it came in at 390 points": an export from the official app's current data prices the unit differently. Check its wargear and enhancement.
+- Points such as "400 points" with "it came in at 390 points": an export from the official app's current data prices the unit differently. Check its wargear and enhancement. A unit you take more than once is checked by the total of its copies, since the app can print a later copy's cost on an earlier one.
 - An attachment that couldn't be made. See [Characters and attachments](/docs/import-matching#characters-and-attachments).
 
 ### Exported from older app data
