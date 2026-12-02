@@ -152,6 +152,8 @@ export function WargearRow({
   optional = false,
   muted = false,
   each = true,
+  split = false,
+  skipAbilities,
   onSelect,
 }: Described & {
   name: string
@@ -172,6 +174,10 @@ export function WargearRow({
   muted?: boolean
   /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
   each?: boolean
+  /** Whether a name of three or more weapons is set one weapon to a line. */
+  split?: boolean
+  /** Abilities said once for the rows around this one, which it leaves out. */
+  skipAbilities?: readonly string[]
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
@@ -187,7 +193,15 @@ export function WargearRow({
   const label = (
     <span className="min-w-0 flex-1">
       <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${fallen ? 'line-through' : ''}`}>
-        <span>{name}</span>
+        {split && name.split(' and ').length > 2 ? (
+          <span className="flex flex-col">
+            {name.split(' and ').map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </span>
+        ) : (
+          <span>{name}</span>
+        )}
         {compact
           ? kinds.map((kind) => (
               <span key={kind} className={`${OUTLINE_TAG} border-runner text-dim`}>
@@ -257,7 +271,12 @@ export function WargearRow({
         ) : (
           profiles
         )}
-        <OptionAbilities option={{ name, pieces: pieces ? [...pieces] : undefined }} abilities={abilities} rules={rules} />
+        <OptionAbilities
+          option={{ name, pieces: pieces ? [...pieces] : undefined }}
+          abilities={abilities}
+          rules={rules}
+          skip={skipAbilities}
+        />
       </div>
     </li>
   )
@@ -580,27 +599,58 @@ export function SpreadChoice({
   )
 }
 
-function OptionAbilities({
-  option,
-  abilities,
-  rules,
-}: {
-  option: Pick<LoadoutOption, 'name' | 'pieces'>
-  abilities: Datasheet['abilities']
-  rules: Datasheet['keywordRules']
-}) {
+const NONE: readonly string[] = []
+const everyName = () => true
+
+/** The datasheet's abilities an option's name or pieces name, as a Storm Shield's. */
+export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, abilities: Datasheet['abilities']) {
   const names = [option.name, ...(option.pieces ?? [])]
-  const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
-  const matching = abilities.filter(
+  return abilities.filter(
     (ability) =>
       (ability.kind === 'datasheet' || ability.kind === 'upgrade' || ability.kind === 'wargear') &&
       names.some((name) => optionNameMatches(name, ability.name)),
   )
+}
+
+function OptionAbilities({
+  option,
+  abilities,
+  rules,
+  skip = NONE,
+}: {
+  option: Pick<LoadoutOption, 'name' | 'pieces'>
+  abilities: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  skip?: readonly string[]
+}) {
+  const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id))
   return matching.length ? (
     <div data-slot="option-abilities" className="space-y-2 border-t border-edge px-2.5 pb-2">
+      <AbilityNotes
+        matching={matching}
+        rules={rules}
+        named={(ability) => ability.name.toLocaleLowerCase() !== option.name.toLocaleLowerCase()}
+      />
+    </div>
+  ) : null
+}
+
+/** Each ability's rule, under its name where `named` says the reader needs it. */
+export function AbilityNotes({
+  matching,
+  rules,
+  named = everyName,
+}: {
+  matching: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  named?: (ability: Datasheet['abilities'][number]) => boolean
+}) {
+  const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
+  return (
+    <>
       {matching.map((ability) => (
         <div key={ability.id}>
-          {ability.name.toLocaleLowerCase() === option.name.toLocaleLowerCase() ? null : <p className="eyebrow pt-2">{ability.name}</p>}
+          {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
           {ability.description ? (
             <RuleText
               text={ability.description}
@@ -615,8 +665,8 @@ function OptionAbilities({
           ) : null}
         </div>
       ))}
-    </div>
-  ) : null
+    </>
+  )
 }
 
 function OptionProfiles({

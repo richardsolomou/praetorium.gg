@@ -318,6 +318,12 @@ describe('matching a wargear name to what describes it', () => {
     ).toEqual(['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'])
   })
 
+  it('finds the profile of wargear VS Data spells apart from the datasheet', () => {
+    expect(
+      weaponProfilesFor({ name: 'Astareus Las-ripper' }, [weapon('Astraeus las-ripper', 'Ranged Weapons')]).map((profile) => profile.name),
+    ).toEqual(['Astraeus las-ripper'])
+  })
+
   it('keeps the single fist profile out of a bundle containing dual fists', () => {
     expect(
       weaponProfilesFor({ name: 'Dual Caestus Fists + 2 Projectors', pieces: ['Dual Caestus Fists', 'Projectors'] }, [

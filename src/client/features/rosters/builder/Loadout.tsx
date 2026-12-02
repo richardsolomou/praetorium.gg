@@ -14,6 +14,8 @@ import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } fro
 import { useSettled } from '../../../useSettled'
 import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSummary } from '../../../components/DatasheetProfiles'
 import {
+  BANDS,
+  bandOf,
   type LoadoutChoice,
   type LoadoutModel,
   type LoadoutUnit,
@@ -36,11 +38,9 @@ import {
   WargearRow,
 } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
-import { SwapCard } from './SwapCard'
 import { vsTakesSpread, vsTakesSteps } from './usePicks'
-import { BANDS, bandOf, drawsAsSwaps } from './weaponSwaps'
-import { CountedSwapCard } from './CountedSwapCard'
-import { drawsCounted } from './countedSwaps'
+import { ChoiceCard } from './ChoiceCard'
+import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { BattleChoices, useBattleChoices } from './BattleChoices'
 import { detachmentRuleOwners } from './useDetachmentRules'
@@ -329,43 +329,25 @@ export function Loadout({
                   {unit.models.length ? (
                     <div className="space-y-6">
                       {cards.map((model) =>
-                        // A VS Data pick's cards read as the weapons they hold: a lone model's either-or swaps each weapon once,
-                        // anything else counted against what it takes away. A catalogue pick keeps the card that counts each row.
+                        // A VS Data pick's cards read as its choices, each in a box saying what it allows. A catalogue pick keeps
+                        // the card that counts each row.
                         editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
-                          drawsAsSwaps(model, unit.choices) ? (
-                            <SwapCard
-                              // Two Lieutenants share their model ids, so the unit's place keeps one's Undo off the other.
-                              key={`${pickIndex}:${model.members.map((member) => member.id).join('/')}`}
-                              model={model}
-                              named={cards.length > 1}
-                              choices={unit.choices}
-                              weapons={weapons}
-                              abilities={abilities}
-                              rules={rules}
-                              onChoose={onChoose}
-                              takes={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
-                              controlsDisabled={controlsDisabled}
-                              points={unit.points}
-                              optionNote={optionNote}
-                            />
-                          ) : (
-                            <CountedSwapCard
-                              key={model.members.map((member) => member.id).join('/')}
-                              model={model}
-                              named={cards.length > 1}
-                              choices={unit.choices}
-                              weapons={weapons}
-                              abilities={abilities}
-                              rules={rules}
-                              onChoose={onChoose}
-                              onSpread={onSpread}
-                              takesSpread={pick ? (key, update) => vsTakesSpread(pick, unit, key, update) : undefined}
-                              takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
-                              editable={editable}
-                              controlsDisabled={controlsDisabled}
-                              optionNote={optionNote}
-                            />
-                          )
+                          <ChoiceCard
+                            key={model.members.map((member) => member.id).join('/')}
+                            model={model}
+                            named={cards.length > 1}
+                            choices={unit.choices}
+                            weapons={weapons}
+                            abilities={abilities}
+                            rules={rules}
+                            onChoose={onChoose}
+                            onSpread={onSpread}
+                            takesSpread={pick ? (key, update) => vsTakesSpread(pick, unit, key, update) : undefined}
+                            takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
+                            editable={editable}
+                            controlsDisabled={controlsDisabled}
+                            optionNote={optionNote}
+                          />
                         ) : (
                           <ModelCard
                             // A datasheet can name two kinds of model the same, so what tells

@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.287.15 (2026-12-01)
+
+### Patch Changes
+
+- 2b7fd89: [rosters] Wargear the army data spells differently from its datasheet, such as the Astraeus's las-rippers, now shows its weapon profile in the loadout.
+
+## 0.287.14 (2026-12-01)
+
+### Patch Changes
+
+- a2a4e6b: [rosters] A list with two units that must otherwise be the Warlord, as Belisarius Cawl and Thulia Ghuld, opens again instead of crashing.
+- a2a4e6b: [rosters] A VS Data pick holding the Warlord no longer leaves its list asking for one.
+
+## 0.287.13 (2026-12-01)
+
+### Patch Changes
+
+- a65933b: [rosters] Loadouts now show each wargear choice in its own box saying what it allows, such as "One of these" for an Impulsor's sponsons or "Up to one of these" for its four arrays, with the weapon the unit starts with inside the box.
+
 ## 0.287.12 (2026-12-01)
 
 ### Patch Changes

@@ -15,12 +15,17 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
   const card = page.locator('[data-unit="Telemon Heavy Dreadnought"]')
   await card.getByRole('button', { name: 'Telemon Heavy Dreadnought', exact: true }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  // VS Data prints the guns as one option that replaces the dual caestus fists, as the app does, so the fists are what
-  // the Telemon carries until one is taken. A one-model card lists each gun once, and a press on it takes it.
-  const guns = ['Adrathic Desolator', 'Arachnus Storm Cannon', 'Iliastus Accelerator Culverin']
+  // VS Data prints each gun as one option that replaces the dual caestus fists and a projector, as the app does, so the
+  // fists are what the Telemon carries until one is taken. Each option is a row in that choice's box, named in full.
+  const options = {
+    'Adrathic Desolator': 'Adrathic Desolator and Caestus Fist',
+    'Arachnus Storm Cannon': 'Arachnus Storm Cannon and Caestus Fist',
+    'Iliastus Accelerator Culverin': 'Caestus Fist and Iliastus Accelerator Culverin',
+  }
+  const guns = Object.keys(options) as (keyof typeof options)[]
   // Pressed by its name, clear of the keywords whose tooltips a press would open instead.
   const take = (name: string) => loadout.getByRole('button', { name, exact: true }).click({ position: { x: 16, y: 16 } })
-  for (const gun of guns) await expect(loadout.getByRole('button', { name: gun, exact: true })).toBeVisible()
+  for (const gun of guns) await expect(loadout.getByRole('button', { name: options[gun], exact: true })).toBeVisible()
   await expect(card).toContainText('Dual Caestus Fists')
   await expect(card).toContainText('2x Twin Neutronium Cascade Projectors')
   await expectNoPageOverflow(page)
@@ -30,7 +35,7 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
   let taken: string | undefined
   for (const gun of guns) {
     const before = await guestDraft(page)
-    await take(gun)
+    await take(options[gun])
     // One gun at a time: the option holds one replacement, so taking another puts the last one down.
     if (taken) await expect(card).not.toContainText(taken)
     // One of each, so the card names them without the count it gives a doubled weapon.
@@ -49,7 +54,7 @@ test(`Telemon bundles select and persist`, async ({ page }) => {
   await expect(card).toContainText('Iliastus Accelerator Culverin')
   await card.getByRole('button', { name: 'Telemon Heavy Dreadnought', exact: true }).click()
   // Taking the fists back puts the gun down.
-  await take('Dual Caestus Fists')
+  await take('Dual Caestus Fists and Twin Neutronium Cascade Projectors')
   await expect(card).toContainText('Dual Caestus Fists')
   await expect(card).toContainText('2x Twin Neutronium Cascade Projectors')
   await page.getByRole('button', { name: 'View', exact: true }).click()
