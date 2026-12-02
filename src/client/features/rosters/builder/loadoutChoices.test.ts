@@ -246,4 +246,18 @@ describe('one option offered in place of a weapon and on top of it, as a Tempest
   it('leaves an option offered once alone', () => {
     expect(scion().has('loadout/Flamer')).toBe(false)
   })
+  const twoSwaps = () => {
+    const rifle = group('loadout', ['Hot-shot lasgun'], ['Medi-pack'])
+    const pistol = group('pistol', ['Hot-shot laspistol'], ['Medi-pack'])
+    const addOn = group('wargear', [], ['Medi-pack'])
+    return twinNotes(choiceCard(loneModel(['Hot-shot lasgun', 'Hot-shot laspistol'], [rifle, pistol, addOn]), [rifle, pistol, addOn]))
+  }
+
+  it('says each swap goes without its own weapon', () => {
+    expect(twoSwaps().get('pistol/Medi-pack')?.form).toBe('Without Hot-shot laspistol')
+  })
+
+  it('says the add-on keeps every weapon a swap would take', () => {
+    expect(twoSwaps().get('wargear/Medi-pack')?.form).toBe('Keeps Hot-shot lasgun and Hot-shot laspistol')
+  })
 })

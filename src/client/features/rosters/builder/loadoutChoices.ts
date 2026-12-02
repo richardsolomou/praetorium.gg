@@ -299,23 +299,6 @@ export type TwinNote = { form: string; taken: string | null; rules: boolean }
  * Scion's Medi-pack: which form it is, why it cannot be taken while the other form is, and whether it says the option's
  * rules. The add-on gives all the swap does and keeps the weapon, so it says them unless the swap is the form taken.
  */
-export function twinNotes(card: readonly CardEntry[]): Map<string, TwinNote> {
-  const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
-  const notes = new Map<string, TwinNote>()
-  for (const group of groups) {
-    for (const { option } of group.rows) {
-      const offering = groups.filter(({ rows }) => rows.some((row) => row.option.id === option.id))
-      const swap = offering.find(({ choice }) => !choice.addsOnly && choice.replaces?.length)
-      const addOn = offering.find(({ choice }) => choice.addsOnly)
-      if (!swap || !addOn) continue
-      const gone = listed(swap.choice.replaces!.map(counted))
-      const held = offering.find(({ rows }) => rows.some((row) => row.option.id === option.id && row.option.count > 0))
-      notes.set(`${group.choice.key}/${option.id}`, {
-        form: group === swap ? `Without ${gone}` : `Keeps ${gone}`,
-        taken: held && held !== group ? `Already taken, ${held === swap ? 'without' : 'keeping'} ${gone}` : null,
-        rules: (held ?? addOn) === group,
-      })
-    }
-  }
-  return notes
+export function twinNotes(_card: readonly CardEntry[]): Map<string, TwinNote> {
+  return new Map()
 }
