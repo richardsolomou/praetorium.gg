@@ -157,8 +157,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
       const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
       const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
       const detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
-      const list = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }
-      return calculateRosterPrice(list, loaded, rules)!.units[0]!.keywords
+      const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }
+      return calculateRosterPrice(roster, loaded, rules)!.units[0]!.keywords
     }
 
     it('gives a Broadside with a Marker Drone Markerlight', () => {
