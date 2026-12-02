@@ -152,6 +152,30 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     expect(units[0]!.fixedEnhancements).toContainEqual(expect.objectContaining({ name: 'Animus Damper', points: 35 }))
   })
 
+  describe('the keywords its wargear grants', () => {
+    const keywordsOf = (faction: string, unit: string, vs: RosterPick['vs']) => {
+      const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
+      const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
+      const detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
+      const units = calculateRosterPrice({ catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }, loaded, rules)!
+        .units
+      return units[0]!.keywords
+    }
+
+    it('gives a Broadside with a Marker Drone Markerlight', () => {
+      const vs = {
+        models: {},
+        options: { 'tau-empire.broadside-battlesuits.broadside-shasvre-wargear': { 'tau-empire.broadside-battlesuits.marker-drone': 1 } },
+      }
+      expect(keywordsOf("T'au Empire", 'tau-empire.broadside-battlesuits', vs)).toContain('Markerlight')
+    })
+
+    it('gives Hellions with a Phantasm Grenade Launcher Smoke and Grenades', () => {
+      const vs = { models: {}, options: { 'drukhari.hellions.helliarch-wargear-2': { 'drukhari.hellions.phantasm-grenade-launcher': 1 } } }
+      expect(keywordsOf('Drukhari', 'drukhari.hellions', vs)).toEqual(expect.arrayContaining(['Smoke', 'Grenades']))
+    })
+  })
+
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)
