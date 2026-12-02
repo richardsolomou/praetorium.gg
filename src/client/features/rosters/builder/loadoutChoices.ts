@@ -1,4 +1,4 @@
-import { sameWargear } from '../../../../core/wargearNames'
+import { sameWargear, wargearKey } from '../../../../core/wargearNames'
 import { type LoadoutChoice, loadoutFixedCount, type LoadoutModel, type LoadoutOption, modelCount, type SpreadUpdate } from './loadoutModel'
 
 /**
@@ -152,13 +152,35 @@ export function groupLines({ line, rows }: ChoiceGroup): { head: CapLine | null;
   return parted ? { head: { ...bare(''), label: line.label }, cap: { ...line, label: undefined } } : { head: line, cap: null }
 }
 
+/**
+ * A choice with what it replaces named as the model's card lists it: a counted set, as a Termite's "2 Combi-bolter", or a
+ * named set, as a Dreadnought's "Armoured Feet and Ballistus Missile Launcher", read as the pieces the card holds.
+ */
+function asListed(model: LoadoutModel, choice: LoadoutChoice): LoadoutChoice {
+  const onCard = (name: string) => model.fixed.some((piece) => sameWargear(piece.name, name))
+  if (!choice.replaces?.length || choice.replaces.every((gone) => onCard(gone.name))) return choice
+  return {
+    ...choice,
+    replaces: choice.replaces.flatMap((gone) => {
+      const set = gone.name.match(/^(\d+)×?\s+(.+)$/)
+      const parts = gone.name.split(' and ')
+      if (onCard(gone.name)) return [gone]
+      if (set && onCard(set[2]!)) return [{ ...gone, name: set[2]!, count: gone.count * Number(set[1]) }]
+      // The set's points go with its first piece, so the set costs what it did.
+      if (parts.length > 1 && parts.every(onCard)) return parts.map((name, at) => ({ ...gone, name, points: at ? 0 : gone.points }))
+      return [gone]
+    }),
+  }
+}
+
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
   const bodies = modelCount(model, choices)
   const keys = [...new Set(model.rows.map((row) => row.choiceKey))]
   const groups: ChoiceGroup[] = keys
     .flatMap((key) => choices.filter((choice) => choice.key === key && !choice.kind))
-    .map((choice) => {
+    .map((offered) => {
+      const choice = asListed(model, offered)
       const rows = choice.options.map((option) => ({ option, mode: modeOf(choice, option, bodies) }))
       return { choice, rows, line: null }
     })
@@ -284,6 +306,41 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   if (lone.length) place({ key: 'optional', line: bare('Optional'), standing: [], groups: lone, replacedBy: [] })
   // What the model always holds comes first, then what it chooses.
   return [...entries.filter((entry) => entry.kind !== 'box'), ...entries.filter((entry) => entry.kind === 'box')]
+}
+
+/**
+ * The places of the weapons a model on a card of its own starts with, as its card shows them: a weapon standing in
+ * labelled boxes only, with no copy carried outside a box or in a box without a label, is in each of those boxes' places.
+ */
+export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
+  const card = choiceCard(model, choices)
+  const loose = new Set(
+    card
+      .flatMap((entry) =>
+        entry.kind === 'carried' && entry.count > 0
+          ? [entry.name]
+          : entry.kind === 'standing' && entry.standing.count > 0
+            ? (entry.standing.pieces ?? [entry.standing.name])
+            : [],
+      )
+      .map((name) => wargearKey(name)),
+  )
+  // `null` marks a weapon that also stands in a box without a label.
+  const places = new Map<string, string[] | null>()
+  for (const entry of card) {
+    if (entry.kind !== 'box') continue
+    const labels = entry.box.groups.map(({ choice }) => choice.slotLabel)
+    const named = entry.box.line.label ? [entry.box.line.label] : labels.every(Boolean) ? (labels as string[]) : null
+    for (const standing of entry.box.standing.filter((one) => one.count > 0))
+      for (const key of (standing.pieces ?? [standing.name]).map((name) => wargearKey(name))) {
+        const now = places.get(key)
+        places.set(key, now === null || !named ? null : [...new Set([...(now ?? []), ...named])])
+      }
+  }
+  return (name: string) => {
+    const key = wargearKey(name)
+    return loose.has(key) ? [] : (places.get(key) ?? [])
+  }
 }
 
 /** The answers pressing `optionId` gives, in order: first putting down any other answer that took one of the same weapons. */

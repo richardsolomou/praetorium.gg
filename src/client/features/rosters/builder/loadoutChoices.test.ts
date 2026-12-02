@@ -102,6 +102,13 @@ describe('choice card', () => {
     expect(groupLines({ choice, rows: rows('step', 'step'), line })).toEqual({ head: line, cap: null })
   })
 
+  it('boxes the weapons a swap replaces as a counted set with the swap', () => {
+    const choices = [group('weapons', ['2 Combi-bolter'], ['2 Heavy flamer'])]
+    const model = { ...loneModel([], choices), fixed: [{ name: 'Combi-bolter', count: 2 }] }
+
+    expect(read(choiceCard(model, choices))).toEqual([['One of these', ['Combi-bolter', '2 Heavy flamer']]])
+  })
+
   it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
     const choices = [{ ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' }, group('missile', [], ['Hunter-killer missile'])]
     const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')
