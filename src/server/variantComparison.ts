@@ -34,7 +34,7 @@ function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[]
   })
 }
 
-/** The reader's saved lists with these ids, read in the bounded batches the repository takes. */
+/** The reader's saved lists with these ids, read in the bounded batches the repository takes, since a group can hold more. */
 async function ownedRosters(userId: string, ids: readonly string[]) {
   const service = app().service.rosterService
   const batches = await Promise.all(
@@ -46,57 +46,37 @@ async function ownedRosters(userId: string, ids: readonly string[]) {
 const sorted = (ids: readonly string[]) => ids.toSorted(compareText)
 
 /**
- * For each roster the reader owns, every list in its variant group, base first, each with its points and setup, and one row
- * per datasheet across them; null for a roster they do not own. A list the current data cannot fully build is not
- * `compared` and has no units in the rows. Each group's lists are read and priced once, however many of the asked-for
- * rosters share it.
+ * Every list in the variant group of a roster the reader owns, base first, each with its points and setup, and one row per
+ * datasheet across them; null for a roster they do not own. A list the current data cannot fully build is not `compared`
+ * and has no units in the rows.
  */
-export async function variantGroupComparisons(userId: string, ids: readonly string[]) {
+export async function variantGroupComparison(userId: string, id: string) {
   const service = app().service.rosterService
-  const owned = await ownedRosters(userId, ids)
-  const baseIds = [...new Set([...owned.values()].map((roster) => roster.baseRosterId ?? roster.id))]
-  const groups = new Map(
-    await Promise.all(
-      baseIds.map(
-        async (baseId) =>
-          [baseId, (await service.rosterGroup(userId, { id: baseId, baseRosterId: null })).map((member) => member.id)] as const,
-      ),
-    ),
-  )
-  const unread = [...new Set([...groups.values()].flat())].filter((id) => !owned.has(id))
-  const saved = new Map([...owned, ...(unread.length ? await ownedRosters(userId, unread) : [])])
-  const prices = new Map(await Promise.all([...saved.values()].map(async (list) => [list.id, await cachedRosterPrice(list)] as const)))
-  const compared = new Map(
-    [...groups].map(([baseId, members]) => {
-      const lists = members.flatMap((member) => saved.get(member) ?? [])
-      const picks = lists.map((list) => comparedPicks(list, prices.get(list.id) ?? null))
-      return [
-        baseId,
-        {
-          members: lists.map((list, index) => ({
-            id: list.id,
-            name: list.name,
-            points: prices.get(list.id)?.points ?? null,
-            budget: pointsBudgetOf(list),
-            compared: picks[index] !== null,
-            detachments: prices.get(list.id)?.detachments.map((detachment) => detachment.name) ?? [],
-            detachmentIds: sorted(list.detachmentIds),
-            disposition: list.disposition,
-            // Every format rule the list changes, and the detachment it borrows, which the rules decide it may.
-            rules: sorted([
-              ...(list.waivedRules ?? []),
-              ...(list.optionalRules ?? []),
-              ...(list.borrowedDetachmentId ? [list.borrowedDetachmentId] : []),
-            ]),
-          })),
-          rows: comparisonRows(picks.map((units) => units ?? [])),
-        },
-      ] as const
-    }),
-  )
-  return ids.map((id) => {
-    const roster = owned.get(id)
-    const comparison = roster ? compared.get(roster.baseRosterId ?? roster.id) : undefined
-    return { id, comparison: comparison?.members.length ? comparison : null }
-  })
+  const roster = (await ownedRosters(userId, [id])).get(id)
+  if (!roster) return null
+  const members = (await service.rosterGroup(userId, roster)).map((member) => member.id)
+  const saved = await ownedRosters(userId, members)
+  const lists = members.flatMap((member) => saved.get(member) ?? [])
+  if (!lists.length) return null
+  const prices = await Promise.all(lists.map((list) => cachedRosterPrice(list)))
+  const picks = lists.map((list, index) => comparedPicks(list, prices[index] ?? null))
+  return {
+    members: lists.map((list, index) => ({
+      id: list.id,
+      name: list.name,
+      points: prices[index]?.points ?? null,
+      budget: pointsBudgetOf(list),
+      compared: picks[index] !== null,
+      detachments: prices[index]?.detachments.map((detachment) => detachment.name) ?? [],
+      detachmentIds: sorted(list.detachmentIds),
+      disposition: list.disposition,
+      // Every format rule the list changes, and the detachment it borrows, which the rules decide it may.
+      rules: sorted([
+        ...(list.waivedRules ?? []),
+        ...(list.optionalRules ?? []),
+        ...(list.borrowedDetachmentId ? [list.borrowedDetachmentId] : []),
+      ]),
+    })),
+    rows: comparisonRows(picks.map((units) => units ?? [])),
+  }
 }
