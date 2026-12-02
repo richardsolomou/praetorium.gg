@@ -24,10 +24,16 @@ function gameKind(view: BattleView) {
   }
 }
 
-/** The saved lists behind a fielded army, or behind every army once the battle begins; fielded lists keep their saved id. */
+/**
+ * The saved list behind a fielded army, or behind every army once the battle begins. Only a built list's id names its
+ * source, since the server fielded it from that saved list; a pasted list's id is whatever the client sent. A sealed list
+ * drops its id when sealed, so it counts as unsaved.
+ */
+const savedSource = (roster: { id?: string; built?: unknown } | null | undefined) => (roster?.built ? roster.id : undefined)
+
 async function variantProperties(command: Command, view: BattleView | undefined) {
-  if (command.kind === 'attach-roster') return rosterVariantProperties(command.roster.id)
-  if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => player.roster?.id))
+  if (command.kind === 'attach-roster') return rosterVariantProperties(savedSource(command.roster))
+  if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => savedSource(player.roster)))
   return {}
 }
 

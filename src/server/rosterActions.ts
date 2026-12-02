@@ -26,7 +26,7 @@ export const rosterActions = {
   },
   async delete(owner: string, id: string) {
     // Read before the delete, while the list still counts in its group.
-    const variant = await rosterVariantProperties(id)
+    const variant = await rosterVariantProperties(id, { owner })
     await app().service.rosterService.deleteRoster(owner, id)
     captureMutation(owner, 'roster_deleted', variant)
   },

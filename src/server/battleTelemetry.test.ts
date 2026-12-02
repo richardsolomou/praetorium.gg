@@ -8,22 +8,23 @@ const mocks = vi.hoisted(() => ({
   // A base with one variant, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
   rosters: new Map([
     ['base', { id: 'base', userId: 'player', baseRosterId: null }],
-    ['variant', { id: 'variant', userId: 'opponent', baseRosterId: 'other-base' }],
     ['alone', { id: 'alone', userId: 'player', baseRosterId: null }],
-    ['orphan', { id: 'orphan', userId: 'player', baseRosterId: 'deleted-base' }],
+    ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
   ]),
   groups: new Map([
     ['base', ['base', 'base-variant']],
-    ['other-base', ['other-base', 'variant']],
     ['alone', ['alone']],
     ['deleted-base', ['orphan']],
   ]),
 }))
 vi.mock('./app', () => ({
   app: () => ({
-    repository: {
-      roster: async (id: string) => mocks.rosters.get(id),
-      rosterGroupByUser: async (_userId: string, base: string) => (mocks.groups.get(base) ?? []).map((id) => ({ id })),
+    repository: { roster: async (id: string) => mocks.rosters.get(id) },
+    service: {
+      rosterService: {
+        rosterGroup: async (_userId: string, roster: { id: string; baseRosterId: string | null }) =>
+          (mocks.groups.get(roster.baseRosterId ?? roster.id) ?? []).map((id) => ({ id })),
+      },
     },
     telemetry: {
       posthog: {
@@ -116,11 +117,17 @@ it('reports no finish for an ending command the battle did not finish on', async
   expect(finishes()).toEqual([])
 })
 
-it('counts the armies a battle begins with by the variants they were fielded from, without naming a list', async () => {
-  const fielded = ['base', 'variant', 'alone', 'orphan', 'deleted', undefined]
+it('counts the armies a battle begins with by the saved lists they were fielded from, without naming a list', async () => {
+  // A list fielded from a base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
+  const rosters = [
+    { name: 'List', text: '', id: 'base', built: {} },
+    { name: 'List', text: '', id: 'orphan', built: {} },
+    { name: 'List', text: '', id: 'deleted', built: {} },
+    { name: 'List', text: '', id: 'alone' },
+  ]
   const view = {
-    settings: { playerCount: 6, limit: 2000 },
-    players: fielded.map((id, at) => ({ id: `player-${at}`, automated: false, roster: id ? { name: 'List', text: '', id } : null })),
+    settings: { playerCount: 4, limit: 2000, manual: false },
+    players: rosters.map((roster, at) => ({ id: `player-${at}`, automated: false, roster })),
     sealedEventToken: null,
     round: 1,
   } as unknown as BattleView
@@ -134,21 +141,33 @@ it('counts the armies a battle begins with by the variants they were fielded fro
     'direct',
   )
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toMatchObject({
-    saved_armies: 4,
-    variant_armies: 2,
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    player_count: 4,
+    automated_seats: 0,
+    guest_seats: 0,
+    limit: 2000,
+    manual: false,
+    sealed_event: false,
+    refereed: false,
+    round: 1,
+    saved_armies: 2,
+    variant_armies: 1,
     armies_with_variants: 1,
+    delivery: 'direct',
   })
 })
 
-it('says whether an attached list is a variant and how big its group is', async () => {
-  const command = { kind: 'attach-roster', roster: { name: 'List', text: '', id: 'base' } } as Command
+it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
+  const command = { kind: 'attach-roster', roster: { name: 'List', text: '', id: 'base', built: { units: [] } } } as unknown as Command
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toMatchObject({
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
     variant: false,
     has_variants: true,
     variant_group_size: 2,
+    delivery: 'direct',
   })
 })

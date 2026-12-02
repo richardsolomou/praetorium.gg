@@ -100,7 +100,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
         now: Date.now(),
       }
       // Read before the delete applies, while the list still counts in its group.
-      const variant = data.deleted ? await rosterVariantProperties(data.roster.id) : {}
+      const variant = data.deleted ? await rosterVariantProperties(data.roster.id, { owner: player.id }) : {}
       const result = await instance.repository.syncRoster({
         row: JSON.stringify(row),
         operationId: data.operationId,

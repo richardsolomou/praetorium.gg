@@ -23,17 +23,15 @@ export async function captureRosterCreated(
 /**
  * Whether a saved list is a variant, or a base other lists vary, and how many lists its variant group holds (itself
  * included), so plays, seals and deletes can be told apart by variant without naming a list. A list no longer saved,
- * or one the read fails for, reports nothing rather than a guess.
+ * one the read fails for, or, given an `owner`, one they do not own reports nothing rather than a guess.
  */
-export async function rosterVariantProperties(rosterId: string | undefined) {
+export async function rosterVariantProperties(rosterId: string | undefined, { owner }: { owner?: string } = {}) {
   if (!rosterId) return {}
   try {
-    const { repository } = app()
-    const row = await repository.roster(rosterId)
-    if (!row) return {}
-    // The group is keyed by the base its variants store, which outlives a deleted base.
-    const group = await repository.rosterGroupByUser(row.userId, row.baseRosterId ?? row.id)
-    const size = Math.max(group.length, 1)
+    const instance = app()
+    const row = await instance.repository.roster(rosterId)
+    if (!row || (owner && row.userId !== owner)) return {}
+    const size = Math.max((await instance.service.rosterService.rosterGroup(row.userId, row)).length, 1)
     return { variant: Boolean(row.baseRosterId), has_variants: !row.baseRosterId && size > 1, variant_group_size: size }
   } catch {
     return {}
@@ -42,7 +40,7 @@ export async function rosterVariantProperties(rosterId: string | undefined) {
 
 /** The battle's armies counted by the saved lists they were fielded from, for `rosterVariantProperties` on every seat at once. */
 export async function armyVariantCounts(rosterIds: readonly (string | undefined)[]) {
-  const armies = await Promise.all(rosterIds.map(rosterVariantProperties))
+  const armies = await Promise.all(rosterIds.map((id) => rosterVariantProperties(id)))
   const saved = armies.filter((army) => 'variant' in army)
   return {
     saved_armies: saved.length,
