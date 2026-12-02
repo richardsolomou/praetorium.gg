@@ -67,7 +67,9 @@
   },
   {
     "reason": "A new Victrix Honour Guard starts at 3 models, the smallest size VS Data fields, so the probe no longer finds the 1-model unit it built before illegal.",
-    "entries": ["ultramarines / Victrix Honour Guard roster errors: fields 3 or 6 models, has 1"]
+    "entries": [
+      "ultramarines / Victrix Honour Guard roster errors: fields 3 or 6 models, has 1"
+    ]
   },
   {
     "reason": "Thousand Sons datasheets find Changehost of Deceit's Mortal Sorcery (Aura) by BSData id, and VS Data's alias of that shared profile only reaches MFM 1.6 in the release after v0.18.15 (vs-data-tools#106), so its Cabal of Sorcerers grant is missing until then.",
@@ -1305,6 +1307,23 @@
     "entries": [
       "adeptus-mechanicus / Sicarian Ruststalkers search: weapon keyword:Anti-Infantry 3+",
       "aeldari / Wave Serpent search: weapon keyword:Twin-Linked"
+    ]
+  },
+  {
+    "reason": "The Tempestus Command Squad's ranged profiles drop the \"(Tempestor Prime)\" note, which names the unit's officer rather than a profile; each profile stays under its bare name with the same values.",
+    "entries": [
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Bolt pistol (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Flamer (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Hot-shot lasgun (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Hot-shot laspistol (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Hot-shot volley gun (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: Meltagun (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Grenade launcher - frag (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Grenade launcher - krak (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma gun - standard (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma gun - supercharge (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma pistol - standard (Tempestor Prime)",
+      "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma pistol - supercharge (Tempestor Prime)"
     ]
   }
 ]
