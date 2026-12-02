@@ -99,7 +99,9 @@ export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSet
   )
     setup.push('detachment')
   if (base.disposition !== variant.disposition) setup.push('disposition')
-  if (!sameSet(base.waivedRules, variant.waivedRules) || !sameSet(base.optionalRules, variant.optionalRules)) setup.push('rules')
+  // A format rule applies by being present, so a rule saved twice is still the same rule.
+  const sameRules = (left: readonly string[] = [], right: readonly string[] = []) => sameSet([...new Set(left)], [...new Set(right)])
+  if (!sameRules(base.waivedRules, variant.waivedRules) || !sameRules(base.optionalRules, variant.optionalRules)) setup.push('rules')
   return setup
 }
 
