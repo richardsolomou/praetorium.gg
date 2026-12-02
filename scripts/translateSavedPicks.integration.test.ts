@@ -125,3 +125,23 @@ describe.skipIf(!loaded)('translating saved picks whose VS Data unit carries a d
     })
   })
 })
+
+describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names otherwise', () => {
+  let rows: Row[]
+  const row = (list: string) => rows.find((each) => each.list === list)
+
+  beforeAll(() => {
+    ;({ rows } = translated([
+      {
+        id: 'intercessors',
+        catalogueId: `legacy-profiles~${spaceMarines}`,
+        detachmentIds,
+        picks: [{ entryId: 'profile-unit-e0af-67df-9d63-8fb8-34c7-75dd-fcff-ec94' }],
+      },
+    ]))
+  }, 600_000)
+
+  it('reads an Intercessor Squad of the earlier profiles with focused-fire bolt rifles', () => {
+    expect(row('intercessors')?.outcome).toBe('translated')
+  })
+})
