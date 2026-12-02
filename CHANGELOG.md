@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.288.0 (2026-12-02)
+
+### Minor Changes
+
+- b5bcb90: [rosters] Ask AI how a public roster plays and what its plan depends on.
+
+### Patch Changes
+
+- 91d6cf2: [rosters] Let AI choose combat examples that fit the roster’s game plan and explain the conditions behind the result.
+- c691576: [rosters] See who can take over a key job if your game plan loses a unit or its support.
+- bc2083b: [rosters] See the biggest weakness in your roster’s game plan and one concrete adjustment to try.
+- c7b8513: [rosters] Roster grades use the army rules and the abilities, stats and weapons your units actually field.
+- f013130: [rosters] Roster grades wait for your saved changes to sync when you make a roster public.
+
 ## 0.287.21 (2026-12-02)
 
 ### Patch Changes
