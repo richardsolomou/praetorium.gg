@@ -34,17 +34,17 @@ type RosterDifferences = {
 function unitsOf(picks: readonly RosterPick[]) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
   // The nickname and note are the player's own words, not part of the loadout.
-  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, ...pick } of picks) {
-    const identity = `${pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''}:${pick.entryId}`
+  // The book is the datasheet's, part of its identity rather than its loadout, and its id changes when a list moves to another
+  // rules version.
+  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, ...pick } of picks) {
+    const identity = `${catalogueId ? currentCatalogueFamilyId(catalogueId) : ''}:${pick.entryId}`
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
     const joins = attachedTo === undefined ? null : (picks[attachedTo]?.entryId ?? null)
     const rides = embarkedIn === undefined ? null : (picks[embarkedIn]?.entryId ?? null)
-    // The book is the datasheet's, already in its identity, and its id changes when a list moves to another rules version.
-    const { catalogueId: _book, ...loadout } = pick
-    const key = canonicalJson({ ...loadout, joins, rides })
+    const key = canonicalJson({ ...pick, joins, rides })
     const group = datasheets.get(identity)
     if (group) group.keys.push(key)
-    else datasheets.set(identity, { unit: { entryId: pick.entryId, catalogueId: pick.catalogueId, count: 0 }, keys: [key] })
+    else datasheets.set(identity, { unit: { entryId: pick.entryId, catalogueId, count: 0 }, keys: [key] })
   }
   return datasheets
 }
