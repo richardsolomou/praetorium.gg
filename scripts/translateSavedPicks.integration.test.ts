@@ -137,9 +137,10 @@ describe.skipIf(!loaded)('translating saved picks', () => {
   }, 600_000)
 
   describe('the builder saved as VS Data', () => {
+    // Native rows carry no key, so this drops only other lists' keys and keeps the native Apothecary's.
     const ofList = (keys: readonly string[]) => {
-      const own = new Set(rows.filter((each) => each.list === 'list').map((each) => each.key))
-      return keys.filter((key) => own.has(key))
+      const others = new Set(rows.filter((each) => each.list !== 'list').map((each) => each.key))
+      return keys.filter((key) => !others.has(key))
     }
 
     it('reads one as native', () => {
@@ -171,7 +172,7 @@ describe.skipIf(!loaded)('translating saved picks', () => {
     })
 
     it('leaves a Wulfen pack without the death totem its options only swap untranslated', () => {
-      expect(row('wulfen')?.outcome).toBe('unmatched')
+      expect(row('wulfen')?.reason).toBe('no-equal-wargear')
     })
   })
 

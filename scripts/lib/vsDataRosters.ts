@@ -290,13 +290,6 @@ function wargearSelections(
 }
 
 /**
- * VS Data's model counts with each kind it fixes at one and the pick leaves empty taking a model from a kind fielding more
- * than its most: one of a BSData selection read as that kind whose item counts all divide evenly by its models, which
- * stands for them all carrying the same wargear as BSData puts differently armed models in separate selections, every
- * item of it the single kind's own or one its options give, and the moves with the wargear each moved model carries. Null where no
- * such model is left for one.
- */
-/**
  * Each of the unit's combined VS Data items by the key of its name, as a BSData item so named is that item's parts (a
  * Triarch Praetorian's particle caster and voidblade).
  */
@@ -312,6 +305,13 @@ export const combinedWargear = (definitions: VsDataDefinitions, unit: string) =>
     }),
   )
 
+/**
+ * VS Data's model counts with each kind it fixes at one and the pick leaves empty taking a model from a kind fielding more
+ * than its most: one of a BSData selection read as that kind whose item counts all divide evenly by its models, which
+ * stands for them all carrying the same wargear as BSData puts differently armed models in separate selections, every
+ * item of it the single kind's own or one its options give, and the moves with the wargear each moved model carries.
+ * Null where no such model is left for one.
+ */
 export function withSingles(
   definitions: VsDataDefinitions,
   unit: string,
