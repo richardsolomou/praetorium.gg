@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.19 (2026-12-02)
+
+### Patch Changes
+
+- d162713: [rosters] Imperial Agents Sanctifiers' Missionaries can now take the Ministorum flamer their datasheet gives them.
+
 ## 0.287.18 (2026-12-02)
 
 ### Patch Changes
