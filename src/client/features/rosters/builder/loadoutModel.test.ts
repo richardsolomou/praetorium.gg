@@ -355,6 +355,18 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon')).slotOf('Cannon')).toBe('Turret')
   })
 
+  it('says no place before a default weapon beside a swap already taken', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(hull, 1)
+    // Room for two hull swaps, one taken, and a cannon left beside it that the swap still offers to replace.
+    const models = unit.models.map((model) => ({ ...model, fixed: [{ name: 'Cannon', count: 1 }] }))
+    const choices = unit.choices.map((one) =>
+      one.key === 'host.tank.hull' ? { ...one, room: 2, options: one.options.map((offered) => ({ ...offered, max: 2 })) } : one,
+    )
+
+    expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon', 'Flamer')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
