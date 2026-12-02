@@ -18,6 +18,7 @@ import { localAuthDatabase } from '../src/server/localAuthDatabase'
 import { rosterRow } from '../src/server/rosterPersistence'
 import { SpacetimeOperator } from '../src/server/spacetimeOperator'
 import { SpacetimeRepository } from '../src/server/spacetimeRepository'
+import { SpacetimeRequestError } from '../src/server/spacetime'
 import { PraetoriumService } from '../src/server/service'
 import { unitBattleDetailsIn } from '../src/shared/unitBattleDetails'
 import { buildSealedEventBattle } from '../src/shared/sealedEventBattle'
@@ -406,46 +407,62 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   const auth = createSqliteAuth(database, process.env.AUTH_SECRET, authOptions)
   const repository = new SpacetimeRepository(new SqliteAccountRepository(database), product)
   try {
-    const userIds = await seedInto(
-      repository,
-      auth,
-      async (email) => {
-        const [row] = await database.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1)
-        return row?.id ?? null
-      },
-      snapshots,
-      fielded,
-    )
-    await database
-      .update(user)
-      .set({ role: 'admin' })
-      .where(eq(user.id, previewAccountId(process.env.SPACETIME_DATABASE, PREVIEW_EMAIL)))
-    for (const opponent of PRACTICE_OPPONENTS) {
-      const email = `${opponent.id}@praetorium.invalid`
-      const [existing] = await database.select({ email: user.email }).from(user).where(eq(user.id, opponent.id)).limit(1)
-      if (existing && existing.email !== email) throw new Error(`Practice opponent ${opponent.id} is an existing account`)
-      const [credential] = await database
-        .select({ id: authAccount.id })
-        .from(authAccount)
-        .where(eq(authAccount.userId, opponent.id))
-        .limit(1)
-      if (credential) throw new Error(`Practice opponent ${opponent.id} has sign-in credentials`)
-      if (!existing) {
-        const now = new Date()
-        await database.insert(user).values({
-          id: opponent.id,
-          name: opponent.name,
-          email,
-          emailVerified: false,
-          createdAt: now,
-          updatedAt: now,
-        })
+    await againIfOutcomeUnknown(async () => {
+      const userIds = await seedInto(
+        repository,
+        auth,
+        async (email) => {
+          const [row] = await database.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1)
+          return row?.id ?? null
+        },
+        snapshots,
+        fielded,
+      )
+      await database
+        .update(user)
+        .set({ role: 'admin' })
+        .where(eq(user.id, previewAccountId(process.env.SPACETIME_DATABASE!, PREVIEW_EMAIL)))
+      for (const opponent of PRACTICE_OPPONENTS) {
+        const email = `${opponent.id}@praetorium.invalid`
+        const [existing] = await database.select({ email: user.email }).from(user).where(eq(user.id, opponent.id)).limit(1)
+        if (existing && existing.email !== email) throw new Error(`Practice opponent ${opponent.id} is an existing account`)
+        const [credential] = await database
+          .select({ id: authAccount.id })
+          .from(authAccount)
+          .where(eq(authAccount.userId, opponent.id))
+          .limit(1)
+        if (credential) throw new Error(`Practice opponent ${opponent.id} has sign-in credentials`)
+        if (!existing) {
+          const now = new Date()
+          await database.insert(user).values({
+            id: opponent.id,
+            name: opponent.name,
+            email,
+            emailVerified: false,
+            createdAt: now,
+            updatedAt: now,
+          })
+        }
+        await product.registerPracticeOpponent(opponent.id)
       }
-      await product.registerPracticeOpponent(opponent.id)
-    }
-    await readBack(repository, product, userIds)
+      await readBack(repository, product, userIds)
+    })
   } finally {
     local.client.close()
+  }
+}
+
+/**
+ * SpacetimeDB answers "outcome unknown" when it can't confirm in time that a transaction reached disk, so that call may
+ * or may not have applied and can't simply be repeated; the whole seed can, as it skips what it already created.
+ */
+async function againIfOutcomeUnknown(seed: () => Promise<void>) {
+  try {
+    await seed()
+  } catch (error) {
+    if (!(error instanceof SpacetimeRequestError) || !error.message.includes('outcome unknown')) throw error
+    console.error(`Preview seed: ${error.message}; seeding again`)
+    await seed()
   }
 }
 
