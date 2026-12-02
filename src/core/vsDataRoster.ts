@@ -427,8 +427,8 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
     const carriers = group.carrier ? (counts.get(group.carrier) ?? 0) : total
     const most = group.bySize?.find((row) => row.size === total)?.max ?? group.max * blocks(group.per, total, carriers)
     const least = (group.min ?? 0) * blocks(group.per, total, carriers)
-    // A limit on named wargear across options is said of that wargear, as a Command Squad's one Medi-pack.
-    const wargear = group.options.every(({ choices }) => choices?.length)
+    // A limit on named wargear across options, each counted once, is said of that wargear, as a Command Squad's one Medi-pack.
+    const wargear = group.options.every(({ choices, weight = 1 }) => choices?.length && weight === 1)
       ? [...new Set(group.options.flatMap(({ choices }) => choices!))].map((id) => `wargear:${id}`)
       : null
     const names = (wargear ?? group.options.map(({ option }) => `roster-option:${option}`)).join(', ')

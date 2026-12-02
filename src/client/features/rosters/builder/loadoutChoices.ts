@@ -64,33 +64,44 @@ function modeOf(choice: LoadoutChoice, option: LoadoutOption, bodies: number): C
   return 'step'
 }
 
-function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number, holds: boolean): CapLine | null {
-  const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
-  if (!scored.length) return null
-  const ids = scored.map((row) => row.option.id)
+/** The caps a box's options share: each option's own, if all alike, and the one over them all, if any. */
+function sharedCaps(choice: LoadoutChoice, ids: readonly string[], stepped: boolean) {
   const caps = (choice.caps ?? []).filter((cap) => cap.choices.some((id) => ids.includes(id)))
   const singles = caps.filter((cap) => cap.choices.length === 1)
   const all = caps.filter((cap) => ids.every((id) => cap.choices.includes(id))).toSorted((one, other) => one.max - other.max)[0]
   const each =
-    ids.length > 1 &&
-    scored.every((row) => row.mode === 'step') &&
-    ids.every((id) => singles.some((cap) => cap.choices[0] === id && cap.each === singles[0]!.each))
+    ids.length > 1 && stepped && ids.every((id) => singles.some((cap) => cap.choices[0] === id && cap.each === singles[0]!.each))
       ? singles[0]!.each
       : null
+  return { singles, all, each, per: caps.find((cap) => cap.perModels)?.perModels, many: ids.length > 1 }
+}
+
+/** Shared caps said once, as how many of each and how many in all. */
+function capWords({ all, each, per, many }: ReturnType<typeof sharedCaps>): string | null {
+  const parts = [...(each !== null ? [`${each} of each`] : []), ...(all ? [many ? `${all.each} in all` : `up to ${all.each}`] : [])]
+  return parts.length ? `${parts.join(', ')}${per ? ` per ${per} models` : ''}` : null
+}
+
+function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number, holds: boolean): CapLine | null {
+  const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
+  if (!scored.length) return null
+  const ids = scored.map((row) => row.option.id)
+  const shared = sharedCaps(
+    choice,
+    ids,
+    scored.every((row) => row.mode === 'step'),
+  )
+  const { singles, all, per } = shared
   const singleRoom = ids.every((id) => singles.some((cap) => cap.choices[0] === id))
     ? sum(singles.filter((cap) => ids.includes(cap.choices[0]!)).map((cap) => cap.max))
     : Infinity
   const of = Math.min(choice.room, all?.max ?? Infinity, singleRoom)
-  const per = caps.find((cap) => cap.perModels)?.perModels
   const scale = per ? ` per ${per} models` : ''
   const taken = sum(scored.map((row) => row.option.count))
   const gone = choice.replaces ?? []
   if (gone.length) {
-    const parts = [
-      ...(each !== null ? [`${each} of each`] : []),
-      ...(all ? [ids.length > 1 ? `${all.each} in all` : `up to ${all.each}`] : []),
-    ]
-    const limits = parts.length ? ` · ${parts.join(', ')}${scale}` : ''
+    const words = capWords(shared)
+    const limits = words ? ` · ${words}` : ''
     // Beside the weapon it replaces, the box is one choice per model, which needs a meter only where not every model can swap.
     return holds
       ? { text: `One of these each${limits}`, taken, of, ...(of >= bodies ? { bare: true as const } : {}) }
@@ -364,27 +375,17 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
       weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
       weapons,
       specials,
-      line: limits(
-        swap!.choice,
-        weapons.map((row) => row.option.id),
+      line: capWords(
+        sharedCaps(
+          swap!.choice,
+          weapons.map((row) => row.option.id),
+          true,
+        ),
       ),
       addOns: partners.map((partner) => partner.key),
     }
   }
   return null
-}
-
-/** The caps a squad's weapon swaps share, said once: how many of each, and how many in all. */
-function limits(choice: LoadoutChoice, ids: readonly string[]): string | null {
-  const caps = choice.caps ?? []
-  const singles = ids.map((id) => caps.find((cap) => cap.choices.length === 1 && cap.choices[0] === id))
-  const each = singles.length && singles.every((cap) => cap && cap.each === singles[0]!.each) ? singles[0]!.each : null
-  const all = caps.find((cap) => cap.choices.length > 1 && ids.every((id) => cap.choices.includes(id)))
-  const parts = [
-    ...(each !== null ? [`${each === 1 ? 'one' : each} of each`] : []),
-    ...(all ? [`${all.each} in all${all.perModels ? ` per ${all.perModels} models` : ''}`] : []),
-  ]
-  return parts.length ? parts.join(', ') : null
 }
 
 /** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */

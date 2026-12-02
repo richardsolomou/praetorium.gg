@@ -231,7 +231,7 @@ export function WargearRow({
             // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
             // control's alone.
             onClick: (event: MouseEvent<HTMLLIElement>) => {
-              if ((event.target as Element).closest('a, button, input, summary, [role="button"]') === event.currentTarget) onSelect()
+              if ((event.target as Element).closest('a, button, input, label, summary, [role="button"]') === event.currentTarget) onSelect()
             },
             onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
               if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return

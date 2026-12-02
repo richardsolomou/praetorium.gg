@@ -322,7 +322,7 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
   })
 
   it('says a swap of one of each weapon once', () => {
-    expect(scions()?.line).toBe('one of each')
+    expect(scions()?.line).toBe('1 of each')
   })
 
   it('leaves a squad whose add-ons come on top of its swaps as it is', () => {

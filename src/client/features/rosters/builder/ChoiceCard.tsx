@@ -342,17 +342,17 @@ export function ChoiceCard({
           <>
             {note ? <span className="block font-rules text-2xs text-faint">{note}</span> : null}
             {both && held ? (
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={form === 'addOn'}
-                disabled={!editable || !switchForm}
-                onClick={switchForm}
-                className="mt-1 flex items-center gap-1.5 text-xs text-bone disabled:text-dim"
-              >
+              <label className="mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-bone has-disabled:cursor-default has-disabled:text-dim has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={form === 'addOn'}
+                  disabled={!editable || !switchForm}
+                  onChange={switchForm}
+                />
                 <TakenMark optional taken={form === 'addOn'} count={1} />
                 Keeps {weapon}
-              </button>
+              </label>
             ) : null}
           </>
         }
