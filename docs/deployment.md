@@ -7,7 +7,7 @@
 
 ## Roster assessment pilot
 
-Set `ROSTER_AI_ACCOUNT_ID` and `ROSTER_AI_TOKEN` on a server to enable on-demand assessments of public rosters and tournament examples. Use a Cloudflare Workers Free account and a token scoped to Workers AI inference. For the hosted production deploy, set both as GitHub Actions secrets in the `main-only` environment. The deploy passes them to the production web server only. Omit either value to turn off built-in assessments. The server keeps a bounded in-memory cache of completed assessments and caps new requests. A server restart clears its cache and counters. The Cloudflare free plan also enforces its daily quota.
+Set `ROSTER_AI_ACCOUNT_ID` and `ROSTER_AI_TOKEN` on a server to enable on-demand assessments of public rosters and tournament examples. Use a Cloudflare Workers Free account and a token scoped to Workers AI inference. For the hosted production deploy, set both as GitHub Actions secrets in the `main-only` environment. The deploy passes them to the production web server only. Omit either value to turn off built-in assessments. The server uses GPT-OSS 120B and allows up to 50 new assessments per server per UTC day, with two per IP address per UTC day. Cached reviews do not count. A server restart clears the in-memory cache and counters. Workers Free has a shared daily allowance of 10,000 Neurons across models on the account, so it can stop new assessments before the app reaches 50.
 
 ## Storage keys
 

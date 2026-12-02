@@ -6,7 +6,7 @@ import { registerSkillTools } from './agentSkills'
 import { rosterMatchupSchema, simulateRosterMatchup } from './combatTools'
 import { registerReferenceTools } from './referenceTools'
 
-export const ASSESSMENT_MODEL = '@cf/openai/gpt-oss-20b'
+export const ASSESSMENT_MODEL = '@cf/openai/gpt-oss-120b'
 
 const MATCHUP_GUIDANCE =
   'If a simulated result helps explain a grade, start with what the roster can do. Name both units, the phase and the conditions that matter. Use plain language such as models destroyed or wounds lost. Treat a simulation as one full-strength example with passive rules, never as the roster’s total output or a prediction of a game. A refused estimate supplies no odds. Say when a relevant rule was left out.'

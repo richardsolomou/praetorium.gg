@@ -24,7 +24,7 @@ import { snapshotRevision } from './snapshotMemo'
 import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
 
 const PROMPT_BYTES = 36_000
-const DAILY_RUNS = 5
+const DAILY_RUNS = 50
 const DAILY_RUNS_PER_ADDRESS = 2
 const CACHE_SIZE = 256
 const limitGeneration = fixedWindowRateLimit('Too many roster assessments. Try again in a minute.', 2)
