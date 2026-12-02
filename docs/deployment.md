@@ -7,7 +7,7 @@
 
 ## Roster assessment pilot
 
-Set `ROSTER_AI_ACCOUNT_ID` and `ROSTER_AI_TOKEN` on a server to enable on-demand assessments of public rosters and tournament examples. Use a Cloudflare Workers Free account and a token scoped to Workers AI inference. Omit either value to disable new assessments and hide the pilot. The server keeps a bounded in-memory cache of completed assessments and caps new requests. A server restart clears its cache and counters. The Cloudflare free plan also enforces its daily quota.
+Set `ROSTER_AI_ACCOUNT_ID` and `ROSTER_AI_TOKEN` on a server to enable on-demand assessments of public rosters and tournament examples. Use a Cloudflare Workers Free account and a token scoped to Workers AI inference. For the hosted production deploy, set both as GitHub Actions secrets in the `main-only` environment. The deploy passes them to the production web server only. Omit either value to disable new assessments and hide the pilot. The server keeps a bounded in-memory cache of completed assessments and caps new requests. A server restart clears its cache and counters. The Cloudflare free plan also enforces its daily quota.
 
 ## Storage keys
 
