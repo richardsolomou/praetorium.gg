@@ -286,9 +286,9 @@ function translate({
     }),
   )
   const carry = (bag: Bag, name: string, count: number) => {
-    const key = wargearKey(name)
-    if (specials.has(key)) return
-    const id = combined.get(key)
+    const named = wargearKey(name)
+    if (specials.has(named)) return
+    const id = combined.get(named)
     if (id) leaves(definitions, id, count, bag)
     else add(bag, vsSpelling(name, known), count)
   }
