@@ -269,6 +269,8 @@ function RosterStanding({
         >
           {points ?? '—'}
           <span className={`font-bold text-faint ${compact ? 'text-xs' : 'text-base'}`}>/{pointsBudgetOf(roster)}</span>
+          {/* Without its line, the problem is still read out, beside the points rather than in a line cut short. */}
+          {problem && !detail ? <span className="sr-only">, {PROBLEM_LABEL[problem]}</span> : null}
         </span>
       )}
       {legal ? (

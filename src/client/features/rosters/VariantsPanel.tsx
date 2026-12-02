@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import { type MouseEvent, useState } from 'react'
+import { type MouseEvent, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
+import { ChangeSummary, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabel } from './variantCompare'
@@ -28,6 +28,10 @@ function Points({ member }: { member: Member | undefined }) {
     </span>
   )
 }
+
+/** Each list's name in its group, worked out once per group, since each reads every name before it. */
+const useVariantLabels = (variants: readonly RosterVariant[]) =>
+  useMemo(() => variants.map((_, index) => variantLabel(variants, index)), [variants])
 
 // Only the left bar is coloured, so the panel's dividers between entries stay the same under the open one.
 const ENTRY =
@@ -65,12 +69,13 @@ export function VariantsPanel({
   onOpenOther?: (id: string, against: string) => void
 }) {
   const [notice, setNotice] = useState(false)
+  const labels = useVariantLabels(variants)
   const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
   // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
   const heading = (variant: RosterVariant, index: number) => (
     <span className="flex min-w-0 items-baseline gap-2">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-bone">
-        {variantLabel(variants, index)}
+        {labels[index]}
         {variant.id === open ? <span className="font-normal text-faint"> · open</span> : null}
       </span>
       <Points member={comparison?.members.find((member) => member.id === variant.id)} />
@@ -117,7 +122,7 @@ export function VariantsPanel({
             ) : differences && variant.id === open ? (
               // The device's own changes are the open list's, from its base, so no other list shows them.
               <span className="mt-1 block">
-                <RosterDifferenceChips differences={differences} setup={setup} />
+                <RosterDifferenceLine differences={differences} setup={setup} />
               </span>
             ) : null}
           </Link>
@@ -138,7 +143,8 @@ export function VariantsPanel({
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
   if (status === 'offline') return <output>Comparing with another list needs a connection.</output>
-  if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
+  if (status === 'unbuildable')
+    return <output className="min-w-0 wrap-anywhere">Can't compare with {label} with the current army data</output>
   if (status === 'unbuilt') return <output>Can't compare this list until its reset choices are fixed.</output>
   if (status === 'unpriced')
     return (
@@ -188,9 +194,8 @@ export function CompareStrip({
   onRetry: () => void
 }) {
   // A list is not compared with itself, so the open one is not offered.
-  const choices = variants.flatMap((variant, index) =>
-    variant.id === open ? [] : [{ value: variant.id, label: variantLabel(variants, index) }],
-  )
+  const labels = useVariantLabels(variants)
+  const choices = variants.flatMap((variant, index) => (variant.id === open ? [] : [{ value: variant.id, label: labels[index]! }]))
   const label = choices.find((choice) => choice.value === against)?.label ?? ''
   return (
     // It sits above the roster's own scroll area, so it stays in view while the roster scrolls beneath it.

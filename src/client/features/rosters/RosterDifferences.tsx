@@ -173,7 +173,7 @@ function Parts({ parts, className, slot }: { parts: readonly SummaryPart[]; clas
       {parts.map((part, at) => (
         // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
         <span key={at} className="chip max-w-full min-w-0">
-          <span className={cn('truncate', TONE[part.tone])}>{part.text}</span>
+          <span className={cn('truncate in-focus-visible:whitespace-normal', TONE[part.tone])}>{part.text}</span>
         </span>
       ))}
     </span>
@@ -224,13 +224,24 @@ export function RosterDifferenceLine({ differences, setup }: { differences: Name
     changed.has('disposition') ? { tone: 'changed', text: SETUP_WORDS.disposition } : null,
     changed.has('version') ? { tone: 'changed', text: SETUP_WORDS.version } : null,
     changed.has('rules') ? { tone: 'changed', text: SETUP_WORDS.rules } : null,
-    ...differences.added.map((unit): SummaryPart => ({ tone: 'added', text: `+ ${counted(unit)}`, units: unit.count })),
-    ...differences.removed.map((unit): SummaryPart => ({ tone: 'removed', text: `− ${counted(unit)}`, units: unit.count })),
+    ...differences.added.map((unit): SummaryPart => ({
+      tone: 'added',
+      text: `+ ${counted(unit)}`,
+      units: unit.count,
+      datasheet: unit.name,
+    })),
+    ...differences.removed.map((unit): SummaryPart => ({
+      tone: 'removed',
+      text: `− ${counted(unit)}`,
+      units: unit.count,
+      datasheet: unit.name,
+    })),
     ...(differences.changed ?? []).map((unit): SummaryPart => ({
       tone: 'changed',
       text: counted(unit),
       said: `${counted(unit)} changed`,
       units: unit.count,
+      datasheet: unit.name,
     })),
     // Differences a device saved before changed datasheets were named only count them.
     !differences.changed && differences.loadouts ? { tone: 'changed', text: countLabel(differences.loadouts, 'changed loadout') } : null,
