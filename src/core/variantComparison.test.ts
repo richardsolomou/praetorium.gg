@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ComparedPick, type ComparedUnit, cellDifference, comparisonRows, rowDiffers } from './variantComparison'
 
-const unit = (unit: Partial<ComparedUnit> = {}): ComparedUnit => ({
+const unit = (fields: Partial<ComparedUnit> = {}): ComparedUnit => ({
   models: 10,
   points: 100,
   wargear: [],
@@ -9,7 +9,7 @@ const unit = (unit: Partial<ComparedUnit> = {}): ComparedUnit => ({
   enhancement: null,
   joins: null,
   rides: null,
-  ...unit,
+  ...fields,
 })
 const pick = (datasheet: string, name: string, group: ComparedPick['group'], wargear: ComparedUnit['wargear'] = []): ComparedPick => ({
   ...unit({ wargear }),
