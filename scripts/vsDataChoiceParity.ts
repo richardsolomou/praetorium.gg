@@ -31,7 +31,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -55,7 +55,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
-import { abilitiesAgree, bearerSaveLines, optionGrantsAgree, parityListing } from './lib/choiceParity'
+import { abilitiesAgree, bearerSaveLines, optionGrantsAgree, parityListing, vsPairFielding } from './lib/choiceParity'
 import { carriedKeywords } from './lib/carriedKeywords'
 
 const { values, positionals } = parseArgs({
@@ -992,13 +992,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     takes.forEach((one, at) =>
       takes.slice(at + 1).forEach((other) => {
-        // Two choices of one option are taken together in it, as a Tankbusta squad's pulsa rokkit beside a busta rokkit launcha.
-        const both =
-          one.option === other.option
-            ? vsWithChoice(definitions, first, one.option, { [one.choice]: 1, [other.choice]: 1 })
-            : vsWithChoice(definitions, one.once, other.option, { [other.choice]: 1 })
-        // A pair VS Data refuses, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
-        if (vsUnitProblems(definitions, both).length) return
+        // A pair VS Data refuses at every size, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
+        const both = vsPairFielding(definitions, first, sizes, one, other)
+        if (!both) return
         const missing = lost(both, [...one.gives, ...other.gives])
         if (missing.length) changing.push(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
