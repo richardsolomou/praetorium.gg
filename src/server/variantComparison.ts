@@ -9,7 +9,7 @@ import { withHeldVs } from '../core/savedPicks'
 import { hasWarlordToggle } from '../core/unitChoices'
 import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
 import { app } from './app'
-import { cachedHeldRosterPrice } from './rosterPrices'
+import { cachedHeldRosterPrice, cachedRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
 
 type SavedRoster = Parameters<typeof cachedHeldRosterPrice>[0] & { picks: readonly RosterPick[] }
@@ -51,7 +51,9 @@ const PRICED_AT_ONCE = 5
 
 /** A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full. */
 async function pricedList(list: SavedRoster) {
-  const price = await cachedHeldRosterPrice({ ...list, picks: list.picks.map(withHeldVs) })
+  // Only a list served a translation prices apart from its stored price, so only that one is priced again.
+  const translated = list.picks.some((pick) => pick.translatedVs && !pick.vs)
+  const price = translated ? await cachedHeldRosterPrice({ ...list, picks: list.picks.map(withHeldVs) }) : await cachedRosterPrice(list)
   return { list, price, picks: comparedPicks(list, price) }
 }
 
