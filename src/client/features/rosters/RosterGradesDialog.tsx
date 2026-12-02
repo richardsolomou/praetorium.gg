@@ -11,6 +11,8 @@ import { formatList, percentLabel } from '../../text'
 import { rosterGradesQuery, sharedRosterQuery } from '../../queries'
 import { claimInput, type GuestDraft } from './guestDraft'
 import { positionedPicks } from './rosterPicks'
+import { RosterAssessment } from './RosterAssessment'
+import type { AssessmentSource } from '../../../contracts/rosterAssessment'
 
 /**
  * Colour and line form both carry the grade, solid for A and B and dashed for C and D, so it reads without colour
@@ -42,6 +44,8 @@ export function RosterGradesDialog({
   setup,
   picks,
   failed = false,
+  assessment,
+  assessmentReady = true,
 }: {
   open: boolean
   onClose: () => void
@@ -50,6 +54,8 @@ export function RosterGradesDialog({
   picks: readonly RosterPick[]
   /** The list itself could not be loaded, so there is nothing to grade. */
   failed?: boolean
+  assessment?: AssessmentSource
+  assessmentReady?: boolean
 }) {
   const grades = useQuery(rosterGradesQuery(setup, picks, open))
   return (
@@ -63,6 +69,7 @@ export function RosterGradesDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="gap-5">
+          {assessment ? <RosterAssessment source={assessment} ready={assessmentReady} /> : null}
           {grades.data ? (
             <>
               <Scores grades={grades.data} />
@@ -131,6 +138,7 @@ export function SavedRosterGradesDialog({
       name={name}
       setup={roster ?? { catalogueId: '', detachmentIds: [], disposition: null, limit: 0 }}
       picks={picks}
+      assessment={!guest && roster?.visibility === 'public' ? { source: 'public', id } : undefined}
       failed={!guest && (saved.isError || saved.data === null)}
     />
   )

@@ -2,6 +2,12 @@ Roster grades score what a roster can do on the table. Choose **Grade this roste
 
 ![Roster grades for a Blood Angels list: 58 overall, grade C, with scores for board control, charge and deployment, damage and durability, and graded measures below.](screenshot:roster-grades 'The overall score, the four categories and each measure')
 
+## Assess a roster with AI
+
+When the pilot is available, choose **Assess with AI** in Roster grades for a public roster or a tournament example. Cloudflare processes the unit selections, loadouts, relevant rules and simulator results. The assessment describes how the list could play and which units it depends on. It stays available while you edit. Choose **Update assessment** when you want a fresh read of your saved changes.
+
+You can also use [your own assistant](/docs/connect-an-assistant) to assess a roster, discuss a matchup or test swaps.
+
 ## How scores work
 
 Each measure places your list among 11th-edition tournament lists of the same battle size, the way Lighthouse in Chrome scores a page against real websites. Your list starts from the middle of your own faction's tournament lists, which keeps the grade about your list rather than your army: the simulator leaves out stratagems and conditional rules, and that falls harder on some armies than others. How far it sits above or below that middle is then read against every faction's lists. An army whose tournament lists share most of their units would otherwise see a few percent of damage or durability swing a measure from typical to the bottom tenth. A Space Marine chapter with too few tournament lists of its own is placed among every chapter's, and an army with none among every faction's; the dialog says which under **Overall**.
