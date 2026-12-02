@@ -204,7 +204,7 @@ describe('a choice labelled with its place on the model', () => {
       'host.squad.sergeant-rifle': "Sergeant's weapon",
       'host.squad.trooper-rifle': 'Special weapons',
     }
-    const choices = unit.choices.map((choice) => (labels[choice.key] ? { ...choice, slotLabel: labels[choice.key] } : choice))
+    const choices = unit.choices.map((one) => (labels[one.key] ? { ...one, slotLabel: labels[one.key] } : one))
 
     expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Rifle')).slotOf('Rifle')).toBeUndefined()
   })
