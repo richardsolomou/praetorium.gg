@@ -65,6 +65,20 @@ const data = vsRosterData(
             },
           ],
         }),
+        'host.team': record('Team', {
+          faction: 'host',
+          keywords: ['INFANTRY'],
+          sizes: [5],
+          optionGroups: [
+            {
+              max: 2,
+              options: [
+                { option: 'host.team.guns', choices: ['host.team.launcher'], weight: 2 },
+                { option: 'host.team.guns', choices: ['host.team.long-las'] },
+              ],
+            },
+          ],
+        }),
         'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
@@ -103,6 +117,13 @@ const data = vsRosterData(
           choose: { min: 0, max: 1 },
           choices: ['host.squad.ember', 'host.squad.ash'],
         }),
+        'host.team.guns': record('Trooper guns', {
+          unit: 'host.team',
+          carrier: 'host.team.trooper',
+          per: 'carrier',
+          choose: { min: 0, max: 1 },
+          choices: ['host.team.launcher', 'host.team.long-las'],
+        }),
         'host.squad.scope': record('Scope', {
           unit: 'host.squad',
           choose: { min: 0, max: 1 },
@@ -117,12 +138,15 @@ const data = vsRosterData(
         'host.squad.ember': record('Ember carbine', {}),
         'host.squad.ash': record('Ash carbine', {}),
         'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
+        'host.team.launcher': record('Missile launcher', {}),
+        'host.team.long-las': record('Long-las', {}),
       },
       model: {
         'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
         'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
         'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
         'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
+        'host.team.trooper': record('Trooper', { unit: 'host.team', min: 5, max: 5, wargear: {} }),
       },
       enhancement: {
         'host.guard.crown': record('Crown', {
@@ -143,6 +167,7 @@ const data = vsRosterData(
       'bs-titan/bs-mob': 'titan.walker',
       'bs-walker': 'engines.walker',
       'bs-squad': 'host.squad',
+      'bs-team': 'host.team',
       'bs-agent': 'other.agent',
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
@@ -162,6 +187,7 @@ const data = vsRosterData(
       'bs-fort': 'Fort [Legends]',
       'bs-walker': 'Walker',
       'bs-squad': 'Squad',
+      'bs-team': 'Team',
       'bs-agent': 'Agent [Crucible]',
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
@@ -294,6 +320,21 @@ describe('vsDataErrors', () => {
     it('names each capped wargear whole, commas and all', () => {
       expect(errors([squad({ options: { 'host.squad.rokkits': { 'host.squad.pulsa': 1, 'host.squad.melta': 1 } } })])).toEqual([
         { entryId: 'bs-squad', entryName: 'Squad', message: 'takes at most 1 Pulsa Rokkit (Once per battle, per unit) or Meltagun, has 2' },
+      ])
+    })
+
+    it('names each choice a weighted limit counts, with its weight', () => {
+      const team = unit({
+        entryId: 'bs-team',
+        name: 'Team',
+        vs: {
+          unit: 'host.team',
+          models: { 'host.team.trooper': 5 },
+          options: { 'host.team.guns': { 'host.team.launcher': 1, 'host.team.long-las': 1 } },
+        },
+      })
+      expect(errors([team])).toEqual([
+        { entryId: 'bs-team', entryName: 'Team', message: 'takes at most 2 Missile launcher (counts as 2) or Long-las, has 3' },
       ])
     })
 
