@@ -349,7 +349,8 @@ function ChoiceOption({
             <span className="block text-sm font-semibold text-bone">{option.name}</span>
             {annotation}
           </span>
-          <span className="flex shrink-0 items-center gap-1.5">
+          {/* As tall as the reminder button a chosen option gains, so choosing one does not shift the rows below. */}
+          <span className="flex min-h-6 shrink-0 items-center gap-1.5">
             {option.points ? <PointsBadge points={option.points} /> : null}
             {action}
           </span>
