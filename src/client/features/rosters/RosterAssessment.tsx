@@ -51,12 +51,18 @@ export function RosterAssessment({
         {!ready || data?.waitingForSave ? (
           <output className="text-sm text-dim">Waiting for this roster version to finish saving.</output>
         ) : null}
-        {data === null && ready ? <p className="text-sm text-dim">AI assessment is unavailable for this roster.</p> : null}
+        {data === null && ready ? (
+          <p className="text-sm text-dim">
+            {source.source === 'public'
+              ? 'The server can’t assess this roster yet. Check that the roster has synced and its sharing is set to Public.'
+              : 'AI assessment is unavailable for this tournament example.'}
+          </p>
+        ) : null}
         {data?.quotaSpent && !data.current ? (
           <p className="text-sm text-dim">Today’s assessments have been used. You can try again tomorrow.</p>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          {data?.waitingForSave || current.isError ? (
+          {data?.waitingForSave || current.isError || (data === null && source.source === 'public') ? (
             <Button size="sm" variant="outline" disabled={syncing} onClick={() => void current.refetch()}>
               Check again
             </Button>

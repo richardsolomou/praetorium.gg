@@ -1,4 +1,5 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
+import { attemptLocalSync, hasLocalChanges, hasSyncableChanges } from '../offline/localRuntime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
 import type { RosterPick } from '../../core/roster'
@@ -425,10 +426,15 @@ export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryCli
   return queryOptions({
     queryKey,
     queryFn: async ({ signal }) => {
+      const resource = source.source === 'public' ? `roster:${source.id}` : null
+      if (resource && (await hasSyncableChanges(resource))) await attemptLocalSync()
       const status = await readRosterAssessment({ data: await assessmentRequest(source), signal })
-      if (!status || status.current) return status
+      if (status?.current) return status
       const previous = client.getQueryData<typeof status>(queryKey)
-      return { ...status, review: previous?.review ?? null }
+      if (!status && resource && (await hasLocalChanges(resource))) {
+        return { review: previous?.review ?? null, current: false, waitingForSave: true, quotaSpent: false }
+      }
+      return status && { ...status, review: previous?.review ?? null }
     },
     enabled: ready,
     staleTime: 0,
