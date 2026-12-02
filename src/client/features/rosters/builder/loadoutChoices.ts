@@ -357,14 +357,14 @@ function swapHeader(weapon: string, choice: LoadoutChoice, weapons: readonly Cou
     weapons.map((row) => row.option.id),
     true,
   )
-  const counted = specials.filter((special) => special.counted)
+  const among = specials.filter((special) => special.counted)
   const words = capWords(shared)
-  const text = `In place of ${weapon}${words ? ` · ${words}${counted.length ? `, counting ${listed(counted.map(({ option }) => option.name))}` : ''}` : ''}`
+  const text = `In place of ${weapon}${words ? ` · ${words}${among.length ? `, counting ${listed(among.map(({ option }) => option.name))}` : ''}` : ''}`
   if (!shared.all) return bare(text)
   const taken =
     sum(weapons.filter((row) => shared.all!.choices.includes(row.option.id)).map((row) => row.option.count)) +
     sum(
-      counted.map(
+      among.map(
         ({ option, form, swap, addOn }) =>
           (form === 'swap' ? swap : form === 'addOn' ? addOn : undefined)?.rows.find((row) => row.option.id === option.id)?.option.count ??
           0,
