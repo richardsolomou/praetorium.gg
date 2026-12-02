@@ -47,9 +47,11 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
     if (!key.startsWith('ability:')) continue
     const removed = held.keywordRemovals ?? []
     // A keyword given only under one of the rule's options is no keyword the rule always gives.
-    const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) =>
-      'written' in grant && !grant.option ? [{ keyword: grant.written, recipient: grant.recipient }] : [],
-    )
+    const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) => {
+      if (!('written' in grant) || grant.option) return []
+      const always = grant.keyword && !grant.attached && !grant.target && !grant.condition && !grant.conditional && !grant.linked
+      return [{ keyword: grant.written, recipient: grant.recipient, ...(always && !grant.recipients ? { held: true as const } : {}) }]
+    })
     if (removed.length || granted.length) changes.set(key.slice('ability:'.length), { removed, granted })
   }
   return changes

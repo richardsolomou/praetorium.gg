@@ -265,6 +265,39 @@ export function vsEnhancementGrantsOf(loaded: LoadedCatalogue, picked: VsRosterU
 }
 
 /**
+ * What the wargear a VS pick carries gives its own unit outright by VS Data's facts, as a Marker Drone's Markerlight, which
+ * its catalogue tree holds no profile for. A grant to a unit it leads, while attached, to a unit of some kind, under a
+ * condition or under one of the rule's options is left out, as for an Enhancement's (`vsEnhancementGrantsOf`).
+ */
+function vsWargearGrantsOf(loaded: LoadedCatalogue, picked: VsRosterUnit): Datasheet['abilities'] {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return []
+  const names = loaded.vsRoster?.abilities?.names
+  return [...vsCarriedAbilities(definitions, picked)].flatMap((ability) =>
+    (vsRecordFactsOf(loaded, `ability:${ability}`)?.abilityGrants?.grants ?? []).flatMap((grant) =>
+      'written' in grant &&
+      grant.recipient !== 'leader' &&
+      !grant.attached &&
+      !grant.target &&
+      !grant.condition &&
+      !grant.conditional &&
+      !grant.option &&
+      !grant.recipients
+        ? [
+            {
+              id: `granted:${vsAbilityId(ability)}:${abilityKey(grant.written)}`,
+              name: grant.written,
+              source: names?.[ability] ?? ability,
+              description: null,
+              kind: 'core' as const,
+            },
+          ]
+        : [],
+    ),
+  )
+}
+
+/**
  * The pre-battle picks a unit offers its army through its own abilities, wargear and Enhancements, each with the rule
  * that offers it, as Thunderhawk Insertion's Deep Strike for one GRAVIS, PHOBOS or TACTICUS unit.
  */
@@ -519,15 +552,19 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ? invulnerableSavesWithDetachments(context, loaded, catalogueId)
       : invulnerableSavesOnDatasheet(root, loaded.index)
   const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
+  const vsPicked = context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]
   const grantedAbilities = context
-    ? grantedAbilitiesInAttachedUnit(
-        context.selections,
-        context.unitSelectionIndex,
-        context.companions ?? [],
-        loaded.index,
-        catalogueId,
-        context.keywordIds,
-      )
+    ? [
+        ...grantedAbilitiesInAttachedUnit(
+          context.selections,
+          context.unitSelectionIndex,
+          context.companions ?? [],
+          loaded.index,
+          catalogueId,
+          context.keywordIds,
+        ),
+        ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
+      ]
     : []
   const selected = new Set<string>()
   const selectedCounts = new Map<string, number>()

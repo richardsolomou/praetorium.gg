@@ -96,6 +96,8 @@ export type WrittenAbilityGrant =
       option?: string
       /** The keywords of the units it reaches, as a Detachment rule names them. */
       recipients?: string[]
+      /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
+      keyword?: true
     }
   | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
