@@ -188,6 +188,13 @@ describe('fieldedReminders', () => {
   const field = (settings: ReturnType<typeof setting>[], shown: [number, string[]][], detachmentIds: string[] = []) =>
     fieldedReminders(settings, { detachmentIds, units: shown.map(([key]) => unit(key)) }, shown)
 
+  it('alerts for an Enhancement its Detachment gives the unit', () => {
+    const units = [{ ...unit(0), fixedEnhancements: [{ id: 'pantheon.animus-damper' }] }]
+    expect(
+      fieldedReminders([setting('enhancement:pantheon.animus-damper')], { detachmentIds: [], units }, []).map(({ key }) => key),
+    ).toEqual(['enhancement:pantheon.animus-damper:0'])
+  })
+
   it('alerts once for each unit holding the ability', () => {
     expect(
       field(
