@@ -191,6 +191,38 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     })
   })
 
+  describe('the points of wargear its datasheet gives free', () => {
+    const pointsOf = (faction: string, unit: string, pick: Omit<RosterPick, 'entryId'> = {}) => {
+      const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
+      const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
+      const detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
+      const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, ...pick }] }
+      return calculateRosterPrice(roster, loaded, rules)!.units[0]!.points
+    }
+    const valiant = 'black-templars.gladiator-valiant'
+    const thirdMelta = { [`${valiant}.gladiator-valiant-wargear`]: { [`${valiant}.multi-melta`]: 1 } }
+
+    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant built from the catalogue free', () => {
+      expect(pointsOf('Black Templars', valiant)).toBe(145)
+    })
+
+    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant fielded by VS Data IDs free', () => {
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: {} } })).toBe(145)
+    })
+
+    it('charges a Black Templars Gladiator Valiant built from the catalogue for a third multi-melta', () => {
+      expect(pointsOf('Black Templars', valiant, { spreads: { '4e12-0e6e-622d-3914': { '8968-b002-7d15-3ab0': 3 } } })).toBe(155)
+    })
+
+    it('charges a Black Templars Gladiator Valiant fielded by VS Data IDs for a third multi-melta', () => {
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: thirdMelta } })).toBe(155)
+    })
+
+    it('still charges a Ravager for the dark lances it carries by default', () => {
+      expect(pointsOf('Drukhari', 'drukhari.ravager', { vs: { models: {}, options: {} } })).toBe(125)
+    })
+  })
+
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)
