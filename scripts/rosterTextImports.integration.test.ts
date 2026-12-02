@@ -855,7 +855,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   • 5x Bullgryn
      ◦ 5x Brute Shield
      ◦ 5x Bullgryn maul`
-    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild!)).unplaced
+    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
