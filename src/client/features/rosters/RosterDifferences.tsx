@@ -165,22 +165,30 @@ function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; 
   )
 }
 
-const TONE: Record<ChangeTone, string> = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
+// Tinted as a keyword's or a disposition's chip is, in the colour each kind of change has wherever it is marked.
+const TONE: Record<ChangeTone, string> = {
+  added: 'border-achieved/30 bg-achieved/15 text-achieved',
+  removed: 'border-destructive/30 bg-destructive/15 text-destructive',
+  changed: 'border-info/30 bg-info/15 text-info',
+}
 
-function Parts({ parts }: { parts: readonly SummaryPart[] }) {
-  return parts.map((part, at) => (
-    // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
-    <span key={at}>
-      {at ? <span className="text-faint"> · </span> : null}
-      <span className={TONE[part.tone]}>{part.text}</span>
+function Parts({ parts, className, slot }: { parts: readonly SummaryPart[]; className?: string; slot?: string }) {
+  return (
+    <span data-slot={slot} aria-hidden className={cn('flex min-w-0 items-center gap-1', className)}>
+      {parts.map((part, at) => (
+        // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
+        <span key={at} className={cn('chip max-w-full min-w-0', TONE[part.tone])}>
+          <span className="truncate">{part.text}</span>
+        </span>
+      ))}
     </span>
-  ))
+  )
 }
 
 /**
- * A variant's changes in one line, as the library's variant rows and the editor's Variants panel show them: named, or counted
- * once there are too many to name. Every part is named on hover, wrapped in full while the link it sits in has keyboard
- * focus, and spoken in full.
+ * A variant's changes as one line of chips, as the library's variant rows and the editor's Variants panel show them: named, or
+ * counted once there are too many to name. Every part is named on hover, wrapped in full while the link it sits in has
+ * keyboard focus, and spoken in full.
  *
  * The spoken words sit outside the cut-short line: hidden text is positioned against the row, so inside a line cut short it
  * would sit where the line runs on to, past the row's edge, and scroll the page sideways.
@@ -190,21 +198,17 @@ export function ChangeSummary({ parts }: { parts: readonly SummaryPart[] }) {
   const summed = shown !== parts
   const full = summaryWords(parts)
   return (
-    <span className="relative block min-w-0 text-xs">
+    <span className="relative block min-w-0 text-xs" title={full}>
       <span className="sr-only">{full}</span>
-      <span
-        data-slot="roster-differences"
-        aria-hidden
-        title={full}
-        className={cn('block truncate', summed ? 'in-focus-visible:hidden' : 'in-focus-visible:whitespace-normal')}
-      >
-        <Parts parts={shown} />
-      </span>
-      {summed ? (
-        <span aria-hidden className="hidden in-focus-visible:block">
-          <Parts parts={parts} />
-        </span>
-      ) : null}
+      <Parts
+        slot="roster-differences"
+        parts={shown}
+        className={cn(
+          'overflow-hidden',
+          summed ? 'in-focus-visible:hidden' : 'in-focus-visible:flex-wrap in-focus-visible:overflow-visible',
+        )}
+      />
+      {summed ? <Parts parts={parts} className="hidden flex-wrap in-focus-visible:flex" /> : null}
     </span>
   )
 }
