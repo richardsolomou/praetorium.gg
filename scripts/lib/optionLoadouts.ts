@@ -7,7 +7,7 @@ import { wargearOf } from '../../src/core/wargear'
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { vsModels } from '../../src/shared/importedVsPicks'
 import { datasheetOf } from '../../src/shared/vsDataPoints'
-import { vsKnownWargear, vsSpelling, vsWargear } from '../../src/shared/wargearSpellings'
+import { vsKnownWargear, vsSpelling, vsWargear, withoutCarried } from '../../src/shared/wargearSpellings'
 
 type Bag = Map<string, number>
 type Entry = LegacyOptions[string]
@@ -43,7 +43,7 @@ export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinit
   const bsdataBag = (selection: Selection, known: ReadonlySet<string>) => {
     const bag: Bag = new Map()
     for (const { name, count } of wargearOf(selection, index)) add(bag, vsSpelling(name, known), count)
-    return bag
+    return withoutCarried(bag, known)
   }
   const vsBag = (unit: string, models: Record<string, number>, selections: Record<string, Record<string, number>>) => {
     const options: Record<string, Record<string, number>> = {}

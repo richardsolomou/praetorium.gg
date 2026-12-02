@@ -12,7 +12,7 @@ import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
 import { add, type Bag, joined, KEPT, type Move, movesOf, partsOf, type Selections, sorted, vsBag } from './vsDataSolver'
-import { leaves, vsKeySpelling } from './wargearSpellings'
+import { CARRIED, leaves, vsKeySpelling, withoutCarried } from './wargearSpellings'
 import { inBook } from './vsDataPoints'
 
 type List = { catalogueId: string; detachmentIds: readonly string[] }
@@ -212,6 +212,7 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const lines: Line[] = []
   const target: Bag = new Map()
   const under = new Map<string, Bag>()
+  const carried = new Set<string>()
   let enhancement: string | undefined
   let allegiance: string | undefined
   let warlord = unit.warlord
@@ -233,7 +234,13 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
       lines.push(selection)
       continue
     }
-    const piece = pieces.get(vsKeySpelling(wargearKey(selection.name), keys))
+    const key = vsKeySpelling(wargearKey(selection.name), keys)
+    const piece = pieces.get(key)
+    if (!piece && Object.hasOwn(CARRIED, key)) {
+      carried.add(key)
+      add(target, key, selection.count)
+      continue
+    }
     const sworn = piece ? undefined : allegianceNamed(selection.name)
     if (sworn) {
       if (allegiance && allegiance !== sworn) return undefined
@@ -254,6 +261,10 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
       if (kind) add(under.get(same(kind.name)) ?? under.set(same(kind.name), new Map()).get(same(kind.name))!, item, n * selection.count)
     }
   }
+
+  // A weapon VS Data files as a profile of its carrier reads only beside as many of its carrier.
+  withoutCarried(target, keys)
+  if ([...carried].some((weapon) => target.has(weapon))) return undefined
 
   // A list that names none of the unit's models fields the one size its datasheet has; a stated count of one counts an
   // entry of any size, not its models.
