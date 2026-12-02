@@ -82,7 +82,7 @@ describe('the line naming what a variant changes', () => {
       .trim()
 
   it('names the units added, removed and changed, saying "changed" only to assistive technology', () => {
-    const markup = renderToStaticMarkup(
+    const html = renderToStaticMarkup(
       createElement(RosterDifferenceLine, {
         differences: { ...none, added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 },
         setup,
@@ -91,6 +91,6 @@ describe('the line naming what a variant changes', () => {
     expect(line({ added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 })).toBe(
       '+ Broodlord · − Tyrannofex · Hormagaunts changed',
     )
-    expect(markup).toContain('<span class="sr-only"> changed</span>')
+    expect(html).toContain('<span class="sr-only"> changed</span>')
   })
 })
