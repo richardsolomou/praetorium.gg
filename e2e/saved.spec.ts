@@ -288,6 +288,13 @@ test('a roster variant is numbered and grouped under its base without renaming',
   ])
   await expect(lists.nth(2)).toHaveAttribute('aria-current', 'page')
   await screenshot(page, 'roster-variants-switcher.png')
+  // The table lays all three lists side by side, says which side has what, and folds what every list fields alike.
+  await page.getByRole('dialog').getByRole('button', { name: 'Compare all' }).click()
+  const table = page.getByRole('dialog', { name: 'Compare variants' })
+  await expect(table.getByRole('row', { name: /^Lychguard/ })).toHaveText(/^Lychguard\s*—.*Not in the base.*Not in the base$/)
+  await expect(table).toContainText('1 datasheet is the same in every list.')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Variant 3 of 3' }).click()
   await lists.first().click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
   await expect(page.getByRole('button', { name: 'Variant 1 of 3' })).toBeVisible()

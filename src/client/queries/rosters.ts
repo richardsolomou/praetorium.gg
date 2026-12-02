@@ -38,7 +38,7 @@ import {
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
-  rosterVariantComparisons,
+  rosterVariantComparison,
   rosterLoans,
   rostersLentToMe,
   savedRosterLoadoutDatasheets,
@@ -455,37 +455,32 @@ export const sharedRosterQuery = (id: string) =>
     queryFn: ({ signal }) => sharedRoster({ data: { id }, signal }),
     staleTime: SSR_STALE_TIME,
   })
-/**
- * Asks for every id requested in the same task together, in the bounded batches the server reads rosters in; each id
- * resolves to its own entry of the batch's answer, or null when the answer leaves it out.
- */
-function batchedById<T extends { id: string }>(read: (ids: string[]) => Promise<T[]>) {
-  let queued: { id: string; resolve: (row: T | null) => void; reject: (error: unknown) => void }[] = []
-  return (id: string) =>
-    new Promise<T | null>((resolve, reject) => {
-      if (!queued.length)
-        setTimeout(() => {
-          const waiting = queued
-          queued = []
-          for (const ids of chunks([...new Set(waiting.map((entry) => entry.id))], ROSTER_LIBRARY_BATCH_SIZE)) {
-            const batch = waiting.filter((entry) => ids.includes(entry.id))
-            read(ids).then(
-              (rows) => {
-                const found = byId(rows)
-                for (const entry of batch) entry.resolve(found.get(entry.id) ?? null)
-              },
-              (error: unknown) => {
-                for (const entry of batch) entry.reject(error)
-              },
-            )
-          }
-        })
-      queued.push({ id, resolve, reject })
-    })
-}
+type SavedRosterRow = Awaited<ReturnType<typeof savedRosterPage>>[number]
+let queuedRows: { id: string; resolve: (row: SavedRosterRow | null) => void; reject: (error: unknown) => void }[] = []
 
-const savedRosterRow = batchedById((ids) => savedRosterPage({ data: { ids } }))
-const variantComparisonOf = batchedById((ids) => rosterVariantComparisons({ data: { ids } }))
+/** Asks for every row requested in the same task together, in the bounded batches the server prices them in. */
+function savedRosterRow(id: string) {
+  return new Promise<SavedRosterRow | null>((resolve, reject) => {
+    if (!queuedRows.length)
+      setTimeout(() => {
+        const queued = queuedRows
+        queuedRows = []
+        for (const ids of chunks([...new Set(queued.map((entry) => entry.id))], ROSTER_LIBRARY_BATCH_SIZE)) {
+          const waiting = queued.filter((entry) => ids.includes(entry.id))
+          savedRosterPage({ data: { ids } }).then(
+            (rows) => {
+              const found = byId(rows)
+              for (const entry of waiting) entry.resolve(found.get(entry.id) ?? null)
+            },
+            (error: unknown) => {
+              for (const entry of waiting) entry.reject(error)
+            },
+          )
+        }
+      })
+    queuedRows.push({ id, resolve, reject })
+  })
+}
 
 /** One saved roster's points, legality, label and variant differences; null once it is no longer the player's. */
 export const savedRosterPageQuery = (id: string) =>
@@ -519,11 +514,11 @@ export const rosterLoansQuery = (id: string) =>
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
 
-/** Every list in the player's own variant group of a roster, priced, with one row per datasheet across them; asked for with the other rows of a page. */
+/** Every list in the player's own variant group of a roster, priced, with one row per datasheet across them. */
 export const rosterVariantComparisonQuery = (id: string) =>
   queryOptions({
     queryKey: rosterVariantComparisonKey(id),
-    queryFn: async () => (await variantComparisonOf(id))?.comparison ?? null,
+    queryFn: ({ signal }) => rosterVariantComparison({ data: { id }, signal }),
     staleTime: SSR_STALE_TIME,
   })
 

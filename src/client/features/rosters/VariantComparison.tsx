@@ -15,13 +15,13 @@ import {
   sameCell,
 } from '../../../core/variantComparison'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
-import type { rosterVariantComparisons } from '../../functions'
+import type { rosterVariantComparison } from '../../functions'
 import { rosterVariantComparisonQuery } from '../../queries/rosters'
 import { countLabel, formatList } from '../../text'
 import { GROUPS } from '../../unitGroups'
 import { useDispositionNames } from '../battle/setup/chrome'
 
-export type VariantComparisonData = NonNullable<Awaited<ReturnType<typeof rosterVariantComparisons>>[number]['comparison']>
+export type VariantComparisonData = NonNullable<Awaited<ReturnType<typeof rosterVariantComparison>>>
 type Member = VariantComparisonData['members'][number]
 
 /** A cell that differs from the reference: Chart Blue is secondary information, and the words in it say how. */
@@ -29,9 +29,8 @@ const DIFFERS = 'bg-info/12 text-bone'
 
 export const memberName = (member: { name: string }) => member.name || 'Unnamed roster'
 
-/** The variant group of a roster the player owns, or null for a group with no list left; nothing is asked for until `enabled`. */
-export const useVariantComparison = (id: string, enabled = true) =>
-  useQuery({ ...rosterVariantComparisonQuery(id), enabled, select: (data) => (data?.members.length ? data : null) })
+/** The variant group of a roster the player owns. */
+export const useVariantComparison = (id: string) => useQuery(rosterVariantComparisonQuery(id))
 
 /** A list's place in its group, the way every comparison names it; the open list's in Field Green. */
 export function ListNumber({ index, current = false, ghost = false }: { index: number; current?: boolean; ghost?: boolean }) {

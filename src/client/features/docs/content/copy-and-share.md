@@ -24,7 +24,11 @@ Once other players have seen a private or unlisted list, Praetorium offers to sh
 
 ## Variants, copies and locking
 
-**Create variant** makes a copy grouped with this list. The variants icon in the header shows **Changes from** the base list and switches between variants. **Make its own roster**, or dragging the variant out of its card in the library, takes it out of the group. If the base leaves, the oldest remaining variant becomes the base.
+**Create variant** makes a copy grouped with this list. The variants icon in the header lists every list in the group with its points, numbered from the base, and switches between them. Beneath, **Where they differ from the base** shows only the datasheets some list fields differently, each list's count on its number, and names what changed in a unit: its models, wargear gained and lost, Warlord, Enhancement, or the unit it leads or starts in. A unit's nickname and note don't count. Offline, it shows this list's changes from its base instead.
+
+**Compare all** opens the whole group as a table, a row per datasheet and a column per list. Datasheets every list fields alike are hidden until you show them. Each list is compared with the base, and a marked cell says which side has what, such as **Not in the base** or **The base has 1**; choose another list's number to compare with it instead.
+
+**Make its own roster**, or dragging the variant out of its card in the library, takes it out of the group. If the base leaves, the oldest remaining variant becomes the base.
 
 **Duplicate** makes an independent copy. Both open the new list straight away, and a message confirms which one you're editing. On someone else's list it's **Duplicate to my rosters**.
 
