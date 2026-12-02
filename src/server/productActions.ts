@@ -49,7 +49,7 @@ export async function submitSealedEventRoster(owner: string, data: z.output<type
   captureMutation(owner, 'sealed_event_roster_submitted', {
     format: result.format,
     required_limit: result.requiredLimit,
-    ...(await rosterVariantProperties(saved.id)),
+    ...(await rosterVariantProperties(saved.id, { owner })),
   })
   return null
 }

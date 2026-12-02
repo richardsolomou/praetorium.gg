@@ -12,9 +12,9 @@ const mocks = vi.hoisted(() => ({
     ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
   ]),
   groups: new Map([
-    ['base', ['base', 'base-variant']],
-    ['alone', ['alone']],
-    ['deleted-base', ['orphan']],
+    ['player/base', ['base', 'base-variant']],
+    ['player/alone', ['alone']],
+    ['opponent/deleted-base', ['orphan']],
   ]),
 }))
 vi.mock('./app', () => ({
@@ -22,8 +22,9 @@ vi.mock('./app', () => ({
     repository: { roster: async (id: string) => mocks.rosters.get(id) },
     service: {
       rosterService: {
-        rosterGroup: async (_userId: string, roster: { id: string; baseRosterId: string | null }) =>
-          (mocks.groups.get(roster.baseRosterId ?? roster.id) ?? []).map((id) => ({ id })),
+        // Like the real read, a group comes back only from its owner's library.
+        rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
+          (mocks.groups.get(`${userId}/${roster.baseRosterId ?? roster.id}`) ?? []).map((id) => ({ id })),
       },
     },
     telemetry: {
