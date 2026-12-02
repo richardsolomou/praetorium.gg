@@ -13,6 +13,7 @@ const sharedSnapshotSuites = [
   'bridgeheadStrike',
   'cardLimits',
   'carriedKeywords',
+  'choiceParity',
   'crucibleTacticusLeaders',
   'custodesAttachments',
   'detachmentKeywords',
