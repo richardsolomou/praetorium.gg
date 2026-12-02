@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.289.1 (2026-12-02)
+
+### Patch Changes
+
+- 99a0f81: [rosters] An imported list holding a T'au Commander in Enforcer or Coldstar Battlesuit, or a Defiler, whose weapons could sit in either of two slots now keeps the unit's wargear choices editable as the builder offers them.
+
 ## 0.289.0 (2026-12-02)
 
 ### Minor Changes
