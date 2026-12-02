@@ -210,11 +210,6 @@ export function WargearRow({
             ))
           : null}
       </span>
-      {points ? (
-        <span className="readout text-2xs text-info">
-          +{points} {each ? 'each' : 'pts'}
-        </span>
-      ) : null}
       {annotation}
     </span>
   )
@@ -253,6 +248,7 @@ export function WargearRow({
       ))}
       <div className="flex items-center gap-2 px-2.5 py-1.5" data-equipped={count > 0}>
         {label}
+        {points ? <PointsBadge points={points} each={each} /> : null}
         {control ?? (
           <span className="chip readout" aria-label={`${name} count`}>
             {count}
@@ -354,13 +350,23 @@ function ChoiceOption({
             {annotation}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
-            {option.points ? <span className="chip text-info">+{option.points} pts</span> : null}
+            {option.points ? <PointsBadge points={option.points} /> : null}
             {action}
           </span>
         </div>
         {children}
       </div>
     </article>
+  )
+}
+
+/** What an option costs, or what pressing it changes the unit's points by, as every wargear and Enhancement row shows it. */
+function PointsBadge({ points, each = false }: { points: number; each?: boolean }) {
+  return (
+    <span className="chip shrink-0 text-info">
+      {points > 0 ? '+' : '−'}
+      {Math.abs(points)} {each ? 'each' : 'pts'}
+    </span>
   )
 }
 

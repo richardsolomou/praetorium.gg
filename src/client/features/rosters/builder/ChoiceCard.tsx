@@ -110,16 +110,11 @@ export function ChoiceCard({
         split
         skipAbilities={shared}
         count={option.count}
-        points={change === null ? option.points || undefined : undefined}
-        each={bodies > 1}
+        points={change ?? (option.points || undefined)}
+        each={change === null && bodies > 1}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
-        annotation={
-          <>
-            {change ? <PointsChange points={change} /> : null}
-            {optionNote?.(choice.key, option.id)}
-          </>
-        }
+        annotation={optionNote?.(choice.key, option.id)}
         onSelect={editable && mode !== 'step' ? select : undefined}
         control={
           mode === 'step' ? (
@@ -169,7 +164,8 @@ export function ChoiceCard({
         skipAbilities={shared}
         count={standing.count}
         highlightSelection={inBox}
-        annotation={back && bodies === 1 ? <PointsChange points={pointsChange(putBackSteps(standing), card)} /> : undefined}
+        points={back && bodies === 1 ? pointsChange(putBackSteps(standing), card) || undefined : undefined}
+        each={false}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (
@@ -313,14 +309,4 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
     </div>
   )
-}
-
-/** What a press changes the unit's points by. */
-function PointsChange({ points }: { points: number }) {
-  return points ? (
-    <span className="readout block text-2xs text-info">
-      {points > 0 ? '+' : '−'}
-      {Math.abs(points)} pts
-    </span>
-  ) : null
 }
