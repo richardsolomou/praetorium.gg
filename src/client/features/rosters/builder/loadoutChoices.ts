@@ -294,4 +294,28 @@ export const wholeSquad =
 /** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */
 export type TwinNote = { form: string; taken: string | null; rules: boolean }
 
-export const twinNotes = (_card: readonly CardEntry[]): Map<string, TwinNote> => new Map()
+/**
+ * Each row of an option the card offers both in place of a weapon and on top of what the model holds, as a Tempestus
+ * Scion's Medi-pack: which form it is, why it cannot be taken while the other form is, and whether it says the option's
+ * rules. The add-on gives all the swap does and keeps the weapon, so it says them unless the swap is the form taken.
+ */
+export function twinNotes(card: readonly CardEntry[]): Map<string, TwinNote> {
+  const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
+  const notes = new Map<string, TwinNote>()
+  for (const group of groups) {
+    for (const { option } of group.rows) {
+      const offering = groups.filter(({ rows }) => rows.some((row) => row.option.id === option.id))
+      const swap = offering.find(({ choice }) => !choice.addsOnly && choice.replaces?.length)
+      const addOn = offering.find(({ choice }) => choice.addsOnly)
+      if (!swap || !addOn) continue
+      const gone = listed(swap.choice.replaces!.map(counted))
+      const held = offering.find(({ rows }) => rows.some((row) => row.option.id === option.id && row.option.count > 0))
+      notes.set(`${group.choice.key}/${option.id}`, {
+        form: group === swap ? `Without ${gone}` : `Keeps ${gone}`,
+        taken: held && held !== group ? `Already taken, ${held === swap ? 'without' : 'keeping'} ${gone}` : null,
+        rules: (held ?? addOn) === group,
+      })
+    }
+  }
+  return notes
+}

@@ -223,8 +223,8 @@ describe('one option offered in place of a weapon and on top of it, as a Tempest
     return twinNotes(choiceCard(loneModel(['Hot-shot lasgun'], [swap, addOn]), [swap, addOn]))
   }
 
-  it('says the swap replaces the weapon', () => {
-    expect(scion().get('loadout/Medi-pack')?.form).toBe('In place of Hot-shot lasgun')
+  it('says the swap goes without the weapon', () => {
+    expect(scion().get('loadout/Medi-pack')?.form).toBe('Without Hot-shot lasgun')
   })
 
   it('says the add-on keeps it', () => {
@@ -232,11 +232,15 @@ describe('one option offered in place of a weapon and on top of it, as a Tempest
   })
 
   it('says the add-on is out of reach because the swap holds it', () => {
-    expect(scion('loadout').get('wargear/Medi-pack')?.taken).toBe('Already taken in place of Hot-shot lasgun')
+    expect(scion('loadout').get('wargear/Medi-pack')?.taken).toBe('Already taken, without Hot-shot lasgun')
   })
 
   it('says its rules once, under the form taken', () => {
     expect(scion('wargear').get('loadout/Medi-pack')?.rules).toBe(false)
+  })
+
+  it('says its rules under the add-on while neither form is taken', () => {
+    expect(scion().get('wargear/Medi-pack')?.rules).toBe(true)
   })
 
   it('leaves an option offered once alone', () => {
