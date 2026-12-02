@@ -55,6 +55,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
+import { parityListing } from './lib/choiceParity'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -677,20 +678,20 @@ function vsReach(picked: VsRosterUnit) {
 
 const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.json')
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
-// A datasheet is compared in its own book's catalogue where one lists it, as an ally's Detachments are not the roster's.
-const listing = new Map<string, string>()
 // Legends and Crucible datasheets are built from BSData, as most stay with the catalogue's checks (`vsDataChecks`).
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
-for (const faction of loaded.factions) {
-  const book = bookOf(faction.id)
-  if (!book) continue
-  for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
-    const unitId = inBook(mapped, faction.id, entryId)
-    if (!unitId) continue
-    const own = definitions.get('unit', unitId)!.data.faction === book
-    if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
-  }
-}
+const listing = parityListing(
+  loaded.factions.flatMap((faction) => {
+    const book = bookOf(faction.id)
+    if (!book) return []
+    return unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
+      const unitId = inBook(mapped, faction.id, entryId)
+      return unitId
+        ? [{ catalogueId: faction.id, entryId, unitId, own: definitions.get('unit', unitId)!.data.faction === book, direct: mapped.get(entryId) === unitId }]
+        : []
+    })
+  }),
+)
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
 for (const faction of loaded.factions) {
   const book = bookOf(faction.id)
@@ -698,7 +699,7 @@ for (const faction of loaded.factions) {
   for (const entryId of datasheetsOf(loaded.index, faction.id)) {
     const unit = inBook(mapped, faction.id, entryId)
     const data = unit ? definitions.get('unit', unit)!.data : undefined
-    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, faction.id)
+    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, { catalogueId: faction.id, entryId })
   }
 }
 
@@ -717,7 +718,7 @@ const targets = [
 
 let units = 0
 const compared = new Set<string>()
-for (const [entryId, catalogueId] of listing) {
+for (const { catalogueId, entryId } of listing.values()) {
   {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
