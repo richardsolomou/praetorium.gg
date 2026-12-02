@@ -26,6 +26,7 @@ import {
   wholeSquad,
   wholeSquadDown,
 } from './loadoutChoices'
+import { boxPosition, usePlacement } from './positionLabels.prototype'
 
 const takesAll = () => true
 
@@ -47,6 +48,7 @@ export function ChoiceCard({
   controlsDisabled = false,
   optionNote,
   named,
+  unit,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -65,6 +67,8 @@ export function ChoiceCard({
   optionNote?: OptionNote
   /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
   named: boolean
+  /** PROTOTYPE: the unit's name, which picks its hard-coded position labels. */
+  unit?: string
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
@@ -218,7 +222,7 @@ export function ChoiceCard({
         id={key}
         header={
           <>
-            <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
+            <Cap line={line} tag={whole ? 'Whole squad' : undefined} position={boxPosition(unit, key)} />
             {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
           </>
         }
@@ -246,7 +250,7 @@ export function ChoiceCard({
     const { choice } = swap
     const adds = offered.map(({ option }) => ({ option, take: press(choice, oneMore(choice, option)) }))
     return (
-      <OneOf key={key} id={key} header={<Cap line={header} />}>
+      <OneOf key={key} id={key} header={<Cap line={header} position={boxPosition(unit, key)} />}>
         <WargearRow key="kept" name={weapon.name} count={weapon.count} highlightSelection={false} {...described} />
         {offered
           .filter(({ option }) => option.count > 0)
@@ -452,7 +456,8 @@ function TakenMark({ optional, taken, count }: { optional: boolean; taken: boole
 }
 
 /** What a choice allows, a meter of what is taken where it has a limit, and what to remove once it is exceeded. */
-function Cap({ line, tag }: { line: CapLine; tag?: string }) {
+function Cap({ line, tag, position }: { line: CapLine; tag?: string; position?: string }) {
+  const placement = usePlacement()
   const over = line.taken > line.of
   const full = line.taken === line.of && line.of > 0
   // A full cap needs no words: the meter reads it and the rows it closes are disabled. Over it, as after a smaller size, it does.
@@ -461,7 +466,15 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
     <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
         <span className={`flex min-w-0 flex-wrap items-center gap-2 ${over ? 'text-destructive' : 'text-dim'}`}>
-          {line.text}
+          {position && placement === 'heading' ? (
+            <span className="font-semibold text-bone">{position}</span>
+          ) : position && placement === 'beside' ? (
+            <span>
+              <span className="font-semibold text-bone">{position}</span> · {line.text}
+            </span>
+          ) : (
+            line.text
+          )}
           {tag ? <span className="rounded-sm border border-runner px-1.5 text-2xs font-medium">{tag}</span> : null}
         </span>
         {line.bare ? null : (

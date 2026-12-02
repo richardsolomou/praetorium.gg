@@ -40,6 +40,7 @@ import {
 import { ModelCard } from './ModelCard'
 import { vsTakesSpread, vsTakesSteps } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
+import { PlacementSwitcher, PositionedWeapons, usePlacement, WeaponPosition, weaponPositions } from './positionLabels.prototype'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { BattleChoices, useBattleChoices } from './BattleChoices'
@@ -119,6 +120,8 @@ export function Loadout({
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
+  // PROTOTYPE: where a position label sits (richardsolomou/richardsolomou-hedge#9).
+  const placement = usePlacement()
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
@@ -317,10 +320,22 @@ export function Loadout({
               // Not a section of its own, so a model's card is the only section a weapon sits in.
               <div>
                 <h2 className="rubric mb-3">Loadout</h2>
-                <div className="space-y-4">
-                  {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
-                  <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
-                </div>
+                <WeaponPosition.Provider
+                  value={placement === 'beside' ? (name) => weaponPositions(unit.name, name)?.join(', ') : null}
+                >
+                  <div className="space-y-4">
+                    {placement === 'heading' && viewed.ranged.length ? (
+                      <PositionedWeapons unit={unit.name} title="Ranged" weapons={viewed.ranged} rules={rules} />
+                    ) : viewed.ranged.length ? (
+                      <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} />
+                    ) : null}
+                    {placement === 'heading' && viewed.melee.length === 1 && !viewed.melee[0]!.name && !viewed.melee[0]!.choose ? (
+                      <PositionedWeapons unit={unit.name} title="Melee" weapons={viewed.melee[0]!.weapons} rules={rules} />
+                    ) : (
+                      <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
+                    )}
+                  </div>
+                </WeaponPosition.Provider>
               </div>
             ) : hasLoadout ? (
               <div>
@@ -336,6 +351,7 @@ export function Loadout({
                             key={model.members.map((member) => member.id).join('/')}
                             model={model}
                             named={cards.length > 1}
+                            unit={unit.name}
                             choices={unit.choices}
                             weapons={weapons}
                             abilities={abilities}
@@ -416,6 +432,7 @@ export function Loadout({
             ) : null}
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}
+            <PlacementSwitcher />
           </div>
         </Container>
       </div>

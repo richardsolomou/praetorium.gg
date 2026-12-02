@@ -5,6 +5,7 @@ import { HoverTooltip } from './HoverTooltip'
 import { KeywordList } from './Keyword'
 import { addedKeywords, weaponProfileGroupName, weaponProfileGroups, weaponProfileMode } from '../datasheet'
 import { wargearKey } from '../../core/wargearNames'
+import { WeaponPosition } from '../features/rosters/builder/positionLabels.prototype'
 
 type Profile = Datasheet['profiles'][number]
 
@@ -126,6 +127,7 @@ export function WeaponProfiles({
         <h3 className="flex items-baseline justify-between gap-2 text-xs">
           {showName ? (
             <span className={state?.fallen ? 'line-through' : undefined}>
+              <PositionTag name={name} />
               {showCount && carried(first, state) > 1 ? `${carried(first, state)}× ${name}` : name}
             </span>
           ) : null}
@@ -188,6 +190,7 @@ function WeaponProfile({
         <h3
           className={`${label ? 'font-rules text-xs font-medium normal-case text-dim' : 'text-xs'} ${state?.fallen ? 'line-through' : ''}`}
         >
+          {label ? null : <PositionTag name={weapon.name} />}
           {showCount && carried(weapon, state) > 1 ? `${carried(weapon, state)}× ${weapon.name}` : (label ?? weapon.name)}
         </h3>
       ) : null}
@@ -238,4 +241,10 @@ function ProfileValue({ value }: { value: DisplayValue }) {
       {value.value}
     </HoverTooltip>
   )
+}
+
+/** PROTOTYPE (richardsolomou/richardsolomou-hedge#9): the positions a weapon sits in, said before its name. */
+function PositionTag({ name }: { name: string }) {
+  const position = useContext(WeaponPosition)?.(name)
+  return position ? <span className="font-rules font-medium text-dim">{position} · </span> : null
 }
