@@ -870,12 +870,13 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   })
 
   // The official app prints every model, so the size an export prints is the one it fields.
-  const custodes = (unit: string) =>
-    `Imported (2,000 Points)\n\nAdeptus Custodes\nLions of the Emperor (3 Detachment Points)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.7.1 (146), Data Version: v972`
-  const wardens = custodes(`Custodian Wardens (210 points)
+  const custodes = (unit: string, dataVersion = 972) =>
+    `Imported (2,000 Points)\n\nAdeptus Custodes\nLions of the Emperor (3 Detachment Points)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.7.1 (146), Data Version: v${dataVersion}`
+  const fourWardens = `Custodian Wardens (210 points)
   • 4x Custodian Warden
     • 4x Guardian spear
-      1x Vexilla`)
+      1x Vexilla`
+  const wardens = custodes(fourWardens)
 
   it('keeps the four Custodian Wardens an export from older app data prints, for the list check to refuse', () => {
     expect(onServer(wardens).units[0]!.models).toBe(4)
@@ -886,6 +887,11 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
       unit: 'Custodian Wardens',
       choices: [{ name: '4 models', reason: 'this datasheet fields 2 or 3 models' }],
     })
+  })
+
+  it('leaves the points of a size the datasheet no longer fields, which no current price covers', () => {
+    const notes = onServer(custodes(fourWardens, rules!.appDataBuild)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('210 points')
   })
 
   it('says the Custodian Guard datasheet fields three when a list prints four', () => {
