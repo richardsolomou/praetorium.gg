@@ -520,6 +520,9 @@ export const rosterVariantComparisonQuery = (id: string, against: string) =>
     queryKey: rosterVariantComparisonKey(id, against),
     queryFn: ({ signal }) => rosterVariantComparison({ data: { id, against }, signal }),
     staleTime: SSR_STALE_TIME,
+    // Offline, a held comparison stays on screen rather than failing a read that can't reach the server; it reads again on
+    // reconnect.
+    networkMode: 'online',
   })
 
 export const rosterAccessQuery = (id: string) =>

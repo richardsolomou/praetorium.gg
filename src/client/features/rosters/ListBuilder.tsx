@@ -217,6 +217,7 @@ export function ListBuilder({
     workspaceMeasured,
     paneHistory,
     closePane,
+    closeAllPanes,
     openPicker,
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
@@ -722,8 +723,9 @@ export function ListBuilder({
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
   const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const backToVariants = () => {
-    closePane()
+    closeAllPanes()
     setSelected(null)
+    setPreview(null)
     variantCompare.setPanelShown(true)
   }
 

@@ -106,7 +106,6 @@ export function rosterMarks(
   return { byKey, removed }
 }
 
-/** The setup a list changes from the base's, in a few words each. */
 /** Each name of `from` beyond as many times as `than` holds it. */
 function extraOf(from: readonly string[], than: readonly string[]) {
   const left = [...than]
@@ -117,6 +116,7 @@ function extraOf(from: readonly string[], than: readonly string[]) {
   })
 }
 
+/** The setup a list changes from the base's, in a few words each. */
 function setupParts(member: Member, base: Member) {
   // The detachments it takes or borrows more often than the base, and the base's it holds less often, so a dropped borrow
   // or a copy gained is named too.

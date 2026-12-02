@@ -35,10 +35,11 @@ function MarkLine({ name, mark }: { name?: string; mark: UnitMarkView }) {
 
 /** A roster card marked against the list it is compared with: its bar, its tag, and a changed loadout's old and new values. */
 export function MarkedUnit({ mark, children }: { mark: UnitMarkView | undefined; children: ReactNode }) {
-  if (!mark) return children
+  // Always the same wrapper, so a mark arriving or leaving restyles the card rather than rebuilding it, which would drop
+  // keyboard focus; positioned, as the card is, for the lines a joined unit hangs from.
   return (
-    <div data-unit-mark={mark.mark} className={cn('rounded-md border-l-3 pl-1', BAR[mark.mark])}>
-      <MarkLine mark={mark} />
+    <div data-unit-mark={mark?.mark} className={cn('relative', mark && ['rounded-md border-l-3 pl-1', BAR[mark.mark]])}>
+      {mark ? <MarkLine mark={mark} /> : null}
       {children}
     </div>
   )
@@ -57,10 +58,10 @@ export function MarkedRow({
 }) {
   const marked = members.flatMap(({ key, name, mark }) => (mark ? [{ key, name, mark }] : []))
   const first = marked[0]
-  if (!first) return children
-  const bar = marked.every(({ mark }) => mark.mark === first.mark.mark) ? first.mark.mark : 'changed'
+  const bar = first && (marked.every(({ mark }) => mark.mark === first.mark.mark) ? first.mark.mark : 'changed')
+  // Always the same wrapper, so a mark arriving or leaving restyles the row rather than rebuilding it.
   return (
-    <div data-unit-mark={bar} className={cn('rounded-md border-l-3 pl-1', BAR[bar])}>
+    <div data-unit-mark={bar} className={cn('relative', bar && ['rounded-md border-l-3 pl-1', BAR[bar]])}>
       {marked.map(({ key, name, mark }) => (
         <MarkLine key={key} name={name} mark={mark} />
       ))}

@@ -155,7 +155,7 @@ export function useVariantCompare({
     if (query.isError || (query.isSuccess && query.data === null)) return 'failed'
     if (!comparison) return 'loading'
     // With no price of the open list yet, or only one from before a list was taken in whole, the marks wait for its price.
-    if (!live || live.takenIn !== takenIn) return priceFailed ? 'unpriced' : 'loading'
+    if (!live || live.takenIn !== takenIn) return 'loading'
     if (reference) return reference.units ? 'ready' : 'unbuildable'
     // A list outside the lists already read is read anew, the earlier read standing in meanwhile, which needs a connection.
     return isOffline() ? 'offline' : 'loading'
