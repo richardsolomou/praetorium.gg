@@ -63,7 +63,7 @@ export async function rosterVariantProperties(rosterId: string | undefined, { ow
 /** The battle's armies counted by the saved lists they were fielded from; nothing at all when any read fails, so a zero is a zero. */
 export async function armyVariantCounts(rosterIds: readonly (string | undefined)[]) {
   try {
-    const armies = await withinDeadline(Promise.all(rosterIds.map((id) => (id ? variantFacts(id) : null))))
+    const armies = await withinDeadline(Promise.all(rosterIds.map((id) => (id ? variantFacts(id) : Promise.resolve(null)))))
     const saved = armies.filter((army) => army !== null)
     return {
       saved_armies: saved.length,
