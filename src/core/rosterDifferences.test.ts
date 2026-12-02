@@ -118,4 +118,15 @@ describe('how a variant differs from its base', () => {
       loadouts: 0,
     })
   })
+
+  it('calls the same faction in another rules version a version change, and still compares its units', () => {
+    const ally = { entryId: 'warriors', catalogueId: 'edition-a~ally', models: 10 }
+    const converted = list([warriors, { ...ally, catalogueId: 'edition-b~ally' }], { catalogueId: 'edition-b~necrons' })
+    expect(rosterDifferences(list([ally], { catalogueId: 'edition-a~necrons' }), converted)).toMatchObject({
+      setup: ['version'],
+      added: [{ entryId: 'warriors', count: 1 }],
+      removed: [],
+      loadouts: 0,
+    })
+  })
 })

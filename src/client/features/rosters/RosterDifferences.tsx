@@ -110,6 +110,7 @@ export function RosterDifferenceChips({ differences, setup }: { differences: Nam
         {setup.disposition.name}
       </Chip>
     ) : null,
+    changed.has('version') ? <Chip key="version">Rules version changed</Chip> : null,
     changed.has('rules') ? <Chip key="rules">Rules changed</Chip> : null,
     differences.added.length ? <UnitCount key="+" sign="+" changes={differences.added} /> : null,
     differences.removed.length ? <UnitCount key="−" sign="−" changes={differences.removed} /> : null,

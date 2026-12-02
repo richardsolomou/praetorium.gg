@@ -1,5 +1,7 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { RecentlyUsed, remember } from '../core/collections'
+import type { RosterPick } from '../core/roster'
+import { withHeldVs } from '../core/savedPicks'
 import { app } from './app'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { type RosterVerdict, rosterVerdict } from './rosterStatus'
@@ -94,10 +96,14 @@ export const cachedRosterPrice = (roster: PricedRoster, includeUnitLimits = fals
   pricedOnce(roster, includeUnitLimits ? ':unit-limits' : '', { ...savedRosterPriceInput(roster), includeUnitLimits })
 
 /**
- * A served list priced as the editor prices it, with `picks` already holding each translation it was served as its `vs`.
- * Its key is its own, since a stored price of the same list leaves those translations out.
+ * A served list priced as the editor prices it, each translation it was served standing in for the `vs` its pick lacks. Only
+ * a list served one prices apart from its stored price, under a key of its own; any other reuses its stored price.
  */
-export const cachedHeldRosterPrice = (roster: PricedRoster) => pricedOnce(roster, ':held', savedRosterPriceInput(roster))
+export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly RosterPick[] }) {
+  const picks: readonly RosterPick[] = roster.picks
+  if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return cachedRosterPrice(roster)
+  return pricedOnce(roster, ':held', savedRosterPriceInput({ ...roster, picks: picks.map(withHeldVs) }))
+}
 
 async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
   const key = `${revisionKey(roster, await catalogueRevision())}${variant}`

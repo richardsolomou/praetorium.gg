@@ -1,27 +1,24 @@
 import { pointsBudgetOf } from '../core/battleFormat'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { editionFamilyId } from '../core/catalogueEdition'
 import { chunks } from '../core/collections'
-import type { RosterPick } from '../core/roster'
 import { setupChanges } from '../core/rosterDifferences'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
-import { withHeldVs } from '../core/savedPicks'
+import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../core/unitChoices'
 import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
 import { app } from './app'
-import { cachedHeldRosterPrice, cachedRosterPrice } from './rosterPrices'
+import { cachedServedRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
 
-type SavedRoster = Parameters<typeof cachedHeldRosterPrice>[0] & { picks: readonly RosterPick[] }
-type Price = NonNullable<Awaited<ReturnType<typeof cachedHeldRosterPrice>>>
+type SavedRoster = Parameters<typeof cachedServedRosterPrice>[0]
+type Price = NonNullable<Awaited<ReturnType<typeof cachedServedRosterPrice>>>
 
 /**
  * Each unit a priced list fields, named as the roster names it; null when the current data cannot build every one as saved,
- * including a saved choice it no longer offers, which it would otherwise build as the datasheet's default.
+ * such as a saved choice or size it no longer offers, which pricing builds as something else.
  */
 function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[] | null {
-  if (!price || price.errors.some((error) => 'unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.length))
-    return null
+  if (!price?.builtAsSaved) return null
   const built = new Map(price.units.map((unit) => [unit.key, unit]))
   if (roster.picks.some((_, position) => !built.has(position))) return null
   const nameAt = (position: number | undefined) => (position === undefined ? null : (built.get(position)?.name ?? null))
@@ -29,7 +26,7 @@ function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[]
     const unit = built.get(position)!
     return {
       // An allied book is named by its family, since converting a list to another rules version renames its edition.
-      datasheet: `${pick.catalogueId ? editionFamilyId(pick.catalogueId) : ''}:${pick.entryId}`,
+      datasheet: `${pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''}:${pick.entryId}`,
       name: unit.name,
       group: unit.group,
       models: unit.size.models,
@@ -52,10 +49,7 @@ const PRICED_AT_ONCE = 5
 
 /** A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full. */
 async function pricedList(list: SavedRoster) {
-  // Only a list served a translation prices apart from its stored price, so only that one is priced again.
-  const picks: readonly RosterPick[] = list.picks
-  const translated = picks.some((pick) => pick.translatedVs && !pick.vs)
-  const price = translated ? await cachedHeldRosterPrice({ ...list, picks: picks.map(withHeldVs) }) : await cachedRosterPrice(list)
+  const price = await cachedServedRosterPrice(list)
   return { list, price, picks: comparedPicks(list, price) }
 }
 
@@ -89,7 +83,11 @@ export async function variantGroupComparison(userId: string, id: string, against
       // A list the data cannot build in full would total only the units it could, so it has no total.
       points: picks ? (price?.points ?? null) : null,
       budget: pointsBudgetOf(list),
-      detachments: price?.detachments.map((detachment) => detachment.name) ?? [],
+      // The detachments it takes, the one it borrows named as borrowed, so a change to either names it.
+      detachments: [
+        ...(price?.detachments.map((detachment) => detachment.name) ?? []),
+        ...(price?.borrowedDetachment ? [`${price.borrowedDetachment} (borrowed)`] : []),
+      ],
       setup: setupChanges(base, list),
       units: picks ? unitsByDatasheet(picks) : null,
     })),

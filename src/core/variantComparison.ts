@@ -123,9 +123,13 @@ const distance = (loadout: LoadoutChange) =>
  */
 function closestPairs(before: readonly ComparedUnit[], after: readonly ComparedUnit[]) {
   const candidates = before
-    .flatMap((from) => after.map((to) => ({ from, to, change: loadoutChange(from, to) })))
-    .map((candidate) => ({ ...candidate, distance: distance(candidate.change) }))
-    .toSorted((left, right) => left.distance - right.distance)
+    .flatMap((from) =>
+      after.map((to) => {
+        const loadout = loadoutChange(from, to)
+        return { from, to, change: loadout, distance: distance(loadout) }
+      }),
+    )
+    .sort((left, right) => left.distance - right.distance)
   const paired = { from: new Set<ComparedUnit>(), to: new Set<ComparedUnit>() }
   const pairs: { from: ComparedUnit; to: ComparedUnit; change: LoadoutChange }[] = []
   for (const { from, to, change: loadout } of candidates) {
