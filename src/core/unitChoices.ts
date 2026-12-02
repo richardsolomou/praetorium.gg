@@ -97,6 +97,8 @@ export type UnitChoice = {
   replaces?: { name: string; count: number; points: number }[]
   /** A VS Data option's caps at the unit's size, by choice ID, with what one block allows where a cap grows with the unit. */
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** A VS Data option's limits on named wargear it shares with other options, at the unit's size. */
+  joint?: { choices: string[]; max: number }[]
   /** Whether each option brings its own required models, so taking one also sets the squad's size, as Jakhals' "8 chainblades" and "17 chainblades" do. */
   bundlesModels?: true
   /** For such a choice, the option to hold at each size: the one closest to the weapons held now. */
@@ -900,6 +902,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       ...(oneWith.length ? { oneWith } : {}),
       replaces: Object.entries(option.replaces).map(([id, count]) => ({ name: wargearName(definitions, id), count, points: priceOf(id) })),
       caps: option.caps,
+      ...(option.joint.length ? { joint: option.joint } : {}),
       uniform: option.uniform && !option.substitutes.length,
       owner: null,
       options: option.choices.map((choice) => ({

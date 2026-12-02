@@ -322,7 +322,7 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
   })
 
   it('says a swap of one of each weapon once', () => {
-    expect(scions()?.line).toBe('1 of each')
+    expect(scions()?.header.text).toBe('In place of Hot-shot lasgun · 1 of each')
   })
 
   it('leaves a squad whose add-ons come on top of its swaps as it is', () => {
@@ -331,5 +331,56 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
 
   it('moves a group of Scions to another weapon', () => {
     expect(moveTo('Plasma gun', 'Meltagun')({ 'Plasma gun': 1, Meltagun: 0 })).toEqual({ 'Plasma gun': 0, Meltagun: 1 })
+  })
+})
+
+describe('a squad whose specialist counts among its swapped weapons, as a Deathwing Terminator Squad’s cyclone', () => {
+  const CYCLONE = 'Cyclone Missile Launcher'
+  const terminators = (plasma = 0, cyclones = 0) => {
+    const joint = [{ choices: ['Assault Cannon', 'Plasma Cannon', CYCLONE], max: 2 }]
+    const base = { chosen: '', optional: true, carried: false, room: 9, ownSlot: true as const, uniform: false, owner: null, joint }
+    const swap: LoadoutChoice = {
+      ...base,
+      key: 'loadout',
+      name: 'loadout',
+      replaces: [{ name: 'Storm Bolter', count: 1, points: 0 }],
+      caps: [{ choices: ['Assault Cannon', 'Plasma Cannon'], max: 2, each: 1, perModels: 5 }],
+      options: [
+        { id: 'Assault Cannon', name: 'Assault Cannon', points: 0, count: 0, min: 0, max: 2 - plasma - cyclones },
+        { id: 'Plasma Cannon', name: 'Plasma Cannon', points: 0, count: plasma, min: 0, max: 2 - cyclones },
+      ],
+      oneWith: ['wargear'],
+    }
+    // The cyclone's own maximum shrinks as heavy weapons fill the limit it shares with them.
+    const addOn: LoadoutChoice = {
+      ...base,
+      key: 'wargear',
+      name: 'wargear',
+      addsOnly: true,
+      replaces: [],
+      options: [{ id: CYCLONE, name: CYCLONE, points: 10, count: cyclones, min: 0, max: 2 - plasma }],
+      oneWith: ['loadout'],
+    }
+    const model: LoadoutModel = {
+      name: 'Deathwing Terminator',
+      fixed: [{ name: 'Storm Bolter', count: 9 - plasma }],
+      members: [{ id: 'terminator', choiceKey: null, baseCount: 9 }],
+      rows: [swap, addOn].flatMap((choice) =>
+        choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, name: option.name })),
+      ),
+    }
+    return squadLoadout(choiceCard(model, [swap, addOn]), 9, (option) => option.name === CYCLONE)
+  }
+
+  it('says the cyclone counts toward the swaps’ limit', () => {
+    expect(terminators()?.header.text).toBe('In place of Storm Bolter · 1 in all per 5 models, counting Cyclone Missile Launcher')
+  })
+
+  it('meters the swaps and cyclones together', () => {
+    expect(terminators(1, 1)?.header.taken).toBe(2)
+  })
+
+  it('keeps room for as many cyclones as the squad’s size allows while a heavy weapon is taken', () => {
+    expect(terminators(1)?.specials[0]?.most).toBe(2)
   })
 })

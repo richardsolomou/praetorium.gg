@@ -43,6 +43,8 @@ export type LoadoutChoice = {
   oneWith?: string[]
   replaces?: { name: string; count: number; points: number }[]
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
+  joint?: { choices: string[]; max: number }[]
   /** The squad answers this once for all of it, however many models carry it. */
   uniform: boolean
   owner: { id: string; name: string; profile: string | null } | null

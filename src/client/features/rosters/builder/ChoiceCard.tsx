@@ -242,11 +242,11 @@ export function ChoiceCard({
   const armed = (piece: string) => weaponProfilesFor({ name: piece }, weapons).length > 0
 
   /** The squad's weapon swap model by model: those keeping the weapon, then each group holding another. */
-  const squadWeapons = ({ key, swap, weapon, weapons: offered, line }: SquadLoadout) => {
+  const squadWeapons = ({ key, swap, weapon, weapons: offered, header }: SquadLoadout) => {
     const { choice } = swap
     const adds = offered.map(({ option }) => ({ option, take: press(choice, oneMore(choice, option)) }))
     return (
-      <OneOf key={key} id={key} header={<Cap line={bare(`In place of ${weapon.name}${line ? ` · ${line}` : ''}`)} />}>
+      <OneOf key={key} id={key} header={<Cap line={header} />}>
         <WargearRow key="kept" name={weapon.name} count={weapon.count} highlightSelection={false} {...described} />
         {offered
           .filter(({ option }) => option.count > 0)
@@ -300,9 +300,10 @@ export function ChoiceCard({
 
   /** A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. */
   const specialRow = (special: Special, weapon: string) => {
-    const { option, swap, addOn, form } = special
+    const { option, swap, addOn, form, most } = special
     const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
     const held = form === 'swap' ? swap : form === 'addOn' ? addOn : undefined
+    const count = held ? own(held).count : 0
     // Taking a specialist offered both ways gives it the add-on, which keeps the weapon as well.
     const offered = addOn ?? swap!
     const toggle = held ? press(held.choice, oneLess(own(held))) : press(offered.choice, oneMore(offered.choice, own(offered)))
@@ -315,15 +316,16 @@ export function ChoiceCard({
           ])
         : undefined
     const gear = pieces(option).filter((piece) => !armed(piece))
-    const arms = listed(pieces(option).filter(armed))
     const both = Boolean(swap && addOn)
+    // A specialist with nothing but its weapon is titled by that weapon, so its note need not name it again.
+    const arms = gear.length ? listed(pieces(option).filter(armed)) : ''
     const swapped = `${arms ? `${arms} in place` : 'In place'} of ${weapon}`
     const note = both
       ? form === 'swap'
         ? swapped
         : form === 'addOn'
           ? arms
-          : `${arms}, with or without ${weapon}`
+          : `${arms ? `${arms}, with` : 'With'} or without ${weapon}`
       : swap
         ? swapped
         : `Keeps ${weapon}${arms ? `, with ${arms}` : ''}`
@@ -333,7 +335,7 @@ export function ChoiceCard({
         name={option.name}
         pieces={option.pieces}
         title={<span>{gear.length ? listed(gear) : option.name}</span>}
-        count={held ? 1 : 0}
+        count={count}
         points={own(held ?? offered).points || undefined}
         each
         optional
@@ -356,8 +358,21 @@ export function ChoiceCard({
             ) : null}
           </>
         }
-        onSelect={editable ? toggle : undefined}
-        control={<TakenMark optional taken={Boolean(held)} count={1} />}
+        onSelect={editable && most <= 1 ? toggle : undefined}
+        control={
+          most > 1 ? (
+            <PoolStepper
+              name={option.name}
+              count={count}
+              editable={editable}
+              disabled={controlsDisabled}
+              onAdd={press(offered.choice, oneMore(offered.choice, own(offered)))}
+              onRemove={held ? press(held.choice, oneLess(own(held))) : undefined}
+            />
+          ) : (
+            <TakenMark optional taken={Boolean(held)} count={1} />
+          )
+        }
         {...described}
       />
     )

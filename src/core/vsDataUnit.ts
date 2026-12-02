@@ -15,6 +15,8 @@ export type VsUnitOption = {
   replaces: Counts
   /** Each cap at the unit's size, with what one block of it allows where it grows with the unit. */
   caps: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** Limits at the unit's size on named wargear this option shares with others, as a cyclone counting among heavy weapons. */
+  joint: { choices: string[]; max: number }[]
   uniform: boolean
   substitutes: string[]
   open: boolean
@@ -47,7 +49,10 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const blocks = carriers === 0 ? 0 : group.per === 'carrier' ? carriers : group.per ? Math.floor(total / group.per.models) : 1
     const most = group.bySize?.find((row) => row.size === total)?.max ?? group.max * blocks
     const taken = sum(group.options.map(({ option, choices, weight = 1 }) => weight * takenOf(option, choices)))
-    return { members: group.options, room: most - taken }
+    // A limit on named wargear across options, each counted once, is one the builder can say of that wargear.
+    const named = group.options.length > 1 && group.options.every(({ choices, weight = 1 }) => choices?.length && weight === 1)
+    const joint = named ? { choices: [...new Set(group.options.flatMap(({ choices }) => choices!))], max: most } : null
+    return { members: group.options, room: most - taken, joint }
   })
   return definitions.optionsOf(picked.unit).map((option) => {
     const { data } = option
@@ -72,6 +77,7 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
       taken,
       replaces: data.replaces ?? {},
       caps,
+      joint: groups.flatMap(({ members, joint }) => (joint && members.some((member) => member.option === option.id) ? [joint] : [])),
       uniform: Boolean(data.uniform),
       substitutes: data.substitutes ?? [],
       open: requirements(data).every((requirement) =>
