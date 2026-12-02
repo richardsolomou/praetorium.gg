@@ -40,7 +40,6 @@ it('compares a unit by each of its own entries, as several books print it', () =
     { catalogueId: 'chaos', entryId: 'csm', unitId: 'chaos-space-marines.hell-blade', own: true, direct: true },
     { catalogueId: 'death-guard', entryId: 'dg', unitId: 'chaos-space-marines.hell-blade', own: false, direct: true },
     { catalogueId: 'world-eaters', entryId: 'we', unitId: 'chaos-space-marines.hell-blade', own: false, direct: true },
-    { catalogueId: 'thousand-sons', entryId: 'other', unitId: 'chaos-space-marines.hell-blade', own: false, direct: false },
   ])
   expect(entriesOf(listing, 'chaos-space-marines.hell-blade')).toEqual(['csm', 'dg', 'we'])
 })
@@ -79,4 +78,14 @@ it('keeps a bearer’s line whose other characteristics differ from the catalogu
 
 it('keeps a bearer’s line named for wargear the VS build did not select', () => {
   expect(bearerSaveLines([veteran('5')], [veteranLine], ['Combat shield']).size).toBe(0)
+})
+
+it('compares an entry no book prints as its own once, by the first catalogue listing it', () => {
+  // A Reaver Titan entry many catalogues take in as an ally, which the frozen map gives the Titan Legions unit.
+  const listing = parityListing([
+    { catalogueId: 'daemons', entryId: '3d92', unitId: 'chaos-titan-legions.chaos-reaver-titan', own: false, direct: false },
+    { catalogueId: 'sororitas', entryId: '3d92', unitId: 'titan-legions.reaver-titan', own: false, direct: true },
+    { catalogueId: 'traitoris', entryId: 'f1e5', unitId: 'chaos-titan-legions.chaos-reaver-titan', own: true, direct: true },
+  ])
+  expect(entriesOf(listing, 'titan-legions.reaver-titan')).toEqual([])
 })
