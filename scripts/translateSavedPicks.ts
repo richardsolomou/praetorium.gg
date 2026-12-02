@@ -297,15 +297,23 @@ function translate({
   withoutCarried(target, known)
   const fielded = vsModelCount(definitions, unit, models)
   const bsdataExtra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
-  const delta = new Map(target)
-  for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
+  const moves = movesOf(definitions, unit, defaults)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit
-  // leaves it out (Azrael's Lion Helm), so the unit keeps it.
-  const removable = new Set(
-    movesOf(definitions, unit, defaults).flatMap(({ change }) => [...change].flatMap(([item, n]) => (n < 0 ? [item] : []))),
-  )
-  const keptDefaults = [...delta].flatMap(([item, n]) => (n < 0 && !removable.has(item) ? [item] : []))
-  for (const item of keptDefaults) delta.delete(item)
+  // leaves it out (Azrael's Lion Helm), so the unit keeps it. With `swapped`, so is equipment its options only swap for
+  // other wargear (a World Eaters Chaos Rhino's combi-bolter), never remove outright.
+  const without = (swapped: boolean) => {
+    const removable = new Set(
+      moves.flatMap(({ change }) =>
+        swapped && [...change.values()].some((n) => n > 0) ? [] : [...change].flatMap(([item, n]) => (n < 0 ? [item] : [])),
+      ),
+    )
+    const delta = new Map(target)
+    for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
+    const kept = [...delta].flatMap(([item, n]) => (n < 0 && !removable.has(item) ? [item] : []))
+    for (const item of kept) delta.delete(item)
+    return { delta, kept }
+  }
+  let { delta, kept: keptDefaults } = without(false)
   const valid = (selections: Selections) => !problemsOf(definitions, { ...read, options: joined(defaults, selections) }).length
   // How the per-choice map reads a pick of the current rules version, to compare against: equal and valid, or not.
   const guessed = edition === base!.edition.id && !loadout ? guessOf(catalogueId, pick.entryId, pick, built) : null
@@ -341,7 +349,16 @@ function translate({
   // Wargear no VS Data selection of the unit adds, before any search.
   const missing = [...delta].flatMap(([item, n]) => (n > 0 && !known.has(item) ? [item] : []))
   if (missing.length) return { outcome: 'unmatched', reason: 'wargear-vs-data-lacks', guess, detail: { missing, changes: involved() } }
-  const parts = delta.size ? partsOf(movesOf(definitions, unit, defaults), delta) : []
+  let parts = delta.size ? partsOf(moves, delta) : []
+  // A default the options only swap stays only where no selections give the pick's wargear without it.
+  if (parts.some((part) => part && !part.levels.length)) {
+    const swapped = without(true)
+    const others = swapped.delta.size ? partsOf(moves, swapped.delta) : []
+    if (swapped.kept.length > keptDefaults.length && others.every((part) => part?.levels.length)) {
+      ;({ delta, kept: keptDefaults } = swapped)
+      parts = others
+    }
+  }
   if (parts.some((part) => part === null)) return { outcome: 'unmatched', reason: 'search-limit', guess, detail: { changes: involved() } }
   if (parts.some((part) => !part!.levels.length))
     return { outcome: 'unmatched', reason: 'no-equal-wargear', guess, detail: { changes: involved() } }
