@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.288.8 (2026-12-02)
+
+### Patch Changes
+
+- bd1b34d: [rosters] An imported list that prints a Pathfinder Team's drone burst cannon or The Twin Lance's twin pulse blasters now keeps the unit's wargear choices editable as the builder offers them.
+
 ## 0.288.7 (2026-12-02)
 
 ### Patch Changes
