@@ -442,8 +442,11 @@ export function RosterLibraryPage({
       saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
       key,
     )
+    const placeOf = (roster: SavedRoster) => group.findIndex((member) => member.id === roster.id)
+    // Listed in their order in the group, as they are numbered, whatever order the library sorts the cards in.
+    const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
     const headingOf = (roster: SavedRoster) => {
-      const at = group.findIndex((member) => member.id === roster.id)
+      const at = placeOf(roster)
       return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
     }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
@@ -488,7 +491,7 @@ export function RosterLibraryPage({
          * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
          */}
         <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
-          {variants.map((variant) => row(variant, 'variant'))}
+          {numbered.map((variant) => row(variant, 'variant'))}
         </div>
         {detachingFrom === head.roster.id ? (
           <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
