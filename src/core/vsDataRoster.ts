@@ -427,8 +427,8 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
     const carriers = group.carrier ? (counts.get(group.carrier) ?? 0) : total
     const most = group.bySize?.find((row) => row.size === total)?.max ?? group.max * blocks(group.per, total, carriers)
     const least = (group.min ?? 0) * blocks(group.per, total, carriers)
-    // A limit on named wargear across options, each counted once, is said of that wargear, as a Command Squad's one Medi-pack,
-    // and with what each counts for where that is more than one, as a Recon Squad's weapons team.
+    // A limit on named wargear across options is said of that wargear, as a Command Squad's one Medi-pack, with what each
+    // counts for where that is more than one, as a Daemonic Charioteer's Daemon of Blood.
     const weights = new Map(group.options.flatMap(({ choices, weight = 1 }) => (choices ?? []).map((id) => [id, weight] as const)))
     const wargear = group.options.every(({ choices }) => choices?.length)
       ? [...weights].map(([id, weight]) => (weight === 1 ? `wargear:${id}` : `wargear:${id} (counts as ${weight})`))

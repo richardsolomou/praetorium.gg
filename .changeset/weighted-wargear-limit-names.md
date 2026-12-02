@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] A Daemonic Charioteer or Immortal Champion over its wargear limit is now told which wargear counts against it, and how much each counts for, rather than seeing its option named twice.
+[rosters] A unit over a wargear limit where some wargear counts for more than one, such as a Daemonic Charioteer's Daemon of Blood, now names the wargear and how much each counts for, instead of the options it comes from.
