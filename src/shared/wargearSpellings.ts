@@ -77,13 +77,27 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'twin-pulse-carbine': 'gun-drone',
   'zealots-vindicator': 'zealots-vindictor',
 }
-/** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
+
+/** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
+export const CARRIED: Record<string, string> = {
+  'drone-burst-cannon': 'recon-drone',
+  'twin-pulse-blaster': 'mv15-gun-drone',
+}
+
+/** A bag of VS Data spellings less each carried weapon VS Data doesn't know as an item, where the bag holds as many of its carrier. */
+export function withoutCarried(bag: Map<string, number>, vsKeys: ReadonlySet<string>) {
+  for (const [weapon, carrier] of Object.entries(CARRIED))
+    if (!vsKeys.has(weapon) && vsKeys.has(carrier) && bag.has(weapon) && bag.get(weapon) === bag.get(carrier)) bag.delete(weapon)
+  return bag
+}
+
 /** BSData's keys for wargear VS Data names `name`, where the two spell it apart, as VS Data's "Astareus Las-ripper". */
 export const bsdataSpellings = (name: string) => {
   const key = wargearKey(name)
   return Object.entries(SPELLINGS).flatMap(([bsdata, spelling]) => ([spelling].flat().includes(key) ? [bsdata] : []))
 }
 
+/** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
 export const ARTICLE = /^the-/
 
 /** A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling. */

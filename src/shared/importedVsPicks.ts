@@ -12,7 +12,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
-import { ARTICLE, vsKnownWargear, vsSpelling } from './wargearSpellings'
+import { ARTICLE, vsKnownWargear, vsSpelling, withoutCarried } from './wargearSpellings'
 
 /**
  * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
@@ -55,6 +55,7 @@ export function vsSpelledWargear(
     const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
+  if (!pick.vs) withoutCarried(wargear, known)
   return [...wargear].map(([key, count]) => `${count}x ${key}`).toSorted()
 }
 

@@ -20,7 +20,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { same } from '../src/shared/vsDataModelNames'
-import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsSpelling, withoutCarried } from '../src/shared/wargearSpellings'
 import { wargearKey } from '../src/core/wargearNames'
 
 const { values, positionals } = parseArgs({
@@ -80,6 +80,7 @@ function factsOf(unit: Priced, vsKeys: ReadonlySet<string>, vs: boolean): Facts 
     const key = vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, vsKeys)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
+  if (!vs) withoutCarried(wargear, vsKeys)
   const sorted = (entries: Iterable<[string, number]>) =>
     [...entries]
       .filter(([, n]) => n !== 0)

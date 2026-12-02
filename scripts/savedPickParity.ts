@@ -16,7 +16,7 @@ import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterPar
 import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
 import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
-import { leaves, vsKnownWargear, vsSpelling, vsWargear } from '../src/shared/wargearSpellings'
+import { leaves, vsKnownWargear, vsSpelling, vsWargear, withoutCarried } from '../src/shared/wargearSpellings'
 
 /**
  * The saved-pick gate, report-only: every list and unit loadout in a local production copy priced and checked as Praetorium does today
@@ -137,6 +137,7 @@ function compare(saved: Listed, loadout: boolean) {
         bsBag.set(item, (bsBag.get(item) ?? 0) + n)
       }
     for (const [item, n] of [...bsBag]) if (!n) bsBag.delete(item)
+    withoutCarried(bsBag, known)
     const problems: string[] = []
     checkVsUnit(definitions, vsUnit, (code) => problems.push(code))
     const refused = built ? catalogueUnitErrors(loaded.index, roster, input.catalogueId, built.selection) : ['does not build']
