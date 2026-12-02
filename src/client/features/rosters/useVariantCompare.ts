@@ -141,6 +141,11 @@ export function useVariantCompare({
   useEffect(() => {
     if (gone) setAgainst(undefined)
   }, [gone, setAgainst])
+  // A list in the address the editor's group no longer holds gives way to the default; the address then names that one, so
+  // what it says is what is compared.
+  useEffect(() => {
+    if (comparing && !gone && requested !== against) setAgainst(against)
+  }, [against, comparing, gone, requested, setAgainst])
 
   const status = ((): CompareStatus => {
     if (!comparison && isOffline()) return 'offline'
