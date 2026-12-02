@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ComparedUnit } from '../../../core/variantComparison'
-import { heldMarks, rosterMarks } from './variantCompare'
+import { type Comparison, type Member, rosterMarks, summaryOf } from './variantCompare'
 
 const unit = (position: number, models: number): ComparedUnit => ({
   models,
@@ -20,15 +20,23 @@ describe('marking the open list against another', () => {
     const { byKey } = rosterMarks(datasheets, { ':warriors': [unit(0, 10), unit(1, 20)] }, { ':warriors': [unit(0, 10)] }, [7, 3])
     expect([...byKey]).toEqual([[3, { mark: 'added' }]])
   })
+})
 
-  it('keeps a held mark off a unit that took its key in a list taken in from another tab', () => {
-    const marks = { byKey: new Map([[0, { mark: 'added' as const }]]), removed: [] }
-    // A 20-model squad at key 0 was marked; the other tab removed it, and the 10-model squad behind it now holds key 0.
-    const then = new Map([
-      [0, 'warriors:20'],
-      [1, 'warriors:10'],
+describe('what the panel says a list changes from the base', () => {
+  it('names a detachment taken and a borrowed one dropped', () => {
+    const member = (id: string, detachments: string[], setup: Member['setup']): Member => ({
+      id,
+      points: 2000,
+      budget: 2000,
+      detachments,
+      setup,
+      units: {},
+    })
+    const base = member('base', ['Awakened Dynasty', 'Hypercrypt Legion (borrowed)'], [])
+    const variant = member('variant', ['Awakened Dynasty', 'Annihilation Legion'], ['detachment'])
+    const comparison: Comparison = { total: 2, datasheets: [], members: [base, variant] }
+    expect(summaryOf(comparison, variant, base)).toEqual([
+      { tone: 'changed', text: 'Detachment: + Annihilation Legion, − Hypercrypt Legion (borrowed)' },
     ])
-    expect([...heldMarks(marks, then, new Map([[0, 'warriors:10']])).byKey]).toEqual([])
-    expect([...heldMarks(marks, then, new Map([[0, 'warriors:20']])).byKey]).toEqual([[0, { mark: 'added' }]])
   })
 })

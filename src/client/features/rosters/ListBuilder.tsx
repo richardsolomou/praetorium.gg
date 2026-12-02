@@ -183,7 +183,7 @@ export function ListBuilder({
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
-  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey } = usePicks(initial.picks)
+  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
@@ -511,6 +511,7 @@ export function ListBuilder({
     savedId,
     variants,
     picks,
+    takenIn,
     annotated,
     units: priced && !pricePending ? units : null,
     livePoints: priced && !pricePending ? priced.points : null,

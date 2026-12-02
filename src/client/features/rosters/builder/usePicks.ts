@@ -336,9 +336,12 @@ export function usePicks(initial: readonly RosterPick[]) {
   const [picks, setPicks] = useState<KeyedPick[]>(() => initial.map((pick, key) => ({ ...pick, key })))
   const nextKey = useRef(initial.length)
   const allocateKey = useCallback(() => nextKey.current++, [])
+  // A list taken in whole numbers its units afresh, so a key may then name another unit; this counts each time it happens.
+  const [takenIn, setTakenIn] = useState(0)
   const resetPicks = useCallback((saved: readonly RosterPick[]) => {
     nextKey.current = saved.length
     setPicks(saved.map((pick, key) => ({ ...pick, key })))
+    setTakenIn((count) => count + 1)
   }, [])
   const positioned = useMemo(() => positionedPicks(picks), [picks])
   const annotated = useMemo(() => positionedAnnotatedPicks(picks), [picks])
@@ -349,7 +352,7 @@ export function usePicks(initial: readonly RosterPick[]) {
     return counts
   }, [picks])
 
-  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey }
+  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn }
 }
 
 /**
