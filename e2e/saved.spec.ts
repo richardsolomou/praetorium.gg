@@ -211,22 +211,21 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
   const variants = page.getByRole('button', { name: 'Variants (2)' })
-  const history = page.getByRole('dialog')
-  const entries = history.getByRole('navigation', { name: 'Variants' }).getByRole('button')
+  const entries = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
   await variants.click()
+  await expect(variants).toHaveAttribute('aria-pressed', 'true')
   await expect(entries.nth(1)).toContainText('The same as the base')
-  await page.keyboard.press('Escape')
+  // Comparing stays open while the player edits, and the roster marks the unit as it is added, before it saves.
   await waitForRosterSave(page, async () => {
     const picker = page.getByLabel('Add a unit')
     if (!(await picker.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
     await picker.fill('Lychguard')
     await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
+    await expect(page.locator('[data-unit-mark="added"]').filter({ hasText: 'Lychguard' })).toBeVisible()
   })
-  await variants.click()
-  // The open list is shown marked against the base, and the panel says what it adds.
-  await expect(history.getByRole('listitem').filter({ hasText: /^Lychguard/ })).toContainText('Added')
   await expect(entries.nth(1)).toContainText('+ Lychguard')
-  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(variants).toHaveAttribute('aria-pressed', 'false')
 
   await page.goto('/rosters')
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
@@ -278,19 +277,19 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const header = page.getByLabel('List name').locator('xpath=ancestor::header[1]')
   const variantHeight = (await header.boundingBox())!.height
   await page.getByRole('button', { name: 'Variants (3)' }).click()
-  await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3\s*\d+\/2000/])
-  await expect(entries.nth(2)).toHaveAttribute('aria-pressed', 'true')
+  await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3 · open\s*\d+\/2000/])
+  await expect(entries.nth(2)).toHaveAttribute('aria-current', 'page')
   await expect(entries.nth(2)).toContainText('+ Lychguard')
   await screenshot(page, 'roster-variants-switcher.png')
-  // Compared with variant 2, which it was made from, variant 3 keeps its Lychguard unmarked.
-  await history.getByRole('combobox', { name: 'Compared with' }).click()
+  // Against variant 2, which it was made from, variant 3 changed only its detachment, so no unit is marked.
+  await page.getByRole('combobox', { name: 'Showing changes from' }).click()
   await page.getByRole('option', { name: 'Variant 2' }).click()
-  await expect(history).toContainText('Everything without a mark is the same as variant 2.')
-  await expect(history.getByRole('listitem').filter({ hasText: /^Lychguard/ })).not.toContainText('Added')
+  await expect(page.locator('[data-unit-mark]')).toHaveCount(0)
+  // Opening another list of the group keeps comparing.
   await entries.first().click()
-  await history.getByRole('link', { name: 'Open base' }).click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Variants (3)' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Done' }).click()
   await screenshot(page, 'roster-base-refreshed.png')
 
   await page.goto('/rosters')

@@ -20,6 +20,9 @@ import { RosterReadiness } from './RosterReadiness'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
 import type { KeyedPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
+import { MarkedUnit, RemovedUnit } from './UnitMarks'
+import type { RosterMarks } from './variantCompare'
+import { GROUPS } from '../../unitGroups'
 
 const NO_JOINED: { label: string; name: string }[] = []
 const NO_CHOICES: AttachChoice[] = []
@@ -108,6 +111,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onAttach,
   onEmbark,
   onChooseUnit,
+  marks = null,
 }: {
   cards: RosterCard[]
   arrangement: ShelfArrangement
@@ -140,24 +144,34 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
+  /** While comparing variants: each unit's mark against the list compared with, and the units only that list has. */
+  marks?: RosterMarks | null
 }) {
   const shelves = rosterShelves<RosterCard>(cards, arrangement)
+  // A unit only the compared list has sits on its own shelf, which may otherwise be empty, after the units still there.
+  const markedShelves = GROUPS.flatMap(({ id, plural }) => {
+    const shelf = shelves.find((candidate) => candidate.id === id)
+    const removed = marks?.removed.filter((unit) => unit.group === id) ?? []
+    return shelf || removed.length ? [{ id, plural, count: shelf?.count ?? 0, entries: shelf?.entries ?? [], removed }] : []
+  })
   const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
   const listRow = (members: RosterCard[]) => (
-    <RosterListRow
-      key={members[0]!.key}
-      members={members.map(({ index, name, models, warlord, unit }) => ({
-        index,
-        name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
-        models,
-        warlord,
-        specials: [...unit.enhancements, ...unit.upgrades],
-      }))}
-      points={members.reduce((total, member) => total + member.unit.points, 0)}
-      ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
-      selected={selected}
-      onSelect={loadoutAvailable ? onSelect : undefined}
-    />
+    <MarkedUnit key={members[0]!.key} mark={marks?.byPosition.get(members[0]!.index)}>
+      <RosterListRow
+        key={members[0]!.key}
+        members={members.map(({ index, name, models, warlord, unit }) => ({
+          index,
+          name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
+          models,
+          warlord,
+          specials: [...unit.enhancements, ...unit.upgrades],
+        }))}
+        points={members.reduce((total, member) => total + member.unit.points, 0)}
+        ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
+        selected={selected}
+        onSelect={loadoutAvailable ? onSelect : undefined}
+      />
+    </MarkedUnit>
   )
   const renderCard = ({ unit, index, joined, warlord, models }: RosterCard, inUnit = false) => {
     if (frozen)
@@ -182,41 +196,42 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       )
     const cardRelationships = relationships.get(picks[index]?.key ?? -1)
     return (
-      <BuilderUnitCard
-        key={picks[index]?.key ?? unit.entryId}
-        unit={unit}
-        models={models}
-        warlord={warlord}
-        nickname={picks[index]?.nickname}
-        note={picks[index]?.note}
-        index={index}
-        joined={
-          cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS
-        }
-        canJoin={cardRelationships?.canJoin ?? NO_CHOICES}
-        canHost={cardRelationships?.canHost ?? NO_CHOICES}
-        embark={cardRelationships?.embark ?? NO_EMBARK}
-        inAttachedUnit={inUnit}
-        alliedFaction={
-          picks[index]?.catalogueId === catalogueId ? undefined : factions?.find((entry) => entry.id === picks[index]?.catalogueId)
-        }
-        selected={selected === index}
-        alertCount={editable ? reminderCounts.get(index) : undefined}
-        onSelect={onSelect}
-        onRemove={onRemove}
-        onDuplicate={onDuplicate}
-        canDuplicate={!pricePending && canAddCopy(unit.entryId, held[unit.entryId] ?? 0, unitLimits)}
-        duplicateLimit={unitLimitMessage(unit.entryId, held[unit.entryId] ?? 0, unitLimits, limitUnlocks)}
-        onSaveLoadout={onSaveLoadout}
-        onSaveAttachedUnit={
-          onSaveAttachedUnit && joinedUnits(picks, picks[index]?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined
-        }
-        onDetach={onDetach}
-        onReport={onReport}
-        onAttach={onAttach}
-        onEmbark={onEmbark}
-        editable={building}
-      />
+      <MarkedUnit key={picks[index]?.key ?? unit.entryId} mark={marks?.byPosition.get(index)}>
+        <BuilderUnitCard
+          unit={unit}
+          models={models}
+          warlord={warlord}
+          nickname={picks[index]?.nickname}
+          note={picks[index]?.note}
+          index={index}
+          joined={
+            cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS
+          }
+          canJoin={cardRelationships?.canJoin ?? NO_CHOICES}
+          canHost={cardRelationships?.canHost ?? NO_CHOICES}
+          embark={cardRelationships?.embark ?? NO_EMBARK}
+          inAttachedUnit={inUnit}
+          alliedFaction={
+            picks[index]?.catalogueId === catalogueId ? undefined : factions?.find((entry) => entry.id === picks[index]?.catalogueId)
+          }
+          selected={selected === index}
+          alertCount={editable ? reminderCounts.get(index) : undefined}
+          onSelect={onSelect}
+          onRemove={onRemove}
+          onDuplicate={onDuplicate}
+          canDuplicate={!pricePending && canAddCopy(unit.entryId, held[unit.entryId] ?? 0, unitLimits)}
+          duplicateLimit={unitLimitMessage(unit.entryId, held[unit.entryId] ?? 0, unitLimits, limitUnlocks)}
+          onSaveLoadout={onSaveLoadout}
+          onSaveAttachedUnit={
+            onSaveAttachedUnit && joinedUnits(picks, picks[index]?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined
+          }
+          onDetach={onDetach}
+          onReport={onReport}
+          onAttach={onAttach}
+          onEmbark={onEmbark}
+          editable={building}
+        />
+      </MarkedUnit>
     )
   }
 
@@ -224,7 +239,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
     <RosterUnits onboarding="roster-list">
       {cards.length ? (
         <>
-          {shelves.map(({ id, plural, count, entries }) => (
+          {markedShelves.map(({ id, plural, count, entries, removed }) => (
             <Section
               key={id}
               title={plural}
@@ -270,6 +285,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
                   renderCard(host)
                 )
               })}
+              {removed.map((unit) => (
+                <RemovedUnit key={unit.key} unit={unit} />
+              ))}
             </Section>
           ))}
         </>
