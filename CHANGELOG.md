@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.287.17 (2026-12-02)
+
+### Patch Changes
+
+- 60130dd: [rosters] Adepta Sororitas Sanctifiers and Servitor Battleclades can no longer take more of each special weapon than their datasheets allow.
+
 ## 0.287.16 (2026-12-02)
 
 ### Patch Changes
