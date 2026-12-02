@@ -60,8 +60,12 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
  * the units whose differences it matched.
  */
 export function deadRulings(
-  _rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
-  _matched: ReadonlyMap<number, ReadonlySet<string>>,
-): string[] {
-  return []
+  rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
+  matched: ReadonlyMap<number, ReadonlySet<string>>,
+) {
+  return rulings.flatMap(({ units, why }, at) => {
+    const hit = matched.get(at)
+    if (!hit?.size) return [why]
+    return units instanceof RegExp ? [] : [...units].filter((unit) => !hit.has(unit)).map((unit) => `${why}: ${unit}`)
+  })
 }

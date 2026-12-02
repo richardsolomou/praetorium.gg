@@ -55,7 +55,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
-import { abilitiesAgree, bearerSaveLines, parityListing } from './lib/choiceParity'
+import { abilitiesAgree, bearerSaveLines, deadRulings, parityListing } from './lib/choiceParity'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -513,15 +513,20 @@ const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** The units whose differences each ruling matched, by its place in `RULED`. */
+const ruledUnits = new Map<number, Set<string>>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
 const differ = (check: string, unit: string, detail: string) => {
   const name = definitions.get('unit', unit)?.name ?? unit
-  const ruled = RULED.some(
-    (row) =>
-      row.check === check &&
-      (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
-      row.detail.test(detail),
+  const rulings = RULED.flatMap((row, at) =>
+    row.check === check &&
+    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
+    row.detail.test(detail)
+      ? [at]
+      : [],
   )
+  for (const at of rulings) ruledUnits.set(at, (ruledUnits.get(at) ?? new Set()).add(unit))
+  const ruled = rulings.length > 0
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -1226,6 +1231,12 @@ if (values.json) {
   fs.mkdirSync(path.dirname(values.json), { recursive: true })
   fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
 }
+
+// A ruling only a full comparison can find unused; the current rules version's are settled against its app build, so
+// writing it refuses to trust one that no longer settles anything.
+const dead = only ? [] : deadRulings(RULED, ruledUnits)
+for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
+if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every matched-play one compared that differs only where VS Data follows the app.
 if (values.write) {
