@@ -65,16 +65,16 @@ const data = vsRosterData(
             },
           ],
         }),
-        'host.team': record('Team', {
+        'host.chariot': record('Chariot', {
           faction: 'host',
-          keywords: ['INFANTRY'],
-          sizes: [5],
+          keywords: ['MOUNTED'],
+          sizes: [1],
           optionGroups: [
             {
               max: 2,
               options: [
-                { option: 'host.team.guns', choices: ['host.team.launcher'], weight: 2 },
-                { option: 'host.team.guns', choices: ['host.team.long-las'] },
+                { option: 'host.chariot.patron', choices: ['host.chariot.blood'], weight: 2 },
+                { option: 'host.chariot.weapons', choices: ['host.chariot.axle', 'host.chariot.tongue'] },
               ],
             },
           ],
@@ -117,12 +117,15 @@ const data = vsRosterData(
           choose: { min: 0, max: 1 },
           choices: ['host.squad.ember', 'host.squad.ash'],
         }),
-        'host.team.guns': record('Trooper guns', {
-          unit: 'host.team',
-          carrier: 'host.team.trooper',
-          per: 'carrier',
+        'host.chariot.patron': record('Patron', {
+          unit: 'host.chariot',
           choose: { min: 0, max: 1 },
-          choices: ['host.team.launcher', 'host.team.long-las'],
+          choices: ['host.chariot.blood'],
+        }),
+        'host.chariot.weapons': record('Melee weapons', {
+          unit: 'host.chariot',
+          choose: { min: 0, max: 2 },
+          choices: ['host.chariot.axle', 'host.chariot.tongue'],
         }),
         'host.squad.scope': record('Scope', {
           unit: 'host.squad',
@@ -138,15 +141,16 @@ const data = vsRosterData(
         'host.squad.ember': record('Ember carbine', {}),
         'host.squad.ash': record('Ash carbine', {}),
         'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
-        'host.team.launcher': record('Missile launcher', {}),
-        'host.team.long-las': record('Long-las', {}),
+        'host.chariot.blood': record('Daemon of Blood', {}),
+        'host.chariot.axle': record('Bladed axle', {}),
+        'host.chariot.tongue': record('Lashing tongue', {}),
       },
       model: {
         'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
         'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
         'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
         'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
-        'host.team.trooper': record('Trooper', { unit: 'host.team', min: 5, max: 5, wargear: {} }),
+        'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
       },
       enhancement: {
         'host.guard.crown': record('Crown', {
@@ -167,7 +171,7 @@ const data = vsRosterData(
       'bs-titan/bs-mob': 'titan.walker',
       'bs-walker': 'engines.walker',
       'bs-squad': 'host.squad',
-      'bs-team': 'host.team',
+      'bs-chariot': 'host.chariot',
       'bs-agent': 'other.agent',
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
@@ -187,7 +191,7 @@ const data = vsRosterData(
       'bs-fort': 'Fort [Legends]',
       'bs-walker': 'Walker',
       'bs-squad': 'Squad',
-      'bs-team': 'Team',
+      'bs-chariot': 'Chariot',
       'bs-agent': 'Agent [Crucible]',
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
@@ -324,17 +328,21 @@ describe('vsDataErrors', () => {
     })
 
     it('names each choice a weighted limit counts, with its weight', () => {
-      const team = unit({
-        entryId: 'bs-team',
-        name: 'Team',
+      const chariot = unit({
+        entryId: 'bs-chariot',
+        name: 'Chariot',
         vs: {
-          unit: 'host.team',
-          models: { 'host.team.trooper': 5 },
-          options: { 'host.team.guns': { 'host.team.launcher': 1, 'host.team.long-las': 1 } },
+          unit: 'host.chariot',
+          models: { 'host.chariot.chariot': 1 },
+          options: { 'host.chariot.patron': { 'host.chariot.blood': 1 }, 'host.chariot.weapons': { 'host.chariot.axle': 1 } },
         },
       })
-      expect(errors([team])).toEqual([
-        { entryId: 'bs-team', entryName: 'Team', message: 'takes at most 2 Missile launcher (counts as 2) or Long-las, has 3' },
+      expect(errors([chariot])).toEqual([
+        {
+          entryId: 'bs-chariot',
+          entryName: 'Chariot',
+          message: 'takes at most 2 Daemon of Blood (counts as 2), Bladed axle or Lashing tongue, has 3',
+        },
       ])
     })
 
