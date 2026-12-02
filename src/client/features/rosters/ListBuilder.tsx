@@ -39,7 +39,7 @@ import { RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPr
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import type { AttachChoice } from './builder/UnitCard'
 import { RosterGradesDialog } from './RosterGradesDialog'
-import type { AssessmentSource } from '../../../contracts/rosterAssessment'
+import type { AssessmentTarget } from '../../../contracts/rosterAssessment'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
@@ -121,7 +121,7 @@ type Props = {
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
   /** Public tournament example read directly from the tournament catalogue. */
-  assessmentSource?: AssessmentSource
+  assessmentSource?: AssessmentTarget
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
   resolvePersistedRoster?: boolean
   /**
@@ -264,7 +264,7 @@ export function ListBuilder({
   const togglePickerFilter = useCallback((filter: PickerFilter) => setPickerFilters((current) => toggled(current, filter)), [])
 
   const listName = name.trim()
-  const { draft, storedPrep, save, saving, applied, markSaved, savedUpdatedAt } = useRosterAutosave({
+  const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
     initial,
     prep,
     name,
@@ -997,13 +997,9 @@ export function ListBuilder({
             open={grading}
             onClose={() => setGrading(false)}
             name={listName}
-            setup={setup}
-            picks={positioned}
             assessment={
               assessmentSource ??
-              (savedId && !guest && !fielded && visibility === 'public'
-                ? { source: 'public', id: savedId, updatedAt: savedUpdatedAt }
-                : undefined)
+              (savedId && !guest && !fielded && visibility === 'public' ? { source: 'public', id: savedId, roster: draft } : undefined)
             }
             assessmentReady={!editable || (!save.isPending && applied())}
           />

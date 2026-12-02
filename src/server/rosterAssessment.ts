@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import type { AssessmentSource, RosterReview } from '../contracts/rosterAssessment'
+import { rosterAssessmentContentKey, type AssessmentSource, type RosterReview } from '../contracts/rosterAssessment'
 import { RecentlyUsed } from '../core/collections'
 import { canonicalJson } from '../core/text'
+import { gradedTargets } from '../core/rosterGrades'
 import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { agentPoolWork } from './agentPoolWork'
@@ -60,8 +61,6 @@ async function publicRoster(source: AssessmentSource) {
 async function assessmentInput(source: AssessmentSource) {
   const roster = await publicRoster(source)
   if (!roster) return null
-  if (source.source === 'public' && (!('updatedAt' in roster) || roster.updatedAt !== source.updatedAt))
-    throw new Response('The saved roster changed. Reopen the roster to assess this version.', { status: 409 })
   const picks = roster.picks.map(({ nickname: _nickname, note: _note, ...pick }) => pick)
   if (!picks.length) return null
   const input = {
@@ -71,15 +70,16 @@ async function assessmentInput(source: AssessmentSource) {
   const key = createHash('sha256')
     .update(canonicalJson([snapshotRevision(), ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, input]))
     .digest('hex')
-  return { input, key }
+  const matches = source.source !== 'public' || source.contentKey === (await rosterAssessmentContentKey(roster))
+  return { input, key, matches }
 }
 
 export async function rosterAssessmentStatus(source: AssessmentSource) {
   if (!configuration()) return null
   const current = await assessmentInput(source)
   if (!current) return null
-  const review = reviews.get(current.key) ?? null
-  return { review, current: review !== null, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  const review = current.matches ? (reviews.get(current.key) ?? null) : null
+  return { review, current: review !== null, waitingForSave: !current.matches, quotaSpent: dailyBudget().used >= DAILY_RUNS }
 }
 
 const summaryText = (summary: Parameters<typeof servedRuleSummary>[0] | null | undefined) =>
@@ -107,7 +107,12 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     return [
       {
         unit: sheet.name,
-        movement: sheet.profiles.flatMap((profile) => profile.values.filter(({ kind }) => kind === 'movement').map(({ value }) => value)),
+        profiles: sheet.profiles
+          .filter(({ kind }) => kind === 'unit')
+          .map(({ name, values }) => ({
+            name,
+            characteristics: values.filter(({ kind }) => kind === 'movement' || kind === 'objective-control'),
+          })),
         rules: sheet.abilities.map(({ name }, index) => ({ name, summary: summaryText(summaries.abilities[index]) })),
       },
     ]
@@ -127,6 +132,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
         options,
       }
     })
+  const simulated = new Set(['survive', ...gradedTargets(input.limit).map(({ key }) => key)])
   const evidence = {
     roster: {
       faction: roster.faction,
@@ -145,21 +151,26 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     },
     simulation: grades.categories.flatMap(({ rows }) =>
       rows
-        .filter(({ key }) => !['movement', 'generation'].includes(key))
+        .filter(({ key }) => simulated.has(key))
         .map(({ label, detail, units: contributingUnits, notCalculated }) => ({ label, detail, units: contributingUnits, notCalculated })),
     ),
     attachments: grades.units.flatMap(({ name, attached }) => (attached?.length ? [{ name, attached }] : [])),
     detachments,
     unitRules,
   }
+  const context = {
+    faction: roster.faction,
+    detachments: roster.detachments.map(({ name }) => name),
+    units: [...new Set(roster.units.map(({ name }) => name))],
+  }
   const full = canonicalJson(evidence)
-  if (Buffer.byteLength(full) <= PROMPT_BYTES) return full
+  if (Buffer.byteLength(full) <= PROMPT_BYTES) return { text: full, context }
   const compact = canonicalJson({
     ...evidence,
     unitRules: [],
     omitted: 'Datasheet rule summaries and movement profiles exceed the context budget.',
   })
-  if (Buffer.byteLength(compact) <= PROMPT_BYTES) return compact
+  if (Buffer.byteLength(compact) <= PROMPT_BYTES) return { text: compact, context }
   throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
 }
 
@@ -171,10 +182,10 @@ async function generate(
 ) {
   const evidence = await assessmentEvidence(current.input)
   let charged = false
-  const review = await assessWithModel(config, evidence, async () => {
+  const review = await assessWithModel(config, evidence.text, evidence.context, async () => {
     // The owner can change publication while we wait for the simulator or a reference lookup.
-    if ((await assessmentInput(source))?.key !== current.key)
-      throw new Response('This roster changed. Reopen its assessment and try again.', { status: 409 })
+    const checked = await assessmentInput(source)
+    if (!checked?.matches || checked.key !== current.key) throw saveMismatch()
     if (!charged) {
       const today = checkBudget(address)
       today.used++
@@ -186,12 +197,15 @@ async function generate(
   return review
 }
 
+const saveMismatch = () => new Response('This roster version is not saved on the server yet.', { status: 409 })
+
 export async function generateRosterAssessment(source: AssessmentSource, request: Request) {
   const config = configuration()
   const current = config && (await assessmentInput(source))
   if (!config || !current) throw new Response('This roster is unavailable for assessment.', { status: 404 })
+  if (!current.matches) throw saveMismatch()
   const cached = reviews.get(current.key)
-  if (cached) return { review: cached, current: true, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  if (cached) return { review: cached, current: true, waitingForSave: false, quotaSpent: dailyBudget().used >= DAILY_RUNS }
   if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
   const workKey = canonicalJson([source.source, source.id, current.key])
   let work = pending.get(workKey)
@@ -205,6 +219,6 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   const review = await work
   const latest = await publicRoster(source)
   if (!latest) throw new Response('This roster is unavailable for assessment.', { status: 404 })
-  const sameVersion = source.source !== 'public' || ('updatedAt' in latest && latest.updatedAt === source.updatedAt)
-  return { review, current: sameVersion, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  const sameVersion = source.source !== 'public' || source.contentKey === (await rosterAssessmentContentKey(latest))
+  return { review, current: sameVersion, waitingForSave: !sameVersion, quotaSpent: dailyBudget().used >= DAILY_RUNS }
 }

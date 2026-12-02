@@ -141,5 +141,5 @@ export function useRosterAutosave({
       settledListName !== listName ||
       (editable && currentDraftKey !== lastApplied.current))
 
-  return { draft, storedPrep, save, saving, applied, markSaved, savedUpdatedAt: savedAt.current }
+  return { draft, storedPrep, save, saving, applied, markSaved }
 }

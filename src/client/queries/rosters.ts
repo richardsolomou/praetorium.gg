@@ -3,7 +3,7 @@ import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions 
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
-import type { AssessmentSource } from '../../contracts/rosterAssessment'
+import { assessmentRequest, type AssessmentTarget } from '../../contracts/rosterAssessment'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
@@ -35,7 +35,6 @@ import {
   homeRosters,
   loadoutDatasheets,
   priceRoster,
-  rosterGrades,
   readRosterAssessment,
   unitBattleDetails,
   rosterAccess,
@@ -410,27 +409,6 @@ export const setupPriceQuery = (
     setup.fielded,
   )
 
-/** The roster grades for the picks on screen, which only the server can calculate, so it asks only while they are open. */
-export const rosterGradesQuery = (setup: Parameters<typeof setupPriceQuery>[0], picked: readonly RosterPick[], open: boolean) => {
-  const data = {
-    catalogueId: setup.catalogueId,
-    detachmentIds: [...setup.detachmentIds],
-    disposition: setup.disposition,
-    borrowedDetachmentId: setup.borrowedDetachmentId ?? null,
-    limit: setup.limit,
-    units: [...picked],
-    waivedRules: [...(setup.waivedRules ?? [])],
-    optionalRules: [...(setup.optionalRules ?? [])],
-  }
-  return queryOptions({
-    queryKey: ['roster-grades', ...rosterPriceKey(data).slice(1)],
-    queryFn: ({ signal }) => rosterGrades({ data, signal }),
-    enabled: open && Boolean(setup.catalogueId) && picked.length > 0,
-    staleTime: SSR_STALE_TIME,
-    placeholderData: keepPreviousData,
-  })
-}
-
 /** What a battle freezes of each datasheet in a list, for judging embarks as setup will. */
 export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly string[]) => {
   const data = { catalogueId, entryIds: [...new Set(entryIds)].toSorted() }
@@ -442,18 +420,19 @@ export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly s
   })
 }
 
-export const rosterAssessmentQuery = (source: AssessmentSource, client: QueryClient, ready: boolean) => {
+export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryClient, ready: boolean) => {
   const queryKey = ['roster-assessment', source.source, source.id]
   return queryOptions({
     queryKey,
     queryFn: async ({ signal }) => {
-      const status = await readRosterAssessment({ data: source, signal })
+      const status = await readRosterAssessment({ data: await assessmentRequest(source), signal })
       if (!status || status.current) return status
       const previous = client.getQueryData<typeof status>(queryKey)
       return { ...status, review: previous?.review ?? null }
     },
     enabled: ready,
     staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.waitingForSave && query.state.dataUpdateCount < 5 ? 1500 : false),
     gcTime: 60 * 60_000,
   })
 }
