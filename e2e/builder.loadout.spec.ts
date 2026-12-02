@@ -868,6 +868,7 @@ async function plagueMarineVariants(page: Page) {
   const icon = loadout.getByRole('button', { name: 'Icon of Despair (Aura)', exact: true })
   await waitForRosterSave(page, () => icon.click())
   await expect(icon).toHaveAttribute('data-taken', 'true')
+  await expect(loadout.getByRole('button', { name: 'More Icon of Despair (Aura)' })).toHaveCount(0)
   await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
   await waitForRosterSave(page, () => page.getByRole('option', { name: 'Meltagun', exact: true }).click())
   await expect(loadout.getByLabel('Meltagun count')).toHaveText('1')
