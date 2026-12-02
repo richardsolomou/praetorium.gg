@@ -1040,7 +1040,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   it('reads a Grey Knights Ancient as the model carrying the banner', () => {
     const file = officialApp(
       'Grey Knights',
-      `Brotherhood Terminator Squad (140 Points)
+      `Brotherhood Terminator Squad (150 Points)
   • 1x Justicar
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
@@ -1053,7 +1053,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
 
-Paladin Squad (215 Points)
+Paladin Squad (230 Points)
   • 1x Paragon
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
@@ -1230,7 +1230,7 @@ Force de Frappe (2 000 Points)
 
 AUTRES FICHES TECHNIQUES
 
-Frimeurs (230 Points)
+Frimeurs (110 Points)
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`,
       'Flash Gitz',

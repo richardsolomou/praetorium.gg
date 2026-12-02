@@ -390,10 +390,10 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
  */
 export function printedWargearNote(loaded: VsLoaded, list: List, unit: TextRosterUnit, pick: RosterPick): UnplacedChoice | undefined {
   if (!pick.vs) return undefined
-  const reading = vsPrintReading(loaded, list, pick.entryId, unit, undefined, pick.vs.models as Counts)
+  const reading = vsPrintReading(loaded, list, pick.entryId, unit, undefined, pick.vs.models)
   if (!reading?.printsWargear) return undefined
   const { definitions, id, models } = reading
-  const held = vsBag(definitions, id, models, pick.vs.options as Selections)
+  const held = vsBag(definitions, id, models, pick.vs.options)
   const apart = reading.apart(held)
   if (!apart.size) return undefined
   const names = new Map<string, string>()

@@ -442,7 +442,7 @@ function withPrintNotes(
       pointsCurrent && points !== undefined && points !== unit.points
         ? { name: `${points} points`, reason: `it came in at ${unit.points} points` }
         : undefined,
-    ].filter((note) => note !== undefined)
+    ].filter((choice) => choice !== undefined)
     if (found.length) notes.set(print.label, [...(notes.get(print.label) ?? []), ...found])
   }
   return [...notes].map(([unit, choices]) => ({ unit, choices }))
