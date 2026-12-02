@@ -95,14 +95,14 @@ it('waits for the displayed roster contents before allowing an assessment', asyn
   await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 409 })
 })
 
-it('uses a model-selected simulation, shares simultaneous requests and restores cached results after undo', async () => {
+it('retries an invalid score, shares the result with simultaneous requests and restores it after undo', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const category = {
     score: 85,
     insight: 'Scouts cover the home objective.',
     evidence: 'mcp1',
-    measures: [{ label: 'Home coverage', score: 85, detail: 'Keep Scouts available for the home objective.', evidence: 'roster' }],
+    measures: [{ label: 'Home coverage', score: 85, detail: 'Keep Scouts available for the home objective.', evidence: 'mcp1' }],
   }
   const expected = {
     overall: 75,
@@ -110,12 +110,18 @@ it('uses a model-selected simulation, shares simultaneous requests and restores 
     categories: {
       control: category,
       mobility: category,
-      damage: { ...category, insight: 'Scouts average two wounds against a Rhino in cover at 18 inches.', evidence: 'mcp2' },
+      damage: {
+        ...category,
+        insight: 'Scouts average two wounds against a Rhino in cover at 18 inches.',
+        evidence: 'mcp2',
+        measures: [{ label: 'Shooting at a Rhino', score: 60, detail: 'Two wounds on average into cover at 18 inches.', evidence: 'mcp2' }],
+      },
       durability: category,
       resilience: {
         ...category,
         score: 45,
         insight: 'If the Scouts are lost, this roster has no other unit to cover their job.',
+        evidence: 'roster',
         measures: [{ label: 'Backup home unit', score: 45, detail: 'No replacement for the Scouts is listed.', evidence: 'roster' }],
       },
     },
@@ -158,7 +164,20 @@ it('uses a model-selected simulation, shares simultaneous requests and restores 
           },
         ],
       })
-    return Response.json({ choices: [{ message: { content: JSON.stringify(expected) } }] })
+    const firstScore = !body.includes('Use an evidence key exactly as listed.')
+    const categories = Object.fromEntries(
+      Object.entries(expected.categories).map(([key, { measures, ...grade }]) => {
+        const { label, detail, score: measureScore } = measures[0]!
+        return [key, { ...grade, label, detail, measureScore, evidence: firstScore && key === 'resilience' ? 'mcp4' : grade.evidence }]
+      }),
+    )
+    return Response.json({
+      choices: [
+        {
+          message: { content: JSON.stringify({ ...expected, categories }) },
+        },
+      ],
+    })
   })
   vi.stubGlobal('fetch', assess)
   const list = { ...roster, picks: [{ entryId: 'scouts', models: 5, choices: { weapon: 'shotgun' } }] }
@@ -188,7 +207,7 @@ it('uses a model-selected simulation, shares simultaneous requests and restores 
 
   sharedRoster.mockResolvedValue(list)
   await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })
-  expect(assess).toHaveBeenCalledTimes(2)
+  expect(assess).toHaveBeenCalledTimes(3)
   expect(assess.mock.calls[0]?.[1].body).not.toContain('player-entered text')
   expect(assess.mock.calls[1]?.[1].body).toContain('expectedWoundsLost')
   expect(simulateRosterMatchup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ units: list.picks }), scenario)
