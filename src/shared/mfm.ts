@@ -20,7 +20,7 @@ const unitSchema = z.object({
   groupTitle: z.string().optional(),
   legends: z.boolean().optional(),
   pricing: z.array(tierSchema),
-  /** `free` is how many of the item the unit carries free (`freeWargear`). */
+  /** `free` is how many of the item the unit carries free (`freeDefaultWargear`). */
   wargear: z
     .array(z.object({ item: z.string(), points: z.number().int().nonnegative(), free: z.number().int().positive().optional() }))
     .optional(),

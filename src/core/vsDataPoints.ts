@@ -50,7 +50,7 @@ const FREE_WARGEAR: Readonly<Record<string, Readonly<Record<string, number>>>> =
 }
 
 /** How many of the item `unit` carries free, which its VS Data wargear price leaves out. */
-export const freeWargear = (unit: string, item: string) => FREE_WARGEAR[unit]?.[item] ?? 0
+export const freeDefaultWargear = (unit: string, item: string) => FREE_WARGEAR[unit]?.[item] ?? 0
 
 /** The first snapshot that prices the reference: the update's own, then its Legends companion. */
 export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): PointsLookup {

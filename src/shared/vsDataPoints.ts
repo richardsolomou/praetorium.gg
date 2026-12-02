@@ -1,5 +1,5 @@
 import type { PointsCost, VsDataDefinitions } from '../core/vsDataConstruction'
-import { circumstance, costRowFor, freeWargear, pointsAt, sameName } from '../core/vsDataPoints'
+import { circumstance, costRowFor, freeDefaultWargear, pointsAt, sameName } from '../core/vsDataPoints'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
 
@@ -121,7 +121,7 @@ export function vsPointsIndex(
     }))
     const wargear = (row.wargear ?? []).flatMap((item) => {
       const points = priced(item.points)
-      const free = freeWargear(id, item.item)
+      const free = freeDefaultWargear(id, item.item)
       return points === null ? [] : [{ item: definitions.get('wargear', item.item)?.name ?? item.item, points, ...(free ? { free } : {}) }]
     })
     // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to
