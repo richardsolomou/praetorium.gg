@@ -151,7 +151,9 @@ export function useVariantCompare({
     if (!comparison && isOffline()) return 'offline'
     if (!builtAsSaved) return 'unbuilt'
     if (priceFailed) return 'unpriced'
-    // A read that failed, or found no group to read, says so even with an earlier or seeded read still on screen.
+    // A read that failed for want of a connection says so; one that failed otherwise, or found no group to read, says so even
+    // with an earlier or seeded read still on screen.
+    if (query.isError && isOffline()) return 'offline'
     if (query.isError || (query.isSuccess && query.data === null)) return 'failed'
     if (!comparison) return 'loading'
     // With no price of the open list yet, or only one from before a list was taken in whole, the marks wait for its price.

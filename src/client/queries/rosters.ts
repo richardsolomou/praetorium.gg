@@ -49,6 +49,7 @@ import {
   unitLoadouts,
   units,
 } from '../functions'
+import { isOffline } from '../offline/reads'
 import { inFamilies, savedRosterFamilies } from '../productSignals'
 import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
@@ -520,9 +521,9 @@ export const rosterVariantComparisonQuery = (id: string, against: string) =>
     queryKey: rosterVariantComparisonKey(id, against),
     queryFn: ({ signal }) => rosterVariantComparison({ data: { id, against }, signal }),
     staleTime: SSR_STALE_TIME,
-    // Offline, a held comparison stays on screen rather than failing a read that can't reach the server; it reads again on
-    // reconnect.
-    networkMode: 'online',
+    // Offline, a held comparison stays as it is rather than trying a read that can't reach the server.
+    refetchOnWindowFocus: () => !isOffline(),
+    refetchOnMount: () => !isOffline(),
   })
 
 export const rosterAccessQuery = (id: string) =>
