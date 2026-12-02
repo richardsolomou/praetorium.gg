@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.288.4 (2026-12-02)
+
+### Patch Changes
+
+- 2ba26dc: [rosters] Wolf Scouts, Pathfinder Teams and Stealth Battlesuits are now built as the official app prints them, with its sizes, weapon counts and wargear.
+
 ## 0.288.3 (2026-12-02)
 
 ### Patch Changes
