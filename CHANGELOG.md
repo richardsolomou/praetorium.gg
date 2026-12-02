@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.288.7 (2026-12-02)
+
+### Patch Changes
+
+- 4cabccf: [rosters] A limit on how many of a piece of wargear a unit can take now names the wargear, such as a Tempestus Command Squad taking at most 1 Hot-shot laspistol and Medi-pack, instead of naming its option groups.
+- a0d5847: [rosters] A Tempestus Command Squad, Plague Marines, Deathwing Terminators and squads like them now list the models keeping their weapon, a group for each weapon swapped in, and each specialist such as a Master Vox once, with what counts toward the squad's limit on swaps.
+
 ## 0.288.6 (2026-12-02)
 
 ### Patch Changes
