@@ -1,4 +1,5 @@
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
+import { same } from './vsDataModelNames'
 import { leaves } from './wargearSpellings'
 
 /**
@@ -61,6 +62,49 @@ export function vsBag(definitions: VsDataDefinitions, unit: string, models: Coun
     }
   }
   return bag
+}
+
+/** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
+export function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
+  const kinds = new Map<string, Bag>()
+  const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
+  const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
+  for (const model of definitions.modelsOf(unit))
+    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), into(kindOf(model.id)))
+  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, into(''))
+  for (const [optionId, chosen] of Object.entries(selections)) {
+    const option = definitions.get('roster-option', optionId)
+    const bag = into(kindOf(option?.data.carrier))
+    for (const [choice, n] of Object.entries(chosen)) {
+      leaves(definitions, choice, n, bag)
+      for (const [id, m] of Object.entries(option?.data.replaces ?? {})) leaves(definitions, id, -m * n, bag)
+    }
+  }
+  return kinds
+}
+
+/**
+ * Of equally few valid selections, the first in `sorted` order where each arms every kind of model alike, so which is
+ * taken changes nothing the unit fields; undefined where two arm a kind differently.
+ */
+export function alikeFirst(
+  definitions: VsDataDefinitions,
+  unit: string,
+  models: Counts,
+  defaults: Selections,
+  candidates: readonly Selections[],
+) {
+  const armed = (selections: Selections) =>
+    JSON.stringify(
+      [...vsByKind(definitions, unit, models, joined(defaults, selections))]
+        .map(([kind, bag]) => [kind, [...bag].toSorted(([a], [b]) => byId(a, b))] as const)
+        .filter(([, bag]) => bag.length)
+        .toSorted(([a], [b]) => byId(a, b)),
+    )
+  const first = candidates[0] && armed(candidates[0])
+  return first !== undefined && candidates.every((selections) => armed(selections) === first)
+    ? candidates.toSorted((a, b) => byId(sorted(a), sorted(b)))[0]
+    : undefined
 }
 
 /** Each selection the unit can make, or take back from its defaults, in option, wargear and direction order. */
