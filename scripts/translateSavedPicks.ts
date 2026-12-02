@@ -382,6 +382,7 @@ function translate({
     const bs = bsByKind(definitions, built.selection, loaded.index, unit, (name) =>
       specials.has(wargearKey(name)) ? null : vsSpelling(name, known),
     )
+    for (const bag of bs.values()) withoutCarried(bag, known)
     const count = (kinds: Map<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
     const placed = (kinds: Map<string, Bag>, entries: readonly [string, string][]) =>
       entries.every(([kind, item]) => count(kinds, kind, item) >= count(bs, kind, item))
