@@ -1306,9 +1306,19 @@ function textRosterPick(
   const namedForUnit = (name: string) => !respelled.has(spellingKey(name)) && ownNames.some((own) => name.startsWith(`${own} `))
   const statedModels = [...stated].reduce((total, [name, count]) => total + (models.has(name) || namedForUnit(name) ? count : 0), 0)
   // Only a stated size counts: an export that prints no model count leaves one to be inferred from its weapons, and
-  // "1x" counts one entry of any size. The official app's model lines state one.
+  // "1x" counts one entry of any size. The official app's model lines, the counted lines others sit under, state one
+  // where each names a model of the unit; one that does not, as a Devastator Squad's "Devastator", leaves the size unread.
+  const heads = new Set(unit.selections.flatMap((selection) => (selection.model ? [normalized(selection.model)] : [])))
+  const headModels = unit.selections.reduce(
+    (total, selection) => total + (!selection.model && heads.has(normalized(selection.name)) ? selection.count : 0),
+    0,
+  )
   const statedSize =
-    unit.models !== undefined && unit.models !== null && unit.models !== 1 ? unit.models : appFirst ? statedModels || undefined : undefined
+    unit.models !== undefined && unit.models !== null && unit.models !== 1
+      ? unit.models
+      : appFirst && headModels && headModels === statedModels
+        ? headModels
+        : undefined
   // Model lines size the unit; without them, its most numerous wargear stands in, except in the official app's own
   // export, which names the models of any unit of more than one, so a unit it prints without them fields one.
   const flat = !unit.selections.some((selection) => selection.model)
