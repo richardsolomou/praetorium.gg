@@ -7,6 +7,7 @@ import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { agentPoolWork } from './agentPoolWork'
 import { app } from './app'
+import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
 import { activeReferenceCorpus } from './referenceApi'
 import { factionDatasheets } from './referenceService'
@@ -21,12 +22,27 @@ Assess this Warhammer 40,000 roster using only the supplied evidence. Give three
 const PROMPT_BYTES = 24_000
 const OUTPUT_TOKENS = 512
 const DAILY_RUNS = 50
+const DAILY_RUNS_PER_ADDRESS = 5
 const CACHE_SIZE = 256
 const limitGeneration = fixedWindowRateLimit('Too many roster assessments. Try again in a minute.', 2)
 
 const reviews = new RecentlyUsed<string, string>(CACHE_SIZE)
 const pending = new Map<string, Promise<string>>()
-let budget = { day: 0, used: 0 }
+let budget = { day: 0, used: 0, addresses: new Map<string, number>() }
+
+function dailyBudget() {
+  const day = Math.floor(Date.now() / 86_400_000)
+  if (budget.day !== day) budget = { day, used: 0, addresses: new Map() }
+  return budget
+}
+
+function checkBudget(address: string) {
+  const today = dailyBudget()
+  if (today.used >= DAILY_RUNS) throw new Response('Today’s roster assessments have been used. Try again tomorrow.', { status: 429 })
+  if ((today.addresses.get(address) ?? 0) >= DAILY_RUNS_PER_ADDRESS)
+    throw new Response('You’ve reached today’s assessment limit. Try again tomorrow.', { status: 429 })
+  return today
+}
 
 function configuration() {
   const account = process.env.ROSTER_AI_ACCOUNT_ID
@@ -65,7 +81,7 @@ export async function rosterAssessmentStatus(source: AssessmentSource) {
   const current = await assessmentInput(source)
   if (!current) return null
   const review = reviews.get(current.key) ?? null
-  return { review, current: review !== null }
+  return { review, current: review !== null, quotaSpent: dailyBudget().used >= DAILY_RUNS }
 }
 
 const summaryText = (summary: Parameters<typeof servedRuleSummary>[0] | null | undefined) =>
@@ -114,7 +130,14 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     })
   const evidence = {
     roster: {
-      ...roster,
+      faction: roster.faction,
+      detachments: roster.detachments,
+      dispositions: roster.dispositions,
+      limit: roster.limit,
+      pointsBudget: roster.pointsBudget,
+      points: roster.points,
+      legalityProblems: roster.problems.length,
+      uncheckedRestrictions: roster.unchecked.length,
       units: roster.units.map((unit) => {
         const carrier = units[unit.entry - 1]?.embarkedIn
         return { ...unit, embarkedInEntry: carrier === undefined ? undefined : carrier + 1 }
@@ -141,22 +164,24 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
 }
 
 const responseSchema = z.object({
-  result: z.object({ choices: z.tuple([z.object({ message: z.object({ content: z.string().trim().min(1).max(5_000) }) })]) }),
+  result: z.object({
+    choices: z.tuple([z.object({ finish_reason: z.string().optional(), message: z.object({ content: z.string().max(5_000) }) })]),
+  }),
 })
 
 async function generate(
   source: AssessmentSource,
   current: NonNullable<Awaited<ReturnType<typeof assessmentInput>>>,
   config: NonNullable<ReturnType<typeof configuration>>,
+  address: string,
 ) {
   const evidence = await assessmentEvidence(current.input)
   // Evidence can take several seconds to calculate. Check publication and the revision again before sending it.
   if ((await assessmentInput(source))?.key !== current.key)
     throw new Response('This roster changed. Reopen its assessment and try again.', { status: 409 })
-  const day = Math.floor(Date.now() / 86_400_000)
-  if (budget.day !== day) budget = { day, used: 0 }
-  if (budget.used >= DAILY_RUNS) throw new Response('Today’s roster assessments have been used. Try again tomorrow.', { status: 429 })
-  budget.used++
+  const today = checkBudget(address)
+  today.used++
+  today.addresses.set(address, (today.addresses.get(address) ?? 0) + 1)
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.account)}/ai/run/${MODEL}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
@@ -169,11 +194,13 @@ async function generate(
     }),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => null)
-  if (response?.status === 429) throw new Response('Today’s roster assessments have been used. Try again tomorrow.', { status: 429 })
+  if (response?.status === 429) throw new Response('The assessment service is at its limit right now. Try again later.', { status: 429 })
   if (!response?.ok) throw new Response('The roster assessment service is unavailable right now.', { status: 503 })
   const result = responseSchema.safeParse(await response.json().catch(() => null))
   if (!result.success) throw new Response('The assessment could not be read. Try again later.', { status: 503 })
-  const review = result.data.result.choices[0].message.content
+  const choice = result.data.result.choices[0]
+  const review = choice.message.content.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim()
+  if (!review || choice.finish_reason === 'length') throw new Response('The assessment did not finish. Try again later.', { status: 503 })
   reviews.set(current.key, review)
   return review
 }
@@ -183,15 +210,18 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   const current = config && (await assessmentInput(source))
   if (!config || !current) throw new Response('This roster is unavailable for assessment.', { status: 404 })
   const cached = reviews.get(current.key)
-  if (cached) return cached
+  if (cached) return { review: cached, current: true, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
   let work = pending.get(current.key)
   if (!work) {
     if (pending.size >= 2) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
-    if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
-    work = generate(source, current, config).finally(() => pending.delete(current.key))
+    const address = clientAddress(request) || 'unknown'
+    checkBudget(address)
+    work = generate(source, current, config, address).finally(() => pending.delete(current.key))
     pending.set(current.key, work)
   }
   const review = await work
-  if (!(await publicRoster(source))) throw new Response('This roster is unavailable for assessment.', { status: 404 })
-  return review
+  const latest = await assessmentInput(source)
+  if (!latest) throw new Response('This roster is unavailable for assessment.', { status: 404 })
+  return { review, current: latest.key === current.key, quotaSpent: dailyBudget().used >= DAILY_RUNS }
 }

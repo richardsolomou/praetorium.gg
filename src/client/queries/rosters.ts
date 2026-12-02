@@ -3,6 +3,7 @@ import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions 
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
+import type { AssessmentSource } from '../../contracts/rosterAssessment'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
@@ -35,6 +36,7 @@ import {
   loadoutDatasheets,
   priceRoster,
   rosterGrades,
+  readRosterAssessment,
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
@@ -437,6 +439,22 @@ export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly s
     queryFn: ({ signal }) => unitBattleDetails({ data, signal }),
     enabled: Boolean(catalogueId) && data.entryIds.length > 0,
     staleTime: referenceStaleTime,
+  })
+}
+
+export const rosterAssessmentQuery = (source: AssessmentSource, client: QueryClient, ready: boolean) => {
+  const queryKey = ['roster-assessment', source.source, source.id]
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const status = await readRosterAssessment({ data: source, signal })
+      if (!status || status.current) return status
+      const previous = client.getQueryData<typeof status>(queryKey)
+      return { ...status, review: previous?.review ?? null }
+    },
+    enabled: ready,
+    staleTime: 0,
+    gcTime: 60 * 60_000,
   })
 }
 
