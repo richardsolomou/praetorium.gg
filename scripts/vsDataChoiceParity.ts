@@ -859,10 +859,10 @@ for (const [unitId, { catalogueId, entryId }] of listing) {
     }
     // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
     const ownAbilities = (unit: VsRosterUnit) => {
-      const rules = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
       return new Set(
         combatSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
-          ability.vsDataId && rules.has(ability.vsDataId) ? [ability.name] : [],
+          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
         ) ?? [],
       )
     }
@@ -890,10 +890,10 @@ for (const [unitId, { catalogueId, entryId }] of listing) {
      * leaving out only the abilities its selected wargear's own records bring.
      */
     const agrees = (unit: VsRosterUnit, catalogue: string) => {
-      const vs = sheetOf(vsPickOf(unit))
-      if (vs === catalogue) return true
+      const built = sheetOf(vsPickOf(unit))
+      if (built === catalogue) return true
       const own = ownAbilities(unit)
-      if (agreesApart(unit, vs, catalogue, own)) return true
+      if (agreesApart(unit, built, catalogue, own)) return true
       const base = putBack(unit)
       if (!base?.changes.length || (base.key !== catalogue && !agreesApart(unit, base.key, catalogue, own))) return false
       statChanges.push(...base.changes)
