@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.289.2 (2026-12-02)
+
+### Patch Changes
+
+- 98238eb: [rosters] A variant no longer counts a unit as a changed loadout when only its nickname or note differs from its base.
+
 ## 0.289.1 (2026-12-02)
 
 ### Patch Changes
