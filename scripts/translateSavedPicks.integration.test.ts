@@ -27,6 +27,7 @@ const picks = [
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('translating saved picks the builder saved as VS Data', () => {
   let rows: { pick: number; outcome: string; key?: string }[]
   let frozen: Record<string, unknown>
+  let live: string[]
 
   beforeAll(() => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-picks-'))
@@ -54,8 +55,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('translatin
       .readFileSync(path.join(work, 'data-dev/saved-pick-translations.ndjson'), 'utf8')
       .split('\n')
       .map((line) => JSON.parse(line) as { pick: number; outcome: string; key?: string })
-    frozen = (JSON.parse(fs.readFileSync(path.join(work, SAVED_PICKS_RUN), 'utf8')) as { translations: { picks: Record<string, unknown> } })
-      .translations.picks
+    const run = JSON.parse(fs.readFileSync(path.join(work, SAVED_PICKS_RUN), 'utf8')) as {
+      live: string[]
+      translations: { picks: Record<string, unknown> }
+    }
+    frozen = run.translations.picks
+    live = run.live
     fs.rmSync(work, { recursive: true })
   }, 600_000)
 
@@ -65,5 +70,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('translatin
 
   it('freezes only the translation of the catalogue pick it shares a key with', () => {
     expect(Object.keys(frozen)).toEqual([rows.find((row) => row.pick === 1)?.key])
+  })
+
+  it('keeps a key live only for a catalogue pick', () => {
+    expect(live).toEqual([rows.find((row) => row.pick === 1)?.key])
   })
 })
