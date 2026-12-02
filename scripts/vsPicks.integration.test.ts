@@ -152,11 +152,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     expect(units[0]!.fixedEnhancements).toContainEqual(expect.objectContaining({ name: 'Animus Damper', points: 35 }))
   })
 
-  describe('the keywords its wargear grants', () => {
-    const keywordsOf = (faction: string, unit: string, vs: RosterPick['vs']) => {
+  describe('the keywords its wargear and upgrades grant', () => {
+    const keywordsOf = (faction: string, unit: string, vs: RosterPick['vs'], detachment?: string) => {
       const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
       const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
-      const detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
+      const options = loaded.detachments.get(catalogueId)!.options
+      const detachmentIds = [(detachment ? options.find((option) => option.name === detachment) : options[0])!.id]
       const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }
       return calculateRosterPrice(roster, loaded, rules)!.units[0]!.keywords
     }
@@ -172,6 +173,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     it('gives Hellions with a Phantasm Grenade Launcher Smoke and Grenades', () => {
       const vs = { models: {}, options: { 'drukhari.hellions.helliarch-wargear-2': { 'drukhari.hellions.phantasm-grenade-launcher': 1 } } }
       expect(keywordsOf('Drukhari', 'drukhari.hellions', vs)).toEqual(expect.arrayContaining(['Smoke', 'Grenades']))
+    })
+
+    it('gives a Wazbom Blastajet with the Flyboss upgrade Character', () => {
+      const vs = { models: {}, options: {}, enhancement: 'orks.flyboyz.flyboss-upgrade' }
+      expect(keywordsOf('Orks', 'orks.wazbom-blastajet', vs, 'Flyboyz')).toContain('Character')
     })
   })
 
