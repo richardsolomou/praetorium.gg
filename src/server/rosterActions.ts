@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import type { copyRosterSchema, rosterArchiveSchema, rosterVisibilitySchema, saveRosterSchema } from '../contracts/schemas'
 import { app } from './app'
 import { captureMutation } from './mutationTelemetry'
-import { captureRosterCreated } from './rosterTelemetry'
+import { captureRosterCreated, rosterVariantProperties } from './rosterTelemetry'
 import { copySavedRoster, saveOwnedRoster } from './saveOwnedRoster'
 
 /** Roster writes and their captures, shared by the builder's handlers and the account agent tools. */
@@ -25,8 +25,10 @@ export const rosterActions = {
     return { id: copied.id, visibility: copied.data.visibility }
   },
   async delete(owner: string, id: string) {
+    // Read before the delete, while the list still counts in its group.
+    const variant = await rosterVariantProperties(id, { owner })
     await app().service.rosterService.deleteRoster(owner, id)
-    captureMutation(owner, 'roster_deleted')
+    captureMutation(owner, 'roster_deleted', variant)
   },
   async setArchived(owner: string, data: z.infer<typeof rosterArchiveSchema>) {
     const saved = await app().service.rosterService.setRosterArchived(owner, data.id, data.archived)

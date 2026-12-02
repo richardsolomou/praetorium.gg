@@ -3,9 +3,37 @@ import type { Command } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
 
-const mocks = vi.hoisted(() => ({ capture: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  capture: vi.fn(),
+  // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
+  rosters: new Map([
+    ['base', { id: 'base', userId: 'player', baseRosterId: null }],
+    ['their-base', { id: 'their-base', userId: 'opponent', baseRosterId: null }],
+    ['alone', { id: 'alone', userId: 'player', baseRosterId: null }],
+    ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
+  ]),
+  groups: new Map([
+    ['player/base', ['base', 'base-variant']],
+    ['opponent/their-base', ['their-base', 'their-variant']],
+    ['player/alone', ['alone']],
+    ['opponent/deleted-base', ['orphan']],
+  ]),
+}))
 vi.mock('./app', () => ({
   app: () => ({
+    repository: {
+      roster: async (id: string) => {
+        if (id === 'unreadable') throw new Error('read failed')
+        return mocks.rosters.get(id)
+      },
+    },
+    service: {
+      rosterService: {
+        // Like the real read, a group comes back only from its owner's library.
+        rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
+          (mocks.groups.get(`${userId}/${roster.baseRosterId ?? roster.id}`) ?? []).map((id) => ({ id })),
+      },
+    },
     telemetry: {
       posthog: {
         capture: (message: { distinctId: string; event: string; properties?: object }) =>
@@ -95,4 +123,99 @@ it('reports no finish for an ending command the battle did not finish on', async
   await captureBattleCommand('player', 'battle-id', { kind: 'end-battle', reason: 'conceded', concededBy: 'player' }, appended, 1, 'sync')
 
   expect(finishes()).toEqual([])
+})
+
+it('counts the armies a battle begins with by the saved lists they were fielded from, without naming a list', async () => {
+  // The opponent's base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
+  const rosters = [
+    { name: 'List', text: '', id: 'their-base', built: {} },
+    { name: 'List', text: '', id: 'orphan', built: {} },
+    { name: 'List', text: '', id: 'deleted', built: {} },
+    { name: 'List', text: '', id: 'alone' },
+  ]
+  const view = {
+    settings: { playerCount: 4, limit: 2000, manual: false },
+    players: rosters.map((roster, at) => ({ id: `player-${at}`, automated: false, roster })),
+    sealedEventToken: null,
+    round: 1,
+  } as unknown as BattleView
+
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    { kind: 'begin-battle', firstPlayerId: 'player' },
+    { ...appended, screen: { view } },
+    1,
+    'direct',
+  )
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    player_count: 4,
+    automated_seats: 0,
+    guest_seats: 0,
+    limit: 2000,
+    manual: false,
+    sealed_event: false,
+    refereed: false,
+    round: 1,
+    saved_armies: 2,
+    variant_armies: 1,
+    armies_with_variants: 1,
+    delivery: 'direct',
+  })
+})
+
+it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {
+  const view = {
+    settings: { playerCount: 2, limit: 2000, manual: false },
+    players: ['their-base', 'unreadable'].map((id, at) => ({
+      id: `player-${at}`,
+      automated: false,
+      roster: { name: 'List', text: '', id, built: {} },
+    })),
+    sealedEventToken: null,
+    round: 1,
+  } as unknown as BattleView
+
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    { kind: 'begin-battle', firstPlayerId: 'player' },
+    { ...appended, screen: { view } },
+    1,
+    'direct',
+  )
+
+  const started = mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]
+  for (const count of ['saved_armies', 'variant_armies', 'armies_with_variants']) expect(started).not.toHaveProperty(count)
+})
+
+it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
+  const command = { kind: 'attach-roster', roster: { name: 'List', text: '', id: 'base', built: { units: [] } } } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    variant: false,
+    has_variants: true,
+    variant_group_size: 2,
+    delivery: 'direct',
+  })
+})
+
+it('says nothing of the variants of a list a friend lent', async () => {
+  const lentBy = { id: 'opponent', name: 'Opponent' }
+  const command = {
+    kind: 'attach-roster',
+    roster: { name: 'List', text: '', id: 'their-base', built: { units: [] }, lentBy },
+  } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    delivery: 'direct',
+  })
 })
