@@ -20,11 +20,18 @@ export async function variantDifferences(userId: string, rosters: readonly Compa
 }
 
 async function named(base: Compared, variant: Compared): Promise<NamedRosterDifferences> {
-  const { added, removed, ...rest } = rosterDifferences(base, variant)
+  const { added, removed, changed, ...rest } = rosterDifferences(base, variant)
   const [before, after] = await Promise.all([app().catalogueFor(base.catalogueId), app().catalogueFor(variant.catalogueId)])
   const name = (loaded: typeof before) => (unit: RosterUnitChange) => ({
     name: loaded?.index.definitions.get(unit.entryId)?.name ?? unit.entryId,
     count: unit.count,
   })
-  return { ...rest, baseId: base.id, baseName: base.name, added: added.map(name(after)), removed: removed.map(name(before)) }
+  return {
+    ...rest,
+    baseId: base.id,
+    baseName: base.name,
+    added: added.map(name(after)),
+    removed: removed.map(name(before)),
+    changed: changed.map(name(after)),
+  }
 }

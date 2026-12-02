@@ -16,6 +16,7 @@ import {
 import { childFolders, folderAndInside, folderPath, ROSTER_FOLDER_DEPTH_MAX, type RosterFolder } from '../../../core/rosterFolders'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { NESTED_ROWS } from './builder/AttachedUnitBlock'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { currentRulesFor } from '../../../core/currentRules'
@@ -92,7 +93,8 @@ import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
-import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
+import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -433,6 +435,20 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
+    // A variant is named by its place in its whole group, as the editor's Variants panel names it, whatever the library sorts,
+    // pages or archives onto another card.
+    const key = head.roster.baseRosterId ?? head.roster.id
+    const group = orderVariantGroup(
+      saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
+      key,
+    )
+    const placeOf = (roster: SavedRoster) => group.findIndex((member) => member.id === roster.id)
+    // Listed in their order in the group, as they are numbered, whatever order the library sorts the cards in.
+    const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
+    const headingOf = (roster: SavedRoster) => {
+      const at = placeOf(roster)
+      return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
+    }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
       <RosterRow
         key={roster.id}
@@ -460,6 +476,7 @@ export function RosterLibraryPage({
         onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
+        variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
       />
     )
     return variants.length ? (
@@ -469,7 +486,13 @@ export function RosterLibraryPage({
         className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
       >
         {row(head, 'base')}
-        {variants.map((variant) => row(variant, 'variant'))}
+        {/*
+         * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
+         * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
+         */}
+        <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+          {numbered.map((variant) => row(variant, 'variant'))}
+        </div>
         {detachingFrom === head.roster.id ? (
           <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
         ) : null}

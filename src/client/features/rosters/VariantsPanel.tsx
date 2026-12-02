@@ -5,23 +5,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { variantName } from '../../../core/rosterVariants'
+import { renamedVariant } from '../../../core/rosterVariants'
 import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
 import { type Comparison, type Member, memberLabel, summaryOf } from './variantCompare'
 
 const TONE = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
-
-/** Whether a variant's name is the player's own rather than the one it was made with; the base's name is the group's. */
-const renamed = (variants: readonly RosterVariant[], index: number) =>
-  index > 0 &&
-  !variants[index]!.automaticName &&
-  variants[index]!.name !==
-    variantName(
-      variants[0]!.name,
-      variants.slice(0, index).map((variant) => variant.name),
-    )
 
 function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
@@ -98,7 +88,7 @@ export function VariantsPanel({
         </span>
         <Points member={comparison?.members.find((member) => member.id === variant.id)} />
       </span>
-      {renamed(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
+      {renamedVariant(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
     </>
   )
   // A large group is compared across the lists the read chose; the rest stay reachable from the list compared with.
@@ -162,6 +152,7 @@ export function VariantsPanel({
 /** What the strip says beside the list compared with while nothing can be marked against it yet, or at all. */
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
+  if (status === 'offline') return <output>Comparing with another list needs a connection.</output>
   if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
   if (status === 'unbuilt') return <output>Can't compare this list until its reset choices are fixed.</output>
   if (status === 'unpriced')
@@ -221,28 +212,23 @@ export function CompareStrip({
       data-print-hide
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
-      {status === 'offline' ? (
-        <span>Comparing with another list needs a connection.</span>
-      ) : (
-        <>
-          <span className="flex items-center gap-2">
-            Showing changes from
-            <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
-              <SelectTrigger size="sm" aria-label="Showing changes from">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {choices.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </span>
-          <StatusNote status={status} label={label} onRetry={onRetry} />
-        </>
-      )}
+      {/* Offline the picker stays, so a list already read can still be chosen, beside a note that others need a connection. */}
+      <span className="flex items-center gap-2">
+        Showing changes from
+        <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
+          <SelectTrigger size="sm" aria-label="Showing changes from">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </span>
+      <StatusNote status={status} label={label} onRetry={onRetry} />
       <span className="ml-auto flex items-center gap-1">
         {panelShown ? null : (
           <Button variant="ghost" size="sm" onClick={onShowPanel}>

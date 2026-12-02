@@ -48,11 +48,11 @@ export const rosterRowFrame: Record<RosterRowLayout, string> = {
   variant: 'border-t border-edge py-1.5 pl-3 hover:bg-raised',
 }
 
-/** The library rules its lists apart with hairlines, so a row is only its hover, and a variant sits indented under its base's name. */
+/** The library rules its lists apart with hairlines, so a row is only its hover; a variant hangs off its base's line. */
 const libraryRowFrame: Record<RosterRowLayout, string> = {
   card: 'py-1.5 hover:bg-raised',
   base: 'py-1.5 hover:bg-raised',
-  variant: 'py-0.5 pl-12 hover:bg-raised',
+  variant: 'py-0.5 hover:bg-raised',
 }
 
 /** What a row's menus act on, drawn by `RosterActionItems` in whichever menu opened. */
@@ -95,6 +95,7 @@ export function RosterRow({
   onMove,
   dragId,
   variantOf,
+  variantHeading,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -129,6 +130,8 @@ export function RosterRow({
   dragId?: string
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
+  /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
+  variantHeading?: string
 }) {
   const title = rosterTitle(roster, faction, label)
   const items: RosterActionRow = {
@@ -184,6 +187,7 @@ export function RosterRow({
             differences={differences}
             showVisibility={showVisibility}
             updates={updates}
+            heading={variantHeading}
           />
         ) : (
           <RosterSummary

@@ -7,6 +7,7 @@ import {
   unitsByDatasheet,
   unitsOn,
 } from '../../../core/variantComparison'
+import { extraOf } from '../../../core/rosterDifferences'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
 import { countLabel } from '../../text'
@@ -106,15 +107,13 @@ export function rosterMarks(
   return { byKey, removed }
 }
 
-/** Each name of `from` beyond as many times as `than` holds it. */
-function extraOf(from: readonly string[], than: readonly string[]) {
-  const left = [...than]
-  return from.filter((name) => {
-    const at = left.indexOf(name)
-    if (at !== -1) left.splice(at, 1)
-    return at === -1
-  })
-}
+/** The words for a setup change that names nothing, shared by the Variants panel and the library's variant rows. */
+export const SETUP_WORDS = {
+  faction: 'Faction changed',
+  version: 'Rules version changed',
+  disposition: 'Disposition changed',
+  rules: 'Format rules changed',
+} as const
 
 /** The setup a list changes from the base's, in a few words each. */
 function setupParts(member: Member, base: Member) {
@@ -123,12 +122,9 @@ function setupParts(member: Member, base: Member) {
   const gained = extraOf(member.detachments, base.detachments).map((name) => `+ ${name}`)
   const dropped = extraOf(base.detachments, member.detachments).map((name) => `− ${name}`)
   const said = {
-    faction: 'Faction changed',
-    version: 'Rules version changed',
+    ...SETUP_WORDS,
     size: `${member.budget} points`,
     detachment: `Detachment: ${[...gained, ...dropped].join(', ') || member.detachments.join(' + ') || 'none'}`,
-    disposition: 'Disposition changed',
-    rules: 'Format rules changed',
   }
   return member.setup.map((change) => said[change])
 }

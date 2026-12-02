@@ -34,7 +34,12 @@ describe('how a variant differs from its base', () => {
 
   it('counts a unit with different choices as a changed loadout rather than a swap', () => {
     const tesla = { ...immortals, choices: { weapon: 'tesla' } }
-    expect(rosterDifferences(list([immortals]), list([tesla]))).toMatchObject({ added: [], removed: [], loadouts: 1 })
+    expect(rosterDifferences(list([immortals]), list([tesla]))).toMatchObject({
+      added: [],
+      removed: [],
+      loadouts: 1,
+      changed: [{ entryId: 'immortals', count: 1 }],
+    })
   })
 
   it('reads the same choices written in another key order as unchanged', () => {
@@ -123,13 +128,16 @@ describe('how a variant differs from its base', () => {
     expect(sameRoster(rosterDifferences(list([warriors]), list([{ ...warriors, catalogueId: 'necrons' }])))).toBe(true)
   })
 
-  it('names the detachment copy a variant gains and drops, and reads format rules saved twice as the same rules', () => {
+  it('names the detachment copy a variant gains and drops', () => {
     expect(
       rosterDifferences(
         list([], { detachmentIds: ['awakened', 'awakened', 'hypercrypt'] }),
         list([], { detachmentIds: ['awakened', 'hypercrypt', 'hypercrypt'] }),
       ).detachments,
     ).toMatchObject({ added: ['hypercrypt'], removed: ['awakened'] })
+  })
+
+  it('reads format rules saved twice as the same rules', () => {
     expect(rosterDifferences(list([], { waivedRules: ['warlord', 'warlord'] }), list([], { waivedRules: ['warlord'] })).setup).toEqual([])
   })
 

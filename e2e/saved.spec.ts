@@ -230,9 +230,9 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await page.goto('/rosters')
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
   await expect(second).toHaveAttribute('data-variant', 'true')
-  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  await second.locator('[data-slot="tooltip-trigger"]').hover()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Lychguard')
+  // A variant in the library is named by its place in its group and reads its changes as the Variants panel does.
+  await expect(second.locator('[data-slot="variant-heading"]')).toHaveText('Variant 2')
+  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText('+ Lychguard')
   await expect
     .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))
     .toEqual(['Dynasty 2k', 'Dynasty 2k · 2', 'Another list'])
@@ -243,11 +243,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(baseDetails).toHaveText(/1 unit · updated/, { useInnerText: true })
   await page.setViewportSize(PHONE)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  // A chip breaks onto a second line inside itself when the row leaves it too little room.
-  const chipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...chipHeights)).toBeLessThan(30)
+  // A variant's changes keep to one line, cut short rather than wrapping when the row leaves them too little room.
+  const lineHeights = await page
+    .locator('[data-variant] [data-slot="roster-differences"]')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
+  expect(Math.max(...lineHeights)).toBeLessThan(30)
   await screenshot(page, 'roster-variants-library-phone.png', { fullPage: true })
   await page.setViewportSize({ width: 1440, height: 900 })
 
@@ -305,10 +305,10 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(third).toHaveAttribute('data-variant', 'true')
   await expect(third.locator('[data-slot="roster-differences"]')).toContainText('Skyshroud Spearhead')
   await page.setViewportSize(PHONE)
-  const variantChipHeights = await page
-    .locator('[data-variant] .chip')
-    .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().height))
-  expect(Math.max(...variantChipHeights)).toBeLessThan(30)
+  const variantLineHeights = await page
+    .locator('[data-variant] [data-slot="roster-differences"]')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
+  expect(Math.max(...variantLineHeights)).toBeLessThan(30)
   // A phone puts a base's name beside its points, and its chips on a line running beneath them.
   const baseRow = page.locator('[data-roster="Dynasty 2k"]')
   const baseName = await baseRow.getByText('Dynasty 2k', { exact: true }).boundingBox()
