@@ -5,14 +5,16 @@ import { captureBattleCommand } from './battleTelemetry'
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
-  // A base with one variant, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
+  // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
   rosters: new Map([
     ['base', { id: 'base', userId: 'player', baseRosterId: null }],
+    ['their-base', { id: 'their-base', userId: 'opponent', baseRosterId: null }],
     ['alone', { id: 'alone', userId: 'player', baseRosterId: null }],
     ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
   ]),
   groups: new Map([
     ['player/base', ['base', 'base-variant']],
+    ['opponent/their-base', ['their-base', 'their-variant']],
     ['player/alone', ['alone']],
     ['opponent/deleted-base', ['orphan']],
   ]),
@@ -119,9 +121,9 @@ it('reports no finish for an ending command the battle did not finish on', async
 })
 
 it('counts the armies a battle begins with by the saved lists they were fielded from, without naming a list', async () => {
-  // A list fielded from a base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
+  // The opponent's base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
   const rosters = [
-    { name: 'List', text: '', id: 'base', built: {} },
+    { name: 'List', text: '', id: 'their-base', built: {} },
     { name: 'List', text: '', id: 'orphan', built: {} },
     { name: 'List', text: '', id: 'deleted', built: {} },
     { name: 'List', text: '', id: 'alone' },

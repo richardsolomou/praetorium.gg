@@ -33,8 +33,7 @@ const savedSource = (roster: { id?: string; built?: unknown } | null | undefined
 
 async function variantProperties(userId: string, command: Command, view: BattleView | undefined) {
   // Only the list of the player it is fielded for, so a lent list does not credit its borrower with the lender's variants.
-  if (command.kind === 'attach-roster')
-    return rosterVariantProperties(savedSource(command.roster), { owner: command.playerId ?? userId })
+  if (command.kind === 'attach-roster') return rosterVariantProperties(savedSource(command.roster), { owner: command.playerId ?? userId })
   if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => savedSource(player.roster)))
   return {}
 }
