@@ -142,6 +142,16 @@ function labelled(box: ChoiceBox): ChoiceBox {
   }
 }
 
+/**
+ * The lines a group in a box says over its rows: `head` above them all, naming its place, and `cap` above the rows it
+ * counts. One line says both, unless rows it does not count, as a whole-squad swap, come between them.
+ */
+export function groupLines({ line, rows }: ChoiceGroup): { head: CapLine | null; cap: CapLine | null } {
+  if (!line?.label) return { head: null, cap: line }
+  const parted = Boolean(line.text && rows.some((row) => row.mode !== 'step' && row.mode !== 'toggle'))
+  return parted ? { head: { ...bare(''), label: line.label }, cap: { ...line, label: undefined } } : { head: line, cap: null }
+}
+
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
   const bodies = modelCount(model, choices)
@@ -428,11 +438,10 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
       const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
       const shared = [...among(option, inSwap && swap!), ...among(option, addOn)]
       const form = inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null
-      // Taken, it says the place of the form it is taken in; untaken, every place it can go.
-      const offering = form === 'swap' ? [swap!] : form === 'addOn' ? [addOn!] : [inSwap ? swap! : undefined, addOn]
-      const labels = [...new Set(offering.flatMap((group) => group?.choice.slotLabel ?? []))]
+      // It says the place of the form it is taken in, or untaken, of the form a press takes: the add-on where it has one.
+      const label = (form === 'swap' ? swap! : (addOn ?? swap!)).choice.slotLabel
       return {
-        ...(labels.length ? { label: labels.join(', ') } : {}),
+        ...(label ? { label } : {}),
         option,
         ...(inSwap ? { swap: swap! } : {}),
         ...(addOn ? { addOn } : {}),

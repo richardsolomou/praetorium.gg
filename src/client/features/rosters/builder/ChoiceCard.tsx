@@ -11,6 +11,7 @@ import {
   type ChoiceGroup,
   choiceCard,
   type CountedRow,
+  groupLines,
   listed,
   moveTo,
   oneAdded,
@@ -225,16 +226,10 @@ export function ChoiceCard({
       >
         {standing.map((one) => standingRow(one, true, sharedIds))}
         {inside.flatMap((group) => {
-          const { line } = group
-          const uncounted = group.rows.filter((counted) => !counts(counted))
-          // A choice's place heads all its rows, and its cap sits over only the rows it counts: the two part where rows it
-          // does not count, as a whole-squad swap, come between them.
-          const parted = Boolean(line?.label && line.text && uncounted.length)
-          const head = line?.label ? (parted ? { ...bare(''), label: line.label } : line) : null
-          const cap = line && (!line.label ? line : parted ? { ...line, label: undefined } : null)
+          const { head, cap } = groupLines(group)
           return [
             ...(head ? [<li key={`${group.choice.key}/label`}>{<Cap line={head} />}</li>] : []),
-            ...uncounted.map((counted) => row(group, counted, lone, sharedIds)),
+            ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
             ...(cap ? [<li key={`${group.choice.key}/line`}>{<Cap line={cap} />}</li>] : []),
             ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
           ]

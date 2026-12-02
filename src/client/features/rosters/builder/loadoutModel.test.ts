@@ -186,6 +186,15 @@ describe('a choice labelled with its place on the model', () => {
     expect([flamer?.count, viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).slotOf('Flamer')]).toEqual([3, undefined])
   })
 
+  it('says no place before a weapon the model also always carries', () => {
+    const { unit } = read(vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    // The sponsons' two flamers come through a labelled choice, and the tank carries a third of its own.
+    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Flamer' }] }))
+    const viewed = viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Flamer'))
+
+    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, undefined])
+  })
+
   it('says nothing more for a choice without a label', () => {
     const { unit, captions } = read(
       vsWithChoice(definitions, vsFirstFielding(definitions, 'host.squad'), 'host.squad.sergeant-rifle', { 'host.sword': 1 }),

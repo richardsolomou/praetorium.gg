@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
+import { type CardEntry, choiceCard, groupLines, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -90,6 +90,18 @@ const lieutenant = (answers: Record<string, string> = {}) => {
 }
 
 describe('choice card', () => {
+  it('keeps a labelled cap over only the rows it counts, below a whole-squad row it does not', () => {
+    const { choice } = squad()
+    const line = { text: 'Up to 2', taken: 0, of: 2, label: 'Special weapons' }
+    const rows = (...modes: ('whole' | 'step')[]) => modes.map((mode, at) => ({ option: choice.options[at]!, mode }))
+
+    expect(groupLines({ choice, rows: rows('whole', 'step'), line })).toEqual({
+      head: { text: '', taken: 0, of: 0, bare: true, label: 'Special weapons' },
+      cap: { ...line, label: undefined },
+    })
+    expect(groupLines({ choice, rows: rows('step', 'step'), line })).toEqual({ head: line, cap: null })
+  })
+
   it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
     const choices = [
       { ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' },
