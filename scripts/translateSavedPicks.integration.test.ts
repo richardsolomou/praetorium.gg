@@ -24,44 +24,53 @@ const picks = [
   { entryId: apothecary, vs: { models: { 'space-marines.apothecary.apothecary': 1 }, options: {} } },
 ]
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('translating saved picks the builder saved as VS Data', () => {
-  let rows: { pick: number; outcome: string; key?: string }[]
+type Roster = { id: string; catalogueId: string; detachmentIds: string[]; picks: unknown[] }
+type Row = { list: string; pick: number; outcome: string; reason?: string; key?: string; selections?: unknown }
+
+/** The translator's rows, frozen translations and live keys for a production copy holding only `rosters`. */
+function translated(rosters: Roster[]) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-picks-'))
+  const copy = path.join(work, 'copy.ndjson.gz')
+  const records = rosters.map((roster) => ({
+    id: roster.id,
+    catalogueId: roster.catalogueId,
+    detachmentId: JSON.stringify(roster.detachmentIds),
+    disposition: null,
+    limit: 2000,
+    picks: JSON.stringify(roster.picks),
+    waivedRules: '[]',
+    optionalRules: '[]',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }))
+  const lines = [
+    { product: 'rosters', rows: records },
+    { end: true, capturedAt: new Date().toISOString() },
+  ]
+  fs.writeFileSync(copy, gzipSync(lines.map((line) => JSON.stringify(line)).join('\n')))
+  const script = path.resolve('scripts/translateSavedPicks.ts')
+  execFileSync(path.resolve('node_modules/.bin/tsx'), [script, directory, copy], { cwd: work, stdio: 'ignore' })
+  const rows = fs
+    .readFileSync(path.join(work, 'data-dev/saved-pick-translations.ndjson'), 'utf8')
+    .split('\n')
+    .map((line) => JSON.parse(line) as Row)
+  const run = JSON.parse(fs.readFileSync(path.join(work, SAVED_PICKS_RUN), 'utf8')) as {
+    live: string[]
+    translations: { picks: Record<string, unknown> }
+  }
+  fs.rmSync(work, { recursive: true })
+  return { rows, frozen: run.translations.picks, live: run.live }
+}
+
+const loaded = fs.existsSync(path.join(directory, 'definitions'))
+
+describe.skipIf(!loaded)('translating saved picks the builder saved as VS Data', () => {
+  let rows: Row[]
   let frozen: Record<string, unknown>
   let live: string[]
 
   beforeAll(() => {
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-picks-'))
-    const copy = path.join(work, 'copy.ndjson.gz')
-    const row = {
-      id: 'list',
-      catalogueId: spaceMarines,
-      detachmentId: JSON.stringify(detachmentIds),
-      disposition: null,
-      limit: 2000,
-      picks: JSON.stringify(picks),
-      waivedRules: '[]',
-      optionalRules: '[]',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    }
-    const lines = [
-      { product: 'rosters', rows: [row] },
-      { end: true, capturedAt: new Date().toISOString() },
-    ]
-    fs.writeFileSync(copy, gzipSync(lines.map((line) => JSON.stringify(line)).join('\n')))
-    const script = path.resolve('scripts/translateSavedPicks.ts')
-    execFileSync(path.resolve('node_modules/.bin/tsx'), [script, directory, copy], { cwd: work, stdio: 'ignore' })
-    rows = fs
-      .readFileSync(path.join(work, 'data-dev/saved-pick-translations.ndjson'), 'utf8')
-      .split('\n')
-      .map((line) => JSON.parse(line) as { pick: number; outcome: string; key?: string })
-    const run = JSON.parse(fs.readFileSync(path.join(work, SAVED_PICKS_RUN), 'utf8')) as {
-      live: string[]
-      translations: { picks: Record<string, unknown> }
-    }
-    frozen = run.translations.picks
-    live = run.live
-    fs.rmSync(work, { recursive: true })
+    ;({ rows, frozen, live } = translated([{ id: 'list', catalogueId: spaceMarines, detachmentIds, picks }]))
   }, 600_000)
 
   it('reads one as native', () => {
@@ -74,5 +83,45 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('translatin
 
   it('keeps a key live only for a catalogue pick', () => {
     expect(live).toEqual([rows.find((row) => row.pick === 1)?.key])
+  })
+})
+
+describe.skipIf(!loaded)('translating saved picks whose VS Data unit carries a default its options only swap', () => {
+  const rhino = 'a0fc-8a48-f51e-f81b'
+  let rows: Row[]
+  const row = (list: string, pick: number) => rows.find((each) => each.list === list && each.pick === pick)
+
+  beforeAll(() => {
+    ;({ rows } = translated([
+      {
+        id: 'world-eaters',
+        catalogueId: 'df9a-59b2-f464-59ad',
+        detachmentIds: ['3490-ec82-70b3-c5cf'],
+        picks: [{ entryId: '891d-f175-70de-994e' }],
+      },
+      {
+        id: 'death-guard',
+        catalogueId: '5108-f98-63c2-53cb',
+        detachmentIds: ['df4a-2ead-43d5-ea61'],
+        picks: [
+          { entryId: rhino, choices: { 'aa0f-1516-e726-9125/8465-a1cd-311a-37db': '9bd7-b429-88ba-66d1' } },
+          { entryId: rhino, spreads: { 'aa0f-1516-e726-9125': { '1ce4-d60-fe4b-564a': 1 } } },
+        ],
+      },
+    ]))
+  }, 600_000)
+
+  it('keeps the combi-bolter of a World Eaters Rhino the list leaves without one', () => {
+    expect(row('world-eaters', 0)?.reason).toBe('fewest, defaults kept')
+  })
+
+  it('keeps the combi-bolter of a Death Guard Rhino whose pintle carries a combi-weapon', () => {
+    expect(row('death-guard', 0)?.reason).toBe('fewest, defaults kept')
+  })
+
+  it('still swaps the combi-bolter of a Death Guard Rhino the list arms with a havoc launcher', () => {
+    expect(row('death-guard', 1)?.selections).toEqual({
+      'death-guard.chaos-rhino.chaos-rhino-combi-bolter': { 'death-guard.chaos-rhino.havoc-launcher': 1 },
+    })
   })
 })
