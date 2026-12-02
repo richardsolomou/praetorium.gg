@@ -93,7 +93,8 @@ export function useVariantCompare({
   // Kept as state set while rendering, React's way to remember a value from an earlier render. Its marks follow each unit
   // by its key, so a unit removed meanwhile takes its mark with it rather than passing it to the next one.
   const [lastPriced, setLastPriced] = useState(priced)
-  if (priced?.picks && priced !== lastPriced) setLastPriced(priced)
+  // Only a list built as saved is remembered, so one priced with something set aside never stands in later.
+  if (priced?.picks && builtAsSaved && priced !== lastPriced) setLastPriced(priced)
   // A list priced with something set aside is not the list as saved, so it is not compared, as no other list would be.
   const shown = !builtAsSaved ? null : priced?.picks ? priced : comparing ? lastPriced : null
   const live = shown?.picks ? shown : null
@@ -132,6 +133,8 @@ export function useVariantCompare({
     if (!comparison && isOffline()) return 'offline'
     if (!builtAsSaved) return 'unbuilt'
     if (!comparison) return query.isError ? 'failed' : 'loading'
+    // Marks held from before a list was taken in whole wait for its price, so the strip says it is still comparing.
+    if (live && live.takenIn !== takenIn) return 'loading'
     if (reference) return reference.units ? 'ready' : 'unbuildable'
     // A list outside the lists already read is read anew, the earlier read standing in meanwhile.
     return query.isError ? 'failed' : 'loading'
