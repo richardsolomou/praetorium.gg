@@ -1,9 +1,8 @@
 import { pointsBudgetOf } from '../core/battleFormat'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { chunks } from '../core/collections'
-import { setupChanges } from '../core/rosterDifferences'
+import { datasheetOf, setupChanges } from '../core/rosterDifferences'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
-import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../core/unitChoices'
 import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
 import { app } from './app'
@@ -25,8 +24,8 @@ function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[]
   return roster.picks.map((pick, position) => {
     const unit = built.get(position)!
     return {
-      // An allied book is named by its family, since converting a list to another rules version renames its edition.
-      datasheet: `${pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''}:${pick.entryId}`,
+      // Keyed as the chips key it, so a converted ally or a unit naming the list's own book reads as the same datasheet.
+      datasheet: datasheetOf(pick, roster.catalogueId),
       name: unit.name,
       group: unit.group,
       models: unit.size.models,

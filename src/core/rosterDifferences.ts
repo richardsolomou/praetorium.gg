@@ -30,14 +30,22 @@ type RosterDifferences = {
   loadouts: number
 }
 
+/**
+ * The datasheet a unit of a list is, the same however its book is written: by family, so a list moved to another rules
+ * version keeps it, and blank for the list's own book, which a unit may name or leave out.
+ */
+export function datasheetOf(pick: { entryId: string; catalogueId?: string }, listBook: string) {
+  const book = pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''
+  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${pick.entryId}`
+}
+
 /** Units grouped by datasheet, each keyed by everything a player chose for it. */
-function unitsOf(picks: readonly RosterPick[]) {
+function unitsOf(picks: readonly RosterPick[], listBook: string) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
-  // The nickname and note are the player's own words, not part of the loadout.
-  // The book is the datasheet's, part of its identity rather than its loadout, and its id changes when a list moves to another
-  // rules version.
-  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, ...pick } of picks) {
-    const identity = `${catalogueId ? currentCatalogueFamilyId(catalogueId) : ''}:${pick.entryId}`
+  // The nickname and note are the player's own words, not part of the loadout. The book is the datasheet's, part of its
+  // identity rather than its loadout, and a conversion to another rules version renames it and stamps the version it came from.
+  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, rulesVersion: _version, ...pick } of picks) {
+    const identity = datasheetOf({ entryId: pick.entryId, catalogueId }, listBook)
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
     const joins = attachedTo === undefined ? null : (picks[attachedTo]?.entryId ?? null)
     const rides = embarkedIn === undefined ? null : (picks[embarkedIn]?.entryId ?? null)
@@ -94,8 +102,8 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
   }
   if (setup.includes('faction')) return { setup, detachments, added: [], removed: [], loadouts: 0 }
 
-  const before = unitsOf(base.picks)
-  const after = unitsOf(variant.picks)
+  const before = unitsOf(base.picks, base.catalogueId)
+  const after = unitsOf(variant.picks, variant.catalogueId)
   const added: RosterUnitChange[] = []
   const removed: RosterUnitChange[] = []
   let loadouts = 0
