@@ -20,7 +20,10 @@ const unitSchema = z.object({
   groupTitle: z.string().optional(),
   legends: z.boolean().optional(),
   pricing: z.array(tierSchema),
-  wargear: z.array(z.object({ item: z.string(), points: z.number().int().nonnegative() })).optional(),
+  /** `free` is how many of the item the unit carries free (`freeWargear`). */
+  wargear: z
+    .array(z.object({ item: z.string(), points: z.number().int().nonnegative(), free: z.number().int().positive().optional() }))
+    .optional(),
 })
 const enhancementSchema = z.object({ name: z.string(), points: z.number().int().nonnegative() })
 const detachmentSchema = z.object({
@@ -99,11 +102,12 @@ export function mfmEnhancementPoints(detachment: DetachmentPrices, name: string)
     ? ownEnhancementPoints(detachment.fieldManual!, name)
     : ownEnhancementPoints(detachment, name)
 }
-export function mfmWargearPoints(unit: MfmUnit | null, name: string) {
+export function mfmWargearRow(unit: MfmUnit | null, name: string) {
   const keys = new Set(normalizedNameVariants(name).map(joinKey))
   const matched = unit?.wargear?.filter((row) => normalizedNameVariants(row.item).some((variant) => keys.has(joinKey(variant)))) ?? []
-  return matched.length === 1 ? matched[0]!.points : null
+  return matched.length === 1 ? matched[0]! : null
 }
+export const mfmWargearPoints = (unit: MfmUnit | null, name: string) => mfmWargearRow(unit, name)?.points ?? null
 export function mfmWargearOptionPoints(
   unit: MfmUnit | null,
   name: string,
