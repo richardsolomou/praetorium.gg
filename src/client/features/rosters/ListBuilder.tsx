@@ -161,6 +161,9 @@ const NO_VARIANTS: readonly RosterVariant[] = []
  * The price and the legality both come from the server, because the catalogue is
  * 90MB and the browser has no business holding it.
  */
+/** The roster's own scroll area, which a list opened from the Variants panel scrolls as the last one left it. */
+const rosterScroller = () => document.querySelector<HTMLElement>('[data-roster-builder] [data-slot="roster-units"]')
+
 export function ListBuilder({
   prep,
   initial,
@@ -524,7 +527,6 @@ export function ListBuilder({
     priceFailed,
     retryPrice,
   })
-  const rosterScroller = () => document.querySelector<HTMLElement>('[data-roster-builder] [data-slot="roster-units"]')
   // The roster scrolls back to where the list that opened this one left it, once its units are drawn.
   const scrollRestored = useRef(false)
   useLayoutEffect(() => {
