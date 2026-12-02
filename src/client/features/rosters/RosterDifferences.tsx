@@ -203,7 +203,7 @@ export function RosterDifferenceLine({ differences, setup }: { differences: Name
   ]
   const shown = parts.filter((part): part is LinePart => part !== null)
   // The whole line on hover, since a long one is cut short; the row's link already reads all of it out.
-  const full = shown.map((part) => part.said ?? part.text).join(' · ')
+  const full = shown.map((part) => part.said ?? (typeof part.text === 'string' ? part.text : '')).join(' · ')
   return (
     <span data-slot="roster-differences" className="block min-w-0 truncate text-xs" title={full || undefined}>
       {shown.length ? (
