@@ -187,7 +187,10 @@ describe('a choice labelled with its place on the model', () => {
   })
 
   it('says no place before a weapon the model also always carries', () => {
-    const { unit } = read(vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    const { unit } = read(
+      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }),
+      1,
+    )
     // The sponsons' two flamers come through a labelled choice, and the tank carries a third of its own.
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Flamer' }] }))
     const viewed = viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Flamer'))

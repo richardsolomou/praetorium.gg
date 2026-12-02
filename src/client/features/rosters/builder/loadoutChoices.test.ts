@@ -103,10 +103,7 @@ describe('choice card', () => {
   })
 
   it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
-    const choices = [
-      { ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' },
-      group('missile', [], ['Hunter-killer missile']),
-    ]
+    const choices = [{ ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' }, group('missile', [], ['Hunter-killer missile'])]
     const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')
     const groups = box?.kind === 'box' ? box.box.groups : []
 
