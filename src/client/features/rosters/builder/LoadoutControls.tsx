@@ -515,7 +515,10 @@ export function EitherChoice({
 }) {
   const options = showOptions ? defaultFirst(choice.options) : choice.options.filter((option) => choice.chosen === option.id)
   return (
-    <fieldset aria-label={`${unitName} ${choice.name}`} className="m-0 min-w-0 border-0 p-0">
+    <fieldset
+      aria-label={`${unitName} ${choice.slotLabel ? `${choice.slotLabel} ` : ''}${choice.name}`}
+      className="m-0 min-w-0 border-0 p-0"
+    >
       <legend className={labelled ? 'eyebrow p-0' : 'sr-only'}>
         {choice.slotLabel ? `${choice.slotLabel} · ` : null}
         {choice.name}

@@ -427,13 +427,16 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
       const addOn = addOns.find(({ rows }) => rows.some((row) => row.option.id === option.id))
       const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
       const shared = [...among(option, inSwap && swap!), ...among(option, addOn)]
-      const labels = [...new Set([inSwap ? swap! : undefined, addOn].flatMap((group) => group?.choice.slotLabel ?? []))]
+      const form = inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null
+      // Taken, it says the place of the form it is taken in; untaken, every place it can go.
+      const offering = form === 'swap' ? [swap!] : form === 'addOn' ? [addOn!] : [inSwap ? swap! : undefined, addOn]
+      const labels = [...new Set(offering.flatMap((group) => group?.choice.slotLabel ?? []))]
       return {
         ...(labels.length ? { label: labels.join(', ') } : {}),
         option,
         ...(inSwap ? { swap: swap! } : {}),
         ...(addOn ? { addOn } : {}),
-        form: inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null,
+        form,
         // A limit shared with the swaps holds at the unit's size whatever is taken, where an option's own `max` shrinks as
         // the swaps fill it.
         most: shared.length

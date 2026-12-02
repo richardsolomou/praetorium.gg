@@ -176,6 +176,16 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons(unit, profiles, equipped('Flamer')).slotOf('Flamer')).toBe('Hull weapon, Sponsons')
   })
 
+  it('says no place before a weapon only some of which a labelled choice holds', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    // The hull's flamer comes through a choice without a label, the sponsons' two through one with it.
+    const choices = unit.choices.map(({ slotLabel, ...choice }) => (choice.key === 'host.tank.hull' ? choice : { ...choice, slotLabel }))
+    const [flamer] = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).ranged
+
+    expect([flamer?.count, viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).slotOf('Flamer')]).toEqual([3, undefined])
+  })
+
   it('says nothing more for a choice without a label', () => {
     const { unit, captions } = read(
       vsWithChoice(definitions, vsFirstFielding(definitions, 'host.squad'), 'host.squad.sergeant-rifle', { 'host.sword': 1 }),

@@ -1016,14 +1016,11 @@ export function viewedWeapons(
   const placed = new Set(kinds.flatMap((kind) => kind.weapons.flatMap(weaponProfileNames)).map((name) => wargearKey(name)))
   const unplaced = weaponTotals(equipped).filter((profile) => !weaponProfileNames(profile).some((name) => placed.has(wargearKey(name))))
   const carried = kinds.length ? weaponTotals([...kinds.flatMap((kind) => kind.weapons), ...unplaced]) : weaponTotals(equipped)
-  // What no card holds came through no labelled choice, so it keeps a label off the weapons it shares a name with.
-  const loose: SlotTally = new Map()
-  for (const profile of unplaced) tally(loose, profile, profile.count, [])
-  const slotOf = slotsOf(...kinds.map((kind) => kind.slots), loose)
+  const slotOf = slotsOf(...kinds.map((kind) => kind.slots))
   const whole = { key: 'unit', name: '', count: unit.size.models, weapons: carried.filter(isMeleeProfile), slotOf }
   const meleeKinds = kinds.flatMap((kind) => {
     const weapons = kind.weapons.filter(isMeleeProfile)
-    return weapons.length ? [{ ...kind, weapons, slotOf: slotsOf(kind.slots, loose) }] : []
+    return weapons.length ? [{ ...kind, weapons, slotOf: slotsOf(kind.slots) }] : []
   })
   const unplacedMelee = unplaced.filter(isMeleeProfile)
   const [only, ...others] = meleeKinds
