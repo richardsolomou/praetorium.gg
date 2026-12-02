@@ -6,18 +6,21 @@
 export type ListedDatasheet = { catalogueId: string; entryId: string; unitId: string; own: boolean; direct: boolean }
 
 /**
- * The datasheets to compare, one per VS Data unit, in its own book's catalogue where one lists it, as an ally's
- * Detachments are not the roster's, and by its own entry over another book's datasheet taken in. Keyed by unit, so
- * datasheets of several books sharing one BSData entry (the Ministorum Priests) are each compared, each by its own entry.
+ * The datasheets to compare: each entry once per VS Data unit it is, in the unit's own book's catalogue where one lists
+ * it, as an ally's Detachments are not the roster's. An entry that is another book's datasheet a catalogue takes in is
+ * left out where the unit has an entry of its own, so the Astra Militarum Ministorum Priest is compared by its own
+ * entry, not the Imperial Agents one the three books share; a unit several books print is compared by each entry.
  */
 export function parityListing(listed: Iterable<ListedDatasheet>) {
-  const listing = new Map<string, { catalogueId: string; entryId: string; rank: number }>()
-  for (const { catalogueId, entryId, unitId, own, direct } of listed) {
-    const rank = (own ? 2 : 0) + (direct ? 1 : 0)
-    const held = listing.get(unitId)
-    if (!held || rank > held.rank || (rank === held.rank && own)) listing.set(unitId, { catalogueId, entryId, rank })
+  const rows = [...listed]
+  const hasOwnEntry = new Set(rows.flatMap((row) => (row.direct ? [row.unitId] : [])))
+  const listing = new Map<string, { catalogueId: string; entryId: string; unitId: string }>()
+  for (const { catalogueId, entryId, unitId, own, direct } of rows) {
+    if (!direct && hasOwnEntry.has(unitId)) continue
+    const key = `${entryId}|${unitId}`
+    if (!listing.has(key) || own) listing.set(key, { catalogueId, entryId, unitId })
   }
-  return new Map([...listing].map(([unitId, { catalogueId, entryId }]) => [unitId, { catalogueId, entryId }]))
+  return listing
 }
 
 /**

@@ -701,13 +701,17 @@ const listing = parityListing(
   }),
 )
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 for (const faction of loaded.factions) {
   const book = bookOf(faction.id)
   if (!book) continue
   for (const entryId of datasheetsOf(loaded.index, faction.id)) {
     const unit = inBook(mapped, faction.id, entryId)
     const data = unit ? definitions.get('unit', unit)!.data : undefined
-    if (unit && !listing.has(unit) && data?.legends && data.faction === book) listing.set(unit, { catalogueId: faction.id, entryId })
+    if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === book) {
+      listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
+      listedEntries.add(entryId)
+    }
   }
 }
 
@@ -726,7 +730,7 @@ const targets = [
 
 let units = 0
 const compared = new Set<string>()
-for (const [unitId, { catalogueId, entryId }] of listing) {
+for (const { catalogueId, entryId, unitId } of listing.values()) {
   {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
