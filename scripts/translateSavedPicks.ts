@@ -127,17 +127,14 @@ function bsByKind(
   selection: Selection,
   index: CatalogueIndex,
   unit: string,
-  item: (name: string) => string | null,
+  item: (bag: Bag, name: string, count: number) => void,
 ) {
   const kinds = new Map<string, Bag>()
   const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
   const vsModelsOf = definitions.modelsOf(unit).map(({ id, name }) => ({ id, name }))
   const unitWords = words(definitions.get('unit', unit)?.name ?? unit)
   const held = (node: Selection, carriers: number, bag: Bag) => {
-    for (const { name, count } of wargearOf(node, index, carriers)) {
-      const key = item(name)
-      if (key) add(bag, key, count)
-    }
+    for (const { name, count } of wargearOf(node, index, carriers)) item(bag, name, count)
   }
   const whole: Bag = new Map()
   held(selection, 1, whole)
@@ -291,9 +288,27 @@ function translate({
       leaves(definitions, choice, 1, into)
       for (const name of into.keys()) known.add(name)
     }
+  // A BSData item named as one of the unit's own combined VS Data items is that item's parts (a Triarch Praetorian's
+  // particle caster and voidblade).
+  const combined = new Map(
+    [
+      ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
+      ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
+      ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
+    ].flatMap((id) => {
+      const item = definitions.get('wargear', id)
+      return item && Object.keys(item.data.includes ?? {}).length ? [[wargearKey(item.name), id] as const] : []
+    }),
+  )
+  const carry = (bag: Bag, name: string, count: number) => {
+    const key = wargearKey(name)
+    if (specials.has(key)) return
+    const id = combined.get(key)
+    if (id) leaves(definitions, id, count, bag)
+    else add(bag, vsSpelling(name, known), count)
+  }
   const target: Bag = new Map()
-  for (const { name, count } of wargearOf(built.selection, loaded.index))
-    if (!specials.has(wargearKey(name))) add(target, vsSpelling(name, known), count)
+  for (const { name, count } of wargearOf(built.selection, loaded.index)) carry(target, name, count)
   withoutCarried(target, known)
   const fielded = vsModelCount(definitions, unit, models)
   const bsdataExtra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
@@ -392,9 +407,7 @@ function translate({
     let kept = [...accepted.values()]
     // Each kind of model must hold at least the copies of an item BSData's models of that kind carry; copies no one
     // kind holds may go anywhere.
-    const bs = bsByKind(definitions, built.selection, loaded.index, unit, (name) =>
-      specials.has(wargearKey(name)) ? null : vsSpelling(name, known),
-    )
+    const bs = bsByKind(definitions, built.selection, loaded.index, unit, carry)
     for (const bag of bs.values()) withoutCarried(bag, known)
     // The models BSData alone arms with the item hold none where the unit's bag drops it.
     if (bsdataExtra) for (const model of bsdataExtra.models) bs.get(same(model))?.delete(bsdataExtra.item)
