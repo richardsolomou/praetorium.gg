@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
-import type { AssessmentSource } from '../contracts/rosterAssessment'
+import type { AssessmentSource, RosterReview } from '../contracts/rosterAssessment'
 import { RecentlyUsed } from '../core/collections'
 import { canonicalJson } from '../core/text'
 import { savedRosterPriceInput } from '../shared/pricing'
@@ -15,18 +14,16 @@ import { datasheetSummaries, detachmentSummaries, servedRuleSummary } from './re
 import { calculateRosterGrades } from './rosterGrades'
 import { rosterSummary } from './rosterTools'
 import { snapshotRevision } from './snapshotMemo'
+import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
 
-const MODEL = '@cf/openai/gpt-oss-20b'
-const PROMPT = `Assess this Warhammer 40,000 roster using only the supplied evidence. Give three short paragraphs: its likely game plan, the units it depends on, and one tradeoff the player should consider. Name the relevant units and explain why they matter together. Treat reference damage as full-strength potential and distinguish shooting from melee when the evidence supports it. State uncertainty about missing rules or an unknown mission. Do not give a numerical grade, odds of winning, or claims from memory. Respond in plain text.`
 const PROMPT_BYTES = 24_000
-const OUTPUT_TOKENS = 1_024
-const DAILY_RUNS = 20
-const DAILY_RUNS_PER_ADDRESS = 5
+const DAILY_RUNS = 5
+const DAILY_RUNS_PER_ADDRESS = 2
 const CACHE_SIZE = 256
 const limitGeneration = fixedWindowRateLimit('Too many roster assessments. Try again in a minute.', 2)
 
-const reviews = new RecentlyUsed<string, string>(CACHE_SIZE)
-const pending = new Map<string, Promise<string>>()
+const reviews = new RecentlyUsed<string, RosterReview>(CACHE_SIZE)
+const pending = new Map<string, Promise<RosterReview>>()
 let budget = { day: 0, used: 0, addresses: new Map<string, number>() }
 
 function dailyBudget() {
@@ -72,7 +69,7 @@ async function assessmentInput(source: AssessmentSource) {
     pointsBudget: roster.pointsBudget ?? null,
   }
   const key = createHash('sha256')
-    .update(canonicalJson([snapshotRevision(), MODEL, PROMPT, input]))
+    .update(canonicalJson([snapshotRevision(), ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, input]))
     .digest('hex')
   return { input, key }
 }
@@ -133,6 +130,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   const evidence = {
     roster: {
       faction: roster.faction,
+      catalogueId: input.catalogueId,
       detachments: roster.detachments,
       dispositions: roster.dispositions,
       limit: roster.limit,
@@ -165,10 +163,6 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
 }
 
-const responseSchema = z.object({
-  choices: z.tuple([z.object({ finish_reason: z.string().optional(), message: z.object({ content: z.string().max(5_000) }) })]),
-})
-
 async function generate(
   source: AssessmentSource,
   current: NonNullable<Awaited<ReturnType<typeof assessmentInput>>>,
@@ -176,36 +170,18 @@ async function generate(
   address: string,
 ) {
   const evidence = await assessmentEvidence(current.input)
-  // Evidence can take several seconds to calculate. Check publication and the revision again before sending it.
-  if ((await assessmentInput(source))?.key !== current.key)
-    throw new Response('This roster changed. Reopen its assessment and try again.', { status: 409 })
-  const today = checkBudget(address)
-  today.used++
-  today.addresses.set(address, (today.addresses.get(address) ?? 0) + 1)
-  const response = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.account)}/ai/v1/chat/completions`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: MODEL,
-        reasoning_effort: 'low',
-        messages: [
-          { role: 'system', content: PROMPT },
-          { role: 'user', content: evidence },
-        ],
-        max_tokens: OUTPUT_TOKENS,
-      }),
-      signal: AbortSignal.timeout(30_000),
-    },
-  ).catch(() => null)
-  if (response?.status === 429) throw new Response('The assessment service is at its limit right now. Try again later.', { status: 429 })
-  if (!response?.ok) throw new Response('The roster assessment service is unavailable right now.', { status: 503 })
-  const result = responseSchema.safeParse(await response.json().catch(() => null))
-  if (!result.success) throw new Response('The assessment could not be read. Try again later.', { status: 503 })
-  const choice = result.data.choices[0]
-  const review = choice.message.content.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim()
-  if (!review || choice.finish_reason === 'length') throw new Response('The assessment did not finish. Try again later.', { status: 503 })
+  let charged = false
+  const review = await assessWithModel(config, evidence, async () => {
+    // The owner can change publication while we wait for the simulator or a reference lookup.
+    if ((await assessmentInput(source))?.key !== current.key)
+      throw new Response('This roster changed. Reopen its assessment and try again.', { status: 409 })
+    if (!charged) {
+      const today = checkBudget(address)
+      today.used++
+      today.addresses.set(address, (today.addresses.get(address) ?? 0) + 1)
+      charged = true
+    }
+  })
   reviews.set(current.key, review)
   return review
 }

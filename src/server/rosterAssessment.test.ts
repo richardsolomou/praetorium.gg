@@ -12,8 +12,17 @@ vi.mock('./app', () => ({
 
 vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => ({ catalogue: { detachments: [] } }),
+  referenceRecordFor: async () => ({ record: { data: { ruleSummary: 'A Scout squad can make a Scouts move.' } } }),
+  referenceDocumentFor: vi.fn(),
+  referenceMissionMatchupFor: vi.fn(),
+  referenceUnitsFor: vi.fn(),
 }))
-vi.mock('./referenceService', () => ({ factionDatasheets: () => new Map(), referenceDetachment: () => undefined }))
+vi.mock('./referenceService', () => ({
+  factionDatasheets: () => new Map(),
+  referenceDetachment: () => undefined,
+  referenceFactions: vi.fn(),
+  referenceIndex: vi.fn(),
+}))
 vi.mock('./rosterGrades', () => ({
   calculateRosterGrades: async () => ({ categories: [], units: [] }),
 }))
@@ -68,9 +77,33 @@ it('refuses to assess a newer save than the viewer has open', async () => {
 it('shares simultaneous requests and restores a previous result after undo', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
-  const assess = vi.fn(async (_url: string, _request: RequestInit) =>
-    Response.json({ choices: [{ message: { content: 'Scouts cover the home objective.' } }] }),
-  )
+  const category = { score: 85, insight: 'Scouts cover the home objective.', evidence: ['mcp1'] }
+  const expected = {
+    overall: 75,
+    plan: 'Hold home with Scouts.',
+    categories: { control: category, mobility: category, damage: category, durability: category },
+  }
+  const assess = vi.fn(async (_url: string, requestInit: RequestInit) => {
+    const body = String(requestInit.body)
+    if (!body.includes('A Scout squad can make a Scouts move.'))
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: 'tool-call',
+                  type: 'function',
+                  function: { name: 'get_reference_record', arguments: JSON.stringify({ id: 'datasheet:scouts' }) },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    return Response.json({ choices: [{ message: { content: JSON.stringify(expected) } }] })
+  })
   vi.stubGlobal('fetch', assess)
   const list = { ...roster, picks: [{ entryId: 'scouts', models: 5 }] }
   sharedRoster.mockResolvedValue(list)
@@ -78,7 +111,7 @@ it('shares simultaneous requests and restores a previous result after undo', asy
 
   const [result, simultaneous] = await Promise.all([generateRosterAssessment(source, request), generateRosterAssessment(source, request)])
   const { review } = result
-  expect(review).toBe('Scouts cover the home objective.')
+  expect(review).toEqual(expected)
   expect(simultaneous).toEqual(result)
 
   sharedRoster.mockResolvedValue({ ...list, name: 'Renamed', picks: [{ ...list.picks[0], nickname: 'New nickname' }] })
@@ -90,6 +123,6 @@ it('shares simultaneous requests and restores a previous result after undo', asy
 
   sharedRoster.mockResolvedValue(list)
   await expect(rosterAssessmentStatus(source)).resolves.toEqual({ review, current: true, quotaSpent: false })
-  expect(assess).toHaveBeenCalledTimes(1)
+  expect(assess).toHaveBeenCalledTimes(2)
   expect(assess.mock.calls[0]?.[1].body).not.toContain('player-entered text')
 })

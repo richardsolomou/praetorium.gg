@@ -4,7 +4,7 @@ Roster grades score what a roster can do on the table. Choose **Grade this roste
 
 ## Assess a roster with AI
 
-When the pilot is available, choose **Assess with AI** in Roster grades for a public roster or a tournament example. Cloudflare processes the unit selections, loadouts, relevant rules and simulator results. The assessment describes how the list could play and which units it depends on. It stays available while you edit. Choose **Update assessment** when you want a fresh read of your saved changes.
+When the pilot is available, choose **Assess with AI** in Roster grades for a public roster or a tournament example. Cloudflare processes the unit selections, loadouts, relevant rules and simulator results. The assessment scores how well the list supports its likely game plan. A score of 85 or above means the list covers that job strongly and reliably. Each category has a short reason and expandable simulator measures. It stays available while you edit. Choose **Update assessment** when you want a fresh read of your saved changes.
 
 You can also use [your own assistant](/docs/connect-an-assistant) to assess a roster, discuss a matchup or test swaps.
 

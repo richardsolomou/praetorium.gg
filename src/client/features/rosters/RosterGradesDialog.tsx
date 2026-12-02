@@ -6,13 +6,20 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Problem } from '../../components/Problem'
 import { countBy } from '../../../core/collections'
 import type { RosterPick } from '../../../core/roster'
-import type { Grade, GradeCategory, GradeRow, RosterGrades, TournamentComparison } from '../../../core/rosterGrades'
+import {
+  gradeOf,
+  type Grade,
+  type GradeCategory,
+  type GradeRow,
+  type RosterGrades,
+  type TournamentComparison,
+} from '../../../core/rosterGrades'
 import { formatList, percentLabel } from '../../text'
 import { rosterGradesQuery, sharedRosterQuery } from '../../queries'
 import { claimInput, type GuestDraft } from './guestDraft'
 import { positionedPicks } from './rosterPicks'
 import { RosterAssessment } from './RosterAssessment'
-import type { AssessmentSource } from '../../../contracts/rosterAssessment'
+import type { AssessmentSource, RosterReview } from '../../../contracts/rosterAssessment'
 
 /**
  * Colour and line form both carry the grade, solid for A and B and dashed for C and D, so it reads without colour
@@ -58,43 +65,53 @@ export function RosterGradesDialog({
   assessmentReady?: boolean
 }) {
   const grades = useQuery(rosterGradesQuery(setup, picks, open))
+  const results = (review: RosterReview | null) => {
+    if (!grades.data) {
+      return grades.isError || failed ? (
+        <Problem>Grades could not be worked out right now. They need a connection to Praetorium; try again in a moment.</Problem>
+      ) : (
+        <output className="grid gap-5" aria-label="Grading this roster">
+          <span className="sr-only">Grading this roster…</span>
+          <Skeleton className="h-40 rounded-xl" />
+          <div className="grid gap-5 md:grid-cols-2">
+            {[0, 1, 2, 3].map((key) => (
+              <Skeleton key={key} className="h-48 rounded-xl" />
+            ))}
+          </div>
+        </output>
+      )
+    }
+    const benchmark = grades.data
+    return (
+      <>
+        <Scores grades={benchmark} review={review} />
+        {review ? null : <Gaps grades={benchmark} />}
+        {benchmark.tournament ? <Tournament comparison={benchmark.tournament} /> : null}
+        <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_damage'_'durability_damage']">
+          {benchmark.categories.map((category) => (
+            <Category key={category.key} category={category} assessment={categoryReview(review, category.key)} />
+          ))}
+        </div>
+      </>
+    )
+  }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Roster grades</DialogTitle>
           <DialogDescription>
-            What {name || 'this roster'} can do on the table, scored against tournament lists of the same size and centred on your
-            faction's. Scores describe the list, not your odds of winning.
+            What {name || 'this roster'} can do on the table. Explore the simulator benchmarks or assess how well the list supports its game
+            plan.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="gap-5">
-          {assessment ? <RosterAssessment source={assessment} ready={assessmentReady} /> : null}
-          {grades.data ? (
-            <>
-              <Scores grades={grades.data} />
-              <Gaps grades={grades.data} />
-              {grades.data.tournament ? <Tournament comparison={grades.data.tournament} /> : null}
-              {/* Damage has the most measures, so it takes the right column alone beside the other three; the last row
-                  takes the slack so the left ones stay together. */}
-              <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_damage'_'durability_damage']">
-                {grades.data.categories.map((category) => (
-                  <Category key={category.key} category={category} />
-                ))}
-              </div>
-            </>
-          ) : grades.isError || failed ? (
-            <Problem>Grades could not be worked out right now. They need a connection to Praetorium; try again in a moment.</Problem>
+          {assessment ? (
+            <RosterAssessment source={assessment} ready={assessmentReady}>
+              {results}
+            </RosterAssessment>
           ) : (
-            <output className="grid gap-5" aria-label="Grading this roster">
-              <span className="sr-only">Grading this roster…</span>
-              <Skeleton className="h-40 rounded-xl" />
-              <div className="grid gap-5 md:grid-cols-2">
-                {[0, 1, 2, 3].map((key) => (
-                  <Skeleton key={key} className="h-48 rounded-xl" />
-                ))}
-              </div>
-            </output>
+            results(null)
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">
@@ -145,7 +162,9 @@ export function SavedRosterGradesDialog({
 }
 
 /** The overall score beside each category's, then one line on what the list does best and worst. */
-function Scores({ grades }: { grades: RosterGrades }) {
+const categoryReview = (review: RosterReview | null, key: string) => review?.categories[key as keyof RosterReview['categories']]
+
+function Scores({ grades, review }: { grades: RosterGrades; review: RosterReview | null }) {
   const rows = grades.categories.flatMap((category) => category.rows)
   const strongest = rows.filter((row) => row.grade === 'A').map((row) => row.label.toLowerCase())
   const lowest = rows.reduce<Grade | null>((worst, row) => (row.grade && (!worst || row.grade > worst) ? row.grade : worst), null)
@@ -154,33 +173,41 @@ function Scores({ grades }: { grades: RosterGrades }) {
     <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
       <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
         <div className="grid justify-items-center gap-1.5">
-          <Gauge score={grades.score} grade={grades.grade} large />
+          <Gauge score={review ? review.overall : grades.score} grade={review ? gradeOf(review.overall) : grades.grade} large />
           <span className="grid justify-items-center text-center">
             <span className="text-sm font-semibold text-bone">Overall</span>
             <span className="text-xs text-dim">
-              {grades.comparedWith ? `Centred on ${grades.comparedWith} lists` : 'Among all factions'}
+              {review ? 'Game plan · AI' : grades.comparedWith ? `Centred on ${grades.comparedWith} lists` : 'Among all factions'}
             </span>
           </span>
         </div>
         <ol aria-label="Categories" className="grid grid-cols-4 items-start gap-2">
-          {grades.categories.map((category) => (
-            <li key={category.key} className="grid content-start justify-items-center gap-1.5 text-center">
-              <Gauge score={category.score} grade={category.grade} />
-              <CategoryLabel category={category} className="text-xs leading-tight text-dim" icon="hidden" />
-            </li>
-          ))}
+          {grades.categories.map((category) => {
+            const assessment = categoryReview(review, category.key)
+            const score = assessment ? assessment.score : category.score
+            return (
+              <li key={category.key} className="grid content-start justify-items-center gap-1.5 text-center">
+                <Gauge score={score} grade={gradeOf(score)} />
+                <CategoryLabel category={category} className="text-xs leading-tight text-dim" icon="hidden" />
+              </li>
+            )
+          })}
         </ol>
       </div>
-      <p className="border-t border-edge pt-3 text-sm text-dim">
-        <span className="font-semibold text-bone">Strongest at</span>{' '}
-        {strongest.length ? `${formatList(strongest)}.` : 'nothing yet: no measure reaches an A.'}
-        {thinnest.length ? (
-          <>
-            {' '}
-            <span className="font-semibold text-bone">Thinnest at</span> {formatList(thinnest)}.
-          </>
-        ) : null}
-      </p>
+      {review ? (
+        <p className="border-t border-edge pt-3 text-sm text-dim">{review.plan}</p>
+      ) : (
+        <p className="border-t border-edge pt-3 text-sm text-dim">
+          <span className="font-semibold text-bone">Strongest at</span>{' '}
+          {strongest.length ? `${formatList(strongest)}.` : 'nothing yet: no measure reaches an A.'}
+          {thinnest.length ? (
+            <>
+              {' '}
+              <span className="font-semibold text-bone">Thinnest at</span> {formatList(thinnest)}.
+            </>
+          ) : null}
+        </p>
+      )}
     </section>
   )
 }
@@ -269,21 +296,36 @@ function CategoryLabel({ category, className, icon = '' }: { category: GradeCate
   )
 }
 
-function Category({ category }: { category: GradeCategory }) {
+function Category({ category, assessment }: { category: GradeCategory; assessment?: ReturnType<typeof categoryReview> }) {
+  const score = assessment ? assessment.score : category.score
+  const grade = gradeOf(score)
+  const measures = (
+    <ul className="divide-y divide-edge border-y border-edge">
+      {category.rows.map((row) => (
+        <Measure key={row.key} row={row} />
+      ))}
+    </ul>
+  )
   return (
     <section aria-label={category.label} className={`grid gap-2 ${CATEGORY_AREA[category.key] ?? ''}`}>
       <h3 className="flex items-baseline justify-between gap-3">
         <CategoryLabel category={category} className="rubric" />
-        <span className={`figure text-sm ${category.grade ? GRADE_TONE[category.grade].text : 'text-faint'}`}>
-          {category.score ?? '–'}
+        <span className={`figure text-sm ${grade ? GRADE_TONE[grade].text : 'text-faint'}`}>
+          {score ?? '–'}
           <span className="text-faint">/100</span>
         </span>
       </h3>
-      <ul className="divide-y divide-edge border-y border-edge">
-        {category.rows.map((row) => (
-          <Measure key={row.key} row={row} />
-        ))}
-      </ul>
+      {assessment ? (
+        <>
+          <p className="text-sm text-bone">{assessment.insight}</p>
+          <details>
+            <summary className="cursor-pointer py-1 text-xs text-dim">Simulator measures</summary>
+            {measures}
+          </details>
+        </>
+      ) : (
+        measures
+      )}
     </section>
   )
 }
