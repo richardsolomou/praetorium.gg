@@ -62,12 +62,13 @@ export function withLiveList(
   open: string,
   live: { picks: ComparedPick[] | null; points: number } | null,
 ): Comparison {
-  if (!live?.picks) return comparison
+  const picks = live?.picks
+  if (!live || !picks) return comparison
   return {
     ...comparison,
-    datasheets: comparedDatasheets([comparison.datasheets, live.picks]),
+    datasheets: comparedDatasheets([comparison.datasheets, picks]),
     members: comparison.members.map((member) =>
-      member.id === open ? { ...member, units: unitsByDatasheet(live.picks), points: live.points } : member,
+      member.id === open ? { ...member, units: unitsByDatasheet(picks), points: live.points } : member,
     ),
   }
 }
