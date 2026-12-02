@@ -138,10 +138,27 @@ describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names ot
         detachmentIds,
         picks: [{ entryId: 'profile-unit-e0af-67df-9d63-8fb8-34c7-75dd-fcff-ec94' }],
       },
+      {
+        id: 'praetorians',
+        catalogueId: 'b654-a18a-ea1-3bf2',
+        detachmentIds: [],
+        picks: [
+          {
+            entryId: 'bfbd-40ed-e9db-b4ac',
+            spreads: { '51e3-dc14-b91a-ae13/3d09-9d0d-e98d-cf3d/b531-e9e2-c8c6-9e90': { '4e70-6836-48d-8233': 10 } },
+          },
+        ],
+      },
     ]))
   }, 600_000)
 
   it('reads an Intercessor Squad of the earlier profiles with focused-fire bolt rifles', () => {
     expect(row('intercessors')?.outcome).toBe('translated')
+  })
+
+  it('reads Triarch Praetorians armed with particle casters and voidblades as the one item VS Data holds them as', () => {
+    expect(row('praetorians')?.selections).toEqual({
+      'necrons.triarch-praetorians.triarch-praetorian-rod-of-covenant': { 'necrons.triarch-praetorians.particle-caster-and-voidblade': 10 },
+    })
   })
 })
