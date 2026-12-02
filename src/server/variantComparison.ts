@@ -20,7 +20,8 @@ type Price = NonNullable<Awaited<ReturnType<typeof cachedHeldRosterPrice>>>
  * including a saved choice it no longer offers, which it would otherwise build as the datasheet's default.
  */
 function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[] | null {
-  if (!price || price.errors.some((error) => 'unavailable' in error && error.unavailable?.length)) return null
+  if (!price || price.errors.some((error) => 'unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.length))
+    return null
   const built = new Map(price.units.map((unit) => [unit.key, unit]))
   if (roster.picks.some((_, position) => !built.has(position))) return null
   const nameAt = (position: number | undefined) => (position === undefined ? null : (built.get(position)?.name ?? null))
@@ -52,8 +53,9 @@ const PRICED_AT_ONCE = 5
 /** A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full. */
 async function pricedList(list: SavedRoster) {
   // Only a list served a translation prices apart from its stored price, so only that one is priced again.
-  const translated = list.picks.some((pick) => pick.translatedVs && !pick.vs)
-  const price = translated ? await cachedHeldRosterPrice({ ...list, picks: list.picks.map(withHeldVs) }) : await cachedRosterPrice(list)
+  const picks: readonly RosterPick[] = list.picks
+  const translated = picks.some((pick) => pick.translatedVs && !pick.vs)
+  const price = translated ? await cachedHeldRosterPrice({ ...list, picks: picks.map(withHeldVs) }) : await cachedRosterPrice(list)
   return { list, price, picks: comparedPicks(list, price) }
 }
 
