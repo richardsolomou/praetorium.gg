@@ -23,7 +23,7 @@ import { inBook } from '../src/shared/vsDataPoints'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
-import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
@@ -185,50 +185,6 @@ function bsModels(selection: Selection, index: CatalogueIndex, item: (bag: Bag, 
   if (root && resolve(root, index).type === 'model') walk({ id: '', selections: [selection] }, 1)
   else walk(selection, 1)
   return found
-}
-
-/**
- * VS Data's model counts with each kind it fixes at one and the pick leaves empty taking a model from a kind fielding more
- * than its most: one of a BSData selection read as that kind whose models all carry the same wargear, every item of it
- * the single kind's own or one its options give, and the moves with the wargear each moved model carries. Null where no
- * such model is left for one.
- */
-function withSingles(
-  definitions: VsDataDefinitions,
-  unit: string,
-  counts: Counts,
-  total: number,
-  held: readonly { kind: string | undefined; count: number; bag: Bag }[],
-) {
-  const next = { ...counts }
-  const moved: { from: string; to: string; bag: Bag }[] = []
-  const kinds = definitions.modelsOf(unit)
-  const most = (id: string) => {
-    const model = kinds.find((kind) => kind.id === id)!
-    return (model.data.bySize?.find((row) => row.size === total) ?? model.data).max
-  }
-  const movable = held.flatMap(({ kind, count, bag }) =>
-    kind && [...bag.values()].every((n) => n % count === 0)
-      ? [{ kind, left: count, bag: new Map([...bag].map(([item, n]) => [item, n / count])) }]
-      : [],
-  )
-  for (const single of kinds) {
-    const { min, max } = single.data.bySize?.find((row) => row.size === total) ?? single.data
-    if (min !== 1 || max !== 1 || next[single.id]) continue
-    const allowed: Bag = new Map()
-    for (const [id, n] of Object.entries(single.data.wargear)) leaves(definitions, id, n, allowed)
-    for (const option of definitions.optionsOf(unit))
-      if (`${unit}.${option.data.carrier}` === single.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, allowed)
-    const from = movable.find(
-      (model) => model.left && next[model.kind]! > most(model.kind) && [...model.bag.keys()].every((item) => allowed.has(item)),
-    )
-    if (!from) return null
-    from.left--
-    next[from.kind]!--
-    next[single.id] = 1
-    moved.push({ from: from.kind, to: single.id, bag: from.bag })
-  }
-  return { counts: next, moved }
 }
 
 const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit) => {
