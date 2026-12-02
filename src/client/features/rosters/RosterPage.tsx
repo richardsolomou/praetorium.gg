@@ -76,6 +76,7 @@ export const RosterPage = memo(function RosterPage({
         print={print}
         simulatorSource={access.editable ? undefined : { id: roster.id }}
         variants={access.variants}
+        differences={access.differences}
         lentBy={access.lentBy ?? null}
         requested={requested}
       />

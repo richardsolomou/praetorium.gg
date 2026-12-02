@@ -45,6 +45,7 @@ import { DueSealedEventRosters } from './DueSealedEventRosters'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
+import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
 import { armyAvailability } from './armyAvailability'
@@ -55,6 +56,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
 import { toggled, withMember } from '../../../core/collections'
 import { usePrintWhenReady } from './usePrintWhenReady'
+import { factionDisposition } from '../../components/rosterSetup'
 import { pointsOver } from './builder/PointsChip'
 import { useRosterAutosave } from './useRosterAutosave'
 import { useRosterPrice } from './useRosterPrice'
@@ -105,6 +107,8 @@ type Props = {
   frozen?: FrozenRoster
   /** The owner's variant group this list belongs to, the base first. */
   variants?: readonly RosterVariant[]
+  /** How this variant's saved row differs from its base's. */
+  differences?: NamedRosterDifferences | null
   /** The friend lending this reader the roster, who can take it back or have it returned. */
   lentBy?: { id: string; name: string } | null
   editable?: boolean
@@ -161,6 +165,7 @@ export function ListBuilder({
   snapshotEdition,
   frozen,
   variants = NO_VARIANTS,
+  differences = null,
   lentBy = null,
   editable = true,
   locked = false,
@@ -274,6 +279,7 @@ export function ListBuilder({
   })
 
   const account = useAccountPrompt()
+  const variantDisposition = factionDisposition(faction, disposition)
 
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
@@ -680,7 +686,19 @@ export function ListBuilder({
 
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
-  const variantMenu = savedId ? <RosterVariantMenu current={savedId} variants={variants} disabled={saving} /> : null
+  const variantMenu = savedId ? (
+    <RosterVariantMenu
+      current={savedId}
+      variants={variants}
+      differences={differences}
+      setup={{
+        factionName: faction?.displayName,
+        detachmentName: (id) => faction?.detachments.find((entry) => entry.id === id)?.name,
+        disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
+      }}
+      disabled={saving}
+    />
+  ) : null
 
   const openCombat = (pickIndex: number, compare: boolean) => {
     if (simulatorSource && !compare) {

@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
+import { isOffline } from '../../offline/reads'
+import { RosterDifferenceChips, RosterDifferenceList, type VariantSetup } from './RosterDifferences'
 import {
   CompareAllButton,
   CompareAllDialog,
@@ -25,11 +28,16 @@ export type RosterVariant = { id: string; name: string }
 export function RosterVariantMenu({
   current,
   variants,
+  differences,
+  setup,
   disabled,
 }: {
   current: string
   /** The group, base first; a list with no variants has only itself. */
   variants: readonly RosterVariant[]
+  /** How this list differs from its base, as the device knows it, shown when the group comparison cannot be read. */
+  differences: NamedRosterDifferences | null
+  setup: VariantSetup
   /** Held while an edit is unsaved, so leaving cannot drop it. */
   disabled: boolean
 }) {
@@ -50,6 +58,7 @@ export function RosterVariantMenu({
             <VariantMenuBody
               current={current}
               variants={variants}
+              fallback={differences ? <ChangesFromBase differences={differences} setup={setup} disabled={disabled} /> : null}
               disabled={disabled}
               onCompareAll={() => {
                 setOpen(false)
@@ -67,15 +76,19 @@ export function RosterVariantMenu({
 function VariantMenuBody({
   current,
   variants,
+  fallback,
   disabled,
   onCompareAll,
 }: {
   current: string
   variants: readonly RosterVariant[]
+  /** What to show in place of the comparison when it cannot be read, such as offline. */
+  fallback: ReactNode
   disabled: boolean
   onCompareAll: () => void
 }) {
   const { data, isPending, isError } = useVariantComparison(current)
+  const unavailable = !data && (isError || (isPending && isOffline()))
   const members = new Map(data?.members.map((member) => [member.id, member]))
   return (
     <>
@@ -105,16 +118,41 @@ function VariantMenuBody({
       <section className="p-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-bone">Where they differ from the base</h3>
-          <CompareAllButton onClick={onCompareAll} className="-my-1 -mr-2" />
+          {unavailable ? null : <CompareAllButton onClick={onCompareAll} className="-my-1 -mr-2" />}
         </div>
         {data ? (
           <VariantDifferences data={data} current={current} />
+        ) : unavailable ? (
+          (fallback ?? <ComparisonUnavailable />)
         ) : isPending ? (
           <ComparisonLoading />
-        ) : isError ? (
-          <ComparisonUnavailable />
         ) : null}
       </section>
     </>
+  )
+}
+
+/** This list's changes from its base as the device holds them, for when the whole group cannot be compared. */
+function ChangesFromBase({
+  differences,
+  setup,
+  disabled,
+}: {
+  differences: NamedRosterDifferences
+  setup: VariantSetup
+  disabled: boolean
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-dim">
+        Comparing every list needs a connection. Changes from{' '}
+        <MemberLink id={differences.baseId} hold={disabled} className="font-semibold text-info hover:text-bone">
+          {differences.baseName}
+        </MemberLink>
+        :
+      </p>
+      <RosterDifferenceChips differences={differences} setup={setup} />
+      {differences.added.length || differences.removed.length ? <RosterDifferenceList differences={differences} /> : null}
+    </div>
   )
 }
