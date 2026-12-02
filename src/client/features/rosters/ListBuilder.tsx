@@ -517,6 +517,9 @@ export function ListBuilder({
     livePoints: priced && !pricePending ? priced.points : null,
     // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
     builtAsSaved: priced?.builtAsSaved ?? true,
+    listBook: catalogueId,
+    priceFailed,
+    retryPrice,
   })
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')

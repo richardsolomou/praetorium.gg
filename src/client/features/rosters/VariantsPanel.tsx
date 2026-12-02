@@ -152,6 +152,15 @@ function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: 
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
   if (status === 'unbuildable') return <output>Can't compare with {label} with the current army data</output>
   if (status === 'unbuilt') return <output>Can't compare this list until its reset choices are fixed.</output>
+  if (status === 'unpriced')
+    return (
+      <span className="flex items-center gap-2">
+        <output>Couldn't price this list.</output>
+        <Button variant="link" size="xs" className="h-auto p-0" onClick={onRetry}>
+          Try again
+        </Button>
+      </span>
+    )
   if (status === 'failed')
     return (
       <span className="flex items-center gap-2">

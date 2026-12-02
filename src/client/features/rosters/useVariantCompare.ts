@@ -12,11 +12,11 @@ import type { RosterVariant } from './RosterVariantMenu'
 import { type Comparison, type RosterMarks, rosterMarks, withLiveList } from './variantCompare'
 
 /**
- * Where comparing stands: read and marked, still reading, offline before the group was read, failed to read, unable to
- * build the list compared with from the current army data, or unable to build the open list as saved, so nothing can be
- * marked.
+ * Where comparing stands: read and marked, still reading or pricing, offline before the group was read, failed to read,
+ * unable to build the list compared with from the current army data, unable to build the open list as saved, or unable to
+ * price the open list, so nothing can be marked.
  */
-export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable' | 'unbuilt'
+export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable' | 'unbuilt' | 'unpriced'
 
 /** The list a list is compared with unless the player chooses another: the base, or from the base its first variant. */
 export const defaultAgainst = (variants: readonly RosterVariant[], open: string | undefined) =>
@@ -36,6 +36,9 @@ export function useVariantCompare({
   units,
   livePoints,
   builtAsSaved,
+  listBook,
+  priceFailed,
+  retryPrice,
 }: {
   savedId: string | undefined
   variants: readonly RosterVariant[]
@@ -50,6 +53,11 @@ export function useVariantCompare({
   livePoints: number | null
   /** Whether the editor's price built every unit as saved, rather than setting aside something the data no longer offers. */
   builtAsSaved: boolean
+  /** The list's own book, which a unit may name or leave out. */
+  listBook: string
+  /** Whether the editor's price failed, and how to ask for it again. */
+  priceFailed: boolean
+  retryPrice: () => void
 }) {
   const navigate = useNavigate()
   const requested = useMatch({ from: '/rosters/$id/', shouldThrow: false, select: (match) => match.search.compare })
@@ -81,18 +89,18 @@ export function useVariantCompare({
     () =>
       comparing && units && livePoints !== null
         ? {
-            picks: comparedPicks(annotated, units),
+            picks: comparedPicks(annotated, units, listBook),
             points: livePoints,
             keys: picks.map((pick) => pick.key),
             takenIn,
           }
         : null,
-    [annotated, comparing, livePoints, picks, takenIn, units],
+    [annotated, comparing, listBook, livePoints, picks, takenIn, units],
   )
   // While the editor prices an edit, the list as last priced stands in, so the marks and the panel change once, not twice.
   // Kept as state set while rendering, React's way to remember a value from an earlier render. Its marks follow each unit
   // by its key, so a unit removed meanwhile takes its mark with it rather than passing it to the next one.
-  const [lastPriced, setLastPriced] = useState(priced)
+  const [lastPriced, setLastPriced] = useState(builtAsSaved ? priced : null)
   // Only a list built as saved is remembered, so one priced with something set aside never stands in later.
   if (priced?.picks && builtAsSaved && priced !== lastPriced) setLastPriced(priced)
   // A list priced with something set aside is not the list as saved, so it is not compared, as no other list would be.
@@ -133,8 +141,8 @@ export function useVariantCompare({
     if (!comparison && isOffline()) return 'offline'
     if (!builtAsSaved) return 'unbuilt'
     if (!comparison) return query.isError ? 'failed' : 'loading'
-    // Marks held from before a list was taken in whole wait for its price, so the strip says it is still comparing.
-    if (live && live.takenIn !== takenIn) return 'loading'
+    // With no price of the open list yet, or only one from before a list was taken in whole, the marks wait for its price.
+    if (!live || live.takenIn !== takenIn) return priceFailed ? 'unpriced' : 'loading'
     if (reference) return reference.units ? 'ready' : 'unbuildable'
     // A list outside the lists already read is read anew, the earlier read standing in meanwhile.
     return query.isError ? 'failed' : 'loading'
@@ -151,7 +159,7 @@ export function useVariantCompare({
     stop: () => setAgainst(undefined),
     comparison,
     status,
-    retry: () => void query.refetch(),
+    retry: () => (status === 'unpriced' ? retryPrice() : void query.refetch()),
     marks,
     panelShown,
     setPanelShown,

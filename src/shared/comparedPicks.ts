@@ -33,7 +33,7 @@ export function comparedPicks(
   return picks.map((pick, position) => {
     const unit = built.get(position)!
     return {
-      // An allied book is named by its family, since converting a list to another rules version renames its edition.
+      // Keyed as the chips key it, so a converted ally or a unit naming the list's own book reads as the same datasheet.
       datasheet: datasheetOf(pick, listBook),
       name: unit.name,
       group: unit.group,
