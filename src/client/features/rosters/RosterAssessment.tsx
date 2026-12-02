@@ -22,12 +22,7 @@ export function RosterAssessment({ source, ready }: { source: AssessmentSource; 
   })
   const data = current.data
   if (current.isError && !data) return <Problem>{errorMessage(current.error)}</Problem>
-  if (current.isFetching && data === undefined)
-    return (
-      <p role="status" className="text-sm text-dim">
-        Loading roster assessment…
-      </p>
-    )
+  if (current.isFetching && data === undefined) return <output className="text-sm text-dim">Loading roster assessment…</output>
   if (!data && !generate.isError) return null
   const syncing = !ready || current.isFetching
   const stale = Boolean(data?.review && (!ready || !data.current || current.isError))
@@ -35,9 +30,7 @@ export function RosterAssessment({ source, ready }: { source: AssessmentSource; 
     <section aria-label="Roster assessment" className="grid gap-3 border-b border-edge pb-4">
       <h3 className="text-sm font-semibold text-bone">AI roster assessment</h3>
       {stale ? <p className="text-xs text-dim">This assessment is from an earlier version of the list.</p> : null}
-      <span role="status" className="sr-only">
-        {generate.isPending ? 'Assessing…' : generate.isSuccess ? 'Assessment ready.' : null}
-      </span>
+      <output className="sr-only">{generate.isPending ? 'Assessing…' : generate.isSuccess ? 'Assessment ready.' : null}</output>
       {data?.review ? <p className="whitespace-pre-line text-sm text-bone">{data.review}</p> : null}
       {current.isError && data ? <Problem>{errorMessage(current.error)}</Problem> : null}
       {generate.isError ? <Problem>{errorMessage(generate.error)}</Problem> : null}
