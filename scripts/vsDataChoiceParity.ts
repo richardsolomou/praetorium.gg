@@ -163,6 +163,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'VS Data follows the app (build 995): its plural and name keywords stand, and Recon Augury, Harlequin Allies and the categories BSData gives wargear such as Terminator Armour are no keywords any source prints',
   },
   {
+    check: 'keywords',
+    units: new Set(['leagues-of-votann.kapricus-carrier', 'leagues-of-votann.kapricus-defenders']),
+    detail: /^BSData keywords change with Smoke launcher$/,
+    why: 'the app (build 995) gives the Smoke Launcher’s bearer SMOKE, which VS Data records but does not grant (vs-data-tools#299)',
+  },
+  {
     check: 'warlord',
     units: /^(Company Heroes|Rein and Raus|Ravenwing Command Squad)$/,
     detail: /VS Data offers it/,
