@@ -10,5 +10,5 @@ runs:
     - uses: richardsolomou/ras-stack/actions/setup-spacetime@v1
       id: spacetime
       with:
-        version: '2.15.0'
-        sha256: 30ee1d0ad345eb479bc269423f1c0f2f21fc564cd634fcb115c248465358b062
+        version: '2.16.3'
+        sha256: e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb338
