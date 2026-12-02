@@ -6,8 +6,10 @@ import {
   vsDataErrors,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsRosterDefinitions,
   type CheckedUnit,
 } from './vsDataLegality'
+import { keywordsOf } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
@@ -373,5 +375,34 @@ describe('vsDataDetachmentsOffering', () => {
 
   it('is null once the list takes that Detachment', () => {
     expect(offering('bs-warden', ['bs-vigil'])).toBeNull()
+  })
+})
+
+describe('the keywords a rule a unit holds grants', () => {
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      unit: { 'host.rider': record('Rider', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], wargear: { 'host.rider.flare': 1 } }) },
+      model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
+      wargear: { 'host.rider.flare': record('Flare launcher', { rules: ['host.rider.flare-rule'] }) },
+    },
+  }
+  const picked = { unit: 'host.rider', models: { 'host.rider.rider': 1 } }
+  const keywords = (qualifiers: Record<string, unknown>) => {
+    const grant = { written: 'Smoke', recipient: 'unit', keyword: true, ...qualifiers }
+    const facts = { 'ability:host.rider.flare-rule': { abilityGrants: { matched: true, grants: [grant] } } }
+    return keywordsOf(vsRosterDefinitions({ construction, facts } as never), { faction: 'host', detachments: [], units: [picked] }, picked)
+  }
+
+  it('gives the unit a keyword the rule grants outright', () => {
+    expect(keywords({})).toContain('SMOKE')
+  })
+
+  it('keeps off a keyword the rule grants only under a condition', () => {
+    expect(keywords({ conditional: true })).not.toContain('SMOKE')
   })
 })
