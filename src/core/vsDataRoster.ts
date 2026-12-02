@@ -227,8 +227,7 @@ export function enhancementAdmits(
   const sizeOnly = picked.size !== undefined && !picked.models
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
-  const withModel = (model: Definition<'model'>) =>
-    withKeywordChanges(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
+  const withModel = (model: Definition<'model'>) => withKeywordChanges(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
   if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true

@@ -206,7 +206,7 @@ it('gives the defender its single save re-roll', () => {
 
 it('gives a keyword a rule grants as an ability of that name', () => {
   const facts = textFactsOfVsData({ grants: { keywords: [{ keyword: 'MOBILE', to: 'unit' }] } })
-  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit' }])
+  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit', keyword: true }])
 })
 
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
