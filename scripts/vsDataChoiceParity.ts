@@ -220,6 +220,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^Cadian Recon Squad$/,
+    detail: /^laspistol:/,
+    why: 'the weapons team is a laspistol-and-missile-launcher bundle plus a laspistol, 2 laspistols as in BSData, which the reach counts once per choice',
+  },
+  {
+    check: 'wargear counts',
     units: /^Overlord$/,
     detail: /^resurrection-orb:/,
     why: 'the app (build 995) gives an Overlord one resurrection orb, with the staff or voidscythe swap',
