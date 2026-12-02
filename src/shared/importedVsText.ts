@@ -12,7 +12,7 @@ import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
 import { add, type Bag, joined, KEPT, type Move, movesOf, partsOf, type Selections, sorted, vsBag } from './vsDataSolver'
-import { CARRIED, leaves, vsKeySpelling, withoutCarried } from './wargearSpellings'
+import { CARRIED, leaves, vsKeySpelling, vsModelCount, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 import { inBook } from './vsDataPoints'
 
 type List = { catalogueId: string; detachmentIds: readonly string[] }
@@ -275,6 +275,9 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const total = listed || sized || (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : 0)
   const models = total ? vsModels(definitions, id, named, total) : null
   if (!models) return undefined
+  const fielded = vsModelCount(definitions, id, models)
+  const extra = withoutBsdataExtras(target, id, fielded.total, fielded.count)
+  if (extra) for (const model of extra.models) under.get(same(model))?.delete(extra.item)
   const defaults = (datasheet.data.defaults ?? {}) as Selections
   // A unit whose list prints no wargear for it takes its datasheet's default wargear.
   const delta = new Map(target)

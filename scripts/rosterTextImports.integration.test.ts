@@ -918,6 +918,43 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     expect(unit!.wargear).toContainEqual({ name: 'Channeler stones', count: 1 })
   })
 
+  const voidscarred = officialApp(
+    'Aeldari',
+    [
+      'Corsair Voidscarred (140 Points)',
+      '  • 1x Voidscarred Felarch',
+      '     ◦ 1x Close combat weapon',
+      '     ◦ 1x Power sword',
+      '     ◦ 1x Shuriken pistol',
+      '  • 6x Corsair Voidscarred',
+      '     ◦ 1x Blaster',
+      '     ◦ 6x Close combat weapon',
+      '     ◦ 1x Faolchú',
+      '     ◦ 4x Power sword',
+      '     ◦ 4x Shuriken pistol',
+      '     ◦ 1x Shredder',
+      '  • 1x Shade Runner',
+      '     ◦ 1x Paired Hekatarii blades',
+      '     ◦ 1x Shuriken pistol',
+      '  • 1x Soul Weaver',
+      '     ◦ 1x Channeller Stones',
+      '     ◦ 1x Power sword',
+      '     ◦ 1x Shuriken pistol',
+      '  • 1x Way Seeker',
+      '     ◦ 1x Executioner',
+      '     ◦ 1x Shuriken pistol',
+      '     ◦ 1x Witch staff',
+    ].join('\n'),
+  )
+
+  it("reads a Voidscarred squad's close combat weapons as VS Data arms its models", () => {
+    expect(vsWargear(voidscarred, 'Corsair Voidscarred')).toContain('7x close-combat-weapon')
+  })
+
+  it("reads a Voidscarred squad's Corsair shredder as VS Data's Shredder", () => {
+    expect(vsWargear(voidscarred, 'Corsair Voidscarred')).toContain('1x shredder')
+  })
+
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {
     const result = imported(
       officialApp(
