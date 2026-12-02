@@ -946,42 +946,55 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
   return piece ? modelRowPieceCount(row, piece) : 1
 }
 
+/** How many of each weapon, by its name's wargear key, a unit holds, how many of those came through labelled choices, and their labels. */
+type SlotTally = Map<string, { held: number; labelled: number; labels: string[] }>
+
+function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
+  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
+    const now = slots.get(key) ?? { held: 0, labelled: 0, labels: [] }
+    slots.set(key, {
+      held: now.held + count,
+      labelled: now.labelled + (labels.length ? count : 0),
+      labels: [...new Set([...now.labels, ...labels])],
+    })
+  }
+}
+
+/**
+ * The places a weapon was taken for, said before its name and count: only where every one of it held came through a
+ * labelled choice, so a label never stands before weapons a model always carries or took some other way.
+ */
+const slotsOf =
+  (...tallies: SlotTally[]) =>
+  (name: string) => {
+    const found = tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? [])
+    const held = found.reduce((total, one) => total + one.held, 0)
+    const labels = [...new Set(found.flatMap((one) => one.labels))]
+    return labels.length && found.reduce((total, one) => total + one.labelled, 0) === held ? labels.join(', ') : undefined
+  }
+
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
 function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
   return unit.models.flatMap((model) => {
     const count = modelCount(model, unit.choices)
     if (!count) return []
+    const slots: SlotTally = new Map()
     const weapons = weaponTotals(
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({
-          ...profile,
-          count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1),
-        }))
+        const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
+        const labels = taken.length && taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
+        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
+          const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
+          tally(slots, profile, held, labels)
+          return { ...profile, count: held }
+        })
       }),
     )
-    return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons }]
+    return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons, slots }]
   })
-}
-
-/**
- * The places each weapon the unit holds was taken for, by its name's wargear key: the label of every choice holding it
- * now, in the order the models list them. A weapon no labelled choice holds, as one a model always carries, has none.
- */
-function slotLabels(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
-  const slots = new Map<string, string[]>()
-  for (const model of unit.models) {
-    if (!modelCount(model, unit.choices)) continue
-    for (const row of model.rows) {
-      const labels = loadoutRowSources(row, unit.choices).flatMap(({ choice, option }) => (option.count > 0 ? (choice.slotLabel ?? []) : []))
-      if (!labels.length) continue
-      for (const profile of weaponProfilesFor({ name: row.name, pieces: modelRowPieces(row, model.rows) }, available))
-        for (const key of weaponProfileNames(profile).map(wargearKey)) slots.set(key, [...new Set([...(slots.get(key) ?? []), ...labels])])
-    }
-  }
-  return (name: string) => slots.get(wargearKey(name))?.join(', ')
 }
 
 /**
@@ -1003,10 +1016,14 @@ export function viewedWeapons(
   const placed = new Set(kinds.flatMap((kind) => kind.weapons.flatMap(weaponProfileNames)).map((name) => wargearKey(name)))
   const unplaced = weaponTotals(equipped).filter((profile) => !weaponProfileNames(profile).some((name) => placed.has(wargearKey(name))))
   const carried = kinds.length ? weaponTotals([...kinds.flatMap((kind) => kind.weapons), ...unplaced]) : weaponTotals(equipped)
-  const whole = { key: 'unit', name: '', count: unit.size.models, weapons: carried.filter(isMeleeProfile) }
+  // What no card holds came through no labelled choice, so it keeps a label off the weapons it shares a name with.
+  const loose: SlotTally = new Map()
+  for (const profile of unplaced) tally(loose, profile, profile.count, [])
+  const slotOf = slotsOf(...kinds.map((kind) => kind.slots), loose)
+  const whole = { key: 'unit', name: '', count: unit.size.models, weapons: carried.filter(isMeleeProfile), slotOf }
   const meleeKinds = kinds.flatMap((kind) => {
     const weapons = kind.weapons.filter(isMeleeProfile)
-    return weapons.length ? [{ ...kind, weapons }] : []
+    return weapons.length ? [{ ...kind, weapons, slotOf: slotsOf(kind.slots, loose) }] : []
   })
   const unplacedMelee = unplaced.filter(isMeleeProfile)
   const [only, ...others] = meleeKinds
@@ -1016,13 +1033,13 @@ export function viewedWeapons(
       ? meleeKinds
       : only && !others.length
         ? [{ ...only, weapons: [...only.weapons, ...unplacedMelee] }]
-        : [...meleeKinds, { key: 'unplaced', name: '', count: 0, weapons: unplacedMelee }]
+        : [...meleeKinds, { key: 'unplaced', name: '', count: 0, weapons: unplacedMelee, slotOf: slotsOf() }]
   const answered = groups.map((group) => ({ ...group, choose: group.count > 0 && meleeHeld(group.weapons) > group.count }))
   return {
     ranged: carried.filter(isRanged),
     melee: answered.some((group) => group.choose) ? answered : [{ ...whole, choose: false }],
-    /** The places a weapon was taken for, said before its name, or nothing where no labelled choice holds it. */
-    slotOf: slotLabels(unit, available),
+    /** The places a weapon was taken for across the unit; each melee group says its own kind of model's. */
+    slotOf,
   }
 }
 

@@ -226,8 +226,8 @@ export function ChoiceCard({
         {standing.map((one) => standingRow(one, true, sharedIds))}
         {inside.flatMap((group) => {
           const line = group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []
-          // A line that only names its choice's place heads all its rows; one with a cap sits over the rows it counts.
-          const heads = Boolean(group.line && !group.line.text)
+          // A line naming its choice's place heads all its rows; one with only a cap sits over the rows it counts.
+          const heads = Boolean(group.line?.label)
           return [
             ...(heads ? line : []),
             ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
@@ -304,8 +304,11 @@ export function ChoiceCard({
     )
   }
 
-  /** A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. */
-  const specialRow = (special: Special, weapon: string) => {
+  /**
+   * A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. `label` names the place of
+   * the choices offering it, where its box names none.
+   */
+  const specialRow = (special: Special, weapon: string, label: string | undefined) => {
     const { option, swap, addOn, form, most } = special
     const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
     const held = form === 'swap' ? swap : form === 'addOn' ? addOn : undefined
@@ -348,7 +351,13 @@ export function ChoiceCard({
         muted={!held && !toggle}
         annotation={
           <>
-            {note ? <span className="block font-rules text-2xs text-faint">{note}</span> : null}
+            {note || label ? (
+              <span className="block font-rules text-2xs text-faint">
+                {label ? <span className="font-semibold text-bone">{label}</span> : null}
+                {label && note ? ' · ' : null}
+                {note}
+              </span>
+            ) : null}
             {both && held ? (
               // `relative` holds the hidden checkbox inside the scrolled panel: positioned against the scroll area's
               // clipped root instead, focusing it scrolls that root and hides the whole loadout.
@@ -392,7 +401,7 @@ export function ChoiceCard({
       id={`${key}/specialists`}
       header={<Cap line={{ ...bare('Specialists, one model each'), ...(specialsLabel ? { label: specialsLabel } : {}) }} />}
     >
-      {specials.map((special) => specialRow(special, weapon.name))}
+      {specials.map((special) => specialRow(special, weapon.name, specialsLabel ? undefined : special.label))}
     </OneOf>
   )
 

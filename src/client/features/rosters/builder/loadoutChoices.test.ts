@@ -90,6 +90,21 @@ const lieutenant = (answers: Record<string, string> = {}) => {
 }
 
 describe('choice card', () => {
+  it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
+    const choices = [
+      { ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' },
+      group('missile', [], ['Hunter-killer missile']),
+    ]
+    const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')
+    const groups = box?.kind === 'box' ? box.box.groups : []
+
+    // The unlabelled missile comes first, so no row after the Pintle line is anything but the storm bolter.
+    expect(groups.map(({ line, rows }) => [line?.label, rows.map(({ option }) => option.name)])).toEqual([
+      [undefined, ['Hunter-killer missile']],
+      ['Pintle', ['Storm bolter']],
+    ])
+  })
+
   it('lists what an Impulsor carries, then boxes each of its choices under what it allows', () => {
     const choices = [
       group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']),

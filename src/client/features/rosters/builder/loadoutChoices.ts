@@ -123,19 +123,22 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
 export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
 /**
- * A box with its choices' places said: beside its own line where every choice in it fills the same one, else beside each
- * choice's line, so a label never reads as covering rows of another choice.
+ * A box with its choices' places said: beside its own line where every choice in it fills the same one. Otherwise each
+ * labelled choice's line heads its own rows, after every unlabelled choice, so a label never reads as covering rows of
+ * another choice: the rows under a label run only to the next label.
  */
 function labelled(box: ChoiceBox): ChoiceBox {
   const labels = box.groups.map(({ choice }) => choice.slotLabel)
   const [first] = labels
   if (first && labels.every((label) => label === first)) return { ...box, line: { ...box.line, label: first } }
   if (!labels.some(Boolean)) return box
+  const placed = box.groups.filter(({ choice }) => choice.slotLabel)
   return {
     ...box,
-    groups: box.groups.map((group) =>
-      group.choice.slotLabel ? { ...group, line: { ...(group.line ?? bare('')), label: group.choice.slotLabel } } : group,
-    ),
+    groups: [
+      ...box.groups.filter((group) => !placed.includes(group)),
+      ...placed.map((group) => ({ ...group, line: { ...(group.line ?? bare('')), label: group.choice.slotLabel! } })),
+    ],
   }
 }
 
@@ -351,6 +354,8 @@ export type Special = {
   most: number
   /** Whether a limit counts it among the swapped weapons. */
   counted: boolean
+  /** The places of the choices offering it, said on its row where the specialists share none. */
+  label?: string
 }
 
 /**
@@ -422,7 +427,9 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
       const addOn = addOns.find(({ rows }) => rows.some((row) => row.option.id === option.id))
       const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
       const shared = [...among(option, inSwap && swap!), ...among(option, addOn)]
+      const labels = [...new Set([inSwap ? swap! : undefined, addOn].flatMap((group) => group?.choice.slotLabel ?? []))]
       return {
+        ...(labels.length ? { label: labels.join(', ') } : {}),
         option,
         ...(inSwap ? { swap: swap! } : {}),
         ...(addOn ? { addOn } : {}),
