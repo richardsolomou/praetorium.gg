@@ -14,6 +14,13 @@ export type VariantSetup = {
   disposition: { id: string; name: string } | null
 }
 
+/** Each id once, with how many times it appears. */
+function countedIds(ids: readonly string[]) {
+  const counts = new Map<string, number>()
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return [...counts].map(([id, count]) => ({ id, count }))
+}
+
 const counted = ({ name, count }: UnitChange) => (count > 1 ? `${name} ×${count}` : name)
 const total = (changes: readonly UnitChange[]) => changes.reduce((sum, change) => sum + change.count, 0)
 
@@ -47,22 +54,25 @@ function Chip({
  */
 function detachmentChips(differences: NamedRosterDifferences, setup: VariantSetup) {
   const { added, removed, replaced } = differences.detachments
-  const named = (id: string) => setup.detachmentName(id) ?? id
-  if (replaced && added.length)
-    return added.map((id) => (
-      <Chip key={`detachment:${id}`} sign="replaced">
-        {named(id)}
+  // A detachment held more times than the base holds it is named once, with how many extra copies.
+  const named = ({ id, count }: { id: string; count: number }) => `${setup.detachmentName(id) ?? id}${count > 1 ? ` ×${count}` : ''}`
+  const gained = countedIds(added)
+  const dropped = countedIds(removed)
+  if (replaced && gained.length)
+    return gained.map((detachment) => (
+      <Chip key={`detachment:${detachment.id}`} sign="replaced">
+        {named(detachment)}
       </Chip>
     ))
   const chips = [
-    ...added.map((id) => (
-      <Chip key={`detachment:+${id}`} sign="+">
-        {named(id)}
+    ...gained.map((detachment) => (
+      <Chip key={`detachment:+${detachment.id}`} sign="+">
+        {named(detachment)}
       </Chip>
     )),
-    ...removed.map((id) => (
-      <Chip key={`detachment:−${id}`} sign="−">
-        {named(id)}
+    ...dropped.map((detachment) => (
+      <Chip key={`detachment:−${detachment.id}`} sign="−">
+        {named(detachment)}
       </Chip>
     )),
   ]
@@ -110,6 +120,7 @@ export function RosterDifferenceChips({ differences, setup }: { differences: Nam
         {setup.disposition.name}
       </Chip>
     ) : null,
+    changed.has('version') ? <Chip key="version">Rules version changed</Chip> : null,
     changed.has('rules') ? <Chip key="rules">Rules changed</Chip> : null,
     differences.added.length ? <UnitCount key="+" sign="+" changes={differences.added} /> : null,
     differences.removed.length ? <UnitCount key="−" sign="−" changes={differences.removed} /> : null,

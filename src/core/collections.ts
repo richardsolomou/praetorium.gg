@@ -70,6 +70,15 @@ export const chunks = <T>(values: readonly T[], size: number): T[][] =>
 export const sameSet = <T>(left: readonly T[] = [], right: readonly T[] = []) =>
   left.length === right.length && left.every((value) => right.includes(value))
 
+/** Whether two lists hold the same values as often as each other, in any order. */
+export function sameCounts<T>(left: readonly T[] = [], right: readonly T[] = []) {
+  if (left.length !== right.length) return false
+  const counts = new Map<T, number>()
+  for (const value of left) counts.set(value, (counts.get(value) ?? 0) + 1)
+  for (const value of right) counts.set(value, (counts.get(value) ?? 0) - 1)
+  return [...counts.values()].every((count) => count === 0)
+}
+
 /** `compute()` once per key of `store`; undefined and null results are cached too. */
 export function remember<K, T>(
   store: { has(key: K): boolean; get(key: K): T | undefined; set(key: K, value: T): unknown },

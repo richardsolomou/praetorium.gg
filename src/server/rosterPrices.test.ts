@@ -1,6 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { bookOf } from './catalogue.fixtures'
-import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from './rosterPrices'
+import type { RosterPick } from '../core/roster'
+import {
+  cachedRosterAssessmentsFor,
+  cachedRosterPrice,
+  cachedRosterTotalsFor,
+  cachedRosterVerdictsFor,
+  cachedServedRosterPrice,
+} from './rosterPrices'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -105,4 +112,13 @@ it('starts a saved roster catalogue and rules read together', async () => {
     release()
   }
   await pricing
+})
+
+it('prices a list served a translation apart from its stored price, and any other list from its stored price', async () => {
+  const translated: RosterPick = { entryId: 'retired-unit', translatedVs: { models: {}, options: {} } }
+  await cachedRosterPrice(priceable('served-apart'))
+  await cachedServedRosterPrice(priceable('served-apart'))
+  expect(reads.catalogueFor).toHaveBeenCalledTimes(1)
+  await cachedServedRosterPrice({ ...priceable('served-apart'), picks: [translated] })
+  expect(reads.catalogueFor).toHaveBeenCalledTimes(2)
 })
