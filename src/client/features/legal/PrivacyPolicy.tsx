@@ -3,7 +3,7 @@ import { LegalLinks, LegalPage, LegalSection, PrivacyEmail } from './LegalPage'
 
 export function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="30 November 2026">
+    <LegalPage title="Privacy policy" updated="2 December 2026">
       <LegalSection title="Scope">
         <p>
           Praetorium builds Warhammer 40,000 army lists and tracks battles between the players seated at them. This policy covers the
@@ -137,6 +137,10 @@ export function PrivacyPolicy() {
         <LegalLinks>
           <li>Our hosting provider, to run the service.</li>
           <li>PostHog, for the usage measurement described above.</li>
+          <li>
+            Cloudflare Workers AI, when a visitor opens Roster grades for a public roster or tournament example in the pilot. It receives
+            unit selections, loadouts, rules and simulation evidence.
+          </li>
           <li>An email delivery provider, to send account email.</li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>
           <li>BattleBase, which receives the BattleBase username you enter when you import your games from it.</li>

@@ -5,6 +5,10 @@
 - Origin traffic must stay restricted to Cloudflare; the server trusts its visitor header for rate limits.
 - Two rules live in the Cloudflare dashboard, not the repository. The HTML Cache Rule skips `better-auth.` cookies, `/_serverFn/`, and `/api/`, and its browser TTL must respect the origin. "Cache public reference API and images" lists public paths explicitly; never replace it with a blanket `/api/` rule, because photos, screenshots, private previews, and server functions must stay uncached.
 
+## Roster assessment pilot
+
+Set `ROSTER_AI_ACCOUNT_ID` and `ROSTER_AI_TOKEN` on a server to enable on-demand assessments of public rosters and tournament examples. Use a Cloudflare Workers Free account and a token scoped to Workers AI inference. For the hosted production deploy, set both as GitHub Actions secrets in the `main-only` environment. The deploy passes them to the production web server only. Omit either value to turn off built-in assessments. The server uses GPT-OSS 120B and allows up to 50 new assessments per server per UTC day, with two per IP address per UTC day. Cached reviews do not count. A server restart clears the in-memory cache and counters. Workers Free has a shared daily allowance of 10,000 Neurons across models on the account, so it can stop new assessments before the app reaches 50.
+
 ## Storage keys
 
 A pull request from a branch of this repository runs its own code, dependencies and workflow files included, with every repository secret its workflows name. So every R2 key that writes the catalogue, players' or production's asset bucket is a secret of the `main-only` environment, which only `main` can deploy to, and only the jobs below name it. A `workflow_run` job runs `main`'s copy of its workflow on `main`, so `catalogue-publish.yml` publishes a branch's snapshot without running the branch's code.
