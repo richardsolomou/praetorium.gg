@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vsUnitToggles } from './unitChoices'
+import { VS_ENHANCEMENT, vsUnitChoices, vsUnitToggles } from './unitChoices'
 import { type VsDataConstruction, vsDataDefinitions } from './vsDataConstruction'
 import {
   checkVsRoster,
@@ -537,13 +537,22 @@ describe('a unit an upgrade makes a CHARACTER', () => {
           'host.wing.boss': record('Boss', {
             detachment: 'host.wing',
             type: 'upgrade',
+            eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }], nonCharacters: true },
+          }),
+          'host.wing.crown': record('Crown', {
+            detachment: 'host.wing',
+            type: 'model',
             eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] },
           }),
           'host.wing.ace': record('Ace', { detachment: 'host.wing', type: 'model', eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] } }),
         },
       },
     },
-    new Map([['host.wing.boss', { removed: [], granted: [{ keyword: 'Character', recipient: 'unit', held: true as const }] }]]),
+    new Map(
+      ['host.wing.boss', 'host.wing.crown'].map(
+        (id) => [id, { removed: [], granted: [{ keyword: 'Character', recipient: 'unit', held: true as const }] }] as const,
+      ),
+    ),
   )
   const jet = { unit: 'host.jet', models: { 'host.jet.jet': 1 }, enhancement: 'host.wing.boss' }
   const list = (picked: VsRoster['units'][number]): VsRoster => ({ faction: 'host', detachments: ['host.wing'], units: [picked] })
@@ -561,5 +570,13 @@ describe('a unit an upgrade makes a CHARACTER', () => {
     expect(codes({ unit: 'host.ace', models: { 'host.ace.ace': 1 }, enhancement: 'host.wing.ace', warlord: 'host.ace.ace' })).not.toContain(
       'warlord-ineligible',
     )
+  })
+
+  it('is offered no Enhancement, which needs a CHARACTER before its upgrade', () => {
+    expect(vsUnitChoices(flown, jet, { roster: list(jet) }).some((choice) => choice.key === VS_ENHANCEMENT)).toBe(false)
+  })
+
+  it('is refused an Enhancement only that Enhancement makes it eligible for', () => {
+    expect(codes({ unit: 'host.jet', models: { 'host.jet.jet': 1 }, enhancement: 'host.wing.crown' })).toContain('enhancement-keywords')
   })
 })
