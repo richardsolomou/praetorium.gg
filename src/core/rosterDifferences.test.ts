@@ -124,7 +124,8 @@ describe('how a variant differs from its base', () => {
     expect(sameRoster(rosterDifferences(list([warriors]), list([stamped])))).toBe(true)
   })
 
-  it('finds a detachment change beside a detachment the base saved twice', () => {
+  it('finds a detachment change where a list saved a detachment twice, which pricing counts twice', () => {
+    expect(rosterDifferences(list([], { detachmentIds: ['awakened', 'awakened'] }), list([])).setup).toEqual(['detachment'])
     expect(
       rosterDifferences(list([], { detachmentIds: ['awakened', 'awakened'] }), list([], { detachmentIds: ['awakened', 'hypercrypt'] }))
         .setup,
