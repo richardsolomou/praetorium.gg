@@ -4,7 +4,7 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withoutRemovedKeywords } from '../core/vsDataRoster'
+import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withKeywordChanges } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
@@ -271,7 +271,10 @@ export function vsPickModelKeywords(
   const definitions = vsDefinitionsOf(loaded)
   const groups = new Map<string, { models: string[]; keywords: string[] }>()
   for (const model of definitions?.modelsOf(built.unit.unit) ?? []) {
-    const held = definitions && model.data.keywords ? withoutRemovedKeywords(definitions, built.unit, model.data.keywords) : []
+    const own = model.data.keywords ?? []
+    // A keyword a rule gives the whole unit is the unit's, not one only some of its models have.
+    const changed = definitions && own.length ? withKeywordChanges(definitions, built.unit, own) : []
+    const held = changed.filter((keyword) => own.includes(keyword))
     if (!built.unit.models?.[model.id] || !held.length) continue
     const keywords = held.map(keywordName)
     const key = keywords.join('\0')

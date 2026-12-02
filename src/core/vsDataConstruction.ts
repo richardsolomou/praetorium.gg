@@ -290,14 +290,17 @@ export type VsDataDefinitions = {
   points: PointsSnapshot[]
   /** The keywords an ability takes away and gives, by its id, from VS Data's effect blocks. */
   keywordChangesOf(ability: string): VsKeywordChanges | undefined
-  /** Whether any ability removes a keyword, so a rules version without one reads every unit's keywords as they are. */
-  removesKeywords: boolean
+  /** Whether any ability gives or takes away a keyword, so a rules version without one reads every unit's keywords as they are. */
+  changesKeywords: boolean
 }
 
-/** The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. */
+/**
+ * The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. A grant `held` is a
+ * keyword the holder always has; any other only keeps a removal off, as an ability of that name or one held under a condition.
+ */
 export type VsKeywordChanges = {
   removed: readonly { keyword: string; recipient: string }[]
-  granted: readonly { keyword: string; recipient: string }[]
+  granted: readonly { keyword: string; recipient: string; held?: true }[]
 }
 
 export function vsDataDefinitions(
@@ -334,6 +337,6 @@ export function vsDataDefinitions(
     current: (unit) => construction.replacements?.[unit] ?? unit,
     points: construction.points as PointsSnapshot[],
     keywordChangesOf: (ability) => keywordChanges.get(ability),
-    removesKeywords: [...keywordChanges.values()].some((changes) => changes.removed.length > 0),
+    changesKeywords: keywordChanges.size > 0,
   }
 }

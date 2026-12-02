@@ -709,8 +709,10 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
   }
 }
 /** A keyword a rule gives, shown as an ability of that name. */
-const keywordGrantOf = ({ keyword: given, ...grant }: z.infer<typeof keywordGrantSchema>) =>
-  grantOf({ ...grant, ability: titleCaseAbility(given) })
+const keywordGrantOf = ({ keyword: given, ...grant }: z.infer<typeof keywordGrantSchema>): WrittenAbilityGrant => {
+  const written = grantOf({ ...grant, ability: titleCaseAbility(given) })
+  return 'written' in written ? { ...written, keyword: true } : written
+}
 /**
  * A grant only to the units the player picks as the battle begins is left out, as is a deployment ability a rule grants
  * only once something happens, as a return from Strategic Reserves: a list's deployment options would read either as
