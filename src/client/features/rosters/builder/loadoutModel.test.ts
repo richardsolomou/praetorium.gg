@@ -176,14 +176,37 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons(unit, profiles, equipped('Flamer')).slotOf('Flamer')).toBe('Hull weapon, Sponsons')
   })
 
-  it('says the place of each labelled choice holding a weapon, beside copies taken another way', () => {
+  it('says no place before a weapon only some of which a labelled choice holds', () => {
     const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
     const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
     // The hull's flamer comes through a choice without a label, the sponsons' two through one with it.
     const choices = unit.choices.map(({ slotLabel, ...rest }) => (rest.key === 'host.tank.hull' ? rest : { ...rest, slotLabel }))
     const viewed = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer'))
 
-    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, 'Sponsons'])
+    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, undefined])
+  })
+
+  it('says no place before a weapon the model also carries where no box touches it', () => {
+    const { unit } = read(
+      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }),
+      1,
+    )
+    // The sponsons' two flamers come through a labelled choice, and the tank carries a third of its own.
+    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Flamer' }] }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Flamer')).slotOf('Flamer')).toBeUndefined()
+  })
+
+  it("says no place before a squad's weapon a labelled box can replace on several models", () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.squad'), 5)
+    // The sergeant's rifle fills its box's place on a card of one, but the troopers' four sit on a card of several.
+    const labels: Record<string, string> = {
+      'host.squad.sergeant-rifle': "Sergeant's weapon",
+      'host.squad.trooper-rifle': 'Special weapons',
+    }
+    const choices = unit.choices.map((choice) => (labels[choice.key] ? { ...choice, slotLabel: labels[choice.key] } : choice))
+
+    expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Rifle')).slotOf('Rifle')).toBeUndefined()
   })
 
   it('says no place before a weapon no box touches', () => {

@@ -946,24 +946,32 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
   return piece ? modelRowPieceCount(row, piece) : 1
 }
 
-/** The places each weapon a kind of model holds is in, by its name's wargear key. */
-type SlotTally = Map<string, string[]>
+/** How many of each weapon a kind of model holds, by its name's wargear key, how many of those have a place, and the places. */
+type SlotTally = Map<string, { held: number; placed: number; labels: string[] }>
 
-function tally(slots: SlotTally, profile: WeaponProfileData, labels: readonly string[]) {
-  if (!labels.length) return
-  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name))))
-    slots.set(key, [...new Set([...(slots.get(key) ?? []), ...labels])])
+function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
+  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
+    const now = slots.get(key) ?? { held: 0, placed: 0, labels: [] }
+    slots.set(key, {
+      held: now.held + count,
+      placed: now.placed + (labels.length ? count : 0),
+      labels: [...new Set([...now.labels, ...labels])],
+    })
+  }
 }
 
 /**
- * The places a weapon is in, said after its name and count: every labelled choice holding it, and every labelled box
- * that can replace a copy the model starts with. A weapon no box touches, as one a model always carries, has none.
+ * The places a weapon is in, said after its name and count, only where every copy has one, so a place never stands
+ * beside copies that are elsewhere: a copy taken through a labelled choice is in that choice's place, and one a model
+ * on a card of its own starts with, in the place of each labelled box on that card that can replace it.
  */
 const slotsOf =
   (...tallies: SlotTally[]) =>
   (name: string) => {
-    const labels = [...new Set(tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? []))]
-    return labels.length ? labels.join(', ') : undefined
+    const found = tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? [])
+    const labels = [...new Set(found.flatMap((one) => one.labels))]
+    const held = found.reduce((total, one) => total + one.held, 0)
+    return labels.length && found.reduce((total, one) => total + one.placed, 0) === held ? labels.join(', ') : undefined
   }
 
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
@@ -979,18 +987,25 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        // A taken option is in its own choice's place; a weapon the model starts with, in the place of each box replacing it.
+        // A taken option is in its own choice's place, where every source taking it has one. A weapon a model on a card of
+        // its own starts with is in the place of each box replacing it; on a squad's card a box is a swap, not a place.
+        const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
+        const replacing =
+          'fixed' in entry && count === 1
+            ? unit.choices.filter(
+                (choice) => boxes.has(choice.key) && choice.replaces?.some((piece) => sameWargear(piece.name, entry.name)),
+              )
+            : []
         const labels =
           'row' in entry
-            ? loadoutRowSources(entry.row, unit.choices).flatMap(({ choice, option }) => (option.count > 0 ? (choice.slotLabel ?? []) : []))
-            : unit.choices.flatMap((choice) =>
-                boxes.has(choice.key) && choice.replaces?.some((piece) => sameWargear(piece.name, entry.name))
-                  ? (choice.slotLabel ?? [])
-                  : [],
-              )
+            ? taken.every(({ choice }) => choice.slotLabel)
+              ? taken.map(({ choice }) => choice.slotLabel!)
+              : []
+            : replacing.flatMap((choice) => choice.slotLabel ?? [])
         return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
-          tally(slots, profile, labels)
-          return { ...profile, count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1) }
+          const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
+          tally(slots, profile, held, labels)
+          return { ...profile, count: held }
         })
       }),
     )
