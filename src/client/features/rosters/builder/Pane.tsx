@@ -142,11 +142,11 @@ export function Pane({
         } ${CLOSERS[variant]}`}
       >
         {drawer ? (
-          <DrawerTitle className="min-w-[min(100%,12rem)] flex-1 text-base wrap-anywhere">{title}</DrawerTitle>
+          <DrawerTitle className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">{title}</DrawerTitle>
         ) : (
-          <h2 className="min-w-[min(100%,12rem)] flex-1 text-base wrap-anywhere">{title}</h2>
+          <h2 className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">{title}</h2>
         )}
-        {tools ? <div className="flex shrink-0 items-center gap-1">{tools}</div> : null}
+        {tools ? <div className="flex shrink-0 items-center gap-1 self-start">{tools}</div> : null}
         {actions ? (
           <div
             data-pane-actions

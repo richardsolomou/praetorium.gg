@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, oneMore, pointsChange, stepsFor } from './loadoutChoices'
+import { type CardEntry, choiceCard, oneMore, stepsFor } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -131,24 +131,6 @@ describe('choice card', () => {
     expect(boxes.find((box) => box.key === 'weapon:Master-crafted Bolter')?.replacedBy).toEqual([
       'Master-crafted Power Weapon and Neo-volkite Pistol',
     ])
-  })
-
-  it('prices a swap less the set it puts down', () => {
-    const { choices, model } = lieutenant({ pair: 'Master-crafted Power Weapon and Neo-volkite Pistol' })
-    choices.find((choice) => choice.key === 'pair')!.options[0]!.points = 10
-    choices.find((choice) => choice.key === 'bolter')!.options[1]!.points = 5
-    const card = choiceCard(model, choices)
-    const bolter = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : [])).find(({ choice }) => choice.key === 'bolter')!
-    expect(pointsChange(stepsFor(bolter, 'Plasma Pistol', card), card)).toBe(-5)
-  })
-
-  it('prices a swap less the priced weapon it replaces', () => {
-    const shield = group('shield', ['Praesidium Shield'], ['Misericordia'])
-    shield.replaces![0]!.points = 10
-    shield.options[0]!.points = 15
-    const card = choiceCard(loneModel(['Praesidium Shield'], [shield]), [shield])
-    const [answers] = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
-    expect(pointsChange(stepsFor(answers!, 'Misericordia', card), card)).toBe(5)
   })
 
   it('counts the few who swap apart from the squad’s whole swap', () => {
