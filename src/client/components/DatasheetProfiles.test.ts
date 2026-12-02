@@ -15,3 +15,21 @@ it('names a read weapon before the places it was taken for', () => {
 
   expect(markup.replace(/<[^>]+>/g, '')).toContain('3× Heavy bolter · Hull weapon, Sponsons')
 })
+
+it('names a weapon of several profiles before its places', () => {
+  const weapons = ['standard', 'supercharge'].map((mode) => ({
+    id: mode,
+    name: `➤ Plasma gun - ${mode}`,
+    type: 'Ranged Weapons',
+    values: [],
+  }))
+  const markup = renderToStaticMarkup(
+    createElement(
+      WeaponSlotLabel.Provider,
+      { value: (name: string) => (name === 'Plasma gun' ? 'Special weapons' : undefined) },
+      createElement(WeaponProfiles, { weapons, rules: [] }),
+    ),
+  )
+
+  expect(markup.replace(/<[^>]+>/g, '')).toContain('Plasma gun · Special weapons')
+})
