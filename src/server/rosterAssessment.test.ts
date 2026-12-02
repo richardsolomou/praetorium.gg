@@ -84,7 +84,8 @@ it('shares simultaneous requests and restores a previous result after undo', asy
     categories: { control: category, mobility: category, damage: category, durability: category },
   }
   const assess = vi.fn(async (_url: string, requestInit: RequestInit) => {
-    const body = String(requestInit.body)
+    const { body } = requestInit
+    if (typeof body !== 'string') throw new Error('Expected a JSON request body')
     if (!body.includes('A Scout squad can make a Scouts move.'))
       return Response.json({
         choices: [
