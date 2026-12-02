@@ -287,13 +287,6 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
   {
-    check: 'datasheet',
-    units: /^genestealer-cults\.achilles-ridgerunners$/,
-    detail:
-      /^characteristics or abilities differ with genestealer-cults\.achilles-ridgerunners\.spotter with genestealer-cults\.achilles-ridgerunners\.survey-augur, which loses Survey Augur$/,
-    why: 'the card lets any number of Ridgerunners take each swap, which the catalogue’s one group cannot hold together',
-  },
-  {
     check: 'wargear counts',
     units: /^adeptus-custodes\.contemptor-achillus-dreadnought$/,
     detail: /^(adrathic-combi-destructor|twin-infernus-incinerator):/,
