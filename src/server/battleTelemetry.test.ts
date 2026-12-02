@@ -187,7 +187,8 @@ it('sends no army counts when any saved list cannot be read, so a failed read ne
     'direct',
   )
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).not.toHaveProperty('saved_armies')
+  const started = mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]
+  for (const count of ['saved_armies', 'variant_armies', 'armies_with_variants']) expect(started).not.toHaveProperty(count)
 })
 
 it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
@@ -200,6 +201,21 @@ it('says whether an attached list is a variant and how big its group is, without
     variant: false,
     has_variants: true,
     variant_group_size: 2,
+    delivery: 'direct',
+  })
+})
+
+it('says nothing of the variants of a list a friend lent', async () => {
+  const lentBy = { id: 'friend', name: 'Friend' }
+  const command = {
+    kind: 'attach-roster',
+    roster: { name: 'List', text: '', id: 'base', built: { units: [] }, lentBy },
+  } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
     delivery: 'direct',
   })
 })
