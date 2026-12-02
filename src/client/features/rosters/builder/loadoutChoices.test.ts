@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, oneMore, stepsFor } from './loadoutChoices'
+import { type CardEntry, choiceCard, oneMore, stepsFor, twinNotes } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -213,5 +213,33 @@ describe('choice card', () => {
   it('takes no more once the group is full, rather than trading one away', () => {
     const taken = { Flamer: 1, 'Grenade Launcher': 1, Meltagun: 0 }
     expect(oneMore(squad(taken).choice, squad(taken).choice.options[2]!)(taken)).toBeNull()
+  })
+})
+
+describe('one option offered in place of a weapon and on top of it, as a Tempestus Scion’s Medi-pack', () => {
+  const scion = (taken: '' | 'loadout' | 'wargear' = '') => {
+    const swap = group('loadout', ['Hot-shot lasgun'], ['Flamer', 'Medi-pack'], taken === 'loadout' ? 'Medi-pack' : '')
+    const addOn = group('wargear', [], ['Regimental Standard', 'Medi-pack'], taken === 'wargear' ? 'Medi-pack' : '')
+    return twinNotes(choiceCard(loneModel(['Hot-shot lasgun'], [swap, addOn]), [swap, addOn]))
+  }
+
+  it('says the swap replaces the weapon', () => {
+    expect(scion().get('loadout/Medi-pack')?.form).toBe('In place of Hot-shot lasgun')
+  })
+
+  it('says the add-on keeps it', () => {
+    expect(scion().get('wargear/Medi-pack')?.form).toBe('Keeps Hot-shot lasgun')
+  })
+
+  it('says the add-on is out of reach because the swap holds it', () => {
+    expect(scion('loadout').get('wargear/Medi-pack')?.taken).toBe('Already taken in place of Hot-shot lasgun')
+  })
+
+  it('says its rules once, under the form taken', () => {
+    expect(scion('wargear').get('loadout/Medi-pack')?.rules).toBe(false)
+  })
+
+  it('leaves an option offered once alone', () => {
+    expect(scion().has('loadout/Flamer')).toBe(false)
   })
 })

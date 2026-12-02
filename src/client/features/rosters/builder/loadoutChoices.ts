@@ -290,3 +290,8 @@ export const wholeSquad =
     const cleared = Object.fromEntries(whole.map((id) => [id, 0]))
     return (counts[option.id] ?? 0) > 0 ? { ...counts, ...cleared } : { ...counts, ...cleared, [option.id]: choice.room }
   }
+
+/** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */
+export type TwinNote = { form: string; taken: string | null; rules: boolean }
+
+export const twinNotes = (_card: readonly CardEntry[]): Map<string, TwinNote> => new Map()
