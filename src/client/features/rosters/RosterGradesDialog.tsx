@@ -65,7 +65,17 @@ export function RosterGradesDialog({
               {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
             </RosterAssessment>
           ) : (
-            <p className="text-sm text-dim">This roster is outside the AI assessment pilot.</p>
+            <div className="grid gap-3 text-sm text-dim">
+              <p>Built-in AI grades are available for public rosters and tournament examples.</p>
+              <Link
+                to="/docs/$docId"
+                params={{ docId: 'connect-an-assistant' }}
+                className="text-info underline-offset-4 hover:underline"
+                onClick={onClose}
+              >
+                Use your own assistant
+              </Link>
+            </div>
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">

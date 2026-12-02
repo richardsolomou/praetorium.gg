@@ -8,6 +8,6 @@ test('keeps private rosters out of the AI assessment pilot', async ({ page }) =>
   await setRosterAccess(page, 'Private', 'private')
   await chooseRosterAction(page, 'Grade this roster')
   const dialog = page.getByRole('dialog', { name: 'Roster grades', exact: true })
-  await expect(dialog.getByText('This roster is outside the AI assessment pilot.')).toBeVisible()
+  await expect(dialog.getByText('Built-in AI grades are available for public rosters and tournament examples.')).toBeVisible()
   await expect(dialog.getByRole('region', { name: 'Scores' })).toHaveCount(0)
 })
