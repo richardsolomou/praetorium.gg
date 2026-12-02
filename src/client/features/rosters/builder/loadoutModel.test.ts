@@ -209,6 +209,14 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Rifle')).slotOf('Rifle')).toBeUndefined()
   })
 
+  it('says no place before a default weapon a labelled box can replace only some of', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    // The hull swap replaces one cannon, and this tank carries two.
+    const models = unit.models.map((model) => ({ ...model, fixed: model.fixed.map((piece) => ({ ...piece, count: 2 })) }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))

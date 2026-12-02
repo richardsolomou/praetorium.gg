@@ -992,16 +992,22 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
         const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
         const replacing =
           'fixed' in entry && count === 1
-            ? unit.choices.filter(
-                (choice) => boxes.has(choice.key) && choice.replaces?.some((piece) => sameWargear(piece.name, entry.name)),
-              )
+            ? unit.choices.flatMap((choice) => {
+                const piece =
+                  choice.slotLabel && boxes.has(choice.key) && choice.replaces?.find((gone) => sameWargear(gone.name, entry.name))
+                return piece ? [{ label: choice.slotLabel!, copies: piece.count * choice.room }] : []
+              })
             : []
+        // Only where the boxes can replace every copy it holds, as a Telemon's one swap cannot both its projectors.
+        const replaceable = replacing.reduce((total, { copies }) => total + copies, 0) >= carried
         const labels =
           'row' in entry
             ? taken.every(({ choice }) => choice.slotLabel)
               ? taken.map(({ choice }) => choice.slotLabel!)
               : []
-            : replacing.flatMap((choice) => choice.slotLabel ?? [])
+            : replaceable
+              ? replacing.map(({ label }) => label)
+              : []
         return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
           const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
           tally(slots, profile, held, labels)

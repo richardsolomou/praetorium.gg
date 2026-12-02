@@ -290,7 +290,11 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
   const VOX = 'Hot-shot laspistol and Master Vox'
   const MEDI = 'Hot-shot laspistol and Medi-pack'
   const STANDARD = 'Regimental Standard'
-  const scions = (taken: { loadout?: Record<string, number>; wargear?: Record<string, number> } = {}, shared = true) => {
+  const scions = (
+    taken: { loadout?: Record<string, number>; wargear?: Record<string, number> } = {},
+    shared = true,
+    labels: { loadout?: string; wargear?: string } = {},
+  ) => {
     const options = (names: string[], counts: Record<string, number> = {}) =>
       names.map((name) => ({ id: name, name, points: 0, count: counts[name] ?? 0, min: 0, max: 1 }))
     const base = { chosen: '', optional: true, carried: false, room: 4, ownSlot: true as const, uniform: false, owner: null }
@@ -302,6 +306,7 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
       caps: ['Meltagun', 'Plasma gun', VOX, MEDI].map((name) => ({ choices: [name], max: 1, each: 1 })),
       options: options(['Meltagun', 'Plasma gun', VOX, MEDI], taken.loadout),
       ...(shared ? { oneWith: ['wargear'] } : {}),
+      ...(labels.loadout ? { slotLabel: labels.loadout } : {}),
     }
     const addOn: LoadoutChoice = {
       ...base,
@@ -312,6 +317,7 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
       caps: [{ choices: [STANDARD], max: 1, each: 1 }],
       options: options([STANDARD, MEDI], taken.wargear),
       ...(shared ? { oneWith: ['loadout'] } : {}),
+      ...(labels.wargear ? { slotLabel: labels.wargear } : {}),
     }
     const swapped = Object.values(taken.loadout ?? {}).reduce((total, n) => total + n, 0)
     const model: LoadoutModel = {
@@ -328,6 +334,18 @@ describe('a squad whose weapon swap and add-ons share each model, as a Tempestus
     const choices = [swap, addOn]
     return squadLoadout(choiceCard(model, choices), 4, (option) => option.name !== 'Meltagun' && option.name !== 'Plasma gun')
   }
+
+  it('says on a specialist row the place of the form a press takes, or the form it is taken in', () => {
+    const labels = { loadout: 'Special weapons', wargear: 'Support gear' }
+    const medic = (taken: Parameters<typeof scions>[0]) =>
+      scions(taken, true, labels)?.specials.find(({ option }) => option.name === MEDI)?.label
+
+    expect([medic({}), medic({ loadout: { [MEDI]: 1 } }), medic({ wargear: { [MEDI]: 1 } })]).toEqual([
+      'Support gear',
+      'Special weapons',
+      'Support gear',
+    ])
+  })
 
   it('counts the Scions keeping their lasgun apart from the Standard bearer', () => {
     expect(scions({ loadout: { 'Plasma gun': 1 }, wargear: { [STANDARD]: 1 } })?.weapon.count).toBe(2)
