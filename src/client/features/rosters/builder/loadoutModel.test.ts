@@ -180,7 +180,7 @@ describe('a choice labelled with its place on the model', () => {
     const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
     const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
     // The hull's flamer comes through a choice without a label, the sponsons' two through one with it.
-    const choices = unit.choices.map(({ slotLabel, ...choice }) => (choice.key === 'host.tank.hull' ? choice : { ...choice, slotLabel }))
+    const choices = unit.choices.map(({ slotLabel, ...rest }) => (rest.key === 'host.tank.hull' ? rest : { ...rest, slotLabel }))
     const [flamer] = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).ranged
 
     expect([flamer?.count, viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).slotOf('Flamer')]).toEqual([3, undefined])

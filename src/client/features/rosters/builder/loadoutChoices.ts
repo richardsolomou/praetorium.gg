@@ -463,7 +463,7 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
     // An add-on's bearer keeps the weapon, so it is counted among the specialists, not those only holding the weapon.
     const bearers = sum(addOns.flatMap(({ rows }) => rows.map((row) => row.option.count)))
     const header = swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials)
-    const offering = [...new Set(specials.flatMap((special) => [special.swap, special.addOn].flatMap((group) => group ?? [])))]
+    const offering = [...new Set(specials.flatMap((one) => [one.swap, one.addOn].flatMap((group) => group ?? [])))]
     const [specialsLabel] = offering.map(({ choice }) => choice.slotLabel)
     return {
       key: box.key,
