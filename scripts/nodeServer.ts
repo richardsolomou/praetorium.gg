@@ -168,7 +168,8 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
         const seed = await execFile(process.execPath, [path.join(nodeBuildDirectory(), 'server/seed-preview.mjs')], {
           env: { ...process.env, AUTH_SQLITE_PATH: temporary },
           maxBuffer: 4_000_000,
-          timeout: 180_000,
+          // Room for a seed that starts over when SpacetimeDB can't confirm a write.
+          timeout: 300_000,
         })
         if (seed.stderr) process.stderr.write(seed.stderr)
         await backupAuthSqlite(temporary, authPath)

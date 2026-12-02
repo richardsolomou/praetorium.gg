@@ -43,6 +43,8 @@ import {
   PREVIEW_PLAYER_NAME,
   PREVIEW_RIVAL_NAME,
   previewFaker,
+  previewFakerDrawn,
+  rewindPreviewFaker,
 } from './lib/previewPeople'
 
 export const PREVIEW_EMAIL = 'preview@praetorium.gg'
@@ -406,8 +408,13 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   }
   const auth = createSqliteAuth(database, process.env.AUTH_SECRET, authOptions)
   const repository = new SpacetimeRepository(new SqliteAccountRepository(database), product)
+  const drawn = previewFakerDrawn()
+  const startOver = async () => {
+    for (const account of PREVIEW_ACCOUNTS) await product.deleteUserData(previewAccountId(process.env.SPACETIME_DATABASE!, account.email))
+    rewindPreviewFaker(drawn)
+  }
   try {
-    await againIfOutcomeUnknown(async () => {
+    await againFromScratchIfOutcomeUnknown(startOver, async () => {
       const userIds = await seedInto(
         repository,
         auth,
@@ -454,14 +461,18 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
 
 /**
  * SpacetimeDB answers "outcome unknown" when it can't confirm in time that a transaction reached disk, so that call may
- * or may not have applied and can't simply be repeated; the whole seed can, as it skips what it already created.
+ * or may not have applied, and a step that wrote part of its data can't tell what is left. Clearing every preview
+ * account's data removes everything the seed made, so the second pass starts from nothing.
  */
-async function againIfOutcomeUnknown(seed: () => Promise<void>) {
+async function againFromScratchIfOutcomeUnknown(startOver: () => Promise<void>, seed: () => Promise<void>) {
   try {
     await seed()
   } catch (error) {
-    if (!(error instanceof SpacetimeRequestError) || !error.message.includes('outcome unknown')) throw error
-    console.error(`Preview seed: ${error.message}; seeding again`)
+    // A procedure reports it as a 500 and a reducer as a 504, with the same message.
+    if (!(error instanceof SpacetimeRequestError && [500, 504].includes(error.status) && error.message.includes('outcome unknown')))
+      throw error
+    console.error(`Preview seed: ${error.message}; clearing the preview accounts and seeding again`)
+    await startOver()
     await seed()
   }
 }
