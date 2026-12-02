@@ -165,20 +165,15 @@ function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; 
   )
 }
 
-// Tinted as a keyword's or a disposition's chip is, in the colour each kind of change has wherever it is marked.
-const TONE: Record<ChangeTone, string> = {
-  added: 'border-achieved/30 bg-achieved/15 text-achieved',
-  removed: 'border-destructive/30 bg-destructive/15 text-destructive',
-  changed: 'border-info/30 bg-info/15 text-info',
-}
+const TONE: Record<ChangeTone, string> = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
 
 function Parts({ parts, className, slot }: { parts: readonly SummaryPart[]; className?: string; slot?: string }) {
   return (
     <span data-slot={slot} aria-hidden className={cn('flex min-w-0 items-center gap-1', className)}>
       {parts.map((part, at) => (
         // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
-        <span key={at} className={cn('chip max-w-full min-w-0', TONE[part.tone])}>
-          <span className="truncate">{part.text}</span>
+        <span key={at} className="chip max-w-full min-w-0">
+          <span className={cn('truncate', TONE[part.tone])}>{part.text}</span>
         </span>
       ))}
     </span>
