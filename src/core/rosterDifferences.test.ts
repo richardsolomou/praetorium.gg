@@ -43,6 +43,12 @@ describe('how a variant differs from its base', () => {
     expect(sameRoster(rosterDifferences(list([before]), list([after])))).toBe(true)
   })
 
+  it('reads a unit given only another nickname or note as unchanged', () => {
+    expect(sameRoster(rosterDifferences(list([immortals]), list([{ ...immortals, nickname: 'Phalanx', note: 'Hold the left' }])))).toBe(
+      true,
+    )
+  })
+
   it('compares a joined leader by the unit it joins rather than its position', () => {
     const before = list([{ ...overlord, attachedTo: 2 }, immortals, warriors])
     const after = list([immortals, warriors, { ...overlord, attachedTo: 1 }])

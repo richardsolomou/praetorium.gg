@@ -1,5 +1,5 @@
 import { sameSet } from './collections'
-import { canonicalJson } from './text'
+import { canonicalJson, compareText } from './text'
 import type { RosterPick } from './roster'
 
 type Compared = {
@@ -30,7 +30,8 @@ type RosterDifferences = {
 /** Units grouped by datasheet, each keyed by everything a player chose for it. */
 function unitsOf(picks: readonly RosterPick[]) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
-  for (const { attachedTo, embarkedIn, ...pick } of picks) {
+  // The nickname and note are the player's own words, not part of the loadout.
+  for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, ...pick } of picks) {
     const identity = `${pick.catalogueId ?? ''}:${pick.entryId}`
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
     const joins = attachedTo === undefined ? null : (picks[attachedTo]?.entryId ?? null)
@@ -41,6 +42,25 @@ function unitsOf(picks: readonly RosterPick[]) {
     else datasheets.set(identity, { unit: { entryId: pick.entryId, catalogueId: pick.catalogueId, count: 0 }, keys: [key] })
   }
   return datasheets
+}
+
+/**
+ * Two lists' units of one datasheet, matched by key: those on both sides are unchanged, and of the rest, as many as both
+ * sides have are changed loadouts, paired in key order, and the remainder are added or removed.
+ */
+export function matchUnits<T>(before: readonly T[], after: readonly T[], keyOf: (unit: T) => string) {
+  const remaining = [...before]
+  const unmatched: T[] = []
+  for (const unit of after) {
+    const at = remaining.findIndex((other) => keyOf(other) === keyOf(unit))
+    if (at === -1) unmatched.push(unit)
+    else remaining.splice(at, 1)
+  }
+  const inKeyOrder = (units: T[]) => units.toSorted((left, right) => compareText(keyOf(left), keyOf(right)))
+  const was = inKeyOrder(remaining)
+  const now = inKeyOrder(unmatched)
+  const changed = now.slice(0, was.length).map((unit, index) => [was[index]!, unit] as const)
+  return { changed, added: now.slice(was.length), removed: was.slice(now.length) }
 }
 
 /**
@@ -73,17 +93,10 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
   for (const identity of new Set([...before.keys(), ...after.keys()])) {
     const was = before.get(identity)
     const now = after.get(identity)
-    const remaining = [...(was?.keys ?? [])]
-    let unmatched = 0
-    for (const key of now?.keys ?? []) {
-      const at = remaining.indexOf(key)
-      if (at === -1) unmatched++
-      else remaining.splice(at, 1)
-    }
-    const difference = (now?.keys.length ?? 0) - (was?.keys.length ?? 0)
-    if (difference > 0) added.push({ ...now!.unit, count: difference })
-    if (difference < 0) removed.push({ ...was!.unit, count: -difference })
-    loadouts += Math.min(unmatched, remaining.length)
+    const matched = matchUnits(was?.keys ?? [], now?.keys ?? [], (key) => key)
+    if (matched.added.length) added.push({ ...now!.unit, count: matched.added.length })
+    if (matched.removed.length) removed.push({ ...was!.unit, count: matched.removed.length })
+    loadouts += matched.changed.length
   }
   return { setup, detachments, added, removed, loadouts }
 }
