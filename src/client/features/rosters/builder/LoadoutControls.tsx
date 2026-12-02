@@ -23,6 +23,7 @@ import {
   weaponProfileNames,
   weaponPieceMatches,
   optionNameMatches,
+  sameName,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
@@ -155,6 +156,7 @@ export function WargearRow({
   split = false,
   skipAbilities,
   onSelect,
+  title,
 }: Described & {
   name: string
   pieces?: readonly string[]
@@ -178,6 +180,8 @@ export function WargearRow({
   split?: boolean
   /** Abilities said once for the rows around this one, which it leaves out. */
   skipAbilities?: readonly string[]
+  /** What the row's heading says in place of its name, which still finds its profiles and labels it. */
+  title?: ReactNode
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
@@ -193,15 +197,16 @@ export function WargearRow({
   const label = (
     <span className="min-w-0 flex-1">
       <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${fallen ? 'line-through' : ''}`}>
-        {split && name.split(' and ').length > 2 ? (
-          <span className="flex flex-col">
-            {name.split(' and ').map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </span>
-        ) : (
-          <span>{name}</span>
-        )}
+        {title ??
+          (split && name.split(' and ').length > 2 ? (
+            <span className="flex flex-col">
+              {name.split(' and ').map((part) => (
+                <span key={part}>{part}</span>
+              ))}
+            </span>
+          ) : (
+            <span>{name}</span>
+          ))}
         {compact
           ? kinds.map((kind) => (
               <span key={kind} className={`${OUTLINE_TAG} border-runner text-dim`}>
@@ -227,7 +232,7 @@ export function WargearRow({
             // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
             // control's alone.
             onClick: (event: MouseEvent<HTMLLIElement>) => {
-              if ((event.target as Element).closest('a, button, input, summary, [role="button"]') === event.currentTarget) onSelect()
+              if ((event.target as Element).closest('a, button, input, label, summary, [role="button"]') === event.currentTarget) onSelect()
             },
             onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
               if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
@@ -618,7 +623,7 @@ export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, 
   )
 }
 
-function OptionAbilities({
+export function OptionAbilities({
   option,
   abilities,
   rules,
@@ -632,11 +637,7 @@ function OptionAbilities({
   const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id))
   return matching.length ? (
     <div data-slot="option-abilities" className="space-y-2 border-t border-edge px-2.5 pb-2">
-      <AbilityNotes
-        matching={matching}
-        rules={rules}
-        named={(ability) => ability.name.toLocaleLowerCase() !== option.name.toLocaleLowerCase()}
-      />
+      <AbilityNotes matching={matching} rules={rules} named={(ability) => !sameName(ability.name, option.name)} />
     </div>
   ) : null
 }

@@ -12,6 +12,8 @@ const sharedSnapshotSuites = [
   'battleScribeRoster',
   'bridgeheadStrike',
   'cardLimits',
+  'carriedKeywords',
+  'choiceParity',
   'crucibleTacticusLeaders',
   'custodesAttachments',
   'detachmentKeywords',

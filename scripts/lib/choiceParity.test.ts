@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { abilitiesAgree, bearerSaveLines, parityListing } from './choiceParity'
+import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing } from './choiceParity'
 
 // The entries a listing compares a unit by.
 const entriesOf = (listing: ReturnType<typeof parityListing>, unitId: string) =>
@@ -110,4 +110,37 @@ it('leaves out an ally row of an entry a book prints as its own', () => {
 it('keeps a bearer’s line that carries no invulnerable save', () => {
   const plain = { ...veteran('5'), values: veteran('5').values.filter((value) => value.name !== 'InSv') }
   expect(bearerSaveLines([plain], [veteranLine], shield).size).toBe(0)
+})
+
+it('flags a unit a ruling names by ID that none of its matched differences came from', () => {
+  const rulings = [{ units: new Set(['a', 'b']), why: 'w' }]
+  expect(deadRulings(rulings, new Map([[0, new Set(['a'])]]))).toEqual(['w: b'])
+})
+
+it('flags a ruling no difference matched', () => {
+  expect(deadRulings([{ units: /^x$/, why: 'w' }], new Map())).toEqual(['w'])
+})
+
+it('keeps a ruling a difference of each named unit matched', () => {
+  const rulings = [{ units: new Set(['a', 'b']), why: 'w' }]
+  expect(deadRulings(rulings, new Map([[0, new Set(['a', 'b'])]]))).toEqual([])
+})
+
+// Whether a VS Data choice's build has the catalogue option's keywords.
+const grants = (choice: string) => choice.startsWith('grants')
+
+it('holds an option to the choice the options map files it under, not another of its name', () => {
+  expect(optionGrantsAgree(['lacks'], ['grants'], grants)).toBe(false)
+})
+
+it('holds an option the options map files under several choices to each of them', () => {
+  expect(optionGrantsAgree(['lacks', 'grants'], [], grants)).toBe(false)
+})
+
+it('reads an option the options map does not place by the choice of its name', () => {
+  expect(optionGrantsAgree([], ['grants'], grants)).toBe(true)
+})
+
+it('finds no grant for an option no VS Data choice stands for', () => {
+  expect(optionGrantsAgree([], [], grants)).toBe(false)
 })

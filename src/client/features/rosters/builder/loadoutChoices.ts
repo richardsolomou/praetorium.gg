@@ -45,7 +45,8 @@ export type CardEntry =
 
 const sum = (counts: readonly number[]) => counts.reduce((total, n) => total + n, 0)
 const counted = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}× ${name}` : name)
-const listed = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+export const listed = (names: readonly string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 /** Whether a card can be drawn this way: every option on it is a VS Data option, and no model on it is itself an option. */
 export const drawsCounted = (model: LoadoutModel, choices: readonly LoadoutChoice[]) =>
@@ -63,33 +64,44 @@ function modeOf(choice: LoadoutChoice, option: LoadoutOption, bodies: number): C
   return 'step'
 }
 
-function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number, holds: boolean): CapLine | null {
-  const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
-  if (!scored.length) return null
-  const ids = scored.map((row) => row.option.id)
+/** The caps a box's options share: each option's own, if all alike, and the one over them all, if any. */
+function sharedCaps(choice: LoadoutChoice, ids: readonly string[], stepped: boolean) {
   const caps = (choice.caps ?? []).filter((cap) => cap.choices.some((id) => ids.includes(id)))
   const singles = caps.filter((cap) => cap.choices.length === 1)
   const all = caps.filter((cap) => ids.every((id) => cap.choices.includes(id))).toSorted((one, other) => one.max - other.max)[0]
   const each =
-    ids.length > 1 &&
-    scored.every((row) => row.mode === 'step') &&
-    ids.every((id) => singles.some((cap) => cap.choices[0] === id && cap.each === singles[0]!.each))
+    ids.length > 1 && stepped && ids.every((id) => singles.some((cap) => cap.choices[0] === id && cap.each === singles[0]!.each))
       ? singles[0]!.each
       : null
+  return { singles, all, each, per: caps.find((cap) => cap.perModels)?.perModels, many: ids.length > 1 }
+}
+
+/** Shared caps said once, as how many of each and how many in all. */
+function capWords({ all, each, per, many }: ReturnType<typeof sharedCaps>): string | null {
+  const parts = [...(each !== null ? [`${each} of each`] : []), ...(all ? [many ? `${all.each} in all` : `up to ${all.each}`] : [])]
+  return parts.length ? `${parts.join(', ')}${per ? ` per ${per} models` : ''}` : null
+}
+
+function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: number, holds: boolean): CapLine | null {
+  const scored = rows.filter((row) => row.mode === 'step' || row.mode === 'toggle')
+  if (!scored.length) return null
+  const ids = scored.map((row) => row.option.id)
+  const shared = sharedCaps(
+    choice,
+    ids,
+    scored.every((row) => row.mode === 'step'),
+  )
+  const { singles, all, per } = shared
   const singleRoom = ids.every((id) => singles.some((cap) => cap.choices[0] === id))
     ? sum(singles.filter((cap) => ids.includes(cap.choices[0]!)).map((cap) => cap.max))
     : Infinity
   const of = Math.min(choice.room, all?.max ?? Infinity, singleRoom)
-  const per = caps.find((cap) => cap.perModels)?.perModels
   const scale = per ? ` per ${per} models` : ''
   const taken = sum(scored.map((row) => row.option.count))
   const gone = choice.replaces ?? []
   if (gone.length) {
-    const parts = [
-      ...(each !== null ? [`${each} of each`] : []),
-      ...(all ? [ids.length > 1 ? `${all.each} in all` : `up to ${all.each}`] : []),
-    ]
-    const limits = parts.length ? ` · ${parts.join(', ')}${scale}` : ''
+    const words = capWords(shared)
+    const limits = words ? ` · ${words}` : ''
     // Beside the weapon it replaces, the box is one choice per model, which needs a meter only where not every model can swap.
     return holds
       ? { text: `One of these each${limits}`, taken, of, ...(of >= bodies ? { bare: true as const } : {}) }
@@ -104,7 +116,8 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
   return { text, taken, of }
 }
 
-const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
+/** A line saying what a box allows, with no meter. */
+export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
@@ -290,3 +303,163 @@ export const wholeSquad =
     const cleared = Object.fromEntries(whole.map((id) => [id, 0]))
     return (counts[option.id] ?? 0) > 0 ? { ...counts, ...cleared } : { ...counts, ...cleared, [option.id]: choice.room }
   }
+
+/** A group of models moving from one weapon to another together, as a squad's two plasma gunners taking meltaguns. */
+export const moveTo =
+  (from: string, to: string): SpreadUpdate =>
+  (counts) =>
+    from !== to && (counts[from] ?? 0) > 0 ? { ...counts, [from]: 0, [to]: (counts[to] ?? 0) + counts[from]! } : null
+
+/**
+ * One more of an option, leaving the unit to say whether it has room: an option's own maximum counts what the unit holds
+ * now, so it reads none left for a specialist that is only moving from one form to the other.
+ */
+export const oneAdded =
+  (optionId: string): SpreadUpdate =>
+  (counts) => ({ ...counts, [optionId]: (counts[optionId] ?? 0) + 1 })
+
+/**
+ * A specialist: an answer that takes a model of its own, offered as a swap, an add-on or both; `form` is the one taken,
+ * and `most` how many the unit has room for.
+ */
+export type Special = {
+  option: LoadoutOption
+  swap?: ChoiceGroup
+  addOn?: ChoiceGroup
+  form: 'swap' | 'addOn' | null
+  most: number
+  /** Whether a limit counts it among the swapped weapons. */
+  counted: boolean
+}
+
+/**
+ * A squad whose weapon swap and add-ons each model answers only one of, as a Tempestus Command Squad, read model by model:
+ * those keeping the weapon, groups swapping it for another weapon, and each specialist once, though its option may be
+ * offered both as a swap and on top of the weapon. `addOns` are the boxes the specialists stand for.
+ */
+export type SquadLoadout = {
+  key: string
+  swap: ChoiceGroup
+  weapon: { name: string; count: number }
+  weapons: CountedRow[]
+  specials: Special[]
+  header: CapLine
+  addOns: string[]
+}
+
+/**
+ * What the squad's swaps allow, said over them: their shared caps and, where those caps hold all of them, a meter that
+ * counts the specialists a limit names with them.
+ */
+function swapHeader(weapon: string, choice: LoadoutChoice, weapons: readonly CountedRow[], specials: readonly Special[]): CapLine {
+  const shared = sharedCaps(
+    choice,
+    weapons.map((row) => row.option.id),
+    true,
+  )
+  const among = specials.filter((special) => special.counted)
+  const words = capWords(shared)
+  const text = `In place of ${weapon}${words ? ` · ${words}${among.length ? `, counting ${listed(among.map(({ option }) => option.name))}` : ''}` : ''}`
+  if (!shared.all) return bare(text)
+  const taken =
+    sum(weapons.filter((row) => shared.all!.choices.includes(row.option.id)).map((row) => row.option.count)) +
+    sum(
+      among.map(
+        ({ option, form, swap, addOn }) =>
+          (form === 'swap' ? swap : form === 'addOn' ? addOn : undefined)?.rows.find((row) => row.option.id === option.id)?.option.count ??
+          0,
+      ),
+    )
+  return { text, taken, of: shared.all.max }
+}
+
+/** The squad's swap read model by model, where its card has one; `special` tells a specialist from a plain weapon. */
+export function squadLoadout(card: readonly CardEntry[], bodies: number, special: (option: LoadoutOption) => boolean): SquadLoadout | null {
+  if (bodies < 2) return null
+  const boxes = card.flatMap((entry) => (entry.kind === 'box' ? [entry.box] : []))
+  for (const box of boxes) {
+    const swap = box.groups[0]
+    if (box.standing.length !== 1 || box.groups.length !== 1 || !swap!.rows.every((row) => row.mode === 'step')) continue
+    const partners = boxes.filter(
+      (other) =>
+        other.groups.length === 1 && other.groups[0]!.choice.addsOnly && swap!.choice.oneWith?.includes(other.groups[0]!.choice.key),
+    )
+    if (!partners.length) continue
+    const addOns = partners.map((partner) => partner.groups[0]!)
+    const weapons = swap!.rows.filter((row) => !special(row.option))
+    const ids = weapons.map((row) => row.option.id)
+    // A limit naming a specialist with the swapped weapons counts it among them, as a cyclone among heavy weapons.
+    const among = (option: LoadoutOption, group: ChoiceGroup | undefined) =>
+      (group?.choice.joint ?? [])
+        .filter(({ choices }) => choices.includes(option.id) && ids.some((id) => choices.includes(id)))
+        .map(({ max }) => max)
+    const offered = [...swap!.rows.filter((row) => special(row.option)), ...addOns.flatMap(({ rows }) => rows)].map((row) => row.option)
+    const specials = [...new Map(offered.map((option) => [option.id, option])).values()].map((option): Special => {
+      const inSwap = swap!.rows.find((row) => row.option.id === option.id)
+      const addOn = addOns.find(({ rows }) => rows.some((row) => row.option.id === option.id))
+      const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
+      const shared = [...among(option, inSwap && swap!), ...among(option, addOn)]
+      return {
+        option,
+        ...(inSwap ? { swap: swap! } : {}),
+        ...(addOn ? { addOn } : {}),
+        form: inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null,
+        // A limit shared with the swaps holds at the unit's size whatever is taken, where an option's own `max` shrinks as
+        // the swaps fill it.
+        most: shared.length
+          ? Math.min((addOn ?? swap!).choice.room, ...shared)
+          : Math.max(
+              ...[inSwap, addOn?.rows.find((row) => row.option.id === option.id)].flatMap((row) =>
+                row ? [Math.max(row.option.max, row.option.count)] : [],
+              ),
+            ),
+        counted: shared.length > 0,
+      }
+    })
+    // A specialist offered both ways is one model whose form is switched, which several of it could not say.
+    if (specials.some(({ swap: inSwap, addOn, most }) => inSwap && addOn && most > 1)) return null
+    // An add-on's bearer keeps the weapon, so it is counted among the specialists, not those only holding the weapon.
+    const bearers = sum(addOns.flatMap(({ rows }) => rows.map((row) => row.option.count)))
+    return {
+      key: box.key,
+      swap: swap!,
+      weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
+      weapons,
+      specials,
+      header: swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials),
+      addOns: partners.map((partner) => partner.key),
+    }
+  }
+  return null
+}
+
+/** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */
+export type TwinNote = { form: string; taken: string | null; rules: boolean }
+
+/**
+ * Each row of an option the card offers both in place of a weapon and on top of what the model holds, as a Tempestus
+ * Scion's Medi-pack: which form it is, what holds it when another form is taken, and whether it says the option's rules.
+ * The add-on gives all a swap does and keeps the weapons, so it says them unless a swap is the form taken.
+ */
+export function twinNotes(card: readonly CardEntry[]): Map<string, TwinNote> {
+  const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))
+  const weapons = (group: ChoiceGroup) => (group.choice.addsOnly ? [] : (group.choice.replaces ?? []).map(counted))
+  const notes = new Map<string, TwinNote>()
+  for (const group of groups) {
+    for (const { option } of group.rows) {
+      const offering = groups.filter(({ rows }) => rows.some((row) => row.option.id === option.id))
+      const addOn = offering.find(({ choice }) => choice.addsOnly)
+      const swaps = offering.filter((other) => weapons(other).length)
+      if (!addOn || !swaps.length || (group !== addOn && !swaps.includes(group))) continue
+      const kept = listed([...new Set(swaps.flatMap(weapons))])
+      const held = offering.find(({ rows }) => rows.some((row) => row.option.id === option.id && row.option.count > 0))
+      const elsewhere = held && held !== group && (held === addOn || swaps.includes(held)) ? held : undefined
+      notes.set(`${group.choice.key}/${option.id}`, {
+        form: group === addOn ? `Keeps ${kept}` : `Without ${listed(weapons(group))}`,
+        taken: elsewhere ? `Already taken, ${elsewhere === addOn ? `keeping ${kept}` : `without ${listed(weapons(elsewhere))}`}` : null,
+        rules: (held ?? addOn) === group,
+      })
+    }
+  }
+  return notes
+}

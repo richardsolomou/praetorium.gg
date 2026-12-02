@@ -26,8 +26,21 @@ import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/save
 import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
-import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
-import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, sorted, vsBag } from '../src/shared/vsDataSolver'
+import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
+import {
+  add,
+  alikeFirst,
+  type Bag,
+  byId,
+  joined,
+  KEPT,
+  movesOf,
+  partsOf,
+  type Selections,
+  sorted,
+  vsBag,
+  vsByKind,
+} from '../src/shared/vsDataSolver'
 
 /**
  * Every saved pick in a local production copy (`scripts/fetchProductionCopy.ts`) of a backup that records when it captured
@@ -42,7 +55,7 @@ import { add, type Bag, byId, joined, KEPT, movesOf, partsOf, type Selections, s
  * Writes `data-dev/saved-pick-translations.ndjson`, which names lists by ID; `data-dev/saved-pick-gaps.json`, the picks left
  * on BSData for what VS Data or the reviewed spellings lack, counted by datasheet, option paths and cause, with no list
  * named; and `data-dev/saved-picks.json` (`savedPicksRunSchema`), written once it reads whole: the copy's capture time,
- * the key of every pick its live records hold, and the frozen translations, every translated pick by `savedPickKey`
+ * the key of every catalogue pick its live records hold, and the frozen translations, every translated pick by `savedPickKey`
  * less any key another pick reads differently or not at all. All are derived from players' lists, so they stay in
  * `data-dev`. Prints counts by kind and rules version.
  *
@@ -103,25 +116,6 @@ function guessOf(
     first?.choices.find((choice) => choice.key === key)?.options.find(({ id }) => id === option)?.count ?? 0
   // A group saved fuller than the build fields is read as the build fields it.
   return (entry && legacyOptionSelections(entry, builtPickSelections(pick, built), held, built.choices)?.selections) ?? null
-}
-
-/** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
-function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const kinds = new Map<string, Bag>()
-  const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
-  const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), into(kindOf(model.id)))
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, into(''))
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const option = definitions.get('roster-option', optionId)
-    const bag = into(kindOf(option?.data.carrier))
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(option?.data.replaces ?? {})) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return kinds
 }
 
 /**
@@ -300,6 +294,9 @@ function translate({
   const target: Bag = new Map()
   for (const { name, count } of wargearOf(built.selection, loaded.index))
     if (!specials.has(wargearKey(name))) add(target, vsSpelling(name, known), count)
+  withoutCarried(target, known)
+  const fielded = vsModelCount(definitions, unit, models)
+  const bsdataExtra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
   const delta = new Map(target)
   for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit
@@ -381,6 +378,9 @@ function translate({
     const bs = bsByKind(definitions, built.selection, loaded.index, unit, (name) =>
       specials.has(wargearKey(name)) ? null : vsSpelling(name, known),
     )
+    for (const bag of bs.values()) withoutCarried(bag, known)
+    // The models BSData alone arms with the item hold none where the unit's bag drops it.
+    if (bsdataExtra) for (const model of bsdataExtra.models) bs.get(same(model))?.delete(bsdataExtra.item)
     const count = (kinds: Map<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
     const placed = (kinds: Map<string, Bag>, entries: readonly [string, string][]) =>
       entries.every(([kind, item]) => count(kinds, kind, item) >= count(bs, kind, item))
@@ -395,6 +395,11 @@ function translate({
         .filter(([kind, item]) => kind && new Set(each.map((kinds) => count(kinds, kind, item))).size > 1)
       kept = kept.filter((_, at) => placed(each[at]!, disputed))
       reason = kept.length === 1 ? 'tie-placed' : kept.length ? 'tie-placed-alike' : 'tie-placed-elsewhere'
+      const alike = kept.length > 1 ? alikeFirst(definitions, unit, models, defaults, kept) : undefined
+      if (alike) {
+        kept = [alike]
+        reason = 'tie-alike'
+      }
     }
     const [only] = kept
     if (kept.length !== 1) return { outcome: 'ambiguous', reason, guess }
@@ -465,9 +470,10 @@ function translateAll(
 ) {
   const loaded = editions.catalogueFor(list.catalogueId)
   const edition = rulesVersionOf(list.catalogueId, loaded, base!.edition.id)
-  // Every pick's key, translated or not: a publication may not drop one a live record still holds.
+  // Every catalogue pick's key, translated or not: a publication may not drop one a live record still holds. A pick saved
+  // as VS Data never reads a translation, so its key, which it shares with its datasheet's catalogue pick, holds nothing.
   for (const pick of list.picks)
-    live.add(savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick))
+    if (!pick.vs) live.add(savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick))
   const counts = (byKind[`${kind} ${edition}`] ??= {})
   const count = (outcome: string, n = 1) => (counts[outcome] = (counts[outcome] ?? 0) + n)
   const definitions = loaded && definitionsOf(edition)
@@ -492,6 +498,12 @@ function translateAll(
   const battleSize = loadout ? undefined : definitions.all('battle-size').find((size) => size.data.points === limit)?.id
   for (const priced of price.units) {
     const pick = list.picks[priced.key]!
+    if (pick.vs) {
+      count('native')
+      note('native')
+      results.push({ kind, list: id, pick: priced.key, edition, entryId: pick.entryId, models: priced.size.models, outcome: 'native' })
+      continue
+    }
     const result = translate({
       definitions,
       loaded,
@@ -512,6 +524,7 @@ function translateAll(
     if (result.guess) note(`guess ${result.guess}: ${result.outcome}`)
     const key = savedPickKey({ rulesVersion: edition, catalogueId: list.catalogueId, detachmentIds: list.detachmentIds }, pick)
     // The key leaves out the battle size and whether the pick is a loadout's, so a key read any other way anywhere is not frozen.
+    // It leaves out `vs` too, which is why a pick the builder saved as VS Data is skipped above rather than disputing it.
     if (!result.vs) disputed.add(key)
     else {
       const before = frozen.get(key)

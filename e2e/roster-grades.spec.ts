@@ -1,30 +1,17 @@
-import { expect, test, type Page } from './test'
-import { addUnit, chooseRosterAction, createRoster, expectNoPageOverflow, PHONE, signUp } from './account'
-import { screenshot } from './screenshots'
+import { expect, test } from './test'
+import { addUnit, chooseRosterAction, seededRoster, setRosterAccess, signUp } from './account'
 
-/** Grading simulates every unit against benchmark lists, which on a busy runner outlasts the usual wait. */
-async function openGrades(page: Page) {
+test('asks before grading a private roster and grades it once made public', async ({ page }) => {
+  await signUp(page, 'Private roster grades')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Private roster grades' })
+  await addUnit(page, 'Immortals')
+  await setRosterAccess(page, 'Private', 'private')
   await chooseRosterAction(page, 'Grade this roster')
   const dialog = page.getByRole('dialog', { name: 'Roster grades', exact: true })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('status', { name: 'Grading this roster' })).toBeHidden({ timeout: 60_000 })
-  return dialog
-}
+  await expect(dialog.getByRole('heading', { name: 'Make this roster public to grade it?' })).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'Scores' })).toHaveCount(0)
 
-test('grades a mixed model unit using its combined wounds', async ({ page }) => {
-  await signUp(page, 'Mixed model grades')
-  await createRoster(page, {
-    faction: 'Chaos Space Marines',
-    detachment: /Creations of Bile/,
-    name: 'Mixed model grades',
-    size: /King of the Colosseum/,
-  })
-  await addUnit(page, 'Accursed Cultists')
-  const dialog = await openGrades(page)
-  await expect(dialog.locator('[data-grade-row="survive"]')).toContainText("takes 32% of a unit's wounds")
-  await expect(dialog).toContainText('Nearby units’ auras, returning models and stratagems are not included.')
-  await screenshot(page, 'mixed-unit-grades-desktop.png')
-  await page.setViewportSize(PHONE)
-  await expectNoPageOverflow(page)
-  await screenshot(page, 'mixed-unit-grades-phone.png')
+  // Browser tests run without the AI keys, so a roster that reaches the assessment says the pilot is off.
+  await dialog.getByRole('button', { name: 'Make public and grade' }).click()
+  await expect(dialog.getByText('Built-in AI assessment is turned off on this server.')).toBeVisible()
 })

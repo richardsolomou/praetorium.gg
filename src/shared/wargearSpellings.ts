@@ -1,6 +1,7 @@
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import type { VsRosterUnit } from '../core/vsDataRoster'
 import { wargearKey } from '../core/wargearNames'
+import { same } from './vsDataModelNames'
 
 /** Reviewed spellings: wargear as VS Data names it, by BSData's name, both as `wargearKey`s, read where the unit's VS Data wargear holds VS Data's and not BSData's. */
 export const SPELLINGS: Record<string, string | string[]> = {
@@ -22,6 +23,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'close-combat-weapons': 'close-combat-weapon',
   'combi-bolter': 'plague-combi-bolter',
   'corsair-blaster': 'blaster',
+  'corsair-shredder': 'shredder',
   'commisars-pistol': 'commissars-pistol',
   'death-korps-of-krieg-medi-pack': 'death-korps-medi-pack',
   'demolition-charge': 'demolition-charges',
@@ -77,13 +79,58 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'twin-pulse-carbine': 'gun-drone',
   'zealots-vindicator': 'zealots-vindictor',
 }
-/** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
+
+/** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
+export const CARRIED: Record<string, string> = {
+  'drone-burst-cannon': 'recon-drone',
+  'twin-pulse-blaster': 'mv15-gun-drone',
+}
+
+/** A bag of VS Data spellings less each carried weapon VS Data doesn't know as an item, where the bag holds as many of its carrier. */
+export function withoutCarried(bag: Map<string, number>, vsKeys: ReadonlySet<string>) {
+  for (const [weapon, carrier] of Object.entries(CARRIED))
+    if (!vsKeys.has(weapon) && vsKeys.has(carrier) && bag.has(weapon) && bag.get(weapon) === bag.get(carrier)) bag.delete(weapon)
+  return bag
+}
+
+/**
+ * Reviewed wargear BSData gives every model of a VS Data unit, by unit: the item as a `wargearKey`, and the models VS Data
+ * and the app's base loadouts leave without it.
+ */
+export const BSDATA_EXTRAS: Record<string, { item: string; models: readonly string[] }> = {
+  // The app's base loadouts arm only the Voidscarred and the Felarch with a Close combat weapon.
+  'aeldari.corsair-voidscarred': { item: 'close-combat-weapon', models: ['Shade Runner', 'Soul Weaver', 'Way Seeker'] },
+}
+
+/**
+ * Drops from a unit's bag the copies of a `BSDATA_EXTRAS` item its named models hold, where the bag holds one for each of
+ * the unit's `total` models; `count` is how many models of a `same` name the unit fields. Returns the entry it applied.
+ */
+export function withoutBsdataExtras(bag: Map<string, number>, unit: string, total: number, count: (model: string) => number) {
+  const extra = Object.hasOwn(BSDATA_EXTRAS, unit) ? BSDATA_EXTRAS[unit]! : undefined
+  const held = extra ? extra.models.reduce((n, model) => n + count(same(model)), 0) : 0
+  if (!extra || !held || bag.get(extra.item) !== total) return undefined
+  if (total > held) bag.set(extra.item, total - held)
+  else bag.delete(extra.item)
+  return extra
+}
+
+/** How many models of a `same` name a VS Data unit fields, its models' minimum where `models` leaves one out. */
+export function vsModelCount(definitions: VsDataDefinitions, unit: string, models: Readonly<Record<string, number>> = {}) {
+  const kinds = definitions.modelsOf(unit)
+  return {
+    total: kinds.reduce((n, model) => n + (models[model.id] ?? model.data.min), 0),
+    count: (name: string) => kinds.reduce((n, model) => n + (same(model.name) === name ? (models[model.id] ?? model.data.min) : 0), 0),
+  }
+}
+
 /** BSData's keys for wargear VS Data names `name`, where the two spell it apart, as VS Data's "Astareus Las-ripper". */
 export const bsdataSpellings = (name: string) => {
   const key = wargearKey(name)
   return Object.entries(SPELLINGS).flatMap(([bsdata, spelling]) => ([spelling].flat().includes(key) ? [bsdata] : []))
 }
 
+/** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
 export const ARTICLE = /^the-/
 
 /** A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling. */

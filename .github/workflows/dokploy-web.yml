@@ -233,6 +233,9 @@ jobs:
         if: ${{ !inputs.skip-product-publish }}
         run: node --import tsx scripts/migrateProductData.ts "$TARGET"
       - name: Configure the selected web service
+        env:
+          ROSTER_AI_ACCOUNT_ID: ${{ inputs.environment == 'production' && secrets.ROSTER_AI_ACCOUNT_ID || '' }}
+          ROSTER_AI_TOKEN: ${{ inputs.environment == 'production' && secrets.ROSTER_AI_TOKEN || '' }}
         run: node scripts/configureDokployNode.ts configure "$TARGET"
       # Compared with the sitemap after the deploy, so only pages it added or re-dated reach IndexNow; the query string skips the edge's cached copy.
       - name: Record the sitemap production serves before the deploy

@@ -82,7 +82,9 @@ export function RosterPrintDatasheet({ sheet }: { sheet: Datasheet }) {
                     ? statsOf(profile)
                         .map((value) => `${value.name} ${shownValue(value)}`)
                         .join(' · ')
-                    : profile.values.map((value) => <RuleText key={value.name} text={value.value} className={PRINTED_RULE} />)}
+                    : profile.values.map((value) => (
+                        <RuleText key={value.name} text={value.value} className={PRINTED_RULE} name={profile.name} abilityId={profile.id} />
+                      ))}
                 </dd>
               </div>
             )),

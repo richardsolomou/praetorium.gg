@@ -18,7 +18,7 @@ import { requireUser, requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { captureWrite } from '../mutationTelemetry'
-import { captureRosterCreated } from '../rosterTelemetry'
+import { captureRosterCreated, rosterVariantProperties } from '../rosterTelemetry'
 import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
@@ -99,6 +99,8 @@ export const syncRoster = createServerFn({ method: 'POST' })
         name: data.roster.name || totals?.label || '',
         now: Date.now(),
       }
+      // Read before the delete applies, while the list still counts in its group.
+      const variant = data.deleted ? await rosterVariantProperties(data.roster.id, { owner: player.id }) : {}
       const result = await instance.repository.syncRoster({
         row: JSON.stringify(row),
         operationId: data.operationId,
@@ -120,7 +122,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
             await recordRosterEngagement({ source: 'tournament', id: data.roster.tournamentListId }, player.id, 'keep', data.roster)
           else if (data.roster.copiedFromRosterId)
             await recordRosterEngagement({ source: 'community', id: data.roster.copiedFromRosterId }, player.id, 'keep', data.roster)
-        } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync')
+        } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync', variant)
         return result
       }
       const { cause, ...answer } = result

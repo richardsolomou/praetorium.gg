@@ -1,3 +1,7 @@
+import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
+import type { VsRosterUnit } from '../../src/core/vsDataRoster'
+import { vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
  * book's own, and whether the entry is that unit's own datasheet (`direct`) rather than another book's the catalogue
@@ -52,4 +56,58 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
       return catalogue.includes(rest) ? [`${line.name}:${line.values.map((value) => value.value).join('/')}`] : []
     }),
   )
+}
+
+/**
+ * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
+ * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
+ * the units whose differences it matched.
+ */
+export function deadRulings(
+  rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
+  matched: ReadonlyMap<number, ReadonlySet<string>>,
+) {
+  return rulings.flatMap(({ units, why }, at) => {
+    const hit = matched.get(at)
+    if (!hit?.size) return [why]
+    return units instanceof RegExp ? [] : [...units].filter((unit) => !hit.has(unit)).map((unit) => `${why}: ${unit}`)
+  })
+}
+
+/**
+ * Whether VS Data grants the keywords a catalogue option gives, given the VS Data choices the options map files the
+ * option under (`mapped`), those of its name (`named`), and whether one choice's build has the option's keywords. The
+ * map's choices stand for the option whenever it names any, so a same-named choice cannot hide a mapped one that lacks
+ * the keywords; each standing choice must agree, and with none standing nothing grants them.
+ */
+export function optionGrantsAgree<T>(mapped: readonly T[], named: readonly T[], agrees: (choice: T) => boolean) {
+  const standing = mapped.length ? mapped : named
+  return standing.length > 0 && standing.every(agrees)
+}
+
+type VsTake = { option: string; choice: string }
+
+/**
+ * Two choices taken together at the smallest of the unit's `sizes` VS Data accepts them at, as two Achilles Ridgerunners
+ * take the Spotter and the Survey Augur where one cannot; `null` where no size fits both.
+ */
+export function vsPairFielding(
+  definitions: VsDataDefinitions,
+  first: VsRosterUnit,
+  sizes: readonly number[],
+  one: VsTake,
+  other: VsTake,
+): VsRosterUnit | null {
+  for (const size of sizes.toSorted((a, b) => a - b)) {
+    const fielded = vsResized(definitions, first, size)
+    // Two choices of one option are taken together in it, as a Tankbusta squad's pulsa rokkit beside a busta rokkit launcha.
+    const both =
+      one.option === other.option
+        ? vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1, [other.choice]: 1 })
+        : vsWithChoice(definitions, vsWithChoice(definitions, fielded, one.option, { [one.choice]: 1 }), other.option, {
+            [other.choice]: 1,
+          })
+    if (!vsUnitProblems(definitions, both).length) return both
+  }
+  return null
 }
