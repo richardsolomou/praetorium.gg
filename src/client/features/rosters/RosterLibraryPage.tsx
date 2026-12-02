@@ -92,7 +92,8 @@ import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
-import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
+import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -433,6 +434,15 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
+    // A variant is named by its place in its group, as the editor's Variants panel names it, whatever order the library sorts.
+    const group = orderVariantGroup(
+      [head, ...variants].map(({ roster }) => roster),
+      head.roster.id,
+    )
+    const headingOf = (roster: SavedRoster) => {
+      const at = group.indexOf(roster)
+      return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
+    }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
       <RosterRow
         key={roster.id}
@@ -460,6 +470,7 @@ export function RosterLibraryPage({
         onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
+        variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
       />
     )
     return variants.length ? (

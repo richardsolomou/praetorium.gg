@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { dispositionTone } from '../../components/rosterSetup'
-import { RosterDifferenceChips } from './RosterDifferences'
+import { RosterDifferenceChips, RosterDifferenceLine } from './RosterDifferences'
 
 const none: NamedRosterDifferences = {
   baseId: 'base',
@@ -72,5 +72,25 @@ describe('the chips naming what a variant changes', () => {
 
   it('says a variant with no changes has none', () => {
     expect(markup({})).toContain('No changes')
+  })
+})
+
+describe('the line naming what a variant changes', () => {
+  const line = (differences: Partial<NamedRosterDifferences>) =>
+    renderToStaticMarkup(createElement(RosterDifferenceLine, { differences: { ...none, ...differences }, setup }))
+      .replace(/<[^>]+>/g, '')
+      .trim()
+
+  it('names the units added, removed and changed, saying "changed" only to assistive technology', () => {
+    const markup = renderToStaticMarkup(
+      createElement(RosterDifferenceLine, {
+        differences: { ...none, added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 },
+        setup,
+      }),
+    )
+    expect(line({ added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 })).toBe(
+      '+ Broodlord · − Tyrannofex · Hormagaunts changed',
+    )
+    expect(markup).toContain('<span class="sr-only"> changed</span>')
   })
 })

@@ -28,6 +28,8 @@ type RosterDifferences = {
   removed: RosterUnitChange[]
   /** Units of one datasheet on both sides whose models, wargear, Warlord, attachment or starting transport differ. */
   loadouts: number
+  /** The datasheets those changed loadouts are of, with how many of each. */
+  changed: RosterUnitChange[]
 }
 
 /** Each value of `from` beyond as many times as `than` holds it, so a list holding a detachment twice gains one copy. */
@@ -119,12 +121,13 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
     removed: extraOf(base.detachmentIds, variant.detachmentIds),
     replaced: base.detachmentIds.length > 0 && base.detachmentIds.every((id) => !variant.detachmentIds.includes(id)),
   }
-  if (setup.includes('faction')) return { setup, detachments, added: [], removed: [], loadouts: 0 }
+  if (setup.includes('faction')) return { setup, detachments, added: [], removed: [], loadouts: 0, changed: [] }
 
   const before = unitsOf(base.picks, base.catalogueId)
   const after = unitsOf(variant.picks, variant.catalogueId)
   const added: RosterUnitChange[] = []
   const removed: RosterUnitChange[] = []
+  const changedSheets: RosterUnitChange[] = []
   let loadouts = 0
   for (const identity of new Set([...before.keys(), ...after.keys()])) {
     const was = before.get(identity)
@@ -135,16 +138,19 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
     if (unmatched.added.length > changed) added.push({ ...now!.unit, count: unmatched.added.length - changed })
     if (unmatched.removed.length > changed) removed.push({ ...was!.unit, count: unmatched.removed.length - changed })
     loadouts += changed
+    if (changed) changedSheets.push({ ...now!.unit, count: changed })
   }
-  return { setup, detachments, added, removed, loadouts }
+  return { setup, detachments, added, removed, loadouts, changed: changedSheets }
 }
 
 /** Differences as a reader sees them, with each datasheet named and the base identified. */
-export type NamedRosterDifferences = Omit<RosterDifferences, 'added' | 'removed'> & {
+export type NamedRosterDifferences = Omit<RosterDifferences, 'added' | 'removed' | 'changed'> & {
   baseId: string
   baseName: string
   added: { name: string; count: number }[]
   removed: { name: string; count: number }[]
+  /** Absent from differences a device saved before they were named. */
+  changed?: { name: string; count: number }[]
 }
 
 export const sameRoster = (differences: RosterDifferences | NamedRosterDifferences) =>

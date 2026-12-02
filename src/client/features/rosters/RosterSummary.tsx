@@ -10,7 +10,7 @@ import { useBattleSizes } from '../../components/battleSizes'
 import { dispositionTag, OUTLINE_TAG } from '../../components/rosterSetup'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { CornerDownRight, Lock } from 'lucide-react'
-import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
+import { RosterDifferenceChips, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_NAME } from './visibility'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
@@ -297,6 +297,7 @@ export function RosterVariantSummary({
   differences,
   showVisibility,
   updates,
+  heading,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -309,17 +310,30 @@ export function RosterVariantSummary({
   /** Only when it differs from the base's, which the card already shows. */
   showVisibility: boolean
   updates?: RosterUpdates
+  /**
+   * In the library, the variant's place in its group as the Variants panel names it, such as "Variant 2", or its own name
+   * once renamed; its changes then read as the panel's one line rather than chips.
+   */
+  heading?: string
 }) {
+  const title = rosterTitle(roster, faction, label)
   return (
     // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
     <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-left sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
       <CornerDownRight className="size-4 text-faint" aria-hidden />
-      <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">{rosterTitle(roster, faction, label)}</span>
+      <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">
+        {heading ?? title}
+        {heading && heading !== title ? <span className="sr-only">, {title}</span> : null}
+      </span>
       <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">
         {roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
         {differences ? (
-          <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          heading ? (
+            <RosterDifferenceLine differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          ) : (
+            <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          )
         ) : pointsLoading ? (
           <Skeleton className="h-4 w-40" aria-label="Loading changes from base" />
         ) : null}

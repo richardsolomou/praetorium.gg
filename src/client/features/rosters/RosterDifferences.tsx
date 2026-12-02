@@ -161,3 +161,57 @@ function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; 
     </section>
   )
 }
+
+type LinePart = { key: string; tone: string; text: ReactNode }
+
+/**
+ * A variant's changes from its base in one line, worded as the Variants panel words them: its setup, then each datasheet it
+ * added in green, removed in red, and changed in blue, named rather than counted. A changed datasheet is just its name, so
+ * its "changed" is spoken but not shown. The size is left out, because the points beside it already say it.
+ */
+export function RosterDifferenceLine({ differences, setup }: { differences: NamedRosterDifferences; setup: VariantSetup }) {
+  const changed = new Set(differences.setup)
+  const named = (id: string) => setup.detachmentName(id) ?? id
+  const { added, removed } = differences.detachments
+  const detachment = [...added.map((id) => `+ ${named(id)}`), ...removed.map((id) => `− ${named(id)}`)].join(', ')
+  const parts: (LinePart | null)[] = [
+    changed.has('faction') && setup.factionName ? { key: 'faction', tone: 'text-info', text: setup.factionName } : null,
+    changed.has('detachment')
+      ? { key: 'detachment', tone: 'text-info', text: detachment ? `Detachment: ${detachment}` : 'Borrowed detachment changed' }
+      : null,
+    changed.has('disposition') && setup.disposition ? { key: 'disposition', tone: 'text-info', text: setup.disposition.name } : null,
+    changed.has('version') ? { key: 'version', tone: 'text-info', text: 'Rules version changed' } : null,
+    changed.has('rules') ? { key: 'rules', tone: 'text-info', text: 'Rules changed' } : null,
+    ...differences.added.map((unit) => ({ key: `+${unit.name}`, tone: 'text-achieved', text: `+ ${counted(unit)}` })),
+    ...differences.removed.map((unit) => ({ key: `−${unit.name}`, tone: 'text-destructive', text: `− ${counted(unit)}` })),
+    ...(differences.changed ?? []).map((unit) => ({
+      key: `~${unit.name}`,
+      tone: 'text-info',
+      text: (
+        <>
+          {counted(unit)}
+          <span className="sr-only"> changed</span>
+        </>
+      ),
+    })),
+    // Differences a device saved before changed datasheets were named only count them.
+    !differences.changed && differences.loadouts
+      ? { key: 'loadouts', tone: 'text-info', text: countLabel(differences.loadouts, 'changed loadout') }
+      : null,
+  ]
+  const shown = parts.filter((part): part is LinePart => part !== null)
+  return (
+    <span data-slot="roster-differences" className="block min-w-0 truncate text-xs">
+      {shown.length ? (
+        shown.map((part, at) => (
+          <span key={part.key}>
+            {at ? <span className="text-faint"> · </span> : null}
+            <span className={part.tone}>{part.text}</span>
+          </span>
+        ))
+      ) : sameRoster(differences) ? (
+        <span className="text-dim">No changes</span>
+      ) : null}
+    </span>
+  )
+}

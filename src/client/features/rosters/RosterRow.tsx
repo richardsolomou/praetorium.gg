@@ -95,6 +95,7 @@ export function RosterRow({
   onMove,
   dragId,
   variantOf,
+  variantHeading,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -129,6 +130,8 @@ export function RosterRow({
   dragId?: string
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
+  /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
+  variantHeading?: string
 }) {
   const title = rosterTitle(roster, faction, label)
   const items: RosterActionRow = {
@@ -184,6 +187,7 @@ export function RosterRow({
             differences={differences}
             showVisibility={showVisibility}
             updates={updates}
+            heading={variantHeading}
           />
         ) : (
           <RosterSummary

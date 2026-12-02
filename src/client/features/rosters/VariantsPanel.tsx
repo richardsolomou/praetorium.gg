@@ -5,23 +5,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { variantName } from '../../../core/rosterVariants'
+import { renamedVariant } from '../../../core/rosterVariants'
 import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
 import { type Comparison, type Member, memberLabel, summaryOf } from './variantCompare'
 
 const TONE = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
-
-/** Whether a variant's name is the player's own rather than the one it was made with; the base's name is the group's. */
-const renamed = (variants: readonly RosterVariant[], index: number) =>
-  index > 0 &&
-  !variants[index]!.automaticName &&
-  variants[index]!.name !==
-    variantName(
-      variants[0]!.name,
-      variants.slice(0, index).map((variant) => variant.name),
-    )
 
 function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
@@ -98,7 +88,7 @@ export function VariantsPanel({
         </span>
         <Points member={comparison?.members.find((member) => member.id === variant.id)} />
       </span>
-      {renamed(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
+      {renamedVariant(variants, index) ? <span className="block truncate text-xs text-dim">{variant.name || 'Unnamed roster'}</span> : null}
     </>
   )
   // A large group is compared across the lists the read chose; the rest stay reachable from the list compared with.

@@ -34,7 +34,12 @@ describe('how a variant differs from its base', () => {
 
   it('counts a unit with different choices as a changed loadout rather than a swap', () => {
     const tesla = { ...immortals, choices: { weapon: 'tesla' } }
-    expect(rosterDifferences(list([immortals]), list([tesla]))).toMatchObject({ added: [], removed: [], loadouts: 1 })
+    expect(rosterDifferences(list([immortals]), list([tesla]))).toMatchObject({
+      added: [],
+      removed: [],
+      loadouts: 1,
+      changed: [{ entryId: 'immortals', count: 1 }],
+    })
   })
 
   it('reads the same choices written in another key order as unchanged', () => {
