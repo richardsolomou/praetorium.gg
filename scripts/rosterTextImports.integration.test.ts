@@ -832,6 +832,22 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     })
   })
 
+  it('reads no size from model lines where one names no model of the datasheet', () => {
+    const file = officialApp(
+      'Space Marines',
+      `Devastator Squad (120 Points)
+  • 1x Devastator Sergeant
+     ◦ 1x Close combat weapon
+     ◦ 1x Plasma pistol
+     ◦ 1x Power fist
+  • 4x Devastator
+     ◦ 4x Bolt pistol
+     ◦ 4x Close combat weapon
+     ◦ 4x Plasma cannon`,
+    )
+    expect(onServer(file).units[0]!.models).toBe(5)
+  })
+
   it('imports the one Piranha an export prints without model lines at its 65 points', () => {
     const file = officialApp(
       "T'au Empire",
