@@ -814,6 +814,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   )
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
   const bearersOf = new Map<string, string>()
+  // An ability named after one of the unit's models, as the Tempestor Prime's, annotates its profiles with that name, which reads as their owner.
+  const modelNames = new Set(walkedProfiles.flatMap(({ profile }) => (profile.typeName === 'Unit' && profile.name ? [profile.name] : [])))
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -841,7 +843,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const hidden = modifiedProfileField(String(profile.hidden ?? false), 'hidden', profileType, profileLineage, owner, modifiers).value
     if (hidden === 'true') return []
     const changedName = modifiedProfileField(profile.name, 'name', profileType, profileLineage, owner, modifiers)
-    const annotation = modifiedProfileField('', 'annotation', profileType, profileLineage, owner, modifiers).value
+    const annotated = modifiedProfileField('', 'annotation', profileType, profileLineage, owner, modifiers).value
+    const notes = annotated.split(/,\s/)
+    const annotation = notes.some((note) => modelNames.has(note)) ? notes.filter((note) => !modelNames.has(note)).join(', ') : annotated
     const vsData = vsLines[at]
     const values = (profile.characteristics ?? []).flatMap((value) => {
       if (!value.name) return []
