@@ -788,13 +788,13 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       definitions.modelsOf(unitId).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []).map(same) : [])),
     )
     const bsKeywords = bsdataKeywordsOf(faction.id, { entryId }, plain)
-    const vsKeywordsOf = (pick: RosterPick, bs: string) =>
+    const vsKeywordsOf = (pick: RosterPick, bsdata: string) =>
       keywordsOf(priceOf(faction.id, pick)?.keywords)
         .split(',')
         // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
         .filter(
           (keyword) =>
-            (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bs.split(',').includes(keyword),
+            (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsdata.split(',').includes(keyword),
         )
         .join()
     const vsKeywords = vsKeywordsOf({ entryId, vs: { models: {}, options: {}, ...firstPick } }, bsKeywords)
@@ -941,9 +941,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         ),
       )
     const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
-      const bs = bsdataKeywordsOf(faction.id, pick)
-      if (sworn(option) || bs === bsKeywords) return []
-      return standingFor(key, optionId, option).some((taken) => vsKeywordsOf(vsPickOf(taken), bs) === bs) ? [] : [option]
+      const taking = bsdataKeywordsOf(faction.id, pick)
+      if (sworn(option) || taking === bsKeywords) return []
+      return standingFor(key, optionId, option).some((taken) => vsKeywordsOf(vsPickOf(taken), taking) === taking) ? [] : [option]
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
