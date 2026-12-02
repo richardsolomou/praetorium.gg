@@ -145,6 +145,7 @@ describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names ot
         picks: [
           {
             entryId: 'bfbd-40ed-e9db-b4ac',
+            models: 10,
             spreads: { '51e3-dc14-b91a-ae13/3d09-9d0d-e98d-cf3d/b531-e9e2-c8c6-9e90': { '4e70-6836-48d-8233': 10 } },
           },
         ],
