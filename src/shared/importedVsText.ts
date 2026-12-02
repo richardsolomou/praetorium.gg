@@ -1,7 +1,7 @@
 import type { LegacyOptions } from '../core/legacyIds'
 import type { VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
-import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
@@ -11,7 +11,20 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
-import { add, type Bag, joined, KEPT, type Move, movesOf, partsOf, type Selections, sorted, vsBag } from './vsDataSolver'
+import {
+  add,
+  alikeFirst,
+  type Bag,
+  joined,
+  KEPT,
+  type Move,
+  movesOf,
+  partsOf,
+  type Selections,
+  sorted,
+  vsBag,
+  vsByKind,
+} from './vsDataSolver'
 import { CARRIED, leaves, vsKeySpelling, vsModelCount, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 import { inBook } from './vsDataPoints'
 
@@ -45,25 +58,6 @@ function piecesOf(definitions: VsDataDefinitions, unit: string) {
     )
   }
   return pieces
-}
-
-/** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
-function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const kinds = new Map<string, Bag>()
-  const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
-  const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), into(kindOf(model.id)))
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, into(''))
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const option = definitions.get('roster-option', optionId)
-    const bag = into(kindOf(option?.data.carrier))
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(option?.data.replaces ?? {})) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return kinds
 }
 
 const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
@@ -155,7 +149,7 @@ function fewestSelections(
     // A capped search may have left out an answer as good as the ones it kept.
     if (cut) return undefined
     const kept = accepted.size > 1 ? [...accepted.values()].filter(placed) : [...accepted.values()]
-    return kept.length === 1 ? kept[0] : undefined
+    return kept.length > 1 ? alikeFirst(definitions, read.unit, read.models, defaults, kept) : kept[0]
   }
   return undefined
 }
