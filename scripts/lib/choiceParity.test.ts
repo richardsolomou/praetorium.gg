@@ -1,33 +1,48 @@
 import { expect, it } from 'vitest'
 import { abilitiesAgree, bearerSaveLines, parityListing } from './choiceParity'
 
+// The entries a listing compares a unit by.
+const entriesOf = (listing: ReturnType<typeof parityListing>, unitId: string) =>
+  [...listing.values()].flatMap((listed) => (listed.unitId === unitId ? [listed.entryId] : [])).toSorted()
+
 it('compares each book’s datasheet where books share one catalogue entry', () => {
   // The Ministorum Priest's one BSData entry stands for a datasheet in each of three books.
-  const priest = (catalogueId: string, unitId: string) => ({
+  const priest = (catalogueId: string, unitId: string, direct: boolean) => ({
     catalogueId,
     entryId: 'bae0-e71d-e269-e7af',
     unitId,
     own: true,
-    direct: false,
+    direct,
   })
   const listing = parityListing([
-    priest('sororitas', 'adepta-sororitas.ministorum-priest'),
-    priest('militarum', 'astra-militarum.ministorum-priest'),
-    priest('agents', 'imperial-agents.ministorum-priest'),
+    priest('sororitas', 'adepta-sororitas.ministorum-priest', false),
+    priest('militarum', 'astra-militarum.ministorum-priest', false),
+    priest('agents', 'imperial-agents.ministorum-priest', true),
   ])
-  expect([...listing.keys()].toSorted()).toEqual([
+  expect([...new Set([...listing.values()].map((listed) => listed.unitId))].toSorted()).toEqual([
     'adepta-sororitas.ministorum-priest',
     'astra-militarum.ministorum-priest',
     'imperial-agents.ministorum-priest',
   ])
 })
 
-it('compares a datasheet by its own entry, not another book’s datasheet its catalogue takes in', () => {
+it('drops another book’s datasheet a catalogue takes in where the unit has an entry of its own', () => {
   const listing = parityListing([
     { catalogueId: 'militarum', entryId: 'bae0-e71d-e269-e7af', unitId: 'astra-militarum.ministorum-priest', own: true, direct: false },
     { catalogueId: 'militarum', entryId: '1a39-2529-3722-60d3', unitId: 'astra-militarum.ministorum-priest', own: true, direct: true },
   ])
-  expect(listing.get('astra-militarum.ministorum-priest')?.entryId).toBe('1a39-2529-3722-60d3')
+  expect(entriesOf(listing, 'astra-militarum.ministorum-priest')).toEqual(['1a39-2529-3722-60d3'])
+})
+
+it('compares a unit by each of its own entries, as several books print it', () => {
+  // A Hell Blade's Chaos Space Marines, Death Guard and World Eaters entries are each its own.
+  const listing = parityListing([
+    { catalogueId: 'chaos', entryId: 'csm', unitId: 'chaos-space-marines.hell-blade', own: true, direct: true },
+    { catalogueId: 'death-guard', entryId: 'dg', unitId: 'chaos-space-marines.hell-blade', own: false, direct: true },
+    { catalogueId: 'world-eaters', entryId: 'we', unitId: 'chaos-space-marines.hell-blade', own: false, direct: true },
+    { catalogueId: 'thousand-sons', entryId: 'other', unitId: 'chaos-space-marines.hell-blade', own: false, direct: false },
+  ])
+  expect(entriesOf(listing, 'chaos-space-marines.hell-blade')).toEqual(['csm', 'dg', 'we'])
 })
 
 it('agrees where VS Data’s sheet adds only the ability its selected wargear’s own record brings', () => {
