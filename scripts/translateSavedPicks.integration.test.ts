@@ -63,36 +63,19 @@ function translated(rosters: Roster[]) {
 }
 
 const loaded = fs.existsSync(path.join(directory, 'definitions'))
+const rhino = 'a0fc-8a48-f51e-f81b'
 
-describe.skipIf(!loaded)('translating saved picks the builder saved as VS Data', () => {
+// One translator run over every list below, as each run reads the whole snapshot.
+describe.skipIf(!loaded)('translating saved picks', () => {
   let rows: Row[]
   let frozen: Record<string, unknown>
   let live: string[]
+  const row = (list: string, pick = 0) => rows.find((each) => each.list === list && each.pick === pick)
+  const modelsOf = (list: string) => (frozen[row(list)?.key ?? ''] as { models?: unknown } | undefined)?.models
 
   beforeAll(() => {
-    ;({ rows, frozen, live } = translated([{ id: 'list', catalogueId: spaceMarines, detachmentIds, picks }]))
-  }, 600_000)
-
-  it('reads one as native', () => {
-    expect(rows.find((row) => row.pick === 0)?.outcome).toBe('native')
-  })
-
-  it('freezes only the translation of the catalogue pick it shares a key with', () => {
-    expect(Object.keys(frozen)).toEqual([rows.find((row) => row.pick === 1)?.key])
-  })
-
-  it('keeps a key live only for a catalogue pick', () => {
-    expect(live).toEqual([rows.find((row) => row.pick === 1)?.key])
-  })
-})
-
-describe.skipIf(!loaded)('translating saved picks whose VS Data unit carries a default its options only swap', () => {
-  const rhino = 'a0fc-8a48-f51e-f81b'
-  let rows: Row[]
-  const row = (list: string, pick: number) => rows.find((each) => each.list === list && each.pick === pick)
-
-  beforeAll(() => {
-    ;({ rows } = translated([
+    ;({ rows, frozen, live } = translated([
+      { id: 'list', catalogueId: spaceMarines, detachmentIds, picks },
       {
         id: 'world-eaters',
         catalogueId: 'df9a-59b2-f464-59ad',
@@ -108,30 +91,6 @@ describe.skipIf(!loaded)('translating saved picks whose VS Data unit carries a d
           { entryId: rhino, spreads: { 'aa0f-1516-e726-9125': { '1ce4-d60-fe4b-564a': 1 } } },
         ],
       },
-    ]))
-  }, 600_000)
-
-  it('keeps the combi-bolter of a World Eaters Rhino the list leaves without one', () => {
-    expect(row('world-eaters', 0)?.reason).toBe('fewest, defaults kept')
-  })
-
-  it('keeps the combi-bolter of a Death Guard Rhino whose pintle carries a combi-weapon', () => {
-    expect(row('death-guard', 0)?.reason).toBe('fewest, defaults kept')
-  })
-
-  it('still swaps the combi-bolter of a Death Guard Rhino the list arms with a havoc launcher', () => {
-    expect(row('death-guard', 1)?.selections).toEqual({
-      'death-guard.chaos-rhino.chaos-rhino-combi-bolter': { 'death-guard.chaos-rhino.havoc-launcher': 1 },
-    })
-  })
-})
-
-describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names otherwise', () => {
-  let rows: Row[]
-  const row = (list: string) => rows.find((each) => each.list === list)
-
-  beforeAll(() => {
-    ;({ rows } = translated([
       {
         id: 'intercessors',
         catalogueId: `legacy-profiles~${spaceMarines}`,
@@ -150,28 +109,6 @@ describe.skipIf(!loaded)('translating saved picks whose wargear VS Data names ot
           },
         ],
       },
-    ]))
-  }, 600_000)
-
-  it('reads an Intercessor Squad of the earlier profiles with focused-fire bolt rifles', () => {
-    expect(row('intercessors')?.outcome).toBe('translated')
-  })
-
-  it('reads Triarch Praetorians armed with particle casters and voidblades as the one item VS Data holds them as', () => {
-    expect(row('praetorians')?.selections).toEqual({
-      'necrons.triarch-praetorians.triarch-praetorian-rod-of-covenant': { 'necrons.triarch-praetorians.particle-caster-and-voidblade': 10 },
-    })
-  })
-})
-
-describe.skipIf(!loaded)('translating saved picks whose BSData unit folds a model VS Data fixes at one into a larger kind', () => {
-  let rows: Row[]
-  let frozen: Record<string, unknown>
-  const modelsOf = (list: string) =>
-    (frozen[rows.find((each) => each.list === list)?.key ?? ''] as { models?: unknown } | undefined)?.models
-
-  beforeAll(() => {
-    ;({ rows, frozen } = translated([
       {
         id: 'possessed',
         catalogueId: 'c8da-e875-58f7-f6d6',
@@ -193,26 +130,81 @@ describe.skipIf(!loaded)('translating saved picks whose BSData unit folds a mode
     ]))
   }, 600_000)
 
-  it('fields a Possessed Champion from the Possessed BSData counts', () => {
-    expect(modelsOf('possessed')).toEqual({
-      'chaos-space-marines.possessed.possessed': 4,
-      'chaos-space-marines.possessed.possessed-champion': 1,
+  describe('the builder saved as VS Data', () => {
+    const ofList = (keys: readonly string[]) => {
+      const own = new Set(rows.filter((each) => each.list === 'list').map((each) => each.key))
+      return keys.filter((key) => own.has(key))
+    }
+
+    it('reads one as native', () => {
+      expect(row('list', 0)?.outcome).toBe('native')
+    })
+
+    it('freezes only the translation of the catalogue pick it shares a key with', () => {
+      expect(ofList(Object.keys(frozen))).toEqual([row('list', 1)?.key])
+    })
+
+    it('keeps a key live only for a catalogue pick', () => {
+      expect(ofList(live)).toEqual([row('list', 1)?.key])
     })
   })
 
-  it('fields each of a Brôkhyr Iron-master’s E-COGs as the one its wargear makes it', () => {
-    const unit = 'leagues-of-votann.brokhyr-iron-master'
-    expect(modelsOf('iron-master')).toEqual({
-      [`${unit}.brokhyr-iron-master`]: 1,
-      [`${unit}.e-cog`]: 1,
-      [`${unit}.e-cog-2`]: 1,
-      [`${unit}.e-cog-3`]: 1,
-      [`${unit}.ironkin-assistant`]: 1,
+  describe('whose VS Data unit carries a default its options only swap', () => {
+    it('keeps the combi-bolter of a World Eaters Rhino the list leaves without one', () => {
+      expect(row('world-eaters')?.reason).toBe('fewest, defaults kept')
+    })
+
+    it('keeps the combi-bolter of a Death Guard Rhino whose pintle carries a combi-weapon', () => {
+      expect(row('death-guard', 0)?.reason).toBe('fewest, defaults kept')
+    })
+
+    it('still swaps the combi-bolter of a Death Guard Rhino the list arms with a havoc launcher', () => {
+      expect(row('death-guard', 1)?.selections).toEqual({
+        'death-guard.chaos-rhino.chaos-rhino-combi-bolter': { 'death-guard.chaos-rhino.havoc-launcher': 1 },
+      })
     })
   })
 
-  it('fields a Gunfighter from the Tempestus Aquilons BSData counts', () => {
-    const unit = 'astra-militarum.tempestus-aquilons'
-    expect(modelsOf('aquilons')).toEqual({ [`${unit}.gunfighter`]: 1, [`${unit}.tempestor-aquilon`]: 1, [`${unit}.tempestus-aquilon`]: 8 })
+  describe('whose wargear VS Data names otherwise', () => {
+    it('reads an Intercessor Squad of the earlier profiles with focused-fire bolt rifles', () => {
+      expect(row('intercessors')?.outcome).toBe('translated')
+    })
+
+    it('reads Triarch Praetorians armed with particle casters and voidblades as the one item VS Data holds them as', () => {
+      expect(row('praetorians')?.selections).toEqual({
+        'necrons.triarch-praetorians.triarch-praetorian-rod-of-covenant': {
+          'necrons.triarch-praetorians.particle-caster-and-voidblade': 10,
+        },
+      })
+    })
+  })
+
+  describe('whose BSData unit folds a model VS Data fixes at one into a larger kind', () => {
+    it('fields a Possessed Champion from the Possessed BSData counts', () => {
+      expect(modelsOf('possessed')).toEqual({
+        'chaos-space-marines.possessed.possessed': 4,
+        'chaos-space-marines.possessed.possessed-champion': 1,
+      })
+    })
+
+    it('fields each of a Brôkhyr Iron-master’s E-COGs as the one its wargear makes it', () => {
+      const unit = 'leagues-of-votann.brokhyr-iron-master'
+      expect(modelsOf('iron-master')).toEqual({
+        [`${unit}.brokhyr-iron-master`]: 1,
+        [`${unit}.e-cog`]: 1,
+        [`${unit}.e-cog-2`]: 1,
+        [`${unit}.e-cog-3`]: 1,
+        [`${unit}.ironkin-assistant`]: 1,
+      })
+    })
+
+    it('fields a Gunfighter from the Tempestus Aquilons BSData counts', () => {
+      const unit = 'astra-militarum.tempestus-aquilons'
+      expect(modelsOf('aquilons')).toEqual({
+        [`${unit}.gunfighter`]: 1,
+        [`${unit}.tempestor-aquilon`]: 1,
+        [`${unit}.tempestus-aquilon`]: 8,
+      })
+    })
   })
 })
