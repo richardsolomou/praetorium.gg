@@ -112,6 +112,12 @@ it('uses a model-selected simulation, shares simultaneous requests and restores 
       mobility: category,
       damage: { ...category, insight: 'Scouts average two wounds against a Rhino in cover at 18 inches.', evidence: 'mcp2' },
       durability: category,
+      resilience: {
+        ...category,
+        score: 45,
+        insight: 'If the Scouts are lost, this roster has no other unit to cover their job.',
+        measures: [{ label: 'Backup home unit', score: 45, detail: 'No replacement for the Scouts is listed.', evidence: 'roster' }],
+      },
     },
   }
   const scenario = {

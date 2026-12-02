@@ -2,7 +2,7 @@ Choose **Grade this roster** from the roster’s **⋮** menu or from its card o
 
 ## How scores work
 
-The assessment states the game plan it sees in the roster. It scores the plan overall and across board control, mobility, damage and durability. Each category explains what matters for that roster, including which units cover a job and where the plan depends on a particular unit.
+The assessment states the game plan it sees in the roster. It scores the plan overall and across board control, mobility, damage, durability and plan resilience. Plan resilience describes who can take over a key job if a unit or its support is lost, and what the roster gives up to make that change.
 
 A score of 85 or above means the roster covers the job strongly and reliably for its game plan. A score of 65 starts a B, and 40 starts a C. The grades use the roster’s likely plan without assuming a specific mission or opponent. A dash means the evidence was insufficient to score the job.
 

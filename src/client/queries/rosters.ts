@@ -421,7 +421,7 @@ export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly s
 }
 
 export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryClient, ready: boolean) => {
-  const queryKey = ['roster-assessment', source.source, source.id]
+  const queryKey = ['roster-assessment', 2, source.source, source.id]
   return queryOptions({
     queryKey,
     queryFn: async ({ signal }) => {

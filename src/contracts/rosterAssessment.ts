@@ -73,6 +73,7 @@ export const rosterReviewSchema = z.strictObject({
     mobility: category,
     damage: category,
     durability: category,
+    resilience: category,
   }),
 })
 

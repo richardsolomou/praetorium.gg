@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Crosshair, Flag, Footprints, Shield } from 'lucide-react'
+import { Crosshair, Flag, Footprints, GitBranch, Shield } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
@@ -26,6 +26,7 @@ const CATEGORIES = [
   { key: 'mobility', label: 'Mobility', icon: Footprints, area: 'md:[grid-area:mobility]' },
   { key: 'damage', label: 'Damage', icon: Crosshair, area: 'md:[grid-area:damage]' },
   { key: 'durability', label: 'Durability', icon: Shield, area: 'md:[grid-area:durability]' },
+  { key: 'resilience', label: 'Plan resilience', icon: GitBranch, area: 'md:[grid-area:resilience]' },
 ] as const
 
 export function RosterGradesDialog({
@@ -143,7 +144,7 @@ function AssessmentResults({ review }: { review: RosterReview }) {
               <span className="text-xs text-dim">Game plan · AI</span>
             </span>
           </div>
-          <ol aria-label="Categories" className="grid grid-cols-4 items-start gap-2">
+          <ol aria-label="Categories" className="grid grid-cols-3 items-start gap-2 min-[480px]:grid-cols-5">
             {CATEGORIES.map(({ key, label }) => {
               const { score } = review.categories[key]
               return (
@@ -157,7 +158,7 @@ function AssessmentResults({ review }: { review: RosterReview }) {
         </div>
         <p className="border-t border-edge pt-3 text-sm text-dim">{review.plan}</p>
       </section>
-      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_damage'_'durability_damage']">
+      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
         {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
           const { score, insight, measures } = review.categories[key]
           const grade = gradeOf(score)
