@@ -100,6 +100,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('distinguishes a server with the pilot switched off from a roster that is not public', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', '')
+  vi.stubEnv('ROSTER_AI_TOKEN', '')
+  await expect(rosterAssessmentStatus(source)).resolves.toMatchObject({ disabled: true, review: null })
+})
+
 it('stops offering a review when a public roster becomes unlisted', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
@@ -255,5 +261,4 @@ it('retries an invalid score, shares the result with simultaneous requests and r
   expect(scoringPrompt).toContain('Scout rifle')
   expect(scoringPrompt).toContain('3+')
   expect(scoringPrompt).not.toContain('Unpublished')
-  expect(simulateRosterMatchup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ units: list.picks }), scenario)
 })

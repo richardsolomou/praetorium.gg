@@ -25,7 +25,7 @@ const measureFields = reviewCategory.shape.measures.element.shape
 const modelCategory = reviewCategory.omit({ measures: true }).extend({
   label: measureFields.label,
   detail: measureFields.detail,
-  measureScore: measureFields.score,
+  measureScore: measureFields.score.optional(),
 })
 const modelReview = rosterReviewSchema.extend({
   categories: z.strictObject({
@@ -37,7 +37,7 @@ const modelReview = rosterReviewSchema.extend({
   }),
 })
 function reviewCategoryFromModel({ label, detail, measureScore, ...category }: z.infer<typeof modelCategory>) {
-  return { ...category, measures: [{ label, detail, score: measureScore, evidence: category.evidence }] }
+  return { ...category, measures: [{ label, detail, score: measureScore ?? null, evidence: category.evidence }] }
 }
 
 const toolCall = z.object({
@@ -51,7 +51,7 @@ const completion = z.object({
   choices: z.tuple([
     z.object({
       finish_reason: z.string().optional(),
-      message: z.object({ content: z.string().nullish(), tool_calls: z.array(toolCall).max(MAX_TOOLS).nullish() }),
+      message: z.object({ content: z.string().nullish(), tool_calls: z.array(toolCall).nullish() }),
     }),
   ]),
 })
@@ -163,7 +163,7 @@ export async function assessWithModel(
     references.push(record)
   }
 
-  for (const call of plan?.success ? (plan.data.choices[0].message.tool_calls ?? []) : []) {
+  for (const call of plan?.success ? (plan.data.choices[0].message.tool_calls?.slice(0, MAX_TOOLS) ?? []) : []) {
     const parsed = z.record(z.string(), z.unknown()).safeParse(fromJson(call.function.arguments))
     const args = parsed.success ? Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== null)) : null
     await read(call.function.name, args)

@@ -429,7 +429,7 @@ export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryCli
       const resource = source.source === 'public' ? `roster:${source.id}` : null
       if (resource && (await hasSyncableChanges(resource))) await attemptLocalSync()
       const status = await readRosterAssessment({ data: await assessmentRequest(source), signal })
-      if (status?.current) return status
+      if (status?.current || (status && 'disabled' in status && status.disabled)) return status
       const previous = client.getQueryData<typeof status>(queryKey)
       if (!status && resource && (await hasLocalChanges(resource))) {
         return { review: previous?.review ?? null, current: false, waitingForSave: true, quotaSpent: false }

@@ -284,7 +284,7 @@ vi.mock('./app', () => ({
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
-import { compareEnhancements, optimizeCombatLoadout, simulateCombat } from './combatTools'
+import { compareEnhancements, optimizeCombatLoadout, simulateCombat, simulateRosterMatchup } from './combatTools'
 import { unitOptionsFor } from './rosterTools'
 
 beforeEach(() => {
@@ -293,6 +293,41 @@ beforeEach(() => {
 
 const squad = { faction: 'test', unit: 'squad' }
 const beast = { faction: 'Test', unit: 'Beast' }
+
+it('uses the saved squad and attachment in a roster matchup and respects the selected range', async () => {
+  const roster = {
+    catalogueId: 'cat',
+    detachmentIds: [],
+    limit: 2000,
+    disposition: null,
+    units: [
+      { entryId: 'squad', models: 10 },
+      { entryId: 'leader', attachedTo: 0 },
+    ],
+  }
+  const scenario = {
+    entry: 1,
+    role: 'attacker',
+    opponentFaction: beast.faction,
+    opponentUnit: beast.unit,
+    phase: 'shooting',
+    distance: 18,
+    cover: true,
+  } as const
+  const result = await simulateRosterMatchup(roster, scenario)
+  expect(result.structuredContent).toMatchObject({
+    status: 'estimated',
+    phase: 'shooting',
+    conditions: { distance: 18, cover: true },
+    rosterUnit: [
+      { name: 'Squad', models: 10 },
+      { name: 'Leader', models: 1 },
+    ],
+    expectedWoundsLost: expect.any(Number),
+  })
+  expect((await simulateRosterMatchup(roster, { ...scenario, distance: 30 })).structuredContent).toMatchObject({ status: 'no attacks' })
+  expect((await simulateRosterMatchup(roster, { ...scenario, entry: 2 })).structuredContent).toMatchObject({ status: 'refused' })
+})
 
 it('estimates each phase and the sequence for an attached unit and cites both datasheets', async () => {
   const result = await simulateCombat({ attacker: { ...squad, models: 10, attached: [{ unit: 'Leader' }] }, defender: beast })

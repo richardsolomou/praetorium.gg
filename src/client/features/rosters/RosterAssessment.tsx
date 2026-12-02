@@ -30,11 +30,15 @@ export function RosterAssessment({
     },
   })
   const data = current.data
+  const disabled = Boolean(data && 'disabled' in data && data.disabled)
   const syncing = !ready || current.isFetching
   const stale = Boolean(data?.review && (!ready || !data.current || current.isError))
   const { mutate, isIdle } = generate
   const attempted = useRef(false)
-  const shouldStart = Boolean(data && !data.current && !data.waitingForSave && !data.quotaSpent && !syncing && !current.isError && isIdle)
+  const needsAssessment = Boolean(
+    data && !disabled && !data.current && !data.waitingForSave && !data.quotaSpent && !syncing && !current.isError,
+  )
+  const shouldStart = needsAssessment && isIdle
   useEffect(() => {
     if (!shouldStart || attempted.current) return
     attempted.current = true
@@ -51,6 +55,7 @@ export function RosterAssessment({
         {!ready || data?.waitingForSave ? (
           <output className="text-sm text-dim">Waiting for this roster version to finish saving.</output>
         ) : null}
+        {disabled ? <p className="text-sm text-dim">Built-in AI assessment is turned off on this server.</p> : null}
         {data === null && ready ? (
           <p className="text-sm text-dim">
             {source.source === 'public'
@@ -66,9 +71,9 @@ export function RosterAssessment({
             <Button size="sm" variant="outline" disabled={syncing} onClick={() => void current.refetch()}>
               Check again
             </Button>
-          ) : generate.isError && !syncing && !data?.quotaSpent ? (
+          ) : needsAssessment && (generate.isError || generate.isSuccess) ? (
             <Button size="sm" variant="outline" onClick={() => mutate()}>
-              Try again
+              {generate.isError ? 'Try again' : 'Update assessment'}
             </Button>
           ) : null}
           <Link

@@ -81,7 +81,7 @@ async function assessmentInput(source: AssessmentSource) {
 }
 
 export async function rosterAssessmentStatus(source: AssessmentSource) {
-  if (!configuration()) return null
+  if (!configuration()) return { disabled: true, review: null, current: false, waitingForSave: false, quotaSpent: false }
   const current = await assessmentInput(source)
   if (!current) return null
   const review = current.matches ? (reviews.get(current.key) ?? null) : null
