@@ -55,6 +55,22 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
 }
 
 /**
+ * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
+ * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
+ * the units whose differences it matched.
+ */
+export function deadRulings(
+  rulings: readonly { units: RegExp | ReadonlySet<string>; why: string }[],
+  matched: ReadonlyMap<number, ReadonlySet<string>>,
+) {
+  return rulings.flatMap(({ units, why }, at) => {
+    const hit = matched.get(at)
+    if (!hit?.size) return [why]
+    return units instanceof RegExp ? [] : [...units].filter((unit) => !hit.has(unit)).map((unit) => `${why}: ${unit}`)
+  })
+}
+
+/**
  * Whether VS Data grants the keywords a catalogue option gives, given the VS Data choices the options map files the
  * option under (`mapped`), those of its name (`named`), and whether one choice's build has the option's keywords. The
  * map's choices stand for the option whenever it names any, so a same-named choice cannot hide a mapped one that lacks
