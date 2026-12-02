@@ -101,7 +101,8 @@ export const cachedRosterPrice = (roster: PricedRoster, includeUnitLimits = fals
  */
 export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly RosterPick[] }) {
   const picks: readonly RosterPick[] = roster.picks
-  if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return cachedRosterPrice(roster)
+  // A served pick carries a translation only where it holds no `vs` of its own.
+  if (!picks.some((pick) => pick.translatedVs)) return cachedRosterPrice(roster)
   return pricedOnce(roster, ':held', savedRosterPriceInput({ ...roster, picks: picks.map(withHeldVs) }))
 }
 

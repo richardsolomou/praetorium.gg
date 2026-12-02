@@ -20,9 +20,6 @@ type Compared = RosterSetup & { picks: readonly RosterPick[] }
 export type RosterUnitChange = { entryId: string; catalogueId?: string; count: number }
 export type RosterSetupChange = 'faction' | 'version' | 'size' | 'detachment' | 'disposition' | 'rules'
 
-/** A book as its family, the same across the rules versions a list is converted between. */
-const bookOf = (catalogueId: string) => currentCatalogueFamilyId(catalogueId)
-
 type RosterDifferences = {
   setup: RosterSetupChange[]
   /** Detachment ids on one side only; `replaced` when the variant keeps none of its base's. */
@@ -38,11 +35,13 @@ function unitsOf(picks: readonly RosterPick[]) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
   // The nickname and note are the player's own words, not part of the loadout.
   for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, ...pick } of picks) {
-    const identity = `${pick.catalogueId ? bookOf(pick.catalogueId) : ''}:${pick.entryId}`
+    const identity = `${pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''}:${pick.entryId}`
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
     const joins = attachedTo === undefined ? null : (picks[attachedTo]?.entryId ?? null)
     const rides = embarkedIn === undefined ? null : (picks[embarkedIn]?.entryId ?? null)
-    const key = canonicalJson({ ...pick, joins, rides })
+    // The book is the datasheet's, already in its identity, and its id changes when a list moves to another rules version.
+    const { catalogueId: _book, ...loadout } = pick
+    const key = canonicalJson({ ...loadout, joins, rides })
     const group = datasheets.get(identity)
     if (group) group.keys.push(key)
     else datasheets.set(identity, { unit: { entryId: pick.entryId, catalogueId: pick.catalogueId, count: 0 }, keys: [key] })
@@ -69,7 +68,8 @@ export function unmatchedUnits<T>(before: readonly T[], after: readonly T[], key
 export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSetupChange[] {
   const setup: RosterSetupChange[] = []
   // The same faction in another rules version is a version change, whose units are still compared.
-  if (base.catalogueId !== variant.catalogueId) setup.push(bookOf(base.catalogueId) === bookOf(variant.catalogueId) ? 'version' : 'faction')
+  if (base.catalogueId !== variant.catalogueId)
+    setup.push(currentCatalogueFamilyId(base.catalogueId) === currentCatalogueFamilyId(variant.catalogueId) ? 'version' : 'faction')
   if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
   if (!sameSet(base.detachmentIds, variant.detachmentIds) || (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null))
     setup.push('detachment')
