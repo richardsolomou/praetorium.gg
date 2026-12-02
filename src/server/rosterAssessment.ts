@@ -39,6 +39,12 @@ function dailyBudget() {
   return budget
 }
 
+function quotaSpent(request?: Request) {
+  const today = dailyBudget()
+  const address = request ? clientAddress(request) || 'unknown' : 'unknown'
+  return today.used >= DAILY_RUNS || (today.addresses.get(address) ?? 0) >= DAILY_RUNS_PER_ADDRESS
+}
+
 function checkBudget(address: string) {
   const today = dailyBudget()
   if (today.used >= DAILY_RUNS) throw new Response('Today’s roster assessments have been used. Try again tomorrow.', { status: 429 })
@@ -80,12 +86,12 @@ async function assessmentInput(source: AssessmentSource) {
   return { input, key, matches }
 }
 
-export async function rosterAssessmentStatus(source: AssessmentSource) {
+export async function rosterAssessmentStatus(source: AssessmentSource, request?: Request) {
   if (!configuration()) return { disabled: true, review: null, current: false, waitingForSave: false, quotaSpent: false }
   const current = await assessmentInput(source)
   if (!current) return null
   const review = current.matches ? (reviews.get(current.key) ?? null) : null
-  return { review, current: review !== null, waitingForSave: !current.matches, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  return { review, current: review !== null, waitingForSave: !current.matches, quotaSpent: quotaSpent(request) }
 }
 
 const summaryText = (summary: Parameters<typeof servedRuleSummary>[0] | null | undefined) =>
@@ -265,7 +271,7 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   if (!config || !current) throw new Response('This roster is unavailable for assessment.', { status: 404 })
   if (!current.matches) throw saveMismatch()
   const cached = reviews.get(current.key)
-  if (cached) return { review: cached, current: true, waitingForSave: false, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  if (cached) return { review: cached, current: true, waitingForSave: false, quotaSpent: quotaSpent(request) }
   if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
   const workKey = canonicalJson([source.source, source.id, current.key])
   let work = pending.get(workKey)
@@ -280,5 +286,5 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   const latest = await publicRoster(source)
   if (!latest) throw new Response('This roster is unavailable for assessment.', { status: 404 })
   const sameVersion = source.source !== 'public' || source.contentKey === (await rosterAssessmentContentKey(latest))
-  return { review, current: sameVersion, waitingForSave: !sameVersion, quotaSpent: dailyBudget().used >= DAILY_RUNS }
+  return { review, current: sameVersion, waitingForSave: !sameVersion, quotaSpent: quotaSpent(request) }
 }

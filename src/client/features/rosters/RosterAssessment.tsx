@@ -53,7 +53,9 @@ export function RosterAssessment({
         {current.isError ? <Problem>{errorMessage(current.error)}</Problem> : null}
         {generate.isError && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
         {!ready || data?.waitingForSave ? (
-          <output className="text-sm text-dim">Waiting for this roster version to finish saving.</output>
+          <output className="text-sm text-dim">
+            Waiting for this roster version to finish saving. If it was edited elsewhere, reopen the roster to load the latest version.
+          </output>
         ) : null}
         {disabled ? <p className="text-sm text-dim">Built-in AI assessment is turned off on this server.</p> : null}
         {data === null && ready ? (
@@ -64,7 +66,7 @@ export function RosterAssessment({
           </p>
         ) : null}
         {data?.quotaSpent && !data.current ? (
-          <p className="text-sm text-dim">Today’s assessments have been used. You can try again tomorrow.</p>
+          <p className="text-sm text-dim">Today’s assessment limit has been reached. You can try again tomorrow.</p>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
           {data?.waitingForSave || current.isError || (data === null && source.source === 'public') ? (

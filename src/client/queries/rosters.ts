@@ -438,7 +438,6 @@ export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryCli
     },
     enabled: ready,
     staleTime: 0,
-    refetchInterval: (query) => (query.state.data?.waitingForSave && query.state.dataUpdateCount < 5 ? 1500 : false),
     gcTime: 60 * 60_000,
   })
 }
