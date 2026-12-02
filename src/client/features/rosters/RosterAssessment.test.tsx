@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
-import { RosterAssessment } from './RosterAssessment'
+import { RosterGradesDialog } from './RosterGradesDialog'
 
 const { generate, read, queued } = vi.hoisted(() => ({ generate: vi.fn(), read: vi.fn(), queued: vi.fn() }))
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
@@ -18,7 +18,7 @@ vi.mock('../../offline/localRuntime', () => ({
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-it('starts grading when the saved roster is ready and shows the returned assessment', async () => {
+it('waits for the saved roster before automatically showing AI grades and advice', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('crypto', webcrypto)
   const container = document.createElement('div')
@@ -37,7 +37,7 @@ it('starts grading when the saved roster is ready and shows the returned assessm
     overall: 70,
     plan: 'Hold the centre.',
     improvement: 'Keep one unit back to cover the home objective.',
-    categories: { control: category, mobility: category, damage: category, durability: category, resilience: category },
+    categories: { control: category, mobility: category, damage: { ...category, score: null }, durability: category, resilience: category },
   } satisfies RosterReview
   const saved = { ...idle, review, current: true }
   queued.mockResolvedValue(true)
@@ -50,16 +50,16 @@ it('starts grading when the saved roster is ready and shows the returned assessm
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
-          <RosterAssessment
-            ready
-            source={{
+          <RosterGradesDialog
+            open
+            name="Public roster"
+            onClose={() => {}}
+            assessment={{
               source: 'public',
               id: 'public-roster',
               roster: { catalogueId: 'army', detachmentIds: [], disposition: null, limit: 2000, picks: [{ entryId: 'squad' }] },
             }}
-          >
-            {(assessment) => assessment && <p>{assessment.improvement}</p>}
-          </RosterAssessment>
+          />
         </QueryClientProvider>,
       )
     })
@@ -67,8 +67,9 @@ it('starts grading when the saved roster is ready and shows the returned assessm
       await vi.waitFor(() => expect(client.getQueryData(key)).toMatchObject({ waitingForSave: true }))
       await vi.advanceTimersByTimeAsync(1)
     })
-    expect(container.textContent).toContain('Waiting for this roster version to finish saving.')
-    expect(generate).not.toHaveBeenCalled()
+    const dialog = () => document.querySelector('[role="dialog"]')
+    expect(dialog()?.textContent).toContain('Waiting for this roster version to finish saving.')
+    expect(dialog()?.querySelector('[aria-label="Scores"]')).toBeNull()
 
     queued.mockResolvedValue(false)
     read.mockResolvedValue(idle)
@@ -80,7 +81,13 @@ it('starts grading when the saved roster is ready and shows the returned assessm
       await vi.waitFor(() => expect(client.getQueryData(key)).toMatchObject({ current: true, review }))
       await vi.advanceTimersByTimeAsync(1)
     })
-    expect(container.textContent).toContain(review.improvement)
+    const scores = dialog()?.querySelector('[aria-label="Scores"]')
+    expect(scores?.textContent).toContain('70 out of 100, grade B')
+    const gauges = Array.from(scores?.querySelector('[aria-label="Categories"]')?.children ?? [])
+    expect(gauges).toHaveLength(5)
+    expect(gauges.find((gauge) => gauge.textContent.includes('Damage'))?.textContent).toContain('Not scored')
+    expect(gauges.find((gauge) => gauge.textContent.includes('Plan resilience'))?.textContent).toContain('70 out of 100, grade B')
+    expect(dialog()?.querySelector('[aria-label="What to work on"]')?.textContent).toContain(review.improvement)
   } finally {
     await act(async () => root.unmount())
     client.clear()
