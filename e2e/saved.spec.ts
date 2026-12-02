@@ -211,10 +211,9 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
   const variantMenu = page.getByRole('button', { name: 'Variant 2 of 2' })
-  const differences = page.getByRole('dialog').locator('[data-slot="roster-differences"]')
+  const comparison = page.getByRole('dialog')
   await variantMenu.click()
-  await expect(page.getByRole('dialog')).toContainText('Changes from Dynasty 2k')
-  await expect(differences).toHaveText('No changes')
+  await expect(comparison).toContainText('Every datasheet and setup is the same in every list.')
   await page.keyboard.press('Escape')
   await waitForRosterSave(page, async () => {
     const picker = page.getByLabel('Add a unit')
@@ -223,8 +222,12 @@ test('a roster variant is numbered and grouped under its base without renaming',
     await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
   })
   await variantMenu.click()
-  await expect(differences).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText([/Lychguard$/])
+  // Each list's count of a datasheet stands on its number: the base has none, the variant one.
+  await expect(comparison.getByRole('listitem').filter({ hasText: /^Lychguard/ })).toHaveText(/^Lychguard\s*1\s*—\s*2\s*×1$/)
+  await comparison.getByRole('button', { name: 'Compare all' }).click()
+  await expect(page.getByRole('dialog', { name: 'Compare variants' }).getByRole('row', { name: /^Lychguard/ })).toContainText(
+    'Not in the base',
+  )
   await page.keyboard.press('Escape')
 
   await page.goto('/rosters')
@@ -278,7 +281,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const variantHeight = (await header.boundingBox())!.height
   await page.getByRole('button', { name: 'Variant 3 of 3' }).click()
   const lists = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
-  await expect(lists).toHaveText([/^Dynasty 2k\s*Base$/, 'Dynasty 2k · 2', 'Dynasty 2k · 3'])
+  await expect(lists).toHaveText([
+    /^1\s*Dynasty 2k\s*Base\s*\d+\/2000$/,
+    /^2\s*Dynasty 2k · 2\s*\d+\/2000$/,
+    /^3\s*Dynasty 2k · 3\s*\d+\/2000$/,
+  ])
   await expect(lists.nth(2)).toHaveAttribute('aria-current', 'page')
   await screenshot(page, 'roster-variants-switcher.png')
   await lists.first().click()

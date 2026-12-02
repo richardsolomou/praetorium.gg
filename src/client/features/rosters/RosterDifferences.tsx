@@ -72,8 +72,8 @@ function detachmentChips(differences: NamedRosterDifferences, setup: VariantSetu
 /**
  * How many units a variant added or removed, naming them on hover. The names are
  * also in the chip's accessible text, because a chip inside a library row's link
- * cannot take focus of its own; a touch screen has no hover, so the editor's menu
- * lists them in full.
+ * cannot take focus of its own; a touch screen has no hover, so the variant menu's
+ * comparison names them in full.
  */
 function UnitCount({ sign, changes }: { sign: '+' | '−'; changes: readonly UnitChange[] }) {
   const units = total(changes)
@@ -120,33 +120,5 @@ export function RosterDifferenceChips({ differences, setup }: { differences: Nam
       {chips.length ? chips.flatMap((chip, index) => (index ? [' ', chip] : [chip])) : null}
       {sameRoster(differences) ? <span className="text-xs text-dim">No changes</span> : null}
     </span>
-  )
-}
-
-/** Every datasheet added and removed, which the chips only count. */
-export function RosterDifferenceList({ differences }: { differences: NamedRosterDifferences }) {
-  return (
-    <div className="space-y-3 text-xs">
-      {differences.added.length ? <UnitList title="Added" sign="+" changes={differences.added} /> : null}
-      {differences.removed.length ? <UnitList title="Removed" sign="−" changes={differences.removed} /> : null}
-    </div>
-  )
-}
-
-function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; changes: readonly UnitChange[] }) {
-  return (
-    <section className="space-y-1">
-      <h3 className="eyebrow">{title}</h3>
-      <ul className="space-y-0.5">
-        {changes.map((change) => (
-          <li key={change.name} className="flex gap-1.5">
-            <span aria-hidden className={sign === '+' ? 'text-achieved' : 'text-destructive'}>
-              {sign}
-            </span>
-            {counted(change)}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
