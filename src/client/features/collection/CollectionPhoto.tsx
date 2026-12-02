@@ -21,10 +21,13 @@ export function CollectionPhoto({
   entryId,
   name,
   army = noSheets,
+  look = 'icon',
 }: {
   entryId: string
   name: string
   army?: readonly { id: string; name: string }[]
+  /** PROTOTYPE: how large the photo stands on the shelf. */
+  look?: 'icon' | 'tile' | 'square'
 }) {
   const [open, setOpen] = useState(false)
   const { data: photos } = useQuery(collectionPhotosQuery())
@@ -36,21 +39,54 @@ export function CollectionPhoto({
   const variants = army.filter((sheet) => sheet.id !== entryId && (links.has(sheet.id) || filed.has(sheet.id)))
   return (
     <>
-      <button
-        type="button"
-        className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-edge bg-sunken text-faint hover:border-info hover:text-info"
-        aria-label={own.length ? `Photos of your ${name}` : `Add photos of your ${name}`}
-        onClick={() => setOpen(true)}
-      >
-        {own[0] ? (
-          <img src={collectionPhotoPath(own[0], 'thumbnail')} alt="" className="size-full object-cover" />
-        ) : (
-          <Camera className="size-5" />
-        )}
-        {own.length > 1 ? (
-          <span className="readout absolute right-0 bottom-0 bg-sunken/90 px-1 text-xs text-bone">{own.length}</span>
-        ) : null}
-      </button>
+      {look === 'icon' ? (
+        <button
+          type="button"
+          className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-edge bg-sunken text-faint hover:border-info hover:text-info"
+          aria-label={own.length ? `Photos of your ${name}` : `Add photos of your ${name}`}
+          onClick={() => setOpen(true)}
+        >
+          {own[0] ? (
+            <img src={collectionPhotoPath(own[0], 'thumbnail')} alt="" className="size-full object-cover" />
+          ) : (
+            <Camera className="size-5" />
+          )}
+          {own.length > 1 ? (
+            <span className="readout absolute right-0 bottom-0 bg-sunken/90 px-1 text-xs text-bone">{own.length}</span>
+          ) : null}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={
+            look === 'tile' && !own[0]
+              ? 'grid h-24 w-full place-items-center rounded-xl border border-dashed border-runner bg-sunken/60 text-dim hover:border-info hover:text-info'
+              : look === 'tile'
+              ? 'group relative grid aspect-[3/2] w-full place-items-center overflow-hidden rounded-xl border border-edge bg-sunken text-faint hover:border-info hover:text-info'
+              : 'group relative grid size-28 shrink-0 place-items-center overflow-hidden rounded-xl border border-edge bg-sunken text-faint hover:border-info hover:text-info @md/card:size-36'
+          }
+          aria-label={own.length ? `Photos of your ${name}` : `Add photos of your ${name}`}
+          onClick={() => setOpen(true)}
+        >
+          {own[0] ? (
+            <img
+              src={collectionPhotoPath(own[0], look === 'tile' ? undefined : 'thumbnail')}
+              alt=""
+              className="size-full object-cover transition-transform duration-300 ease-settle group-hover:scale-[1.02] motion-reduce:transition-none"
+            />
+          ) : (
+            <span className="grid place-items-center gap-1 text-xs">
+              <Camera className="size-6" />
+              Add a photo
+            </span>
+          )}
+          {own.length > 1 ? (
+            <span className="readout absolute right-2 bottom-2 rounded-md bg-void/80 px-1.5 py-0.5 text-xs text-bone">
+              {own.length} photos
+            </span>
+          ) : null}
+        </button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

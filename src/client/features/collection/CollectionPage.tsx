@@ -32,6 +32,7 @@ import { CollectionPhoto } from './CollectionPhoto'
 import { CollectionWishlist, type Datasheet } from './CollectionWishlist'
 import { RemoveFromCollection } from './RemoveFromCollection'
 import { ShelfLine } from './ShelfLine'
+import { PrototypeShelf, PrototypeSwitcher, useShelfVariant } from './CollectionShelfPrototype'
 import { groupBy } from '../../../core/collections'
 import { countLabel, percentLabel } from '../../text'
 import { GuideHelp } from '../onboarding/GuideHelp'
@@ -54,6 +55,7 @@ export function CollectionPage() {
   const [removing, setRemoving] = useState<Datasheet | null>(null)
   const [linking, setLinking] = useState<Datasheet | null>(null)
   const [allSuggestions, setAllSuggestions] = useState(false)
+  const variant = useShelfVariant()
   if (!me) return <SignInRequired title="Your collection" explanation="Sign in to keep track of the models you own." next="/collection" />
 
   const datasheets = new Map<string, Datasheet>(
@@ -200,35 +202,14 @@ export function CollectionPage() {
           />
         ) : (
           <div className="space-y-8">
-            {armies.map(({ sheets, first }) => (
-              <section key={first.catalogueId} aria-label={first.faction} className="@container/army space-y-3">
-                <ArmyHeader
-                  name={first.faction}
-                  faction={first.presentation}
-                  datasheets={sheets.length}
-                  totals={shelved(sheets.map((sheet) => sheet.id))}
-                  pending={counts.isPending || progress.isPending}
-                />
-                <CollectionCardGrid className="border-t-0">
-                  {sheets.map((sheet) => (
-                    <CollectionCard
-                      key={sheet.id}
-                      data-unit={sheet.name}
-                      name={sheet.name}
-                      sheet={sheet}
-                      photo={<CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} />}
-                      action={<EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />}
-                    >
-                      {counts.isPending || progress.isPending ? null : (
-                        <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
-                      )}
-                      <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
-                      <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
-                    </CollectionCard>
-                  ))}
-                </CollectionCardGrid>
-              </section>
-            ))}
+            <PrototypeShelf
+              variant={variant}
+              armies={armies}
+              armySheets={armySheets}
+              pending={counts.isPending || progress.isPending}
+              totalsOf={shelved}
+              menu={(sheet) => <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />}
+            />
             {retired.length ? (
               <section aria-label="Retired datasheets">
                 <SectionHeading title="No longer in the rules" count={retired.length} />
@@ -270,6 +251,7 @@ export function CollectionPage() {
         candidates={linking ? (armySheets.get(linking.catalogueId) ?? []).filter((other) => other.id !== linking.id) : []}
         onClose={() => setLinking(null)}
       />
+      <PrototypeSwitcher current={variant} />
     </main>
   )
 }
