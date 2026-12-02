@@ -48,4 +48,49 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   it('stays a catalogue pick where the frozen maps are not held, as on a device', () => {
     expect(imported().units[0]!.vs).toBeUndefined()
   })
+
+  // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
+  const carried = (unit: string) =>
+    importRosterFile(
+      { file: `Test (2,000 Points)\n\nT'au Empire\nKauyon\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n` },
+      loaded,
+      undefined,
+      rules,
+      undefined,
+      undefined,
+      importVsMaps(),
+    ).units[0]!.vs
+
+  it("comes in as a VS pick where the list prints a Recon Drone's burst cannon", () => {
+    const team = 'tau-empire.pathfinder-team'
+    const unit = [
+      'Pathfinder Team (85 Points)',
+      "  • 1x Pathfinder Shas'ui",
+      '     ◦ 1x Close combat weapon',
+      '     ◦ 1x Pulse carbine',
+      '     ◦ 1x Pulse pistol',
+      '     ◦ 1x Recon Drone',
+      '     ◦ 1x Drone burst cannon',
+      '  • 9x Pathfinder',
+      '     ◦ 9x Close combat weapon',
+      '     ◦ 6x Pulse carbine',
+      '     ◦ 9x Pulse pistol',
+      '     ◦ 3x Rail rifle',
+    ]
+    expect(carried(unit.join('\n'))?.options[`${team}.pathfinder-shasui-wargear-3`]).toEqual({ [`${team}.recon-drone`]: 1 })
+  })
+
+  it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
+    const lance = 'tau-empire.the-twin-lance'
+    const rider = (name: string, gun: string) => [
+      `  • 1x ${name}`,
+      `     ◦ 1x ${gun}`,
+      '     ◦ 1x MV15 Gun Drone',
+      '     ◦ 1x Twin pulse blaster',
+      '     ◦ 1x Shardstorm burst system',
+      '     ◦ 1x XV pulse pistol',
+    ]
+    const unit = ['The Twin Lance (240 Points)', ...rider("Ri'Lantar", 'Fusion eliminator'), ...rider("Ri'Locai", 'Ion scattercannon')]
+    expect(carried(unit.join('\n'))?.models).toEqual({ [`${lance}.rilantar`]: 1, [`${lance}.rilocai`]: 1 })
+  })
 })
