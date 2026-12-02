@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[rosters] The variant menu in the roster editor now shows every list in the group with its points, where the lists differ from the base and what changed in each loadout, and opens a table comparing every list side by side.
+[rosters] Variants in the roster editor now opens your variant group like a version history, showing what each list changes from the base and any list in full with its added, removed and changed units marked against another.

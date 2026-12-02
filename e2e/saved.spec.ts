@@ -210,10 +210,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await chooseLibraryAction(page, 'Dynasty 2k', 'Create variant')
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  const variantMenu = page.getByRole('button', { name: 'Variant 2 of 2' })
-  const comparison = page.getByRole('dialog')
-  await variantMenu.click()
-  await expect(comparison).toContainText('Every datasheet and setup is the same in every list.')
+  const variants = page.getByRole('button', { name: 'Variants (2)' })
+  const history = page.getByRole('dialog')
+  const entries = history.getByRole('navigation', { name: 'Variants' }).getByRole('button')
+  await variants.click()
+  await expect(entries.nth(1)).toContainText('The same as the base')
   await page.keyboard.press('Escape')
   await waitForRosterSave(page, async () => {
     const picker = page.getByLabel('Add a unit')
@@ -221,13 +222,10 @@ test('a roster variant is numbered and grouped under its base without renaming',
     await picker.fill('Lychguard')
     await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
   })
-  await variantMenu.click()
-  // Each list's count of a datasheet stands on its number: the base has none, the variant one.
-  await expect(comparison.getByRole('listitem').filter({ hasText: /^Lychguard/ })).toHaveText(/^Lychguard\s*1\s*—\s*2\s*×1$/)
-  await comparison.getByRole('button', { name: 'Compare all' }).click()
-  await expect(page.getByRole('dialog', { name: 'Compare variants' }).getByRole('row', { name: /^Lychguard/ })).toContainText(
-    'Not in the base',
-  )
+  await variants.click()
+  // The open list is shown marked against the base, and the panel says what it adds.
+  await expect(history.getByRole('listitem').filter({ hasText: /^Lychguard/ })).toContainText('Added')
+  await expect(entries.nth(1)).toContainText('+ Lychguard')
   await page.keyboard.press('Escape')
 
   await page.goto('/rosters')
@@ -268,36 +266,31 @@ test('a roster variant is numbered and grouped under its base without renaming',
   const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
   const firstFrame = await firstFrameContext.newPage()
   await firstFrame.goto(page.url())
-  await expect(firstFrame.getByRole('button', { name: 'Variant 3 of 3' })).toBeVisible()
+  await expect(firstFrame.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
   await firstFrameContext.close()
 
   await page.setViewportSize(PHONE)
-  await expect(page.getByRole('button', { name: 'Variant 3 of 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
   await expectNoPageOverflow(page)
   await screenshot(page, 'roster-variants-switcher-phone.png')
   await page.setViewportSize({ width: 1440, height: 900 })
 
   const header = page.getByLabel('List name').locator('xpath=ancestor::header[1]')
   const variantHeight = (await header.boundingBox())!.height
-  await page.getByRole('button', { name: 'Variant 3 of 3' }).click()
-  const lists = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
-  await expect(lists).toHaveText([
-    /^1\s*Dynasty 2k\s*Base\s*\d+\/2000$/,
-    /^2\s*Dynasty 2k · 2\s*\d+\/2000$/,
-    /^3\s*Dynasty 2k · 3\s*\d+\/2000$/,
-  ])
-  await expect(lists.nth(2)).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Variants (3)' }).click()
+  await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3\s*\d+\/2000/])
+  await expect(entries.nth(2)).toHaveAttribute('aria-pressed', 'true')
+  await expect(entries.nth(2)).toContainText('+ Lychguard')
   await screenshot(page, 'roster-variants-switcher.png')
-  // The table lays all three lists side by side, says which side has what, and folds what every list fields alike.
-  await page.getByRole('dialog').getByRole('button', { name: 'Compare all' }).click()
-  const table = page.getByRole('dialog', { name: 'Compare variants' })
-  await expect(table.getByRole('row', { name: /^Lychguard/ })).toHaveText(/^Lychguard\s*—.*Not in the base.*Not in the base$/)
-  await expect(table).toContainText('1 datasheet is the same in every list.')
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Variant 3 of 3' }).click()
-  await lists.first().click()
+  // Compared with variant 2, which it was made from, variant 3 keeps its Lychguard unmarked.
+  await history.getByRole('combobox', { name: 'Compared with' }).click()
+  await page.getByRole('option', { name: 'Variant 2' }).click()
+  await expect(history).toContainText('Everything without a mark is the same as variant 2.')
+  await expect(history.getByRole('listitem').filter({ hasText: /^Lychguard/ })).not.toContainText('Added')
+  await entries.first().click()
+  await history.getByRole('link', { name: 'Open base' }).click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await expect(page.getByRole('button', { name: 'Variant 1 of 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
   await screenshot(page, 'roster-base-refreshed.png')
 
   await page.goto('/rosters')

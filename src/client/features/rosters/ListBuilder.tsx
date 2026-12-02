@@ -696,6 +696,7 @@ export function ListBuilder({
         detachmentName: (id) => faction?.detachments.find((entry) => entry.id === id)?.name,
         disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
       }}
+      arrangement={arrangement}
       disabled={saving}
     />
   ) : null
