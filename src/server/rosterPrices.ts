@@ -76,29 +76,37 @@ export async function cachedRosterTotalsFor(rosters: readonly TotalsRoster[]) {
 
 const rosterPriceCache = new RecentlyUsed<string, ReturnType<typeof calculateRosterPrice>>(500)
 
-export async function cachedRosterPrice(
-  roster: {
-    id: string
-    updatedAt: Date | number
-    catalogueId: string
-    detachmentIds: string[]
-    disposition: string | null
-    limit: number
-    pointsBudget?: number | null
-    picks: Parameters<typeof calculateRosterPrice>[0]['units']
-    waivedRules: Parameters<typeof calculateRosterPrice>[0]['waivedRules']
-    optionalRules: Parameters<typeof calculateRosterPrice>[0]['optionalRules']
-    borrowedDetachmentId: string | null
-  },
-  includeUnitLimits = false,
-) {
-  const key = `${revisionKey(roster, await catalogueRevision())}${includeUnitLimits ? ':unit-limits' : ''}`
+type PricedRoster = {
+  id: string
+  updatedAt: Date | number
+  catalogueId: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+  pointsBudget?: number | null
+  picks: Parameters<typeof calculateRosterPrice>[0]['units']
+  waivedRules: Parameters<typeof calculateRosterPrice>[0]['waivedRules']
+  optionalRules: Parameters<typeof calculateRosterPrice>[0]['optionalRules']
+  borrowedDetachmentId: string | null
+}
+
+export const cachedRosterPrice = (roster: PricedRoster, includeUnitLimits = false) =>
+  pricedOnce(roster, includeUnitLimits ? ':unit-limits' : '', { ...savedRosterPriceInput(roster), includeUnitLimits })
+
+/**
+ * A served list priced as the editor prices it, with `picks` already holding each translation it was served as its `vs`.
+ * Its key is its own, since a stored price of the same list leaves those translations out.
+ */
+export const cachedHeldRosterPrice = (roster: PricedRoster) => pricedOnce(roster, ':held', savedRosterPriceInput(roster))
+
+async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
+  const key = `${revisionKey(roster, await catalogueRevision())}${variant}`
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
   const held = rosterPriceCache.get(key)
   if (held !== undefined) return held
-  const price = calculateRosterPrice({ ...savedRosterPriceInput(roster), includeUnitLimits }, catalogue, rules)
+  const price = calculateRosterPrice(input, catalogue, rules)
   rosterPriceCache.set(key, price)
   return price
 }

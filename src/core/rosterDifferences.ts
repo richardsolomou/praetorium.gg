@@ -1,21 +1,23 @@
 import { sameSet } from './collections'
-import { canonicalJson, compareText } from './text'
+import { canonicalJson } from './text'
 import type { RosterPick } from './roster'
 
-type Compared = {
+/** A list's setup: its faction, size, detachments, disposition and the format rules it changes. */
+export type RosterSetup = {
   catalogueId: string
   detachmentIds: readonly string[]
   disposition: string | null
   borrowedDetachmentId?: string | null
   limit: number
   pointsBudget?: number | null
-  picks: readonly RosterPick[]
-  waivedRules: readonly string[]
+  waivedRules?: readonly string[]
   optionalRules?: readonly string[]
 }
 
+type Compared = RosterSetup & { picks: readonly RosterPick[] }
+
 export type RosterUnitChange = { entryId: string; catalogueId?: string; count: number }
-type RosterSetupChange = 'faction' | 'size' | 'detachment' | 'disposition' | 'rules'
+export type RosterSetupChange = 'faction' | 'size' | 'detachment' | 'disposition' | 'rules'
 
 type RosterDifferences = {
   setup: RosterSetupChange[]
@@ -45,22 +47,30 @@ function unitsOf(picks: readonly RosterPick[]) {
 }
 
 /**
- * Two lists' units of one datasheet, matched by key: those on both sides are unchanged, and of the rest, as many as both
- * sides have are changed loadouts, paired in key order, and the remainder are added or removed.
+ * Two lists' units of one datasheet with every unit both sides hold alike taken out: what is left of `before` the later list
+ * lacks and what is left of `after` the earlier one does, whether as changed loadouts or as units removed and added.
  */
-export function matchUnits<T>(before: readonly T[], after: readonly T[], keyOf: (unit: T) => string) {
-  const remaining = [...before]
-  const unmatched: T[] = []
+export function unmatchedUnits<T>(before: readonly T[], after: readonly T[], keyOf: (unit: T) => string) {
+  const removed = [...before]
+  const added: T[] = []
   for (const unit of after) {
-    const at = remaining.findIndex((other) => keyOf(other) === keyOf(unit))
-    if (at === -1) unmatched.push(unit)
-    else remaining.splice(at, 1)
+    const at = removed.findIndex((other) => keyOf(other) === keyOf(unit))
+    if (at === -1) added.push(unit)
+    else removed.splice(at, 1)
   }
-  const inKeyOrder = (units: T[]) => units.toSorted((left, right) => compareText(keyOf(left), keyOf(right)))
-  const was = inKeyOrder(remaining)
-  const now = inKeyOrder(unmatched)
-  const changed = now.slice(0, was.length).map((unit, index) => [was[index]!, unit] as const)
-  return { changed, added: now.slice(was.length), removed: was.slice(now.length) }
+  return { removed, added }
+}
+
+/** How a variant's setup differs from its base's, as the library's chips and the editor's comparison both name it. */
+export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSetupChange[] {
+  const setup: RosterSetupChange[] = []
+  if (base.catalogueId !== variant.catalogueId) setup.push('faction')
+  if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
+  if (!sameSet(base.detachmentIds, variant.detachmentIds) || (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null))
+    setup.push('detachment')
+  if (base.disposition !== variant.disposition) setup.push('disposition')
+  if (!sameSet(base.waivedRules, variant.waivedRules) || !sameSet(base.optionalRules, variant.optionalRules)) setup.push('rules')
+  return setup
 }
 
 /**
@@ -71,13 +81,7 @@ export function matchUnits<T>(before: readonly T[], after: readonly T[], keyOf: 
  * A different faction compares no units, since none of them can be the same.
  */
 export function rosterDifferences(base: Compared, variant: Compared): RosterDifferences {
-  const setup: RosterSetupChange[] = []
-  if (base.catalogueId !== variant.catalogueId) setup.push('faction')
-  if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
-  if (!sameSet(base.detachmentIds, variant.detachmentIds) || (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null))
-    setup.push('detachment')
-  if (base.disposition !== variant.disposition) setup.push('disposition')
-  if (!sameSet(base.waivedRules, variant.waivedRules) || !sameSet(base.optionalRules, variant.optionalRules)) setup.push('rules')
+  const setup = setupChanges(base, variant)
   const detachments = {
     added: variant.detachmentIds.filter((id) => !base.detachmentIds.includes(id)),
     removed: base.detachmentIds.filter((id) => !variant.detachmentIds.includes(id)),
@@ -93,10 +97,12 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
   for (const identity of new Set([...before.keys(), ...after.keys()])) {
     const was = before.get(identity)
     const now = after.get(identity)
-    const matched = matchUnits(was?.keys ?? [], now?.keys ?? [], (key) => key)
-    if (matched.added.length) added.push({ ...now!.unit, count: matched.added.length })
-    if (matched.removed.length) removed.push({ ...was!.unit, count: matched.removed.length })
-    loadouts += matched.changed.length
+    const unmatched = unmatchedUnits(was?.keys ?? [], now?.keys ?? [], (key) => key)
+    // As many units as both sides lack of each other are changed loadouts, and the rest are added or removed.
+    const changed = Math.min(unmatched.added.length, unmatched.removed.length)
+    if (unmatched.added.length > changed) added.push({ ...now!.unit, count: unmatched.added.length - changed })
+    if (unmatched.removed.length > changed) removed.push({ ...was!.unit, count: unmatched.removed.length - changed })
+    loadouts += changed
   }
   return { setup, detachments, added, removed, loadouts }
 }

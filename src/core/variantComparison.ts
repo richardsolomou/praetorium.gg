@@ -1,4 +1,5 @@
-import { matchUnits } from './rosterDifferences'
+import { uniqueBy } from './collections'
+import { unmatchedUnits } from './rosterDifferences'
 import { canonicalJson, compareText } from './text'
 import { UNIT_GROUPS, type UnitGroup } from './unitGroups'
 import type { Wargear } from './wargear'
@@ -15,8 +16,8 @@ export type ComparedUnit = {
   /** The datasheet it joins as a leader, and the one it starts the battle in. */
   joins: string | null
   rides: string | null
-  /** Where the list holds it, which is not part of its loadout: its position, and the unit it joins and how. */
-  place: { position: number; attachedTo: number | null; attaches: 'leader' | 'support' | null }
+  /** Where the list holds it, which is not part of its loadout. */
+  position: number
 }
 
 /** A unit and the datasheet it is a unit of, keyed so an allied datasheet stays apart from the primary force's. */
@@ -54,12 +55,9 @@ export function unitsByDatasheet(picks: readonly ComparedPick[]): Record<string,
 
 /** Every datasheet the lists field, shelved as the editor shelves units and named within a shelf. */
 export function comparedDatasheets(lists: readonly (readonly ComparedPick[])[]): ComparedDatasheet[] {
-  const named = new Map<string, ComparedDatasheet>()
-  for (const picks of lists)
-    for (const { datasheet, name, group } of picks) if (!named.has(datasheet)) named.set(datasheet, { datasheet, name, group })
-  return [...named.values()].sort(
-    (left, right) => UNIT_GROUPS.indexOf(left.group) - UNIT_GROUPS.indexOf(right.group) || compareText(left.name, right.name),
-  )
+  return uniqueBy(lists.flat(), (pick) => pick.datasheet)
+    .map(({ datasheet, name, group }) => ({ datasheet, name, group }))
+    .sort((left, right) => UNIT_GROUPS.indexOf(left.group) - UNIT_GROUPS.indexOf(right.group) || compareText(left.name, right.name))
 }
 
 /** The units a list fields of a datasheet: none when it fields none, or cannot be built and so is not compared. */
@@ -105,7 +103,7 @@ function loadoutChange(from: ComparedUnit, to: ComparedUnit): LoadoutChange {
  * A unit's loadout as the player reads it, so two units the player cannot tell apart are the same unit, however their
  * saved choices are written: a squad resized and set back saves its size where the other leaves the default.
  */
-const loadoutKey = ({ points: _points, place: _place, wargear, upgrades, ...unit }: ComparedUnit) =>
+const loadoutKey = ({ points: _points, position: _position, wargear, upgrades, ...unit }: ComparedUnit) =>
   canonicalJson({
     ...unit,
     wargear: wargear.toSorted((left, right) => compareText(left.name, right.name)),
@@ -119,18 +117,22 @@ const distance = (loadout: LoadoutChange) =>
   loadout.upgrades.gained.length +
   loadout.upgrades.lost.length
 
-/** Pairs the closest loadouts of two sets of unmatched units first, taking each pair out of both sets. */
-function closestPairs(before: ComparedUnit[], after: ComparedUnit[]) {
+/**
+ * Pairs the closest loadouts of two sets of unmatched units first, each unit once. Every pair is scored once and taken in order
+ * of distance, the earlier units first among equals.
+ */
+function closestPairs(before: readonly ComparedUnit[], after: readonly ComparedUnit[]) {
+  const candidates = before
+    .flatMap((from) => after.map((to) => ({ from, to, change: loadoutChange(from, to) })))
+    .map((candidate) => ({ ...candidate, distance: distance(candidate.change) }))
+    .toSorted((left, right) => left.distance - right.distance)
+  const paired = { from: new Set<ComparedUnit>(), to: new Set<ComparedUnit>() }
   const pairs: { from: ComparedUnit; to: ComparedUnit; change: LoadoutChange }[] = []
-  while (before.length && after.length) {
-    let closest = { from: 0, to: 0, change: loadoutChange(before[0]!, after[0]!) }
-    before.forEach((from, fromAt) =>
-      after.forEach((to, toAt) => {
-        const candidate = loadoutChange(from, to)
-        if (distance(candidate) < distance(closest.change)) closest = { from: fromAt, to: toAt, change: candidate }
-      }),
-    )
-    pairs.push({ from: before.splice(closest.from, 1)[0]!, to: after.splice(closest.to, 1)[0]!, change: closest.change })
+  for (const { from, to, change: loadout } of candidates) {
+    if (paired.from.has(from) || paired.to.has(to)) continue
+    paired.from.add(from)
+    paired.to.add(to)
+    pairs.push({ from, to, change: loadout })
   }
   return pairs
 }
@@ -148,9 +150,7 @@ export type CellComparison = { units: UnitMark[]; removed: ComparedUnit[] }
  * the rest the closest loadouts pair up as changed ones, leaving units only one side has as added or removed.
  */
 export function compareCell(cell: readonly ComparedUnit[], reference: readonly ComparedUnit[]): CellComparison {
-  const matched = matchUnits(reference, cell, loadoutKey)
-  const before = [...matched.changed.map(([from]) => from), ...matched.removed]
-  const after = [...matched.changed.map(([, to]) => to), ...matched.added]
+  const { removed: before, added: after } = unmatchedUnits(reference, cell, loadoutKey)
   const pairs = closestPairs(before, after)
   return {
     units: cell.map((unit): UnitMark => {
@@ -158,9 +158,6 @@ export function compareCell(cell: readonly ComparedUnit[], reference: readonly C
       if (pair) return { unit, mark: 'changed', from: pair.from, change: pair.change }
       return { unit, mark: after.includes(unit) ? 'added' : 'same' }
     }),
-    removed: before,
+    removed: before.filter((unit) => !pairs.some((pair) => pair.from === unit)),
   }
 }
-
-/** Whether a list fields a datasheet exactly as the comparison list does. */
-export const sameCell = ({ units, removed }: CellComparison) => !removed.length && units.every(({ mark }) => mark === 'same')

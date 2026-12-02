@@ -1,28 +1,34 @@
 import { pointsBudgetOf } from '../core/battleFormat'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { editionFamilyId } from '../core/catalogueEdition'
 import { chunks } from '../core/collections'
 import type { RosterPick } from '../core/roster'
+import { setupChanges } from '../core/rosterDifferences'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
-import { compareText } from '../core/text'
+import { withHeldVs } from '../core/savedPicks'
 import { hasWarlordToggle } from '../core/unitChoices'
 import { type ComparedPick, comparedDatasheets, comparedMembers, unitsByDatasheet } from '../core/variantComparison'
 import { app } from './app'
-import { cachedRosterPrice } from './rosterPrices'
+import { cachedHeldRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
 
-type SavedRoster = Parameters<typeof cachedRosterPrice>[0] & { picks: readonly RosterPick[] }
-type Price = NonNullable<Awaited<ReturnType<typeof cachedRosterPrice>>>
+type SavedRoster = Parameters<typeof cachedHeldRosterPrice>[0] & { picks: readonly RosterPick[] }
+type Price = NonNullable<Awaited<ReturnType<typeof cachedHeldRosterPrice>>>
 
-/** Each unit a priced list fields, named as the roster names it; null when the current data cannot build every one. */
+/**
+ * Each unit a priced list fields, named as the roster names it; null when the current data cannot build every one as saved,
+ * including a saved choice it no longer offers, which it would otherwise build as the datasheet's default.
+ */
 function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[] | null {
-  if (!price) return null
+  if (!price || price.errors.some((error) => 'unavailable' in error && error.unavailable?.length)) return null
   const built = new Map(price.units.map((unit) => [unit.key, unit]))
   if (roster.picks.some((_, position) => !built.has(position))) return null
   const nameAt = (position: number | undefined) => (position === undefined ? null : (built.get(position)?.name ?? null))
   return roster.picks.map((pick, position) => {
     const unit = built.get(position)!
     return {
-      datasheet: `${pick.catalogueId ?? ''}:${pick.entryId}`,
+      // An allied book is named by its family, since converting a list to another rules version renames its edition.
+      datasheet: `${pick.catalogueId ? editionFamilyId(pick.catalogueId) : ''}:${pick.entryId}`,
       name: unit.name,
       group: unit.group,
       models: unit.size.models,
@@ -33,7 +39,7 @@ function comparedPicks(roster: SavedRoster, price: Price | null): ComparedPick[]
       upgrades: unit.upgrades,
       joins: nameAt(pick.attachedTo),
       rides: nameAt(pick.embarkedIn),
-      place: { position, attachedTo: pick.attachedTo ?? null, attaches: unit.attachment?.kind ?? null },
+      position,
     }
   })
 }
@@ -43,12 +49,17 @@ const COMPARED_LISTS = ROSTER_LIBRARY_BATCH_SIZE
 /** How many lists are priced together before the server turns to other requests, since a cold price runs synchronously. */
 const PRICED_AT_ONCE = 5
 
-const sorted = (ids: readonly string[]) => ids.toSorted(compareText)
+/** A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full. */
+async function pricedList(list: SavedRoster) {
+  const price = await cachedHeldRosterPrice({ ...list, picks: list.picks.map(withHeldVs) })
+  return { list, price, picks: comparedPicks(list, price) }
+}
 
 /**
- * The variant group of a roster the reader owns, base first, as many lists as are compared: each with its points and setup
- * and its units by datasheet, and every datasheet they field; null for a roster they do not own. The base, the open list and
- * `against` are always among them. A list the current data cannot fully build has no points and no units.
+ * The variant group of a roster the reader owns, base first, as many lists as are compared: each with its points, what its
+ * setup changes from the base's and its units by datasheet, and every datasheet they field; null for a roster they do not
+ * own. The base, the open list and `against` are always among them. A list the current data cannot fully build has no
+ * points and no units.
  */
 export async function variantGroupComparison(userId: string, id: string, against: string | undefined) {
   const service = app().service.rosterService
@@ -56,35 +67,27 @@ export async function variantGroupComparison(userId: string, id: string, against
   if (!roster) return null
   const group = (await service.rosterGroup(userId, roster)).map((member) => member.id)
   const chosen = comparedMembers(group, id, against, COMPARED_LISTS)
-  if (!chosen.length) return null
-  // The repository returns an owner's rows in the order asked for and leaves out the rest.
-  const lists = (await service.savedRostersByIds(userId, chosen)).map((list) => servedRoster(list))
-  const prices: Awaited<ReturnType<typeof cachedRosterPrice>>[] = []
+  // The repository returns an owner's rows in the order asked for and leaves out the rest, so the base comes first.
+  const lists = chosen.length ? (await service.savedRostersByIds(userId, chosen)).map((list) => servedRoster(list)) : []
+  const base = lists[0]
+  if (!base) return null
+  const priced: Awaited<ReturnType<typeof pricedList>>[] = []
   for (const batch of chunks(lists, PRICED_AT_ONCE)) {
-    prices.push(...(await Promise.all(batch.map((list) => cachedRosterPrice(list)))))
+    priced.push(...(await Promise.all(batch.map(pricedList))))
     await yieldToEventLoop()
   }
-  const picks = lists.map((list, index) => comparedPicks(list, prices[index] ?? null))
   return {
     /** How many lists the group holds, of which `members` are compared. */
     total: group.length,
-    datasheets: comparedDatasheets(picks.map((units) => units ?? [])),
-    members: lists.map((list, index) => ({
+    datasheets: comparedDatasheets(priced.map(({ picks }) => picks ?? [])),
+    members: priced.map(({ list, price, picks }) => ({
       id: list.id,
-      name: list.name,
       // A list the data cannot build in full would total only the units it could, so it has no total.
-      points: picks[index] ? (prices[index]?.points ?? null) : null,
+      points: picks ? (price?.points ?? null) : null,
       budget: pointsBudgetOf(list),
-      detachments: prices[index]?.detachments.map((detachment) => detachment.name) ?? [],
-      detachmentIds: sorted(list.detachmentIds),
-      disposition: list.disposition,
-      // Every format rule the list changes, and the detachment it borrows, which the rules decide it may.
-      rules: sorted([
-        ...(list.waivedRules ?? []),
-        ...(list.optionalRules ?? []),
-        ...(list.borrowedDetachmentId ? [list.borrowedDetachmentId] : []),
-      ]),
-      units: picks[index] ? unitsByDatasheet(picks[index]) : null,
+      detachments: price?.detachments.map((detachment) => detachment.name) ?? [],
+      setup: setupChanges(base, list),
+      units: picks ? unitsByDatasheet(picks) : null,
     })),
   }
 }

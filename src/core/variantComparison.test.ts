@@ -5,7 +5,6 @@ import {
   compareCell,
   comparedDatasheets,
   comparedMembers,
-  sameCell,
   unitsByDatasheet,
   unitsOn,
 } from './variantComparison'
@@ -19,7 +18,7 @@ const unit = (fields: Partial<ComparedUnit> = {}): ComparedUnit => ({
   upgrades: [],
   joins: null,
   rides: null,
-  place: { position: 0, attachedTo: null, attaches: null },
+  position: 0,
   ...fields,
 })
 const pick = (datasheet: string, name: string, group: ComparedPick['group'], wargear: ComparedUnit['wargear'] = []): ComparedPick => ({
@@ -118,7 +117,10 @@ describe('a variant group laid out for comparing', () => {
     const gaussPick = pick('immortals', 'Immortals', 'infantry', [{ name: 'Gauss blaster', count: 5 }])
     const first = unitsByDatasheet([tesla, gaussPick])
     const second = unitsByDatasheet([gaussPick, teslaListedOtherwise])
-    expect(sameCell(compareCell(unitsOn(first, 'immortals'), unitsOn(second, 'immortals')))).toBe(true)
+    expect(compareCell(unitsOn(first, 'immortals'), unitsOn(second, 'immortals'))).toMatchObject({
+      units: [{ mark: 'same' }, { mark: 'same' }],
+      removed: [],
+    })
   })
 
   it('compares at most the cap, always keeping the base, the open list and the one compared with', () => {
