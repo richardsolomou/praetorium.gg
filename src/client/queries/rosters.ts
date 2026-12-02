@@ -524,6 +524,8 @@ export const rosterVariantComparisonQuery = (id: string, against: string) =>
     // Offline, a held comparison stays as it is rather than trying a read that can't reach the server.
     refetchOnWindowFocus: () => !isOffline(),
     refetchOnMount: () => !isOffline(),
+    // The app's queries run whatever the connection, which leaves reconnecting to them; this one reads again when it returns.
+    refetchOnReconnect: true,
   })
 
 export const rosterAccessQuery = (id: string) =>
