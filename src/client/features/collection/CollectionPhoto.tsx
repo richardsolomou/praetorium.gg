@@ -73,9 +73,11 @@ export function CollectionPhoto({
           ) : null}
         </button>
       ) : (
+        // A short strip while each datasheet has its own row; photo-sized once the army shelf sets them side by side,
+        // so names and counters line up with their neighbours'.
         <button
           type="button"
-          className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info"
+          className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info @xl/army:aspect-[3/2] @xl/army:h-auto"
           onClick={() => setOpen(true)}
         >
           {/* The visible words start the button's name, so a player can say what they see to press it. */}
