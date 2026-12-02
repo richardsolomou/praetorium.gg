@@ -1,4 +1,4 @@
-import { type ModelKind, modelFixedCount, modelRowPieces, modelRowCount, modelRowSources } from '../core/modelKinds'
+import { type ModelKind, modelFixedCount, modelRowPieceCount, modelRowPieces, modelRowCount, modelRowSources } from '../core/modelKinds'
 import { isUnitCompositionChoice } from '../core/unitChoices'
 import { wargearKey } from '../core/wargearNames'
 
@@ -50,7 +50,7 @@ export function heldWargear(
       )
     for (const row of kind.rows) {
       const count = modelRowCount(row, ({ choiceKey, optionId }) => countOf(choiceKey, optionId))
-      for (const name of modelRowPieces(row, kind.rows)) add(name, count)
+      for (const name of modelRowPieces(row, kind.rows)) add(name, count * modelRowPieceCount(row, name))
     }
   }
   const modeled = new Set(

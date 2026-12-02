@@ -1124,12 +1124,16 @@ export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUni
         .filter((option) => (option.carrier ?? lone) === model.id)
         .flatMap((option) =>
           option.choices.map((choice) => {
-            const inside = Object.keys(definitions.get('wargear', choice.id)?.data.includes ?? {})
+            const inside = new Map<string, number>()
+            if (definitions.get('wargear', choice.id)?.data.includes) carry(inside, choice.id, 1)
+            const pieces = [...inside].map(([id, n]) => [wargearName(definitions, id), n] as const)
+            const many = pieces.filter(([, n]) => n > 1)
             return {
               choiceKey: option.id,
               optionId: choice.id,
               name: choice.name,
-              ...(inside.length ? { pieces: inside.map((id) => wargearName(definitions, id)) } : {}),
+              ...(pieces.length ? { pieces: pieces.map(([name]) => name) } : {}),
+              ...(many.length ? { each: Object.fromEntries(many) } : {}),
             }
           }),
         ),
