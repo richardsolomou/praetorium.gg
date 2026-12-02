@@ -123,17 +123,21 @@ function vsSpread<T extends RosterPick>(
   })
 }
 
-/** Whether a VS Data pick takes a change to one group's counts, pressed as `spread` presses it. */
+/** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
 export function vsTakesSpread(
   pick: RosterPick,
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
-  key: string,
-  update: SpreadUpdate,
+  updates: readonly (readonly [string, SpreadUpdate])[],
 ): boolean {
   if (!unit?.vs) return true
-  const current: RosterPick = withHeldVs(pick)
+  let current: RosterPick = withHeldVs(pick)
   if (!current.vs) return true
-  return vsSpread(current, unit, key, update) !== current
+  for (const [key, update] of updates) {
+    const next = vsSpread(current, unit, key, update)
+    if (next === current) return false
+    current = next
+  }
+  return true
 }
 
 /**

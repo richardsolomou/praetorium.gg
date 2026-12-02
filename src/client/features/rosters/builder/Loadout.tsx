@@ -342,7 +342,7 @@ export function Loadout({
                             rules={rules}
                             onChoose={onChoose}
                             onSpread={onSpread}
-                            takesSpread={pick ? (key, update) => vsTakesSpread(pick, unit, key, update) : undefined}
+                            takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                             takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
