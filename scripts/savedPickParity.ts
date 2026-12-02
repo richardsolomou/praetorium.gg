@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { battleSizeSelection } from '../src/core/evaluate'
 import { buildUnit } from '../src/core/roster'
+import { vsPickedUnit } from '../src/core/vsDataBuild'
 import { withVsLoadout, withVsPicks } from '../src/core/savedPicks'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
@@ -102,21 +103,13 @@ function compare(saved: Listed, loadout: boolean) {
     const pick = read.picks[priced.key]!
     const unit = key(ids.units, pick.entryId)
     if (!unit || !definitions.get('unit', unit)) return []
-    const vs = pick.vs
-    const vsUnit: VsRosterUnit = vs
-      ? {
-          unit,
-          models: vs.models,
-          options: vs.options,
-          ...(vs.enhancement ? { enhancement: vs.enhancement } : {}),
-          ...(vs.allegiance ? { allegiance: vs.allegiance } : {}),
-          ...(vs.warlord ? { warlord: vs.warlord } : {}),
-        }
-      : { unit, size: priced.size.models }
-    return [{ priced, pick, vsUnit }]
+    const vsUnit: VsRosterUnit = pick.vs ? vsPickedUnit(unit, pick.vs) : { unit, size: priced.size.models }
+    return [{ priced, pick, vsUnit, native: Boolean(saved.picks[priced.key]!.vs) }]
   })
   const vsPrice = priceVsRoster(definitions, { faction: faction ?? '', detachments, units: units.map(({ vsUnit }) => vsUnit) })
-  const translated = units.flatMap((entry, at) => (entry.pick.vs ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
+  // A pick the builder saved as VS Data has no catalogue choices to compare against; it only shares the roster translated units price in.
+  count('native units', units.filter(({ native }) => native).length)
+  const translated = units.flatMap((entry, at) => (entry.pick.vs && !entry.native ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
   if (translated.length) count('lists with translated units')
   let bsData = 0
   let vsData = 0

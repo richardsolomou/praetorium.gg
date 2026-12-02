@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { type CatalogueIndex, resolve } from '../../src/core/catalogue'
 import { battleSizeSelection, evaluate, type Selection } from '../../src/core/evaluate'
 import { buildUnit } from '../../src/core/roster'
+import { vsPickedUnit } from '../../src/core/vsDataBuild'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { wargearOf } from '../../src/core/wargear'
 import { wargearKey } from '../../src/core/wargearNames'
@@ -185,6 +186,12 @@ export function vsRosterOf(
             : `unit ${unit} has no VS Data definition`,
       })
       return []
+    }
+    // Read as saved, without `vsPickIn`, which reads one this rules version no longer holds as its catalogue choices: once
+    // no catalogue is left to fall back to, that refusal is what players meet, so the gate surfaces it.
+    if (pick.vs) {
+      keys.push(at)
+      return [vsPickedUnit(unit, pick.vs)]
     }
     const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, {
       primaryCatalogueId: input.catalogueId,
