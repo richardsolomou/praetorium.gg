@@ -315,6 +315,7 @@ export function matchParsedRoster(
     names = NO_IMPORT_NAMES,
     dataBuild,
     vsMaps,
+    officialApp,
   }: {
     factionNames?: readonly string[]
     translations?: CatalogueTranslations
@@ -322,6 +323,7 @@ export function matchParsedRoster(
     names?: ImportNames
     dataBuild?: number
     vsMaps?: ImportVsMaps
+    officialApp?: boolean
   } = {},
 ) {
   if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
@@ -332,6 +334,7 @@ export function matchParsedRoster(
     names: { ...NO_IMPORT_NAMES, ...names },
     dataBuild,
     vsMaps,
+    officialApp,
   })
 }
 
@@ -356,6 +359,7 @@ export function importParsedRoster(
     names: rules?.importNames,
     dataBuild: rules?.appDataBuild,
     vsMaps,
+    officialApp: format === 'roster-file' && parsed.dataVersion !== undefined,
   })
   const price = (units: readonly RosterPick[]) =>
     result.catalogueId
@@ -522,6 +526,8 @@ type Spellings = {
   appFirst?: boolean
   /** The frozen maps, which only the server holds, that read a list spelled in BSData's names straight into VS Data. */
   vsMaps?: ImportVsMaps
+  /** The official app's own export, which names the models of any unit of more than one. */
+  officialApp?: boolean
 }
 
 /**
@@ -1152,7 +1158,7 @@ function textRosterPick(
   detachmentIds: readonly string[],
   roster: readonly Selection[],
   loaded: LoadedCatalogue,
-  { translations, removed, names: appNames, appFirst }: Spellings,
+  { translations, removed, names: appNames, appFirst, officialApp }: Spellings,
 ) {
   const stated = new Map<string, number>()
   const labels = new Map<string, string>()
@@ -1299,18 +1305,20 @@ function textRosterPick(
   const ownNames = [unit.name, nameOf(loaded.index.definitions.get(entryId)!, loaded.index.definitions)].flatMap(nameVariants)
   const namedForUnit = (name: string) => !respelled.has(spellingKey(name)) && ownNames.some((own) => name.startsWith(`${own} `))
   const statedModels = [...stated].reduce((total, [name, count]) => total + (models.has(name) || namedForUnit(name) ? count : 0), 0)
-  // Model lines size the unit; without them, its most numerous wargear stands in, except in the official app's print,
-  // which names the models of any unit of more than one, so a unit it prints without them fields one.
+  // Only a stated size counts: an export that prints no model count leaves one to be inferred from its weapons, and
+  // "1x" counts one entry of any size. The official app's model lines state one.
+  const statedSize =
+    unit.models !== undefined && unit.models !== null && unit.models !== 1 ? unit.models : appFirst ? statedModels || undefined : undefined
+  // Model lines size the unit; without them, its most numerous wargear stands in, except in the official app's own
+  // export, which names the models of any unit of more than one, so a unit it prints without them fields one.
   const flat = !unit.selections.some((selection) => selection.model)
   const requestedModels =
+    statedSize ??
     unit.models ??
     (unit.defaultSize
       ? undefined
-      : statedModels || (appFirst && flat ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))))
+      : statedModels || (officialApp && flat ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))))
   const built = buildUnit(entryId, loaded.index, requestedModels, {}, context)
-  // Only a stated size counts: an export that prints no model count leaves one to be inferred from its weapons, and
-  // "1x" counts one entry of any size. The official app's model lines state one.
-  const statedSize = unit.models !== undefined && unit.models !== null && unit.models !== 1 ? unit.models : appFirst ? statedModels || undefined : undefined
   // The app's stated size stays, where the datasheet no longer fields it, for the list check to refuse.
   const keptSize = Boolean(appFirst && built && statedSize !== undefined && built.size.models !== statedSize)
   const warlordNames = warlordAliases(entryId, loaded.index)

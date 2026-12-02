@@ -822,7 +822,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     })
   })
 
-  it('says the Custodian Guard Sodality a list of four Custodian Guard comes in as fields three', () => {
+  it('says the Custodian Guard datasheet fields three when a list prints four', () => {
     const file = custodes(`Custodian Guard (180 points)
   • 4x Custodian Guard
     • 4x Guardian spear`)
