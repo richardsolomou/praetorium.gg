@@ -1110,6 +1110,29 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await expect(option).toBeHidden()
 }
 
+/**
+ * Takes a model's wargear: from whichever of the scope's dropdowns offers it, as a character's or a sergeant's weapon
+ * swap, or by pressing its row where it only adds, as a vehicle's hunter-killer missile.
+ */
+export async function takeWargear(scope: Locator, name: string | RegExp) {
+  const page = scope.page()
+  const listbox = page.getByRole('listbox')
+  for (const dropdown of await scope.getByRole('combobox').all()) {
+    if (await dropdown.isDisabled()) continue
+    await dropdown.click()
+    await expect(listbox).toBeVisible()
+    const option = listbox.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
+    if (await option.count()) {
+      await option.first().click()
+      await expect(listbox).toBeHidden()
+      return
+    }
+    await page.keyboard.press('Escape')
+    await expect(listbox).toBeHidden()
+  }
+  await scope.getByRole('button', { name, exact: true }).click()
+}
+
 /** Moves an open roster setup to another rules version on the given detachment, removing whatever that version lacks. */
 export async function chooseRulesVersion(setup: Locator, rules: string, detachment: string) {
   await chooseOption(setup.page(), 'Rules version', rules)

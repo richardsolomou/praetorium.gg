@@ -1,6 +1,15 @@
 import { chooseCombatUnit, closeCombatBreakdown, openCombatControls, holdCombatCalculations, combatDamage } from './combat'
 import { expect, test, type Page } from './test'
-import { addUnit, seededRoster, signUp, waitForRosterSave, expectNoHorizontalOverflow, expectNoPageOverflow, chooseOption } from './account'
+import {
+  addUnit,
+  seededRoster,
+  signUp,
+  waitForRosterSave,
+  expectNoHorizontalOverflow,
+  expectNoPageOverflow,
+  chooseOption,
+  takeWargear,
+} from './account'
 
 async function choose(page: Page, control: string, name: string) {
   await chooseOption(page, control, name)
@@ -58,7 +67,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   await card.getByRole('button', { name: 'Intercessor Squad', exact: true }).click()
   const pane = page.locator('aside[aria-label="Loadout"]')
   // VS Data files the sergeant's pistol under the sergeant's own option and spells it as the app prints it.
-  await waitForRosterSave(page, () => pane.locator('li[role="button"][aria-label="Plasma Pistol"]').click())
+  await waitForRosterSave(page, () => takeWargear(pane, 'Plasma Pistol'))
   await expect(pane.locator('li[aria-label="Plasma Pistol"]')).toHaveAttribute('data-taken')
   await waitForRosterSave(page, () => pane.getByRole('button', { name: 'More models in Intercessor Squad', exact: true }).click())
   await expect(pane.getByLabel('Intercessor Squad models', { exact: true })).toHaveText('10')
@@ -109,7 +118,7 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
 
   await simulator.getByRole('region', { name: 'Attacker', exact: true }).getByRole('button', { name: 'Loadout', exact: true }).click()
   const loadout = page.getByRole('dialog', { name: 'Attacker · Intercessor Squad', exact: true })
-  await loadout.locator('li[role="button"][aria-label="Power Fist"]').click()
+  await takeWargear(loadout, 'Power Fist')
   await expect(loadout.locator('li[aria-label="Power Fist"]')).toHaveAttribute('data-taken')
   for (const width of [1440, 390, 900]) {
     await page.setViewportSize({ width, height: 1000 })
