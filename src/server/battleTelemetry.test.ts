@@ -206,10 +206,10 @@ it('says whether an attached list is a variant and how big its group is, without
 })
 
 it('says nothing of the variants of a list a friend lent', async () => {
-  const lentBy = { id: 'friend', name: 'Friend' }
+  const lentBy = { id: 'opponent', name: 'Opponent' }
   const command = {
     kind: 'attach-roster',
-    roster: { name: 'List', text: '', id: 'base', built: { units: [] }, lentBy },
+    roster: { name: 'List', text: '', id: 'their-base', built: { units: [] }, lentBy },
   } as unknown as Command
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
