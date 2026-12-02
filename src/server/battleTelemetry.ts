@@ -2,6 +2,7 @@ import type { BattleEndReason, Command, SubmitResult } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 import { isGuestSeat } from '../core/newBattle'
 import { captureWrite } from './mutationTelemetry'
+import { armyVariantCounts, rosterVariantProperties } from './rosterTelemetry'
 
 const lifecycleEvents: Partial<Record<Command['kind'], string>> = {
   'attach-roster': 'battle_roster_attached',
@@ -21,6 +22,13 @@ function gameKind(view: BattleView) {
     refereed: Boolean(view.referee),
     round: view.round,
   }
+}
+
+/** The saved lists behind a fielded army, or behind every army once the battle begins; fielded lists keep their saved id. */
+async function variantProperties(command: Command, view: BattleView | undefined) {
+  if (command.kind === 'attach-roster') return rosterVariantProperties(command.roster.id)
+  if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => player.roster?.id))
+  return {}
 }
 
 export async function captureBattleCommand(
@@ -51,6 +59,6 @@ export async function captureBattleCommand(
   const kind = screen ? gameKind(screen.view) : {}
   // A draft becomes a battle once its last army is chosen, which is when it counts as created.
   if (filled) captureWrite(userId, 'battle_created', delivery, { battle_id: battleId, draft: true, ...kind })
-  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind })
+  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind, ...(await variantProperties(command, screen?.view)) })
   if (finished) captureWrite(userId, 'battle_finished', delivery, { battle_id: battleId, reason: finished, ...kind })
 }
