@@ -151,9 +151,9 @@ export function RosterSummary({
       </span>
       {differences ? (
         <span className={SUMMARY_CHIPS}>
-          <span className="flex shrink-0 items-center gap-1">
-            <CornerDownRight className="size-3.5 text-faint" aria-hidden />
-            Variant of {differences.baseName}
+          <span className="flex min-w-0 items-center gap-1">
+            <CornerDownRight className="size-3.5 shrink-0 text-faint" aria-hidden />
+            <span className="truncate">Variant of {differences.baseName}</span>
           </span>
           <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
         </span>

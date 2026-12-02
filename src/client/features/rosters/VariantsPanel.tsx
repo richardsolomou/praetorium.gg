@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { type MouseEvent, useMemo, useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -8,7 +8,7 @@ import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { ChangeSummary, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, defaultAgainst } from './useVariantCompare'
-import { type Comparison, type Member, summaryOf, variantLabel } from './variantCompare'
+import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
 
 function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
@@ -28,10 +28,6 @@ function Points({ member }: { member: Member | undefined }) {
     </span>
   )
 }
-
-/** Each list's name in its group, worked out once per group, since each reads every name before it. */
-const useVariantLabels = (variants: readonly RosterVariant[]) =>
-  useMemo(() => variants.map((_, index) => variantLabel(variants, index)), [variants])
 
 // Only the left bar is coloured, so the panel's dividers between entries stay the same under the open one.
 const ENTRY =
@@ -69,7 +65,7 @@ export function VariantsPanel({
   onOpenOther?: (id: string, against: string) => void
 }) {
   const [notice, setNotice] = useState(false)
-  const labels = useVariantLabels(variants)
+  const labels = variantLabels(variants)
   const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
   // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
   const heading = (variant: RosterVariant, index: number) => (
@@ -194,7 +190,7 @@ export function CompareStrip({
   onRetry: () => void
 }) {
   // A list is not compared with itself, so the open one is not offered.
-  const labels = useVariantLabels(variants)
+  const labels = variantLabels(variants)
   const choices = variants.flatMap((variant, index) => (variant.id === open ? [] : [{ value: variant.id, label: labels[index]! }]))
   const label = choices.find((choice) => choice.value === against)?.label ?? ''
   return (

@@ -21,9 +21,20 @@ export type Member = Comparison['members'][number]
 /** What a list is called in its group: the base, or a variant by its place. */
 export const memberLabel = (index: number) => (index ? `Variant ${index + 1}` : 'Base')
 
-/** What the editor calls a list of its group: its own name once renamed, or else its place, as the library names its rows. */
-export const variantLabel = (group: readonly RosterVariant[], index: number) =>
-  renamedVariant(group, index) ? group[index]!.name || 'Unnamed roster' : memberLabel(index)
+const labelled = new WeakMap<readonly RosterVariant[], string[]>()
+
+/**
+ * What the editor calls each list of its group: its own name once renamed, or else its place, as the library names its rows.
+ * Each reads every name before it, so a group's names are worked out once and shared by the Variants panel and the picker.
+ */
+export function variantLabels(group: readonly RosterVariant[]) {
+  let labels = labelled.get(group)
+  if (!labels) {
+    labels = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
+    labelled.set(group, labels)
+  }
+  return labels
+}
 
 const wargearText = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}x ${name}` : name)
 
@@ -145,8 +156,18 @@ export function summaryOf(comparison: Comparison, member: Member, base: Member):
     if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added, datasheet })
     if (removed.length)
       parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`, units: removed.length, datasheet })
-    for (const marked of units)
-      if (marked.mark === 'changed') {
+    const changed = units.filter((marked) => marked.mark === 'changed')
+    // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line.
+    if (changed.length > 1)
+      parts.push({
+        tone: 'changed',
+        text: `${name} ×${changed.length}`,
+        said: `${name} ×${changed.length} changed`,
+        units: changed.length,
+        datasheet,
+      })
+    else
+      for (const marked of changed) {
         const { models } = marked.change
         const [first] = changedParts(marked.from, marked.unit, marked.change)
         const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
