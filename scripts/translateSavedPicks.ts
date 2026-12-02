@@ -23,7 +23,7 @@ import { inBook } from '../src/shared/vsDataPoints'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
-import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
+import { catalogueUnitErrors, combinedWargear, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
@@ -187,6 +187,9 @@ function bsModels(selection: Selection, index: CatalogueIndex, item: (bag: Bag, 
   return found
 }
 
+// Units reviewed one by one whose combi-bolter the app prints and BSData's built unit leaves out.
+const SWAPPED_DEFAULTS_KEPT = new Set(['world-eaters.chaos-rhino', 'death-guard.chaos-rhino'])
+
 const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit) => {
   const found: string[] = []
   checkVsUnit(definitions, read, (code, message) => found.push(`${code}: ${message}`))
@@ -273,18 +276,7 @@ function translate({
       leaves(definitions, choice, 1, into)
       for (const name of into.keys()) known.add(name)
     }
-  // A BSData item named as one of the unit's own combined VS Data items is that item's parts (a Triarch Praetorian's
-  // particle caster and voidblade).
-  const combined = new Map(
-    [
-      ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
-      ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
-      ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
-    ].flatMap((id) => {
-      const item = definitions.get('wargear', id)
-      return item && Object.keys(item.data.includes ?? {}).length ? [[wargearKey(item.name), id] as const] : []
-    }),
-  )
+  const combined = combinedWargear(definitions, unit)
   const carry = (bag: Bag, name: string, count: number) => {
     const named = wargearKey(name)
     if (specials.has(named)) return
@@ -356,7 +348,7 @@ function translate({
   const moves = movesOf(definitions, unit, defaults)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit
   // leaves it out (Azrael's Lion Helm), so the unit keeps it. With `swapped`, so is equipment its options only swap for
-  // other wargear (a World Eaters Chaos Rhino's combi-bolter), never remove outright.
+  // other wargear, never remove outright, on the units in SWAPPED_DEFAULTS_KEPT.
   const without = (swapped: boolean) => {
     const removable = new Set(
       moves.flatMap(({ change }) =>
@@ -407,7 +399,7 @@ function translate({
   if (missing.length) return { outcome: 'unmatched', reason: 'wargear-vs-data-lacks', guess, detail: { missing, changes: involved() } }
   let parts = delta.size ? partsOf(moves, delta) : []
   // A default the options only swap stays only where no selections give the pick's wargear without it.
-  if (parts.some((part) => part && !part.levels.length)) {
+  if (SWAPPED_DEFAULTS_KEPT.has(unit) && parts.some((part) => part && !part.levels.length)) {
     const swapped = without(true)
     const others = swapped.delta.size ? partsOf(moves, swapped.delta) : []
     if (swapped.kept.length > keptDefaults.length && others.every((part) => part?.levels.length)) {

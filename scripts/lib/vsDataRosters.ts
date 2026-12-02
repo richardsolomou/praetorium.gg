@@ -296,6 +296,22 @@ function wargearSelections(
  * item of it the single kind's own or one its options give, and the moves with the wargear each moved model carries. Null where no
  * such model is left for one.
  */
+/**
+ * Each of the unit's combined VS Data items by the key of its name, as a BSData item so named is that item's parts (a
+ * Triarch Praetorian's particle caster and voidblade).
+ */
+export const combinedWargear = (definitions: VsDataDefinitions, unit: string) =>
+  new Map(
+    [
+      ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
+      ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
+      ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
+    ].flatMap((id) => {
+      const item = definitions.get('wargear', id)
+      return item && Object.keys(item.data.includes ?? {}).length ? [[wargearKey(item.name), id] as const] : []
+    }),
+  )
+
 export function withSingles(
   definitions: VsDataDefinitions,
   unit: string,

@@ -92,6 +92,12 @@ describe.skipIf(!loaded)('translating saved picks', () => {
         ],
       },
       {
+        id: 'wulfen',
+        catalogueId: '94bb-3284-ee14-57a1',
+        detachmentIds: ['98ed-f58a-3e6e-63a6'],
+        picks: [{ entryId: 'b55a-14dc-71ca-8e55' }],
+      },
+      {
         id: 'intercessors',
         catalogueId: `legacy-profiles~${spaceMarines}`,
         detachmentIds,
@@ -162,6 +168,10 @@ describe.skipIf(!loaded)('translating saved picks', () => {
       expect(row('death-guard', 1)?.selections).toEqual({
         'death-guard.chaos-rhino.chaos-rhino-combi-bolter': { 'death-guard.chaos-rhino.havoc-launcher': 1 },
       })
+    })
+
+    it('leaves a Wulfen pack without the death totem its options only swap untranslated', () => {
+      expect(row('wulfen')?.outcome).toBe('unmatched')
     })
   })
 
