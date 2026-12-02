@@ -72,7 +72,8 @@ it.skipIf(!url || !databaseName || !token)(
       // SpacetimeDB applies the write but can't confirm in time that it reached disk, as on a slow CI runner.
       vi.stubGlobal('fetch', async (input: URL | RequestInfo, init?: RequestInit) => {
         const response = await forward(input, init)
-        if (unconfirmed || !String(input).endsWith('/call/accept_friend')) return response
+        const called = input instanceof Request ? input.url : input.toString()
+        if (unconfirmed || !called.endsWith('/call/accept_friend')) return response
         unconfirmed = true
         return new Response(
           'The module instance encountered a fatal error: durability confirmation timed out; outcome unknown, do not retry without deduplication: deadline has elapsed',
