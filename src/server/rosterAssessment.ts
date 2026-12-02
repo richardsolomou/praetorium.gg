@@ -1,20 +1,29 @@
 import { createHash } from 'node:crypto'
 import { rosterAssessmentContentKey, type AssessmentSource, type RosterReview } from '../contracts/rosterAssessment'
 import { RecentlyUsed } from '../core/collections'
+import { carriedCount } from '../core/combatLoadout'
+import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
+import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
+import { routeSlug } from '../core/slug'
+import type { Datasheet } from '../core/datasheet'
 import { canonicalJson } from '../core/text'
 import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
+import { rosterCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
+import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
+import { withVsDataSaves } from '../shared/vsDataSaves'
 import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
 import { activeReferenceCorpus } from './referenceApi'
-import { factionDatasheets, referenceDetachment } from './referenceService'
-import { datasheetSummaries, detachmentSummaries, servedRuleSummary } from './referenceSummaries'
+import { referenceDetachment } from './referenceService'
+import { detachmentSummaries, servedRuleSummary } from './referenceSummaries'
 import { rosterSummary } from './rosterTools'
+import { servedVsDataUnits } from './servedVsData'
 import { snapshotRevision } from './snapshotMemo'
 import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
 
-const PROMPT_BYTES = 24_000
+const PROMPT_BYTES = 36_000
 const DAILY_RUNS = 5
 const DAILY_RUNS_PER_ADDRESS = 2
 const CACHE_SIZE = 256
@@ -82,35 +91,87 @@ export async function rosterAssessmentStatus(source: AssessmentSource) {
 const summaryText = (summary: Parameters<typeof servedRuleSummary>[0] | null | undefined) =>
   summary ? servedRuleSummary(summary).text : undefined
 
+const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
+  name,
+  stats: Object.fromEntries(
+    values.filter(({ name: label }) => datasheetCharacteristicKind(label) !== 'other').map(({ name: label, value }) => [label, value]),
+  ),
+})
+
 async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof assessmentInput>>>['input']) {
   const { units, ...setup } = input
   const instance = app()
-  const [roster, corpus, loaded, factions] = await Promise.all([
+  const [roster, corpus, loaded, rules, factions, faction, defences] = await Promise.all([
     rosterSummary({ ...setup, picks: units, name: '' }),
     activeReferenceCorpus(input.catalogueId),
     instance.catalogueFor(input.catalogueId),
+    instance.rulesFor(input.catalogueId),
     instance.factionsFor(),
+    instance.factionFor(input.catalogueId),
+    servedVsDataUnits(input.catalogueId),
   ])
   if (!roster || !loaded || !corpus) throw new Response('Roster evidence is unavailable right now.', { status: 503 })
 
   const currentIds = currentFactionIdsOf(factions?.factions ?? [])
-  const sheets = factionDatasheets(corpus, loaded, input.catalogueId, currentIds)
-  const unitRules = [...new Set(units.map((unit) => unit.entryId))].flatMap((id) => {
-    const sheet = sheets.get(id)
-    if (!sheet) return []
-    const summaries = datasheetSummaries(corpus.summaries, sheet)
-    return [
-      {
-        unit: sheet.name,
-        profiles: sheet.profiles
-          .filter(({ kind }) => kind === 'unit')
-          .map(({ name, values }) => ({
-            name,
-            characteristics: values.filter(({ kind }) => kind === 'movement' || kind === 'objective-control'),
-          })),
-        rules: sheet.abilities.map(({ name }, index) => ({ name, summary: summaryText(summaries.abilities[index]) })),
-      },
-    ]
+  const factionOwner = faction && { catalogueId: input.catalogueId, subject: `@${routeSlug(faction.displayName)}` }
+  const armyRules = (faction?.armyRules ?? []).map(({ name, description }) => ({
+    name,
+    summary: summaryText(corpus.summaries.rule(description, { name, owner: factionOwner ?? undefined })),
+  }))
+  const fielded = { catalogueId: input.catalogueId, detachmentIds: input.detachmentIds, picks: units }
+  const prepared = rosterDatasheetSelections(loaded, fielded)
+  const cache = rosterProjectionCache()
+  const entriesByLoadout = new Map<string, number[]>()
+  const missingLoadouts: number[] = []
+  const unitRules = units.flatMap((pick, pickIndex) => {
+    const combatant = rosterCombatant(loaded, rules, { ...fielded, pickIndex }, prepared, { attachmentChoices: false, cache })
+    if (!combatant || combatant.refusedModels) {
+      missingLoadouts.push(pickIndex + 1)
+      return []
+    }
+    const { selected: sheet, carriers } = withVsDataSaves(combatant, defences)
+    const catalogueId = pick.catalogueId ?? input.catalogueId
+    const owner = { catalogueId, subject: sheet.id }
+    const weapons = sheet.profiles.flatMap((profile) => {
+      const phase = weaponPhase(profile.type)
+      const count = phase ? carriers.reduce((total, carrier) => total + carriedCount(carrier, profile), 0) : 0
+      return count ? [{ ...profileFacts(profile), phase, count }] : []
+    })
+    const keywords = weapons.flatMap(({ stats }) =>
+      Object.entries(stats).flatMap(([label, value]) =>
+        datasheetCharacteristicKind(label) === 'keywords' ? splitWeaponKeywords(value) : [],
+      ),
+    )
+    const facts = {
+      unit: sheet.name,
+      keywords: sheet.keywords,
+      modelKeywords: sheet.modelKeywords,
+      profiles: sheet.profiles.filter(({ type }) => datasheetProfileKind(type) === 'unit').map(profileFacts),
+      defence: sheet.defence?.map(profileFacts),
+      bearerSaves: sheet.bearerSaves,
+      weapons,
+      rules: [...sheet.abilities, ...(sheet.enhancements ?? [])].map(({ id, name, kind, description, vsDataId, models, condition }) => ({
+        name,
+        kind,
+        models,
+        condition,
+        summary: summaryText(
+          (vsDataId && corpus.summaries.byId(catalogueId, vsDataId)) || corpus.summaries.rule(description, { name, id, owner }),
+        ),
+      })),
+      weaponRules: sheet.keywordRules
+        .filter(({ name }) => keywords.some((keyword) => ruleReferenceMatches(keyword, name)))
+        .map((rule) => ({ name: rule.name, summary: summaryText(corpus.summaries.keywordRule(rule, owner)) })),
+    }
+    const key = canonicalJson(facts)
+    const existing = entriesByLoadout.get(key)
+    if (existing) {
+      existing.push(pickIndex + 1)
+      return []
+    }
+    const entries = [pickIndex + 1]
+    entriesByLoadout.set(key, entries)
+    return [{ entries, ...facts }]
   })
   const selected = new Set(roster.units.flatMap((unit) => [...unit.enhancements, ...unit.upgrades]))
   const detachments = input.detachmentIds
@@ -125,6 +186,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
         name: detachment.name,
         rules: detachment.rules.map(({ name }, index) => ({ name, summary: summaryText(summaries.rules[index]) })),
         options,
+        stratagems: detachment.stratagems.map(({ name, cp }, index) => ({ name, cp, summary: summaryText(summaries.stratagems[index]) })),
       }
     })
   const evidence = {
@@ -143,8 +205,10 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
         return { ...unit, embarkedInEntry: carrier === undefined ? undefined : carrier + 1 }
       }),
     },
+    armyRules,
     detachments,
     unitRules,
+    ...(missingLoadouts.length ? { missingLoadouts } : {}),
   }
   const context = {
     faction: roster.faction,
@@ -153,12 +217,20 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   }
   const full = canonicalJson(evidence)
   if (Buffer.byteLength(full) <= PROMPT_BYTES) return { text: full, context }
-  const compact = canonicalJson({
+  const essential = {
     ...evidence,
-    unitRules: [],
-    omitted: 'Datasheet rule summaries and movement profiles exceed the context budget.',
-  })
+    detachments: detachments.map(({ stratagems: _stratagems, ...rest }) => rest),
+    unitRules: unitRules.map(({ weaponRules: _weaponRules, ...rest }) => rest),
+  }
+  const omitted = 'Stratagems and weapon keyword summaries exceed the context budget.'
+  const compact = canonicalJson({ ...essential, omitted })
   if (Buffer.byteLength(compact) <= PROMPT_BYTES) return { text: compact, context }
+  const withoutWeapons = canonicalJson({
+    ...essential,
+    unitRules: essential.unitRules.map(({ weapons: _weapons, ...rest }) => rest),
+    omitted: `${omitted} Weapon profiles also exceed the budget. Use simulations for numeric combat claims.`,
+  })
+  if (Buffer.byteLength(withoutWeapons) <= PROMPT_BYTES) return { text: withoutWeapons, context }
   throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
 }
 

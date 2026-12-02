@@ -1,30 +1,46 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { assessmentRequest } from '../contracts/rosterAssessment'
+import { bookOf } from './catalogue.fixtures'
 
 const { sharedRoster, simulateRosterMatchup } = vi.hoisted(() => ({ sharedRoster: vi.fn(), simulateRosterMatchup: vi.fn() }))
 vi.mock('./app', () => ({
   app: () => ({
     catalogue: () => ({ index: { revision: 'test-snapshot' } }),
-    catalogueFor: async () => ({ index: {} }),
+    catalogueFor: async () => catalogue,
     canonicalCatalogueFor: async () => null,
     rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
+    factionFor: async () => ({
+      displayName: 'Army',
+      armyRules: [{ name: 'Army tactic', description: 'Unpublished army rule wording.' }],
+    }),
     service: { rosterService: { sharedRoster } },
   }),
 }))
 
 vi.mock('./referenceApi', () => ({
-  activeReferenceCorpus: async () => ({ catalogue: { detachments: [] } }),
+  activeReferenceCorpus: async () => ({
+    catalogue: { detachments: [] },
+    summaries: {
+      rule: (_text: string, { name }: { name: string }) => ({
+        blocks: [{ paragraph: [{ text: `Summary of ${name}.` }] }],
+        questions: [],
+      }),
+    },
+  }),
   referenceRecordFor: async () => ({ record: { data: { ruleSummary: 'A Scout squad can make a Scouts move.' } } }),
   referenceDocumentFor: vi.fn(),
   referenceMissionMatchupFor: vi.fn(),
   referenceUnitsFor: vi.fn(),
 }))
 vi.mock('./referenceService', () => ({
-  factionDatasheets: () => new Map(),
   referenceDetachment: () => undefined,
   referenceFactions: vi.fn(),
   referenceIndex: vi.fn(),
+}))
+vi.mock('./servedVsData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./servedVsData')>()),
+  servedVsDataUnits: async () => null,
 }))
 vi.mock('./combatTools', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./combatTools')>()),
@@ -36,11 +52,33 @@ vi.mock('./rosterTools', () => ({
     detachments: [],
     problems: ['Unknown unit: player-entered text'],
     unchecked: [],
-    units: [{ name: 'Scouts', entry: 1, models: 5, wargear: [], enhancements: [], upgrades: [] }],
+    units: [{ name: 'Scouts', entry: 1, models: 1, wargear: [{ name: 'Scout rifle', count: 1 }], enhancements: [], upgrades: [] }],
   }),
 }))
 
 import { generateRosterAssessment, rosterAssessmentStatus } from './rosterAssessment'
+
+const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
+  id,
+  name,
+  typeName,
+  characteristics: Object.entries(values).map(([label, $text]) => ({ name: label, $text })),
+})
+const catalogue = bookOf({
+  id: 'army',
+  selectionEntries: [
+    {
+      id: 'scouts',
+      name: 'Scouts',
+      type: 'model',
+      profiles: [
+        profile('scout-stats', 'Scouts', 'Unit', { M: '6"', T: '4', Sv: '4+', W: '2', OC: '1' }),
+        profile('scout-rifle', 'Scout rifle', 'Ranged Weapons', { Range: '24"', A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
+        profile('scout-shield', 'Test shield', 'Abilities', { Description: 'Unpublished unit rule wording.' }),
+      ],
+    },
+  ],
+})
 
 const roster = {
   name: 'My list',
@@ -180,7 +218,7 @@ it('retries an invalid score, shares the result with simultaneous requests and r
     })
   })
   vi.stubGlobal('fetch', assess)
-  const list = { ...roster, picks: [{ entryId: 'scouts', models: 5, choices: { weapon: 'shotgun' } }] }
+  const list = { ...roster, picks: [{ entryId: 'scouts', models: 1 }] }
   sharedRoster.mockResolvedValue(list)
   const request = new Request('https://praetorium.gg')
   const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
@@ -209,6 +247,12 @@ it('retries an invalid score, shares the result with simultaneous requests and r
   await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })
   expect(assess).toHaveBeenCalledTimes(3)
   expect(assess.mock.calls[0]?.[1].body).not.toContain('player-entered text')
-  expect(assess.mock.calls[1]?.[1].body).toContain('expectedWoundsLost')
+  const scoringPrompt = assess.mock.calls[1]?.[1].body
+  expect(scoringPrompt).toContain('expectedWoundsLost')
+  expect(scoringPrompt).toContain('Summary of Army tactic.')
+  expect(scoringPrompt).toContain('Summary of Test shield.')
+  expect(scoringPrompt).toContain('Scout rifle')
+  expect(scoringPrompt).toContain('3+')
+  expect(scoringPrompt).not.toContain('Unpublished')
   expect(simulateRosterMatchup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ units: list.picks }), scenario)
 })

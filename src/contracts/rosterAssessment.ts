@@ -51,7 +51,7 @@ export async function assessmentRequest(target: AssessmentTarget): Promise<Asses
 
 const score = z.number().int().min(0).max(100).nullable()
 const insight = z.string().trim().min(1).max(220)
-const evidence = z.enum(['roster', 'simulation', 'attachments', 'detachments', 'unitRules', 'mcp1', 'mcp2', 'mcp3', 'mcp4'])
+const evidence = z.enum(['roster', 'simulation', 'attachments', 'armyRules', 'detachments', 'unitRules', 'mcp1', 'mcp2', 'mcp3', 'mcp4'])
 const measure = z.strictObject({
   label: z.string().trim().min(1).max(55),
   score,
