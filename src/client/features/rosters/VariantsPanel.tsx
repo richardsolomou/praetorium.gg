@@ -52,8 +52,9 @@ function Points({ member }: { member: Member | undefined }) {
   )
 }
 
+// Only the left bar is coloured, so the panel's dividers between entries stay the same under the open one.
 const ENTRY =
-  'block w-full border-l-3 border-transparent px-3 py-2 text-left hover:bg-raised aria-[current=page]:border-parchment aria-[current=page]:bg-raised'
+  'block w-full border-l-3 border-l-transparent px-3 py-2 text-left hover:bg-raised aria-[current=page]:border-l-parchment aria-[current=page]:bg-raised'
 
 /**
  * Every list in the group with its points and what it changes from the base, the open one marked. Choosing another opens it
@@ -175,7 +176,8 @@ function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: 
 
 /**
  * The strip under the header while comparing: which list the marks are against, and why nothing is marked while that list
- * is read or cannot be built, a way back to the Variants panel once it is put away, and Done, which leaves comparing.
+ * is read or cannot be built, Show variants whenever the pane holds something else or is put away, and Done, which leaves
+ * comparing.
  */
 export function CompareStrip({
   open,
@@ -233,7 +235,7 @@ export function CompareStrip({
       <span className="ml-auto flex items-center gap-1">
         {panelShown ? null : (
           <Button variant="ghost" size="sm" onClick={onShowPanel}>
-            Variants
+            Show variants
           </Button>
         )}
         <Button variant="secondary" size="sm" onClick={onDone}>

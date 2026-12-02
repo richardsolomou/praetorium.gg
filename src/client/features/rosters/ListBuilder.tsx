@@ -837,7 +837,8 @@ export function ListBuilder({
             variants={variants}
             against={variantCompare.against}
             onAgainst={variantCompare.setAgainst}
-            panelShown={variantsShown || showing === 'loadout'}
+            // A unit's card or a datasheet in the pane, or a phone's pane put away, leaves the strip a way back to the panel.
+            panelShown={variantsShown}
             onShowPanel={backToVariants}
             onDone={variantCompare.stop}
             status={variantCompare.status}
