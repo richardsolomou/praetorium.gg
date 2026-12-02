@@ -302,6 +302,16 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
   })
 
+  it('says no place before a default weapon whose box a shared limit has closed', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    // Another box has used the limit this one shares, so none of its options has room left.
+    const choices = unit.choices.map((one) =>
+      one.key === 'host.tank.hull' ? { ...one, options: one.options.map((offered) => ({ ...offered, max: 0 })) } : one,
+    )
+
+    expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))

@@ -152,34 +152,50 @@ export function groupLines({ line, rows }: ChoiceGroup): { head: CapLine | null;
   return parted ? { head: { ...bare(''), label: line.label }, cap: { ...line, label: undefined } } : { head: line, cap: null }
 }
 
+/** How many copies of `name` one answer replaces where `gone` names it alone, as a counted set, or within a named set. */
+function copiesIn(gone: { name: string; count: number }, name: string) {
+  const set = gone.name.match(/^(\d+)×?\s+(.+)$/)
+  if (sameWargear(gone.name, name)) return gone.count
+  if (set && sameWargear(set[2]!, name)) return gone.count * Number(set[1])
+  return gone.name.split(' and ').some((part) => sameWargear(part, name)) ? gone.count : 0
+}
+
 /**
- * A choice with what it replaces named as the model's card lists it: a counted set, as a Termite's "2 Combi-bolter", or a
- * named set, as a Dreadnought's "Armoured Feet and Ballistus Missile Launcher", read as the pieces the card holds. Only
- * where the set is every copy of its pieces the models started with, so a piece also held on its own stays where it was.
+ * Each choice with what it replaces named as the model's card lists it: a counted set, as a Termite's "2 Combi-bolter",
+ * or a named set, as a Dreadnought's "Armoured Feet and Ballistus Missile Launcher", read as the pieces the card holds.
+ * Only where the set is every copy of its pieces the models started with, so a piece also held on its own stays where it
+ * was; and decided once for the card, so every choice replacing the same set reads it alike.
  */
-function asListed(model: LoadoutModel, choice: LoadoutChoice, choices: readonly LoadoutChoice[]): LoadoutChoice {
+function asListed(model: LoadoutModel, choices: readonly LoadoutChoice[]) {
   const onCard = (name: string) => model.fixed.find((piece) => sameWargear(piece.name, name))
-  if (!choice.replaces?.length || choice.replaces.every((gone) => onCard(gone.name))) return choice
   const bodies = modelCount(model, choices)
-  const taken = choice.options.reduce((total, option) => total + option.count, 0)
-  // Every copy started in the set where those held now and those the answers taken replaced make one set a body.
-  const whole = (name: string, each: number) => {
-    const piece = onCard(name)
-    return Boolean(piece) && loadoutFixedCount(model, piece!, choices) + taken * each === bodies * each
-  }
-  return {
-    ...choice,
-    replaces: choice.replaces.flatMap((gone) => {
-      const set = gone.name.match(/^(\d+)×?\s+(.+)$/)
-      const parts = gone.name.split(' and ')
-      if (onCard(gone.name)) return [gone]
-      const each = set ? gone.count * Number(set[1]) : gone.count
-      if (set && whole(set[2]!, each)) return [{ ...gone, name: set[2]!, count: each }]
-      // The set's points go with its first piece, so the set costs what it did.
-      if (parts.length > 1 && parts.every((name) => whole(name, gone.count)))
-        return parts.map((name, at) => ({ ...gone, name, points: at ? 0 : gone.points }))
-      return [gone]
-    }),
+  // What the models started with: what they hold now and what every answer taken replaced.
+  const started = (name: string) =>
+    loadoutFixedCount(model, onCard(name)!, choices) +
+    choices.reduce(
+      (total, choice) =>
+        total +
+        choice.options.reduce((taken, option) => taken + option.count, 0) *
+          (choice.replaces ?? []).reduce((copies, gone) => copies + copiesIn(gone, name), 0),
+      0,
+    )
+  const whole = (name: string, each: number) => Boolean(onCard(name)) && started(name) === bodies * each
+  return (choice: LoadoutChoice): LoadoutChoice => {
+    if (!choice.replaces?.length || choice.replaces.every((gone) => onCard(gone.name))) return choice
+    return {
+      ...choice,
+      replaces: choice.replaces.flatMap((gone) => {
+        const set = gone.name.match(/^(\d+)×?\s+(.+)$/)
+        const parts = gone.name.split(' and ')
+        if (onCard(gone.name)) return [gone]
+        const each = set ? gone.count * Number(set[1]) : gone.count
+        if (set && whole(set[2]!, each)) return [{ ...gone, name: set[2]!, count: each }]
+        // The set's points go with its first piece, so the set costs what it did.
+        if (parts.length > 1 && parts.every((name) => whole(name, gone.count)))
+          return parts.map((name, at) => ({ ...gone, name, points: at ? 0 : gone.points }))
+        return [gone]
+      }),
+    }
   }
 }
 
@@ -187,10 +203,11 @@ function asListed(model: LoadoutModel, choice: LoadoutChoice, choices: readonly 
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
   const bodies = modelCount(model, choices)
   const keys = [...new Set(model.rows.map((row) => row.choiceKey))]
+  const asCard = asListed(model, choices)
   const groups: ChoiceGroup[] = keys
     .flatMap((key) => choices.filter((choice) => choice.key === key && !choice.kind))
     .map((offered) => {
-      const choice = asListed(model, offered, choices)
+      const choice = asCard(offered)
       const rows = choice.options.map((option) => ({ option, mode: modeOf(choice, option, bodies) }))
       return { choice, rows, line: null }
     })
@@ -346,10 +363,13 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
         const key = wargearKey(name)
         // A box whose answers can replace only some of a stack, as a Malcador's two of seven heavy bolters, is not where
         // the rest are.
-        const room = entry.box.groups.reduce(
-          (total, { choice }) => total + choice.room * (choice.replaces?.find((gone) => sameWargear(gone.name, name))?.count ?? 0),
-          0,
-        )
+        // Only the room each box has left and open: a taken answer holds its place with what it gave, and a box a shared
+        // limit has closed offers no option with room.
+        const room = entry.box.groups.reduce((total, { choice }) => {
+          const open = choice.options.some((option) => option.max > option.count)
+          const left = open ? choice.room - choice.options.reduce((taken, option) => taken + option.count, 0) : 0
+          return total + Math.max(0, left) * (choice.replaces?.find((gone) => sameWargear(gone.name, name))?.count ?? 0)
+        }, 0)
         const now = places.get(key)
         places.set(key, now === null || !named || standing.count > room ? null : [...new Set([...(now ?? []), ...named])])
       }

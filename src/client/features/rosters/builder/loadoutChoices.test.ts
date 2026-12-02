@@ -120,6 +120,23 @@ describe('choice card', () => {
     ])
   })
 
+  it('puts a taken swap down before another that replaces the same named set', () => {
+    // As a Venerable Battle Brother: its Talons replace the feet-and-launcher set with the lascannon, and an arm swap the set.
+    const arm = group('arm', ['Feet and Launcher'], ['Fist'])
+    const both = group('both', ['Feet and Launcher', 'Lascannon'], ['Talons'], 'Talons')
+    const model = {
+      ...loneModel([], [arm, both]),
+      fixed: ['Feet', 'Launcher', 'Lascannon'].map((name) => ({ name, count: 0 })),
+    }
+    const card = choiceCard(model, [arm, both])
+    const armGroup = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : [])).find(({ choice }) => choice.key === 'arm')!
+
+    expect(stepsFor(armGroup, 'Fist', card)).toEqual([
+      ['both', ''],
+      ['arm', 'Fist'],
+    ])
+  })
+
   it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
     const choices = [{ ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' }, group('missile', [], ['Hunter-killer missile'])]
     const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')
