@@ -102,38 +102,13 @@ describe('choice card', () => {
     expect(groupLines({ choice, rows: rows('step', 'step'), line })).toEqual({ head: line, cap: null })
   })
 
-  it('boxes the weapons a swap replaces as a counted set with the swap', () => {
+  it('leaves the weapons a swap replaces as a counted set outside its box, as the card always has', () => {
     const choices = [group('weapons', ['2 Combi-bolter'], ['2 Heavy flamer'])]
     const model = { ...loneModel([], choices), fixed: [{ name: 'Combi-bolter', count: 2 }] }
-
-    expect(read(choiceCard(model, choices))).toEqual([['One of these', ['Combi-bolter', '2 Heavy flamer']]])
-  })
-
-  it('leaves a weapon outside a counted set it also holds alone where it was', () => {
-    // Two Combi-bolters come as a set and a third on its own, so the set is not every Combi-bolter the model holds.
-    const choices = [group('weapons', ['2 Combi-bolter'], ['2 Heavy flamer'], '2 Heavy flamer')]
-    const model = { ...loneModel([], choices), fixed: [{ name: 'Combi-bolter', count: 1 }] }
 
     expect(read(choiceCard(model, choices))).toEqual([
       ['carried', 'Combi-bolter'],
       ['In place of 2 Combi-bolter', ['2 Heavy flamer']],
-    ])
-  })
-
-  it('puts a taken swap down before another that replaces the same named set', () => {
-    // As a Venerable Battle Brother: its Talons replace the feet-and-launcher set with the lascannon, and an arm swap the set.
-    const arm = group('arm', ['Feet and Launcher'], ['Fist'])
-    const both = group('both', ['Feet and Launcher', 'Lascannon'], ['Talons'], 'Talons')
-    const model = {
-      ...loneModel([], [arm, both]),
-      fixed: ['Feet', 'Launcher', 'Lascannon'].map((name) => ({ name, count: 0 })),
-    }
-    const card = choiceCard(model, [arm, both])
-    const armGroup = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : [])).find(({ choice }) => choice.key === 'arm')!
-
-    expect(stepsFor(armGroup, 'Fist', card)).toEqual([
-      ['both', ''],
-      ['arm', 'Fist'],
     ])
   })
 

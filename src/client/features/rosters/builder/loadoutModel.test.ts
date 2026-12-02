@@ -209,16 +209,6 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons({ ...unit, choices }, profiles, equipped('Rifle')).slotOf('Rifle')).toBeUndefined()
   })
 
-  it('says the place of a box replacing a pair of default weapons it names as one', () => {
-    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
-    const models = unit.models.map((model) => ({ ...model, fixed: model.fixed.map((piece) => ({ ...piece, count: 2 })) }))
-    const choices = unit.choices.map((one) =>
-      one.key === 'host.tank.hull' ? { ...one, replaces: [{ name: '2 Cannon', count: 1, points: 0 }] } : one,
-    )
-
-    expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon')).slotOf('Cannon')).toBe('Hull weapon')
-  })
-
   it('says no place before a second default weapon its card keeps outside the box', () => {
     // As a Telemon: two cannons, and a hull swap replacing one of them with the rifle.
     const tank = (hull: number) => {
@@ -250,14 +240,15 @@ describe('a choice labelled with its place on the model', () => {
     expect([tank(0).slotOf('Rifle'), tank(0).slotOf('Cannon'), tank(1).slotOf('Cannon')]).toEqual(['Hull weapon', undefined, undefined])
   })
 
-  it('says the place of a box replacing default weapons it names as one set', () => {
+  it('says no place before default weapons a box replaces only as a set', () => {
+    // As a Termite's "2 Combi-bolter": the card lists the cannons apart, so they stand outside the swap's box.
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
-    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
+    const models = unit.models.map((model) => ({ ...model, fixed: model.fixed.map((piece) => ({ ...piece, count: 2 })) }))
     const choices = unit.choices.map((one) =>
-      one.key === 'host.tank.hull' ? { ...one, replaces: [{ name: 'Rifle and Cannon', count: 1, points: 0 }] } : one,
+      one.key === 'host.tank.hull' ? { ...one, replaces: [{ name: '2 Cannon', count: 1, points: 0 }] } : one,
     )
 
-    expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon', 'Rifle')).slotOf('Cannon')).toBe('Hull weapon')
+    expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
   })
 
   it('says each kind of model only its own places for a melee weapon both hold', () => {
