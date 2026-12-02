@@ -320,7 +320,14 @@ export function RosterVariantSummary({
   return (
     // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
     <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-left sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-      <CornerDownRight className="size-4 text-faint" aria-hidden />
+      {heading ? (
+        // In the library the arrow takes the base's mark column, so the variant's name starts where the base's does.
+        <span className="flex w-8 justify-center pr-1 sm:w-10" aria-hidden>
+          <CornerDownRight className="size-4 text-faint" />
+        </span>
+      ) : (
+        <CornerDownRight className="size-4 text-faint" aria-hidden />
+      )}
       <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">
         {heading ?? title}
         {heading && heading !== title ? <span className="sr-only">, {title}</span> : null}
