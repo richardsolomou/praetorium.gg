@@ -176,26 +176,27 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons(unit, profiles, equipped('Flamer')).slotOf('Flamer')).toBe('Hull weapon, Sponsons')
   })
 
-  it('says no place before a weapon only some of which a labelled choice holds', () => {
+  it('says the place of each labelled choice holding a weapon, beside copies taken another way', () => {
     const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
     const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
     // The hull's flamer comes through a choice without a label, the sponsons' two through one with it.
     const choices = unit.choices.map(({ slotLabel, ...rest }) => (rest.key === 'host.tank.hull' ? rest : { ...rest, slotLabel }))
-    const [flamer] = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).ranged
+    const viewed = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer'))
 
-    expect([flamer?.count, viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer')).slotOf('Flamer')]).toEqual([3, undefined])
+    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, 'Sponsons'])
   })
 
-  it('says no place before a weapon the model also always carries', () => {
-    const { unit } = read(
-      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }),
-      1,
-    )
-    // The sponsons' two flamers come through a labelled choice, and the tank carries a third of its own.
-    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Flamer' }] }))
-    const viewed = viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Flamer'))
+  it('says no place before a weapon no box touches', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
 
-    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, undefined])
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Rifle')).slotOf('Rifle')).toBeUndefined()
+  })
+
+  it('says the place of a labelled box before a default weapon it can replace', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+
+    expect(viewedWeapons(unit, profiles, equipped('Cannon')).slotOf('Cannon')).toBe('Hull weapon')
   })
 
   it('says nothing more for a choice without a label', () => {

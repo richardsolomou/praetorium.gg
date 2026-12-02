@@ -946,31 +946,24 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
   return piece ? modelRowPieceCount(row, piece) : 1
 }
 
-/** How many of each weapon, by its name's wargear key, a unit holds, how many of those came through labelled choices, and their labels. */
-type SlotTally = Map<string, { held: number; labelled: number; labels: string[] }>
+/** The places each weapon a kind of model holds is in, by its name's wargear key. */
+type SlotTally = Map<string, string[]>
 
-function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
-  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
-    const now = slots.get(key) ?? { held: 0, labelled: 0, labels: [] }
-    slots.set(key, {
-      held: now.held + count,
-      labelled: now.labelled + (labels.length ? count : 0),
-      labels: [...new Set([...now.labels, ...labels])],
-    })
-  }
+function tally(slots: SlotTally, profile: WeaponProfileData, labels: readonly string[]) {
+  if (!labels.length) return
+  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name))))
+    slots.set(key, [...new Set([...(slots.get(key) ?? []), ...labels])])
 }
 
 /**
- * The places a weapon was taken for, said before its name and count: only where every one of it held came through a
- * labelled choice, so a label never stands before weapons a model always carries or took some other way.
+ * The places a weapon is in, said after its name and count: every labelled choice holding it, and every labelled box
+ * that can replace a copy the model starts with. A weapon no box touches, as one a model always carries, has none.
  */
 const slotsOf =
   (...tallies: SlotTally[]) =>
   (name: string) => {
-    const found = tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? [])
-    const held = found.reduce((total, one) => total + one.held, 0)
-    const labels = [...new Set(found.flatMap((one) => one.labels))]
-    return labels.length && found.reduce((total, one) => total + one.labelled, 0) === held ? labels.join(', ') : undefined
+    const labels = [...new Set(tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? []))]
+    return labels.length ? labels.join(', ') : undefined
   }
 
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
@@ -979,17 +972,25 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
     const count = modelCount(model, unit.choices)
     if (!count) return []
     const slots: SlotTally = new Map()
+    // The choices on this kind of model's card, so a box on another kind's card labels none of its weapons.
+    const boxes = new Set(model.rows.map((row) => row.choiceKey))
     const weapons = weaponTotals(
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
-        const labels = taken.length && taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
+        // A taken option is in its own choice's place; a weapon the model starts with, in the place of each box replacing it.
+        const labels =
+          'row' in entry
+            ? loadoutRowSources(entry.row, unit.choices).flatMap(({ choice, option }) => (option.count > 0 ? (choice.slotLabel ?? []) : []))
+            : unit.choices.flatMap((choice) =>
+                boxes.has(choice.key) && choice.replaces?.some((piece) => sameWargear(piece.name, entry.name))
+                  ? (choice.slotLabel ?? [])
+                  : [],
+              )
         return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
-          const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
-          tally(slots, profile, held, labels)
-          return { ...profile, count: held }
+          tally(slots, profile, labels)
+          return { ...profile, count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1) }
         })
       }),
     )
