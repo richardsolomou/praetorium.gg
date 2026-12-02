@@ -1,5 +1,27 @@
 # praetorium
 
+## 0.287.20 (2026-12-02)
+
+### Patch Changes
+
+- c19cb14: [rosters] Units built from army data now get the keywords their wargear, Enhancements and upgrades grant, such as a Marker Drone's Markerlight, a Phantasm Grenade Launcher's Smoke and Grenades, and the Flyboss upgrade's Character.
+
+## 0.287.19 (2026-12-02)
+
+### Patch Changes
+
+- d162713: [rosters] Imperial Agents Sanctifiers' Missionaries can now take the Ministorum flamer their datasheet gives them.
+
+## 0.287.18 (2026-12-02)
+
+### Patch Changes
+
+- 837dc0c: [rosters] Choosing an Enhancement no longer nudges the options below it down.
+- 2c46a6e: [rosters] A unit's loadout keeps its tool buttons at the top right on a phone, beside the first line of a long name.
+- 3eec71d: [rosters] Wargear in a loadout now shows its points in the same outlined badge as an Enhancement, beside its name.
+- e2b9afd: [rosters] The roster footer takes less room: its progress bar runs along the top edge, the buttons sit at the right and the note for unsaved rosters is shorter.
+- 38c1ace: [rosters] Simulate combat and the variant switcher no longer dim each time the roster saves.
+
 ## 0.287.17 (2026-12-02)
 
 ### Patch Changes

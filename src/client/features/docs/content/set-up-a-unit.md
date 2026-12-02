@@ -11,7 +11,7 @@ Under **Loadout**, a unit lists the weapons it always carries and, in its own bo
 - **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own, with a dashed edge and a square tick.
 - **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
 
-An option you haven't taken shows how taking it would change the unit's points, counting anything it puts down; the one taken shows what it costs. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
+Each option shows what it costs beside its name, as an Enhancement does. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
 
 A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
 
@@ -23,7 +23,7 @@ Some units, whose wargear Praetorium doesn't yet read from the current datasheet
 
 ## Warlord
 
-The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it.
+The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it. A unit that's a character only through its upgrade, such as a Wazbom Blastajet with Flyboss, can't be your Warlord.
 
 ## Names and notes
 

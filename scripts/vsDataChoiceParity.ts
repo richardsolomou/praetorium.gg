@@ -55,6 +55,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
+import { abilitiesAgree, bearerSaveLines, parityListing } from './lib/choiceParity'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -508,12 +509,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
  * ID, so the builder keeps adding them as the catalogue builds them until a release with the fix is pinned.
  */
-const HELD_BACK = new Map([
-  [
-    'imperial-agents.sanctifiers',
-    "app build 995: VS Data caps neither the Missionaries' Ministorum flamer at one nor their plasma gun, meltagun and holy fire at one in total",
-  ],
-])
+const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
@@ -677,28 +673,40 @@ function vsReach(picked: VsRosterUnit) {
 
 const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.json')
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
-// A datasheet is compared in its own book's catalogue where one lists it, as an ally's Detachments are not the roster's.
-const listing = new Map<string, string>()
 // Legends and Crucible datasheets are built from BSData, as most stay with the catalogue's checks (`vsDataChecks`).
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
-for (const faction of loaded.factions) {
-  const book = bookOf(faction.id)
-  if (!book) continue
-  for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
-    const unitId = inBook(mapped, faction.id, entryId)
-    if (!unitId) continue
-    const own = definitions.get('unit', unitId)!.data.faction === book
-    if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
-  }
-}
+const listing = parityListing(
+  loaded.factions.flatMap((faction) => {
+    const book = bookOf(faction.id)
+    if (!book) return []
+    return unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
+      const unitId = inBook(mapped, faction.id, entryId)
+      return unitId
+        ? [
+            {
+              catalogueId: faction.id,
+              entryId,
+              unitId,
+              own: definitions.get('unit', unitId)!.data.faction === book,
+              direct: mapped.get(entryId) === unitId,
+            },
+          ]
+        : []
+    })
+  }),
+)
 // A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 for (const faction of loaded.factions) {
   const book = bookOf(faction.id)
   if (!book) continue
   for (const entryId of datasheetsOf(loaded.index, faction.id)) {
     const unit = inBook(mapped, faction.id, entryId)
     const data = unit ? definitions.get('unit', unit)!.data : undefined
-    if (!listing.has(entryId) && data?.legends && data.faction === book) listing.set(entryId, faction.id)
+    if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === book) {
+      listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
+      listedEntries.add(entryId)
+    }
   }
 }
 
@@ -717,11 +725,10 @@ const targets = [
 
 let units = 0
 const compared = new Set<string>()
-for (const [entryId, catalogueId] of listing) {
+for (const { catalogueId, entryId, unitId } of listing.values()) {
   {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
-    const unitId = inBook(mapped, catalogueId, entryId)!
     if (only && !only.has(unitId)) continue
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
@@ -841,11 +848,53 @@ for (const [entryId, catalogueId] of listing) {
         })
       return { key: sheetKey(sheet, lines), lines, changes }
     }
-    /** Whether a VS build's sheet agrees with a catalogue one as printed, or once its carried wargear's changes are put back. */
+    // The wargear a VS build selects, with what bundles include.
+    const selectedPieces = (unit: VsRosterUnit) => {
+      const pieces = new Set(
+        Object.values(unit.options ?? {}).flatMap((chosen) => Object.entries(chosen).flatMap(([id, n]) => (n > 0 ? [id] : []))),
+      )
+      for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
+      return pieces
+    }
+    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
+    const ownAbilities = (unit: VsRosterUnit) => {
+      const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      return new Set(
+        combatSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
+          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
+        ) ?? [],
+      )
+    }
+    // A sheet key that agrees with the catalogue's apart from what the VS build's selected wargear brings by its own
+    // records: their abilities (`abilitiesAgree`) and a line for the bearer of their save (`bearerSaveLines`).
+    const agreesApart = (unit: VsRosterUnit, key: string, catalogue: string, own: ReadonlySet<string>) => {
+      if (key === 'none' || catalogue === 'none') return false
+      const [lines, abilities] = JSON.parse(key) as [string[], string[]]
+      const [catalogueLines, catalogueAbilities] = JSON.parse(catalogue) as [string[], string[]]
+      const sheet = combatSheet(vsPickOf(unit))
+      const pieces = [...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.name ?? [])
+      const bearer = sheet
+        ? bearerSaveLines(
+            sheet.profiles.filter((profile) => profile.type === 'Unit'),
+            catalogueLines,
+            pieces,
+          )
+        : new Set<string>()
+      if (!own.size && !bearer.size) return false
+      const kept = lines.filter((line) => !bearer.has(line))
+      return JSON.stringify(kept) === JSON.stringify(catalogueLines) && abilitiesAgree(abilities, catalogueAbilities, own)
+    }
+    /**
+     * Whether a VS build's sheet agrees with a catalogue one as printed, or once its carried wargear's changes are put back,
+     * leaving out only the abilities its selected wargear's own records bring.
+     */
     const agrees = (unit: VsRosterUnit, catalogue: string) => {
-      if (sheetOf(vsPickOf(unit)) === catalogue) return true
+      const built = sheetOf(vsPickOf(unit))
+      if (built === catalogue) return true
+      const own = ownAbilities(unit)
+      if (agreesApart(unit, built, catalogue, own)) return true
       const base = putBack(unit)
-      if (base?.key !== catalogue || !base.changes.length) return false
+      if (!base?.changes.length || (base.key !== catalogue && !agreesApart(unit, base.key, catalogue, own))) return false
       statChanges.push(...base.changes)
       return true
     }

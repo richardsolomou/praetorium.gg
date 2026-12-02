@@ -11,7 +11,6 @@ import {
   type CountedRow,
   oneLess,
   oneMore,
-  pointsChange,
   putBackSteps,
   type Standing,
   stepsFor,
@@ -100,8 +99,6 @@ export function ChoiceCard({
               ? remove
               : add
             : undefined
-    // An option not taken says what taking it changes, counting what it puts down; a taken one says what it costs.
-    const change = mode === 'pick' && !taken ? pointsChange(stepsFor(group, option.id, card), card) : null
     return (
       <WargearRow
         key={`${choice.key}/${option.id}`}
@@ -110,16 +107,11 @@ export function ChoiceCard({
         split
         skipAbilities={shared}
         count={option.count}
-        points={change === null ? option.points || undefined : undefined}
+        points={option.points || undefined}
         each={bodies > 1}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
-        annotation={
-          <>
-            {change ? <PointsChange points={change} /> : null}
-            {optionNote?.(choice.key, option.id)}
-          </>
-        }
+        annotation={optionNote?.(choice.key, option.id)}
         onSelect={editable && mode !== 'step' ? select : undefined}
         control={
           mode === 'step' ? (
@@ -169,7 +161,6 @@ export function ChoiceCard({
         skipAbilities={shared}
         count={standing.count}
         highlightSelection={inBox}
-        annotation={back && bodies === 1 ? <PointsChange points={pointsChange(putBackSteps(standing), card)} /> : undefined}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (
@@ -313,14 +304,4 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
     </div>
   )
-}
-
-/** What a press changes the unit's points by. */
-function PointsChange({ points }: { points: number }) {
-  return points ? (
-    <span className="readout block text-2xs text-info">
-      {points > 0 ? '+' : '−'}
-      {Math.abs(points)} pts
-    </span>
-  ) : null
 }

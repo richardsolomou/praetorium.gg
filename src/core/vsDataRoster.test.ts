@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { VS_ENHANCEMENT, vsUnitChoices, vsUnitToggles } from './unitChoices'
 import { type VsDataConstruction, vsDataDefinitions } from './vsDataConstruction'
 import {
   checkVsRoster,
@@ -512,4 +513,70 @@ describe('a unit holding an upgrade that removes a keyword', () => {
     expect(enhancementAdmits(mounted, mounted.get('enhancement', 'host.guard.relic')!, picked, keywordsOf(mounted, list, picked))).toBe(
       false,
     ))
+})
+
+describe('a unit an upgrade makes a CHARACTER', () => {
+  const flown = vsDataDefinitions(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.wing': record('Wing', { faction: 'host' }) },
+        unit: {
+          'host.jet': record('Jet', { faction: 'host', keywords: ['AIRCRAFT'], sizes: [1] }),
+          'host.ace': record('Ace', { faction: 'host', keywords: ['CHARACTER', 'AIRCRAFT'], sizes: [1] }),
+        },
+        model: {
+          'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: {} }),
+          'host.ace.ace': record('Ace', { unit: 'host.ace', min: 1, max: 1, wargear: {} }),
+        },
+        enhancement: {
+          'host.wing.boss': record('Boss', {
+            detachment: 'host.wing',
+            type: 'upgrade',
+            eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }], nonCharacters: true },
+          }),
+          'host.wing.crown': record('Crown', {
+            detachment: 'host.wing',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] },
+          }),
+          'host.wing.ace': record('Ace', { detachment: 'host.wing', type: 'model', eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] } }),
+        },
+      },
+    },
+    new Map(
+      ['host.wing.boss', 'host.wing.crown'].map(
+        (id) => [id, { removed: [], granted: [{ keyword: 'Character', recipient: 'unit', held: true as const }] }] as const,
+      ),
+    ),
+  )
+  const jet = { unit: 'host.jet', models: { 'host.jet.jet': 1 }, enhancement: 'host.wing.boss' }
+  const list = (picked: VsRoster['units'][number]): VsRoster => ({ faction: 'host', detachments: ['host.wing'], units: [picked] })
+  const codes = (picked: VsRoster['units'][number]) => checkVsRoster(flown, list(picked)).map((problem) => problem.code)
+
+  it('is refused the Warlord, which is chosen before upgrades', () => {
+    expect(codes({ ...jet, warlord: 'host.jet.jet' })).toContain('warlord-ineligible')
+  })
+
+  it('is offered no Warlord toggle', () => {
+    expect(vsUnitToggles(flown, jet, { roster: list(jet) })).toEqual([])
+  })
+
+  it('still lets a CHARACTER holding an Enhancement be the Warlord', () => {
+    expect(codes({ unit: 'host.ace', models: { 'host.ace.ace': 1 }, enhancement: 'host.wing.ace', warlord: 'host.ace.ace' })).not.toContain(
+      'warlord-ineligible',
+    )
+  })
+
+  it('is offered no Enhancement, which needs a CHARACTER before its upgrade', () => {
+    expect(vsUnitChoices(flown, jet, { roster: list(jet) }).some((choice) => choice.key === VS_ENHANCEMENT)).toBe(false)
+  })
+
+  it('is refused an Enhancement only that Enhancement makes it eligible for', () => {
+    expect(codes({ unit: 'host.jet', models: { 'host.jet.jet': 1 }, enhancement: 'host.wing.crown' })).toContain('enhancement-keywords')
+  })
 })
