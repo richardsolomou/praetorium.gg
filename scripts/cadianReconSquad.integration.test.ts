@@ -27,14 +27,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Cadian R
       (unit) => unit.name === 'Cadian Recon Squad',
     )!
     const first = vsFirstPickOf(loaded, list, recon.id)
+    expect(first, 'a new Cadian Recon Squad starts as a VS Data pick').toBeDefined()
     const weaponsTeam = {
       'astra-militarum.cadian-recon-squad.laspistol-and-missile-launcher': 1,
       'astra-militarum.cadian-recon-squad.laspistol': 1,
       'astra-militarum.cadian-recon-squad.long-las': 1,
     }
-    const vs = first && { ...first, options: { ...first.options, [lasgun]: weaponsTeam } }
-    const errors = vs && calculateRosterPrice({ ...list, units: [{ entryId: recon.id, vs }] }, loaded, rules)!.errors
-    expect(errors?.map((error) => `${error.entryName}: ${error.message}`)).toContainEqual(
+    const vs = { ...first!, options: { ...first!.options, [lasgun]: weaponsTeam } }
+    const errors = calculateRosterPrice({ ...list, units: [{ entryId: recon.id, vs }] }, loaded, rules)!.errors
+    expect(errors.map((error) => `${error.entryName}: ${error.message}`)).toContainEqual(
       expect.stringMatching(/^Cadian Recon Squad: takes at most 2 .*, has 3$/),
     )
   })
