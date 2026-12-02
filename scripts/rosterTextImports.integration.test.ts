@@ -955,6 +955,43 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     expect(vsWargear(voidscarred, 'Corsair Voidscarred')).toContain('1x shredder')
   })
 
+  // Either weapon fits either arm the Defiler swaps, and both ways arm it alike.
+  it("reads a Defiler's swapped weapons as the first of its alike selections", () => {
+    const defiler = officialApp(
+      'World Eaters',
+      [
+        'Defiler (190 Points)',
+        '  • 2x Excruciator cannon',
+        '  • 1x Electroscourge',
+        '  • 1x Hades battle cannon',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Shearing claws',
+      ].join('\n'),
+    )
+    expect(imported(defiler).units[0]!.vs?.options).toEqual({
+      'world-eaters.defiler.defiler-heavy-baleflamer': { 'world-eaters.defiler.electroscourge': 1 },
+      'world-eaters.defiler.defiler-heavy-missile-launcher': { 'world-eaters.defiler.heavy-reaper-autocannon': 1 },
+    })
+  })
+
+  // The icon may go on the Champion or a Khorne Berzerker, and the list says neither.
+  it('keeps a Khorne Berzerkers icon the list prints on no model as a catalogue pick', () => {
+    const berzerkers = officialApp(
+      'World Eaters',
+      [
+        'Khorne Berzerkers (180 Points)',
+        '  • 1x Icon of Khorne',
+        '  • 1x Khorne Berzerker Champion',
+        '     ◦ 1x Bolt pistol',
+        '     ◦ 1x Chainblade',
+        '  • 9x Khorne Berzerker',
+        '     ◦ 9x Bolt pistol',
+        '     ◦ 9x Chainblade',
+      ].join('\n'),
+    )
+    expect(imported(berzerkers).units[0]!.vs).toBeUndefined()
+  })
+
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {
     const result = imported(
       officialApp(
