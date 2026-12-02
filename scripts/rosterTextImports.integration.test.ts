@@ -27,6 +27,7 @@ import { nameOf, resolve } from '../src/core/catalogue'
 import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
+import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -799,6 +800,56 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   ])('places %s', (_case, faction, unit, text, pieces) => {
     const held = wargear(officialApp(faction, text), unit)
     for (const piece of pieces) expect(held).toContain(piece)
+  })
+
+  // Lists that placed at tournaments, whose wargear the catalogue reads another way than the app prints it, read as the
+  // server reads them, through the frozen per-choice map.
+  const onServer = (file: string) => importRosterFile({ file }, catalogue, undefined, rules, undefined, undefined, importVsMaps())
+
+  it('reports a Knight Despoiler that came in with a weapon the list does not print', () => {
+    const file = officialApp(
+      'Chaos Knights',
+      `Knight Despoiler (370 points)
+• 1x Daemonbreath thermal cannon
+1x Despoiler battle cannon
+2x Diabolus heavy stubber
+1x Ruinspear rocket pod
+1x Titanic feet`,
+    )
+    expect(onServer(file).unplaced).toEqual([
+      {
+        unit: 'Knight Despoiler',
+        choices: [{ name: '2x Diabolus heavy stubber', reason: 'it came in as 1x Daemonbreath meltagun, 1x Diabolus heavy stubber' }],
+      },
+    ])
+  })
+
+  const appExport = (detachment: string, unit: string, dataVersion: number) =>
+    `Imported (2,000 Points)\n\nSpace Marines\nBlood Angels\n${detachment} (1 Detachment Point)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
+  const terminators = (points: number) => `Terminator Squad (${points} Points)
+• Enhancements: Furious Assault (Upgrade)
+• 9x Terminator
+◦ 2x Assault Cannon
+◦ 9x Chainfist
+◦ 7x Storm Bolter
+• 1x Terminator Sergeant
+◦ 1x Chainfist
+◦ 1x Storm Bolter`
+
+  it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
+    expect(onServer(appExport('Assault Brethren', terminators(390), rules!.appDataBuild!)).unplaced).toEqual([
+      { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
+    ])
+  })
+
+  it('reports a unit that came in at other points than an export from the current app data prints', () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 390 points' })
+  })
+
+  it("leaves the points of an export from older app data to that data's own prices", () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
   it('arms cyclone Terminators with their default fists, leaving the hammer to the plain Terminator', () => {
