@@ -17,7 +17,13 @@ export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, sav
  * What the move changed, things to choose again first: units no longer available by name, as they have no card to open,
  * and an Enhancement or the Warlord by the card of the unit that holds it.
  */
-export function conversionLine(conversion: Conversion, rulesVersion: string, unitName: (pick: number) => string | undefined): Part[] {
+export function conversionLine(
+  conversion: Conversion,
+  {
+    rulesVersion,
+    unitName,
+  }: { rulesVersion: string; unitName: (pick: number) => string | undefined; dispositionName: (id: string) => string },
+): Part[] {
   const { units, enhancements, detachments, warlord } = conversion.repick
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
@@ -61,7 +67,7 @@ export function RosterConversionChanges({
 }) {
   const { data: conversion } = useQuery(rosterConversionQuery(rosterId))
   if (!conversion || !conversionShown(conversion, savedAt)) return null
-  const line = conversionLine(conversion, rulesVersion, unitName)
+  const line = conversionLine(conversion, { rulesVersion, unitName, dispositionName: (id) => id })
   if (!line.length) return null
   return (
     <p data-roster-conversion className="mt-1 text-xs text-discarded">
