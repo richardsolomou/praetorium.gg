@@ -69,10 +69,13 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
     ...after.errors.map((entry) => `${entry.entryName}: ${entry.message}`),
   ].filter(Boolean)
   const keptUnits = new Map(after.units.map((unit) => [unit.key, unit]))
+  // An unbuilt datasheet's error says which picks it stands for, as copies of one datasheet can differ in name and state.
+  const unbuiltAt = (error: (typeof after.errors)[number], key: number, entryId: string) =>
+    error.message === SAVED_DATASHEET_UNAVAILABLE &&
+    ('picks' in error && error.picks ? error.picks.includes(key) : error.entryId === entryId)
   // A pick neither price could build is named as pricing names it, never by its ID.
-  const unavailableName = (entryId: string) =>
-    [...after.errors, ...before.errors].find((error) => error.entryId === entryId && error.message === SAVED_DATASHEET_UNAVAILABLE)
-      ?.entryName ?? RETIRED_DATASHEET_NAME
+  const unavailableName = (key: number, entryId: string) =>
+    [...after.errors, ...before.errors].find((error) => unbuiltAt(error, key, entryId))?.entryName ?? RETIRED_DATASHEET_NAME
   const sourceUnits = new Map(before.units.map((unit) => [unit.key, unit]))
   const units = source.picks.map((prior, key) => {
     const unit = sourceUnits.get(key)
@@ -86,9 +89,12 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
             if (!choice.chosen || savedUnit?.choices.find((kept) => kept.key === choice.key)?.chosen === choice.chosen) return []
             return [choice.options.find((option) => option.id === choice.chosen)?.name ?? choice.chosen]
           }) ?? [])
-    // A pick the data no longer builds is matched by its own ID: the name recovered for it may be another built unit's.
-    const illegal = after.errors.some(
-      (error) => error.entryId === prior.entryId || (error.message !== SAVED_DATASHEET_UNAVAILABLE && error.entryName === unit?.name),
+    // A pick the data no longer builds is matched by its own position: a built copy may share its ID, and the name recovered
+    // for it may be another built unit's. The catalogue's other errors keep matching by ID or name.
+    const illegal = after.errors.some((error) =>
+      error.message === SAVED_DATASHEET_UNAVAILABLE
+        ? unbuiltAt(error, key, prior.entryId)
+        : error.entryId === prior.entryId || error.entryName === unit?.name,
     )
     const status = !next
       ? 'Removed'
@@ -117,7 +123,7 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
                 </span>
               </>
             ) : (
-              `${unavailableName(prior.entryId)} (no longer available)`
+              `${unavailableName(key, prior.entryId)} (no longer available)`
             )}
           </p>
           {removed.length ? <p className="mt-1">Removed choices: {removed.join(', ')}</p> : null}

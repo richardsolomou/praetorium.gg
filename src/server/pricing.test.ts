@@ -179,6 +179,7 @@ it('marks a saved datasheet missing from the new source as illegal', () => {
     entryId: 'retired',
     entryName: 'A retired unit',
     message: 'this saved datasheet is no longer available; choose a current unit',
+    picks: [0],
   })
 })
 

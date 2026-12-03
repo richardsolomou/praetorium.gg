@@ -460,9 +460,11 @@ export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer av
 
 /**
  * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it, which only the frozen
- * import names still hold, newest last. The rules version the pick was saved in names it as its player knew it, then the
- * loaded version or the base names; failing those, earlier versions name it only where they all agree, as the same ID can
- * be named differently in each. A device without them says only that it was a unit.
+ * import names still hold, newest last. The rules version the pick was saved in names it as its player knew it: under its
+ * own key where it named the ID differently from the base, else under the bare ID, which holds the base names (the base
+ * version's own included). A pick that names no version reads the loaded version's, then the base's. Failing those,
+ * earlier versions name it only where they all agree, as the same ID can be named differently in each. A device without
+ * them says only that it was a unit.
  */
 function savedDatasheetName(
   loaded: LoadedCatalogue,
@@ -472,7 +474,9 @@ function savedDatasheetName(
 ) {
   const current = loaded.index.definitions.get(entryId)?.name
   if (current) return current
-  const known = (rulesVersion && names?.get(`${rulesVersion}~${entryId}`)?.at(-1)) || (names && storedNames(names, loaded, entryId)?.at(-1))
+  const known = rulesVersion
+    ? (names?.get(`${rulesVersion}~${entryId}`) ?? names?.get(entryId))?.at(-1)
+    : names && storedNames(names, loaded, entryId)?.at(-1)
   if (known) return known
   const named = new Set(
     [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
@@ -481,7 +485,14 @@ function savedDatasheetName(
 }
 
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
-type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
+type SavedChange = {
+  entryId: string
+  entryName: string
+  message: string
+  unavailable?: UnavailableSelection[]
+  /** The positions of the saved picks an unbuilt datasheet's error stands for, as copies can carry different names. */
+  picks?: number[]
+}
 
 function savedSelectionErrors(
   data: PriceInput,
@@ -492,17 +503,23 @@ function savedSelectionErrors(
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
+  // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
+  // picks it stands for, so a card and the setup review name every copy from its own pick.
+  const missing = new Map<string, SavedChange & { picks: number[] }>()
   return data.units.flatMap((saved, key) => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId))
-      return [
-        {
-          entryId: saved.entryId,
-          entryName: savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion),
-          message: SAVED_DATASHEET_UNAVAILABLE,
-        },
-      ]
+    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+      const entryName = savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion)
+      const said = missing.get(JSON.stringify([saved.entryId, entryName]))
+      if (said) {
+        said.picks.push(key)
+        return []
+      }
+      const change = { entryId: saved.entryId, entryName, message: SAVED_DATASHEET_UNAVAILABLE, picks: [key] }
+      missing.set(JSON.stringify([saved.entryId, entryName]), change)
+      return [change]
+    }
     // Errors are said once per datasheet, so each carries what every copy needs reset.
     return unavailable.has(key)
       ? [
@@ -1166,7 +1183,7 @@ function calculateRoster(
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
-  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.message]))
+  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.entryName, error.message]))
   const army = armyIds(
     picked.map((unit) => unit.entryId),
     loaded.index,
