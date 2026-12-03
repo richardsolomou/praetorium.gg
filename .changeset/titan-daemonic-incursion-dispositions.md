@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] The Titanicus Traitoris faction page now lists both force dispositions of the Daemonic Incursion Detachment.
+[reference] The Daemonic Incursion Detachment page under Titanicus Traitoris now shows both of its force dispositions, Disruption and Take and Hold.
