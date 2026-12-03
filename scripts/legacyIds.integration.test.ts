@@ -8,6 +8,7 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import books from '../catalogue/legacy-ids/books.json' with { type: 'json' }
 import units from '../catalogue/legacy-ids/units.json' with { type: 'json' }
 import datasheetNames from '../catalogue/legacy-ids/datasheet-names.json' with { type: 'json' }
+import sources from '../catalogue/sources.json' with { type: 'json' }
 import detachments from '../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import enhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawModels from '../catalogue/legacy-ids/models.json' with { type: 'json' }
@@ -92,30 +93,25 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(disagreements).toEqual([])
   })
 
-  it('read a Legends or Crucible datasheet only as a unit VS Data marks the same, in each rules version', () => {
-    const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
+  it('have the construction file of every rules version catalogue/sources.json pins', () => {
+    const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
+    expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+  })
+
+  it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as, in each rules version', () => {
     const names: Record<string, string[] | undefined> = datasheetNames.names
-    const wrong = fs
-      .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
-      .flatMap((file) => {
-        const edition = path.basename(file, '.construction.json')
-        const definitions = vsDataDefinitions(
-          vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(path.join(source, 'summaries', file), 'utf8'))),
-        )
-        // Every key a list of the version can read: its own, then the bare one, each also under a book.
-        return [...idsIn(units.ids, edition === base ? null : edition)].flatMap(([key, unit]) => {
-          const datasheet = key.slice(key.indexOf('/') + 1)
-          const name = (names[`${edition}~${datasheet}`] ?? names[datasheet] ?? []).join(' ')
-          // A unit the version doesn't define is the frozen-value test's to report.
-          const data = definitions.get('unit', definitions.current(unit) ?? unit)?.data
-          if (!data) return []
-          return (/\[legends\]/i.test(name) && !data.legends) || (/\[crucible\]/i.test(name) && !data.crucible)
-            ? [`${edition} ${key} ${name}: ${unit}`]
-            : []
-        })
+    const collisions = readCatalogueComposition(source)!.editions.flatMap(({ base, edition }) => {
+      const version = base ? null : edition.id
+      // Every key a list of the version can read: its own, then the bare one, each also under a book.
+      const read = [...idsIn(units.ids, version)].flatMap(([key, unit]) => {
+        const datasheet = key.slice(key.indexOf('/') + 1)
+        const name = (names[`${version}~${datasheet}`] ?? names[datasheet])?.join(' ')
+        return name ? [{ key: `${version ?? 'current'} ${key} ${name}: ${unit}`, unit, tagged: /\[(legends|crucible)\]/i.test(name) }] : []
       })
-    expect(wrong).toEqual([])
+      const untagged = new Set(read.flatMap(({ tagged, unit }) => (tagged ? [] : [unit])))
+      return read.flatMap(({ key, tagged, unit }) => (tagged && untagged.has(unit) ? [key] : []))
+    })
+    expect(collisions).toEqual([])
   })
 
   it('give every implied allegiance as one its unit must take in each rules version', () => {

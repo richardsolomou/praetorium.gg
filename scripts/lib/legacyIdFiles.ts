@@ -7,10 +7,10 @@ const byKey = <Value>(record: Record<string, Value>) =>
   Object.fromEntries(Object.entries(record).toSorted(([left], [right]) => (left < right ? -1 : 1)))
 
 /**
- * Adds IDs to a frozen map in `catalogue/legacy-ids/`, and the allegiance each ID implies where one does, refusing to
- * move an ID or allegiance it already holds. A held ID may gain an allegiance.
+ * A frozen map in `catalogue/legacy-ids/` with IDs added, and the allegiance each ID implies where one does, refusing to
+ * move an ID or allegiance it already holds. A held ID may gain an allegiance. Nothing is written until `writeLegacyIds`.
  */
-export function freezeLegacyIds(
+export function mergeLegacyIds(
   section: string,
   found: Iterable<readonly [string, string]>,
   foundAllegiances: Iterable<readonly [string, string]> = [],
@@ -34,7 +34,22 @@ export function freezeLegacyIds(
       throw new Error(`${section}: ${id} is frozen with allegiance ${held}; this run names ${current}`)
     allegiances[id] = current
   }
-  const written = { ...frozen, ids: byKey(frozen.ids), ...(Object.keys(allegiances).length ? { allegiances: byKey(allegiances) } : {}) }
-  fs.writeFileSync(file, `${JSON.stringify(written, null, 2)}\n`)
-  console.log(`${Object.keys(written.ids).length} ${section} IDs frozen`)
+  return {
+    section,
+    frozen: { ...frozen, ids: byKey(frozen.ids), ...(Object.keys(allegiances).length ? { allegiances: byKey(allegiances) } : {}) },
+  }
+}
+
+export function writeLegacyIds({ section, frozen }: ReturnType<typeof mergeLegacyIds>) {
+  fs.writeFileSync(path.join(folder, `${section}.json`), `${JSON.stringify(frozen, null, 2)}\n`)
+  console.log(`${Object.keys(frozen.ids).length} ${section} IDs frozen`)
+}
+
+/** Adds IDs to a frozen map and writes it, as `mergeLegacyIds` merges them. */
+export function freezeLegacyIds(
+  section: string,
+  found: Iterable<readonly [string, string]>,
+  foundAllegiances: Iterable<readonly [string, string]> = [],
+) {
+  writeLegacyIds(mergeLegacyIds(section, found, foundAllegiances))
 }
