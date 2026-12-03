@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.291.12 (2026-12-03)
+
+### Patch Changes
+
+- 40705ef: [rosters] A saved unit the current rules no longer have shows the name it was saved under, or "A retired unit", instead of a code.
+
+## 0.291.11 (2026-12-03)
+
+### Patch Changes
+
+- 6cd496c: [reference] A datasheet's Feel No Pain, Scouts and Deadly Demise now show the values the current rules give, where a few Legends datasheets showed older ones.
+- 6cd496c: [simulator] Units whose datasheet names Feel No Pain without its roll, such as Electro-Priests, now defend with it, and a vehicle's damaged bracket now applies that vehicle's own penalty rather than another datasheet's.
+
 ## 0.291.10 (2026-12-03)
 
 ### Patch Changes

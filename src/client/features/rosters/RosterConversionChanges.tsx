@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
+import { RETIRED_DATASHEET_NAME } from '../../../shared/pricing'
 
 const NAMED = 5
 /** What the line calls a unit nothing names any more. */
@@ -75,7 +76,8 @@ export function conversionLine(
   const unit = ({ name, entryId }: { name?: string; entryId?: string }) => {
     if (name) return name
     const priced = entryId && retiredName(entryId)
-    return priced && priced !== entryId ? priced : RETIRED_UNIT
+    // Pricing's own placeholder starts an error; mid-line the unit is said in the line's words.
+    return priced && priced !== entryId && priced !== RETIRED_DATASHEET_NAME ? priced : RETIRED_UNIT
   }
   // A force disposition the faction holds no name for comes back as its own ID, which is never printed: the old side was
   // retired, while the one the list plays now is current but unnamed.
