@@ -841,6 +841,7 @@ export function ListBuilder({
             savedAt={initial.updatedAt}
             unitName={(pick) => units.find((unit) => unit.key === pick)?.name}
             dispositionName={(id) => factionDisposition(faction, id)?.name ?? id}
+            appliedDisposition={priced ? priced.disposition : undefined}
             onSelectUnit={selectUnit}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]

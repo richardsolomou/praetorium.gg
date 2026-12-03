@@ -33,6 +33,7 @@ export function RosterHeaderNotices({
   savedAt,
   unitName,
   dispositionName,
+  appliedDisposition,
   onSelectUnit,
   carrierChecks,
 }: {
@@ -55,6 +56,8 @@ export function RosterHeaderNotices({
   unitName: (pick: number) => string | undefined
   /** A force disposition's name, from the ID the list stores. */
   dispositionName: (id: string) => string
+  /** The force disposition the list plays now, as the header shows it; undefined until the list is priced. */
+  appliedDisposition: string | null | undefined
   onSelectUnit: (pick: number) => void
   /** Units whose item a translation put on a model the list never named, for their owner to check. */
   carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
@@ -110,6 +113,7 @@ export function RosterHeaderNotices({
           rulesVersion={edition?.name ?? 'the current rules'}
           unitName={unitName}
           dispositionName={dispositionName}
+          appliedDisposition={appliedDisposition}
           onSelectUnit={onSelectUnit}
         />
       ) : null}

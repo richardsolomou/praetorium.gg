@@ -28,6 +28,7 @@ export function conversionLine(
     rulesVersion,
     unitName,
     dispositionName,
+    appliedDisposition,
   }: {
     rulesVersion: string
     unitName: (pick: number) => string | undefined
@@ -56,7 +57,9 @@ export function conversionLine(
   const namedRepick = repick.slice(0, NAMED)
   const namedPoints = points.slice(0, NAMED - namedRepick.length)
   const more = repick.length + points.length - namedRepick.length - namedPoints.length
-  const { dispositionBefore, dispositionAfter } = conversion
+  const { dispositionBefore } = conversion
+  // A Detachment offering one force disposition plays it when the list stores none, as the header shows it.
+  const dispositionNow = conversion.dispositionAfter ?? appliedDisposition
   const disposition = (id: string | null) => (id ? dispositionName(id) : 'none')
   const line: Part[] = [{ text: `Moved to ${rulesVersion}.` }]
   if (namedRepick.length) {
@@ -64,8 +67,8 @@ export function conversionLine(
     namedRepick.forEach((part, at) => line.push(...(at ? [{ text: ', ' }] : []), part))
     line.push({ text: more > 0 && !namedPoints.length ? `, and ${more} more.` : '.' })
   }
-  if (dispositionBefore !== dispositionAfter)
-    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${disposition(dispositionAfter)}.` })
+  if (dispositionNow !== undefined && dispositionBefore !== dispositionNow)
+    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${disposition(dispositionNow)}.` })
   if (namedPoints.length) line.push({ text: ` ${namedPoints.join('; ')}${more > 0 ? `; and ${more} more` : ''}.` })
   return line.length > 1 ? line : []
 }
@@ -77,6 +80,7 @@ export function RosterConversionChanges({
   rulesVersion,
   unitName,
   dispositionName,
+  appliedDisposition,
   onSelectUnit,
 }: {
   rosterId: string
@@ -86,11 +90,13 @@ export function RosterConversionChanges({
   unitName: (pick: number) => string | undefined
   /** A force disposition's name, from the ID the list stores. */
   dispositionName: (id: string) => string
+  /** The force disposition the list plays now, as its header reads it; undefined until the list is priced. */
+  appliedDisposition: string | null | undefined
   onSelectUnit: (pick: number) => void
 }) {
   const { data: conversion } = useQuery(rosterConversionQuery(rosterId))
   if (!conversion || !conversionShown(conversion, savedAt)) return null
-  const line = conversionLine(conversion, { rulesVersion, unitName, dispositionName })
+  const line = conversionLine(conversion, { rulesVersion, unitName, dispositionName, appliedDisposition })
   if (!line.length) return null
   // Each run is keyed by where it starts in the line's text, as separators repeat.
   const starts = line.map((_part, at) => line.slice(0, at).reduce((length, before) => length + before.text.length, 0))
