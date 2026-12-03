@@ -56,7 +56,7 @@ export function BattleRosterSnapshot({
             visibility: 'private',
             source: 'editable',
           }}
-          initialFaction={faction}
+          initialFaction={factionResult.data}
           snapshotEdition={built.edition ?? null}
           editable={false}
           resolvePersistedRoster={false}
