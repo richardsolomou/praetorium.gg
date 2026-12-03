@@ -126,6 +126,7 @@ import * as FavouriteDatasheetsByUserProcedure from './favourite_datasheets_by_u
 import * as FavouriteDetachmentsByUserProcedure from './favourite_detachments_by_user_procedure'
 import * as FavouriteFactionsByUserProcedure from './favourite_factions_by_user_procedure'
 import * as FinishStandingsRefreshProcedure from './finish_standings_refresh_procedure'
+import * as FreezeArmyRulesProcedure from './freeze_army_rules_procedure'
 import * as FriendInviteByInviterProcedure from './friend_invite_by_inviter_procedure'
 import * as FriendInviteByTokenProcedure from './friend_invite_by_token_procedure'
 import * as FriendSealedEventRostersProcedure from './friend_sealed_event_rosters_procedure'
@@ -401,6 +402,7 @@ const proceduresSchema = __procedures(
   ),
   __procedureSchema('favourite_factions_by_user', FavouriteFactionsByUserProcedure.params, FavouriteFactionsByUserProcedure.returnType),
   __procedureSchema('finish_standings_refresh', FinishStandingsRefreshProcedure.params, FinishStandingsRefreshProcedure.returnType),
+  __procedureSchema('freeze_army_rules', FreezeArmyRulesProcedure.params, FreezeArmyRulesProcedure.returnType),
   __procedureSchema('friend_invite_by_inviter', FriendInviteByInviterProcedure.params, FriendInviteByInviterProcedure.returnType),
   __procedureSchema('friend_invite_by_token', FriendInviteByTokenProcedure.params, FriendInviteByTokenProcedure.returnType),
   __procedureSchema('friend_sealed_event_rosters', FriendSealedEventRostersProcedure.params, FriendSealedEventRostersProcedure.returnType),

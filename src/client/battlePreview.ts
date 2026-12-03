@@ -28,7 +28,7 @@ export function battlePreview(view: BattleView, factionName: (catalogueId: strin
     score: view.status === 'setup' ? null : side.total,
     armies: side.armies.map((army) => ({
       player: clip(army.playerName),
-      faction: army.roster?.built ? factionName(army.roster.built.catalogueId) : null,
+      faction: army.roster?.built ? (army.roster.frozenRules?.faction.displayName ?? factionName(army.roster.built.catalogueId)) : null,
     })),
   }))
   const score = view.status === 'playing' ? cardSides.map((side) => side.score).join('–') : null

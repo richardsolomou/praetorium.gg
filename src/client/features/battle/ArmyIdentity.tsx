@@ -1,10 +1,8 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { cn } from '@/lib/utils'
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { routeSlug } from '../../../core/slug'
-import { factionQuery } from '../../queries'
-import { armyRulesRequest } from './sideRules'
+import { armyRulesRequest, useArmyFaction } from './sideRules'
 import type { Army } from '../../sides'
 import { FactionMark } from '../../components/FactionMark'
 
@@ -20,7 +18,7 @@ export function ArmyIdentity({
   className?: string
 }) {
   // One small read for this army's own faction, not the whole catalogue's worth.
-  const { data } = useQuery({ ...factionQuery(army.roster?.built?.catalogueId ?? ''), enabled: Boolean(army.roster?.built) })
+  const data = useArmyFaction(army.roster)
   const faction = data ? { ...data, edition: army.roster?.built?.edition ?? null } : undefined
   const { detachmentNames } = armyRulesRequest(army.roster)
 
