@@ -18,7 +18,7 @@ Summaries are for reading only: the builder, the simulator and battles never wor
 
 ## Filter a faction's datasheets
 
-A faction's page lists the faction's own datasheets. Allied units, such as Agents of the Imperium or Imperial Knights in a Space Marines army, are in the allies section of the roster builder's unit picker instead.
+A faction's page lists the faction's own matched-play datasheets. Allied units, such as Agents of the Imperium or Imperial Knights in a Space Marines army, are in the allies section of the roster builder's unit picker instead.
 
 **Matched play**, **Legends** and **Crucible** hide or show datasheets by where they come from. Legends and Crucible datasheets stay hidden until you turn them on, and what you choose here applies to every faction on this device. **Keywords** keeps only datasheets that have every keyword you choose, and you can type in it to find a keyword quickly. Once you're signed in, you can also show only your favourites or the datasheets you own.
 
