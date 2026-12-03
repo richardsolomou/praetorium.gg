@@ -588,6 +588,69 @@ describe('a datasheet', () => {
     expect(datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles.map((profile) => profile.name)).toEqual(['Blade', 'Pistol'])
   })
 
+  it("counts a VS pick's weapons from its VS Data carriers, not its tree's default loadout", () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'flamer-entry',
+              name: 'Flamer',
+              type: 'upgrade',
+              profiles: [{ id: 'flamer', name: 'Flamer', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '4' }] }],
+            },
+            {
+              id: 'volley-entry',
+              name: 'Volley gun',
+              type: 'upgrade',
+              profiles: [{ id: 'volley', name: 'Volley gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '5' }] }],
+            },
+          ],
+        },
+      ],
+    })
+    // The options map is rejected, so the tree keeps the default flamer while VS Data fields the volley gun.
+    const views = datasheetViewsIn(book, 'cat', 'captain', {
+      selections: [{ id: 'captain', selections: [{ id: 'flamer-entry', count: 1 }] }],
+      unitSelectionIndex: 0,
+      unitSelections: [
+        {
+          selectionIndex: 0,
+          vs: {
+            unit: { unit: 'vs-captain' },
+            size: { min: 1, max: 1, models: 1 },
+            carriers: [{ name: 'Captain', models: 1, weapons: [{ name: 'Volley gun', count: 1 }] }],
+            models: [],
+            wargear: [],
+          },
+        },
+      ],
+    })
+    expect(views.selected?.profiles.map((profile) => [profile.name, profile.count])).toEqual([['Volley gun', 1]])
+    expect(views.carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.profileIds))).toEqual([['volley']])
+    // A VS Data weapon the datasheet prints no profile for leaves the sheet to its tree's weapons, rather than none.
+    const unmapped = datasheetViewsIn(book, 'cat', 'captain', {
+      selections: [{ id: 'captain', selections: [{ id: 'flamer-entry', count: 1 }] }],
+      unitSelectionIndex: 0,
+      unitSelections: [
+        {
+          selectionIndex: 0,
+          vs: {
+            unit: { unit: 'vs-captain' },
+            size: { min: 1, max: 1, models: 1 },
+            carriers: [{ name: 'Captain', models: 1, weapons: [{ name: 'Heavy bolt pistol', count: 1 }] }],
+            models: [],
+            wargear: [],
+          },
+        },
+      ],
+    })
+    expect(unmapped.selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
+  })
+
   /**
    * An enhancement belongs to the unit that bears it. Every datasheet that may take
    * one carries the same condition, naming the same shared entry, and a datasheet
