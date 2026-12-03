@@ -2633,11 +2633,13 @@ describe('an option price a catalogue pick shows on the current rules version', 
         'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
         'host.retinue': record('Retinue', { faction: 'host', keywords: ['CHARACTER'], sizes: [3, 6] }),
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'host.guardians': record('Guardians', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
         'ally.priest': record('Priest', { faction: 'ally', keywords: ['CHARACTER'], sizes: [1] }),
       },
       model: {
         'host.retinue.hunter': record('Hunter', { unit: 'host.retinue', min: 3, max: 6, wargear: {} }),
         'host.retinue.hound': record('Hound', { unit: 'host.retinue', min: 0, max: 3, wargear: {} }),
+        'host.guardians.guardian': record('Guardian', { unit: 'host.guardians', min: 2, max: 3, wargear: {} }),
       },
       wargear: {
         'host.captain.relic': record('Relic', {}),
@@ -2685,6 +2687,19 @@ describe('an option price a catalogue pick shows on the current rules version', 
                 ],
               },
               {
+                id: 'host.guardians',
+                name: 'Guardians',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 2, points: 130 },
+                      { models: 3, points: 195 },
+                    ],
+                  },
+                ],
+              },
+              {
                 id: 'host.priest',
                 name: 'Priest',
                 tiers: [
@@ -2719,7 +2734,13 @@ describe('an option price a catalogue pick shows on the current rules version', 
   const ids = {
     books: { cat: 'host', ally: 'ally' },
     detachments: { guard: 'host.guard', wall: 'host.wall' },
-    units: { captain: 'host.captain', retinue: 'host.retinue', priest: 'host.priest', 'ally/priest': 'ally.priest' },
+    units: {
+      captain: 'host.captain',
+      retinue: 'host.retinue',
+      priest: 'host.priest',
+      'ally/priest': 'ally.priest',
+      guardians: 'host.guardians',
+    },
     enhancements: {
       'host.guard/banner': 'host.guard.banner',
       'host.guard/retinue-banner': 'host.guard.banner',
@@ -2731,6 +2752,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
     captain: 'Captain',
     retinue: 'Retinue',
     priest: 'Priest',
+    guardians: 'Guardians',
     banner: 'Banner',
     'retinue-banner': 'Banner',
     'wall-banner': 'Banner',
@@ -2790,6 +2812,40 @@ describe('an option price a catalogue pick shows on the current rules version', 
             },
           ],
           selectionEntryGroups: [enhancements('retinue-enhancements', [['retinue-banner', 'Banner']])],
+        },
+        {
+          // Its size is a choice of composition, each holding its models, as the Allarus Custodians' is.
+          id: 'guardians',
+          name: 'Guardians',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'guardians-composition',
+              name: 'Unit Composition',
+              defaultSelectionEntryId: 'guardians-2',
+              constraints: [
+                { id: 'composition-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'composition-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [2, 3].map((models) => ({
+                id: `guardians-${models}`,
+                name: `${models} models`,
+                type: 'upgrade' as const,
+                costs: pointsCost(models * 130),
+                selectionEntries: [
+                  {
+                    id: `guardians-${models}-guardian`,
+                    name: 'Guardian',
+                    type: 'model' as const,
+                    constraints: [
+                      { id: `guardians-${models}-min`, type: 'min' as const, value: models, field: 'selections', scope: 'parent' },
+                      { id: `guardians-${models}-max`, type: 'max' as const, value: models, field: 'selections', scope: 'parent' },
+                    ],
+                  },
+                ],
+              })),
+            },
+          ],
         },
         {
           id: 'priest',
@@ -2855,6 +2911,10 @@ describe('an option price a catalogue pick shows on the current rules version', 
     ['VS Data does not price', 'priest-censer'],
   ])('shows an item %s at nothing, as the charge adds nothing', (_, option) => {
     expect(shownAndCharged([], { entryId: 'priest' }, 'priest-arms', option)).toEqual({ shown: 0, charged: 0 })
+  })
+
+  it('shows a size option at the difference between its size’s cost row and the size it replaces', () => {
+    expect(shownAndCharged([], { entryId: 'guardians' }, 'guardians-composition', 'guardians-3')).toEqual({ shown: 65, charged: 65 })
   })
 
   it('shows a later copy’s item at what it adds to that copy’s charge', () => {
