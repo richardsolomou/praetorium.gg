@@ -6,9 +6,11 @@ import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { boundedBytes } from '../src/server/boundedBody'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { spacetimeDatabaseUrl } from '../src/server/spacetime'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { frozenArmyRules, retiredFieldedCatalogueId } from '../src/shared/frozenArmyRules'
+import { completeSteps } from '../src/shared/steps'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { requiredEnv } from './lib/requiredEnv'
 
@@ -73,6 +75,8 @@ const editions = catalogueEditionLoaders(
   () => snapshot.catalogue,
   () => snapshot.rules,
 )
+// Only the current version's summaries outlast the drop; a frozen card without one shows its name, cost and timing.
+const lastingSummaries = completeSteps(vsDataSummariesSteps(path.resolve(directory), []))?.unitsIn(null).abilities ?? {}
 for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
   let froze = false
   const commands = await rows(
@@ -117,7 +121,7 @@ for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
     if (!z.object({ changed: z.boolean() }).parse(JSON.parse(z.string().parse(answer))).changed) continue
     count(edition, catalogueEditionId(built.catalogueId) ? 'frozen' : 'plainFrozen')
     totals.stratagems += frozen.stratagems.length
-    totals.summarized += frozen.stratagems.filter((stratagem) => stratagem.vsDataId).length
+    totals.summarized += frozen.stratagems.filter((stratagem) => stratagem.vsDataId && lastingSummaries[stratagem.vsDataId]).length
   }
   if (froze) totals.battles++
 }
@@ -126,7 +130,7 @@ for (const [edition, counts] of [...byEdition].sort(([left], [right]) => left.lo
     `${edition}: ${counts.frozen} frozen, ${counts.plainFrozen} frozen from a plain book ID, ${counts.alreadyFrozen} already frozen, ${counts.unresolved} whose catalogue this snapshot lacks, ${counts.current} left as current`,
   )
 console.log(
-  `${totals.battles} battles on a retired rules version; ${totals.summarized} of ${totals.stratagems} newly frozen Stratagems keep a summary`,
+  `${totals.battles} battles on a retired rules version; ${totals.summarized} of ${totals.stratagems} newly frozen Stratagems keep a summary after the drop`,
 )
 // An army left unfrozen loses its rules when its version leaves, so the run fails rather than letting the drop go ahead.
 if ([...byEdition.values()].some((counts) => counts.unresolved > 0)) process.exitCode = 1
