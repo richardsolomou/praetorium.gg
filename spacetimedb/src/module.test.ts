@@ -4943,6 +4943,12 @@ describe('lists converted from a retired rules version', () => {
     expect(convert(h, Number(stored(h).updatedAt) - 1)).toEqual({ converted: 0, skipped: 1 })
   })
 
+  it('never converts a list twice', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(convert(h, Number(stored(h).updatedAt))).toEqual({ converted: 0, skipped: 1 })
+  })
+
   it('forgets what the move changed with the list', () => {
     const h = setup()
     convert(h, Number(stored(h).updatedAt))

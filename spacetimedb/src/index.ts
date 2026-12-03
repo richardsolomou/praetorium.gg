@@ -4342,8 +4342,9 @@ export const replaceRosterPointsMarks = spacetime.procedure({ revision: t.string
 
 /**
  * Writes lists a script moved from a retired rules version to the current one, each with what its notice names. A list
- * edited, moved or deleted since the script read it is skipped, for a later run to convert as it is then; a batch commits
- * as one transaction, so one sent again finds every row it wrote already moved on and changes nothing.
+ * edited, moved or deleted since the script read it is skipped, for a later run to convert as it is then, and so is one
+ * converted before, whose notice keeps what its first move changed; a batch commits as one transaction, so one sent again
+ * changes nothing.
  */
 export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t.string(), (ctx, input) =>
   operatorTx(ctx, (tx) => {
@@ -4352,6 +4353,7 @@ export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t
     for (const row of rows) {
       const current = tx.db.rosters.id.find(row.rosterId)
       if (current?.userId !== row.userId || current.updatedAt !== BigInt(row.updatedAt)) continue
+      if (tx.db.rosterConversions.rosterId.find(row.rosterId)) continue
       const now = nowMs(tx)
       // A new version also stops the save date reading the plain book ID as the retired rules it was saved under.
       tx.db.rosters.id.update({
@@ -4364,7 +4366,7 @@ export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t
         updatedAt: nextVersion(current, now),
       })
       const { record } = row
-      const conversion = {
+      tx.db.rosterConversions.insert({
         rosterId: row.rosterId,
         userId: row.userId,
         convertedAt: now,
@@ -4373,9 +4375,7 @@ export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t
         dispositionBefore: record.dispositionBefore ?? undefined,
         dispositionAfter: record.dispositionAfter ?? undefined,
         repick: JSON.stringify(record.repick),
-      }
-      if (tx.db.rosterConversions.rosterId.find(row.rosterId)) tx.db.rosterConversions.rosterId.update(conversion)
-      else tx.db.rosterConversions.insert(conversion)
+      })
       touchProduct(tx, row.userId, 'rosters')
       touchBorrowers(tx, row.rosterId)
       if (current.visibility !== 'private') touchPublic(tx, 'rosters')
