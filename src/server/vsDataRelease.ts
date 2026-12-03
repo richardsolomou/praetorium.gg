@@ -8,6 +8,8 @@ import path from 'node:path'
 import { z } from 'zod'
 import {
   vsDataAttributionSchema,
+  vsDataCitationSchema,
+  vsDataSourceSchema,
   vsDataMissionPackSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
@@ -61,8 +63,11 @@ type IdentityEntry = z.infer<typeof identitySchema>['entries'][number]
 const recordSchema = refSchema.extend({
   rulesVersion: z.object({ update: z.string() }),
   attribution: vsDataAttributionSchema.optional(),
+  source: vsDataSourceSchema.optional(),
   data: z.object({
     summary: z.string().min(1),
+    citations: z.array(vsDataCitationSchema).optional(),
+    provisional: z.boolean().optional(),
     summarySpans: z
       .array(z.object({ start: z.number().int(), end: z.number().int(), bold: z.literal(true).optional(), target: refSchema.optional() }))
       .optional(),
@@ -740,13 +745,17 @@ export function compactVsDataRelease(directory: string, file: string) {
         ),
       ).values(),
     ],
-    records: records.map(({ kind, id, data }) => ({
+    // Each summary keeps the official source and publications it was checked against, and whether it has none yet.
+    records: records.map(({ kind, id, source, data }) => ({
       kind,
       id,
       summary: data.summary,
       spans: data.summarySpans ?? [],
       questions: (data.interpretation ?? []).map(({ question }) => question),
       ...(data.parts ? { parts: data.parts } : {}),
+      ...(source ? { source } : {}),
+      ...(data.citations?.length ? { citations: data.citations } : {}),
+      ...(data.provisional ? { provisional: true as const } : {}),
     })),
   }
   const effects: VsDataEffectsFile = {
