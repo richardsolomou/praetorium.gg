@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
-import { referenceCorpusCooperatively, referenceCorpusFor, referenceDocument } from './referenceCorpus'
+import { referenceCorpusCooperatively, referenceCorpusFor, referenceDocument, referenceDocumentMarkdown } from './referenceCorpus'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { LoadedRules } from '../shared/rules'
 import { bookOf, card, withCards } from './catalogue.fixtures'
@@ -115,6 +115,54 @@ it('includes a rule’s cost in its retrievable text', () => {
   const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null })!.documents[0]!
 
   expect(document.sections[0]?.text).toBe('1.1\n2 CP')
+})
+
+// A `rule:` reference id made before VS Data outlined the documents may name its document by its Game Datacards id.
+it('finds a rule by the Game Datacards id its document had', () => {
+  const source = canonical('one', 'Move')
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({
+      ...source,
+      ruleDocuments: [{ ...source.ruleDocuments[0]!, id: 'chapter-approved', slug: 'chapter-approved' }],
+    }),
+    catalogue: () => null,
+    rules: () => null,
+  })!
+
+  expect(referenceDocument(corpus, 'rule:0f10beea-e594-4a21-9c0a-67d59f07ccce:1.1')?.id).toBe('rule:chapter-approved:1.1')
+})
+
+it('tells an agent reading Markdown what a summary was checked against, and that a provisional one was not', () => {
+  const document: ReferenceDocument = {
+    id: 'rule:core:1.1',
+    kind: 'rule',
+    title: 'Move',
+    faction: null,
+    url: '/rules/core/movement#1.1',
+    revisions: {},
+    attribution: [],
+    sections: [
+      {
+        id: 'checked',
+        title: 'Checked',
+        text: '1.1',
+        url: '/rules/core/movement#1.1',
+        ruleSummary: { text: 'Move one unit.', source: { title: 'Faction Pack', url: 'https://example.com/pack.pdf', page: '3' } },
+      },
+      {
+        id: 'unchecked',
+        title: 'Unchecked',
+        text: '1.2',
+        url: '/rules/core/movement#1.2',
+        ruleSummary: { text: 'Hold.', provisional: true },
+      },
+    ],
+  }
+  const markdown = referenceDocumentMarkdown(document)
+  expect([
+    markdown.includes('Checked against: Faction Pack, page 3 (https://example.com/pack.pdf)'),
+    markdown.includes('Provisional:'),
+  ]).toEqual([true, true])
 })
 
 it('finds a rule by the id its former address gave it', () => {

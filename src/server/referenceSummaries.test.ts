@@ -113,7 +113,22 @@ it('serves a Stratagem’s summary in its parts in place of its words', () => {
   }
   const text = `**When:** ${parts.when}\n\n**Target:** ${parts.target}\n\n**Effect:** ${parts.effect}\n\n**Restrictions:** ${parts.restrictions}`
   const { section } = agentAnswer(text, { parts })
-  expect(section.ruleSummary).toEqual({ text, ...parts })
+  const { source: _source, citations: _citations, ...wording } = section.ruleSummary!
+  expect(wording).toEqual({ text, ...parts })
+})
+
+// An agent credits a summary as a page does: by the official source it was checked against and the publications it cites.
+it('serves a summary with the official source and citations it was checked against, and whether it is provisional', () => {
+  const { section } = agentAnswer('Pick one of your units to hit more often this phase.', { provisional: true })
+  expect({
+    source: section.ruleSummary?.source,
+    citations: section.ruleSummary?.citations,
+    provisional: section.ruleSummary?.provisional,
+  }).toEqual({
+    source: { title: 'An app build' },
+    citations: [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }],
+    provisional: true,
+  })
 })
 
 it('never serves a summary that repeats the official text', () => {
