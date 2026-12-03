@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions, type CombatPhase } from '../src/core/combat'
 import type { CombatAdjustments } from '../src/core/combatAdjustments'
 import { combatMatchup, noExclusions, resolveCombatRequest, type CombatantSnapshot } from '../src/core/combatMatchup'
-import { unquotedLabel } from '../src/core/combatReading'
+import { unquotedLabel, type CombatFacts } from '../src/core/combatReading'
 import {
   combatDamageStateSelections,
   combatRuleAppliesTo,
@@ -305,7 +305,8 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
         .flatMap((choice) => choice.options)
         .find((candidate) => candidate.name === 'Artificer Armour')
       if (!option || !('combat' in option)) return undefined
-      return Boolean(option.combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? [])))
+      const combat = option.combat as CombatFacts | null | undefined
+      return Boolean(combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? [])))
     }
     expect({
       read: artificerArmour(snapshot.catalogue),
