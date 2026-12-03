@@ -7,10 +7,14 @@ import type { FrozenArmyRules } from '../../../core/commands'
 import type { Army, Side } from '../../sides'
 import { ArmyThreats } from './ArmyThreats'
 
+const reads = vi.hoisted(() => ({ datasheets: (): Promise<unknown> => Promise.resolve([]), editions: ['mfm-1-6'] }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {} } }))
-// The datasheets never load, as offline once a retired rules version has left the device's download.
 vi.mock('../../queries', () => ({
-  combatantDatasheetsQuery: () => ({ queryKey: ['datasheets'], queryFn: () => Promise.reject(new Error('unavailable')), retry: false }),
+  combatantDatasheetsQuery: () => ({ queryKey: ['datasheets'], queryFn: reads.datasheets, retry: false }),
+  factionIndexQuery: () => ({
+    queryKey: ['faction-index'],
+    queryFn: async () => ({ factions: reads.editions.map((edition) => ({ id: `${edition}~faction`, edition: { id: edition } })) }),
+  }),
 }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -20,8 +24,19 @@ const frozenRules: FrozenArmyRules = {
   keywordRules: [],
   dataslate: null,
 }
+const RETIRED = "The datasheets for this army's retired rules version are no longer available."
+const RETRY = 'The datasheets could not be loaded. Try again shortly.'
 
-async function threatsText(frozen: boolean) {
+async function threatsText({
+  frozen = true,
+  datasheets,
+  editions,
+}: {
+  frozen?: boolean
+  datasheets: () => Promise<unknown>
+  editions: string[]
+}) {
+  Object.assign(reads, { datasheets, editions })
   const container = document.createElement('div')
   document.body.replaceChildren(container)
   const root = createRoot(container)
@@ -50,7 +65,7 @@ async function threatsText(frozen: boolean) {
   } as unknown as Army
   await act(async () =>
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ArmyThreats army={army} side={{ index: 1 } as Side} />
       </QueryClientProvider>,
     ),
@@ -62,9 +77,19 @@ async function threatsText(frozen: boolean) {
   return text
 }
 
-it('tells a retired army apart from a read that may work later when its datasheets fail', async () => {
-  const retired = await threatsText(true)
-  expect(retired).toContain("The datasheets for this army's retired rules version are no longer available.")
-  expect(retired).not.toContain('Try again')
-  expect(await threatsText(false)).toContain('The datasheets could not be loaded. Try again shortly.')
+const failing = () => Promise.reject(new Error('timed out'))
+
+it('keeps offering a retry while the frozen army’s rules version is still served', async () => {
+  const text = await threatsText({ datasheets: failing, editions: ['retired', 'mfm-1-6'] })
+  expect([text.includes(RETRY), text.includes(RETIRED)]).toEqual([true, false])
 })
+
+it('says the version is gone once the faction index proves it, even when the read answers with nothing', async () => {
+  for (const datasheets of [failing, () => Promise.resolve([null])]) {
+    const text = await threatsText({ datasheets, editions: ['mfm-1-6'] })
+    expect([text.includes(RETIRED), text.includes('Try again')]).toEqual([true, false])
+  }
+})
+
+it('never calls a live army’s failed read final', async () =>
+  expect(await threatsText({ frozen: false, datasheets: failing, editions: ['mfm-1-6'] })).toContain(RETRY))
