@@ -62,6 +62,14 @@ it('reports the formation a unit was set to', async () => {
   expect(submitted()).toMatchObject({ formation: 'deep-strike' })
 })
 
+it.each([90, null])('reports the chess clock limit a battle is set up with: %s', async (clockLimitMinutes) => {
+  const command = { kind: 'configure-battle', limit: 2000, clockLimitMinutes } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(submitted()).toMatchObject({ clock_limit_minutes: clockLimitMinutes })
+})
+
 it('marks an action recorded against an earlier phase', async () => {
   const missed = { round: 1, turn: 'player', phase: 'command' } as const
   await captureBattleCommand('player', 'battle-id', { kind: 'adjust-cp', playerId: 'player', delta: 1, missed }, appended, 1, 'direct')
@@ -133,10 +141,12 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     { name: 'List', text: '', id: 'deleted', built: {} },
     { name: 'List', text: '', id: 'alone' },
   ]
+  // An organizer fixed the clock, so the start says so beside its limit.
   const view = {
-    settings: { playerCount: 4, limit: 2000, manual: false },
+    settings: { playerCount: 4, limit: 2000, manual: false, clockLimitMinutes: 90 },
     players: rosters.map((roster, at) => ({ id: `player-${at}`, automated: false, roster })),
     sealedEventToken: null,
+    clockFixed: true,
     round: 1,
   } as unknown as BattleView
 
@@ -159,6 +169,8 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     sealed_event: false,
     refereed: false,
     round: 1,
+    clock_limit_minutes: 90,
+    clock_fixed: true,
     saved_armies: 2,
     variant_armies: 1,
     armies_with_variants: 1,
