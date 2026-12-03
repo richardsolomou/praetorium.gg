@@ -30,7 +30,7 @@ import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, own
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
-import { unavailableRosterSelections } from '../core/rosterSelections'
+import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
@@ -1144,12 +1144,10 @@ function calculateRoster(
     )
   // A saved selection the data no longer defines is reported once, with its reset, rather than again as a rule not checked.
   const resetNotes = new Set(
-    savedChanges.flatMap((change) =>
-      'unavailable' in change
-        ? (change.unavailable ?? []).flatMap((problem) =>
-            [problem.optionId, problem.key?.split('/').at(-1)].flatMap((id) => (id ? [unknownSelectionNote(id)] : [])),
-          )
-        : [],
+    savedChanges.flatMap((change: { unavailable?: readonly UnavailableSelection[] }) =>
+      (change.unavailable ?? []).flatMap((problem) =>
+        [problem.optionId, problem.key?.split('/').at(-1)].flatMap((id) => (id ? [unknownSelectionNote(id)] : [])),
+      ),
     ),
   )
   const unreset = (note: string) => !resetNotes.has(note)
