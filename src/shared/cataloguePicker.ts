@@ -326,13 +326,14 @@ function* listUnits(
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
   for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
     if ((unit.data.legends && !nonMatchedPlay) || refused.has(id)) continue
+    const ally = alliedSource(loaded, catalogueId, id)
     found.push({
       id,
       name: vsUnitName(unit),
       group: shelfOfNames(unit.data.keywords),
       keywords: undefined,
-      alliedFaction: null,
-      alliedOrder: -1,
+      alliedFaction: ally ?? null,
+      alliedOrder: ally ? (orders.get(ally) ?? Number.MAX_SAFE_INTEGER) : -1,
     })
     yield
   }

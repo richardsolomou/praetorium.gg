@@ -1,27 +1,28 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { unitsIn } from '../src/shared/cataloguePicker'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { pickerUnitsFor } from '../src/shared/pickerUnits'
+import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 
 /**
  * Report-only, for P07c: the allies every book's unit picker shows, in the order players see them, each by its entry ID,
- * name and the source it is shown under, so two checkouts can be compared. It reads the picker's final output with
- * Legends and Crucible shown (`unitsIn`). Run it on the base checkout with `--out`, then on the branch with that file as
- * `--against`, from the same catalogue directory. A base checkout without this script takes a copy of it in its
- * `scripts/` directory: it reads only `unitsIn`, which both sides have. Prints JSON and writes only `--out`.
+ * name and the source it is shown under, so two checkouts can be compared. It reads what the builder's picker is served
+ * (`pickerUnitsFor`: Legends and Crucible shown, the units no list may take left out, sources by their display names).
+ * Run it on the base checkout with `--out`, then on the branch with that file as `--against`, from the same catalogue
+ * directory. A base checkout without this script takes a copy of it in its `scripts/` directory: it reads only
+ * `pickerUnitsFor`, which both sides have. Prints JSON and writes only `--out`.
  *
  *   pnpm exec tsx scripts/vsAllyParity.ts [catalogue directory] [--out <file>] [--against <file>]
  */
 const { values, positionals } = parseArgs({ options: { out: { type: 'string' }, against: { type: 'string' } }, allowPositionals: true })
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const { catalogue: loaded } = loadSnapshot(directory)
+const { catalogue: loaded, rules } = loadSnapshotWithRules(directory)
 
 type Ally = { id: string; name: string; source: string }
 type Shown = Record<string, Ally[]>
 const shown: Shown = {}
 for (const [book, { name }] of loaded.index.catalogues) {
-  const allies = unitsIn(loaded, book, '', { nonMatchedPlay: true }).flatMap((unit) =>
+  const allies = pickerUnitsFor(loaded, rules, book, '').flatMap((unit) =>
     unit.alliedFaction ? [{ id: unit.id, name: unit.name, source: unit.alliedFaction }] : [],
   )
   if (allies.length) shown[name] = allies

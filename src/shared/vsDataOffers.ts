@@ -3,7 +3,7 @@ import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import { unitCostRows } from '../core/vsDataPoints'
-import { vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
+import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
 import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
@@ -94,8 +94,9 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
 export const vsUnitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} [Legends]` : unit.name)
 
 /**
- * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, each by the `vs:`
- * entry ID a list holds it by; none where VS Data cannot place the book.
+ * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, and on the current
+ * rules version the allies its faction record names that none of the book's datasheets reads as, each by the `vs:` entry
+ * ID a list holds it by; none where VS Data cannot place the book.
  */
 export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
@@ -115,12 +116,17 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const data = loaded.vsRoster
   const placed = vsDataBook(data, catalogueId)
   if (!data || !placed) return []
-  const { definitions, own } = placed
-  return Object.entries(data.units).flatMap(([entryId, id]) => {
+  const { definitions, own, record } = placed
+  // On the current rules version, an ally the faction record names that none of the book's datasheets reads as is held
+  // under its own ID in the book, as `vsRosterData` keys it.
+  const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
+  const allied = new Set(loaded.vs ? (record.allies ?? []).flatMap((ally) => ally.units) : [])
+  return Object.entries(data.units).flatMap(([key, id]) => {
+    const entryId = key.startsWith(scoped) ? key.slice(scoped.length) : key
     const unit = isVsOnlyEntry(entryId) && id ? definitions.get('unit', id) : undefined
     const offered =
       unit &&
-      own.has(unit.data.faction) &&
+      (key === entryId ? own.has(unit.data.faction) : allied.has(unit.id)) &&
       !definitions.unavailable.has(unit.id) &&
       definitions.modelsOf(unit.id).length &&
       unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
@@ -188,7 +194,7 @@ export function vsDataRefusedUnits(
 ) {
   const refused = vsDataRefused(loaded, list.catalogueId, list.detachmentIds)
   return units.flatMap((unit) =>
-    refused.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: 'cannot be taken by this army' }] : [],
+    refused.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: ARMY_REFUSAL }] : [],
   )
 }
 
@@ -199,6 +205,6 @@ export function vsDataRefusedUnits(
 export function vsDataUnofferedAllies(loaded: LoadedCatalogue, catalogueId: string, units: readonly { entryId: string; name: string }[]) {
   const unoffered = vsDataOffer(loaded, catalogueId)?.unofferedAllies
   return units.flatMap((unit) =>
-    unoffered?.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: 'cannot be taken by this army' }] : [],
+    unoffered?.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: ARMY_REFUSAL }] : [],
   )
 }
