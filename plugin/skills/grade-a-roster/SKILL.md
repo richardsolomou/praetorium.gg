@@ -7,7 +7,7 @@ description: Grade a Warhammer 40,000 army list with Praetorium, explain what it
 
 ## What the grade can and can't say
 
-The headline is a coverage grade: which jobs a list can do (board control, mobility, damage and durability), measured by the simulator at full strength with passive rules only. Detachment rules are rarely passive, so grades rarely tell detachments apart. They don't measure how strong the list is. `weights` says how the scores combine: every scored measure counts the same within its category, every category the same overall, and the overall stays between the weakest and strongest category.
+The headline is a coverage grade: which jobs a list can do (board control, mobility, damage and durability), measured by the simulator at full strength with passive rules only. Detachment rules are rarely passive, so grades rarely tell detachments apart. They don't measure how strong the list is. `weights` says how the scores combine: every scored measure counts the same within its category, every category the same overall, and the overall stays between the weakest and strongest category. The weights apply to percentiles before they become the scores shown, so averaging the shown scores won't give the overall.
 
 Each unit's `rules` says what its numbers include: `applied`, `off` (with why: a stratagem, another unit's ability, or a condition) and `unsupported`, which the simulator can't model, such as healing and returning models. Name an `off` or `unsupported` rule when a conclusion depends on it.
 
@@ -16,7 +16,7 @@ Praetorium checked them against tournament games where both lists were known:
 - The players decided far more than the lists did.
 - The overall grade went with winning only slightly.
 - Of the list measures, more units and an even spread of points went with winning most, by about 5 points of win rate for a typical difference.
-- Fielding more of the units the army's winning lists share went with winning by about 3 points.
+- Fielding more of the units the army's winning lists share went with winning by about 3 points, measured across the whole army's lists, not within one detachment.
 - A missing damage target did not go with losing, and neither did being out-damaged in the simulator.
 
 Those games were 2,000-point lists. At any other battle size, `calibration.lists` is `drawn`: the list is placed among lists drawn from 2,000-point tournament lists, and nothing shows that more units or an even spread win at that size. Say so before you report a grade, and weigh those two measures as untested.
@@ -25,9 +25,9 @@ So never call a list competitive or weak from its grade, and never present a gra
 
 Judge a list against its own army's shape. An elite army fields few units that take a big commitment to remove, and a horde fields many fragile ones. Missions rarely need every objective. More units, or enough to hold every objective, is never a goal on its own.
 
-A character joined to a unit counts inside that unit, so its buffs never show as its own job. What it adds is in its unit's `attached` instead: for each target, the share of one target the unit takes in a turn with it and without it, and the share of the unit's wounds a volley takes with it and without it.
+A character joined to a unit counts inside that unit, so its buffs never show as its own job. What it adds is in its unit's `attached` instead: for each target, the share of one target the unit takes in a turn with it and without it, and `volley`, the share of the unit's wounds a volley takes with it (`lostWith`) and without it (`lostWithout`), where lower survives better.
 
-A unit's `jobs` credit it with each target it takes half of alone, and with "Helps with" each one it takes a fifth of, so a unit that finishes what another starts still shows. `shares` gives the exact shares, and `per100Points` what its points buy. `wargearLeftOut` names free wargear the unit leaves off and what it would change. Leaving it off can be a deliberate trade-off, such as a faster unit with a worse save.
+A unit's `jobs` credit it with each target it takes half of alone, and with "Helps with" each one it takes a fifth of, so a unit that finishes what another starts still shows. `shares` gives the exact shares, and `per100Points` what its points buy: damage, and a `durability` index that is higher for a unit harder to remove, not a count of volleys. `wargearLeftOut` names free wargear the unit leaves off and what it would change. Leaving it off can be a deliberate trade-off, such as a faster unit with a worse save.
 
 Be straight with the player. Base every judgement of a unit or the list on a number from a tool, and lead with what the list lacks. If the player disagrees without new information, keep your assessment and explain it again rather than softening it. If they built the list for fun, for theme or from the models they own, judge it against that goal. Say where it departs from what wins rather than pretending it doesn't.
 
@@ -42,12 +42,12 @@ You write the assessment from Praetorium’s evidence. The player’s plan, the 
 
 ## Compare it with winning lists
 
-`grade_roster`'s `tournament` sets the list beside its army's top-four lists. Report facts, not a verdict:
+`grade_roster`'s `tournament` sets the list beside its army's top-four lists, the cohort `cohort` names. Report facts, not a verdict:
 
 - `cohort`: which lists: those with the list's exact detachments, those sharing one of them, or the whole faction.
 - `stapleShare`: how much of its points are in datasheets at least 3 in 10 of those lists field.
 - `leftOut`: the staples it does without.
-- `unproven`: the datasheets it takes that no winning list fields.
+- `unproven`: the datasheets it takes that no list in that cohort fields. One may still win with another detachment.
 
 For their detachments and shapes, and to read one, call `list_winning_lists` and `get_winning_list`. Always say how many lists the comparison rests on (`lists`). Departing from the staples is fine when there is a reason; ask for it, or give one.
 
