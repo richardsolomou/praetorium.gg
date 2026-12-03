@@ -3,6 +3,7 @@ import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogu
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
+import { calculateRosterPrice } from '../shared/pricing'
 import { offeredDetachments, vsDataRefusedUnits } from '../shared/vsDataOffers'
 import { points, shelfOf, system } from './catalogue.fixtures'
 
@@ -84,6 +85,7 @@ const book: Partial<Catalogue> = {
 }
 // A Titan book none of whose datasheets VS Data reads as its own, as Titanicus Traitoris's, holding another army's Detachment.
 const titans: Partial<Catalogue> = {
+  selectionEntries: [datasheet('titan', 'Titan')],
   sharedSelectionEntries: [
     {
       id: 'titan-wrapper',
@@ -139,6 +141,15 @@ describe('the Detachments a book offers under VS Data', () => {
 
   it('offers a Titan army no Detachment even where VS Data cannot place its book', () => {
     expect(offeredDetachments(loaded, 'cat-1')).toEqual([])
+  })
+
+  it('buys a Titan army no Detachment its list holds, and says the army cannot take it', () => {
+    const price = calculateRosterPrice(
+      { catalogueId: 'cat-1', detachmentIds: ['tide'], disposition: null, limit: 2000, units: [] },
+      loaded,
+      null,
+    )!
+    expect([price.detachments, price.detachmentError]).toEqual([[], 'This roster has a detachment, which this army cannot take.'])
   })
 
   it('leaves out a Detachment the release has no record of', () => {
