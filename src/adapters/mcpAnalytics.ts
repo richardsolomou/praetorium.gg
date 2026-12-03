@@ -52,8 +52,8 @@ type McpProperties = McpEvent['properties']
 /**
  * Bounded MCP usage without request or result content: argument names but not their values, and the counts a
  * result declares as its outcome. A call to a tool the server never registered, such as a directory's health
- * probe, is not a tool failure and is dropped. Clients list tools and resources on every reconnect, and nothing
- * reads those events, so they are dropped too.
+ * probe, is not a tool failure and is dropped. So are the events for tool and resource listing requests, which
+ * clients repeat on every connection and nothing reads.
  */
 export function privateMcpEvent(event: McpEvent, toolNames: ReadonlySet<string>) {
   if (!event.event.startsWith('$mcp_') || UNREAD_EVENTS.has(event.event)) return null
