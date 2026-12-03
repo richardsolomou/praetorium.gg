@@ -101,9 +101,12 @@ test('a roster still waiting to sync opens in a new tab and a missing one shows 
 
 test('an offline practice battle and its commands survive reopening and sync together', async ({ page, context }) => {
   test.setTimeout(240_000)
-  const { id: rosterId, operator } = await savedArmy(page, 'Offline battle', { name: 'Flight army' })
+  const { id: rosterId, userId, operator } = await savedArmy(page, 'Offline battle', { name: 'Flight army' })
+  // A list on the current rules may name its book by the plain ID, which the download keeps under the rules version's own.
+  const marines = (await operator.roster('preview-space-marines-gladius'))!
+  await operator.saveRoster({ ...marines, id: crypto.randomUUID(), userId, automaticName: false, name: 'Plain marines', now: Date.now() })
   // A battle starts on the server as a draft, so only its setup and play happen offline.
-  const url = await practiceBattle(page, 'Flight army')
+  const url = await practiceBattle(page, 'Flight army', { opponentRoster: 'Plain marines' })
   const token = lastPathSegment(url)
   await waitForOfflineApp(page)
   // Offline play refuses to continue from a saved history older than the screen, so it must catch up first.
@@ -129,6 +132,7 @@ test('an offline practice battle and its commands survive reopening and sync tog
   await reopened.goto(url)
   await expect(reopened.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'Units: Flight army' }).first()).toBeVisible()
+  await expect(reopened.getByRole('button', { name: 'Units: Plain marines' }).first()).toBeVisible()
   expect((await operator.battleByToken(token))!.log).toHaveLength(served)
   await context.setOffline(false)
   await reopened.evaluate(() => window.dispatchEvent(new Event('online')))
