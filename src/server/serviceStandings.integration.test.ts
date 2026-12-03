@@ -91,18 +91,16 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     fresh = await freshDatabase()
     // Medals are read only for players with an account.
     const at = new Date(NOW)
-    await fresh.database
-      .insert(user)
-      .values(
-        [ALICE, BOB, CAROL, DAVE].map((id) => ({
-          id,
-          name: id,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: at,
-          updatedAt: at,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      [ALICE, BOB, CAROL, DAVE].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    )
     // The store stamps what it records with the server clock, so only Date is faked and the database driver's timers still run.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
