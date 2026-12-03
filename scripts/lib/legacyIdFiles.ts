@@ -27,13 +27,14 @@ export function mergeLegacyIds(
   const allegiances = { ...frozen.allegiances }
   for (const [id, current] of foundAllegiances) {
     const held = allegiances[id]
-    // A rules version's own key reads its bare ID where it holds none of its own.
-    if (frozen.ids[id] === undefined && frozen.ids[id.slice(id.indexOf('~') + 1)] === undefined)
-      throw new Error(`${section}: ${id} has an allegiance but no ID`)
     if (held !== undefined && held !== current)
       throw new Error(`${section}: ${id} is frozen with allegiance ${held}; this run names ${current}`)
     allegiances[id] = current
   }
+  // A rules version's own key reads its bare ID where it holds none of its own.
+  for (const id of Object.keys(allegiances))
+    if (frozen.ids[id] === undefined && frozen.ids[id.slice(id.indexOf('~') + 1)] === undefined)
+      throw new Error(`${section}: ${id} has an allegiance but no ID`)
   return {
     section,
     frozen: { ...frozen, ids: byKey(frozen.ids), ...(Object.keys(allegiances).length ? { allegiances: byKey(allegiances) } : {}) },

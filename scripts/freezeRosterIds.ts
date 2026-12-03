@@ -10,8 +10,7 @@ import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { mergeLegacyIds, writeLegacyIds } from './lib/legacyIdFiles'
-import { idsIn } from '../src/shared/vsDataPoints'
-import rawDatasheetNames from '../catalogue/legacy-ids/datasheet-names.json' with { type: 'json' }
+import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 
 /**
  * Adds to `catalogue/legacy-ids/` the VS Data ID of every book, Detachment, datasheet and Enhancement ID a saved roster
@@ -238,8 +237,6 @@ const found = Object.fromEntries(SECTIONS.map((section) => [section, [] as (read
   (readonly [string, string])[]
 >
 const missing = new Set<string>()
-/** Each rules version's datasheet names, keyed as `idsIn` reads the version. */
-const namesOf = new Map<string | null, Map<string, string>>()
 const byName = new Set<string>()
 const composition = readCatalogueComposition(catalogueDirectory)
 if (!composition) throw new Error(`${catalogueDirectory} has no catalogue composition`)
@@ -256,8 +253,6 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
     continue
   }
   const vs = readRelease(release)
-  const names = new Map<string, string>()
-  namesOf.set(entry.base ? null : entry.edition.id, names)
   const loaded = loadCatalogue(editionDirectory(catalogueDirectory, entry), entry.edition)
   if (!loaded) throw new Error(`${entry.edition.id} has no catalogue`)
   const { index } = loaded
@@ -352,7 +347,6 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
       const target = targetOf(definition, index.definitions)
       const name = nameOf(definition, index.definitions)
       const unit = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
-      names.set(datasheet, name)
       if (unit) {
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
@@ -498,48 +492,41 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   base ??= read
   console.log(`${entry.edition.id}: read`)
 }
-const frozenNames: Record<string, string[] | undefined> = rawDatasheetNames.names
-/**
- * The keys through which a Legends or Crucible datasheet reads as the unit an untagged datasheet of the same rules version
- * reads as, whichever key each falls back to (`idsIn`, a book's key alike). Elsewhere catalogue tags and VS Data's own
- * flags disagree both ways in older versions, so a tag alone decides nothing.
- */
-function collisions(units: Readonly<Record<string, string>>) {
-  return [...namesOf].flatMap(([version, names]) => {
-    const read = [...idsIn(units, version)].flatMap(([key, unit]) => {
-      const datasheet = key.slice(key.indexOf('/') + 1)
-      const name = names.get(datasheet) ?? (frozenNames[`${version}~${datasheet}`] ?? frozenNames[datasheet])?.join(' ')
-      const stored = version && units[`${version}~${key}`] !== undefined ? `${version}~${key}` : key
-      return name ? [{ key: stored, unit, name, tagged: /\[(legends|crucible)\]/i.test(name) }] : []
-    })
-    const untagged = new Set(read.flatMap(({ tagged, unit }) => (tagged ? [] : [unit])))
-    return read.filter(({ tagged, unit }) => tagged && untagged.has(unit))
-  })
-}
-// A colliding key this run would add is left out; one already frozen can't be, so the run stops before writing anything.
+// Every rules version is checked, those without a release here included, since each reads the bare keys.
+const versions = collisionVersions(catalogueDirectory)
 const held = mergeLegacyIds('units', []).frozen.ids
-const refused = new Set(
-  collisions({ ...held, ...Object.fromEntries(found.units) }).flatMap(({ key, unit, name }) => {
-    if (held[key] !== undefined) return []
+const stripped = (key: string) => key.slice(key.indexOf('~') + 1)
+/**
+ * A colliding key this run would add is left out, until leaving keys out exposes no new collision: a rules version's
+ * dropped key falls back to the bare one, which can collide in turn. An already frozen key can't be left out, so a
+ * collision through one stops the run below, before anything is written.
+ */
+const refused = new Set<string>()
+for (;;) {
+  const units = { ...held, ...Object.fromEntries(found.units.filter(([key]) => !refused.has(key))) }
+  const fresh = taggedCollisions(units, versions).collisions.filter(({ key }) => held[key] === undefined && !refused.has(key))
+  if (!fresh.length) break
+  for (const { key, unit, name } of fresh) {
+    refused.add(key)
     missing.add(`unit ${key} ${name} (reads as ${unit}, as an untagged datasheet does)`)
-    return [key]
-  }),
+  }
+}
+const kept = new Map(found.units.filter(([key]) => !refused.has(key)))
+// An allegiance follows its own key, else a rules version's falls back to the bare one: neither may be a dropped key.
+const keptAllegiances = foundAllegiances.filter(
+  ([key]) => !refused.has(key) && (kept.has(key) || held[key] !== undefined || !refused.has(stripped(key))),
 )
 console.log(`${byName.size} units matched by name`)
 for (const line of [...byName].toSorted()) console.log(`  ${line}`)
 console.log(`${missing.size} IDs without a VS Data match`)
 for (const line of [...missing].toSorted()) console.log(`  ${line}`)
 const merged = SECTIONS.map((section) =>
-  section === 'units'
-    ? mergeLegacyIds(
-        section,
-        found.units.filter(([key]) => !refused.has(key)),
-        foundAllegiances.filter(([key]) => !refused.has(key)),
-      )
-    : mergeLegacyIds(section, found[section]),
+  section === 'units' ? mergeLegacyIds(section, kept, keptAllegiances) : mergeLegacyIds(section, found[section]),
 )
 const stuck = new Set(
-  collisions(merged.find(({ section }) => section === 'units')!.frozen.ids).map(({ key, unit, name }) => `${key} ${name}: ${unit}`),
+  taggedCollisions(merged.find(({ section }) => section === 'units')!.frozen.ids, versions).collisions.map(
+    ({ version, key, unit, name }) => `${version ?? 'current'} ${key} ${name}: ${unit}`,
+  ),
 )
 if (stuck.size)
   throw new Error(`these frozen keys read a Legends or Crucible datasheet as an untagged one's unit:\n  ${[...stuck].join('\n  ')}`)

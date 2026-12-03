@@ -7,7 +7,6 @@ import stratagems from '../catalogue/legacy-ids/stratagems.json' with { type: 'j
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import books from '../catalogue/legacy-ids/books.json' with { type: 'json' }
 import units from '../catalogue/legacy-ids/units.json' with { type: 'json' }
-import datasheetNames from '../catalogue/legacy-ids/datasheet-names.json' with { type: 'json' }
 import sources from '../catalogue/sources.json' with { type: 'json' }
 import detachments from '../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import enhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
@@ -17,6 +16,7 @@ import { legacyModelsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
 import { type DefinitionKind, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { idsIn } from '../src/shared/vsDataPoints'
 import { ownUnitInBook } from './lib/bookUnits'
+import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { definedEntries, legacyImportIds, namedByVsLoaders } from '../src/server/legacyNames'
 import { frozenNameIn } from '../src/server/vsDataPoints'
@@ -60,6 +60,31 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
   })
 })
 
+// CI always has a snapshot, so there a missing one fails these instead of skipping them.
+describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')))(
+  'frozen BSData datasheet IDs in every rules version',
+  () => {
+    it('have the construction file of every rules version catalogue/sources.json pins', () => {
+      const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
+      expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+    })
+
+    describe('read as the collision rule allows', () => {
+      let read: ReturnType<typeof taggedCollisions> | undefined
+      const ruled = () => (read ??= taggedCollisions(units.ids, collisionVersions(source)))
+
+      it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as', { timeout: 300_000 }, () => {
+        expect(ruled().collisions.map(({ version, key, name, unit }) => `${version ?? 'current'} ${key} ${name}: ${unit}`)).toEqual([])
+      })
+
+      it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
+        // The 85 profile keys only legacy-profiles and legacy-marine-old name, unnamed in the 7 other rules versions.
+        expect(ruled().unnamed).toHaveLength(595)
+      })
+    })
+  },
+)
+
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
   it('read every datasheet as the unit its rules version’s release aliases it on', () => {
     const disagreements = fs
@@ -91,27 +116,6 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
         })
       })
     expect(disagreements).toEqual([])
-  })
-
-  it('have the construction file of every rules version catalogue/sources.json pins', () => {
-    const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
-    expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
-  })
-
-  it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as, in each rules version', () => {
-    const names: Record<string, string[] | undefined> = datasheetNames.names
-    const collisions = readCatalogueComposition(source)!.editions.flatMap(({ base, edition }) => {
-      const version = base ? null : edition.id
-      // Every key a list of the version can read: its own, then the bare one, each also under a book.
-      const read = [...idsIn(units.ids, version)].flatMap(([key, unit]) => {
-        const datasheet = key.slice(key.indexOf('/') + 1)
-        const name = (names[`${version}~${datasheet}`] ?? names[datasheet])?.join(' ')
-        return name ? [{ key: `${version ?? 'current'} ${key} ${name}: ${unit}`, unit, tagged: /\[(legends|crucible)\]/i.test(name) }] : []
-      })
-      const untagged = new Set(read.flatMap(({ tagged, unit }) => (tagged ? [] : [unit])))
-      return read.flatMap(({ key, tagged, unit }) => (tagged && untagged.has(unit) ? [key] : []))
-    })
-    expect(collisions).toEqual([])
   })
 
   it('give every implied allegiance as one its unit must take in each rules version', () => {
