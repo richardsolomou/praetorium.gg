@@ -93,7 +93,7 @@ function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
       'unavailable' in error && Array.isArray(error.unavailable) ? error.unavailable.map((problem) => problem.pickIndex) : [],
     ),
   )
-  return new Map(
+  return new Map<number, 'unit-retired' | 'choice-retired'>(
     picks.flatMap((_pick, index) =>
       !built.has(index) ? [[index, 'unit-retired'] as const] : changed.has(index) ? [[index, 'choice-retired'] as const] : [],
     ),
