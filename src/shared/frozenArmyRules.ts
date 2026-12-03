@@ -88,18 +88,3 @@ export const frozenFaction = (frozen: FrozenArmyRules) => ({
   ...frozen.faction,
   detachments: frozen.faction.detachments.map((detachment) => ({ ...detachment, referenceRoute: null })),
 })
-
-/**
- * Whether a frozen army's rules version has definitely left what this device reads: a faction index it read holds no
- * faction of that version. A failed read, a missing index, a live army or a plain book ID proves nothing, so their
- * failures stay ones to retry. Before the drop a frozen army's version is still served and still loads.
- */
-export function frozenVersionGone(
-  frozen: boolean,
-  catalogueId: string,
-  index: { factions: readonly { id: string; edition?: { id: string } | null }[] } | null | undefined,
-) {
-  const edition = catalogueEditionId(catalogueId)
-  if (!frozen || !edition || !index) return false
-  return !index.factions.some((faction) => faction.id === catalogueId || faction.edition?.id === edition)
-}

@@ -28,8 +28,6 @@ import { OwnerName } from './rosterOwners'
 import { attachedUnit } from '../../../core/attachedUnits'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
 import { Problem } from '../../components/Problem'
-import { frozenVersionGone } from '../../../shared/frozenArmyRules'
-import { combatantNotices } from './combatantNotices'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { countLabel, formatList } from '../../text'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -88,12 +86,7 @@ export function CombatantCard({
       (catalogueId === combatant.faction ? selectedFaction : undefined)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  const failed = catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError
-  const notices = combatantNotices({
-    indexMissing: !factions.isPending && !factions.data,
-    unitFailed: failed,
-    gone: frozenVersionGone(Boolean(combatant.frozenFaction), combatant.faction, factions.data),
-  })
+  const failed = factions.isError || catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError
   const unavailable =
     picks.positioned.length > 0 &&
     ((combatant.price.isSuccess && !unit) || (combatant.sheets.isSuccess && !combatant.sheets.data?.selected))
@@ -483,16 +476,14 @@ export function CombatantCard({
           />
         </div>
       ) : null}
-      {notices.unit === 'retired' ? (
-        // A battle's army on a rules version proven gone can't load again, so it gets no retry.
-        <p className="mt-2 text-sm text-dim">Unit data isn't available for battles on a retired rules version.</p>
-      ) : notices.unit === 'retry' ? (
+      {failed ? (
         <Problem className="mt-2">
           Unit data could not load.{' '}
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
+              void factions.refetch()
               if (!combatant.roster) void catalogueUnits.refetch()
               if (picks.positioned.length) void combatant.price.refetch()
               if (unit) void combatant.sheets.refetch()
@@ -502,19 +493,10 @@ export function CombatantCard({
           </Button>
         </Problem>
       ) : null}
-      {notices.index ? (
+      {!factions.isPending && !factions.data ? (
         <p className="mt-2 text-sm text-dim">
           Army data is not available yet.{' '}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              void factions.refetch()
-              if (!combatant.roster) void catalogueUnits.refetch()
-              if (picks.positioned.length) void combatant.price.refetch()
-              if (unit) void combatant.sheets.refetch()
-            }}
-          >
+          <Button size="sm" variant="outline" onClick={() => void factions.refetch()}>
             Retry
           </Button>
         </p>

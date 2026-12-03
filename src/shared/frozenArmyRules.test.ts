@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { frozenArmyRulesSchema } from '../core/commands'
-import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules, frozenVersionGone } from './frozenArmyRules'
+import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
 
 type Arguments = Parameters<typeof frozenArmyRules>
 const faction = {
@@ -75,19 +75,4 @@ it('freezes an army whose plain book ID only its Detachment dates to a retired r
 
 it('refuses to guess at an army on a rules version the snapshot does not know', () => {
   expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df' }, 1_790_941_627_279, EDITIONS)).toEqual({ kind: 'unknown' })
-})
-
-describe("whether a frozen army's rules version is gone", () => {
-  const index = (...editions: string[]) => ({ factions: editions.map((edition) => ({ id: `${edition}~cat`, edition: { id: edition } })) })
-  it('is gone only once a faction index the device read holds no faction of that version', () =>
-    expect([
-      frozenVersionGone(true, 'mfm-1-5~cat', index('mfm-1-6')),
-      frozenVersionGone(true, 'mfm-1-5~cat', index('mfm-1-5', 'mfm-1-6')),
-    ]).toEqual([true, false]))
-  it('proves nothing from a failed index, a live army or a plain book ID', () =>
-    expect([
-      frozenVersionGone(true, 'mfm-1-5~cat', undefined),
-      frozenVersionGone(false, 'mfm-1-5~cat', index('mfm-1-6')),
-      frozenVersionGone(true, 'cat', index('mfm-1-6')),
-    ]).toEqual([false, false, false]))
 })

@@ -2,8 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
-import { factionIndexQuery, factionQuery, setupPriceQuery } from '../../queries'
-import { frozenVersionGone } from '../../../shared/frozenArmyRules'
+import { factionQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
@@ -29,10 +28,6 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
   const pane = useRef<HTMLDivElement>(null)
   const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))
-  const frozen = Boolean(army.roster!.frozenRules)
-  const index = useQuery({ ...factionIndexQuery(), enabled: frozen })
-  // Only a version proven gone makes a failed read final; before the drop a frozen army's datasheets still load.
-  const gone = frozenVersionGone(frozen, built.catalogueId, index.data)
   // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
   useEffect(() => {
     const root = pane.current
@@ -51,7 +46,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
       {isError || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} reason={isError && !gone ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
+        <FieldedUnit unit={unit} reason={isError ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
       ) : (
         <div className="min-w-0">
           <Loadout
