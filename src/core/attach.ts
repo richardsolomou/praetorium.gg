@@ -362,7 +362,8 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
           .filter(({ claim, enhancement }) => enhancement && !claim.replaces && !claim.bearerKeywords)
           .flatMap(({ claim }) => claim.names)
       : []
-  const settled = (merged: Attachment | null) => withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added)
+  const settled = (merged: Attachment | null) =>
+    withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
   if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts)))
   const merged = withVsData(
     {
@@ -381,10 +382,13 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
 /**
  * The attachment with the hosts an Enhancement adds in its own role, each once; a unit that joins none takes the Leader
  * role. A host its record names only in some armies keeps that condition (a Detachment, a shared Mark, the unit's own
- * wargear), so it is not added unconditionally.
+ * wargear), so it is not added unconditionally: read against the record's conditions, `before`, as well as those left
+ * once a replacing rule has cleared them.
  */
-function withAddedHosts(read: Attachment | null, added: readonly string[]): Attachment | null {
-  const conditioned = new Set((read?.conditional ?? []).flatMap((condition) => condition.targets ?? []).map(normalizedName))
+function withAddedHosts(read: Attachment | null, added: readonly string[], before: Attachment | null): Attachment | null {
+  const conditioned = new Set(
+    [...(before?.conditional ?? []), ...(read?.conditional ?? [])].flatMap((condition) => condition.targets ?? []).map(normalizedName),
+  )
   const plain = added.filter((name) => !conditioned.has(normalizedName(name)))
   if (!plain.length) return read
   return { ...(read ?? { kind: 'leader' }), targets: uniqueNormalizedNames([...(read?.targets ?? []), ...plain]) }
