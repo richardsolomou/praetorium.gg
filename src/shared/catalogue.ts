@@ -362,8 +362,13 @@ export function offeredPicksIn(
     for (const source of definitionAndTarget(definition, loaded.index))
       for (const profile of abilityProfilesOf(source, loaded.index, root.absentAbilities)) {
         if (holding && !holding.counts(profile.id, profile.name)) continue
+        // A profile standing for an ability the pick holds offers what that ability's record states, under its own name.
+        const stands = holding?.standsFor(profile.id)
         const description = profileDescription(profile)
-        offer(profile.name, description ? pickedGrantsOf(description, loaded.index.textFacts) : [])
+        offer(
+          profile.name,
+          stands ? (stands.facts?.pickedGrants ?? []) : description ? pickedGrantsOf(description, loaded.index.textFacts) : [],
+        )
       }
   // And those the abilities it holds that no profile stands for offer, by VS Data's facts, as Marneus Calgar's
   // Thunderhawk Insertion.
@@ -1466,9 +1471,11 @@ function grantedAbilitiesInAttachedUnit(
           )
           for (const profile of abilityProfilesOf(source, index, absent)) {
             if (holding && !holding.counts(profile.id, profile.name)) continue
+            // A profile standing for an ability the pick holds grants what that ability's record states, under its own name.
+            const stands = holding?.standsFor(profile.id)
             const description = profileDescription(profile)
             const grants = parsedAbilityGrants(
-              description ? abilityGrantsIn(description, index.textFacts) : null,
+              stands ? (stands.facts?.abilityGrants ?? null) : description ? abilityGrantsIn(description, index.textFacts) : null,
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
@@ -1602,6 +1609,14 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
       if (ability === undefined || shown.has(ability)) return false
       shown.set(ability, profileName)
       return true
+    },
+    /**
+     * The ability the pick holds that a profile at this place stands for, by its record, with its facts, which a reader
+     * takes by that ID rather than by the profile's words; none for a profile standing for no ability VS Data links here.
+     */
+    standsFor: (profileId: string) => {
+      const ability = abilityOf(profileId)
+      return ability && linked.has(ability) && held.has(ability) ? described(ability) : undefined
     },
     /** Whether a profile at this place counts, marking the VS Data ability it stands for as shown under its name. */
     counts: (profileId: string, profileName?: string) => {

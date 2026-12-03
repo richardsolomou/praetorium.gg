@@ -338,10 +338,14 @@ export async function measureRosterUnits({
       chargeBonus: numberIn(abilities.flat(), /\+(\d+) to charge/i),
       removes,
       ...(without.length ? { without } : {}),
-      unitGeneration: uniqueBy(
-        readings.flatMap((reading) => reading.unitGeneration),
-        (spawn) => JSON.stringify(spawn),
-      ),
+      // An all-VS unit reads a held ability both by its profile and by its record, so it keeps each added unit once; any
+      // other unit reads as it did.
+      unitGeneration: definitions
+        ? uniqueBy(
+            readings.flatMap((reading) => reading.unitGeneration),
+            (spawn) => JSON.stringify(spawn),
+          )
+        : readings.flatMap((reading) => reading.unitGeneration),
       movementTools: [...new Set(readings.flatMap((reading) => reading.movementTools))],
       volleyLoss:
         wounds !== null && losses.length && !losses.includes(null)

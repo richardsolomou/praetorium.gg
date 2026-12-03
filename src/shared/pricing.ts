@@ -1242,8 +1242,13 @@ function calculateRoster(
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
           unitSelectionIndex: placeOf(unit),
-          // A VS pick offers what the abilities it holds offer.
-          ...(unit.vs && placeOf(unit) !== undefined ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } } : {}),
+          // A VS pick in a unit only VS picks make offers what the abilities it holds offer; one in a unit the catalogue
+          // builds in part reads as the catalogue does (`vsOnlyAt`).
+          ...(unit.vs &&
+          placeOf(unit) !== undefined &&
+          (attachedByHost.get(attachmentHost(data.units, unit.key)) ?? []).every((key) => pickedByKey.get(key)?.vs)
+            ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } }
+            : {}),
         }),
         ...specialsByKey.get(unit.key)!.enhancements.flatMap((enhancement) => {
           const text = findEnhancementDescription(enhancementDescriptions, chosen, enhancement)
