@@ -19,7 +19,7 @@ import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIn
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { datacardOf } from './datasheetJoin'
 import { factionContentOf } from './factionNames'
-import { catalogueDetachments, rosterDetachments } from './rosterDetachments'
+import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
@@ -222,8 +222,7 @@ export function detachmentsUnlocking(
   return cachedIn(detachmentOffers, loaded, JSON.stringify([catalogueId, entryId]), () => {
     const detachments = loaded.detachments.get(catalogueId)?.options ?? []
     const shown = detachments.flatMap((option) => {
-      // What a Detachment would unlock is the catalogue's to say, whether the book offers that Detachment or not.
-      const selections = catalogueDetachments(loaded, catalogueId, [option.id]).selections
+      const selections = rosterDetachments(loaded, catalogueId, [option.id]).selections
       return hiddenByRules(entry, loaded.index, { ...options, roster: selections }) ? [] : [option.name]
     })
     return shown.length === (hiddenByRules(entry, loaded.index, options) ? 0 : detachments.length) ? null : shown

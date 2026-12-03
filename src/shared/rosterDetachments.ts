@@ -17,16 +17,11 @@ export function boughtDetachmentIds(loaded: LoadedCatalogue, catalogueId: string
   return bought.length === detachmentIds.length ? detachmentIds : bought
 }
 
-/** The Detachments a list buys (`boughtDetachmentIds`), as options and the roster selections that hold them. */
-export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
-  return catalogueDetachments(loaded, catalogueId, boughtDetachmentIds(loaded, catalogueId, detachmentIds))
-}
-
 /**
- * The stored Detachments as the catalogue holds them, whether the book offers them or not, as asking what a Detachment
- * would unlock does.
+ * The stored Detachments as the catalogue holds them, whether the book offers them or not, and the roster selections that
+ * hold them: the catalogue evaluates a list as it is stored, and only its costs and Enhancements read what it buys.
  */
-export function catalogueDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
+export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   const detachment = loaded.detachments.get(catalogueId)
   const chosen = detachmentIds.flatMap((id) => {
     const option = detachment?.options.find((candidate) => candidate.id === id)

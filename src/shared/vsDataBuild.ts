@@ -8,6 +8,7 @@ import { carried, countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbiliti
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
+import { boughtEnhancements } from './boughtEnhancements'
 import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
@@ -76,10 +77,11 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
  */
 export function buildPick(
   loaded: LoadedCatalogue,
-  pick: RosterPick,
+  held: RosterPick,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   context: ChoiceOptions,
 ): BuiltUnit | null {
+  const pick = withBoughtEnhancements(loaded, list, held)
   const own = builtVsPick(loaded, pick, list, context)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
@@ -101,6 +103,29 @@ export function buildPick(
   const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
   const built = nearest === wanted ? plain : (build(nearest) ?? plain)
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
+}
+
+/**
+ * A pick as its list builds it: without an Enhancement the list doesn't buy (`boughtEnhancements`), a VS Data pick's own
+ * or a catalogue choice's, which pricing then reports as a saved choice no longer offered.
+ */
+export function withBoughtEnhancements(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  pick: RosterPick,
+): RosterPick {
+  if (!pick.vs?.enhancement && !pick.choices) return pick
+  const bought = boughtEnhancements(loaded, list)
+  if (!bought) return pick
+  const vsKept = !pick.vs || bought.vs(pick)
+  const choices = pick.choices && Object.entries(pick.choices).filter(([, option]) => bought.option(option))
+  if (vsKept && (!pick.choices || choices!.length === Object.keys(pick.choices).length)) return pick
+  const { enhancement: _dropped, ...vs } = pick.vs ?? {}
+  return {
+    ...pick,
+    ...(pick.vs && !vsKept ? { vs: vs as NonNullable<RosterPick['vs']> } : {}),
+    ...(choices ? { choices: Object.fromEntries(choices) } : {}),
+  }
 }
 
 const savedVersions = new WeakMap<LoadedCatalogue, Map<string, LoadedCatalogue>>()

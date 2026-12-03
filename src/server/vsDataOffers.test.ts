@@ -176,12 +176,25 @@ describe('the Detachments a book offers under VS Data', () => {
     const borrowed = calculateRosterPrice({ ...list, detachmentIds: [], borrowedDetachmentId: 'storm' }, current, null)!
     // An earlier rules version prices a list as it was built, as a battle or sealed entry re-read in it is.
     const earlier = calculateRosterPrice(list, loaded, null)!
+    // A Titan book VS Data can't place says it of a borrowed Detachment as of a held one.
+    const unplaced = calculateRosterPrice(
+      { ...list, catalogueId: 'cat-1', detachmentIds: [], borrowedDetachmentId: 'tide' },
+      current,
+      null,
+    )!
     const refusals = (price: typeof held) =>
       [price.detachmentError, ...price.errors.map((error) => error.message)].filter((message) => message?.includes('take'))
-    expect([held.detachments, refusals(held), refusals(borrowed), earlier.detachments.map((detachment) => detachment.id)]).toEqual([
+    expect([
+      held.detachments,
+      refusals(held),
+      refusals(borrowed),
+      refusals(unplaced),
+      earlier.detachments.map((detachment) => detachment.id),
+    ]).toEqual([
       [],
       ['takes no Detachment'],
       ['takes no Detachment'],
+      ['This roster has a detachment, which this army cannot take.'],
       ['storm'],
     ])
   })
