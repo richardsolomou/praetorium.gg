@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { listedDatasheets } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
+import { isOfferedToLists } from '../shared/vsDataPicks'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -16,12 +17,12 @@ const SKYCLAWS = 'space-wolves.skyclaws'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true })
-const vsRoster = {
+const rosterOf = (unavailable: string[] = []) => ({
   ...vsRosterData(
     {
       release: 'test',
       rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
+      unavailable,
       points: [],
       definitions: {
         faction: { 'space-wolves': record('Space Wolves', {}) },
@@ -37,7 +38,8 @@ const vsRoster = {
     (id) => ({ skyclaws: 'Skyclaws [Legends]', grenadiers: 'Death Korps Grenadier Squad [Legends]' })[id],
   ),
   rulesVersion: 'mfm-1-6',
-}
+})
+const vsRoster = rosterOf()
 const loaded = {
   ...shelfOf({
     selectionEntries: [
@@ -56,6 +58,16 @@ it('leaves a datasheet whose unit the rules version offers no list out of the pi
 
 it('still offers a Legends datasheet the rules version offers', () => {
   expect(listed).toContain('grenadiers')
+})
+
+it('gates as before where the rules version is read without its read model, from the roster data', () => {
+  const { vs: _vs, ...withoutReadModel } = loaded
+  expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
+})
+
+it('gates no datasheet whose unit the release holds unavailable, as before', () => {
+  const held = rosterOf([SKYCLAWS])
+  expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-6') }, 'cat', 'skyclaws')).toBe(true)
 })
 
 it('keeps such a datasheet on the reference pages', () => {
