@@ -744,9 +744,16 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
       ],
     }
   }
-  // A change against some targets, or under a condition of the attack, is no characteristic of the weapon.
-  if (effect.targetKeywords || effect.excludedTargetKeywords || effect.condition || effect.lostWeaponAbility) return { stats: [] }
-  const { characteristic } = effect
+  // A change under a condition of the attack is no characteristic of the weapon; one against some targets is only as a
+  // weapon ability naming them, as a datasheet prints Lethal Hits: Non-Monster/Vehicle.
+  const targeted = Boolean(effect.targetKeywords || effect.excludedTargetKeywords)
+  if (effect.condition || effect.lostWeaponAbility || (effect.targetKeywords && effect.excludedTargetKeywords)) return { stats: [] }
+  if (targeted && !effect.weaponAbility) return { stats: [] }
+  const targets = effect.targetKeywords ?? effect.excludedTargetKeywords
+  const ability =
+    effect.weaponAbility &&
+    `${titleCaseAbility(effect.weaponAbility)}${targets ? `: ${effect.excludedTargetKeywords ? 'Non-' : ''}${targets.map(titleCaseAbility).join('/')}` : ''}`
+  const characteristic = targeted ? undefined : effect.characteristic
   const changed =
     characteristic &&
     !characteristic.multiply &&
@@ -760,12 +767,12 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
           ...(characteristic.set !== undefined ? { set: characteristic.set } : {}),
         }
       : undefined
-  if (!effect.weaponAbility && !changed) return { stats: [] }
+  if (!ability && !changed) return { stats: [] }
   return {
     weapon: {
       ...scoped,
       profileTypes: effect.attacks.map((attacks) => PROFILE[attacks]),
-      ...(effect.weaponAbility ? { keyword: titleCaseAbility(effect.weaponAbility) } : {}),
+      ...(ability ? { keyword: ability } : {}),
       ...(changed ? { characteristic: changed } : {}),
       ...(effect.weapon ? { weapon: effect.weapon } : {}),
       ...(effect.weaponHas ? { weaponHas: titleCaseAbility(effect.weaponHas) } : {}),

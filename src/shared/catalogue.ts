@@ -4,7 +4,7 @@ import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
-import { combatKeywordPhraseMatches } from '../core/combatKeywords'
+import { combatKeyword, combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import {
@@ -1971,6 +1971,15 @@ function withShownWeaponChanges(
   const names = new Set(weapon.names.map(weaponNameKey))
   const weaponKeywords = () =>
     new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
+  // A numbered ability the weapon already has at least as much of, as Sustained Hits 2 beside a Sustained Hits 1 granted.
+  const outdone = (keyword: string) => {
+    const granted = combatKeyword(keyword)
+    if (typeof granted?.amount !== 'number' || granted.target) return false
+    return [...weaponKeywords()].some((held) => {
+      const printed = combatKeyword(held)
+      return printed?.kind === granted.kind && !printed.target && typeof printed.amount === 'number' && printed.amount >= granted.amount!
+    })
+  }
   const changes = shown
     .flatMap((rule) => rule.weapons.map((change) => ({ rule, change })))
     .toSorted((one, other) => Number(one.change.characteristic?.set === undefined) - Number(other.change.characteristic?.set === undefined))
@@ -1985,7 +1994,7 @@ function withShownWeaponChanges(
       (!change.bearerOnly || rule.bearers === null || rule.bearers.some((bearer) => sameModel(bearer, model)))
     if (limited && !(weapon.carriers.size && [...weapon.carriers].every(takes))) continue
     const { keyword, characteristic } = change
-    if (keyword && !weaponKeywords().has(keyword.toLowerCase()))
+    if (keyword && !weaponKeywords().has(keyword.toLowerCase()) && !outdone(keyword))
       current = addGrantedWeaponAbilities(current, weapon.type, [{ keyword, source: rule.source, profileTypes: [weapon.type] }])
     // Changed as the simulator changes a characteristic (`adjustedCharacteristic`): a roll's bonus, as D6+4 to D6+5, a
     // skill within 2+ and 6+, and AP never above 0; a value it leaves alone stays uncredited.
