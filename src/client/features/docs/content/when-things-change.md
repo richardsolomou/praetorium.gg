@@ -11,7 +11,7 @@ Points, datasheets and the app itself change often. Your rosters, battles and ev
 
 Played battles, and lists sealed for a tournament or hidden-list game, stay exactly as they were played: the same units, points and rules version, whatever changes later.
 
-A battle played on a rules version that has since retired keeps its factions, Detachments and Stratagems. If your device can't load that version's datasheets, the battle's unit datasheets, **Threats** and the simulator say the version is retired instead of offering to try again.
+A battle played on a rules version that has since retired keeps its factions, Detachments and Stratagems. Once Praetorium no longer has that version's datasheets, the battle's unit datasheets, **Threats** and the simulator say the version is retired instead of offering to try again. Until then, a datasheet that fails to load can be tried again as usual.
 
 ## Links and codes
 

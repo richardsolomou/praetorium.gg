@@ -28,6 +28,8 @@ import { OwnerName } from './rosterOwners'
 import { attachedUnit } from '../../../core/attachedUnits'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
 import { Problem } from '../../components/Problem'
+import { frozenVersionGone } from '../../../shared/frozenArmyRules'
+import { combatantNotices } from './combatantNotices'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { countLabel, formatList } from '../../text'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -77,7 +79,8 @@ export function CombatantCard({
     ...factionQuery(combatant.faction),
     enabled: combatant.roster && factions.isSuccess && !indexedFaction && !combatant.frozenFaction,
   })
-  const selectedFaction = indexedFaction ?? combatant.frozenFaction ?? (combatant.roster ? rosterFaction.data : undefined)
+  // A frozen army is named as its battle played it, ahead of whatever the index now files under its ID.
+  const selectedFaction = combatant.frozenFaction ?? indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
   const battleSizes = useBattleSizes(combatant.faction)
   const factionIcon = (catalogueId: string | undefined) => {
     const faction =
@@ -85,7 +88,12 @@ export function CombatantCard({
       (catalogueId === combatant.faction ? selectedFaction : undefined)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  const failed = factions.isError || catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError
+  const failed = catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError
+  const notices = combatantNotices({
+    indexMissing: !factions.isPending && !factions.data,
+    unitFailed: failed,
+    gone: frozenVersionGone(Boolean(combatant.frozenFaction), combatant.faction, factions.data),
+  })
   const unavailable =
     picks.positioned.length > 0 &&
     ((combatant.price.isSuccess && !unit) || (combatant.sheets.isSuccess && !combatant.sheets.data?.selected))
@@ -475,17 +483,16 @@ export function CombatantCard({
           />
         </div>
       ) : null}
-      {failed && combatant.frozenFaction ? (
-        // A battle's army on a retired rules version can't load again, so it gets no retry.
+      {notices.unit === 'retired' ? (
+        // A battle's army on a rules version proven gone can't load again, so it gets no retry.
         <p className="mt-2 text-sm text-dim">Unit data isn't available for battles on a retired rules version.</p>
-      ) : failed ? (
+      ) : notices.unit === 'retry' ? (
         <Problem className="mt-2">
           Unit data could not load.{' '}
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
-              void factions.refetch()
               if (!combatant.roster) void catalogueUnits.refetch()
               if (picks.positioned.length) void combatant.price.refetch()
               if (unit) void combatant.sheets.refetch()
@@ -495,10 +502,19 @@ export function CombatantCard({
           </Button>
         </Problem>
       ) : null}
-      {!factions.isPending && !factions.data ? (
+      {notices.index ? (
         <p className="mt-2 text-sm text-dim">
           Army data is not available yet.{' '}
-          <Button size="sm" variant="outline" onClick={() => void factions.refetch()}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void factions.refetch()
+              if (!combatant.roster) void catalogueUnits.refetch()
+              if (picks.positioned.length) void combatant.price.refetch()
+              if (unit) void combatant.sheets.refetch()
+            }}
+          >
             Retry
           </Button>
         </p>

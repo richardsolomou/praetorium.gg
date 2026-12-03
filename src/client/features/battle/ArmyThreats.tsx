@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { combatantDatasheetsQuery } from '../../queries'
+import { combatantDatasheetsQuery, factionIndexQuery } from '../../queries'
+import { frozenVersionGone } from '../../../shared/frozenArmyRules'
 import type { Army, Side } from '../../sides'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { armyThreats, survivingUnits, threatReach } from './threats'
@@ -27,6 +28,9 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
   })
   const reads = request.pickIndices.length > 0
   const { data, isError, isPending } = useQuery({ ...query, enabled: open && reads })
+  const index = useQuery({ ...factionIndexQuery(), enabled: open && Boolean(army.roster?.frozenRules) })
+  // A version proven gone may still answer, with nothing in it, so this is asked before the read's own failure.
+  const gone = frozenVersionGone(Boolean(army.roster?.frozenRules), built?.catalogueId ?? '', index.data)
   if (!rows.length) return null
   const threats = armyThreats(rows, data)
   const loading = reads && isPending
@@ -59,13 +63,10 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {isError ? (
-              // A frozen army's rules version is gone for good, so no later try can load its datasheets.
-              army.roster?.frozenRules ? (
-                <p className="mb-2 text-xs text-dim">The datasheets for this army's retired rules version are no longer available.</p>
-              ) : (
-                <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
-              )
+            {gone ? (
+              <p className="mb-2 text-xs text-dim">The datasheets for this army's retired rules version are no longer available.</p>
+            ) : isError ? (
+              <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
             ) : null}
             <table className="w-full border-collapse border-y border-edge text-sm">
               <thead>
