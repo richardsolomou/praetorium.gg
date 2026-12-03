@@ -103,12 +103,16 @@ type Options = {
 
 /**
  * Where a callback's answer is kept, under the state and the provider's code together: the state alone shows in the
- * provider's address, but only the browser the provider sent back holds the code.
+ * provider's address, but only the browser the provider sent back holds the code. A callback without a code keeps
+ * nothing, since its state alone would then fetch the answer and the destination it names.
  */
-const answerKey = (state: string, code: string) => hash('sha256', `${state}\0${code}`, 'base64url')
+const answerKey = (state: string, code: unknown) =>
+  typeof code === 'string' && code ? hash('sha256', `${state}\0${code}`, 'base64url') : null
 const answeredIdentifier = (key: string) => `native-auth-answer:${key}`
 /** Marks a callback still asking the provider, so only a repeat of one waits for its answer. */
 const answeringIdentifier = (key: string) => `native-auth-answering:${key}`
+/** One wait per callback on this server, however many times the browser repeats it. */
+const waits = new Map<string, Promise<string | null>>()
 
 async function keptAnswer(context: GenericEndpointContext, key: string) {
   const kept = await context.context.internalAdapter.findVerificationValue(answeredIdentifier(key))
@@ -116,22 +120,34 @@ async function keptAnswer(context: GenericEndpointContext, key: string) {
   return symmetricDecrypt({ key: context.context.secret, data: kept.value })
 }
 
+/** Waits while the callback that holds the marker is still asking the provider, and ends once it clears it. */
+async function awaitAnswer(context: GenericEndpointContext, key: string) {
+  const deadline = Date.now() + ANSWER_WAIT_MS
+  let answer = await keptAnswer(context, key)
+  while (!answer && Date.now() < deadline && (await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key)))) {
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS))
+    answer = await keptAnswer(context, key)
+  }
+  return answer
+}
+
 /**
  * The answer kept for a callback whose state is gone, or null for one the site started or nobody did. A repeat that
  * arrives while the first callback is still asking the provider waits a few seconds for its answer.
  */
-async function repeatedAnswer(context: GenericEndpointContext, state: string, key: string, options: Options) {
-  const internal = context.context.internalAdapter
-  const deadline = Date.now() + ANSWER_WAIT_MS
-  let answer = await keptAnswer(context, key)
-  while (!answer && Date.now() < deadline && (await internal.findVerificationValue(answeringIdentifier(key)))) {
-    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS))
-    answer = await keptAnswer(context, key)
+async function repeatedAnswer(context: GenericEndpointContext, state: string, key: string | null, options: Options) {
+  let answer: string | null = null
+  if (key) {
+    const wait = waits.get(key) ?? awaitAnswer(context, key).finally(() => waits.delete(key))
+    waits.set(key, wait)
+    answer = await wait
   }
-  if (answer || !(await internal.findVerificationValue(getAuthStateVerificationIdentifier(state)))) {
-    await Promise.resolve(options.stateMissing?.(Boolean(answer))).catch((error: unknown) =>
-      context.context.logger.error('Native callback analytics capture failed', error),
-    )
+  if (answer || !(await context.context.internalAdapter.findVerificationValue(getAuthStateVerificationIdentifier(state)))) {
+    try {
+      await options.stateMissing?.(Boolean(answer))
+    } catch (error) {
+      context.context.logger.error('Native callback analytics capture failed', error)
+    }
   }
   return answer
 }
@@ -147,21 +163,42 @@ async function repeatedAnswer(context: GenericEndpointContext, state: string, ke
  */
 async function answerShell(context: GenericEndpointContext, state: string, options: Options) {
   const internal = context.context.internalAdapter
-  const code: unknown = context.query?.code
-  const key = answerKey(state, typeof code === 'string' ? code : '')
-  const stored = await internal.consumeVerificationValue(startedIdentifier(state))
-  const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-  if (!started) return repeatedAnswer(context, state, key, options)
+  const key = answerKey(state, context.query?.code)
+  // A read first, so only a callback the shell started marks itself, and it does so before the state is gone: a repeat
+  // that finds no state then always finds the marker or the answer.
+  if (!(await internal.findVerificationValue(startedIdentifier(state)))) return repeatedAnswer(context, state, key, options)
   const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
   // Keeping the answer only serves a repeat, so a failure to keep it never fails this callback.
-  const keep = (identifier: string, value: () => Promise<string>) =>
-    value()
-      .then((data) => internal.createVerificationValue({ identifier, value: data, expiresAt }))
-      .catch((error: unknown) => context.context.logger.error('Native provider answer could not be kept', error))
-  await keep(answeringIdentifier(key), async () => '{}')
-  const answer = await answerStarted(context, started, options)
-  await keep(answeredIdentifier(key), () => symmetricEncrypt({ key: context.context.secret, data: answer }))
-  return answer
+  const keep = async (work: () => Promise<unknown>) => {
+    try {
+      await work()
+    } catch (error) {
+      context.context.logger.error('Native provider answer could not be kept', error)
+    }
+  }
+  if (key) await keep(() => internal.createVerificationValue({ identifier: answeringIdentifier(key), value: '{}', expiresAt }))
+  const stored = await internal.consumeVerificationValue(startedIdentifier(state))
+  const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
+  // The copy that consumed the state answers it and clears the marker; a copy that lost the race waits for that answer.
+  const cleared = async () => {
+    if (key) await keep(() => internal.deleteVerificationByIdentifier(answeringIdentifier(key)))
+  }
+  if (!started) {
+    if (stored) await cleared()
+    return repeatedAnswer(context, state, key, options)
+  }
+  try {
+    const answer = await answerStarted(context, started, options)
+    if (key) {
+      await keep(async () => {
+        const value = await symmetricEncrypt({ key: context.context.secret, data: answer })
+        await internal.createVerificationValue({ identifier: answeredIdentifier(key), value, expiresAt })
+      })
+    }
+    return answer
+  } finally {
+    await cleared()
+  }
 }
 
 async function answerStarted(context: GenericEndpointContext, started: Started, options: Options) {

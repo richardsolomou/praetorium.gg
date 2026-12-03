@@ -913,8 +913,11 @@ it('answers a native callback the browser repeats with the answer it already gav
   const auth = authFor(githubEnvironment)
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token')
+    if (requestUrl.pathname === '/login/oauth/access_token') {
+      // Slow enough that a copy of the callback sent alongside arrives while the first still asks the provider.
+      await new Promise((resolve) => setTimeout(resolve, 300))
       return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    }
     if (requestUrl.pathname === '/user')
       return Response.json({ id: 9078, login: 'repeat', name: 'Repeat', email: 'native-repeat@example.com', avatar_url: null })
     if (requestUrl.pathname === '/user/emails')
@@ -941,8 +944,9 @@ it('answers a native callback the browser repeats with the answer it already gav
     })
     const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
     const callback = `https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`
-    const first = (await auth.handler(new Request(callback))).headers.get('location')
-    const repeated = (await auth.handler(new Request(callback))).headers.get('location')!
+    const answer = async () => (await auth.handler(new Request(callback))).headers.get('location')!
+    const [first, overlapping] = await Promise.all([answer(), answer()])
+    const repeated = await answer()
     const exchanged = await post('/native-auth-token/exchange', {
       ...Object.fromEntries(new URLSearchParams(new URL(repeated, 'https://praetorium.gg').hash.slice(1))),
       verifier,
@@ -952,7 +956,11 @@ it('answers a native callback the browser repeats with the answer it already gav
       .find((value) => value.includes('session_token='))
       ?.split(';')[0]
     const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
-    expect({ repeated, shell: shell?.user.email }).toEqual({ repeated: first, shell: 'native-repeat@example.com' })
+    expect({ overlapping, repeated, shell: shell?.user.email }).toEqual({
+      overlapping: first,
+      repeated: first,
+      shell: 'native-repeat@example.com',
+    })
   } finally {
     vi.unstubAllGlobals()
   }
