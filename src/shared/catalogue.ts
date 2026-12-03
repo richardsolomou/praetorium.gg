@@ -64,7 +64,7 @@ import {
 } from './textFacts'
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
-import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
+import { type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
@@ -845,21 +845,32 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ? [...characteristicsInSelectedUnit(context, loaded, [...abilities.values()]), ...shownCharacteristics(shownChanges, unitLineNames)]
       : []
   // A stat line VS Data prints for the datasheet replaces the catalogue's, which a roster's modifiers then change.
-  const vsLines = vsStatLinesOf(
-    loaded.vsProfiles,
-    catalogueId,
-    entryId,
-    name,
-    walkedProfiles.map(({ profile }) => ({
-      name: profile.name ?? '',
-      type: profile.typeName ?? '',
-      values: Object.fromEntries(
-        (profile.characteristics ?? []).flatMap((value) =>
-          value.name ? [[datasheetCharacteristicKind(value.name), value.$text ?? '']] : [],
-        ),
+  // A VS pick's profile the catalogue renames for another model, as a Subductor's line for its Cyber-mastiff, takes that
+  // model's VS Data line.
+  const printedProfiles = walkedProfiles.map(({ profile, lineage, owner }) => ({
+    name:
+      vsPicked && profile.name && profile.typeName
+        ? modifiedProfileField(profile.name, 'name', profile.typeName, [...lineage, profile.id], owner, modifiers).value
+        : (profile.name ?? ''),
+    type: profile.typeName ?? '',
+    values: Object.fromEntries(
+      (profile.characteristics ?? []).flatMap((value) =>
+        value.name ? [[datasheetCharacteristicKind(value.name), value.$text ?? '']] : [],
       ),
-    })),
-  )
+    ),
+  }))
+  const vsLines = vsStatLinesOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles)
+  // The VS Data models each Unit line stands for, which a VS pick's saves land by.
+  const vsLineModels = vsPicked ? vsStatLineModelsOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles) : []
+  const everyModel = vsPicked
+    ? (vsDefinitionsOf(loaded)
+        ?.modelsOf(vsPicked.unit)
+        .map((model) => model.id) ?? [])
+    : []
+  const vsLineOf = (at: number) => {
+    const line = vsLineModels[at]
+    return line ? { models: line.models === 'every' ? everyModel : line.models, saved: line.saved } : null
+  }
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
   const bearersOf = new Map<string, string>()
   // An ability named after one of the unit's models, as the Tempestor Prime's, annotates its profiles with that name, which reads as their owner.
@@ -895,8 +906,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const notes = annotated.split(/,\s/)
     const annotation = notes.some((note) => modelNames.has(note)) ? notes.filter((note) => !modelNames.has(note)).join(', ') : annotated
     const vsData = vsLines[at]
+    const vsLine = vsLineOf(at)
     const values = (profile.characteristics ?? []).flatMap((value) => {
       if (!value.name) return []
+      // A VS pick's line prints the invulnerable save its VS Data line does, as a Cyber-mastiff beside its squad has none.
+      if (vsLine?.saved === false && datasheetCharacteristicKind(value.name) === 'invulnerable-save') return []
       const changed = modifiedProfileField(
         vsData?.[datasheetCharacteristicKind(value.name)] ?? value.$text ?? '',
         value.typeId,
@@ -932,7 +946,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const characteristicValues =
       profileType === 'Unit'
         ? withGrantedCharacteristics(
-            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value),
+            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value, {
+              id: profile.id,
+              vs: vsLine,
+            }),
             grantedCharacteristics,
             changedName.value,
             annotation,
@@ -1178,9 +1195,13 @@ type GrantedInvulnerableSave = {
   source: string
   originIds: readonly string[]
   models?: readonly string[]
+  /** The VS Data models whose every one holds it, by ID, which lands it on the lines standing for them alone. */
+  modelIds?: readonly string[]
+  /** The catalogue's own lines for its bearers, by profile ID, where only some of a model's carry what brings it. */
+  profileIds?: readonly string[]
   bearers?: readonly BearerGroup[]
 }
-type BearerGroup = { model: string; bearers: number; models: number }
+type BearerGroup = { model: string; modelId?: string; bearers: number; models: number }
 
 /** Shown keywords by category id, as a Detachment rule's selectors match them. */
 const selectorNamesOf = (ids: readonly string[], loaded: LoadedCatalogue) =>
@@ -1521,7 +1542,14 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
     carried,
     /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
     bearers: (ability: string) =>
-      vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({ model: model.name, bearers, models })),
+      vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({
+        model: model.name,
+        modelId: model.id,
+        bearers,
+        models,
+      })),
+    /** Every model the unit fields, by VS Data ID. */
+    models: () => definitions.modelsOf(picked.unit).map((model) => model.id),
     /** The pieces an option offers in place of the wargear that brings an ability, by name. */
     displacing: (ability: string) => displacingPieces(definitions, picked.unit, ability),
     /** The pieces whose own rules bring an ability, by name, as the catalogue annotates their bearers' lines. */
@@ -1696,18 +1724,25 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   )
   // A save VS Data types for an ability a profile stands for holds as one no profile shows does, which a VS pick no
   // longer takes from the catalogue's modifiers; a line takes the first save that lands on it, so never one twice.
+  const printed = holding
+    ? vsPrintedBearerLines(loaded, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex])
+    : null
   for (const { ability, name, facts } of holding?.held() ?? []) {
     if (!facts?.invulnerableSave) continue
     const groups = holding!.bearers(ability)
-    // A save only its bearers gain lands on a profile only where every model it stands for bears the wargear.
+    // A save only its bearers gain lands on a profile only where every model it stands for bears the wargear, and on the
+    // catalogue's own line for the bearers of a model only some of which do; any other a carried piece gives is every
+    // model's, as a Serpent Shield's.
     const bearer = bearerOnlyIn(facts.combat)
     const whole = bearer ? groups.filter((group) => group.bearers === group.models) : groups
+    const lines = bearer && whole.length < groups.length ? [...(printed?.get(vsAbilityId(ability)) ?? [])] : []
     saves.push({
       value: facts.invulnerableSave,
       source: name,
       originIds: [],
       models: whole.map((group) => group.model),
-      ...(bearer ? { bearers: groups } : {}),
+      modelIds: bearer || !holding!.carried.has(ability) ? whole.flatMap((group) => group.modelId ?? []) : holding!.models(),
+      ...(lines.length ? { profileIds: lines } : bearer ? { bearers: groups } : {}),
     })
   }
   return saves
@@ -2201,9 +2236,12 @@ function bearerSavesOf(
 ): NonNullable<Datasheet['bearerSaves']> {
   const named = (model: string) =>
     profiles.some((profile) => profile.type === 'Unit' && plainQuotes(profile.name).toLowerCase() === plainQuotes(model).toLowerCase())
-  return saves.flatMap(({ value, source, bearers }) =>
+  // A model whose every one bears it holds it on its own line, found by name or by its VS Data ID (`modelIds`).
+  return saves.flatMap(({ value, source, bearers, modelIds }) =>
     (bearers ?? []).flatMap((group) =>
-      group.bearers === group.models && named(group.model) ? [] : [{ model: group.model, bearers: group.bearers, value, source }],
+      group.bearers === group.models && (named(group.model) || (group.modelId !== undefined && modelIds?.includes(group.modelId)))
+        ? []
+        : [{ model: group.model, bearers: group.bearers, value, source }],
     ),
   )
 }
@@ -2213,12 +2251,23 @@ export function addGrantedInvulnerableSave(
   owner: readonly string[],
   saves: readonly GrantedInvulnerableSave[],
   model: string,
+  /** The profile, and the VS Data line it takes (`vsStatLineModelsOf`): the models it stands for, and whether it prints a save. */
+  line?: { id: string; vs: { models: readonly string[] | null; saved: boolean } | null },
 ) {
   if (values.some((value) => value.name === 'InSv')) return values
-  // VS Data writes a typographic apostrophe where the catalogue may write a straight one.
+  const models = line?.vs?.models
+  // A line takes a save by the VS Data models it stands for where it names them, as a Wraithknight with Ghostglaive's
+  // line is VS Data's model of another name; else by the model it is named for. VS Data writes a typographic apostrophe
+  // where the catalogue may write a straight one.
+  const covers = (candidate: GrantedInvulnerableSave) =>
+    Boolean(models?.length && candidate.modelIds?.length && models.every((id) => candidate.modelIds!.includes(id)))
+  // A datasheet's own written save is on the models whose VS Data line prints one, never a Cyber-mastiff's beside them.
+  const own = (candidate: GrantedInvulnerableSave) => !isWrittenInvulnerableSave(candidate.source) || line?.vs?.saved !== false
   const save = saves.find(
     (candidate) =>
-      candidate.originIds.some((id) => owner.includes(id)) ||
+      (candidate.originIds.some((id) => owner.includes(id)) && own(candidate)) ||
+      (line !== undefined && candidate.profileIds?.includes(line.id)) ||
+      covers(candidate) ||
       candidate.models?.some((name) => plainQuotes(name).toLowerCase() === plainQuotes(model).toLowerCase()),
   )
   if (!save) return values
