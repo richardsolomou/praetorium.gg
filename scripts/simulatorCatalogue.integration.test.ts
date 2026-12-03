@@ -304,7 +304,8 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
         .filter((choice) => choice.kind === 'enhancement')
         .flatMap((choice) => choice.options)
         .find((candidate) => candidate.name === 'Artificer Armour')
-      return option ? Boolean(option.combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? []))) : undefined
+      if (!option || !('combat' in option)) return undefined
+      return Boolean(option.combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? [])))
     }
     expect({
       read: artificerArmour(snapshot.catalogue),
