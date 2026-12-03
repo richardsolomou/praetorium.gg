@@ -19,8 +19,6 @@ import {
 } from '../../../../core/modelKinds'
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
 import { bsdataSpellings } from '../../../../shared/wargearSpellings'
-// The cards' own reading of which box a weapon stands in; only called inside functions, so the two modules may import each other.
-import { drawsCounted, standingPlaces } from './loadoutChoices'
 
 /**
  * What the loadout pane is drawing, and the reasoning that does not need a screen.
@@ -963,9 +961,8 @@ function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labe
 }
 
 /**
- * The places a weapon is in, said after its name and count, only where every copy has one, so a place never stands
- * beside copies that are elsewhere: a copy taken through a labelled choice is in that choice's place, and one a model
- * on a card of its own starts with, in the place of each labelled box on that card that can replace it.
+ * The places a weapon is in, said after its name and count, only where every copy was taken through a labelled choice,
+ * so a place never stands beside copies that are elsewhere, as those a model starts with.
  */
 const slotsOf =
   (...tallies: SlotTally[]) =>
@@ -982,22 +979,15 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
     const count = modelCount(model, unit.choices)
     if (!count) return []
     const slots: SlotTally = new Map()
-    // A weapon a model on a card of its own starts with is in the places its card's boxes show it in; on a squad's card a
-    // box is a swap, not a place.
-    const placeOf = count === 1 && drawsCounted(model, unit.choices) ? standingPlaces(model, unit.choices) : undefined
     const weapons = weaponTotals(
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        // A taken option is in its own choice's place, where every source taking it has one.
+        // A taken option is in its own choice's place, where every source taking it has one. A weapon the model starts with
+        // has none: its place waits on the fixed-wargear positions.
         const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
-        const labels =
-          'row' in entry
-            ? taken.every(({ choice }) => choice.slotLabel)
-              ? taken.map(({ choice }) => choice.slotLabel!)
-              : []
-            : (placeOf?.(entry.name) ?? [])
+        const labels = taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
         return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
           const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
           tally(slots, profile, held, labels)

@@ -549,10 +549,15 @@ function MeleeByModel({
                 </p>
               ) : null}
               <div className="border-t border-edge">
-                {/* A kind of model says only the places its own weapons were taken for. */}
-                <WeaponSlotLabel.Provider value={group.slotOf}>
+                {/* A kind of model says only the places its own weapons were taken for, except in a battle, whose counts are
+                    the unit's survivors and so take the unit's places. */}
+                {mark ? (
                   <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
-                </WeaponSlotLabel.Provider>
+                ) : (
+                  <WeaponSlotLabel.Provider value={group.slotOf}>
+                    <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
+                  </WeaponSlotLabel.Provider>
+                )}
               </div>
             </div>
           )
