@@ -87,8 +87,6 @@ export const REFERENCE_ATTACKERS = [
   },
 ] as const
 
-/** Both core deployments and the Colosseum place five objectives. */
-export const OBJECTIVES = 5
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
 /** Cheap enough to spend on screening, an action or a home objective without leaving a hole. */
@@ -215,9 +213,9 @@ export type GradedUnitJobs = {
  */
 export type RosterGrades = {
   /** The headline measures coverage of the jobs below, never strength. */
-  kind?: 'coverage'
+  kind: 'coverage'
   /** How the scores combine: each category's share of the overall, each measure's share of its category, and the clamp. */
-  weights?: GradeWeights
+  weights: GradeWeights
   score: number | null
   grade: Grade | null
   categories: GradeCategory[]
@@ -273,6 +271,7 @@ export function tournamentComparison(
   const total = picks.reduce((sum, pick) => sum + pick.points, 0)
   return {
     lists: winning.lists,
+    ...(winning.cohort ? { cohort: winning.cohort } : {}),
     stapleShare: total ? picks.filter((pick) => isStaple.has(pick.entryId)).reduce((sum, pick) => sum + pick.points, 0) / total : 0,
     staples: staples.map(({ name, lists }) => ({ name, lists })),
     leftOut: staples.filter((staple) => !fielded.has(staple.entryId)).map((staple) => staple.name),
@@ -510,7 +509,8 @@ export function rosterGrades(
   )
   const gap = deploymentGap(limit)
   const rows: GradeRow[] = [
-    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} for ${OBJECTIVES} objectives`),
+    // Placed against its own army's lists: an elite army fields few units and a horde many, and neither is a target.
+    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} on the table at the start`),
     row(
       'hold',
       HOLD_LABEL,
@@ -604,6 +604,8 @@ export function rosterGrades(
   // never reads as worse than its weakest category or better than its strongest.
   const total = overall === null ? null : Math.min(Math.max(display(overall)!, Math.min(...shown)), Math.max(...shown))
   return {
+    kind: 'coverage',
+    weights: weightsOf(categories),
     score: total,
     grade: gradeOf(total),
     categories,
@@ -625,6 +627,21 @@ export function rosterGrades(
     tournament,
     ...notGradedIn(units, entries),
     ...(disposition ? { disposition: { name: disposition, missionFit: 'not scored' as const } } : {}),
+  }
+}
+
+/** Each scored category counts the same overall, and each scored measure the same within its category; unscored ones count 0. */
+function weightsOf(categories: readonly GradeCategory[]): GradeWeights {
+  const scored = categories.filter((category) => category.score !== null)
+  return {
+    categories: Object.fromEntries(categories.map((category) => [category.key, category.score === null ? 0 : share(1 / scored.length)])),
+    measures: Object.fromEntries(
+      categories.flatMap((category) => {
+        const rows = category.rows.filter((row) => row.score !== null)
+        return category.rows.map((row) => [row.key, row.score === null ? 0 : share(1 / rows.length)])
+      }),
+    ),
+    overall: 'the average of the categories, placed among tournament lists, kept between the weakest and strongest category',
   }
 }
 
