@@ -10,6 +10,7 @@ import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { RosterDataChanges } from './RosterDataChanges'
+import { MockConvertedChanges } from './mockConvertedChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
 import type { RosterActions } from './useRosterActions'
 
@@ -28,6 +29,7 @@ export function RosterHeaderNotices({
   onSetup,
   onConvert,
   detachmentError,
+  onSelectUnit,
 }: {
   editable: boolean
   locked: boolean
@@ -42,6 +44,7 @@ export function RosterHeaderNotices({
   onSetup: () => void
   onConvert?: () => void
   detachmentError?: string | null
+  onSelectUnit: (index: number) => void
 }) {
   const nativeShare = useNativeShare()
   return (
@@ -87,6 +90,7 @@ export function RosterHeaderNotices({
       ) : null}
       {lentBy && savedId && signedInAs ? <LentBy rosterId={savedId} borrowerId={signedInAs} lender={lentBy} /> : null}
       {savedId && !frozen ? <RosterDataChanges rosterId={savedId} /> : null}
+      {!frozen ? <MockConvertedChanges onSelectUnit={onSelectUnit} /> : null}
       {!frozen ? <RosterRulesNotice edition={edition} current={currentRules} onConvert={onConvert} /> : null}
       {editable && detachmentError ? (
         <Problem className="mt-1 flex items-center gap-1.5 text-xs">

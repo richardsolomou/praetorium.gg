@@ -835,6 +835,7 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
+            onSelectUnit={selectUnit}
           />
 
           {setupDialog}
