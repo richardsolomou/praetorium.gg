@@ -4949,6 +4949,19 @@ describe('lists converted from a retired rules version', () => {
     h.call(h.operator, (ctx) => module.deleteRoster(ctx, { id: 'list', userId: 'owner' }))
     expect(h.test.db.rosterConversions.rosterId.find('list')).toBeNull()
   })
+
+  it('shows what the move changed to the list owner', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    const read = JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'owner' })) as unknown
+    expect(read).toMatchObject({ dispositionBefore: 'take-and-hold', dispositionAfter: null, repick: { warlord: null } })
+  })
+
+  it('shows nobody else what the move changed', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'reader' }))).toBeNull()
+  })
 })
 
 describe('whole-database copies', () => {

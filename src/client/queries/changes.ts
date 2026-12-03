@@ -1,10 +1,17 @@
 import { queryOptions } from '@tanstack/react-query'
 import { currentReference, loadSavedQuery, referenceData, savedQuery } from '../offline/runtime'
-import { catalogueChangeLog, referenceChanges, rosterChanges, savedRosterChangedIds, savedRosterPlays } from '../functions'
+import {
+  catalogueChangeLog,
+  referenceChanges,
+  rosterChanges,
+  rosterConversion,
+  savedRosterChangedIds,
+  savedRosterPlays,
+} from '../functions'
 import type { ReferenceLink } from '../../contracts/catalogueChanges'
 import { referenceStaleTime, SSR_STALE_TIME } from './shared'
 import { withTimeout } from '../abortSignals'
-import { catalogueChangesKey, rosterChangesKey, savedRosterChangedIdsKey, savedRosterPlaysKey } from './queryKeys'
+import { catalogueChangesKey, rosterChangesKey, rosterConversionKey, savedRosterChangedIdsKey, savedRosterPlaysKey } from './queryKeys'
 
 /**
  * One page of data updates, every faction's or the one a slug names, from the newest or from
@@ -47,6 +54,10 @@ export const historySearch = (search: Record<string, unknown>): { before?: strin
 /** The data updates since a saved list was last saved that reached something in it. */
 export const rosterChangesQuery = (id: string) =>
   queryOptions({ queryKey: rosterChangesKey(id), queryFn: () => rosterChanges({ data: { id } }), staleTime: SSR_STALE_TIME })
+
+/** What moving a list from a retired rules version changed, shown to its owner only. */
+export const rosterConversionQuery = (id: string) =>
+  queryOptions({ queryKey: rosterConversionKey(id), queryFn: () => rosterConversion({ data: { id } }), staleTime: SSR_STALE_TIME })
 
 export const savedRosterChangedIdsQuery = () =>
   queryOptions({ queryKey: savedRosterChangedIdsKey(), queryFn: () => savedRosterChangedIds(), staleTime: SSR_STALE_TIME })

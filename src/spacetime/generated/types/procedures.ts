@@ -105,6 +105,7 @@ import * as ReplaceGuestInviteProcedure from '../replace_guest_invite_procedure'
 import * as ReplaceRosterPointsMarksProcedure from '../replace_roster_points_marks_procedure'
 import * as RequestFriendProcedure from '../request_friend_procedure'
 import * as RosterByIdProcedure from '../roster_by_id_procedure'
+import * as RosterConversionForProcedure from '../roster_conversion_for_procedure'
 import * as RosterEngagementCountsProcedure from '../roster_engagement_counts_procedure'
 import * as RosterFoldersByUserProcedure from '../roster_folders_by_user_procedure'
 import * as RosterGroupByUserProcedure from '../roster_group_by_user_procedure'
@@ -350,6 +351,8 @@ export type RequestFriendArgs = __Infer<typeof RequestFriendProcedure.params>
 export type RequestFriendResult = __Infer<typeof RequestFriendProcedure.returnType>
 export type RosterByIdArgs = __Infer<typeof RosterByIdProcedure.params>
 export type RosterByIdResult = __Infer<typeof RosterByIdProcedure.returnType>
+export type RosterConversionForArgs = __Infer<typeof RosterConversionForProcedure.params>
+export type RosterConversionForResult = __Infer<typeof RosterConversionForProcedure.returnType>
 export type RosterEngagementCountsArgs = __Infer<typeof RosterEngagementCountsProcedure.params>
 export type RosterEngagementCountsResult = __Infer<typeof RosterEngagementCountsProcedure.returnType>
 export type RosterFoldersByUserArgs = __Infer<typeof RosterFoldersByUserProcedure.params>

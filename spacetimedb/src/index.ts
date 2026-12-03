@@ -4385,6 +4385,16 @@ export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t
   }),
 )
 
+/** What moving a list from a retired rules version changed, for its owner alone. */
+export const rosterConversionFor = spacetime.procedure({ rosterId: t.string(), userId: t.string() }, t.string(), (ctx, input) =>
+  operatorTx(ctx, (tx) => {
+    const row = tx.db.rosterConversions.rosterId.find(input.rosterId)
+    if (!row || row.userId !== input.userId) return productJson(null)
+    const { rosterId: _rosterId, userId: _userId, repick, ...record } = row
+    return productJson({ ...record, repick: JSON.parse(repick) as unknown })
+  }),
+)
+
 /** A browser subscription; its endpoint was checked against the browser push services before it got here. */
 export const registerWebPushSubscription = spacetime.reducer(
   { userId: t.string(), endpoint: t.string(), p256dh: t.string(), auth: t.string(), now: t.u64() },

@@ -176,6 +176,7 @@ import * as ReplaceGuestInviteProcedure from './replace_guest_invite_procedure'
 import * as ReplaceRosterPointsMarksProcedure from './replace_roster_points_marks_procedure'
 import * as RequestFriendProcedure from './request_friend_procedure'
 import * as RosterByIdProcedure from './roster_by_id_procedure'
+import * as RosterConversionForProcedure from './roster_conversion_for_procedure'
 import * as RosterEngagementCountsProcedure from './roster_engagement_counts_procedure'
 import * as RosterFoldersByUserProcedure from './roster_folders_by_user_procedure'
 import * as RosterGroupByUserProcedure from './roster_group_by_user_procedure'
@@ -456,6 +457,7 @@ const proceduresSchema = __procedures(
   __procedureSchema('replace_roster_points_marks', ReplaceRosterPointsMarksProcedure.params, ReplaceRosterPointsMarksProcedure.returnType),
   __procedureSchema('request_friend', RequestFriendProcedure.params, RequestFriendProcedure.returnType),
   __procedureSchema('roster_by_id', RosterByIdProcedure.params, RosterByIdProcedure.returnType),
+  __procedureSchema('roster_conversion_for', RosterConversionForProcedure.params, RosterConversionForProcedure.returnType),
   __procedureSchema('roster_engagement_counts', RosterEngagementCountsProcedure.params, RosterEngagementCountsProcedure.returnType),
   __procedureSchema('roster_folders_by_user', RosterFoldersByUserProcedure.params, RosterFoldersByUserProcedure.returnType),
   __procedureSchema('roster_group_by_user', RosterGroupByUserProcedure.params, RosterGroupByUserProcedure.returnType),
