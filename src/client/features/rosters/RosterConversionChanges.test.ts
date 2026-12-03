@@ -152,7 +152,7 @@ it('speaks only for the row the move wrote: not one saved before it, nor after',
   expect([conversionShown(record, 90), conversionShown(record, 100), conversionShown(record, 101)]).toEqual([false, true, false])
 })
 
-it('keeps the line through the session’s own saves, and drops it once the builder takes in a row saved elsewhere', async () => {
+it('keeps the line when a refresh brings back the same list, and drops it once the builder takes in a changed row', async () => {
   const client = new QueryClient()
   client.setQueryData(rosterConversionKey('list'), record)
   const onSelectUnit = vi.fn()
@@ -204,12 +204,12 @@ it('keeps the line through the session’s own saves, and drops it once the buil
     act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial }))))
   const line = () => host.querySelector('[data-roster-conversion]')
   await show(row(100, picks))
-  // The session's own save comes back as the same list, saved later.
+  // A refresh brings back the same list, saved later, which the builder does not take in.
   await show(row(150, picks))
   const wargear = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Custodian Wardens’ wargear')
   await act(async () => wargear?.click())
   const afterOwnSave = Boolean(line())
-  // Another device saved the list since, and a background refresh brings that row in.
+  // A changed row, as another device's save brings, which the builder takes in whole.
   await show(row(200, [...picks, { entryId: 'guard' }]))
   expect([afterOwnSave, onSelectUnit.mock.calls, line()]).toEqual([true, [[2]], null])
 })
