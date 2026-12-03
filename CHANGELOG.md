@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.5 (2026-12-03)
+
+### Patch Changes
+
+- 8bf7345: [rosters] The builder no longer offers 31 Legends and Crucible datasheets it can't yet build exactly, such as Skyclaws and the Ghost Warrior; a list holding one asks you to choose another unit.
+- 2458496: [reference] The Daemonic Incursion Detachment page under Titanicus Traitoris now shows both of its force dispositions, Disruption and Take and Hold.
+
 ## 0.291.4 (2026-12-03)
 
 ### Patch Changes
