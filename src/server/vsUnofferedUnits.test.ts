@@ -78,6 +78,7 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     entryId: 'skyclaws',
     entryName: 'Skyclaws [Legends]',
     message: 'this saved datasheet is no longer available; choose a current unit',
+    picks: [0],
   })
 })
 
