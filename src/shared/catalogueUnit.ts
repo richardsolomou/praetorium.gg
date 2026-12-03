@@ -1,7 +1,7 @@
 import { type CatalogueIndex, type Definition, nameOf, targetOf } from '../core/catalogue'
 import { evaluate, type Selection } from '../core/evaluate'
 import { cachedIn } from '../core/collections'
-import { isNonMatchedPlayName } from '../core/name'
+import { isNonMatchedPlayName, type NonMatchedPlayKind, nonMatchedPlayKind } from '../core/name'
 import { buildUnit } from '../core/roster'
 import { unitReadsRoster } from '../core/unitRosterDependence'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -15,15 +15,19 @@ import { vsBuiltUnit } from '../core/vsDataBuild'
 export const isMatchedPlayDatasheet = (index: CatalogueIndex, entry: Definition) => isOfferedDatasheet(index, entry, false)
 
 /**
- * Whether a book's datasheet is a Legends or Crucible copy, which matched-play lists leave out: by the current rules
- * version's VS Data record wherever it places the datasheet, else by the suffix the community data names it with.
+ * Whether a book's datasheet is a Legends or Crucible copy, and which, as matched-play lists leave both out: by the current
+ * rules version's VS Data record wherever it places the datasheet, else by the suffix the community data names it with.
+ * Every surface reads it here, so the picker, its filters, the reference pages and VS Data's checks agree.
  */
-export function isNonMatchedPlayIn(loaded: VsLoaded, catalogueId: string, entryId: string, name: string) {
+export function nonMatchedPlayKindIn(loaded: VsLoaded, catalogueId: string, entryId: string, name: string): NonMatchedPlayKind | null {
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)
   const record = unit ? loaded.vs?.definitions.get('unit', unit) : undefined
-  if (!record) return isNonMatchedPlayName(name)
-  return Boolean(record.data.legends || record.data.crucible)
+  if (!record) return nonMatchedPlayKind(name)
+  return record.data.legends ? 'legends' : record.data.crucible ? 'crucible' : null
 }
+
+export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string, name: string) =>
+  nonMatchedPlayKindIn(loaded, catalogueId, entryId, name) !== null
 
 /**
  * Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them;

@@ -11,7 +11,6 @@ import {
   rosterAllowance,
 } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
-import { nonMatchedPlayKind } from '../core/name'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
 import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
@@ -25,7 +24,7 @@ import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, 
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, rosterPrices, seedListPrice } from './catalogueUnit'
+import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
 /** Derived from one immutable catalogue snapshot. Search filters this list in memory. */
@@ -324,7 +323,7 @@ function* listUnits(
   }
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
   for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
-    if ((unit.data.legends && !nonMatchedPlay) || refused.has(id)) continue
+    if (((unit.data.legends || unit.data.crucible) && !nonMatchedPlay) || refused.has(id)) continue
     found.push({
       id,
       name: vsUnitName(unit),
@@ -361,7 +360,7 @@ function* summarizeUnits(loaded: LoadedCatalogue, catalogueId: string, options: 
   const summaries: UnitSummary[] = []
   for (const unit of units) {
     yield
-    const kind = nonMatchedPlayKind(unit.name)
+    const kind = nonMatchedPlayKindIn(loaded, catalogueId, unit.id, unit.name)
     const { points, laterCopyPoints } =
       size || detachments.length
         ? rosterPrices(loaded, catalogueId, unit.id, detachments, size)
