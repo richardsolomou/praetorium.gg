@@ -195,6 +195,18 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
 
+/**
+ * Whether a record's per-unit point changes, with the movement of the picks kept as stored (which have no entry, and whose
+ * units drop out of the total when retired), add up to the list's total change.
+ */
+export function unitPointsAddUp(record: RosterConversionRecord, before: Price, after: Price, unavailable: readonly number[]) {
+  const pointsOf = (price: Price, index: number) => price.units.find((unit) => unit.key === index)?.points ?? 0
+  const change =
+    record.points.reduce((sum, unit) => sum + unit.after - unit.before, 0) +
+    unavailable.reduce((sum, index) => sum + pointsOf(after, index) - pointsOf(before, index), 0)
+  return change === record.pointsAfter - record.pointsBefore
+}
+
 /** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
 function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {
   const stored = before?.toggles.find((candidate) => candidate.name === 'Warlord' && candidate.selected)

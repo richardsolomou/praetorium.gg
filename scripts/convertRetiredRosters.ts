@@ -23,6 +23,7 @@ import {
   type RosterConversions,
   sendRosterConversions,
   type StoredList,
+  unitPointsAddUp,
   vsDetachmentOf,
 } from './lib/retiredRosterConversion'
 
@@ -187,12 +188,7 @@ for await (const line of lines) {
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')
       count('unit point changes', record.points.length)
-      // Picks kept as stored have no entry, but their points still move the total: a retired unit's drop out of it.
-      const pointsOf = (units: typeof before.units, index: number) => units.find((unit) => unit.key === index)?.points ?? 0
-      const unitChange =
-        record.points.reduce((sum, unit) => sum + unit.after - unit.before, 0) +
-        unavailable.reduce((sum, index) => sum + pointsOf(after.units, index) - pointsOf(before.units, index), 0)
-      if (unitChange !== record.pointsAfter - record.pointsBefore) count('lists whose unit point changes differ from the total change')
+      if (!unitPointsAddUp(record, before, after, unavailable)) count('MISMATCH: unit point changes do not add up to the list total')
       conversions.push({
         rosterId: row.id as string,
         userId: row.userId as string,
@@ -214,8 +210,9 @@ console.log(`translations: ${pinnedTranslations ? 'pinned' : 'not the pinned fil
 console.log(`seconds: ${Math.round((Date.now() - started) / 1000)}`)
 
 if (values.send) {
-  // Saved unit loadouts have no conversion of their own, and a list that did not convert cleanly is not sent half-done.
-  const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|UNLOADED|loadouts on a retired)/.test(label))
+  // Saved unit loadouts have no conversion of their own, and a list that did not convert cleanly, or whose notice would
+  // name unit points that do not add up to its total, is not sent half-done.
+  const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|MISMATCH|UNLOADED|loadouts on a retired)/.test(label))
   if (blocking.length) throw new Error(`Not sending: ${blocking.join(', ')}`)
   const connection = {
     url: requiredEnv('SPACETIME_URL'),

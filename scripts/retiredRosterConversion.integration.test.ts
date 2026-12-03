@@ -6,7 +6,7 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { carriedDefaults, convertRetiredList, type StoredList, vsDetachmentOf } from './lib/retiredRosterConversion'
+import { carriedDefaults, convertRetiredList, type StoredList, unitPointsAddUp, vsDetachmentOf } from './lib/retiredRosterConversion'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -127,6 +127,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       const { list: after, record } = converted(list)
       const [was, now] = [price(list)!.units[0]!, price(after)!.units[0]!]
       expect(record.points).toEqual([{ pick: 0, name: 'Shield-Captain', models: 1, before: was.points, after: now.points }])
+    })
+
+    it('tells unit points that add up to the list total from ones that do not', { timeout: 60_000 }, () => {
+      const list = defaulted(custodes, 'Shield-Captain')
+      const { list: after, record, unavailable } = converted(list)
+      const adds = (points: typeof record.points) => unitPointsAddUp({ ...record, points }, price(list)!, price(after)!, unavailable)
+      expect([adds(record.points), adds([])]).toEqual([true, false])
     })
 
     it('reads the points before a carried default loadout as the list was stored', { timeout: 60_000 }, () => {
