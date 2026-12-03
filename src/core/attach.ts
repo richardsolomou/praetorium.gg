@@ -523,19 +523,34 @@ function deferredOf(vsData: VsAttachment, hosts: ReadonlySet<string>) {
  * the printed datasheet does not.
  */
 export function referenceAttachmentOf(definition: Definition, index: CatalogueIndex): Attachment | null {
+  const attachment = referenceReadingOf(definition, index)
+  return attachment && { ...attachment, targets: referenceTargetsOf(attachment, referenceHostsOf(attachment), index) }
+}
+
+/**
+ * The attachment a datasheet page reads before it names its hosts: its ability text's reading, or failing that its
+ * unselected associations', with VS Data laid over it where `index` serves it.
+ */
+export function referenceReadingOf(definition: Definition, index: CatalogueIndex): Attachment | null {
   // A datasheet without ability text reads its hosts from its associations, which only a selection reads.
-  const attachment = textAttachmentOf(definition, index)
-    ? attachmentOf(definition, index)
-    : attachmentOf(definition, index, { id: definition.id })
-  if (!attachment) return null
-  const datasheetNames = datasheetNamesOf(index)
-  const targets = uniqueNormalizedNames([
+  return textAttachmentOf(definition, index) ? attachmentOf(definition, index) : attachmentOf(definition, index, { id: definition.id })
+}
+
+/** Every host a reading names in some army, as it names them: its targets, then its conditions' and its joins'. */
+export const referenceHostsOf = (attachment: Attachment) =>
+  uniqueNormalizedNames([
     ...attachment.targets,
     ...(attachment.conditional ?? []).flatMap((condition) => condition.targets ?? []),
     ...(attachment.joins ?? []).flatMap((join) => join.targets ?? []),
   ])
-  // Ability text prints a host in capitals and without the Legends or Crucible mark its datasheet's name carries, so each
-  // is named as its datasheet is, or as every datasheet it names the start of; a keyword host reads as units of it.
+
+/**
+ * `hosts` of `attachment` named as a datasheet page names them. Ability text prints a host in capitals and without the
+ * Legends or Crucible mark its datasheet's name carries, so each is named as its datasheet is, or as every datasheet it
+ * names the start of; a keyword host reads as units of it.
+ */
+export function referenceTargetsOf(attachment: Attachment, hosts: readonly string[], index: CatalogueIndex): string[] {
+  const datasheetNames = datasheetNamesOf(index)
   const keywords = new Set(attachment.keywords ?? [])
   const named = (target: string): string[] => {
     const name =
@@ -546,11 +561,11 @@ export function referenceAttachmentOf(definition: Definition, index: CatalogueIn
     if (started.length) return started.toSorted()
     return [keywords.has(normalizedName(target)) ? `${target} units` : target]
   }
-  return { ...attachment, targets: uniqueNormalizedNames(targets.flatMap(named)) }
+  return uniqueNormalizedNames(hosts.flatMap(named))
 }
 
 /** A name without spacing or plurals, as text prints "PLAGUE BEARERS" for Plaguebearers and "GUARDSMAN" for Guardsmen. */
-const looseName = (name: string) =>
+export const looseName = (name: string) =>
   normalizedName(name)
     .split(' ')
     .map((word) => word.replace(/men$/, 'man').replace(/ies$/, 'y').replace(/s$/, ''))
