@@ -26,7 +26,7 @@ function linkTo(path: string) {
   return { to: url.pathname, search: Object.fromEntries(url.searchParams) }
 }
 
-/** Marks notices read at once on this device; the module's signal then refreshes every other one. */
+/** Marks notices read at once on this device; the server's signal then refreshes every other one. */
 function useMarkRead() {
   const queryClient = useQueryClient()
   const { queryKey } = noticesQuery()

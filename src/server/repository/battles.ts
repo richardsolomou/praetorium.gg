@@ -1,12 +1,12 @@
 import type { BattleDigest } from '../../core/battleDigest'
 import type { BattleOrder } from '../../core/battleFilter'
 import type { BattlesCursor } from '../../contracts/battles'
-import type { SqliteAccountRepository } from '../accountRepository'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { AccountRepository } from '../accountRepository'
+import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-type Snapshot = NonNullable<Awaited<ReturnType<SpacetimeOperator['battleByToken']>>>
-type BattlePlayer = NonNullable<Awaited<ReturnType<SqliteAccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
+type Snapshot = NonNullable<Awaited<ReturnType<ProductOperator['battleByToken']>>>
+type BattlePlayer = NonNullable<Awaited<ReturnType<AccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
 
 export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] }
 export type BattleHistory = BattleSeats & { log: Snapshot['log'] }
@@ -44,7 +44,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'submit',
   ])(Base) {
     /** The battle as created, which for a draft may be the untouched one its creator already had. */
-    async createBattle(...args: Parameters<SpacetimeOperator['createBattle']>) {
+    async createBattle(...args: Parameters<ProductOperator['createBattle']>) {
       return (await this.product.createBattle(...args)).battle
     }
 
@@ -90,7 +90,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return { ...(await this.battleSeats(snapshot)), log: snapshot.log }
     }
 
-    private async feed(input: Parameters<SpacetimeOperator['battleFeed']>[0]) {
+    private async feed(input: Parameters<ProductOperator['battleFeed']>[0]) {
       const page = await this.product.battleFeed(input)
       const profiles = await this.seatProfiles(page.battles)
       const battles: BattleCard[] = page.battles.map((row) => ({

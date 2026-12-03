@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { RELEASE_AREAS, releaseChange } from '../src/core/releaseNotes.ts'
 
 // Changesets only fails on a bad file at release time, after the pull request that added it has merged.
-const [appName, ...otherNames] = ['.', 'mobile', 'spacetimedb'].map(
+const [appName, ...otherNames] = ['.', 'mobile'].map(
   (dir) => (JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')) as { name: string }).name,
 )
 const packageNames = new Set([appName, ...otherNames])

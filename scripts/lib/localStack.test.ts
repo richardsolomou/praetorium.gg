@@ -8,7 +8,7 @@ it('allocates distinct ports and data directories for concurrent browser runs', 
       .filter(([name]) => name.endsWith('PORT'))
       .map(([, value]) => value),
   )
-  expect([new Set(values).size, new Set(runs.map((run) => run.PLAYWRIGHT_DATA_ROOT)).size]).toEqual([8, 2])
+  expect([new Set(values).size, new Set(runs.map((run) => run.PLAYWRIGHT_DATA_ROOT)).size]).toEqual([10, 2])
 })
 
 it('refuses an occupied explicit port without claiming the service on it', async () => {

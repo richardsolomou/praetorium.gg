@@ -36,7 +36,6 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
 /**
  * The saved IDs of every faction and detachment whose name holds the whole search, for the product database, which
  * holds no names. A faction named under one rules version is found under all of them, as the Faction filter finds it.
- * Only a non-empty list is set, so a module published before these fields still reads the query.
  */
 export function namedArmyIds(
   q: string,

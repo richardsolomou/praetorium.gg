@@ -12,7 +12,6 @@ const inputs = [
   'scripts',
   'public',
   'catalogue.json',
-  'spacetimedb',
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',

@@ -3,7 +3,7 @@ import type { BrowserContextOptions, Locator, Page, Request, Response } from '@p
 import { expect } from '@playwright/test'
 import { PHASES } from '../src/core/battle'
 import type { RosterPick } from '../src/core/roster'
-import type { SpacetimeOperator } from '../src/server/spacetimeOperator'
+import type { ProductOperator } from '../src/server/productOperator'
 import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from '../scripts/seedPreview'
 import { lastPathSegment, productOperator, savedWork, seedRoster, userIdFor } from './storage'
 import { baseURL } from './stackEnv'
@@ -67,7 +67,7 @@ export async function signInAsPreview(page: Page) {
 export async function savedArmy(
   page: Page,
   label: string,
-  roster: { name: string } & Partial<Parameters<SpacetimeOperator['saveRoster']>[0]>,
+  roster: { name: string } & Partial<Parameters<ProductOperator['saveRoster']>[0]>,
 ) {
   const account = await signUp(page, uniqueName(label))
   const operator = await productOperator()

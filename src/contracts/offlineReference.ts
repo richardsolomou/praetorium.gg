@@ -55,6 +55,22 @@ export function textFactsByKey(saved: DownloadedTextFacts | ReadonlyMap<string, 
     : new Map((saved as DownloadedTextFacts).keys.map(([key, at]) => [key, (saved as DownloadedTextFacts).facts[at]!]))
 }
 
+/**
+ * A reference answer as a device holds it: every VS Data summary in it without the official source and citations it was
+ * checked against, which no screen shows and which would take the download's parts past their size limit. The server
+ * keeps them for the reference API. A summary is known by its shape, its questions beside its blocks or parts.
+ */
+export function offlineSummaries<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(offlineSummaries) as T
+  if (!value || typeof value !== 'object') return value
+  const held = value as Record<string, unknown>
+  if (Array.isArray(held.questions) && ('blocks' in held || 'parts' in held)) {
+    const { source: _source, citations: _citations, ...summary } = held
+    return summary as T
+  }
+  return Object.fromEntries(Object.entries(held).map(([key, field]) => [key, offlineSummaries(field)])) as T
+}
+
 export type OfflineConstructionBase = { base: true; version: 1; revision: string; edition: CatalogueEdition }
 /** The current rules' construction data with the other rules versions a device loaded, each sharing its data. */
 export type OfflineConstructionData = OfflineConstructionSource & {
