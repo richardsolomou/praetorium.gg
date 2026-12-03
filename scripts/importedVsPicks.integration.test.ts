@@ -105,6 +105,30 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
   })
 
+  // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling.
+  it('stays a catalogue pick where a NewRecruit list names a model in another script', () => {
+    const list = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Чемпион',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    expect(importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs).toBeUndefined()
+  })
+
   it('guesses the Champion carries the Chaos Icon a Chosen list prints on no model', () => {
     const unit = [
       'Chosen (140 Points)',
