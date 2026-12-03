@@ -21,9 +21,9 @@ export const PRAETORIUM_GUIDE = {
     'Supported browser assistants can use the same capabilities through WebMCP. Browser account writes require the player to review and approve the proposed change on the page; assistants must never approve their own changes.',
   ],
   dataModel: [
-    'Game data is fetched from verified community snapshots and does not live in the repository.',
+    'Game data comes from pinned VS Data releases and does not live in the repository.',
     'Reference results carry canonical URLs, source revisions, and attribution.',
-    'Praetorium returns names, numbers, points, computed results, and a ruleSummary for each rule, ability, stratagem, enhancement, detachment rule, mission card and core rule it has one for: Praetorium’s own wording of that rule, written for Praetorium, never the official text. Answer rules questions from these summaries, and say when a rule has none. A rule with no summary lists textSources instead: the pinned upstream file, its source, and the record id that print its words.',
+    'Praetorium returns names, numbers, points, computed results, and a ruleSummary for each rule, ability, stratagem, enhancement, detachment rule, mission card and core rule it has one for: Praetorium’s own wording of that rule, written for Praetorium, never the official text. Answer rules questions from these summaries, and say when a rule has none: it carries its name only.',
     'Missing, conflicting, or unavailable source facts remain explicit. They must not be repaired or guessed from model memory.',
     'Battle state is derived from an append-only command log rather than stored as a second mutable score or phase.',
   ],

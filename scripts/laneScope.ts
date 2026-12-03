@@ -28,16 +28,6 @@ const lanes = {
     entries: () => ['scripts/catalogueCoverage.ts', 'scripts/parallelCatalogueCoverage.ts', 'scripts/compareCatalogueCoverage.ts'],
     inputs: [catalogueData],
   },
-  points: {
-    entries: () => [
-      'scripts/checkDescriptions.ts',
-      'scripts/checkPoints.ts',
-      'scripts/checkRestrictions.ts',
-      'scripts/checkJoins.ts',
-      'scripts/checkVsDataCoverage.ts',
-    ],
-    inputs: [catalogueData],
-  },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.
     entries: () => [

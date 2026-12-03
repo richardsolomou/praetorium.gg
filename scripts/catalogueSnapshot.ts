@@ -14,10 +14,8 @@ import {
   packCatalogueSnapshot,
   verifySnapshotArchive,
 } from '../src/server/catalogueSnapshot'
-import { canonicalCataloguePath, editionCanonicalCataloguesPath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
+import { writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { writeEditionCanonicalCatalogues } from '../src/server/catalogueEditions'
-import { canCompileCanonicalCatalogue } from '../src/server/canonicalCatalogueSources'
-import { disabledCatalogueSources } from '../src/server/catalogueSources'
 import releaseLock from '../catalogue.json' with { type: 'json' }
 import { catalogueTree } from './lib/catalogueTree'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
@@ -32,15 +30,9 @@ const command = process.argv[2]
 if (command === 'fetch' || command === 'download' || command === 'lock') loadCatalogueCredentials(root)
 
 if (command === 'pack') {
-  const disabled = disabledCatalogueSources()
-  if (canCompileCanonicalCatalogue(disabled)) {
-    const catalogue = writeCanonicalCatalogue(directory)
-    console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
-    console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
-  } else {
-    fs.rmSync(canonicalCataloguePath(directory), { force: true })
-    fs.rmSync(editionCanonicalCataloguesPath(directory), { force: true })
-  }
+  const catalogue = writeCanonicalCatalogue(directory)
+  console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
+  console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
   const authoringRevision = process.env.CATALOGUE_AUTHORING_REVISION ?? catalogueTree(root)
   if (!/^[a-f0-9]{40}$/.test(authoringRevision)) throw new Error('Catalogue authoring revision must be a full Git object ID')
   const packed = packCatalogueSnapshot(directory, archive, pointer, process.env.CATALOGUE_OBJECTS_DIR, authoringRevision)

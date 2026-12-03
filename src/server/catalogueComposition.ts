@@ -3,8 +3,6 @@ import path from 'node:path'
 import { z } from 'zod'
 import { catalogueEditionSchema } from '../core/catalogueEdition'
 import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSources'
-import { loadMfm } from './mfm'
-import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
 
 const sourceNames = ['definitions', 'points', 'datacards'] as const
@@ -85,63 +83,4 @@ export function readCatalogueComposition(directory: string): CatalogueCompositio
 /** Where an edition's data lives: the base catalogue's own directory when it aliases the base, else its own under `editions/`. */
 export function editionDirectory(directory: string, entry: CatalogueComposition['editions'][number]) {
   return entry.base ? directory : path.join(directory, 'editions', entry.edition.id)
-}
-
-/** Each rules version's MFM version numbers, from the points data its snapshot directory holds. */
-export function editionMfmVersions(directory: string, composition: CatalogueComposition | null) {
-  return new Map(
-    (composition?.editions ?? [])
-      .filter((entry) => !entry.snapshot)
-      .map((entry) => [entry.edition.id, [...mfmVersions(loadMfm(editionDirectory(directory, entry)))].toSorted().join(', ')]),
-  )
-}
-
-/**
- * A published rules version is one MFM version: fixes, codexes and GW's dated builds within it
- * advance its sources in place, and only a new MFM version needs a new rules version. Retired
- * versions keep their sources for the rosters and battles that still read them.
- */
-export function validateEditionContinuity(
-  previous: CatalogueComposition | null,
-  next: CatalogueComposition | null,
-  mfm?: { previous: ReadonlyMap<string, string>; next: ReadonlyMap<string, string> },
-) {
-  for (const prior of previous?.editions ?? []) {
-    const { edition, snapshot } = prior
-    const selected = next?.editions.find((entry) => entry.edition.id === edition.id)
-    if (!selected || !next || !previous)
-      throw new Error(`retain edition ${edition.id} for saved lists and history; retire it instead of deleting it`)
-    if (snapshot && JSON.stringify(snapshot) !== JSON.stringify(selected.snapshot))
-      throw new Error(`edition ${edition.id} cannot replace its immutable snapshot`)
-    const current = selected.edition
-    if (edition.slug && edition.slug !== current.slug) throw new Error(`edition ${edition.id} cannot change its published rules slug`)
-    if (edition.releases.some((release, index) => JSON.stringify(release) !== JSON.stringify(current.releases[index]))) {
-      throw new Error(`edition ${edition.id} cannot rewrite published release history`)
-    }
-    if (edition.catalogueIds.some((id) => !current.catalogueIds.includes(id)))
-      throw new Error(`edition ${edition.id} cannot remove published faction identities`)
-    if (edition.status === 'preview' || JSON.stringify(editionSources(previous, prior)) === JSON.stringify(editionSources(next, selected)))
-      continue
-    const [before, after] = [mfm?.previous.get(edition.id), mfm?.next.get(edition.id)]
-    if (edition.status === 'released' && before && before === after) continue
-    throw new Error(
-      edition.status === 'retired'
-        ? `rules version ${edition.id} is retired; keep its published sources for saved lists`
-        : before && after
-          ? `rules version ${edition.id} publishes MFM ${before}; add a new version for MFM ${after}`
-          : `rules version ${edition.id} has published rules; add a new version for source changes`,
-    )
-  }
-}
-
-function editionSources(composition: CatalogueComposition, selected: CatalogueComposition['editions'][number]) {
-  if (selected.snapshot) return selected.snapshot
-  const pin = (source: CatalogueOverlay | CatalogueComposition['editions'][number]['sources']['definitions']) =>
-    source ? { revision: source.revision, path: source.path } : null
-  return sourceNames.map((name) => ({
-    source: pin(selected.sources[name] ?? composition.baseSources?.[name]),
-    overlays: [...(selected.sources[name] ? [] : composition.overlays), ...selected.overlays]
-      .filter((overlay) => overlay.source === name)
-      .map((overlay) => ({ ...pin(overlay), files: overlay.files })),
-  }))
 }

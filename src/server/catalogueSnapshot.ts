@@ -16,7 +16,6 @@ import {
   SNAPSHOT_SOURCE_NAMES,
   type SnapshotSourceName,
 } from './catalogueSources'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from './canonicalCatalogueSources'
 import pRetry from 'p-retry'
 import { errorHasCode } from './errorHasCode'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -185,13 +184,9 @@ export function distributableCatalogueFile(name: string): boolean {
   if (editionFile) return editionFile === 'revision.json' || distributableCatalogueFile(editionFile)
   if (name === 'revision.json' || name === 'provenance.json' || name === '.snapshot.json' || name === '.snapshot-manifest.json')
     return false
-  if (name.startsWith('definitions/')) return /^definitions\/[^/]+\.json$/.test(name)
+  // A snapshot holds no community catalogue or card file, so it holds no official rules text (#2007).
+  if (name.startsWith('definitions/') || name.startsWith('datacards/') || name.startsWith('points/')) return false
   if (name.startsWith('rules/')) return false
-  if (name.startsWith('datacards/11th/gdc/combatpatrol/') || name.startsWith('datacards/11th/gdc/layouts/')) return false
-  if (name.startsWith('datacards/11th/gdc/')) {
-    const relative = name.slice('datacards/11th/gdc/'.length)
-    return /^[^/]+\.json$/.test(relative) || /^core\/[^/]+\.json$/.test(relative)
-  }
   return true
 }
 
@@ -230,9 +225,6 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
-    if (name.startsWith('canonical/') && CANONICAL_CATALOGUE_SOURCE_NAMES.some((dependency) => disabled.has(dependency))) {
-      continue
-    }
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)

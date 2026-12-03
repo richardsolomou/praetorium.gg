@@ -1,31 +1,4 @@
 {
-  "definitions": {
-    "repository": "richardsolomou/wh40k-11e",
-    "branch": "main",
-    "license": null,
-    "description": "Community catalogues for Warhammer 40,000 11th edition. JSON, one file per faction.",
-    "revision": "6fd981b3da1e4079804c1224d844d12ca8ec6ced",
-    "attribution": "Community catalogue data from BSData."
-  },
-  "points": {
-    "repository": "richardsolomou/wh40k-11e-mfm",
-    "branch": "main",
-    "path": "data",
-    "license": "MIT",
-    "licenseUrl": "https://github.com/richardsolomou/wh40k-11e-mfm/blob/main/LICENSE",
-    "attribution": "Copyright 2026 BSData",
-    "description": "Munitorum Field Manual 1.6 prices for units, detachments, enhancements, and upgrades.",
-    "revision": "6eed7b100ae508c1faa76a42bf7b55ecabb59107"
-  },
-  "datacards": {
-    "repository": "game-datacards/datasources",
-    "branch": "main",
-    "path": "11th/gdc",
-    "license": null,
-    "attribution": "Data provided by game-datacards",
-    "description": "Game Datacards data for Warhammer 40,000 11th edition, including factions, core rules, missions, and layouts.",
-    "revision": "ebcd0cbedb197fd8246b7cff580fde3625c6f3f1"
-  },
   "icons": {
     "repository": "Certseeds/wh40k-icon",
     "branch": "master",

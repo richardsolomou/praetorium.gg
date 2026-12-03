@@ -45,9 +45,6 @@ const releaseSourceSchema = releasePinSchema.extend({
 })
 
 export const catalogueSourcesSchema = z.object({
-  definitions: repositorySourceSchema,
-  points: repositorySourceSchema,
-  datacards: repositorySourceSchema,
   icons: repositorySourceSchema.extend({
     icons: z
       .record(z.string().regex(/^[a-z0-9-]+$/), z.string())
@@ -59,11 +56,12 @@ export const catalogueSourcesSchema = z.object({
   summaries: releaseSourceSchema.optional(),
 })
 
-const SOURCE_NAMES = ['definitions', 'points', 'datacards'] as const
-export type SourceName = (typeof SOURCE_NAMES)[number]
-export const SNAPSHOT_SOURCE_NAMES = [...SOURCE_NAMES, 'battlemaster', 'icons', 'translations', 'summaries'] as const
-/** Sources earlier published snapshots carry; they are read as history and never materialized again. */
-const RETIRED_SOURCE_NAMES = ['rules', 'marineCodex'] as const
+export const SNAPSHOT_SOURCE_NAMES = ['battlemaster', 'icons', 'translations', 'summaries'] as const
+/**
+ * Sources earlier published snapshots carry; they are read as history and never materialized again. Lists are built
+ * from VS Data alone, so the community catalogues, the field manual fork and the card files are among them (#2007).
+ */
+const RETIRED_SOURCE_NAMES = ['rules', 'marineCodex', 'definitions', 'points', 'datacards'] as const
 export type SnapshotSourceName = (typeof SNAPSHOT_SOURCE_NAMES)[number] | (typeof RETIRED_SOURCE_NAMES)[number]
 
 export function isSnapshotSourceName(value: string): value is SnapshotSourceName {
