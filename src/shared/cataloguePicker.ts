@@ -39,6 +39,8 @@ const GROUP_BY_CATEGORY = new Map<string, UnitGroup>([
   ['swarm', 'swarm'],
   ['mounted', 'mounted'],
   ['beast', 'beast'],
+  // VS Data spells the keyword in the plural, as Fenrisian Wolves' BEASTS.
+  ['beasts', 'beast'],
   ['monster', 'monster'],
   ['vehicle', 'vehicle'],
   ['drone', 'drone'],

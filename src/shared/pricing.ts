@@ -1528,14 +1528,16 @@ function calculateRoster(
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
-        // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
-        group: isVsOnlyEntry(unit.entryId)
-          ? shelfOfNames(unitKeywords)
-          : shelfIn(
-              loaded.index,
-              unit.entryId,
-              unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
-            ),
+        // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
+        // gone, is shelved by its keywords in the list, its models' included.
+        group:
+          isVsOnlyEntry(unit.entryId) || (unit.vs && !loaded.index.definitions.has(unit.entryId))
+            ? shelfOfNames(unitKeywords)
+            : shelfIn(
+                loaded.index,
+                unit.entryId,
+                unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
+              ),
         ...attachment,
         keywords: unitKeywords,
       }

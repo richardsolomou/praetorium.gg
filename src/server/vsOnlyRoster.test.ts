@@ -67,7 +67,7 @@ function listed(picks: { entryId: string; held?: Partial<VsPick> }[], limit: num
 const warlord = { warlord: `${captain}.captain` }
 
 describe('a list of VS picks with no BSData definitions', () => {
-  it('shelves each unit by its own keywords', () => {
+  it('shelves each unit by its keywords', () => {
     const { units } = listed([{ entryId: intercessorSquad.entryId }, { entryId: captainEntry, held: warlord }])
     expect(units.map((unit) => unit.group)).toEqual(['battleline', 'character'])
   })
