@@ -157,7 +157,8 @@ test('a detachment rule marks the weapon abilities it grants', async ({ page }) 
   const assault = loadout.getByRole('button', { name: 'Assault', exact: true }).first()
   await expect(assault).toHaveClass(/text-info/)
   await assault.hover()
-  await expect(page.getByRole('tooltip')).toContainText('Added by Starshatter Arsenal')
+  // VS Data credits the Detachment rule that grants it, Relentless Onslaught, rather than the Detachment.
+  await expect(page.getByRole('tooltip')).toContainText('Added by Relentless Onslaught')
   await page.mouse.move(0, 0)
   await page.setViewportSize(PHONE)
   await expect(assault).toBeVisible()
@@ -304,9 +305,10 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await screenshot(page, 'destroyer-ankh.png', { fullPage: true })
 
   // A weapon the Overlord could take rather than the one it holds says what it would
-  // do in this list, which is the point of showing it before the choice is made.
+  // do in this list, which is the point of showing it before the choice is made: the
+  // ankh makes it DESTROYER CULT, which Cold Fervour gives +2 Strength.
   await expect(loadout.getByText('Staff of light')).not.toHaveCount(0)
-  await expect(page.getByRole('button', { name: /S 7, modified from 5 by Destroyer Ankh/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /S 7, modified from 5 by Cold Fervour/ }).first()).toBeVisible()
 
   // Cursed Legion does not modify Immortals without an eligible leader.
   await page.getByLabel('Add a unit').fill('Immortals')
@@ -321,7 +323,7 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
   const gauss = loadout.getByRole('listitem', { name: 'Gauss blaster', exact: true })
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /modified from 5 by Cursed Legion/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
 
   // Attached, the two are one unit: the ankh moves the models it has joined, and
   // leaves their weapons alone.

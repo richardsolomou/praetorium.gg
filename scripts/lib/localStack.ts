@@ -1,8 +1,6 @@
 import { createServer, type Server } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { execFileSync, spawn, type ChildProcess, type StdioOptions } from 'node:child_process'
-import { cp, symlink } from 'node:fs/promises'
-import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export async function reserveLocalPort(requested = 0, fallback = false) {
@@ -26,14 +24,21 @@ export async function closeServer(server: Server) {
 export async function localTestEnvironment(kind: 'e2e' | 'native-auth-ios', environment: NodeJS.ProcessEnv = process.env) {
   const ports: Awaited<ReturnType<typeof reserveLocalPort>>[] = []
   try {
-    for (const name of ['PLAYWRIGHT_PORT', 'PLAYWRIGHT_INTERNAL_PORT', 'PLAYWRIGHT_SPACETIME_PORT', 'PLAYWRIGHT_READY_PORT']) {
+    for (const name of [
+      'PLAYWRIGHT_PORT',
+      'PLAYWRIGHT_INTERNAL_PORT',
+      'PLAYWRIGHT_POSTGRES_PORT',
+      'PLAYWRIGHT_CENTRIFUGO_PORT',
+      'PLAYWRIGHT_READY_PORT',
+    ]) {
       ports.push(await reserveLocalPort(environment[name] === undefined ? 0 : Number(environment[name])))
     }
     return {
       PLAYWRIGHT_PORT: String(ports[0]!.port),
       PLAYWRIGHT_INTERNAL_PORT: String(ports[1]!.port),
-      PLAYWRIGHT_SPACETIME_PORT: String(ports[2]!.port),
-      PLAYWRIGHT_READY_PORT: String(ports[3]!.port),
+      PLAYWRIGHT_POSTGRES_PORT: String(ports[2]!.port),
+      PLAYWRIGHT_CENTRIFUGO_PORT: String(ports[3]!.port),
+      PLAYWRIGHT_READY_PORT: String(ports[4]!.port),
       PLAYWRIGHT_DATA_ROOT: environment.PLAYWRIGHT_DATA_ROOT ?? `/tmp/praetorium-${kind}-${randomUUID()}`,
     }
   } finally {
@@ -53,27 +58,6 @@ export async function childSucceeded(child: ChildProcess, signal: AbortSignal) {
     signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
   })
   if (status !== 0) throw new Error(`${child.spawnargs.join(' ')} exited with status ${status}`)
-}
-
-/** A fresh identity on a local SpacetimeDB server. */
-export async function localSpacetimeIdentity(url: string) {
-  const response = await fetch(`${url}/v1/identity`, { method: 'POST' })
-  if (!response.ok) throw new Error(`Local SpacetimeDB identity failed with HTTP ${response.status}`)
-  const value = (await response.json()) as { identity?: unknown; token?: unknown }
-  if (typeof value.identity !== 'string' || typeof value.token !== 'string') throw new Error('Invalid local SpacetimeDB identity')
-  return { identity: value.identity, token: value.token }
-}
-
-/** Copies the product module's sources so a build never writes into the checkout, which another process may be reading. */
-export async function copyProductModule(target: string, worktree: string) {
-  await cp(path.join(worktree, 'spacetimedb'), path.join(target, 'spacetimedb'), {
-    recursive: true,
-    filter: (source) => !['node_modules', 'dist'].includes(path.basename(source)),
-  })
-  await cp(path.join(worktree, 'src/core'), path.join(target, 'src/core'), { recursive: true })
-  await cp(path.join(worktree, 'catalogue'), path.join(target, 'catalogue'), { recursive: true })
-  await symlink(path.join(worktree, 'node_modules'), path.join(target, 'node_modules'), 'dir')
-  await symlink(path.join(worktree, 'spacetimedb/node_modules'), path.join(target, 'spacetimedb/node_modules'), 'dir')
 }
 
 /** Whether the signal reached a live member of the child's process group. */

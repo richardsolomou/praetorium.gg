@@ -2,14 +2,18 @@ import type { WebSocketRoute } from '@playwright/test'
 import { expect, test, type Page } from './test'
 import { takeTheTurn, PHONE, twoPlayerBattle } from './account'
 import { screenshot } from './screenshots'
+import { listen } from './realtime'
 
 test('a battle stays in step across two devices', async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage()
   const bob = await (await browser.newContext()).newPage()
+  const socket = listen(bob)
   const { aliceName, bobName } = await twoPlayerBattle(alice, bob)
 
   await takeTheTurn(alice)
   await expect(panel(bob, 'Death Guard').locator('[data-stat="cp"]')).toHaveText('1')
+  // Bob's screen followed the battle's channel rather than its five-second poll, told which command the log reached.
+  expect(socket.heard(/^battle:/).some(({ data }) => typeof data.seq === 'number')).toBe(true)
   await bob.getByRole('button', { name: 'End the command phase' }).click()
   await expect(bob.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await expect(panel(bob, 'Necrons').locator('[data-stat="cp"]')).toHaveText('1')
@@ -82,7 +86,7 @@ test('a dropped live connection reconnects without a new ticket and keeps the ba
   const bobContext = await browser.newContext()
   // Sockets the page holds open, so the test can drop them as a network failure would.
   const live = new Map<WebSocketRoute, WebSocketRoute>()
-  await bobContext.routeWebSocket(/\/v1\/database\/[^/]+\/subscribe/, (route) => {
+  await bobContext.routeWebSocket(/\/connection\/websocket/, (route) => {
     const server = route.connectToServer()
     live.set(route, server)
     route.onClose((code, reason) => {
@@ -97,7 +101,7 @@ test('a dropped live connection reconnects without a new ticket and keeps the ba
   const bob = await bobContext.newPage()
   let tickets = 0
   bob.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/spacetime/token') tickets += 1
+    if (new URL(request.url()).pathname === '/api/realtime/token') tickets += 1
   })
   await twoPlayerBattle(alice, bob)
   await takeTheTurn(alice)

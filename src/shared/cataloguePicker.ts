@@ -19,11 +19,12 @@ import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/data
 import { datacardOf } from './datasheetJoin'
 import { factionContentOf } from './factionNames'
 import { rosterDetachments } from './rosterDetachments'
-import { vsDataDetachmentsOffering } from './vsDataLegality'
+import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { vsShelfKeywords } from '../core/vsDataShelf'
 import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
@@ -38,6 +39,8 @@ const GROUP_BY_CATEGORY = new Map<string, UnitGroup>([
   ['swarm', 'swarm'],
   ['mounted', 'mounted'],
   ['beast', 'beast'],
+  // VS Data spells the keyword in the plural, as Fenrisian Wolves' BEASTS.
+  ['beasts', 'beast'],
   ['monster', 'monster'],
   ['vehicle', 'vehicle'],
   ['drone', 'drone'],
@@ -69,6 +72,10 @@ export function shelfOfNames(names: readonly (string | undefined)[]): UnitGroup 
   const shelves = names.flatMap((name) => shelfOfCategory(name) ?? [])
   return (['epic-hero', 'character', 'battleline', 'transport'] as const).find((shelf) => shelves.includes(shelf)) ?? shelves[0] ?? 'other'
 }
+
+/** The shelf of a VS Data unit with no catalogue entry, the picker and a roster alike (`vsShelfKeywords`). */
+export const vsShelfOf = (definitions: VsDataDefinitions, unitId: string, own: readonly string[]): UnitGroup =>
+  shelfOfNames(vsShelfKeywords(definitions, unitId, own))
 
 const shelfOfCategory = (name: string | undefined) => GROUP_BY_CATEGORY.get((name ?? '').trim().toLowerCase())
 
@@ -327,7 +334,7 @@ function* listUnits(
     found.push({
       id,
       name: vsUnitName(unit),
-      group: shelfOfNames(unit.data.keywords),
+      group: vsShelfOf(vsRosterDefinitions(loaded.vsRoster!), unit.id, unit.data.keywords),
       keywords: undefined,
       alliedFaction: null,
       alliedOrder: -1,

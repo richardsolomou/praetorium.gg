@@ -11,7 +11,8 @@ Dependencies point inward: `routes → client → contracts → core`; `server f
 - `src/client/functions.ts` loads the offline fallbacks on first call, or during idle time on a usable connection after the first screen for an account or a downloaded reference; nothing else imports `src/client/offline/*Functions.ts` statically.
 - Never move a `createServerFn` file: its path is part of the production function ID, so older open clients break.
 - `src/core/battle.ts` owns the whole battle fold and validation (`commandRefusal` and `apply`); do not split those. The helpers it calls (`battlePhases`, `battleSeats`, `battleFormat`, `battleUnits`, `battleSides`, `battleSecondaries`, `battleMoments`) import only types from it, so no import cycle forms, and it re-exports their public names.
-- After changing `src/db/authSchema.ts` or `src/db/oauthSchema.ts`, run `pnpm auth:db:generate` to add the migration in `drizzle-auth/`.
+- After changing `src/db/schema.ts`, `src/db/authSchema.ts` or `src/db/oauthSchema.ts`, run `pnpm db:generate` to add the migration in `drizzle/`.
+- Valkey holds only answers every visitor shares (`SHARED_READS` in `src/server/productOperator/client.ts`), keyed by the generation of each public signal scope they read. A committed write bumps those generations before its signals go out, so a change that reaches such an answer must signal its public scope; anything else shows up within the answers' 60 s lifetime. Script or test writes that skip the procedures invalidate the scopes themselves, as `e2e/storage.ts` does.
 - Request adapters rebuild foreign `Request` objects from URL, fields, and body instead of `new Request(request)`.
 
 ## Offline work

@@ -32,7 +32,7 @@ import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '.
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
-import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
+import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
@@ -45,6 +45,7 @@ import {
   vsDefinitionsOf,
   vsOwnSelections,
   vsPickKeywordsFor,
+  vsPickShelfReadFor,
   vsUnitIdOf,
   vsPickPrices,
 } from './vsDataBuild'
@@ -73,15 +74,17 @@ import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
-  mfmOptionPoints,
+  optionPoints,
   mfmUnitFor,
   unitPointAdjustment,
-  vsDataUnitPoints,
+  vsDataUnitPrice,
+  type VsChargedPick,
 } from './unitPoints'
 import { isUpgrade, mfmDetachmentFor, withoutUpgrade } from './mfm'
 import { deploymentRules } from './rosterDeployment'
@@ -264,6 +267,10 @@ function legalReplacementPairs(
   return found
 }
 
+/** A VS pick's shelf from what it is shelved by (`vsPickShelfReadFor`), else from its keywords alone. */
+const vsShelfGroup = (read: { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null, keywords: readonly string[]) =>
+  read ? vsShelfOf(read.definitions, read.unit, read.keywords) : shelfOfNames(keywords)
+
 /**
  * The Warlord is asked of a list once something in it could be one. A list of squads alone, or an empty one kept to
  * track a game, has nothing the Warlord choice could fix.
@@ -355,6 +362,8 @@ function unitPointsOf(
   catalogued: ReadonlyMap<Selection, number>,
 ) {
   const points = new Map<number, number>()
+  // The VS Data unit each pick VS Data's calculation charged, as which copy and at what price, which its options then show.
+  const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -373,11 +382,12 @@ function unitPointsOf(
       continue
     }
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
-    const vsData = vsDataUnitPoints(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
     // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
-        ? vsData - own
+        ? vsData.points - own
         : !unit.selection
           ? 0
           : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
@@ -388,7 +398,7 @@ function unitPointsOf(
     points.set(unit.key, own + difference)
     adjustment += difference
   }
-  return { points, adjustment }
+  return { points, adjustment, charged }
 }
 
 /** Each pick read in its saved rules version, said once: the list's own checks read it by its datasheet alone. */
@@ -955,7 +965,28 @@ function calculateRoster(
     vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
-  const { points: unitPoints, adjustment } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
+  // choice the builder sizes the unit by (a unit composition, or options that bundle their models) shows the pick's
+  // charge with the option chosen, as the builder chooses it, less its charge now. The chosen option states the unit's
+  // size, so the count saved beside it and the choice's own spread go. Any other such option, as a model of a squad VS
+  // Data prices by its size or an item it doesn't price, adds nothing; so does a size VS Data can't price, and one that
+  // lowers the charge, the builder showing no negative price.
+  const marginalCharge = (unit: { key: number; size: { options?: readonly number[] } }, choice: UnitChoice, optionId: string) => () => {
+    const was = charged.get(unit.key)
+    const saved = data.units[unit.key]
+    const sizing =
+      unit.size.options?.length &&
+      (choice.bundlesModels || isUnitCompositionChoice({ name: choice.name, options: choiceOptionsForPricing(choice) }))
+    if (!was || !saved || !sizing) return 0
+    const { models: _saved, ...rest } = saved
+    const { [choice.key]: _spread, ...spreads } = saved.spreads ?? {}
+    const sized = { ...rest, choices: { ...saved.choices, [choice.key]: optionId }, spreads }
+    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    if (!built || built.vs) return 0
+    const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, mfmDetachments, built, was.copy)
+    return taken ? Math.max(0, taken.points - was.points) : 0
+  }
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
@@ -982,6 +1013,7 @@ function calculateRoster(
   )
   // Only King of the Colosseum's construction rules need contextual datasheet stats.
   const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
+  const vsShelfReadAt = vsPickShelfReadFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
@@ -1350,8 +1382,19 @@ function calculateRoster(
           }
           const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
-          const mfmPoints = mfmOptionPoints(mfmDetachments, mfmUnit, choice.name, option.name, ownPieces, option.count)
-          const priced = mfmPoints === null ? option : { ...option, points: mfmPoints }
+          const shown = optionPoints(
+            loaded.index,
+            charged.get(unit.key)?.pick,
+            data.detachmentIds,
+            mfmDetachments,
+            mfmUnit,
+            choice.name,
+            option,
+            ownPieces,
+            option.count,
+            marginalCharge(unit, choice, option.id),
+          )
+          const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced
         })
         const kind = specialKind(choice, upgradeOptionOf(unit))
@@ -1536,14 +1579,16 @@ function calculateRoster(
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
-        // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
-        group: isVsOnlyEntry(unit.entryId)
-          ? shelfOfNames(unitKeywords)
-          : shelfIn(
-              loaded.index,
-              unit.entryId,
-              unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
-            ),
+        // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
+        // gone, is shelved as the picker shelves it (`vsShelfOf`), read in the release that built it.
+        group:
+          isVsOnlyEntry(unit.entryId) || (unit.vs && !loaded.index.definitions.has(unit.entryId))
+            ? vsShelfGroup(unit.vs ? vsShelfReadAt(unit.key) : null, unitKeywords)
+            : shelfIn(
+                loaded.index,
+                unit.entryId,
+                unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
+              ),
         ...attachment,
         keywords: unitKeywords,
       }

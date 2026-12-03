@@ -26,7 +26,6 @@ import {
   productOperator,
   productSql,
   userIdFor,
-  withAuthSql,
   userIdNamed,
   lastPathSegment,
   battleIdFor,
@@ -304,10 +303,6 @@ function snapshot(userId: string, limit: number, warlord: boolean, name: string,
   })
 }
 
-function option<T>(value: [number, T | []]): T | null {
-  return value[0] === 0 ? (value[1] as T) : null
-}
-
 async function submitFixtureRoster(
   sealedEventToken: string,
   event: TournamentEvent,
@@ -433,16 +428,14 @@ async function seedRosters(playerName: string, values: { name: string; limit: nu
 }
 
 async function givePlayersTheSameName(existingName: string, playerName: string) {
-  return withAuthSql((database) => {
-    const existing = database.prepare('SELECT id FROM user WHERE name = ? LIMIT 1').get(existingName) as { id: string } | undefined
-    const player = database.prepare('SELECT id FROM user WHERE name = ? LIMIT 1').get(playerName) as { id: string } | undefined
-    if (!existing || !player) throw new Error('The duplicate-name test players are missing.')
-    database.prepare('UPDATE user SET name = ? WHERE id = ?').run(existingName, player.id)
-    return {
-      existingLabel: `${existingName} · ${existing.id.slice(0, 8)}`,
-      playerLabel: `${existingName} · ${player.id.slice(0, 8)}`,
-    }
-  })
+  const [existing] = await productSql<{ id: string }>`SELECT id FROM "user" WHERE name = ${existingName} LIMIT 1`
+  const [player] = await productSql<{ id: string }>`SELECT id FROM "user" WHERE name = ${playerName} LIMIT 1`
+  if (!existing || !player) throw new Error('The duplicate-name test players are missing.')
+  await productSql`UPDATE "user" SET name = ${existingName} WHERE id = ${player.id}`
+  return {
+    existingLabel: `${existingName} · ${existing.id.slice(0, 8)}`,
+    playerLabel: `${existingName} · ${player.id.slice(0, 8)}`,
+  }
 }
 
 /** The cards each 2v1 fixture list brings: the allies chose different ones, and only the first ally's detachment offers Priority Assets. */
@@ -455,14 +448,14 @@ async function sealTeamEventRosters(sealedEventToken: string) {
   const event = await tournamentEvent(sealedEventToken)
   const entries = await productSql<{
     user_id: string
-    required_limit: [number, number | []]
+    required_limit: number | null
   }>`SELECT user_id, required_limit FROM sealed_event_entries WHERE event_id = ${event.id} AND status = 'accepted'`
-  if (entries.length !== 3 || entries.some((entry) => option(entry.required_limit) === null)) {
+  if (entries.length !== 3 || entries.some((entry) => entry.required_limit === null)) {
     throw new Error('The team sealed event assignments are incomplete.')
   }
   let allies = 0
   for (const entry of entries) {
-    const limit = option(entry.required_limit)!
+    const limit = entry.required_limit!
     const name = `${limit.toLocaleString()}-point roster`
     const cards = limit < 2_000 ? TEAM_EVENT_CARDS[allies++ % 2] : { disposition: 'take-and-hold', dispositions: ['take-and-hold'] }
     const outcome = await submitFixtureRoster(sealedEventToken, event, entry.user_id, limit, true, name, undefined, cards)
@@ -474,12 +467,12 @@ async function sealDoublesEventRosters(sealedEventToken: string, invalidWarlords
   const event = await tournamentEvent(sealedEventToken)
   const entries = await productSql<{
     user_id: string
-    team_id: [number, string | []]
+    team_id: string | null
   }>`SELECT user_id, team_id FROM sealed_event_entries WHERE event_id = ${event.id} AND status = 'accepted'`
-  if (entries.length !== 4 || entries.some((entry) => option(entry.team_id) === null)) throw new Error('The doubles teams are incomplete.')
+  if (entries.length !== 4 || entries.some((entry) => entry.team_id === null)) throw new Error('The doubles teams are incomplete.')
   const seen = new Set<string>()
   for (const entry of entries) {
-    const teamId = option(entry.team_id)!
+    const teamId = entry.team_id!
     const first = !seen.has(teamId)
     seen.add(teamId)
     // Every doubles list names its own Warlord; the pair chooses whose leads it.
@@ -1632,9 +1625,9 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
     .poll(async () => {
       const event = await tournamentEvent(sealedEventToken)
       const entries = await productSql<{
-        required_limit: [number, number | []]
+        required_limit: number | null
       }>`SELECT required_limit FROM sealed_event_entries WHERE event_id = ${event.id} AND status = 'accepted'`
-      return entries.map((entry) => option(entry.required_limit)).toSorted((left, right) => (left ?? 0) - (right ?? 0))
+      return entries.map((entry) => entry.required_limit).toSorted((left, right) => (left ?? 0) - (right ?? 0))
     })
     .toEqual([1_000, 1_000, 2_000])
   await owner.reload()
@@ -1708,9 +1701,9 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   const revealedEvent = await tournamentEvent(sealedEventToken)
   const sealedEntries = await productSql<{
     user_id: string
-    roster_snapshot: [number, string | []]
+    roster_snapshot: string | null
   }>`SELECT user_id, roster_snapshot FROM sealed_event_entries WHERE event_id = ${revealedEvent.id} AND status = 'accepted'`
-  const holder = sealedEntries.find((entry) => option(entry.roster_snapshot)?.includes('priority-assets'))!
+  const holder = sealedEntries.find((entry) => entry.roster_snapshot?.includes('priority-assets'))!
   const operator = await productOperator()
   const command = (input: Record<string, unknown>) =>
     operator.sealedEventCommand({ token: sealedEventToken, eventToken: revealedEvent.token, now: Date.now(), ...input }, z.unknown())

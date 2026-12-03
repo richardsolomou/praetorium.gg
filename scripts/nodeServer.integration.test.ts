@@ -5,13 +5,20 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { freshDatabase } from '../src/db/testDatabase'
 import { localObjectStore } from '../src/server/localObjectStore'
 import { reserveLocalPort } from './lib/localStack'
 
 const require = createRequire(import.meta.url)
 const srvx = pathToFileURL(createRequire(require.resolve('nitro')).resolve('srvx')).href
 const fixtures: { directory: string; child: ChildProcess }[] = []
+// The server migrates before it starts, so it needs a database even though the stand-in application never reads one.
+let database: Awaited<ReturnType<typeof freshDatabase>>
+beforeAll(async () => {
+  database = await freshDatabase()
+})
+afterAll(() => database?.close())
 afterEach(async () => {
   for (const { child, directory } of fixtures.splice(0)) {
     try {
@@ -57,13 +64,10 @@ async function fixture(healthy = true, healthDelay = 0) {
       PORT: String(publicPort.port),
       NODE_INTERNAL_PORT: String(internalPort.port),
       LOCAL_BUILD_DIR: directory,
-      AUTH_SQLITE_PATH: path.join(directory, 'auth.sqlite'),
-      AUTH_INITIALIZE_EMPTY: 'true',
+      DATABASE_URL: database.url,
       PRAETORIUM_LOCAL_DEV: 'true',
       LOCAL_OBJECT_DIR: path.join(directory, 'objects'),
       LOCAL_TEST_MODE: 'true',
-      SPACETIME_DATABASE: 'test',
-      SPACETIME_URL: 'http://127.0.0.1:1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })

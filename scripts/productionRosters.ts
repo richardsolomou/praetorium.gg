@@ -7,7 +7,6 @@ import { fetchProductionRostersOverSsh, type RosterWriteOutcome, writeNormalised
 import {
   auditProductionRosters,
   compareRosterAudits,
-  fetchProductionRosters,
   MAX_ROSTER_SNAPSHOT_BYTES,
   normaliseProductionRosters,
   productionRosterSnapshotSchema,
@@ -49,15 +48,7 @@ async function productionRostersMain(args: string[]) {
     )
   }
   if (command === 'fetch') {
-    const snapshot = process.env.PRODUCTION_SSH_HOST
-      ? await fetchProductionRostersOverSsh(requiredEnv('PRODUCTION_SSH_HOST'), requiredEnv('PRODUCTION_WEB_SERVICE'))
-      : await fetchProductionRosters({
-          url: requiredEnv('PRODUCTION_SPACETIME_URL'),
-          database: requiredEnv('PRODUCTION_SPACETIME_DATABASE'),
-          ownerToken: requiredEnv('PRODUCTION_SPACETIME_OWNER_TOKEN'),
-          accessClientId: process.env.PRODUCTION_SPACETIME_ACCESS_CLIENT_ID,
-          accessClientSecret: process.env.PRODUCTION_SPACETIME_ACCESS_CLIENT_SECRET,
-        })
+    const snapshot = await fetchProductionRostersOverSsh(requiredEnv('PRODUCTION_SSH_HOST'), requiredEnv('PRODUCTION_WEB_SERVICE'))
     await writePrivateJson(snapshotFile, snapshot)
     console.log(`Fetched ${snapshot.rosters.length} production rosters to ${snapshotFile}`)
     return
