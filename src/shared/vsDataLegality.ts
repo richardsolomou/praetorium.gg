@@ -82,16 +82,18 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
 
 /**
  * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
- * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else its words' reading, never the
- * calculation of another record its words join. A rule known by no record reads its words.
+ * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else only the roles its words read, listed
+ * as not calculated, never the calculation of another record its words join. A record the release holds no effects entry
+ * for states no combat block. A rule known by no record reads its words.
  */
 export function vsRuleCombatOf(
   loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
   key: VsRuleKey | undefined,
   text: string,
 ) {
-  return heldRecordCombat(key ? vsRecordFactsOf(loaded, key) : undefined, combatFactsIn(text, loaded.index.textFacts))
+  return heldRecordCombat(key ? (vsRecordFactsOf(loaded, key) ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, loaded.index.textFacts))
 }
+const NO_COMBAT_BLOCK: TextFacts = {}
 
 export function vsRosterData(
   construction: VsDataConstruction,
