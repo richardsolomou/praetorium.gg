@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.290.5 (2026-12-03)
+
+### Patch Changes
+
+- deb478a: [rosters] Importing a New Recruit list now says when a unit came in without wargear the list prints, such as a Crisis squad's third Shield Drone.
+- 0c4ce41: [rosters] Importing an official app export from current data now says when a unit came in at different points from the list.
+- 0c4ce41: [rosters] Importing a list in the official app's names, such as an official app or Warscribe export, now says when a unit's wargear came in differently from what the list prints.
+- 0c4ce41: [rosters] An imported list that prints a Vertus hurricane bolter now reads it as the unit's hurricane bolter.
+
 ## 0.290.4 (2026-12-03)
 
 ### Patch Changes
