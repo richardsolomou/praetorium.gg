@@ -100,6 +100,25 @@ it.each([
   )
 })
 
+it('marks only the unavailable pick illegal when its recovered name is another built unit’s, and names it', () => {
+  // The historical and current Terminator Squad IDs: the old one is no longer built, but its recovered name is the new one's.
+  const picks = [{ entryId: '13d8-1933-472c-80ed' }, { entryId: 'a05a-33d3-6d3d-c133' }]
+  const terminators = { key: 0, name: 'Terminator Squad', points: 170, size: { models: 5 }, choices: [], enhancements: [], upgrades: [] }
+  const unavailable = {
+    entryId: 'a05a-33d3-6d3d-c133',
+    entryName: 'Terminator Squad',
+    message: 'this saved datasheet is no longer available; choose a current unit',
+  }
+  const priced = { points: 170, detachments: [], unhandled: [], units: [terminators], errors: [unavailable] }
+  const rows = render(170, 170, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
+    .split('<li')
+    .slice(1)
+  expect(rows.map((row) => [/Illegal/.test(row), /a05a-33d3-6d3d-c133/.test(row), /Terminator Squad/.test(row)])).toEqual([
+    [false, false, true],
+    [true, false, true],
+  ])
+})
+
 it.each(['detachmentError', 'borrowedError'])('surfaces %s even when units are unchanged', (field) => {
   expect(render(65, 65, { after: { ...price(65), [field]: 'Invalid setup' } })).toMatch(
     /Needs attention[\s\S]*text-destructive[\s\S]*Invalid setup/,

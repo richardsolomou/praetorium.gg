@@ -180,6 +180,31 @@ it('names a saved datasheet no rules version defines as the rules version it was
   expect([names('retired'), names('older'), names('unknown')]).toEqual(['Sagittarum Custodians', 'Vexilus Praetor', 'A retired unit'])
 })
 
+it('names a retired datasheet by the rules version its pick was saved in, and by none where other versions disagree', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  // The same stored ID named differently in the base names and two earlier rules versions, as BSData's names can be.
+  const datasheetNames = new Map([
+    ['sicaran', ['Sicaran Battle Tank']],
+    ['legacy-rosters~sicaran', ['Sicaran Venator']],
+    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
+    ['legacy-rosters~kept', ['Kept Squad']],
+    ['legacy-marine-old~kept', ['Kept Squad']],
+    ['legacy-rosters~split', ['Split Squad']],
+    ['legacy-marine-old~split', ['Parted Squad']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const names = (units: RosterPick[]) =>
+    calculateRosterPrice({ catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units }, loaded, rules)?.errors.map(
+      (error) => error.entryName,
+    )
+  expect([
+    names([{ entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]),
+    names([{ entryId: 'sicaran', rulesVersion: 'legacy-marine-old' }]),
+    names([{ entryId: 'kept' }]),
+    names([{ entryId: 'split' }]),
+  ]).toEqual([['Sicaran Venator'], ['Sicaran Punisher'], ['Kept Squad'], ['A retired unit']])
+})
+
 describe('saved counts a unit no longer allows', () => {
   const loaded = bookOf({
     selectionEntries: [
