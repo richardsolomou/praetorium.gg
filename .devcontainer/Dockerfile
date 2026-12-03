@@ -18,3 +18,6 @@ RUN set -eu; \
     tar --no-same-owner -xzf /tmp/just.tar.gz -C /usr/local/bin just; \
     rm /tmp/just.tar.gz; \
     just --version
+
+# The docker-in-docker feature's daemon, which `just dev` needs, cannot use legacy iptables on kernels without its nat table.
+RUN mkdir -p /etc/docker && printf '{ "firewall-backend": "nftables" }\n' > /etc/docker/daemon.json
