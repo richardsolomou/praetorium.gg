@@ -1,3 +1,4 @@
+import type { Datasheet } from '../core/datasheet'
 import type { CoreAbility } from '../core/vsDataConstruction'
 import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf } from './vsDataBuild'
@@ -15,3 +16,6 @@ export function vsCoreAbilitiesOf(loaded: VsLoaded, catalogueId: string, entryId
 /** Whether the abilities give every model of the unit one, as Deep Strike, Infiltrators and Scouts ask. */
 export const everyModelHas = (abilities: readonly CoreAbility[], ability: CoreAbility['ability']) =>
   abilities.some((held) => held.ability === ability && !held.models)
+
+/** Red-first stub: replaced by the implementation. */
+export const withVsCoreValues = (abilities: Datasheet['abilities'], _own: readonly CoreAbility[] | undefined) => abilities

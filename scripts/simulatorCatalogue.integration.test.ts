@@ -216,6 +216,14 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     expect(offered(side('Aeldari', ['Falcon']), marines(), 'attacker')).toContain('Damaged: 1-4 Wounds Remaining')
   })
 
+  it("calculates Be'lakor's own Damaged bracket, not the core rule other datasheets printing its words join", () => {
+    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker')).toContain('Damaged: 1-6 wounds remaining')
+  })
+
+  it('Corpuscarii Electro-Priests defend with the Feel No Pain roll VS Data types, which their sheet names without one', () => {
+    expect(combatUnitTarget(side('Adeptus Mechanicus', ['Corpuscarii Electro-Priests']).snapshot, 'ranged').target?.feelNoPain).toBe(5)
+  })
+
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {
     const rule = side('Necrons', ['Canoptek Reanimator']).rules.find((candidate) => candidate.name === 'Feel No Pain 4+')
     expect(rule && combatRuleAppliesTo(rule, 'defender')).toBe(true)
