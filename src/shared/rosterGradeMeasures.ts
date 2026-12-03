@@ -211,6 +211,13 @@ function lost({ answer, refused }: Attack, wounds: number): number | null {
   return wounds ? Math.min(1, (answer.ranged?.result?.meanDamage ?? 0) / wounds) : 1
 }
 
+/** The share of a unit's wounds the reference attackers' volleys take on average, or null when one cannot be calculated. */
+function volleyLossOf(snapshot: CombatantSnapshot, volleys: readonly Attack[]) {
+  const wounds = unitTotal(snapshot, 'wounds')
+  const losses = wounds === null ? [] : volleys.map((answer) => lost(answer, wounds))
+  return losses.length && !losses.includes(null) ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length : null
+}
+
 const SLICE_MS = 20
 
 /** Hands the event loop back once a slice has run, so measuring a large list holds the server's other requests for one unit at most. */
@@ -329,7 +336,10 @@ export async function measureRosterUnits({
   const pairs = hosts.flatMap((host) => [
     ...targets.map((target) => [host.snapshot, target.snapshot] as const),
     ...references.attackers.map((attacker) => [attacker.snapshot, host.snapshot] as const),
-    ...host.without.flatMap((alone) => targets.map((target) => [alone.snapshot, target.snapshot] as const)),
+    ...host.without.flatMap((alone) => [
+      ...targets.map((target) => [alone.snapshot, target.snapshot] as const),
+      ...references.attackers.map((attacker) => [attacker.snapshot, alone.snapshot] as const),
+    ]),
   ])
   // Identical units share the same plan and exact answer, including the trials used to pick weapons.
   const snapshotIds = new WeakMap<CombatantSnapshot, number>()
@@ -374,12 +384,14 @@ export async function measureRosterUnits({
   return hosts.map((host) => {
     const answered = answers.slice(offset, (offset += targets.length + references.attackers.length))
     const removes = removedFrom(answered)
-    const without = host.without.map((alone) => ({
-      name: alone.name,
-      removes: removedFrom(answers.slice(offset, (offset += targets.length))),
-    }))
-    const wounds = unitTotal(host.snapshot, 'wounds')
-    const losses = wounds === null ? [] : answered.slice(targets.length).map((answer) => lost(answer, wounds))
+    const without = host.without.map((alone) => {
+      const answeredAlone = answers.slice(offset, (offset += targets.length + references.attackers.length))
+      return {
+        name: alone.name,
+        removes: removedFrom(answeredAlone),
+        volleyLoss: volleyLossOf(alone.snapshot, answeredAlone.slice(targets.length)),
+      }
+    })
     const formed = deployment.get(host.pickIndex)
     const members = [
       { pickIndex: host.pickIndex, sheet: host.projection.selected },
@@ -428,10 +440,7 @@ export async function measureRosterUnits({
       ...(without.length ? { without } : {}),
       unitGeneration: readings.flatMap((reading) => reading.unitGeneration),
       movementTools: [...new Set(readings.flatMap((reading) => reading.movementTools))],
-      volleyLoss:
-        wounds !== null && losses.length && !losses.includes(null)
-          ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length
-          : null,
+      volleyLoss: volleyLossOf(host.snapshot, answered.slice(targets.length)),
       rules: ruleRecordOf(host.projection, opponents),
       ...(moveFrom ? { moveFrom } : {}),
       entries,
