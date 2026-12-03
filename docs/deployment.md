@@ -76,16 +76,17 @@ Production runs on hera's Dokploy as four services, staging as the same four, an
 
 Production moves from SpacetimeDB and `/data/auth.sqlite` to Postgres once, when the release that drops SpacetimeDB is deployed. `scripts/cutover.ts` migrates an empty Postgres, exports every product table through the module's `export_product_rows` with the operator token the web service already holds, copies every product and sign-in table in one transaction, moves identity sequences past the copied ids, and then compares each table's row count and a checksum of its rows with the export and the SQLite file, exiting non-zero on any difference. Sessions, accounts and `jwks` are copied, so nobody is signed out. The module's battle caches are left behind: the server folds every battle's summary as it starts and reports healthy only once that is done. The export pages by position, so nothing may write to SpacetimeDB while it runs. Rehearsed on a copy of production on 2026-12-03, the whole run took 11 seconds.
 
-1. Stop the web service, so nothing writes, before merging: every merge to `main` releases and deploys, and the new release must not start until the copy below has passed. Leave `DATABASE_URL` unset on the web service until then, so the deploy the merge starts fails its health check instead of serving an empty database (which would also make the copy refuse to run). Take a final SpacetimeDB backup with the backup unit already installed on hera (`systemctl start spacetime-backup.service`; this repository no longer carries its script), then merge. That backup and `auth.sqlite` are the rollback point: neither is changed. Keep the stopped SpacetimeDB service and its volume for 7 days and the final backup for 6 weeks, then remove them and the unit.
-2. Once the release has built, run its image once on the web service's network, with its data volume mounted read-only and the web service's SpacetimeDB values:
+1. Merge while the `PRODUCTION_DATABASE_URL` Actions secret is still unset. The release's deploy builds and publishes the image (`ghcr.io/richardsolomou/praetorium.gg@sha256:…`, printed by its "Build and publish Node image" step), then fails at "Configure the selected web service" before it changes the web service, so the running release keeps serving from SpacetimeDB.
+2. Stop the web service, so nothing writes, and take a final SpacetimeDB backup with the backup unit already installed on hera (`systemctl start spacetime-backup.service`; this repository no longer carries its script). That backup and `auth.sqlite` are the rollback point: neither is changed. Keep the stopped SpacetimeDB service and its volume for 7 days and the final backup for 6 weeks, then remove them and the unit.
+3. Run the published image once on the web service's network, with its data volume mounted read-only and the web service's SpacetimeDB values:
 
    ```sh
    docker run --rm --network dokploy-network --volume <web data volume>:/data:ro \
      --env DATABASE_URL --env AUTH_SQLITE_PATH=/data/auth.sqlite \
      --env SPACETIME_URL --env SPACETIME_DATABASE --env SPACETIME_OPERATOR_TOKEN \
-     <release image> node scripts/cutover.ts
+     <published image> node scripts/cutover.ts
    ```
 
    It refuses a database that already holds rows, and a failure leaves Postgres empty, so it can simply run again.
 
-3. Once it prints `Every table matches.`, deploy the release with `DATABASE_URL` set and the `SPACETIME_*` and `AUTH_SQLITE_PATH` values removed. To roll back before reopening, redeploy the previous release with its old environment.
+4. Once it prints `Every table matches.`, set `PRODUCTION_DATABASE_URL` and run "Dokploy web deploy" for production with the merge's release commit as `revision`. It rewrites the web service's environment without the `SPACETIME_*` and `AUTH_SQLITE_PATH` values and deploys that revision. Until then, every later merge stops at the same step. To roll back before reopening, start the stopped web service again: its environment and image are unchanged.
