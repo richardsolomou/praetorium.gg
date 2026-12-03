@@ -570,27 +570,37 @@ describe('the picker', () => {
           unit: {
             'host.old': record('Old Guard', unit({ legends: true })),
             'host.new': record('New Guard', unit()),
-            'host.champion': record('Champion', unit()),
+            'host.champion': record('Champion', unit({ crucible: true })),
+            'host.cousin': record('Cousin', unit()),
           },
         },
       },
-      { books: { cat: 'host' }, detachments: {}, units: { old: 'host.old', new: 'host.new', champion: 'host.champion' }, enhancements: {} },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: { old: 'host.old', new: 'host.new', champion: 'host.champion', cousin: 'host.cousin' },
+        enhancements: {},
+      },
       null,
       () => undefined,
     )
-    // The record and the catalogue's name disagree both ways; Crucible has no record flag, so its name still marks it.
+    // The record and the catalogue's name disagree both ways, for Legends and for Crucible.
     const book = bookOf({
       selectionEntries: [
         { id: 'old', name: 'Old Guard', type: 'unit', costs: points(100) },
         { id: 'new', name: 'New Guard [Legends]', type: 'unit', costs: points(100) },
-        { id: 'champion', name: 'Champion [Crucible]', type: 'unit', costs: points(100) },
+        { id: 'champion', name: 'Champion', type: 'unit', costs: points(100) },
+        { id: 'cousin', name: 'Cousin [Crucible]', type: 'unit', costs: points(100) },
       ],
     })
     const listed = (nonMatchedPlay: boolean) =>
       unitsIn({ ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', '', { nonMatchedPlay }).map((found) => found.id)
 
-    it('reads Legends from the record where VS Data places the datasheet, and Crucible from its name', () => {
-      expect([listed(false), listed(true).toSorted()]).toEqual([['new'], ['champion', 'new', 'old']])
+    it('reads Legends and Crucible from the record where VS Data places the datasheet, not its name', () => {
+      expect([listed(false).toSorted(), listed(true).toSorted()]).toEqual([
+        ['cousin', 'new'],
+        ['champion', 'cousin', 'new', 'old'],
+      ])
     })
   })
 
