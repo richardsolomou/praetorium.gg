@@ -10,6 +10,7 @@ import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { freezeLegacyIds } from './lib/legacyIdFiles'
+import { unitIdsIn } from '../src/shared/cataloguePicker'
 
 /**
  * Adds to `catalogue/legacy-ids/` the VS Data ID of every book, Detachment, datasheet and Enhancement ID a saved roster
@@ -23,8 +24,9 @@ if (!catalogueDirectory || !releases) throw new Error('Usage: tsx scripts/freeze
 
 /**
  * `--book-datasheets` in place of the releases directory writes, instead, `catalogue/legacy-ids/book-datasheets.json`:
- * the datasheet entry IDs each book of the base rules version offers, by book ID, IDs alone. A catalogue that holds no
- * BSData books lists a book's units by it (`vsOnlyUnitsIn`), so the IDs the picker offers stay those saved lists hold.
+ * the datasheet entry IDs the roster picker offers each book of the base rules version under any setting (Legends and
+ * Crucible shown, with no Detachment or any one of the book's), by book ID, IDs alone. A catalogue that holds no BSData
+ * books lists a book's units by it (`vsOnlyUnitsIn`), so the picker offers the IDs saved lists hold, and no more.
  */
 if (releases === '--book-datasheets') {
   const edition = readCatalogueComposition(catalogueDirectory)?.editions.find((candidate) => candidate.base)
@@ -33,7 +35,11 @@ if (releases === '--book-datasheets') {
   const books = Object.fromEntries(
     loaded.factions
       // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
-      .map((book) => [book.id.slice(book.id.indexOf('~') + 1), [...(loaded.index.datasheets.get(book.id) ?? [])].toSorted()] as const)
+      .map((book) => {
+        const settings = [[], ...(loaded.detachments.get(book.id)?.options ?? []).map((option) => [option.id])]
+        const offered = new Set(settings.flatMap((detachmentIds) => unitIdsIn(loaded, book.id, { nonMatchedPlay: true, detachmentIds })))
+        return [book.id.slice(book.id.indexOf('~') + 1), [...offered].filter((id) => !id.startsWith('vs:')).toSorted()] as const
+      })
       .toSorted(([left], [right]) => (left < right ? -1 : 1)),
   )
   const file = path.resolve('catalogue/legacy-ids/book-datasheets.json')
