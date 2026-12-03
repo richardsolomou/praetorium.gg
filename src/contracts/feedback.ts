@@ -94,7 +94,7 @@ export const messagePreview = (content: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Bounds an automatic import report, which the email then cuts to what one plain-text body holds. */
+/** The longest automatic import report the email accepts; the report cuts its input to fit. */
 export const IMPORT_REPORT_MAX_LENGTH = 60_000
 
 export const FEEDBACK_SCREENSHOT_MAX_BYTES = 5_000_000

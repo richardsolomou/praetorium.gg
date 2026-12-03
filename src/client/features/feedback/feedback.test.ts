@@ -128,7 +128,7 @@ describe('importFailureReport', () => {
       input,
     })
 
-  it('files a problem led by what went wrong and followed by the exact input', () => {
+  it('leads the report with what went wrong and follows it with the exact input', () => {
     expect(report('++ Orks ++\nBoyz')).toBe(
       [
         'Automatic report: roster import needed review from pasted text.',
@@ -142,15 +142,11 @@ describe('importFailureReport', () => {
     )
   })
 
-  it('says how many characters of a long input were left out', () => {
+  it('cuts a long input to fit the limit and says how many characters were left out', () => {
     const input = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
     const sent = report(input)
-    const kept = sent.slice(sent.indexOf('Input:\n') + 'Input:\n'.length, sent.lastIndexOf('\n[truncated'))
-    expect(sent.endsWith(`\n[truncated ${input.length - kept.length} characters]`)).toBe(true)
-  })
-
-  it('fills the report up to its limit before the truncation marker', () => {
-    const sent = report('x'.repeat(IMPORT_REPORT_MAX_LENGTH))
-    expect(sent.lastIndexOf('\n[truncated')).toBe(IMPORT_REPORT_MAX_LENGTH)
+    const marker = /\n\[truncated (\d+) characters\]$/.exec(sent)!
+    expect(sent.length).toBeLessThanOrEqual(IMPORT_REPORT_MAX_LENGTH)
+    expect(marker.index + Number(marker[1])).toBe(report('').length + input.length)
   })
 })

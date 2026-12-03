@@ -33,6 +33,9 @@ export function importFailureReport({
     'Input:',
     '',
   ].join('\n')
-  const room = Math.max(0, IMPORT_REPORT_MAX_LENGTH - header.length)
-  return header + (input.length > room ? `${input.slice(0, room)}\n[truncated ${input.length - room} characters]` : input)
+  const report = header + input
+  if (report.length <= IMPORT_REPORT_MAX_LENGTH) return report
+  // The count left out has no more digits than the whole report's length, so the marker always fits.
+  const kept = IMPORT_REPORT_MAX_LENGTH - `\n[truncated ${report.length} characters]`.length
+  return `${report.slice(0, kept)}\n[truncated ${report.length - kept} characters]`
 }
