@@ -5,6 +5,7 @@ import { nameOf } from '../src/core/catalogue'
 import { buildUnit } from '../src/core/roster'
 import { wargearOf } from '../src/core/wargear'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { vsShellIn, vsShellSpreads, vsShellUnmapped } from '../src/shared/vsDataShell'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -54,5 +55,28 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
       return wargearOf(unit.selection, loaded.index).find((wargear) => wargear.name === 'Plasmacyte')?.count
     }
     expect([3, 6].map(plasmacytes)).toEqual([1, 2])
+  })
+
+  // The options map files no catalogue option for the Dreadknight's ranged wargear. A pick taking it beside a greathammer
+  // once armed the tree with neither, so readers of the tree saw Dreadfists; the greathammer arms it, the wargear is reported.
+  it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer beside wargear the options map doesn't file", () => {
+    const entryId = '3066-9274-c887-86b'
+    const unit = 'grey-knights.grand-master-in-nemesis-dreadknight'
+    const options = {
+      [`${unit}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${unit}.nemesis-daemon-greathammer`]: 1 },
+      [`${unit}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${unit}.heavy-incinerator-and-heavy-psycannon`]: 1 },
+    }
+    const shell = vsShellIn(loaded, entryId)
+    const spreads = vsShellSpreads(shell, options)
+    const tree = buildUnit(entryId, loaded.index, undefined, {}, { ...(spreads ? { spreads } : {}) })!
+    expect({
+      wargear: wargearOf(tree.selection, loaded.index).map((wargear) => wargear.name),
+      unmapped: vsShellUnmapped(shell, options),
+    }).toEqual({
+      wargear: ['Nemesis daemon greathammer'],
+      unmapped: [
+        { option: `${unit}.grand-master-in-nemesis-dreadknight-wargear`, choice: `${unit}.heavy-incinerator-and-heavy-psycannon` },
+      ],
+    })
   })
 })

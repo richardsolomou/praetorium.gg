@@ -188,3 +188,9 @@ export function vsShellSpreads(
     }
   return Object.keys(spreads).length ? spreads : null
 }
+
+/** Red-first stub: replaced by the implementation. */
+export const vsShellUnmapped = (
+  _shell: VsShell[string] | undefined,
+  _options: VsPick['options'],
+): { option: string; choice: string }[] => []
