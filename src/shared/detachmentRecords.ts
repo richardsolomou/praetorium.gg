@@ -1,5 +1,6 @@
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
+import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
@@ -10,7 +11,13 @@ import { vsDefinitionsOf } from './vsDataBuild'
 
 /** A rule a record names, by its VS Data id and VS Data's name for it. */
 export type VsRuleRef = { id: string; name: string }
-export type VsStratagemRef = VsRuleRef & Partial<Pick<Stratagem, 'cp' | 'phases' | 'turn'>>
+export type VsStratagemRef = VsRuleRef &
+  Partial<Pick<Stratagem, 'cp' | 'phases' | 'turn'>> & {
+    /** The Stratagem as the rules type it, timing and limit included, which a battle's pool holds. */
+    stratagem?: Stratagem
+    /** Its type, as Battle Tactic, where VS Data types it. */
+    type?: string | null
+  }
 
 /** A Detachment as its VS Data record states it: its rules, Enhancements and Stratagems, by VS Data id. */
 export type VsDetachmentRecord = {
@@ -30,7 +37,7 @@ const nameOf = (loaded: Loaded, id: string) => loaded.vsRoster?.abilities?.names
 /** The Detachment a catalogue option is, by its VS Data record; null where VS Data has none for it. */
 export function vsDetachmentRecord(
   loaded: Loaded,
-  rules: Pick<LoadedRules, 'byDetachment'> | null,
+  rules: Pick<LoadedRules, 'byDetachment' | 'stratagemsById'> | null,
   optionId: string,
 ): VsDetachmentRecord | null {
   const vsDataId = loaded.vsRoster?.detachments[optionId]
@@ -48,11 +55,14 @@ export function vsDetachmentRecord(
       name: definitions?.get('enhancement', id)?.name ?? nameOf(loaded, id),
     })),
     stratagems: (record.data.stratagems ?? []).map((id) => {
-      const stratagem = typed.get(id)
+      // The release's typing, its type included, where the rules carry it; else the pool a Detachment's cards list.
+      const typedCard = rules?.stratagemsById?.get(id)
+      const stratagem: Stratagem | undefined = typedCard ? withoutType(typedCard) : typed.get(id)
       return {
         id,
         name: stratagem?.name ?? nameOf(loaded, id),
-        ...(stratagem ? { cp: stratagem.cp, phases: stratagem.phases ?? [], turn: stratagem.turn } : {}),
+        ...(stratagem ? { cp: stratagem.cp, phases: stratagem.phases ?? [], turn: stratagem.turn, stratagem } : {}),
+        ...(typedCard ? { type: typedCard.type } : {}),
       }
     }),
   }
@@ -97,9 +107,18 @@ function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
   return typed
 }
 
-/** Red-first stub: replaced by the implementation. */
-export const vsRuleOfCard = (
-  _loaded: Loaded,
+/**
+ * The rule of a Detachment's record a card is: by the card's VS Data id, else by its name, or by a former VS Data id the
+ * release's identity aliases for it, as Titanicus Traitoris's "Bloodtainted" is Blood Legion's `blood-tainted`.
+ */
+export function vsRuleOfCard(
+  loaded: Loaded,
   record: Pick<VsDetachmentRecord, 'vsDataId' | 'rules'>,
   card: { name: string; vsDataId?: string },
-): VsRuleRef | undefined => record.rules.find((rule) => rule.id === card.vsDataId)
+): VsRuleRef | undefined {
+  if (card.vsDataId) return record.rules.find((rule) => rule.id === card.vsDataId)
+  const former = loaded.vsRoster?.abilities?.former?.[`${record.vsDataId}.${routeSlug(card.name)}`]
+  return record.rules.find((rule) => rule.id === former || routeSlug(rule.name) === routeSlug(card.name))
+}
+
+const withoutType = ({ type: _type, ...stratagem }: Stratagem & { type: string | null }): Stratagem => stratagem

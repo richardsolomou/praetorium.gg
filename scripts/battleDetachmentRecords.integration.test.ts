@@ -6,23 +6,30 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-// A Titan book borrows Chaos Daemons' Detachments; battle offers each one's Stratagems by its VS Data record, typed as
-// the record's own book plays them, where it once looked them up under the Titan book's faction and found none.
+// Battle offers a Detachment's Stratagems by its VS Data record, typed as the release plays them, and only for a
+// Detachment the list buys: a Titan army on the current rules version takes none, so the Blood Legion its book still
+// holds brings it nothing.
 it.skipIf(!fs.existsSync(directory))(
-  'offers a Titan book the Stratagems of the Blood Legion it borrows, each typed with its limit',
+  "offers Blood Legion's recorded Stratagems, each typed with its limit, to Chaos Daemons and none to a Titan army",
   () => {
     const { catalogue, rules } = sharedSnapshot(directory)
-    const [catalogueId] = [...catalogue.index.catalogues].find(([, book]) => book.name === 'Chaos - Titanicus Traitoris')!
-    const option = catalogue.detachments.get(catalogueId)!.options.find((candidate) => candidate.name === 'Blood Legion')!
-    const data = battleDetachmentData(catalogue, rules, catalogueId)!
-    const offered = selectedBattleDetachmentData(data, ['Blood Legion']).stratagems
-    const recorded = vsDetachmentRecord(catalogue, rules, option.id)!.stratagems.map((stratagem) => stratagem.id)
+    const offered = (bookName: string) => {
+      const [catalogueId] = [...catalogue.index.catalogues].find(([, book]) => book.name === bookName)!
+      return selectedBattleDetachmentData(battleDetachmentData(catalogue, rules, catalogueId)!, ['Blood Legion']).stratagems
+    }
+    const daemons = offered('Chaos - Chaos Daemons')
+    const [daemonsId] = [...catalogue.index.catalogues].find(([, book]) => book.name === 'Chaos - Chaos Daemons')!
+    const option = catalogue.detachments.get(daemonsId)!.options.find((candidate) => candidate.name === 'Blood Legion')!
     expect({
-      offered: offered.map((stratagem) => stratagem.key).toSorted(),
-      limited: offered.every((stratagem) => stratagem.limit),
+      daemons: daemons.map((stratagem) => stratagem.key).toSorted(),
+      limited: daemons.every((stratagem) => stratagem.limit),
+      titan: offered('Chaos - Titanicus Traitoris'),
     }).toEqual({
-      offered: recorded.toSorted(),
+      daemons: vsDetachmentRecord(catalogue, rules, option.id)!
+        .stratagems.map((stratagem) => stratagem.id)
+        .toSorted(),
       limited: true,
+      titan: [],
     })
   },
   180_000,

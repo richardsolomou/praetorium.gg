@@ -55,6 +55,8 @@ export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
 export type ReminderSubject = {
   id?: string
+  /** Ids an alert for it may have been saved under before, as a Detachment rule's name slug. */
+  formerIds?: string[]
   kind: string
   name: string
   description?: string | null
@@ -131,12 +133,20 @@ const sameCoreRule = (saved: string, shown: string) =>
 
 /** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
 export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], keys: string | readonly string[]) => {
-  const [key = ''] = typeof keys === 'string' ? [keys] : keys
-  return settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
+  const tried = typeof keys === 'string' ? [keys] : keys
+  for (const key of tried) {
+    const saved = settings.find((setting) => setting.key === key)
+    if (saved) return saved
+  }
+  const [key = ''] = tried
+  return settings.find((setting) => sameCoreRule(setting.key, key))
 }
 
-/** Red-first stub: replaced by the implementation. */
-export const reminderKeysOf = (subject: ReminderSubject): string[] => [reminderKey(subject)]
+/** Every key an alert for this ability may be saved under: its own, then each it had before, as a name's slug. */
+export const reminderKeysOf = (subject: ReminderSubject): string[] => [
+  reminderKey(subject),
+  ...(subject.formerIds ?? []).map((id) => `${subject.kind}:${id}`),
+]
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
@@ -185,8 +195,12 @@ export function detachmentRuleSubject(
   detachmentId: string,
   rule: { name: string; description: string | null; reminder?: ReminderSuggestion; vsDataId?: string },
 ): ReminderSubject & { kind: 'detachment' } {
+  // A rule VS Data publishes is keyed by its VS Data id; an alert set under its name's slug, as every one was before,
+  // still names it (`reminderKeysOf`).
+  const named = `${detachmentId}/${routeSlug(rule.name)}`
   return {
-    id: `${detachmentId}/${routeSlug(rule.name)}`,
+    id: rule.vsDataId ? `${detachmentId}/${rule.vsDataId}` : named,
+    ...(rule.vsDataId ? { formerIds: [named] } : {}),
     kind: 'detachment',
     name: rule.name,
     description: rule.description,

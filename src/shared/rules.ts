@@ -16,6 +16,8 @@ export type LoadedRules = {
   factionParents: Map<string, string>
   /** Faction slug then detachment slug, so a chosen detachment maps straight to its six. */
   byDetachment: Map<string, Map<string, Stratagem[]>>
+  /** Every Stratagem the release types, by VS Data id, with its type; a download saved before it had none. */
+  stratagemsById?: ReadonlyMap<string, Stratagem & { type: string | null }>
   /** Display metadata for each detachment, with construction numbers from Game Datacards. */
   detachmentReferences: Map<string, Map<string, DetachmentReference>>
   detachmentDetails: Map<string, Map<string, DetachmentRulesDetail>>

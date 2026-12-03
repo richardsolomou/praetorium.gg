@@ -191,6 +191,15 @@ export function* loadRulesSteps(
     factionKeys: factions.factionKeys,
     factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
+    // The rules version's own typing wins over the base release's, as `inDetachment` reads them.
+    stratagemsById: new Map(
+      releases
+        .flatMap((release) => release.stratagems.map((stratagem) => stratagem.id))
+        .flatMap((id) => {
+          const card = pools[0]?.byId(id) ?? pools[1]?.byId(id)
+          return card ? [[id, card] as const] : []
+        }),
+    ),
     detachmentReferences: factions.detachmentReferences,
     detachmentDetails: factions.detachmentDetails,
     factionNames: factions.factionNames,
