@@ -73,11 +73,14 @@ export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: stri
   return null
 }
 
-/** The items VS Data prices on the unit, from the first snapshot that holds it, as `pointsAt` reads them. */
+/**
+ * The items VS Data prices on the unit, from the first snapshot that holds it, as `pointsAt` reads them. One whose price
+ * is not settled is left out, so it never makes a name match ambiguous.
+ */
 export function unitWargearItems(snapshots: readonly PointsSnapshot[], faction: string, unit: string): string[] {
   for (const snapshot of snapshots) {
     const found = snapshot.factions.find((candidate) => candidate.id === faction)?.units.find((candidate) => candidate.id === unit)
-    if (found) return (found.wargear ?? []).map((item) => item.item)
+    if (found) return (found.wargear ?? []).flatMap((item) => (typeof item.points === 'number' ? [item.item] : []))
   }
   return []
 }

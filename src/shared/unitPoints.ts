@@ -15,7 +15,7 @@ import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
 import { inBook, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import { priceVsUnit } from '../core/vsDataRoster'
-import { unitWargearItems } from '../core/vsDataPoints'
+import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
 import { rosterDetachments } from './rosterDetachments'
 import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
@@ -231,7 +231,8 @@ function itemNamed(items: readonly { id: string; name: string }[], name: string)
  * A catalogue pick on the current rules version, read into VS Data IDs and priced by `priceVsUnit`, as a VS pick is: by
  * its size alone, so a size VS Data prices by its mix of models stays unpriced; each priced item its catalogue tree
  * carries, matched to VS Data's by name; and each Enhancement or upgrade by the one the frozen map files its option as
- * under the one list Detachment that files it. One no list Detachment, or several, file keeps the price it is listed at.
+ * under the one list Detachment that files it, where VS Data settles its record and price. Any other keeps the price it
+ * is listed at.
  */
 function currentVsUnitPoints(
   loaded: LoadedCatalogue,
@@ -250,15 +251,24 @@ function currentVsUnitPoints(
     const found = vsDetachments.flatMap((detachment) => data.enhancements[`${detachment}/${optionId}`] ?? [])
     return found.length === 1 ? found[0] : undefined
   }
-  const specials = specialsOf(unit)
-  const enhancements = specials.flatMap((option) => {
-    const enhancement = filed(option.id)
-    return enhancement ? Array.from({ length: option.count }, () => enhancement) : []
-  })
+  // Only an Enhancement whose record and price VS Data both settle is priced by it; any other keeps the price it lists, as
+  // the saved-pick translator leaves a filed one VS Data can't price yet.
+  const usable = (optionId: string) => {
+    const record = filed(optionId)
+    const enhancement = record === undefined ? undefined : definitions.get('enhancement', record)
+    const detachment = enhancement && definitions.get('detachment', enhancement.data.detachment)
+    if (!enhancement || !detachment) return undefined
+    const ref = { kind: 'enhancement' as const, faction: detachment.data.faction, detachment: detachment.id, enhancement: enhancement.id }
+    return pointsAt(definitions.points, ref).ok ? enhancement.id : undefined
+  }
+  const specials = specialsOf(unit).map((option) => ({ option, enhancement: usable(option.id) }))
+  const enhancements = specials.flatMap(({ option, enhancement }) =>
+    enhancement ? Array.from({ length: option.count }, () => enhancement) : [],
+  )
   const listed = specials
-    .filter((option) => !filed(option.id))
-    .reduce((total, option) => total + (specialPoints(detachments, option.name) ?? option.points) * option.count, 0)
-  const specialNames = new Set(specials.map((special) => wargearKey(withoutUpgrade(special.name))))
+    .filter(({ enhancement }) => !enhancement)
+    .reduce((total, { option }) => total + (specialPoints(detachments, option.name) ?? option.points) * option.count, 0)
+  const specialNames = new Set(specials.map(({ option }) => wargearKey(withoutUpgrade(option.name))))
   const items = unitWargearItems(definitions.points, vsUnit.data.faction, vsUnit.id).map((item) => ({
     id: item,
     name: definitions.get('wargear', item)?.name ?? item,
