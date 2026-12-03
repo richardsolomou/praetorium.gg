@@ -3,6 +3,7 @@ import { DeviceRoster, GuestDraftRoster } from '../client/features/rosters/Roste
 import { RosterPage } from '../client/features/rosters/RosterPage'
 import { pageHead, previewImage } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
+import { NotFoundPage } from '../client/components/NotFoundPage'
 import { requestedDatasheetSearch, useRequestedDatasheet } from '../client/features/rosters/requestedDatasheet'
 import { searchFlag, searchText } from '../client/searchParams'
 import { keptCompactLoadout, keptRosterArrangement, keptRosterLayout } from '../client/features/rosters/rosterArrangement'
@@ -11,6 +12,9 @@ import { requestCookie } from '../server/requestCookie'
 
 export const Route = createFileRoute('/rosters/$id/')({
   pendingComponent: PageLoading,
+  // Its own, not the root's: a match that only a parent shows as missing stays a success without data, which the router
+  // shows again on the way back while it reloads, and the page then reads data it never had.
+  notFoundComponent: NotFoundPage,
   // A battle token is what lets an entitled battle reader open a list that is otherwise private.
   validateSearch: (
     search: Record<string, unknown>,
