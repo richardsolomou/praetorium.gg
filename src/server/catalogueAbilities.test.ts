@@ -1414,6 +1414,68 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
       },
     ]))
 
+  /** A save VS Data's combat reading gives the models bearing what brings it alone. */
+  const bearerSave = (roll: number) => ({
+    invulnerableSave: `${roll}+`,
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [
+        {
+          compiled: {
+            choices: [
+              { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: roll, bearerOnly: true }] },
+            ],
+            defaultChoice: 1,
+          },
+          legacy: [],
+          legacyDefault: 0,
+          roles: ['defender'],
+        },
+      ],
+    },
+  })
+
+  it('puts a save only some of a model’s bearers hold on the line the catalogue prints for them', () =>
+    expect(unitLines(shelfWith('Shas’ui', undefined, { [`ability:${drone}`]: bearerSave(4) }, true), 1, false, true)).toEqual([
+      { name: 'Shas’ui', values: [{ name: 'W', value: '4' }] },
+      {
+        name: 'Shield Drone bearer',
+        values: [
+          { name: 'W', value: '5' },
+          { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Shield Drone'] },
+        ],
+      },
+    ]))
+
+  it('gives a bearer’s save to the line standing for its VS Data model, whatever the line is named', () =>
+    expect(
+      unitLines(
+        {
+          ...shelfWith('Team', undefined, { [`ability:${halo}`]: bearerSave(4) }),
+          vsProfiles: {
+            units: { team: 'host.team' },
+            lines: {
+              'host.team': {
+                models: [],
+                unit: [{ id: 'host.team.shasui', name: 'Shas’ui', values: { wounds: '4' }, saves: [] }],
+                weapons: [],
+              },
+            },
+          },
+        },
+        0,
+      ),
+    ).toEqual([
+      {
+        name: 'Team',
+        values: [
+          { name: 'W', value: '4' },
+          { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Iron Halo'] },
+        ],
+      },
+    ]))
+
   describe('a drone bearer defending on VS Data’s lines', () => {
     const withVsLines = (shelf: ReturnType<typeof shelfWith>) => ({
       ...shelf,
