@@ -2,6 +2,7 @@ import { type InfiniteData, type QueryClient, useInfiniteQuery, useQuery, useQue
 import type { GetTicketsResponse, TicketStatus } from 'posthog-js'
 import { posthog } from 'posthog-js'
 import { useEffect, useSyncExternalStore } from 'react'
+import { authClient } from '../../authClient'
 import { supportIdentity } from '../../functions'
 import { meQuery, supportIdentityKey, supportKey, supportMessagesKey, supportTicketsKey, supportTicketsQuery } from '../../queries'
 import type { FeedbackKind, ReportedRecord } from '../../../contracts/feedback'
@@ -121,14 +122,20 @@ export function SupportIdentity() {
     staleTime: Infinity,
   })
   const proven = me && identity?.distinctId === me.id ? identity : undefined
+  // `PostHogIdentity` identifies the browser from the session, which can answer after the account and its proof. AppShell
+  // renders it first, so on the render the session answers, its effect has identified the browser before this one runs.
+  const sessionUserId = authClient.useSession().data?.user.id
   useEffect(() => {
+    // `setIdentity` aliases the browser to the account, which PostHog refuses while the browser is another identified
+    // person. `$user_id` rather than the distinct id, which stays anonymous in a browser an earlier version aliased first.
+    const identified = sessionUserId === proven?.distinctId && posthog.get_property('$user_id') === sessionUserId
     // Both also forget the conversation the SDK has open, so each runs only on a change of account.
-    if (proven && provenId !== proven.distinctId) posthog.setIdentity(proven.distinctId, proven.hash)
+    if (proven && identified && provenId !== proven.distinctId) posthog.setIdentity(proven.distinctId, proven.hash)
     else if (!me && provenId) posthog.clearIdentity()
     else return
     provenId = proven?.distinctId
     void readAsNewIdentity(queryClient)
-  }, [me, proven, queryClient])
+  }, [me, proven, queryClient, sessionUserId])
   return null
 }
 
