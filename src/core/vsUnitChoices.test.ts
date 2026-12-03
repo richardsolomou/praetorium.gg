@@ -81,8 +81,8 @@ describe('vsUnitToggles', () => {
 
   it('requires no Warlord of such a model beside another unit holding it', () => {
     const primarch = vsFirstFielding(definitions, 'host.primarch')
-    const roster = { faction: 'host', detachments: [], units: [{ unit: 'host.regent', warlord: 'host.regent.regent' }] }
-    expect(vsUnitToggles(definitions, primarch, { roster })[0]?.required).toBeUndefined()
+    const roster = { faction: 'host', detachments: [] }
+    expect(vsUnitToggles(definitions, primarch, { roster, warlordElsewhere: true })[0]?.required).toBeUndefined()
   })
 
   it('offers no Warlord to a CHARACTER whose models VS Data keeps from the role', () => {

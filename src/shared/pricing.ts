@@ -153,18 +153,17 @@ function rosterForces(
   })
   // Each pick is built without the others, so a Warlord it must hold only while no other unit of its kind does, as a
   // SUPREME COMMANDER, reads as required beside one that already holds it; asked again beside the Warlord, it is not.
-  const warlords = picked.flatMap((unit) => (unit.selection && hasWarlordToggle(unit.toggles) ? [unit.selection] : []))
+  const warlords = picked.filter((unit) => hasWarlordToggle(unit.toggles))
   for (const unit of picked) {
     if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
-    const others = warlords.filter((selection) => selection !== unit.selection)
+    const others = warlords.filter((other) => other !== unit)
     if (!others.length) continue
+    // A Warlord with no catalogue tree, as a unit only VS Data defines, reaches a VS pick's toggle but not the tree's roster.
     const context = {
       primaryCatalogueId: data.catalogueId,
       mustering: true,
-      roster: [...roster, ...others],
-      vsUnits: picked
-        .filter((other) => other !== unit && hasWarlordToggle(other.toggles))
-        .flatMap((other) => (other.vs ? [other.vs.unit] : [])),
+      roster: [...roster, ...others.flatMap((other) => (other.selection ? [other.selection] : []))],
+      warlordElsewhere: true as const,
     }
     const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
