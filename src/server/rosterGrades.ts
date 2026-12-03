@@ -7,6 +7,7 @@ import { combatCalculationPool } from './combatCalculationPool'
 import { namedCombatant } from './combatTools'
 import { memoUntilSnapshotChanges } from './snapshotMemo'
 import { withServerSpan } from './serverTelemetry'
+import { untilAborted } from '../lib/untilAborted'
 
 // The pool refuses work beyond 64 pending calculations and shares two workers with the simulator, so grading asks a few at a time.
 const BATCH = 4
@@ -29,7 +30,9 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   const referenceUnits = await references(data.limit)
   const price = calculateRosterPrice(data, loaded, rules)
   // Agents grade the same list again after each small change, and its measures depend only on the list and the snapshot.
-  const units = await memoUntilSnapshotChanges('roster-grades', { data, attachedShares }, () =>
+  // Callers share one measurement, so it runs to the pool's own timeouts rather than to whichever caller started it.
+  const shared = new AbortController().signal
+  const measured = memoUntilSnapshotChanges('roster-grades', { data, attachedShares }, () =>
     withServerSpan('roster_grades.measure', () =>
       measureRosterUnits({
         loaded,
@@ -44,7 +47,7 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
           for (let start = 0; start < requests.length; start += BATCH)
             answers.push(
               ...(await Promise.all(
-                requests.slice(start, start + BATCH).map((request) => combatCalculationPool.calculate(request, signal)),
+                requests.slice(start, start + BATCH).map((request) => combatCalculationPool.calculate(request, shared)),
               )),
             )
           return answers
@@ -52,6 +55,7 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
       }),
     ),
   )
+  const units = await untilAborted(measured, signal)
   // An older rules version's catalogue is the same book behind a prefix.
   const book =
     loaded.index.catalogues.get(data.catalogueId) ?? loaded.index.catalogues.get(data.catalogueId.slice(data.catalogueId.indexOf('~') + 1))
