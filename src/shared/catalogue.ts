@@ -499,12 +499,12 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     costs: details?.points ?? [],
     attachments: attachment
       ? attachmentRoles(attachment).flatMap((kind) =>
-          attachment.targets.map((target) => relationshipFor(loaded, catalogueId, target, kind)),
+          attachment.targets.flatMap((target) => relationshipFor(loaded, catalogueId, target, kind) ?? []),
         )
       : [],
-    leaders: relationships.leaders.map((leader) => relationshipFor(loaded, catalogueId, leader.name, undefined, leader.entryId)),
-    supporters: relationships.supporters.map((supporter) =>
-      relationshipFor(loaded, catalogueId, supporter.name, undefined, supporter.entryId),
+    leaders: relationships.leaders.flatMap((leader) => relationshipFor(loaded, catalogueId, leader.name, undefined, leader.entryId) ?? []),
+    supporters: relationships.supporters.flatMap(
+      (supporter) => relationshipFor(loaded, catalogueId, supporter.name, undefined, supporter.entryId) ?? [],
     ),
     keywordRules: walked.keywordRules,
   }

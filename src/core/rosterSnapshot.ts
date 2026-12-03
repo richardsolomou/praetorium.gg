@@ -199,6 +199,8 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
       group: unit.group,
       warlord: hasWarlordToggle(unit.toggles),
       warlordEligible: unit.toggles.some((toggle) => toggle.name === 'Warlord'),
+      // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
+      nonMatchedPlay: unit.nonMatchedPlay ?? null,
       wargear: unit.wargear.map((piece) => ({ ...piece })),
       enhancements: [...unit.enhancements],
       upgrades: [...unit.upgrades],

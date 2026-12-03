@@ -107,7 +107,12 @@ import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
+import { nonMatchedPlayKindIn } from './catalogueUnit'
+import type { NonMatchedPlayKind } from '../core/name'
 import type { PriceInput } from '../contracts/schemas'
+
+/** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
+const nonMatchedPlayOf = (kind: NonMatchedPlayKind | null) => (kind ? { nonMatchedPlay: kind } : {})
 
 /** A built unit depends only on its pick, the battle size and the detachments, so every price on one catalogue shares it. */
 const sharedBuiltUnits = new WeakMap<LoadedCatalogue, Map<string, BuiltUnit | null>>()
@@ -1500,6 +1505,9 @@ function calculateRoster(
         entryId: unit.entryId,
         name: unit.name,
         ...(unit.unnamed ? { unnamed: true as const } : {}),
+        // A Legends or Crucible copy, record first, so a list sealed or fielded from this price keeps what the picker
+        // offered it as; a matched-play unit carries none.
+        ...nonMatchedPlayOf(nonMatchedPlayKindIn(loaded, data.catalogueId, unit.entryId, unit.name)),
         points: unitPoints.get(unit.key) ?? 0,
         size: {
           min: unit.size.min,
