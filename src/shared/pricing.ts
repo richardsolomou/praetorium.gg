@@ -506,7 +506,7 @@ function savedSelectionErrors(
   // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
   // picks it stands for, so a card and the setup review name every copy from its own pick.
   const missing = new Map<string, SavedChange & { picks: number[] }>()
-  return data.units.flatMap((saved, key) => {
+  return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {

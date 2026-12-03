@@ -70,9 +70,8 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
   ].filter(Boolean)
   const keptUnits = new Map(after.units.map((unit) => [unit.key, unit]))
   // An unbuilt datasheet's error says which picks it stands for, as copies of one datasheet can differ in name and state.
-  const unbuiltAt = (error: (typeof after.errors)[number], key: number, entryId: string) =>
-    error.message === SAVED_DATASHEET_UNAVAILABLE &&
-    ('picks' in error && error.picks ? error.picks.includes(key) : error.entryId === entryId)
+  const unbuiltAt = (error: { entryId: string; message: string; picks?: readonly number[] }, key: number, entryId: string) =>
+    error.message === SAVED_DATASHEET_UNAVAILABLE && (error.picks ? error.picks.includes(key) : error.entryId === entryId)
   // A pick neither price could build is named as pricing names it, never by its ID.
   const unavailableName = (key: number, entryId: string) =>
     [...after.errors, ...before.errors].find((error) => unbuiltAt(error, key, entryId))?.entryName ?? RETIRED_DATASHEET_NAME
