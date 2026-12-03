@@ -11,6 +11,8 @@ import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
+// The roster module's own projection, which `../functions` loads lazily, so a test run alone still projects at once.
+import { projectLocalState as projectRosters } from './rosterFunctions'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -197,7 +199,7 @@ it('gives the army picker the new points of a roster edited on the device before
   client.setQueryData(['saved-roster-page', 'army'], { ...row, points: 1200, problem: 'over-limit' })
   pending({ ...roster, updatedAt: 2 })
   mocks.price.mockResolvedValue({ points: 960, errors: [], unhandled: [], label: 'Army' })
-  projectLocalState(state)
+  projectRosters(state)
   const picked = await client.query(savedRosterPageQuery('army'))
   expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
 })
