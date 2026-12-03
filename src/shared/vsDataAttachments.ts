@@ -28,6 +28,14 @@ const RULED_REFUSALS: Readonly<Record<string, { hosts: readonly string[]; reason
     hosts: ['black-templars.chaplain-grimaldus'],
     reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
   },
+  'chaos-space-marines.exalted-champion-2': {
+    hosts: ['drukhari.raider'],
+    reason: 'the Raiders the Champion leads are no Drukhari Raider',
+  },
+  'chaos-space-marines.sorcerous-champion': {
+    hosts: ['drukhari.raider'],
+    reason: 'the Raiders the Champion leads are no Drukhari Raider',
+  },
   'imperial-agents.inquisitor-eisenhorn': {
     hosts: CODEX_DEATHWATCH_SQUADS,
     reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",

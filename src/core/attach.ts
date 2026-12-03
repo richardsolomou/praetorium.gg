@@ -436,8 +436,12 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, h
   if (!vsData || (!vsData.targets.length && !conditional.length)) return read
   const deferred = deferredOf(vsData, hosts)
   const granted = new Set(vsData.targets.map(normalizedName))
+  // A ruled-out host stays out however the catalogue's text spells it, as "RAIDERS" names a Raider on a datasheet page.
+  const refused = new Set((vsData.refused ?? []).map(looseName))
   // The catalogue's order first, as its datasheets print their hosts, then the hosts only VS Data gives.
-  const kept = (read?.targets ?? []).filter((target) => !deferred.has(normalizedName(target)) || granted.has(normalizedName(target)))
+  const kept = (read?.targets ?? []).filter(
+    (target) => (!deferred.has(normalizedName(target)) || granted.has(normalizedName(target))) && !refused.has(looseName(target)),
+  )
   return {
     kind: vsData.kind ?? read?.kind ?? conditional[0]!.kind,
     targets: uniqueNormalizedNames([...kept, ...vsData.targets]),
@@ -708,8 +712,15 @@ function findAttachment(definition: Definition, index: CatalogueIndex): Attachme
 /**
  * Who a Leader or Support ability says its model can join, as its words list them. An upgrade's claim `replaces` the
  * list its bearer's datasheet gives rather than adding to it, and counts only for a bearer matching `bearerKeywords`.
+ * `kind` is the role a VS Data fact gives it, where the rule says so rather than its title.
  */
-export type AttachmentClaim = { names: string[]; requiresLeader?: true; replaces?: true; bearerKeywords?: string[] }
+export type AttachmentClaim = {
+  names: string[]
+  requiresLeader?: true
+  replaces?: true
+  bearerKeywords?: string[]
+  kind?: Attachment['kind']
+}
 
 export function attachmentClaim(text: string): AttachmentClaim | null {
   const claim = CLAIM.exec(text)

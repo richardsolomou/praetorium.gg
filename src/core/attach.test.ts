@@ -403,6 +403,32 @@ describe('a character that can join a unit', () => {
     expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Tactical Squad', 'Crusaders'])
   })
 
+  it('leaves a host ruled out of a datasheet off its page, however the catalogue spells it', () => {
+    const index = {
+      ...indexOf({
+        sharedSelectionEntries: [
+          {
+            id: 'champion',
+            name: 'Exalted Champion',
+            type: 'model',
+            profiles: [ability('Leader', 'This model can be attached to the following units:\n■ CHOSEN\n■ RAIDERS')],
+          },
+          { id: 'chosen', name: 'Chosen', type: 'unit' },
+          { id: 'raider', name: 'Raider', type: 'unit' },
+        ],
+        entryLinks: [
+          { id: 'chosen-link', name: 'Chosen', type: 'selectionEntry', targetId: 'chosen' },
+          { id: 'raider-link', name: 'Raider', type: 'selectionEntry', targetId: 'raider' },
+        ],
+      }),
+      attachments: {
+        champion: { kind: 'leader' as const, targets: ['Chosen'], named: ['Chosen'], catalogueHosts: true as const, refused: ['Raider'] },
+      },
+    }
+
+    expect(referenceAttachmentOf(index.definitions.get('champion')!, index)?.targets).toEqual(['Chosen'])
+  })
+
   it('names each host on a datasheet page as its datasheet is named', () => {
     const index = indexOf({
       sharedSelectionEntries: [

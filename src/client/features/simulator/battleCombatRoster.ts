@@ -1,4 +1,5 @@
 import type { BattleView } from '../../../core/battleView'
+import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { sealedCombatRoster } from './rosterCombat'
 import type { CombatRoster } from './useCombatant'
 
@@ -38,6 +39,6 @@ export function battleCombatRoster(
         units[index]!.available && pick.attachedTo !== undefined && units[pick.attachedTo]?.available ? pick.attachedTo : undefined,
     })),
     pickIndex,
-    battle: { units },
+    battle: { units, ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}) },
   }
 }

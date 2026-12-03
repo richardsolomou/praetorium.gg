@@ -97,7 +97,22 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
   const missionTwists = new Map<string, MissionTwist[]>()
   const fixedSecondaryCaps = new Map<string, number>()
   const dispositions = new Map<string, string>()
-  const actionsOf = (card: string): MissionAction[] => actions.filter(({ id }) => id.startsWith(`${card}.`))
+  // A pack states when each card's action starts, by the action's ID, an alias of it, or its name.
+  const actionsOf = (pack: VsDataMissionPack, card: string): MissionAction[] =>
+    actions
+      .filter(({ id }) => id.startsWith(`${card}.`))
+      .map((action) => {
+        const stated = pack.actions.find(
+          (candidate) =>
+            candidate.card === card &&
+            (candidate.id === action.id ||
+              candidate.aliases?.includes(action.id) ||
+              candidate.name.toLocaleLowerCase() === action.name.toLocaleLowerCase()),
+        )
+        if (!stated) return action
+        const { phase, turn, fromRound } = stated.starts
+        return { ...action, starts: { phase, turn, ...(fromRound ? { fromRound } : {}) } }
+      })
   // A pack without dispositions, as Combat Patrol is, picks its primary by Detachment, which a battle does not record.
   for (const pack of packs.filter((candidate) => candidate.dispositions.length)) {
     const packId = routeSlug(pack.name)
@@ -107,7 +122,7 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
       key: raw.id,
       name: raw.name,
       awards: awardsOf(raw, secondary),
-      actions: actionsOf(raw.id),
+      actions: actionsOf(pack, raw.id),
       ...(SELECTIONS[raw.id] ? { selection: SELECTIONS[raw.id] } : {}),
     })
     const slugOf = new Map(pack.dispositions.map((disposition) => [disposition.id, routeSlug(disposition.name)]))

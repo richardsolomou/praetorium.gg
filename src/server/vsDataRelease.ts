@@ -624,9 +624,18 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // A block Praetorium cannot read, as one holding a field it does not know, is held back as VS Data holds back its own.
-    for (const block of EFFECT_BLOCKS)
-      if (block in blocks && !vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block]).success)
-        blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
+    // An attachment block giving a role it cannot read stops the release instead: holding it back would drop a host or
+    // read it in the wrong role, where legality places a role only on a list of units alone.
+    for (const block of EFFECT_BLOCKS) {
+      if (!(block in blocks)) continue
+      const read = vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block])
+      if (read.success) continue
+      if (block === 'attachment' && typeof blocks[block] === 'object' && blocks[block] !== null && 'role' in blocks[block])
+        throw new Error(
+          `${vsDataKey(parsed.data!)}: its attachment block gives a role Praetorium cannot place (${read.error.issues.map((issue) => issue.message).join('; ')})`,
+        )
+      blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
+    }
     effects[vsDataKey(parsed.data!)] = blocks
   }
   return effects
