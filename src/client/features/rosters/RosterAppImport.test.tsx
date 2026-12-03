@@ -24,6 +24,9 @@ const imported = (name: string, matchedFaction: boolean, unknown: { name: string
   unplaced: [],
 })
 
+const share = (id: string) => `https://www.newrecruit.eu/app/list/${id}`
+const links = [...['whole', 'short', 'unmatched', 'unopened'].map(share), 'https://www.newrecruit.eu/app']
+
 it('counts every New Recruit list it cannot import whole when found, once, without a review', async () => {
   find.mockImplementation(async () => ({
     found: true,
@@ -42,7 +45,7 @@ it('counts every New Recruit list it cannot import whole when found, once, witho
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <RosterAppImport
-          search={{ app: 'newrecruit', links: [], formId: 'links' }}
+          search={{ app: 'newrecruit', links, formId: 'links' }}
           working={false}
           onSearching={() => {}}
           onReview={() => {}}
@@ -62,6 +65,7 @@ it('counts every New Recruit list it cannot import whole when found, once, witho
   await submit()
 
   expect(find).toHaveBeenCalledTimes(2)
+  expect(find).toHaveBeenCalledWith({ data: { source: 'newrecruit', links } })
   expect(capture.mock.calls.filter(([event]) => event !== 'roster_app_import_found')).toEqual([
     ['roster_import_review_required', { source: 'newrecruit', missing_count: 1, unplaced_count: 0 }],
     ['roster_import_failed', { reason: 'catalogue_unmatched', source: 'newrecruit', input: 'text', format: 'newrecruit' }],
