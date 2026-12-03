@@ -548,7 +548,7 @@ export function ListBuilder({
 
   const points = frozen ? frozen.points : (priced?.points ?? 0)
   const over = enforces(waivedRules, 'points-limit') && (frozen ? frozen.points > budget : Boolean(priced && priced.points > budget))
-  const illegal = Boolean(priced && (priced.errors.length || priced.detachmentError))
+  const illegal = !frozen && Boolean(priced && (priced.errors.length || priced.detachmentError))
 
   // The shelves draw a card per datasheet; the header says how many units the list
   // brings, which is the same fold the library and the battle count it by.
