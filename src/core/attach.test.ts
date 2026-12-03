@@ -1491,7 +1491,7 @@ describe('a bodyguard VS Data defines', () => {
   const leads = (...targets: string[]) => ({ kind: 'leader' as const, targets, named: targets })
   const index = {
     ...indexOf({
-      sharedSelectionEntries: [
+      selectionEntries: [
         joiner('farseer', 'Farseer'),
         joiner('autarch', 'Autarch'),
         joiner('conclave', 'Warlock Conclave'),
