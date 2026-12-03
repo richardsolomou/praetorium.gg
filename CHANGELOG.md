@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.9 (2026-12-03)
+
+### Patch Changes
+
+- d916dd8: [rosters] A unit's read-only loadout no longer lists a default weapon its chosen option replaced, such as the sentry flamer beside a Tempestus Aquilons sentry hot-shot volley gun.
+
 ## 0.291.8 (2026-12-03)
 
 ### Patch Changes
