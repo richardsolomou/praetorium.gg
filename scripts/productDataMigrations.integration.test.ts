@@ -153,7 +153,7 @@ it.skipIf(!existsSync(cli))(
       expect(await store.syncRoster(queued)).toEqual(saved)
       expect(saved).toEqual({ outcome: 'applied', version: 3, deleted: false, lifecycle: null })
       expect(await store.saveRoster({ ...fields, picks: '[]', now: 4 })).toBe('locked')
-      const repick = { units: [], enhancements: [], detachments: [], warlord: null }
+      const repick = { units: [], enhancements: [], wargear: [], detachments: [], warlord: null }
       const conversion = {
         rosterId: 'current',
         userId: 'migration-owner',

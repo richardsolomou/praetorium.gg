@@ -6,7 +6,8 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { convertRetiredList, type StoredList, vsDetachmentOf } from './lib/retiredRosterConversion'
+import { carriedDefaults, convertRetiredList, type StoredList, vsDetachmentOf } from './lib/retiredRosterConversion'
+import { vsDefinitionsIn } from './lib/savedPickTranslation'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const ultramarines = 'legacy-profiles~4029-9237-e8db-af55'
@@ -18,6 +19,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
     let convert: (stored: StoredList) => ReturnType<typeof convertRetiredList<StoredList>>
     let captain: RosterPick
     let price: (list: StoredList) => ReturnType<typeof calculateRosterPrice>
+    let carry: (stored: StoredList) => ReturnType<typeof carriedDefaults>
+    let entryNamed: (catalogueId: string, name: string) => string
 
     beforeAll(() => {
       const { catalogue, rules } = sharedSnapshot(directory)
@@ -37,6 +40,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
             .detachments.get(catalogueId)!
             .options.map((option) => option.id),
         )
+      const definitionsOf = vsDefinitionsIn(directory)
+      carry = (stored) =>
+        carriedDefaults(stored, price(stored)!, {
+          definitionsOf,
+          base: { edition: 'mfm-1-6', index: catalogue.index },
+          loaded: editions.catalogueFor(stored.catalogueId)!,
+        })
+      entryNamed = (catalogueId, name) =>
+        pickerUnitsFor(editions.catalogueFor(catalogueId)!, editions.rulesFor(catalogueId), catalogueId, '', 2000, [], []).find(
+          (unit) => unit.name === name,
+        )!.id
       const loaded = editions.catalogueFor(ultramarines)!
       const entryId = pickerUnitsFor(loaded, editions.rulesFor(ultramarines), ultramarines, '', 2000, [], [gauntlet]).find(
         (unit) => unit.name === 'Captain',
@@ -84,6 +98,42 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
     ])('carries a chapter Detachment on book %s to that chapter’s own', (book, detachment, chapterDetachment) => {
       const { list } = convert({ ...stored([]), catalogueId: `legacy-marine-old~${book}`, detachmentIds: [detachment] })
       expect(vsDetachmentOf(list.detachmentIds[0]!)).toBe(chapterDetachment)
+    })
+
+    // A pick that stored no choice fields its rules version's default, which the current rules may have changed.
+    const defaulted = (catalogueId: string, name: string): StoredList => ({
+      catalogueId,
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      picks: [{ entryId: entryNamed(catalogueId, name), floor: true }],
+    })
+    const custodes = 'marine-points-1013~1f19-6509-d906-ca10'
+    const converted = (stored: StoredList) => {
+      const { picks, changed } = carry(stored)
+      return convertRetiredList({ ...stored, picks }, price, () => [], changed)
+    }
+
+    it('keeps a default loadout the current rules only offer as an option', () => {
+      const { list } = converted(defaulted(custodes, 'Shield-Captain'))
+      expect(price(list)!.units[0]!.wargear.map((item) => item.name)).toContain('Guardian Spear')
+    })
+
+    it('names a unit whose default loadout the current rules cannot field whole', () => {
+      expect(converted(defaulted(custodes, 'Telemon Heavy Dreadnought')).record.repick.wargear.map((unit) => unit.name)).toEqual([
+        'Telemon Heavy Dreadnought',
+      ])
+    })
+
+    it('leaves a pick whose default loadout did not change as it was', () => {
+      const stored = defaulted(custodes, 'Allarus Custodians')
+      expect(carry(stored).picks[0]).toBe(stored.picks[0])
+    })
+
+    it('neither carries nor names a weapon the current rules renamed', () => {
+      const stored = defaulted('legacy-rosters~4029-9237-e8db-af55', 'Heavy Intercessor Squad')
+      const { picks, changed } = carry(stored)
+      expect({ carried: picks[0] !== stored.picks[0], changed }).toEqual({ carried: false, changed: [] })
     })
   },
 )

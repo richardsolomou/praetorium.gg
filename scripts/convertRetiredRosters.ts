@@ -9,13 +9,16 @@ import { currentRosterIds } from '../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../src/core/roster'
 import { savedPicksPinSchema, savedPickTranslations, translatesSavedAt, withVsPicks } from '../src/core/savedPicks'
 import { migrateStoredRoster } from '../src/core/savedRosterMigrations'
+import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { requiredEnv } from './lib/requiredEnv'
+import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import {
+  carriedDefaults,
   convertRetiredList,
   type RosterConversions,
   sendRosterConversions,
@@ -51,6 +54,9 @@ const translationOf = savedPickTranslations(JSON.parse(translationBytes.toString
 const started = Date.now()
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const { catalogue, rules } = loadSnapshot(directory)
+const baseEdition = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
+if (!baseEdition) throw new Error(`${directory} has no current rules version`)
+const definitionsOf = vsDefinitionsIn(directory)
 const editions = catalogueEditionLoaders(
   directory,
   () => catalogue,
@@ -136,7 +142,13 @@ for await (const line of lines) {
         optionalRules: JSON.parse((row.optionalRules as string | null) ?? '[]') as StoredList['optionalRules'],
       }
       const before = price(stored)!
-      const converted = convertRetiredList(stored, price, detachmentsOffered)
+      const carry = carriedDefaults(stored, before, {
+        definitionsOf,
+        base: { edition: baseEdition, index: catalogue.index },
+        loaded: editions.catalogueFor(stored.catalogueId)!,
+      })
+      const input = { ...stored, picks: carry.picks }
+      const converted = convertRetiredList(input, price, detachmentsOffered, carry.changed)
       const { record, unavailable } = converted
       // A pick the current rules cannot field keeps its stored bytes and served translation, not the read the conversion started from.
       const list = {
@@ -147,7 +159,7 @@ for await (const line of lines) {
       count('picks', list.picks.length)
       count('picks unavailable', unavailable.length)
       for (const index of unavailable)
-        if (JSON.stringify(converted.list.picks[index]) !== JSON.stringify(stored.picks[index])) count('BREACH: unavailable pick changed')
+        if (JSON.stringify(converted.list.picks[index]) !== JSON.stringify(input.picks[index])) count('BREACH: unavailable pick changed')
       const names = (units: typeof before.units) => units.flatMap((unit) => unit.enhancements)
       count('Enhancements before', names(before.units).length)
       count('Enhancements after', names(after.units).length)
@@ -170,20 +182,11 @@ for await (const line of lines) {
           count(`Detachment carried in ${book}: ${vsDetachmentOf(id) ?? id}`)
       if (record.repick.detachments.length) count('lists with a Detachment to re-pick')
       for (const unit of record.repick.units) count(`unit to re-pick: ${unit.name}`)
-      // A kept unit whose wargear the record does not name, such as one that took a default the current rules changed.
-      const carried = (unit: (typeof before.units)[number] | undefined) =>
-        JSON.stringify(
-          [
-            ...new Set(
-              (unit?.wargear ?? [])
-                // A weapon's profile and its capitals are how each source prints it, not a change.
-                .map((item) => `${item.count} ${item.name.split(/ [-–] /)[0]!.toLowerCase()}`),
-            ),
-          ].toSorted(),
-        )
-      for (const unit of before.units)
-        if (!unavailable.includes(unit.key) && carried(unit) !== carried(after.units.find((candidate) => candidate.key === unit.key)))
-          count(`wargear changes on a kept unit: ${unit.name}`)
+      const nameOf = (index: number) => before.units.find((unit) => unit.key === index)?.name ?? 'unpriced'
+      for (const [index, pick] of carry.picks.entries())
+        if (pick !== stored.picks[index] && !unavailable.includes(index)) count(`default loadout carried: ${nameOf(index)}`)
+      for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${unit.name}`)
+      for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')
       conversions.push({
         rosterId: row.id as string,
