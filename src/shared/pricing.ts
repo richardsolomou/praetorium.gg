@@ -72,7 +72,7 @@ import { describedEnhancements } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
-import { detachmentNamed } from './factionReferences'
+import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import {
@@ -695,12 +695,7 @@ function calculateRoster(
   // A faction that takes no Detachment, as a Titan army does, plays its own dispositions whatever its list holds.
   const withoutDetachments = vsDataWithoutDetachments(loaded.vsRoster, data.catalogueId)
   const allowedDispositions = withoutDetachments ?? [
-    ...new Set(
-      chosen.flatMap((option) => {
-        const reference = referenceFor(option)
-        return reference ? reference.dispositions : option.disposition ? [option.disposition] : []
-      }),
-    ),
+    ...new Set(chosen.flatMap((option) => detachmentDispositions(loaded, referenceFor(option), option))),
   ]
   const purchased = chosen.map((option) => ({
     id: option.id,
@@ -718,7 +713,6 @@ function calculateRoster(
     data.borrowedDetachmentId && !takesNone
       ? (rosterDetachments(loaded, data.catalogueId, [data.borrowedDetachmentId]).chosen[0] ?? null)
       : null
-  const borrowedReference = borrowedDetachment ? referenceFor(borrowedDetachment) : undefined
   const borrowedPoints = borrowedDetachment ? (vsMfmDetachment(loaded.vsPoints, borrowedDetachment.id)?.dp ?? null) : null
   const ownPoints = purchased.some((option) => option.points === null)
     ? null
@@ -733,9 +727,7 @@ function calculateRoster(
         data.borrowedDetachmentId ? { points: borrowedPoints } : null,
       )
   const borrowedDispositions =
-    borrowedError || !borrowedDetachment
-      ? []
-      : (borrowedReference?.dispositions ?? (borrowedDetachment.disposition ? [borrowedDetachment.disposition] : []))
+    borrowedError || !borrowedDetachment ? [] : detachmentDispositions(loaded, referenceFor(borrowedDetachment), borrowedDetachment)
   const disposition = resolveDisposition([...allowedDispositions, ...borrowedDispositions], data.disposition)
   const detachmentSpecials = chosen.map((option) => {
     const detail = detailFor(option)
