@@ -1242,6 +1242,8 @@ function calculateRoster(
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
           unitSelectionIndex: placeOf(unit),
+          // A VS pick offers what the abilities it holds offer.
+          ...(unit.vs && placeOf(unit) !== undefined ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } } : {}),
         }),
         ...specialsByKey.get(unit.key)!.enhancements.flatMap((enhancement) => {
           const text = findEnhancementDescription(enhancementDescriptions, chosen, enhancement)

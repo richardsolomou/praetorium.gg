@@ -1,6 +1,6 @@
 import type { PriceInput } from '../contracts/schemas'
 import { attachedUnitList, attachmentHost } from '../core/attachedUnits'
-import { remember } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import { combatMatchup, strongestWeaponPreferences, type CombatAnswer, type CombatantSnapshot } from '../core/combatMatchup'
 import { combatRuleSelections } from '../core/combatRules'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
@@ -14,6 +14,9 @@ import type { LoadedRules } from './rules'
 import { gradeReadingsIn } from './textFacts'
 import { unitMove } from '../core/unitReach'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
+import { vsDefinitionsOf } from './vsDataBuild'
+import { vsRecordFactsOf } from './vsDataLegality'
+import { vsHeldAbilities } from '../core/vsDataRoster'
 
 export type CombatProjection = NonNullable<ReturnType<typeof rosterCombatant>>
 /** A reference unit every list is measured against, with its total wounds. */
@@ -311,6 +314,17 @@ export async function measureRosterUnits({
     const readings = members.flatMap(({ sheet }) =>
       sheet.abilities.map((ability) => gradeReadingsIn(ability.description ?? '', loaded.index.textFacts)),
     )
+    // A unit only VS picks make also moves and adds units by every ability it holds, by VS Data's facts for each, as a
+    // Watch Master's Strategic Knowledge the catalogue prints no profile for.
+    const definitions = host.projection.vsOnly ? vsDefinitionsOf(loaded) : null
+    if (definitions)
+      for (const { pickIndex } of members) {
+        const picked = prepared.vsUnits[pickIndex]?.unit
+        for (const ability of picked ? vsHeldAbilities(definitions, picked) : []) {
+          const facts = vsRecordFactsOf(loaded, `ability:${ability}`)
+          if (facts) readings.push({ unitGeneration: facts.unitGeneration ?? [], movementTools: facts.movementTools ?? [] })
+        }
+      }
     return {
       name: [host.projection.selected.name, ...host.projection.companions.map((member) => member.selected.name)].join(' + '),
       points: host.points,
@@ -324,7 +338,10 @@ export async function measureRosterUnits({
       chargeBonus: numberIn(abilities.flat(), /\+(\d+) to charge/i),
       removes,
       ...(without.length ? { without } : {}),
-      unitGeneration: readings.flatMap((reading) => reading.unitGeneration),
+      unitGeneration: uniqueBy(
+        readings.flatMap((reading) => reading.unitGeneration),
+        (spawn) => JSON.stringify(spawn),
+      ),
       movementTools: [...new Set(readings.flatMap((reading) => reading.movementTools))],
       volleyLoss:
         wounds !== null && losses.length && !losses.includes(null)

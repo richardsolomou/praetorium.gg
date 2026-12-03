@@ -345,23 +345,29 @@ export function offeredPicksIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex'>,
+  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
 ): { rule: string; grant: PickedGrant }[] {
   const root = loaded.index.definitions.get(entryId)
   if (!root) return []
-  const selected =
-    context.unitSelectionIndex === undefined
-      ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
-      : context.selections[context.unitSelectionIndex]
+  const at = context.unitSelectionIndex
+  const selected = at === undefined ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) : context.selections[at]
   const definitions = [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])]
+  // A VS pick offers what the abilities it holds offer: a profile standing for one it doesn't hold offers nothing.
+  const holding = at === undefined ? null : vsHoldingAt(loaded, context, at)
   const found = new Map<string, { rule: string; grant: PickedGrant }>()
+  const offer = (rule: string, grants: readonly PickedGrant[]) => {
+    for (const grant of grants) found.set(JSON.stringify([rule, grant]), { rule, grant })
+  }
   for (const definition of definitions)
     for (const source of definitionAndTarget(definition, loaded.index))
       for (const profile of abilityProfilesOf(source, loaded.index, root.absentAbilities)) {
+        if (holding && !holding.counts(profile.id, profile.name)) continue
         const description = profileDescription(profile)
-        for (const grant of description ? pickedGrantsOf(description, loaded.index.textFacts) : [])
-          found.set(JSON.stringify([profile.name, grant]), { rule: profile.name, grant })
+        offer(profile.name, description ? pickedGrantsOf(description, loaded.index.textFacts) : [])
       }
+  // And those the abilities it holds that no profile stands for offer, by VS Data's facts, as Marneus Calgar's
+  // Thunderhawk Insertion.
+  for (const { name, facts } of holding?.unshown() ?? []) offer(name, facts?.pickedGrants ?? [])
   return [...found.values()]
 }
 
@@ -613,6 +619,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           loaded.index,
           catalogueId,
           context.keywordIds,
+          undefined,
+          // A unit only VS picks make holds what VS Data says it does; one the catalogue builds in part reads as it did.
+          vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
         ),
         ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
       ]
@@ -1382,6 +1391,7 @@ function grantedAbilitiesInAttachedUnit(
   catalogueId: string,
   selectedKeywordIds?: readonly string[],
   rosterKeywordIds?: readonly (readonly string[])[],
+  holdingAt?: (at: number) => ReturnType<typeof vsHoldingAt>,
 ): Datasheet['abilities'] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -1420,9 +1430,34 @@ function grantedAbilitiesInAttachedUnit(
   }
   const selectedReferences = referencesAt(unitSelectionIndex, selectedKeywordIds ?? keywordsBySelection[unitSelectionIndex] ?? [])
   const companionReferences = companionIndexes.flatMap((at) => referencesAt(at, keywordsBySelection[at] ?? []))
+  const take = (grants: ReturnType<typeof parsedAbilityGrants>, origin: 'self' | 'companion', rule: { id: string; name: string }) => {
+    for (const grant of grants) {
+      // A rule printed on the datasheet that grants itself, as a Detachment rule naming the units it is for, is shown already.
+      if (origin === 'self' && abilityKey(grant.name) === abilityKey(rule.name)) continue
+      if (grant.recipient === 'bearer' && origin !== 'self') continue
+      if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
+      if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
+      const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}`
+      const granted = found.get(key) ?? {
+        name: (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
+        models: grant.models,
+        condition: grant.condition,
+        conditional: grant.conditional,
+        option: grant.option,
+        sources: new Set(),
+        ids: new Set(),
+      }
+      granted.sources.add(rule.name)
+      granted.ids.add(rule.id)
+      found.set(key, granted)
+    }
+  }
   const collect = (indexes: readonly number[], origin: 'self' | 'companion') => {
     for (const at of indexes) {
       const absent = absentIn(selections, [at], index)
+      const references = origin === 'self' ? companionReferences : selectedReferences
+      // A VS pick's grants are those of the abilities it holds: a profile standing for one it doesn't hold gives none.
+      const holding = holdingAt?.(at) ?? null
       for (const definition of definitionsInSelections(selections, [at], index)) {
         for (const source of definitionAndTarget(definition, index)) {
           const linkedAbilities = linkedAbilityNames(source, index, catalogueId, selections)
@@ -1430,36 +1465,36 @@ function grantedAbilitiesInAttachedUnit(
             (modifier) => modifier.type === 'add' && modifier.field === 'add-info' && isConditionalModifier(modifier),
           )
           for (const profile of abilityProfilesOf(source, index, absent)) {
+            if (holding && !holding.counts(profile.id, profile.name)) continue
             const description = profileDescription(profile)
             const grants = parsedAbilityGrants(
               description ? abilityGrantsIn(description, index.textFacts) : null,
               companionIndexes.length > 0,
               linkedAbilities,
               !hasConditionalAbilityLink,
-              origin === 'self' ? companionReferences : selectedReferences,
+              references,
             )
-            for (const grant of grants) {
-              // A rule printed on the datasheet that grants itself, as a Detachment rule naming the units it is for, is shown already.
-              if (origin === 'self' && abilityKey(grant.name) === abilityKey(profile.name)) continue
-              if (grant.recipient === 'bearer' && origin !== 'self') continue
-              if (grant.recipient === 'leader' && (origin !== 'companion' || !character)) continue
-              if (grant.recipient === 'models' && (origin !== 'companion' || !selectedKeywords.has(grant.models!.toLowerCase()))) continue
-              const key = `${grant.name.toLowerCase()}:${grant.models?.toLowerCase() ?? ''}:${grant.condition?.toLowerCase() ?? ''}:${grant.conditional ?? ''}:${grant.option ?? ''}`
-              const granted = found.get(key) ?? {
-                name: (grant.condition || grant.option) && !grant.name.endsWith('*') ? `${grant.name}*` : grant.name,
-                models: grant.models,
-                condition: grant.condition,
-                conditional: grant.conditional,
-                option: grant.option,
-                sources: new Set(),
-                ids: new Set(),
-              }
-              granted.sources.add(profile.name)
-              granted.ids.add(profile.id)
-              found.set(key, granted)
-            }
+            take(grants, origin, profile)
           }
         }
+      }
+      if (!holding) continue
+      // And those of the abilities it holds that no profile stands for, by VS Data's facts for each: a wargear piece's
+      // outright grant to its own unit is the sheet's already (`vsWargearGrantsOf`).
+      const unshown = holding.unshown()
+      const names = holding.held().map(({ name }) => name)
+      for (const { ability, name, facts } of unshown) {
+        const statement = facts?.abilityGrants
+        if (!statement?.grants.length) continue
+        const outright = origin === 'self' && holding.carried.has(ability)
+        const grants = parsedAbilityGrants(
+          outright ? { ...statement, grants: statement.grants.filter((grant) => !grantedOutright(grant)) } : statement,
+          companionIndexes.length > 0,
+          names,
+          true,
+          references,
+        )
+        take(grants, origin, { id: vsAbilityId(ability), name })
       }
     }
   }
