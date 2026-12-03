@@ -490,19 +490,18 @@ export const rostersLentTo = readProcedure({ userId: t.string() }, async (tx, { 
 
 export const collectionByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
   await moveHeartsToFavourites(tx, userId)
-  const entries = []
-  for (const { key, userId: ownerId, entryId, at, models, built, painted, countsAs } of await tx.db.collection.userId.filter(userId))
-    entries.push({
-      userId: ownerId,
-      entryId,
-      at,
-      models,
-      built: built ?? 0,
-      painted: painted ?? 0,
-      countsAs: countsAs ?? [],
-      ...(await collectionPhotoField(tx, { key, entryId })),
-    })
-  return entries
+  const rows = await tx.db.collection.userId.filter(userId)
+  const photoField = await collectionPhotoFields(tx, rows)
+  return rows.map(({ key, userId: ownerId, entryId, at, models, built, painted, countsAs }) => ({
+    userId: ownerId,
+    entryId,
+    at,
+    models,
+    built: built ?? 0,
+    painted: painted ?? 0,
+    countsAs: countsAs ?? [],
+    ...photoField({ key, entryId }),
+  }))
 })
 
 export const collectionWishesByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
@@ -515,17 +514,16 @@ export async function collectionWishes(ctx: Context, userId: string) {
 
 export const collectionProfile = procedure({ userId: t.string(), viewerId: t.option(t.string()) }, async (tx, { userId, viewerId }) => {
   await moveHeartsToFavourites(tx, userId)
-  const entries = []
-  for (const row of await tx.db.collection.userId.filter(userId)) {
-    if (entries.length >= MAX_COLLECTION_DATASHEETS) throw new SenderError('Collection exceeds the supported limit')
-    entries.push({
-      entryId: row.entryId,
-      models: row.models,
-      built: row.built ?? 0,
-      painted: row.painted ?? 0,
-      ...(await collectionPhotoField(tx, row, viewerId === userId)),
-    })
-  }
+  const rows = await tx.db.collection.userId.filter(userId)
+  if (rows.length > MAX_COLLECTION_DATASHEETS) throw new SenderError('Collection exceeds the supported limit')
+  const photoField = await collectionPhotoFields(tx, rows, viewerId === userId)
+  const entries = rows.map((row) => ({
+    entryId: row.entryId,
+    models: row.models,
+    built: row.built ?? 0,
+    painted: row.painted ?? 0,
+    ...photoField(row),
+  }))
   return { entries, wishes: await collectionWishes(tx, userId) }
 })
 
@@ -846,14 +844,20 @@ export const clearCollectionPhotoDeletions = procedure({ photoIds: t.array(t.str
  * A collection row's photos, oldest first; absent rather than empty when there are none, because `productJson` writes
  * undefined fields as null. Only the owner sees a held photo.
  */
-export async function collectionPhotoField(ctx: Context, row: { key: string; entryId: string }, owner = true) {
-  const photos = (await ctx.db.collectionPhotos.row.filter(row.key))
-    .filter((photo) => owner || photo.review !== 'held')
-    .toSorted((left, right) => Number(left.at - right.at) || left.photoId.localeCompare(right.photoId))
-  const shows = photos.filter((photo) => photo.entryId !== row.entryId).map((photo) => [photo.photoId, photo.entryId])
-  return photos.length
-    ? { photoIds: photos.map((photo) => photo.photoId), ...(shows.length ? { photoShows: Object.fromEntries(shows) } : {}) }
-    : {}
+/** Reads the photos of all these collection rows at once, returning each row's photo fields. */
+export async function collectionPhotoFields(ctx: Context, rows: readonly { key: string }[], owner = true) {
+  const byRow = new Map<string, RowOf<typeof schema.collectionPhotos>[]>()
+  for (const photo of await ctx.db.collectionPhotos.row.filterAny(rows.map((row) => row.key)))
+    byRow.set(photo.key, [...(byRow.get(photo.key) ?? []), photo])
+  return (row: { key: string; entryId: string }) => {
+    const photos = (byRow.get(row.key) ?? [])
+      .filter((photo) => owner || photo.review !== 'held')
+      .toSorted((left, right) => Number(left.at - right.at) || left.photoId.localeCompare(right.photoId))
+    const shows = photos.filter((photo) => photo.entryId !== row.entryId).map((photo) => [photo.photoId, photo.entryId])
+    return photos.length
+      ? { photoIds: photos.map((photo) => photo.photoId), ...(shows.length ? { photoShows: Object.fromEntries(shows) } : {}) }
+      : {}
+  }
 }
 
 /** Drops a photo and its likes, leaving its id for the web server to delete the stored object. */

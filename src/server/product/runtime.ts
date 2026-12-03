@@ -1,5 +1,7 @@
-import { count, eq, getTableColumns, inArray, is, type Column } from 'drizzle-orm'
-import { PgTable } from 'drizzle-orm/pg-core'
+import { eq, getTableColumns, getTableName, is, type Column } from 'drizzle-orm'
+import { PgTable, type PgColumn } from 'drizzle-orm/pg-core'
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
+import type { Sql, TransactionSql } from 'postgres'
 import type { AppDatabase } from '../../db/database'
 import * as schema from '../../db/schema'
 
@@ -34,7 +36,8 @@ export type TableApi<T extends PgTable> = {
 
 export type Db = { [K in keyof Tables]: TableApi<Tables[K]> }
 
-export type Transaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0]
+/** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
+export type Transaction = PostgresJsDatabase
 
 /** Named indexes that are not a column's own name. */
 const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
@@ -60,27 +63,72 @@ function toDatabase(columns: Record<string, Column>, row: Record<string, unknown
   return values
 }
 
-function tableApi(tx: Transaction, table: PgTable, aliases: Record<string, string> = {}) {
-  const columns = getTableColumns(table) as Record<string, Column>
-  const primary = Object.entries(columns).find(([, column]) => column.primary)?.[0]
-  const rows = async (query: Promise<Record<string, unknown>[]>) => (await query).map(fromDatabase)
+/**
+ * A table's reads, compiled once: procedures make hundreds of single-row lookups, and building each through Drizzle's
+ * query builder cost more than the query. Rows decode through Drizzle's own column mappers, so they read as its selects do.
+ */
+function compiled(table: PgTable) {
+  const name = getTableName(table)
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  const entries = Object.entries(columns)
+  const select = `select ${entries.map(([, column]) => `"${column.name}"`).join(', ')} from "${name}"`
+  const reads = new Map<string, { column: PgColumn; one: string; all: string; any: string }>()
+  return {
+    table,
+    name,
+    columns,
+    primary: entries.find(([, column]) => column.primary)?.[0],
+    select,
+    count: `select count(*) as rows from "${name}"`,
+    decode: (raw: Record<string, unknown>) => {
+      const row: Record<string, unknown> = {}
+      for (const [key, column] of entries) {
+        const value = raw[column.name]
+        row[key] = value === null || value === undefined ? undefined : column.mapFromDriverValue(value)
+      }
+      return row
+    },
+    readsOf: (key: string) => {
+      let found = reads.get(key)
+      if (!found) {
+        const column = columns[key]
+        if (!column) throw new Error(`No column ${key} on ${name}`)
+        const where = `${select} where "${column.name}"`
+        found = { column, one: `${where} = $1 limit 1`, all: `${where} = $1`, any: `${where} = any($1::${column.getSQLType()}[])` }
+        reads.set(key, found)
+      }
+      return found
+    },
+  }
+}
+
+const compiledTables = new Map(tableEntries.map(([name, table]) => [name as string, compiled(table)]))
+
+function tableApi(
+  raw: TransactionSql,
+  sql: Transaction,
+  { table, name, columns, primary, select, count, decode, readsOf }: ReturnType<typeof compiled>,
+  aliases: Record<string, string> = {},
+) {
+  const query = async (text: string, parameters: unknown[] = []) =>
+    (await raw.unsafe(text, parameters as never[], { prepare: true })).map((row) => decode(row as Record<string, unknown>))
+  const written = async (rows: Promise<Record<string, unknown>[]>) => (await rows).map(fromDatabase)
   const index = (key: string) => {
-    const column = columns[key]
-    if (!column) throw new Error(`No column ${key} on ${table._.name}`)
+    const { column, one, all, any } = readsOf(key)
     return {
-      find: async (value: unknown) => (await rows(tx.select().from(table).where(eq(column, value)).limit(1)))[0] ?? null,
-      filter: (value: unknown) => rows(tx.select().from(table).where(eq(column, value))),
-      filterAny: async (values: unknown[]) => (values.length ? rows(tx.select().from(table).where(inArray(column, values))) : []),
-      delete: async (value: unknown) => (await tx.delete(table).where(eq(column, value)).returning()).length > 0,
+      find: async (value: unknown) => (await query(one, [column.mapToDriverValue(value)]))[0] ?? null,
+      filter: (value: unknown) => query(all, [column.mapToDriverValue(value)]),
+      filterAny: async (values: unknown[]) => (values.length ? query(any, [values.map((value) => column.mapToDriverValue(value))]) : []),
+      delete: async (value: unknown) => (await sql.delete(table).where(eq(column, value)).returning()).length > 0,
       update: async (row: Record<string, unknown>) => {
-        const [updated] = await rows(
-          tx
+        const [updated] = await written(
+          sql
             .update(table)
             .set(toDatabase(columns, row, false))
             .where(eq(column, row[key]))
             .returning(),
         )
-        if (!updated) throw new Error(`No ${table._.name} row to update`)
+        if (!updated) throw new Error(`No ${name} row to update`)
         return updated
       },
     }
@@ -88,27 +136,44 @@ function tableApi(tx: Transaction, table: PgTable, aliases: Record<string, strin
   const api: Record<string, unknown> = {
     insert: async (row: Record<string, unknown>) =>
       (
-        await rows(
-          tx
+        await written(
+          sql
             .insert(table)
             .values(toDatabase(columns, row, true))
             .returning(),
         )
       )[0],
     delete: async (row: Record<string, unknown>) => {
-      if (!primary) throw new Error(`${table._.name} has no primary key`)
-      return (await tx.delete(table).where(eq(columns[primary]!, row[primary])).returning()).length > 0
+      if (!primary) throw new Error(`${name} has no primary key`)
+      return (await sql.delete(table).where(eq(columns[primary]!, row[primary])).returning()).length > 0
     },
-    iter: () => rows(tx.select().from(table)),
-    count: async () => BigInt((await tx.select({ rows: count() }).from(table))[0]?.rows ?? 0),
+    iter: () => query(select),
+    count: async () => BigInt((await raw.unsafe(count, [], { prepare: true }))[0]?.rows as number),
   }
+  const indexes = new Map<string, ReturnType<typeof index>>()
   return new Proxy(api, {
-    get: (target, property: string) => target[property] ?? index(aliases[property] ?? property),
+    get: (target, property: string) => {
+      if (target[property]) return target[property]
+      const key = aliases[property] ?? property
+      let found = indexes.get(key)
+      if (!found) indexes.set(key, (found = index(key)))
+      return found
+    },
   })
 }
 
-function tableDatabase(tx: Transaction): Db {
-  return Object.fromEntries(tableEntries.map(([name, table]) => [name, tableApi(tx, table, indexAliases[name])])) as unknown as Db
+/** Builds each table's API on first use, since a call touches a handful of the schema's tables. */
+function tableDatabase(raw: TransactionSql, sql: Transaction): Db {
+  const built = new Map<string, unknown>()
+  return new Proxy({} as Db, {
+    get: (_target, name: string) => {
+      const table = compiledTables.get(name)
+      if (!table) return undefined
+      let api = built.get(name)
+      if (!api) built.set(name, (api = tableApi(raw, sql, table, indexAliases[name as keyof Tables])))
+      return api
+    },
+  })
 }
 
 /** A refusal the caller caused, which the web server reports as the caller's error rather than a failure. */
@@ -179,8 +244,8 @@ function errorCode(error: unknown): string | undefined {
 
 // A read sees one consistent snapshot without the predicate locks serializable takes, so it never waits on or aborts a
 // write; Postgres refuses any write it attempts.
-const READ = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const
-const WRITE = { isolationLevel: 'serializable' } as const
+const READ = 'isolation level repeatable read read only'
+const WRITE = 'isolation level serializable'
 
 /**
  * Runs `run` as one transaction, retried on conflict, so each procedure behaves as if it ran alone while unrelated
@@ -190,13 +255,16 @@ export async function inTransaction<T>(database: AppDatabase, run: (tx: Context)
   for (let attempt = 1; ; attempt++) {
     const signals = emptySignals()
     try {
-      const value = await database.transaction(async (sql) => {
+      // One `begin isolation level …` statement, where Drizzle's own transaction sends `begin` and `set transaction` apart.
+      const value = await database.$client.begin(mode, async (raw) => {
+        // Drizzle reads the pool's type parsers from `client.options`, which a transaction handle does not carry.
+        const sql = drizzle({ client: Object.assign(raw, { options: database.$client.options }) as unknown as Sql })
         const beforeCommit = new Map<string, () => Promise<void>>()
         const timestamp = { microsSinceUnixEpoch: BigInt(Date.now()) * 1000n }
-        const result = await run({ db: tableDatabase(sql), timestamp, signals, sql, beforeCommit })
+        const result = await run({ db: tableDatabase(raw, sql), timestamp, signals, sql, beforeCommit })
         for (const finish of beforeCommit.values()) await finish()
         return result
-      }, mode)
+      })
       return { value, signals }
     } catch (error) {
       if (attempt >= ATTEMPTS || !RETRIED.has(errorCode(error) ?? '')) throw error
