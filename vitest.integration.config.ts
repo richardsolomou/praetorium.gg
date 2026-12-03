@@ -57,6 +57,7 @@ export default defineConfig({
         'catalogue/**',
         'spacetimedb/**',
         'drizzle-auth/**',
+        'drizzle/**',
         'scripts/**',
         'mobile/**',
         '.github/**',

@@ -69,6 +69,24 @@
         "`app().auth` is synchronous, because the file is migrated before the Nitro process starts and Better Auth is created with the client directly."
       ]
     },
+    "database-postgres": {
+      "version": 1,
+      "commit": "392542e916a6211f9230352b5faebe6ced38cfdf",
+      "files": {
+        "drizzle.config.ts": "drizzle.config.ts",
+        "src/db/database.test.ts": "src/db/database.test.ts",
+        "src/db/database.ts": "src/db/database.ts",
+        "src/server/database.integration.test.ts": "src/server/database.integration.test.ts",
+        "src/db/schema.ts": "src/db/schema.ts"
+      },
+      "notes": [
+        "It sits beside database-libsql while the application moves off SpacetimeDB: Better Auth stays on the SQLite file until the production cutover moves it and the product data into this database, and the cutover removes database-libsql.",
+        "src/db/schema.ts is the product schema, ported column for column from the SpacetimeDB module (spacetimedb/src/productSchema.ts) with its text keys and JSON-as-text columns, so the port reads the same rows; drizzle/ starts from that schema instead of the starter note table.",
+        "Nothing opens the database at startup yet: app(), /api/health and the Dockerfile are wired by the change that adds the Postgres store, because production runs without DATABASE_URL until the cutover and the recipe's wiring would fail its health check.",
+        "src/server/database.integration.test.ts opens its own connection with openDatabase instead of app().database, for the same reason, and writes user_onboarding instead of the starter table.",
+        "CI sets DATABASE_URL on the existing integration job, with a postgres:18.6-alpine service matching production's major version, instead of a separate database job."
+      ]
+    },
     "deploy-dokploy": {
       "version": 2,
       "commit": "9c8c374857be9d85d59097ae2d538026e45225ec",
