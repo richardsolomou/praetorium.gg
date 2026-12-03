@@ -83,7 +83,9 @@ const data = vsRosterData(
             },
           ],
         }),
-        'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
+        // VS Data marks a Crucible copy on its record, which is what leaves it to the catalogue, not its name.
+        'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
+        'other.envoy': record('Envoy', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
         'other.scout': record('Scout', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
@@ -177,6 +179,7 @@ const data = vsRosterData(
       'bs-squad': 'host.squad',
       'bs-chariot': 'host.chariot',
       'bs-agent': 'other.agent',
+      'bs-envoy': 'other.envoy',
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
       'bs-seer': 'host.seer',
@@ -197,6 +200,7 @@ const data = vsRosterData(
       'bs-squad': 'Squad',
       'bs-chariot': 'Chariot',
       'bs-agent': 'Agent [Crucible]',
+      'bs-envoy': 'Envoy',
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
       'bs-seer': 'Seer',
@@ -294,8 +298,8 @@ describe('vsDataErrors', () => {
   })
 
   it('refuses a datasheet of a faction the army does not ally with', () => {
-    expect(errors([unit({ entryId: 'bs-agent', name: 'Agent' })])).toEqual([
-      { entryId: 'bs-agent', entryName: 'Agent', message: 'cannot be taken by this army' },
+    expect(errors([unit({ entryId: 'bs-envoy', name: 'Envoy' })])).toEqual([
+      { entryId: 'bs-envoy', entryName: 'Envoy', message: 'cannot be taken by this army' },
     ])
   })
 
