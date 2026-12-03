@@ -52,6 +52,10 @@ it('still offers a Legends datasheet the rules version offers', () => {
   expect(listed).toContain('grenadiers')
 })
 
+it('keeps such a datasheet on the reference pages', () => {
+  expect(listedDatasheets(loaded, 'cat', { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)).toContain('skyclaws')
+})
+
 const saved: PriceInput = {
   catalogueId: 'cat',
   detachmentIds: [],
@@ -71,4 +75,9 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     entryName: 'Skyclaws [Legends]',
     message: 'this saved datasheet is no longer available; choose a current unit',
   })
+})
+
+// The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.
+it('still counts a saved pick of such a datasheet towards the list’s points', () => {
+  expect(calculateRosterPrice(saved, loaded, rules)?.points).toBe(80)
 })
