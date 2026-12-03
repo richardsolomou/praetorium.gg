@@ -40,3 +40,14 @@ export function survivingUnits(previous: unknown, current: readonly RosterPick[]
   }
   return kept
 }
+
+export function keptUnits<T>(units: readonly T[], kept: readonly number[]): readonly T[] {
+  if (kept.length === units.length && kept.every((at, index) => at === index)) return units
+  const result: T[] = []
+  for (const at of kept) {
+    const unit = units[at]
+    if (!unit) break
+    result.push(unit)
+  }
+  return result
+}

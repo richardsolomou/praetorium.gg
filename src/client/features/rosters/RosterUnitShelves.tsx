@@ -59,6 +59,7 @@ export const rosterCards = (
           enhancements: unit.enhancements ?? [],
           upgrades: unit.upgrades ?? [],
         },
+        unavailable: false,
       }))
     : units.map((unit, index) => ({
         index,
@@ -71,6 +72,7 @@ export const rosterCards = (
         models: unit.size.models,
         joined: NO_JOINED,
         unit,
+        unavailable: false,
       }))
 
 type RosterCard = ReturnType<typeof rosterCards>[number]
