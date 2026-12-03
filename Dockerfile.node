@@ -7,7 +7,6 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY mobile/package.json mobile/package.json
-COPY spacetimedb/package.json spacetimedb/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter praetorium.gg --frozen-lockfile
 
 COPY . .
@@ -43,24 +42,8 @@ RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
       uploading pnpm exec posthog-cli sourcemap upload \
         --directory .output/public --release-name praetorium-web --release-version "$GITHUB_SHA" --release-mode symbol-set; \
     fi; \
-    find .output/public -type f -name '*.map' -delete
-ARG BUILDARCH
-# ADD cannot retry, and GitHub's release downloads return intermittent 504s.
-RUN set -eu; \
-    case "$BUILDARCH" in \
-      amd64) target=x86_64 checksum=e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb338 ;; \
-      arm64) target=aarch64 checksum=ba955188eaa50e30bcb960f8e54b35b378e4a647994d6d17905f8f26af10fe5a ;; \
-      *) echo "Unsupported build architecture: $BUILDARCH" >&2; exit 1 ;; \
-    esac; \
-    curl --fail --location --proto '=https' --tlsv1.2 --retry 8 --retry-delay 10 --retry-all-errors --max-time 60 \
-      --output /tmp/spacetime.tar.gz \
-      "https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.16.3/spacetime-$target-unknown-linux-gnu.tar.gz"; \
-    echo "$checksum  /tmp/spacetime.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/spacetime.tar.gz -C /tmp spacetimedb-cli; \
-    /tmp/spacetimedb-cli build -p spacetimedb; \
+    find .output/public -type f -name '*.map' -delete; \
     rm -rf node_modules
-# Nitro traced the build platform's native binary; the target platform's copy is added below.
-RUN rm -r .output/server/node_modules/@libsql/linux-*
 # Resolve sharp from the target platform's production dependencies.
 RUN rm -rf .output/server/node_modules/sharp .output/server/node_modules/@img
 
@@ -71,20 +54,16 @@ RUN npm install --global pnpm@12.13.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY mobile/package.json mobile/package.json
-COPY spacetimedb/package.json spacetimedb/package.json
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     CI=true pnpm install --filter praetorium.gg --prod --frozen-lockfile --ignore-scripts \
       --os=linux --libc=glibc --cpu="$(echo "$TARGETARCH" | sed s/amd64/x64/)"
-RUN mkdir /native && cp -RL node_modules/.pnpm/node_modules/@libsql/linux-* /native/
 
 FROM node:24.22.3-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
 COPY --from=dependencies --chown=node:node /app/node_modules /app/node_modules
-COPY --from=dependencies --chown=node:node /native/ /app/.output/server/node_modules/@libsql/
-RUN node -e "require('/app/.output/server/node_modules/libsql')"
 RUN node -e "require('sharp')({ create: { width: 1, height: 1, channels: 3, background: 'black' } }).webp().toBuffer()"
 
 ARG GITHUB_SHA

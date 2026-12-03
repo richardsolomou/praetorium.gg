@@ -20,7 +20,7 @@ Publication is named sharing; there is no anonymous archive of private game stat
 - Frozen saved-pick translations (`src/server/savedPicks.ts`) are a server-only cache of how a stored pick reads by VS Data IDs, keyed by the pick's content. They hold no personal data (no owner, list, battle or event, no counts): a deduplicated mapping from pick content to VS Data IDs, not an archive of private game statistics. They are read only to attach to a pick the reader is already served, never for a key a request names, and outlive deletion. They attach only to roster, loadout and sealed-entry records saved before the backup they were made from captured the database (the pin's `copiedAt`) and unchanged since, never to battle reads, and a sealed entry is checked for reveal on every read.
 - Revocable player-content images are `no-store`. Screenshots with roster or battle data stay out of Git.
 
-Authorities: [`rosterAccess`](../src/server/services/rosterService.ts), [`rosterDiscovery.ts`](../src/core/rosterDiscovery.ts), [`PraetoriumService`](../src/server/service.ts) with its watch rule [`mayWatch`](../src/server/services/battleHistory.ts), [`sealedEvent.ts`](../src/core/sealedEvent.ts), and deletion in [`spacetimedb/src/index.ts`](../spacetimedb/src/index.ts).
+Authorities: [`rosterAccess`](../src/server/services/rosterService.ts), [`rosterDiscovery.ts`](../src/core/rosterDiscovery.ts), [`PraetoriumService`](../src/server/service.ts) with its watch rule [`mayWatch`](../src/server/services/battleHistory.ts), [`sealedEvent.ts`](../src/core/sealedEvent.ts), and deletion in [`deleteUserData`](../src/server/product/procedures/core.ts).
 
 ## Compatibility contract
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { SqliteAccountRepository } from '../accountRepository'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { AccountRepository } from '../accountRepository'
+import type { ProductOperator } from '../productOperator'
 import { RepositoryArea } from './area'
 import { withSealedEvents } from './sealedEvents'
 
@@ -43,8 +43,8 @@ const SealedEvents = withSealedEvents(RepositoryArea)
 const repository = new SealedEvents(
   {
     profilesByIds: async (ids: string[]) => new Map(ids.map((id) => [id, { name: id, image: null, colour: null }])),
-  } as unknown as SqliteAccountRepository,
-  { sealedEventByToken: async () => record } as unknown as SpacetimeOperator,
+  } as unknown as AccountRepository,
+  { sealedEventByToken: async () => record } as unknown as ProductOperator,
 )
 const meetingAs = async (viewerId: string) => (await repository.sealedEventByToken('cup', viewerId))!.squadMatches[0]!
 

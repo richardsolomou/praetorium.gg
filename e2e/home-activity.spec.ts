@@ -14,18 +14,17 @@ import {
   retryUntilVisible,
   practiceBattle,
 } from './account'
-import { productSql, withAuthSql, battleIdFor } from './storage'
+import { productSql, battleIdFor } from './storage'
 import { NATIVE_BROWSER_BRIDGE_SCRIPT } from './native.harness'
 import { PREVIEW_ALLY_NAME, PREVIEW_OPPONENT_NAME, PREVIEW_PLAYER_NAME, PREVIEW_RIVAL_NAME } from '../scripts/lib/previewPeople'
 import { screenshot } from './screenshots'
 
-/** Dates a battle ahead of the public battles other tests play meanwhile; the feed orders by its cached last activity, so that goes too. */
+/** Dates a battle ahead of the public battles other tests play meanwhile, in its summary too, which the feed orders by. */
 async function dateAhead(token: string, minutes: number) {
   const id = await battleIdFor(token)
-  await productSql`UPDATE battles SET created_at = ${Date.now() + minutes * 60 * 1000} WHERE id = ${id}`
-  await productSql`DELETE FROM battle_activity WHERE battle_id = ${id}`
-  // The write above skips the module's change log, so the public feed's order is rebuilt from every battle on its next read.
-  await productSql`DELETE FROM battle_feed_state WHERE scope = 'public'`
+  const at = Date.now() + minutes * 60 * 1000
+  await productSql`UPDATE battles SET created_at = ${at} WHERE id = ${id}`
+  await productSql`UPDATE battle_summaries SET at = ${at} WHERE battle_id = ${id}`
 }
 
 /**
@@ -61,7 +60,7 @@ test('shows the faction icon for an unqualified frozen army', async ({ page }) =
 
 test('asks a signed-in player whose provider supplied no name to choose one', async ({ page }) => {
   const { email } = await signUp(page, uniqueName('Nameless'))
-  await withAuthSql((database) => database.prepare('UPDATE user SET name = ? WHERE email = ?').run('', email))
+  await productSql`UPDATE "user" SET name = '' WHERE email = ${email}`
   await page.goto('/')
 
   const prompt = page.getByRole('dialog', { name: 'Choose a display name' })

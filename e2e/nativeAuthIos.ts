@@ -8,8 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { localControlPort } from '../scripts/localDevPreview'
 import { localTestEnvironment, reserveLocalPort } from '../scripts/lib/localStack'
-import { nativeSignInProof, userIdFor, withAuthSql } from './storage'
-import { SpacetimeOperator } from '../src/server/spacetimeOperator'
+import { nativeSignInProof, productOperator, sqlIn, userIdFor } from './storage'
 import { parseAppSnapshot } from '../src/contracts/appSnapshot'
 import { parseSavedReference } from '../mobile/src/offlineReference'
 import { catalogueDataDirectory } from '../scripts/lib/catalogueFiles'
@@ -238,27 +237,14 @@ async function createFixture() {
   if (!fixtureCookie) throw new Error('Fixture account creation did not return a session cookie.')
 
   fixtureUserId = await userIdFor(fixtureEmail, dataDirectory)
-  await withAuthSql(
-    (database) =>
-      database
-        .prepare('INSERT INTO account (id, accountId, issuer, providerId, userId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(randomUUID(), hash('sha256', fixtureEmail), 'https://accounts.google.com', 'google', fixtureUserId, Date.now(), Date.now()),
+  await sqlIn(
     dataDirectory,
-  )
+  )`INSERT INTO account (id, "accountId", issuer, "providerId", "userId", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${hash('sha256', fixtureEmail)}, 'https://accounts.google.com', 'google', ${fixtureUserId}, now(), now())`
   if (process.env.NATIVE_OFFLINE_VERIFY === '1') await seedSavedApp()
 }
 
-function fixtureOperator() {
-  const credentials = JSON.parse(readFileSync(path.join(dataDirectory, 'credentials.json'), 'utf8')) as { operator: { token: string } }
-  return new SpacetimeOperator(
-    `http://127.0.0.1:${stackEnvironment.PLAYWRIGHT_SPACETIME_PORT}/`,
-    `praetorium-local-${backendPort}`,
-    credentials.operator.token,
-  )
-}
-
 async function seedSavedApp(updated = false) {
-  const operator = fixtureOperator()
+  const operator = await productOperator(dataDirectory)
   const source = await operator.roster('preview-necrons-cursed-skyshroud')
   if (!source) throw new Error('The native offline roster fixture is missing')
   await operator.saveRoster({
@@ -357,12 +343,12 @@ function assertFlow() {
 }
 
 async function assertPushRegistered() {
-  const targets = await fixtureOperator().pushTargets([fixtureUserId])
+  const targets = await (await productOperator(dataDirectory)).pushTargets([fixtureUserId])
   if (targets.length !== 1) throw new Error(`Expected one registered simulator push device, found ${targets.length}.`)
 }
 
 async function assertGuestRosterSaved() {
-  const rosters = await fixtureOperator().rostersByUser(fixtureUserId)
+  const rosters = await (await productOperator(dataDirectory)).rostersByUser(fixtureUserId)
   if (rosters.length !== 1) throw new Error(`Expected the guest roster as the account's only roster, found ${rosters.length}.`)
   const picks = JSON.parse(rosters[0].picks) as unknown[]
   if (picks.length !== 2) throw new Error(`Expected the guest roster's two units, found ${picks.length}.`)
@@ -392,7 +378,8 @@ async function main() {
       LOCAL_PUBLIC_URL: publicUrl,
       LOCAL_APP_PORT: String(backendPort),
       LOCAL_INTERNAL_PORT: stackEnvironment.PLAYWRIGHT_INTERNAL_PORT,
-      LOCAL_SPACETIME_PORT: stackEnvironment.PLAYWRIGHT_SPACETIME_PORT,
+      LOCAL_POSTGRES_PORT: stackEnvironment.PLAYWRIGHT_POSTGRES_PORT,
+      LOCAL_CENTRIFUGO_PORT: stackEnvironment.PLAYWRIGHT_CENTRIFUGO_PORT,
       LOCAL_READY_PORT: stackEnvironment.PLAYWRIGHT_READY_PORT,
       LOCAL_DATA_DIR: dataDirectory,
       LOCAL_TEST_MODE: 'true',
@@ -497,7 +484,7 @@ async function main() {
     proxy = offlineProxy
     await new Promise<void>((resolve) => proxy!.listen(publicPort, '127.0.0.1', resolve))
     await maestro('native-offline-sync-ios', 'native-offline-ios')
-    const operator = fixtureOperator()
+    const operator = await productOperator(dataDirectory)
     const savedRoster = await operator.roster('native-saved-army')
     const savedBattle = await operator.battleByToken('native-cache-game')
     if (

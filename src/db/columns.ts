@@ -1,4 +1,4 @@
-import { integer } from 'drizzle-orm/sqlite-core'
+import { boolean, timestamp } from 'drizzle-orm/pg-core'
 
-export const date = (name: string) => integer(name, { mode: 'timestamp_ms' })
-export const flag = (name: string) => integer(name, { mode: 'boolean' })
+export const date = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
+export const flag = (name: string) => boolean(name)

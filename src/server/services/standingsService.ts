@@ -5,7 +5,7 @@ import { OVERALL, type RatingPoint, type Standing, type StandingFaction } from '
 import { ACHIEVEMENTS, achievementPoints, achievements, type AchievementId, type EarnedAchievements } from '../../core/achievements'
 import type { BattleFaction } from '../../shared/battleSummary'
 import { type StandingsRefresh, storedBattle } from '../standingsRefresh'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import type { SealedEventResultsService } from './sealedEventResultsService'
 
 /** One table of players: everybody, or everybody who has fielded one faction. */
@@ -197,7 +197,7 @@ export class StandingsService {
   }
 
   /**
-   * What a player has earned, from their stored battle results and the facts the module reads.
+   * What a player has earned, from their stored battle results and the facts the product database reads.
    *
    * A tournament's winner is the top of the table its results page shows, read as an entrant so a private one counts.
    */

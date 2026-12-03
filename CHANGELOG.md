@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.17 (2026-12-03)
+
+### Patch Changes
+
+- aace98f: [reference] Datasheet loadouts in the reference data and the assistant now read the same as on the datasheet page, and units that had none now list what their models carry.
+- f808c6f: [reference] Some wargear and model names on datasheet pages now use their own spelling, such as Coruscating pink flames on Pink Horrors.
+
 ## 0.291.16 (2026-12-03)
 
 ### Patch Changes
