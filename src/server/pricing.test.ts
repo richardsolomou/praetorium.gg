@@ -2616,18 +2616,34 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
 
 describe('an option price a catalogue pick shows on the current rules version', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const unsettled = { unresolved: 'not yet priced' }
   const construction = {
     release: 'test',
     rulesVersion: { edition: '11th', update: 'test' },
     unavailable: [],
     definitions: {
-      faction: { host: record('Host', {}) },
+      faction: { host: record('Host', {}), ally: record('Ally', {}) },
       detachment: { 'host.guard': record('Guard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
       enhancement: {
         'host.guard.banner': record('Banner', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
         'host.wall.banner': record('Banner', { detachment: 'host.wall', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.guard.relic': record('Relic', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
       },
-      unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+      unit: {
+        'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'host.retinue': record('Retinue', { faction: 'host', keywords: ['CHARACTER'], sizes: [3, 6] }),
+        'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'ally.priest': record('Priest', { faction: 'ally', keywords: ['CHARACTER'], sizes: [1] }),
+      },
+      model: {
+        'host.retinue.hunter': record('Hunter', { unit: 'host.retinue', min: 3, max: 6, wargear: {} }),
+        'host.retinue.hound': record('Hound', { unit: 'host.retinue', min: 0, max: 3, wargear: {} }),
+      },
+      wargear: {
+        'host.captain.relic': record('Relic', {}),
+        'host.priest.melta': record('Melta', {}),
+        'ally.priest.melta': record('Melta', {}),
+      },
     },
     points: [
       {
@@ -2636,23 +2652,90 @@ describe('an option price a catalogue pick shows on the current rules version', 
           {
             id: 'host',
             detachments: [
-              { id: 'host.guard', dp: 1, enhancements: [{ id: 'host.guard.banner', points: 10 }] },
+              {
+                id: 'host.guard',
+                dp: 1,
+                enhancements: [
+                  { id: 'host.guard.banner', points: 10 },
+                  { id: 'host.guard.relic', points: unsettled },
+                ],
+              },
               { id: 'host.wall', dp: 1, enhancements: [{ id: 'host.wall.banner', points: 25 }] },
             ],
-            units: [{ id: 'host.captain', name: 'Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+            units: [
+              {
+                id: 'host.captain',
+                name: 'Captain',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }],
+                wargear: [{ item: 'host.captain.relic', points: 10 }],
+              },
+              {
+                id: 'host.retinue',
+                name: 'Retinue',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 3, points: 60 },
+                      { models: 6, points: 115, mix: { 'host.retinue.hunter': 3, 'host.retinue.hound': 3 } },
+                      { models: 6, points: 170, mix: { 'host.retinue.hunter': 6 } },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'host.priest',
+                name: 'Priest',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }],
+                wargear: [{ item: 'host.priest.melta', points: 10 }],
+              },
+            ],
+          },
+          {
+            id: 'ally',
+            detachments: [],
+            units: [
+              {
+                id: 'ally.priest',
+                name: 'Priest',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }],
+                wargear: [{ item: 'ally.priest.melta', points: 20 }],
+              },
+            ],
           },
         ],
       },
     ],
   }
-  // Each Detachment prints a Banner; the captain's option is the Guard's, filed under it alone.
+  // Each Detachment prints a Banner; the captain's and the retinue's options are the Guard's, filed under it alone. The
+  // priest is another unit read in the ally's book than in the list's own.
   const ids = {
-    books: { cat: 'host' },
+    books: { cat: 'host', ally: 'ally' },
     detachments: { guard: 'host.guard', wall: 'host.wall' },
-    units: { captain: 'host.captain' },
-    enhancements: { 'host.guard/banner': 'host.guard.banner', 'host.wall/wall-banner': 'host.wall.banner' },
+    units: { captain: 'host.captain', retinue: 'host.retinue', priest: 'host.priest', 'ally/priest': 'ally.priest' },
+    enhancements: {
+      'host.guard/banner': 'host.guard.banner',
+      'host.guard/retinue-banner': 'host.guard.banner',
+      'host.wall/wall-banner': 'host.wall.banner',
+      'host.guard/relic': 'host.guard.relic',
+    },
   }
-  const names: Record<string, string> = { captain: 'Captain', banner: 'Banner', 'wall-banner': 'Banner' }
+  const names: Record<string, string> = {
+    captain: 'Captain',
+    retinue: 'Retinue',
+    priest: 'Priest',
+    banner: 'Banner',
+    'retinue-banner': 'Banner',
+    'wall-banner': 'Banner',
+    relic: 'Relic',
+  }
+  const nameOf = (id: string) => names[id]
+  const enhancements = (id: string, options: [string, string][]) => ({
+    id,
+    name: 'Enhancements',
+    constraints: [{ id: `${id}-max`, field: 'selections', scope: 'self', type: 'max' as const, value: 1 }],
+    selectionEntries: options.map(([option, name]) => ({ id: option, name, type: 'upgrade' as const, costs: pointsCost(15) })),
+  })
   const loaded = {
     ...bookOf({
       selectionEntries: [
@@ -2677,37 +2760,85 @@ describe('an option price a catalogue pick shows on the current rules version', 
           type: 'unit',
           costs: pointsCost(80),
           selectionEntryGroups: [
+            enhancements('enhancements', [
+              ['banner', 'Banner'],
+              ['relic', 'Relic'],
+            ]),
+          ],
+        },
+        {
+          id: 'retinue',
+          name: 'Retinue',
+          type: 'unit',
+          selectionEntries: [
             {
-              id: 'enhancements',
-              name: 'Enhancements',
-              constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
-              selectionEntries: [{ id: 'banner', name: 'Banner', type: 'upgrade', costs: pointsCost(15) }],
+              id: 'retinue-body',
+              name: 'Body',
+              type: 'model',
+              costs: pointsCost(20),
+              constraints: [
+                { id: 'body-min', type: 'min', value: 3, field: 'selections', scope: 'parent' },
+                { id: 'body-max', type: 'max', value: 6, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+          selectionEntryGroups: [enhancements('retinue-enhancements', [['retinue-banner', 'Banner']])],
+        },
+        {
+          id: 'priest',
+          name: 'Priest',
+          type: 'unit',
+          costs: pointsCost(50),
+          selectionEntryGroups: [
+            {
+              id: 'priest-arms',
+              name: 'Arms',
+              constraints: [{ id: 'priest-arms-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+              selectionEntries: [{ id: 'priest-melta', name: 'Melta', type: 'upgrade', costs: pointsCost(5) }],
             },
           ],
         },
       ],
     }),
-    vsRoster: vsRosterData(construction, ids, null, (id) => names[id]),
-    vsPoints: vsPointsIndex(vsRosterDefinitions(vsRosterData(construction, ids, null, (id) => names[id])), ids, null, (id) => names[id]),
+    vsRoster: vsRosterData(construction, ids, null, nameOf),
+    vsPoints: vsPointsIndex(vsRosterDefinitions(vsRosterData(construction, ids, null, nameOf)), ids, null, nameOf),
   }
-  const captain = (detachmentIds: string[]) =>
-    calculateRosterPrice(
-      {
-        catalogueId: 'cat',
-        detachmentIds,
-        disposition: null,
-        limit: 2000,
-        units: [{ entryId: 'captain', choices: { enhancements: 'banner' } }],
-      },
-      loaded,
-      rulesWithout,
-    )?.units[0]
+  const priced = (detachmentIds: string[], pick: RosterPick) =>
+    calculateRosterPrice({ catalogueId: 'cat', detachmentIds, disposition: null, limit: 2000, units: [pick] }, loaded, rulesWithout)
+      ?.units[0]
+  /** The price the pick shows for the option, and what taking it adds to the pick's charged points. */
+  const shownAndCharged = (detachmentIds: string[], pick: RosterPick, choice: string, option: string) => {
+    const taken = priced(detachmentIds, { ...pick, choices: { [choice]: option } })
+    const without = priced(detachmentIds, pick)
+    return {
+      shown: taken?.choices.find((candidate) => candidate.key === choice)?.options.find((candidate) => candidate.id === option)?.points,
+      charged: (taken?.points ?? 0) - (without?.points ?? 0),
+    }
+  }
 
   it('shows an Enhancement at its filed record’s price, as the unit is charged, though another Detachment names one alike', () => {
-    const unit = captain(['guard', 'wall'])
+    const unit = priced(['guard', 'wall'], { entryId: 'captain', choices: { enhancements: 'banner' } })
     expect({
       shown: unit?.choices.find((choice) => choice.key === 'enhancements')?.options.find((option) => option.id === 'banner')?.points,
       charged: unit?.points,
     }).toEqual({ shown: 10, charged: 90 })
+  })
+
+  it('shows an Enhancement at the catalogue’s price where the pick’s size leaves VS Data unable to charge it', () => {
+    expect(shownAndCharged(['guard', 'wall'], { entryId: 'retinue', models: 6 }, 'retinue-enhancements', 'retinue-banner')).toEqual({
+      shown: 15,
+      charged: 15,
+    })
+  })
+
+  it('shows an allied pick’s item at the price of the unit its list’s book charges it as', () => {
+    expect(shownAndCharged([], { entryId: 'priest', catalogueId: 'ally' }, 'priest-arms', 'priest-melta')).toEqual({
+      shown: 10,
+      charged: 10,
+    })
+  })
+
+  it('shows an Enhancement whose price VS Data has not settled at its catalogue option’s price, not an item of its name', () => {
+    expect(shownAndCharged(['guard'], { entryId: 'captain' }, 'enhancements', 'relic')).toEqual({ shown: 15, charged: 15 })
   })
 })
