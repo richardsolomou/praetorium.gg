@@ -29,6 +29,21 @@ export function nonMatchedPlayKindIn(loaded: VsLoaded, catalogueId: string, entr
 export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string, name: string) =>
   nonMatchedPlayKindIn(loaded, catalogueId, entryId, name) !== null
 
+/** `isOfferedDatasheet` for a book's datasheet, whether it is a Legends or Crucible copy read record-first. */
+export const isOfferedDatasheetIn = (
+  loaded: VsLoaded & { index: CatalogueIndex },
+  catalogueId: string,
+  entryId: string,
+  entry: Definition,
+  nonMatchedPlay: boolean,
+) =>
+  isOfferedDatasheet(
+    loaded.index,
+    entry,
+    nonMatchedPlay,
+    isNonMatchedPlayIn(loaded, catalogueId, entryId, nameOf(entry, loaded.index.definitions)),
+  )
+
 /**
  * Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them;
  * `marked` says whether it is one, as `isNonMatchedPlayIn` reads it, and defaults to its name's suffix.

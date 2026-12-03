@@ -26,9 +26,22 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
  */
 const UNOFFERED = new Map(Object.entries(unoffered as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 
-/** Whether the current rules version, which `loaded` reads, leaves a VS Data unit out of the picker and out of every saved list. */
-export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
-  Boolean(unit && loaded.vs && UNOFFERED.get(loaded.vs.rulesVersion)?.has(unit))
+/** Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list. */
+export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) => {
+  const version = loaded.vs?.rulesVersion ?? loaded.vsRoster?.rulesVersion
+  return Boolean(unit && version && UNOFFERED.get(version)?.has(unit))
+}
+
+/**
+ * The VS Data unit a book's datasheet is gated as: one the current rules version defines, holds available and fields
+ * models for, read through `loaded.vs`; a rules version without it reads the roster data as before.
+ */
+function gatedUnit(loaded: VsLoaded, catalogueId: string, entryId: string) {
+  if (!loaded.vs) return vsUnitIdOf(loaded, catalogueId, entryId)
+  const id = loaded.vs.saved.unit(catalogueId, entryId)
+  const { definitions } = loaded.vs
+  return id && definitions.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined
+}
 
 /**
  * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). Only what offers units to a list reads
@@ -36,7 +49,7 @@ export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
  * still builds and counts it until the player replaces it.
  */
 export const isOfferedToLists = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
-  !isVsUnoffered(loaded, loaded.vs?.saved.unit(catalogueId, entryId))
+  !isVsUnoffered(loaded, gatedUnit(loaded, catalogueId, entryId))
 
 /**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS
