@@ -66,6 +66,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
     expect(toughness).not.toBe(String(lineOf('space-marines.captain-on-bike').toughness))
   })
 
+  it('shows no base size of a current unit its Legends namesake shares a name with', () => {
+    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, which VS Data's release aliases to the current Captain on Bike
+    // (entry a388-53ee-bb25-8639) for its base.
+    const catalogueId = bookOf('3497-256c-f286-a424')
+    const current = datasheetIn(loaded, catalogueId, 'a388-53ee-bb25-8639')?.baseSize
+    expect(current).toBeTruthy()
+    expect(datasheetIn(loaded, catalogueId, '3497-256c-f286-a424')?.baseSize).not.toBe(current)
+  })
+
   it('keeps weapon abilities the simulator can read on the line battles read', () => {
     // Indomitor Kill Team: entry 004b-58d3-10ef-f969, whose Assault bolters VS Data spells an ability of in a way the
     // combat parser refuses. Its battles read the line its sheet prints (`battleFromDatasheet`).
