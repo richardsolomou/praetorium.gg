@@ -834,6 +834,9 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
+            savedAt={initial.updatedAt}
+            unitName={(pick) => units.find((unit) => unit.key === pick)?.name}
+            onSelectUnit={selectUnit}
           />
 
           {setupDialog}

@@ -9,6 +9,7 @@ import { endRosterLoan } from '../../functions'
 import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { RosterConversionChanges } from './RosterConversionChanges'
 import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
 import type { RosterActions } from './useRosterActions'
@@ -28,6 +29,9 @@ export function RosterHeaderNotices({
   onSetup,
   onConvert,
   detachmentError,
+  savedAt,
+  unitName,
+  onSelectUnit,
 }: {
   editable: boolean
   locked: boolean
@@ -42,6 +46,11 @@ export function RosterHeaderNotices({
   onSetup: () => void
   onConvert?: () => void
   detachmentError?: string | null
+  /** When the list as opened was saved. */
+  savedAt?: number
+  /** The name of the unit at a pick, while the list holds one there. */
+  unitName: (pick: number) => string | undefined
+  onSelectUnit: (pick: number) => void
 }) {
   const nativeShare = useNativeShare()
   return (
@@ -87,6 +96,15 @@ export function RosterHeaderNotices({
       ) : null}
       {lentBy && savedId && signedInAs ? <LentBy rosterId={savedId} borrowerId={signedInAs} lender={lentBy} /> : null}
       {savedId && !frozen ? <RosterDataChanges rosterId={savedId} /> : null}
+      {savedId && !frozen ? (
+        <RosterConversionChanges
+          rosterId={savedId}
+          savedAt={savedAt}
+          rulesVersion={edition?.name ?? 'the current rules'}
+          unitName={unitName}
+          onSelectUnit={onSelectUnit}
+        />
+      ) : null}
       {!frozen ? <RosterRulesNotice edition={edition} current={currentRules} onConvert={onConvert} /> : null}
       {editable && detachmentError ? (
         <Problem className="mt-1 flex items-center gap-1.5 text-xs">
