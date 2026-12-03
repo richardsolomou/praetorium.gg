@@ -144,7 +144,7 @@ export type GradedUnit = {
   /** Per target: the share of its wounds the unit alone takes in a turn, up to 1, or null when the simulator cannot say. */
   removes: Partial<Record<ReferenceTargetKey, number | null>>
   /** Per attached unit: what the rest of the unit removes with it left out. */
-  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>> }[]
+  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; volleyLoss?: number | null }[]
   /** The share of the unit's wounds a turn of the reference attackers' shooting takes on average, or null when it cannot be calculated. */
   volleyLoss: number | null
   unitGeneration?: UnitGeneration[]
@@ -185,13 +185,22 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 
 /** A unit with the jobs the grades credit it with, named as their rows are. */
 /** What an attached unit adds to its unit's damage: per target, the share of one target's wounds taken with it and without it. */
-export type AttachedShare = { name: string; targets: { target: string; with: number; without: number }[] }
+export type AttachedShare = {
+  name: string
+  targets: { target: string; with: number; without: number }[]
+  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured. */
+  volley?: { with: number; without: number }
+}
 export type GradedUnitJobs = {
   name: string
   points: number
   models: number
   jobs: string[]
   attached?: AttachedShare[]
+  /** Per target: the share of its wounds the unit alone takes in a turn, to two places, or null when it cannot be calculated. */
+  shares?: Partial<Record<ReferenceTargetKey, number | null>>
+  /** Per 100 points: each target's share removed, and how many volleys it takes to remove the unit. */
+  per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; volleysToRemove: number | null }
   rules?: CombatRuleRecord
   entries?: GradedEntry[]
   wargearLeftOut?: WargearLeftOut[]
@@ -215,6 +224,8 @@ export type RosterGrades = {
   tournament: TournamentComparison | null
   /** The roster entries no graded unit covers, as a pick the simulator could not field. */
   notGraded?: { entry: number; name: string }[]
+  /** The disposition the list was built for; which missions it suits is not scored. */
+  disposition?: { name: string; missionFit: 'not scored' }
 }
 
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
@@ -451,8 +462,16 @@ export function rosterGrades(
   units: readonly GradedUnit[],
   limit: number,
   catalogueName: string,
-  tournament: TournamentComparison | null = null,
-  entries: readonly { entry: number; name: string }[] = [],
+  {
+    tournament = null,
+    entries = [],
+  }: {
+    tournament?: TournamentComparison | null
+    /** Every roster entry, so the grade can name those no unit covers. */
+    entries?: readonly { entry: number; name: string }[]
+    /** The name of the list's disposition. */
+    disposition?: string | null
+  } = {},
 ): RosterGrades {
   const size = calibratedSize(limit)
   const { peers, label: peerLabel } = peerGroup(size, catalogueName)

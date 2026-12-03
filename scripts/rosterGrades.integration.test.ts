@@ -145,6 +145,12 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(skorpekhs.map((row) => /surge/i.test(row))).toEqual([true, false])
   })
 
+  it('credits the Ophydians and the Hexmark Destroyer with deep striking', async () => {
+    const units = await graded(NECRON_SKORPEKH_LIST)
+    const jobsOf = (name: string) => units.filter((unit) => unit.name === name).map((unit) => unit.jobs.includes('Deep strike'))
+    expect([...jobsOf('Ophydian Destroyers'), ...jobsOf('Hexmark Destroyer')]).toEqual([true, true, true])
+  })
+
   it('flags an entry graded at its datasheet’s default loadout', async () => {
     const tombBlades = NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
     // A legacy pick saved with `floor` builds its cheapest loadout, not the datasheet's default.
