@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.7 (2026-12-03)
+
+### Patch Changes
+
+- 5ed4b95: [rosters] Going back to a roster that was deleted or that you can no longer open shows that it is missing again, instead of the error page.
+
 ## 0.290.6 (2026-12-03)
 
 ### Patch Changes
