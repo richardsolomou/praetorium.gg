@@ -42,6 +42,8 @@ type RosterHeaderProps = {
   /** What an unnamed list is called. Shown as the title itself where nobody can type. */
   placeholder?: string
   faction?: PresentedFaction | null
+  /** Whether the faction names its reference page, which a frozen army's rules version took with it when it retired. */
+  factionLinked?: boolean
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   factionLoading?: boolean
   points?: number | null
@@ -118,6 +120,7 @@ export function RosterHeader({
   maxLength,
   placeholder,
   faction,
+  factionLinked = true,
   edition = faction?.edition,
   factionLoading = false,
   points,
@@ -175,7 +178,11 @@ export function RosterHeader({
             >
               {/* Links first, then plain facts, so the line reads as where to look and then what it holds. */}
               {[
-                faction ? (
+                faction && !factionLinked ? (
+                  <span key="faction" className="flex shrink-0 items-center self-stretch">
+                    <FactionLabel faction={faction} edition={edition} />
+                  </span>
+                ) : faction ? (
                   <FactionReferenceLink
                     key="faction"
                     to="/factions/$catalogueId"

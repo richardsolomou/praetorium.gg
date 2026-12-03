@@ -7,9 +7,13 @@ export const Route = createFileRoute('/battles/$token_/overlay')({
     const screen = await context.queryClient.query({ ...battleQuery(params.token), staleTime: 'static' })
     if (!screen || screen.kind === 'unavailable') return
     await Promise.all(
-      [...new Set(screen.view.players.flatMap((player) => (player.roster?.built ? [player.roster.built.catalogueId] : [])))].map(
-        (catalogueId) => context.queryClient.query({ ...factionQuery(catalogueId), staleTime: 'static' }),
-      ),
+      [
+        ...new Set(
+          screen.view.players.flatMap((player) =>
+            player.roster?.built && !player.roster.frozenRules ? [player.roster.built.catalogueId] : [],
+          ),
+        ),
+      ].map((catalogueId) => context.queryClient.query({ ...factionQuery(catalogueId), staleTime: 'static' })),
     )
   },
   head: () => ({ meta: [{ title: 'Stream overlay — Praetorium' }, { name: 'robots', content: 'noindex' }] }),

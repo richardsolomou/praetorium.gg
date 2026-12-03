@@ -8,6 +8,6 @@
 
 ## Rules versions
 
-A saved list keeps its rules version when a balance update or codex arrives, so its points never change under you. A list on an older version says which version is current, and **Changed since this list was saved** names the updates that touched your units, with a link to [Data updates](/data-updates).
+A saved list keeps its rules version when a balance update or codex arrives, so its points never change under you. A list on an older version says which version is current, and **Changed since this list was saved** names the updates that touched your units, with a link to [Data updates](/data-updates). A list that never said which model carries an item asks you to check it: see [Check which model carries…](/docs/list-problems#check-which-model-carries).
 
 To move a list to another version, change **Rules version** in **Edit roster setup**, or use **Convert rules version** beside that notice. You get the same review. Your units and choices are kept, and anything no longer allowed stays until you replace it. Turn on **Keep the original** to leave this list alone and save the converted one as a variant.

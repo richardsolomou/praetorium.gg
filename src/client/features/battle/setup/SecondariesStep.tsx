@@ -1,9 +1,7 @@
-import { useQueries } from '@tanstack/react-query'
 import { FIXED_SECONDARIES } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import { detachmentRulesQuery } from '../../../queries'
 import { fixedHandShort, type Side } from '../../../sides'
-import { armyRulesRequest } from '../sideRules'
+import { useArmyRules } from '../sideRules'
 import type { SendCommand } from '../useCommand'
 import { Prep } from './Prep'
 import { SetupSidePanel } from './chrome'
@@ -18,8 +16,7 @@ type Props = { view: BattleView; sides: Side[]; send: SendCommand; pending: bool
  */
 export function SecondariesStep({ view, sides, send, pending }: Props) {
   // The dataslate is the instance's rather than any one army's, so it is said once under both sides.
-  const requests = sides.flatMap((side) => side.armies.map((army) => armyRulesRequest(army.roster)))
-  const rules = useQueries({ queries: requests.map((request) => detachmentRulesQuery(request.catalogueId, request.detachmentNames)) })
+  const rules = useArmyRules(sides.flatMap((side) => side.armies.map((army) => army.roster)))
     .map((result) => result.data)
     .find((data) => data)
   return (

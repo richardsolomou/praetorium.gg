@@ -150,7 +150,8 @@ export type UnitToggle = { key: string; name: string; selected: boolean; require
 export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]) =>
   toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)
 
-export type ChoiceOptions = EvaluateOptions & { depth?: number }
+/** `warlordElsewhere`: another unit of the list holds the Warlord, which a VS pick's model that must hold it then yields. */
+export type ChoiceOptions = EvaluateOptions & { depth?: number; warlordElsewhere?: true }
 
 const MODEL_COUNT = /^\d+\s+models?$/i
 const CACHE_LIMIT = 4096
@@ -797,8 +798,14 @@ export const VS_ENHANCEMENT = 'enhancement'
 export const VS_UPGRADE = 'upgrade'
 export const VS_ALLEGIANCE = 'allegiance'
 
-/** The roster a VS Data unit is offered in: its book and Detachments, and its units for the conditions that name a Warlord. */
-export type VsChoiceContext = { roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] } }
+/**
+ * The roster a VS Data unit is offered in: its book and Detachments, and its units for the conditions that name a Warlord;
+ * `warlordElsewhere` where another of its units, VS pick or not, holds the Warlord.
+ */
+export type VsChoiceContext = {
+  roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] }
+  warlordElsewhere?: boolean
+}
 
 const rosterOf = (context: VsChoiceContext): VsRoster => ({
   faction: context.roster?.faction ?? '',
@@ -1083,7 +1090,9 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
   if (!models.some((id) => granted.has(id)) && (!able || !character || allied || !own.includes(unit.data.faction))) return []
-  const must = models.some((id) => required.has(id))
+  // A model that must be the Warlord yields it to another unit already holding it, as one of two such models must.
+  const flagged = !context.warlordElsewhere && definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
+  const must = models.some((id) => required.has(id)) || flagged
   return [{ key: warlord, name: 'Warlord', selected: picked.warlord !== undefined, ...(must ? { required: true as const } : {}) }]
 }
 
