@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
-import { referenceCorpusCooperatively, referenceCorpusFor, referenceDocument, referenceDocumentMarkdown } from './referenceCorpus'
+import {
+  referenceCorpusCooperatively,
+  referenceCorpusFor,
+  referenceDocument,
+  referenceDocumentMarkdown,
+  summariesUnder,
+} from './referenceCorpus'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { LoadedRules } from '../shared/rules'
 import { bookOf, card, withCards } from './catalogue.fixtures'
@@ -130,6 +136,69 @@ it('finds a rule by the Game Datacards id its document had', () => {
   })!
 
   expect(referenceDocument(corpus, 'rule:0f10beea-e594-4a21-9c0a-67d59f07ccce:1.1')?.id).toBe('rule:chapter-approved:1.1')
+})
+
+it('finds no rule by a legacy section id, or by an unmapped document id that only looks like a mapped page', () => {
+  const source = canonical('one', 'Move')
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({
+      ...source,
+      ruleDocuments: [{ ...source.ruleDocuments[0]!, id: 'event-companion', slug: 'event-companion' }],
+    }),
+    catalogue: () => null,
+    rules: () => null,
+  })!
+
+  expect([
+    referenceDocument(corpus, 'rule:04ea9be5-6df8-43c6-b93e-5a33fe32770e:1.1'),
+    referenceDocument(corpus, 'rule:event-companion/typo:1.1'),
+  ]).toEqual([undefined, undefined])
+})
+
+// A section listing several rules groups their summaries, and each keeps what it was checked against.
+it('keeps each grouped rule’s official source, citations and provisional marker', () => {
+  const citations = [{ type: 'publisher', title: 'A faction pack' }]
+  expect(
+    summariesUnder([
+      { name: 'Sourced', summary: { blocks: [], questions: [], source: { title: 'A faction pack' }, citations } },
+      { name: 'Copied', summary: { blocks: [], questions: [], provisional: true } },
+      { name: 'Unsummarized', summary: null, text: 'words' },
+    ])?.grouped,
+  ).toEqual([
+    { name: 'Sourced', source: { title: 'A faction pack' }, citations },
+    { name: 'Copied', provisional: true },
+  ])
+})
+
+it('tells an agent reading Markdown what each grouped rule was checked against', () => {
+  const markdown = referenceDocumentMarkdown({
+    id: 'detachment:test:test',
+    kind: 'detachment',
+    title: 'Test',
+    faction: null,
+    url: '/test',
+    revisions: {},
+    attribution: [],
+    sections: [
+      {
+        id: 'keyword-rules',
+        title: 'Keyword rules',
+        text: '',
+        url: '/test#keyword-rules',
+        ruleSummary: {
+          text: 'Both.',
+          grouped: [
+            { name: 'Sourced', source: { title: 'Faction Pack', page: '3' } },
+            { name: 'Copied', provisional: true },
+          ],
+        },
+      },
+    ],
+  })
+  expect([markdown.includes('Checked against (Sourced): Faction Pack, page 3'), markdown.includes('Provisional (Copied):')]).toEqual([
+    true,
+    true,
+  ])
 })
 
 it('tells an agent reading Markdown what a summary was checked against, and that a provisional one was not', () => {

@@ -1,5 +1,5 @@
 import type { TextPointer } from '../core/sourceText'
-import type { RuleSummaryCitation, RuleSummarySource } from './rules'
+import type { RuleSummaryCitation, RuleSummaryProvenance, RuleSummarySource } from './rules'
 
 export const REFERENCE_KINDS = ['datasheet', 'deployment', 'detachment', 'disposition', 'mission', 'rule', 'terrain'] as const
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
@@ -23,6 +23,8 @@ export type ServedRuleSummary = {
   citations?: RuleSummaryCitation[]
   /** A summary VS Data has written without an official source to check it against yet. */
   provisional?: true
+  /** For several rules' summaries shown as one, what each was checked against, by its name. */
+  grouped?: RuleSummaryProvenance[]
 }
 
 export type ReferenceSection = {

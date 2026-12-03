@@ -601,7 +601,7 @@ const section = (
 type Summaries = RuleSummary & { unsummarized?: (string | null | undefined)[] }
 
 /** Several rules' summaries as one, each under its name, for a section that lists them. */
-function summariesUnder(named: readonly { name: string; summary: RuleSummary | null; text?: string | null }[]): Summaries | null {
+export function summariesUnder(named: readonly { name: string; summary: RuleSummary | null; text?: string | null }[]): Summaries | null {
   const found = named.filter((entry): entry is { name: string; summary: RuleSummary } => Boolean(entry.summary))
   if (!found.length) return null
   return {

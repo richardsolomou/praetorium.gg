@@ -118,8 +118,8 @@ it('serves a Stratagem’s summary in its parts in place of its words', () => {
 })
 
 // An agent credits a summary as a page does: by the official source it was checked against and the publications it cites.
-it('serves a summary with the official source and citations it was checked against, and whether it is provisional', () => {
-  const { section } = agentAnswer('Pick one of your units to hit more often this phase.', { provisional: true })
+it('serves a summary with the official source and citations it was checked against', () => {
+  const { section } = agentAnswer('Pick one of your units to hit more often this phase.')
   expect({
     source: section.ruleSummary?.source,
     citations: section.ruleSummary?.citations,
@@ -127,6 +127,15 @@ it('serves a summary with the official source and citations it was checked again
   }).toEqual({
     source: { title: 'An app build' },
     citations: [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }],
+    provisional: undefined,
+  })
+})
+
+// VS Data marks a summary provisional only where no official publication backs it, so it cites none.
+it('serves a provisional summary as provisional, citing nothing', () => {
+  const { section } = agentAnswer('Pick one of your units to hit more often this phase.', { provisional: true, citations: [] })
+  expect({ citations: section.ruleSummary?.citations, provisional: section.ruleSummary?.provisional }).toEqual({
+    citations: undefined,
     provisional: true,
   })
 })
