@@ -19,10 +19,32 @@ export function vsAttachmentsIndex(
   nameOf: (entryId: string) => string | undefined,
 ): Record<string, VsAttachment> {
   const units = datasheetUnits(ids.units, edition)
-  const entriesOf = reverse(units)
-  const detachmentsOf = reverse(idsIn(ids.detachments, edition))
-  // A unit no catalogue datasheet stands for, as the sodalities VS Data splits by spear, is no host a list can field yet.
-  const namesOf = (unit: string) => [...new Set((entriesOf.get(unit) ?? []).flatMap((entryId) => nameOf(entryId) ?? []))]
+  return vsAttachmentsOf(definitions, units, idsIn(ids.detachments, edition), nameOf, units)
+}
+
+/**
+ * The VS Data attachment record of each entry in `keyed` (an entry ID and the unit it stands for), as the served index
+ * reads them (`vsAttachmentsIndex`): a host named as every entry of its unit in `datasheets` is, a condition's Detachments
+ * (`detachments`, catalogue ID to VS Data ID) and units as the catalogue's IDs. A unit no entry names a datasheet of is
+ * named by `unnamed` where given, as a list names a unit only VS Data defines, and left out otherwise.
+ */
+export function vsAttachmentsOf(
+  definitions: VsDataDefinitions,
+  datasheets: ReadonlyMap<string, string>,
+  detachments: ReadonlyMap<string, string>,
+  nameOf: (entryId: string) => string | undefined,
+  keyed: Iterable<readonly [string, string]>,
+  unnamed?: (unit: string) => string | undefined,
+): Record<string, VsAttachment> {
+  const entriesOf = reverse(datasheets)
+  const detachmentsOf = reverse(detachments)
+  // A unit no catalogue datasheet stands for, as the sodalities VS Data splits by spear, is no host a list can field yet,
+  // unless the list holds it by its own ID, which `unnamed` names.
+  const namesOf = (unit: string) => {
+    const names = [...new Set((entriesOf.get(unit) ?? []).flatMap((entryId) => nameOf(entryId) ?? []))]
+    const own = names.length ? undefined : unnamed?.(unit)
+    return own ? [own] : names
+  }
   const named = (hosts: readonly string[]) => [...new Set(hosts.flatMap(namesOf))]
   // Wargear a condition names, as the catalogue's selections name it.
   const wargearName = (id: string) => definitions.get('wargear', id)?.name ?? id
@@ -84,7 +106,7 @@ export function vsAttachmentsIndex(
   }
   const resolved = new Map<string, VsAttachment | null>()
   const attachments: Record<string, VsAttachment> = {}
-  for (const [entryId, unit] of units) {
+  for (const [entryId, unit] of keyed) {
     const read = view(unit)
     if (!read) continue
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(read))

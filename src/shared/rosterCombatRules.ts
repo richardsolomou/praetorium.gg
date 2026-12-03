@@ -32,6 +32,7 @@ import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { attachmentIndexFor } from './vsBookAttachments'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
@@ -387,8 +388,8 @@ export function rosterCombatant(
           : selections.map((selection, index) => (index === replaceIndex ? built.selection : selection))
       const groupIds = new Set(proposed.flatMap((pick, index) => (attachmentHost(proposed, index) === hostIndex ? [pick.entryId] : [])))
       if (
-        attachmentErrors(proposed, loaded.index, proposedSelections, keywords, data.detachmentIds).some((error) =>
-          groupIds.has(error.entryId),
+        attachmentErrors(proposed, attachmentIndexFor(loaded, data.catalogueId), proposedSelections, keywords, data.detachmentIds).some(
+          (error) => groupIds.has(error.entryId),
         )
       )
         return []
@@ -412,7 +413,7 @@ export function rosterCombatant(
             !built ||
             attachmentErrors(
               [candidate, { ...selectedPick, attachedTo: 0 }],
-              loaded.index,
+              attachmentIndexFor(loaded, data.catalogueId),
               [built.selection, selections[0]],
               [],
               data.detachmentIds,
@@ -444,8 +445,8 @@ export function rosterCombatant(
     attachmentReplacements,
     attachmentErrors: [
       ...projectionErrors,
-      ...attachmentErrors(data.picks, loaded.index, selections, keywords, data.detachmentIds).filter((error) =>
-        members.some((index) => data.picks[index]?.entryId === error.entryId),
+      ...attachmentErrors(data.picks, attachmentIndexFor(loaded, data.catalogueId), selections, keywords, data.detachmentIds).filter(
+        (error) => members.some((index) => data.picks[index]?.entryId === error.entryId),
       ),
     ],
   }

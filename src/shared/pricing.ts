@@ -107,6 +107,7 @@ import { heldWargear, replacementKey, type ReplacementSource } from './heldWarge
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
+import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
@@ -1194,15 +1195,18 @@ function calculateRoster(
         !rosterLimitReplaced(error) &&
         !warlordMet(error),
     ),
+    // Each attachment is checked against the VS Data record its book names (`attachmentIndexFor`), and a unit only VS Data
+    // defines by its record and its name in the list.
     ...attachmentErrors(
       data.units,
-      loaded.index,
+      attachmentIndexFor(loaded, data.catalogueId),
       pickedSelections,
       data.units.map((_, key) => {
         const unit = pickedByKey.get(key)
         return unit && unitKeywordsOf(unit)
       }),
       data.detachmentIds,
+      data.units.map((_, key) => pickedByKey.get(key)?.name),
     ),
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
     ...(vsData?.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')) ??
@@ -1497,7 +1501,9 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
+      const built = remember(builtAttachments, unit.source, () =>
+        attachmentPartyOf(definition, attachmentIndexFor(loaded, catalogueId), ownSelectionsOf(unit)),
+      )
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)

@@ -1,5 +1,5 @@
 import { cachedIn } from '../core/collections'
-import { attachmentPartyOf } from '../core/attach'
+import { attachmentPartyOf, vsOnlyAttachmentPartyOf } from '../core/attach'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
@@ -10,6 +10,7 @@ import { rosterDetachments } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { type Steps, stepThrough } from './steps'
 import { isOfferedToLists } from './vsDataPicks'
+import { attachmentIndexFor } from './vsBookAttachments'
 
 const attachmentCache = new WeakMap<
   LoadedCatalogue,
@@ -19,13 +20,10 @@ const attachmentCache = new WeakMap<
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return cachedIn(attachmentCache, loaded, `${catalogueId}:${entryId}`, () => {
     const definition = loaded.index.definitions.get(entryId)
-    // A unit only VS Data defines joins no other unit until attachments are read by VS Data ID.
-    if (!definition) return {}
-    return attachmentPartyOf(
-      definition,
-      loaded.index,
-      defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined,
-    )
+    // Read as a list of this book reads it (`attachmentIndexFor`), a unit only VS Data defines by its record alone.
+    const index = attachmentIndexFor(loaded, catalogueId)
+    if (!definition) return vsOnlyAttachmentPartyOf(entryId, index)
+    return attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
   })
 }
 

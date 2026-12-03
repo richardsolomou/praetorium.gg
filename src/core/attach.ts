@@ -1065,6 +1065,8 @@ export function attachmentErrors(
   /** Each unit's keyword names in this list, by position. */
   keywords: readonly (readonly string[] | undefined)[] = [],
   detachmentIds: readonly string[] = [],
+  /** Each unit's name in this list, by position, for a unit no catalogue datasheet stands for, as one only VS Data defines. */
+  unitNames: readonly (string | undefined)[] = [],
 ): EvaluationError[] {
   const errors: EvaluationError[] = []
   const army = armyIds(
@@ -1074,10 +1076,10 @@ export function attachmentErrors(
   )
   const parties = units.map((unit, position): AttachmentParty & { definition?: Definition } => {
     const definition = index.definitions.get(unit.entryId)
-    const party = definition ? attachmentPartyOf(definition, index, selections[position]) : { attachment: null }
+    const party = definition ? attachmentPartyOf(definition, index, selections[position]) : vsOnlyAttachmentPartyOf(unit.entryId, index)
     return {
       definition,
-      name: definition?.name ?? unit.entryId,
+      name: definition?.name ?? unitNames[position] ?? unit.entryId,
       keywords: keywords[position],
       ...party,
       attachment: inArmy(party.attachment, army, keywords[position], carriedNamesOf(selections[position], index)),
@@ -1092,9 +1094,8 @@ export function attachmentErrors(
       // that joins another as part of it and finds none to join takes no part in the battle, which leaves the list legal.
       // A unit whose hosts VS Data names must be attached only as a Support unit.
       const required =
-        definition &&
         !attachment?.joins &&
-        ((vsAttachmentOf(definition, index)?.named.length ? null : attachmentRequirement(definition, index)) ??
+        ((definition && !vsAttachmentOf(definition, index)?.named.length ? attachmentRequirement(definition, index) : null) ??
           (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
       if (required) error(required)
       return
@@ -1123,8 +1124,25 @@ export function attachmentErrors(
   return errors
 }
 
+/** A unit holding a host's place, named as its datasheet is, or as the list names a unit no datasheet stands for. */
+const holderName = (holder: { definition?: Definition; name: string }, index: CatalogueIndex) =>
+  holder.definition ? nameOf(holder.definition, index.definitions) : holder.name
+
+/**
+ * A unit no catalogue datasheet stands for, held by its own ID, as one only VS Data defines (`vs:<unit>`): who it joins
+ * and how many may join it, from its VS Data record alone (`attachmentIndexFor` keys it so).
+ */
+export function vsOnlyAttachmentPartyOf(entryId: string, index: CatalogueIndex) {
+  const vsData = index.attachments?.[entryId]
+  return {
+    attachment: vsData ? withVsData(null, vsData, vsHostsOf(index)) : null,
+    attachmentLimits: withVsCapacity({ leader: 1, support: 1, categories: {} }, vsData?.capacity),
+    attachmentCategories: [],
+  }
+}
+
 function errorMessage(
-  refusal: AttachmentRefusal<{ definition?: Definition }>,
+  refusal: AttachmentRefusal<{ definition?: Definition; name: string }>,
   { kind, joins }: Attachment,
   hostName: string,
   index: CatalogueIndex,
@@ -1135,13 +1153,13 @@ function errorMessage(
     case 'leaderless':
       return joins ? `cannot join ${hostName} without the character it needs` : `cannot support ${hostName} without an attached Leader`
     case 'exclusive':
-      return `cannot join ${hostName}, which ${nameOf(refusal.holder.definition ?? { id: '' }, index.definitions)} has already joined`
+      return `cannot join ${hostName}, which ${holderName(refusal.holder, index)} has already joined`
     case 'unattachable':
       return 'allows no attachments'
     case 'category':
       return `cannot be attached to ${hostName}, which already has ${refusal.maximum} ${refusal.name}`
     case 'full': {
-      const other = nameOf(refusal.holder.definition ?? { id: '' }, index.definitions)
+      const other = holderName(refusal.holder, index)
       if (kind === 'leader') {
         return refusal.limit === 1
           ? `cannot lead ${hostName}, which is already led by ${other}`

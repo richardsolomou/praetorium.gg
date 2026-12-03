@@ -1,0 +1,46 @@
+import { type CatalogueIndex, nameOf } from '../core/catalogue'
+import { cachedIn } from '../core/collections'
+import type { LoadedCatalogue } from './catalogueIndex'
+import { vsAttachmentsOf } from './vsDataAttachments'
+import { vsUnitName } from './vsDataOffers'
+import { VS_ONLY_ENTRY } from './vsDataPoints'
+
+const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
+
+/**
+ * The catalogue index a list of `catalogueId` checks its attachments against. In the current rules version, each
+ * datasheet's VS Data record is the one its book names (`vs.saved.unit`): its book's own key before the shared one, as a
+ * datasheet several books share stands for a different unit in each. A unit only VS Data defines, held as `vs:<unit>`,
+ * has its record too, and is named as the list names it (`vsUnitName`) wherever a record names it as a host. Elsewhere,
+ * and in an earlier rules version, it is the served index.
+ */
+export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string): CatalogueIndex {
+  const roster = loaded.vsRoster
+  const definitions = loaded.vs?.definitions
+  if (!roster || !definitions) return loaded.index
+  return cachedIn(bookIndexes, loaded, catalogueId, () => {
+    const book = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
+    const held = Object.entries(roster.units)
+    // The datasheets, and the units only VS Data defines, by the keys every book shares; a book's own key comes after.
+    const shared = new Map(held.flatMap(([key, unit]) => (unit && !key.includes('/') ? [[key, unit] as const] : [])))
+    const keyed = new Map(shared)
+    for (const [key, unit] of held) {
+      if (!key.startsWith(book)) continue
+      // A book key with no unit says this book's datasheet is no VS Data unit, so no shared record stands for it.
+      if (unit) keyed.set(key.slice(book.length), unit)
+      else keyed.delete(key.slice(book.length))
+    }
+    const unnamed = (unit: string) => {
+      const definition = definitions.get('unit', unit)
+      return definition && !definitions.unavailable.has(unit) ? vsUnitName(definition) : undefined
+    }
+    const catalogueName = (entryId: string) => {
+      const definition = loaded.index.definitions.get(entryId)
+      return definition && nameOf(definition, loaded.index.definitions)
+    }
+    const attachments = vsAttachmentsOf(definitions, shared, new Map(Object.entries(roster.detachments)), catalogueName, keyed, unnamed)
+    // A unit only VS Data defines is a host VS Data alone decides, as every unit it defines is.
+    const onlyVs = held.flatMap(([key, unit]) => (unit && key.startsWith(VS_ONLY_ENTRY) ? (unnamed(unit) ?? []) : []))
+    return { ...loaded.index, attachments, attachmentHosts: [...new Set([...(loaded.index.attachmentHosts ?? []), ...onlyVs])] }
+  })
+}

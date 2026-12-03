@@ -1,8 +1,9 @@
-import type { PrintedTransport } from '../core/transport'
+import { type PrintedTransport, vsTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsUnitOf } from './vsDataProfiles'
+import { isVsOnlyEntry } from './vsDataPoints'
 
 type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
 /** What a battle freezes of a fielded datasheet, from VS Data or the catalogue. */
@@ -14,10 +15,27 @@ type BattleDetails = {
   transportCapacity?: PrintedTransport
 }
 
-/** The VS Data unit a fielded datasheet is, by its own book's key where it has one. */
+/**
+ * The VS Data unit a fielded datasheet is, by its own book's key where it has one; a unit only VS Data defines, held as
+ * `vs:<unit>`, by its own ID.
+ */
 function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
-  return vsUnitOf(loaded.vsProfiles, owner, entryId) ?? vsUnitOf(loaded.vsProfiles, catalogueId, entryId)
+  return (
+    vsUnitOf(loaded.vsProfiles, owner, entryId) ??
+    vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ??
+    (isVsOnlyEntry(entryId) ? loaded.vs?.saved.unit(catalogueId, entryId) : undefined)
+  )
+}
+
+/** What the VS Data unit `unit` carries, from its transport profile, its wargear and models named as VS Data names them. */
+function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | undefined {
+  const definitions = loaded.vs?.definitions
+  const capacity = definitions?.get('transport-profile', unit)?.data.capacity
+  if (!definitions || !capacity) return undefined
+  const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
+    wargear ? definitions.get('wargear', wargear)?.name : definitions.get('model', model!)?.name
+  return vsTransport(capacity, named) ?? undefined
 }
 
 /**
@@ -33,7 +51,8 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const details = { wounds: wounds.size === 1 ? [...wounds][0]! : null }
   const data = vsDefinitionsOf(loaded)?.get('unit', unit)?.data
   if (!data?.keywords?.includes('TRANSPORT')) return details
-  const transportCapacity = loaded.vsProfiles?.transports?.[entryId]
+  // By the unit its book names in the current rules version, as a datasheet several books share is a different unit in each.
+  const transportCapacity = transportOf(loaded, unit) ?? loaded.vsProfiles?.transports?.[entryId]
   const names = loaded.vsRoster?.abilities?.names
   // VS Data names the ability Transport on some units and TRANSPORT on others.
   const transportAbility = data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
