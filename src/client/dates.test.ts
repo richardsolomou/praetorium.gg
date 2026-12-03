@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { formatAgo, formatDate, formatTime, useDateFormatting } from './dates'
 
+// The first frame prints the same characters on the server and in every browser engine, so hydration matches: `Intl`
+// writes September as "Sept" in some engines and "Sep" in others.
 it('renders dates and times consistently before hydration while retaining local display', () => {
   const previousTimeZone = process.env.TZ
   process.env.TZ = 'America/Los_Angeles'
@@ -13,7 +15,7 @@ it('renders dates and times consistently before hydration while retaining local 
       return createElement('span', null, `${date(at)} ${time(at)}`)
     }
 
-    expect(renderToStaticMarkup(createElement(Timestamp))).toBe('<span>20 Sept 2026 12:30 AM</span>')
+    expect(renderToStaticMarkup(createElement(Timestamp))).toBe('<span>20 Sep 2026 12:30 AM</span>')
     expect(`${formatDate(at)} ${formatTime(at)}`).toBe('Sep 19, 2026 05:30 PM')
   } finally {
     process.env.TZ = previousTimeZone
