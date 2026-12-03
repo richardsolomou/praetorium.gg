@@ -62,6 +62,21 @@ it('keeps the credit each adapted record names, once', () => {
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).attributions).toEqual([credit])
 })
 
+it('keeps the official source and citations each record names, and whether it is provisional', () => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([record, { ...record, id: 'necrons.test.copied', data: { provisional: true } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const kept = (JSON.parse(fs.readFileSync(file, 'utf8')) as { records: Record<string, unknown>[] }).records.map(
+    ({ id, source, citations, provisional }) => ({ id, source, citations, provisional }),
+  )
+  const citations = [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }]
+  expect(kept).toEqual([
+    { id: 'necrons.test.phase-shift', source: { title: 'An app build' }, citations, provisional: undefined },
+    { id: 'necrons.test.copied', source: { title: 'An app build' }, citations, provisional: true },
+  ])
+})
+
 it('keeps each Stratagem’s typed facts, naming the Detachment it references', () => {
   fs.rmSync(directory, { recursive: true })
   const stratagem = {

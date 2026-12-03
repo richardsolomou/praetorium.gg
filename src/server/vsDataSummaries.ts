@@ -88,6 +88,8 @@ export type VsDataSummaries = {
   coreRules: () => Record<string, RuleSummary>
   /** The upstream work the served summaries adapt, once each, which the Sources page credits. */
   attributions: () => VsDataAttribution[]
+  /** A rules version's summaries (the current one's where null) by record key, null for a key it holds no summary for. */
+  summariesByKey: (edition: string | null, keys: readonly string[]) => Record<string, RuleSummary | null>
   /** What datasheets show from VS Data for a rules version (the current one where null); none for one it has no release of. */
   unitsIn: (edition: string | null) => VsDataUnits
   /** The same, with each ability as its record's `kind:id`; none for a rules version it has no release of. */
@@ -234,6 +236,8 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
           .map((credit) => [`${credit.credit} ${credit.licence}`, credit]),
       ).values(),
     ],
+    // Red-first stub: replaced by the implementation.
+    summariesByKey: () => ({}),
     unitsIn: (edition) => {
       const id = edition ?? held[0]!.edition.id
       return (held.some((entry) => entry.edition.id === id) && versionOf(id)?.units) || { units: {}, abilities: {}, aliases: {} }
