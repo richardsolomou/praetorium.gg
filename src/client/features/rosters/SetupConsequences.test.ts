@@ -110,13 +110,12 @@ it('marks only the unavailable pick illegal when its recovered name is another b
     message: 'this saved datasheet is no longer available; choose a current unit',
   }
   const priced = { points: 170, detachments: [], unhandled: [], units: [terminators], errors: [unavailable] }
-  const rows = render(170, 170, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
-    .split('<li')
-    .slice(1)
-  expect(rows.map((row) => [/Illegal/.test(row), /a05a-33d3-6d3d-c133/.test(row), /Terminator Squad/.test(row)])).toEqual([
-    [false, false, true],
-    [true, false, true],
-  ])
+  const html = render(170, 170, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
+  // Unit rows only, which carry a status chip; changed units are listed before unchanged ones, and problems apart.
+  const rows = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []).filter((row) => row.includes('chip'))
+  const built = rows.find((row) => row.includes('Terminator Squad · '))
+  const gone = rows.find((row) => row.includes('Terminator Squad (no longer available)'))
+  expect([/Illegal/.test(built ?? ''), /Illegal/.test(gone ?? ''), html.includes('a05a-33d3-6d3d-c133')]).toEqual([false, true, false])
 })
 
 it.each(['detachmentError', 'borrowedError'])('surfaces %s even when units are unchanged', (field) => {
