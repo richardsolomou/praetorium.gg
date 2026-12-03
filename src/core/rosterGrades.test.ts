@@ -277,25 +277,25 @@ describe('what each unit is credited with', () => {
       expect.arrayContaining(['Deep strike', 'Infiltrate', 'Scout 6″']),
     ))
 
-  it('credits a unit more likely than not to charge across the gap by round two', () => {
-    expect(jobs({ move: 12, removes: {} })).toContain('Charge by round two')
-    expect(jobs({ move: 5, removes: {} })).not.toContain('Charge by round two')
+  it('credits a unit more likely than not to reach a charge across the gap by round two', () => {
+    expect(jobs({ move: 12, removes: {} })).toContain('Can reach a charge by round two')
+    expect(jobs({ move: 5, removes: {} })).not.toContain('Can reach a charge by round two')
   })
 
   it('gives each unit its share of each target, to two places', () =>
     expect(grade([unit({ removes: { horde: 0.41666, elite: null } })], 2000).units[0]!.shares).toEqual({ horde: 0.42, elite: null }))
 
-  it('gives its damage against each target and the volleys it takes to remove, per 100 points', () =>
+  it('gives its damage against each target and its durability index, per 100 points', () =>
     expect(grade([unit({ points: 80, removes: { vehicle: 0.44 }, volleyLoss: 0.5 })], 2000).units[0]!.per100Points).toEqual({
       removes: { vehicle: 0.55 },
-      volleysToRemove: 2.5,
+      durability: 2.5,
     }))
 
   it("gives the share of a unit's wounds a volley takes with and without each unit attached to it", () =>
     expect(
       grade([unit({ volleyLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, volleyLoss: 0.3 }] })], 2000).units[0]!
         .attached,
-    ).toEqual([{ name: 'Overlord', targets: [], volley: { with: 0.2, without: 0.3 } }]))
+    ).toEqual([{ name: 'Overlord', targets: [], volley: { lostWith: 0.2, lostWithout: 0.3 } }]))
 
   it('shows the disposition the list was built for and says mission fit is not scored', () =>
     expect(rosterGrades([unit()], 2000, 'no-such-faction', { disposition: 'Purge the Foe' }).disposition).toEqual({
