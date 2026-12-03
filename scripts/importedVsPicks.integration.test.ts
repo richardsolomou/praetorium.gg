@@ -80,6 +80,31 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(carried(unit.join('\n'))?.options[`${team}.pathfinder-shasui-wargear-3`]).toEqual({ [`${team}.recon-drone`]: 1 })
   })
 
+  it('comes in as a VS pick where a NewRecruit list names a Chaos Biker "Biker"', () => {
+    const file = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Biker Champion',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    const bikers = 'chaos-space-marines.chaos-bikers'
+    const pick = importRosterFile({ file }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
+  })
+
   it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
     const lance = 'tau-empire.the-twin-lance'
     const rider = (name: string, gun: string) => [
