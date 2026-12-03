@@ -96,6 +96,7 @@ import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterPrice, unavailablePriceSelections } from './pricing'
+import { vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -726,10 +727,12 @@ function importTextRoster(
       : unit.name
   // A datasheet answers to every name BSData gave it, which New Recruit prints, as frozen; the official app's names are read
   // through VS Data below.
-  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? [])].flatMap((id) =>
+  // A unit no catalogue datasheet stands for, as every unit is once the catalogue is gone, is read by its VS Data name.
+  const vsOnlyNames = new Map(vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
+  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys()].flatMap((id) =>
     frozenNames(appNames.datasheetNames, loaded, id, () => {
       const definition = loaded.index.definitions.get(id)
-      return definition ? [nameOf(definition, loaded.index.definitions)] : []
+      return definition ? [nameOf(definition, loaded.index.definitions)] : vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : []
     }).map((name) => ({ id, name: normalized(name) })),
   )
   // A datasheet another app names in the plural, as BattleBase's "Myphitic Blight-haulers", is still the one datasheet it can be;
@@ -739,7 +742,10 @@ function importTextRoster(
   const spelled = (name: string) => name.replaceAll('defence', 'defense')
   // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
   const shownFirst = (matches: typeof datasheets) =>
-    matches.find((datasheet) => !resolve(loaded.index.definitions.get(datasheet.id)!, loaded.index).hidden) ?? matches[0]
+    matches.find((datasheet) => {
+      const definition = loaded.index.definitions.get(datasheet.id)
+      return !definition || !resolve(definition, loaded.index).hidden
+    }) ?? matches[0]
   const datasheetNamed = (name: string): string | undefined => {
     const exact =
       shownFirst(datasheets.filter((datasheet) => spelled(datasheet.name) === spelled(name))) ??

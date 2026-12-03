@@ -4,7 +4,8 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import { unitCostRows } from '../core/vsDataPoints'
 import { vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
@@ -73,12 +74,43 @@ export const vsUnitName = (unit: Definition<'unit'>) =>
 
 /**
  * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, each by the `vs:`
- * entry ID a list holds it by; none where VS Data cannot place the book.
+ * entry ID a list holds it by; none where VS Data cannot place the book. A catalogue that holds no BSData books has no
+ * datasheet for any unit, so there every unit the book offers comes first, by its frozen entry ID (`unitsWithoutBooks`).
  */
 export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
-  if (!byBook.has(catalogueId)) byBook.set(catalogueId, vsOnlyOf(loaded, catalogueId))
+  if (!byBook.has(catalogueId))
+    byBook.set(catalogueId, [
+      ...(loaded.index.datasheets.size ? [] : unitsWithoutBooks(loaded, catalogueId)),
+      ...vsOnlyOf(loaded, catalogueId),
+    ])
   return byBook.get(catalogueId)!
+}
+
+/** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
+const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
+
+/**
+ * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists
+ * hold it by, where the frozen maps read it as a unit VS Data defines, offers the book's faction and prices, so the picker
+ * offers the IDs it always did; a datasheet VS Data doesn't read stays out.
+ */
+function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
+  const data = loaded.vsRoster
+  const placed = vsDataBook(data, catalogueId)
+  if (!data || !placed) return []
+  const { definitions, own } = placed
+  return (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
+    const id = inBook(data.units, catalogueId, entryId)
+    const unit = id ? definitions.get('unit', id) : undefined
+    const offered =
+      unit &&
+      own.has(unit.data.faction) &&
+      !definitions.unavailable.has(unit.id) &&
+      definitions.modelsOf(unit.id).length &&
+      unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
+    return offered ? [{ entryId, unit }] : []
+  })
 }
 
 /** The unit only VS Data defines that a `vs:` entry ID names in a book. */
