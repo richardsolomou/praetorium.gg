@@ -1,10 +1,8 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { cn } from '@/lib/utils'
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { routeSlug } from '../../../core/slug'
-import { factionQuery } from '../../queries'
-import { armyRulesRequest } from './sideRules'
+import { armyRulesRequest, useArmyFaction } from './sideRules'
 import type { Army } from '../../sides'
 import { FactionMark } from '../../components/FactionMark'
 
@@ -20,9 +18,17 @@ export function ArmyIdentity({
   className?: string
 }) {
   // One small read for this army's own faction, not the whole catalogue's worth.
-  const { data } = useQuery({ ...factionQuery(army.roster?.built?.catalogueId ?? ''), enabled: Boolean(army.roster?.built) })
+  const data = useArmyFaction(army.roster)
   const faction = data ? { ...data, edition: army.roster?.built?.edition ?? null } : undefined
   const { detachmentNames } = armyRulesRequest(army.roster)
+  const factionName = faction ? (
+    <>
+      <FactionMark faction={faction} size="sm" />
+      <span aria-hidden className="truncate">
+        {faction.displayName}
+      </span>
+    </>
+  ) : null
 
   const parts = [
     leading ? (
@@ -30,7 +36,17 @@ export function ArmyIdentity({
         {leading}
       </span>
     ) : null,
-    faction ? (
+    // A frozen army's rules version has left, and its faction's pages with it.
+    faction && army.roster?.frozenRules ? (
+      <span
+        key="faction"
+        aria-label={`${faction.displayName} faction`}
+        title={faction.displayName}
+        className="inline-flex min-w-0 items-center gap-1"
+      >
+        {factionName}
+      </span>
+    ) : faction ? (
       <FactionReferenceLink
         key="faction"
         to="/factions/$catalogueId"
@@ -39,10 +55,7 @@ export function ArmyIdentity({
         title={faction.displayName}
         className="inline-flex min-w-0 items-center gap-1 text-info underline-offset-2 hover:underline"
       >
-        <FactionMark faction={faction} size="sm" />
-        <span aria-hidden className="truncate">
-          {faction.displayName}
-        </span>
+        {factionName}
       </FactionReferenceLink>
     ) : null,
     ...detachmentNames.map((name) => {
