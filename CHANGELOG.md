@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.291.1 (2026-12-03)
+
+### Patch Changes
+
+- 239417a: [app] Grading a list again shows its grades at once, and the first grade after an update no longer waits several seconds.
+- ecd7ae0: [app] Grading a large army no longer pauses the site for everyone else while it runs.
+- c70c46e: [simulator] A matchup that was already simulated now shows its result at once after an update.
+
 ## 0.291.0 (2026-12-03)
 
 ### Minor Changes
