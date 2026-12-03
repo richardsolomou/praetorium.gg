@@ -1,5 +1,5 @@
-import type { Attachment } from '../core/attach'
-import { nameOf } from '../core/catalogue'
+import { type Attachment, referenceAttachmentOf } from '../core/attach'
+import { type Definition, nameOf } from '../core/catalogue'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { type PrintedTransport, vsTransport } from '../core/transport'
@@ -10,6 +10,7 @@ const ROLE = { leads: 'leader', supports: 'support' } as const
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
 const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
+const definedHostCache = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 
 /** Each VS Data unit's datasheet names in one book, as the book's own keys name its datasheets (`vs.saved.unit`). */
 const bookNamesOf = (loaded: LoadedCatalogue, catalogueId: string) =>
@@ -72,4 +73,18 @@ export function vsDatasheetTransportOf(loaded: LoadedCatalogue, catalogueId: str
   const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
     wargear ? definitions.get('wargear', wargear)?.name : definitions.get('model', model!)?.name
   return (capacity && vsTransport(capacity, named)) ?? undefined
+}
+
+/**
+ * Who a datasheet page says a unit joins: in the current rules version, the hosts VS Data defines as its record reads
+ * them (`vsDatasheetAttachmentOf`), with the catalogue's reading standing for the hosts VS Data defines no unit for, as a
+ * list's legality reads them (`withVsData`); elsewhere, the catalogue's reading alone.
+ */
+export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, definition: Definition) {
+  const reference = referenceAttachmentOf(definition, loaded.index)
+  const read = vsDatasheetAttachmentOf(loaded, catalogueId, entryId)
+  if (!read) return reference
+  const defined = remember(definedHostCache, loaded, () => new Set((loaded.index.attachmentHosts ?? []).map(normalizedName)))
+  const kept = (reference?.targets ?? []).filter((target) => !defined.has(normalizedName(target)))
+  return { ...read, targets: uniqueBy([...read.targets, ...kept], normalizedName) }
 }

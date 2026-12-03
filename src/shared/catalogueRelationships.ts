@@ -1,12 +1,12 @@
 import { cachedIn, remember } from '../core/collections'
-import { attachmentRoles, referenceAttachmentOf } from '../core/attach'
+import { attachmentRoles } from '../core/attach'
 import { nameOf } from '../core/catalogue'
 import { normalizedName } from '../core/name'
 import { sameText } from '../core/text'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { isOfferedDatasheetIn } from './catalogueUnit'
-import { vsDatasheetAttachmentOf } from './vsDatasheetReference'
+import { datasheetAttachmentOf } from './vsDatasheetReference'
 
 type RelatedDatasheet = { entryId: string; name: string }
 type Relationships = { leaders: RelatedDatasheet[]; supporters: RelatedDatasheet[] }
@@ -54,7 +54,7 @@ function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
     if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
-    const attachment = vsDatasheetAttachmentOf(loaded, catalogueId, candidateId) ?? referenceAttachmentOf(candidate, loaded.index)
+    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId, candidate)
     if (!attachment?.targets.length) continue
     const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
     const roles = attachmentRoles(attachment)

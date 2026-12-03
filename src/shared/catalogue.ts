@@ -20,7 +20,7 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { attachmentRoles, referenceAttachmentOf } from '../core/attach'
+import { attachmentRoles } from '../core/attach'
 import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
@@ -86,7 +86,7 @@ import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
 import { rulesNamed } from './catalogueRules'
-import { vsDatasheetAttachmentOf, vsDatasheetTransportOf } from './vsDatasheetReference'
+import { datasheetAttachmentOf, vsDatasheetTransportOf } from './vsDatasheetReference'
 
 export function toughnessOf(profiles: readonly { type: string; values: readonly { name: string; value: string }[] }[]): number | null {
   const values = profiles
@@ -530,7 +530,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
   if (!walked) return null
   const { root, name, catalogueOptions } = walked
   const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
-  const attachment = vsDatasheetAttachmentOf(loaded, catalogueId, entryId) ?? referenceAttachmentOf(root, loaded.index)
+  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
   return {
     id: root.id,
