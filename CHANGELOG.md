@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.18 (2026-12-03)
+
+### Patch Changes
+
+- 6620c6d: [battles] Battle lists and the home page's battles load faster.
+
 ## 0.291.17 (2026-12-03)
 
 ### Patch Changes

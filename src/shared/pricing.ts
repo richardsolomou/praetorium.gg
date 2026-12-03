@@ -45,6 +45,7 @@ import {
   vsDefinitionsOf,
   vsOwnSelections,
   vsPickKeywordsFor,
+  vsPickShelfReadFor,
   vsUnitIdOf,
   vsPickPrices,
 } from './vsDataBuild'
@@ -73,7 +74,8 @@ import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import {
   choiceOptionsForPricing,
@@ -259,6 +261,10 @@ function legalReplacementPairs(
   }
   return found
 }
+
+/** A VS pick's shelf from what it is shelved by (`vsPickShelfReadFor`), else from its keywords alone. */
+const vsShelfGroup = (read: { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null, keywords: readonly string[]) =>
+  read ? vsShelfOf(read.definitions, read.unit, read.keywords) : shelfOfNames(keywords)
 
 /**
  * The Warlord is asked of a list once something in it could be one. A list of squads alone, or an empty one kept to
@@ -474,6 +480,7 @@ export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer av
 function savedDatasheetName(
   loaded: LoadedCatalogue,
   names: ImportNames['datasheetNames'] | undefined,
+  catalogueId: string,
   entryId: string,
   rulesVersion: string | undefined,
 ) {
@@ -486,7 +493,14 @@ function savedDatasheetName(
   const named = new Set(
     [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
   )
-  return named.size === 1 ? [...named][0]! : RETIRED_DATASHEET_NAME
+  if (named.size === 1) return [...named][0]!
+  // A datasheet VS Data still defines, saved as a pick it can't build, as one never translated, is named as VS Data names
+  // its unit rather than as retired: in the rules version the pick was saved in where the host holds it, as pricing reads
+  // such a pick there, else in the list's.
+  const release = (rulesVersion && savedVersionOf(loaded, rulesVersion)) || loaded
+  const unit = vsUnitIdOf(release, catalogueId, entryId)
+  const defined = unit && vsDefinitionsOf(release)?.get('unit', unit)
+  return defined ? vsUnitName(defined) : RETIRED_DATASHEET_NAME
 }
 
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
@@ -515,7 +529,7 @@ function savedSelectionErrors(
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
-      const entryName = savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion)
+      const entryName = savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
       const said = missing.get(JSON.stringify([saved.entryId, entryName]))
       if (said) {
         said.picks.push(key)
@@ -1002,6 +1016,7 @@ function calculateRoster(
   )
   // Only King of the Colosseum's construction rules need contextual datasheet stats.
   const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
+  const vsShelfReadAt = vsPickShelfReadFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
@@ -1564,14 +1579,16 @@ function calculateRoster(
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
-        // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
-        group: isVsOnlyEntry(unit.entryId)
-          ? shelfOfNames(unitKeywords)
-          : shelfIn(
-              loaded.index,
-              unit.entryId,
-              unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
-            ),
+        // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
+        // gone, is shelved as the picker shelves it (`vsShelfOf`), read in the release that built it.
+        group:
+          isVsOnlyEntry(unit.entryId) || (unit.vs && !loaded.index.definitions.has(unit.entryId))
+            ? vsShelfGroup(unit.vs ? vsShelfReadAt(unit.key) : null, unitKeywords)
+            : shelfIn(
+                loaded.index,
+                unit.entryId,
+                unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
+              ),
         ...attachment,
         keywords: unitKeywords,
       }
