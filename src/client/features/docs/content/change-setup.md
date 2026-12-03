@@ -8,8 +8,6 @@
 
 ## Rules versions
 
-A saved list keeps its rules version when a balance update or codex arrives, so its points never change under you. A list on an older version says which version is current, and **Changed since this list was saved** names the updates that touched your units, with a link to [Data updates](/data-updates).
+A saved list keeps its rules version when a balance update or codex arrives, so its points never change under you, until that version is retired and the list moves to the current one. A list on an older version says which version is current, and **Changed since this list was saved** names the updates that touched your units, with a link to [Data updates](/data-updates).
 
 To move a list to another version, change **Rules version** in **Edit roster setup**, or use **Convert rules version** beside that notice. You get the same review. Your units and choices are kept, and anything no longer allowed stays until you replace it. Turn on **Keep the original** to leave this list alone and save the converted one as a variant.
-
-When a rules version is retired, its lists move to the current one for you. Each keeps its units, choices, Detachments, Enhancements and Warlord wherever the current rules still allow them, and anything they don't stays as you saved it until you replace it. A force disposition its Detachments no longer offer is cleared.
