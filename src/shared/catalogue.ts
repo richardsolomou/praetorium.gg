@@ -950,7 +950,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         ? addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value, { id: profile.id, vs: vsLine })
         : baseValues
     // The VS Data models a granted save landed on through the line standing for them, which then need no bearer save.
-    for (const source of saved.find((value) => value.name === 'InSv' && !baseValues.includes(value))?.modifiers ?? [])
+    const printedValues: readonly Datasheet['profiles'][number]['values'][number][] = baseValues
+    for (const source of saved.find((value) => value.name === 'InSv' && !printedValues.includes(value))?.modifiers ?? [])
       for (const model of vsLine?.models ?? []) savedOn.add(`${source}\u0000${model}`)
     const characteristicValues =
       profileType === 'Unit' ? withGrantedCharacteristics(saved, grantedCharacteristics, changedName.value, annotation) : baseValues
