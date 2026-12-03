@@ -5,6 +5,7 @@ import { pickerConstruction, pickerUnitsFor } from '../shared/pickerUnits'
 import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
 import { ability, bookOf, categories, offered, points, PTS, shelfOf, withCards } from './catalogue.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsCurrentOf } from '../shared/vsCurrent'
 
 describe('the shelf a datasheet is filed under', () => {
   const shelfOfTitan = (links: { id: string; targetId: string; name: string; primary?: boolean }[]) =>
@@ -551,6 +552,45 @@ describe('the picker', () => {
 
     it('lists a datasheet VS Data files under the book’s faction though no card prints it', () => {
       expect(page()).toContain('Tomb Sentinel')
+    })
+  })
+
+  describe('a picker where VS Data marks a datasheet Legends', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const unit = (extra: Record<string, unknown> = {}) => ({ faction: 'host', keywords: ['INFANTRY'], sizes: [1], ...extra })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: {},
+          unit: {
+            'host.old': record('Old Guard', unit({ legends: true })),
+            'host.new': record('New Guard', unit()),
+            'host.champion': record('Champion', unit()),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: { old: 'host.old', new: 'host.new', champion: 'host.champion' }, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    // The record and the catalogue's name disagree both ways; Crucible has no record flag, so its name still marks it.
+    const book = bookOf({
+      selectionEntries: [
+        { id: 'old', name: 'Old Guard', type: 'unit', costs: points(100) },
+        { id: 'new', name: 'New Guard [Legends]', type: 'unit', costs: points(100) },
+        { id: 'champion', name: 'Champion [Crucible]', type: 'unit', costs: points(100) },
+      ],
+    })
+    const listed = (nonMatchedPlay: boolean) =>
+      unitsIn({ ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', '', { nonMatchedPlay }).map((found) => found.id)
+
+    it('reads Legends from the record where VS Data places the datasheet, and Crucible from its name', () => {
+      expect([listed(false), listed(true).toSorted()]).toEqual([['new'], ['champion', 'new', 'old']])
     })
   })
 
