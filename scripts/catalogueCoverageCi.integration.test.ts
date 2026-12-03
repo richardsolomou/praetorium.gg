@@ -10,7 +10,15 @@ const workflow = parse(fs.readFileSync(path.join(import.meta.dirname, '../.githu
   jobs: Record<'coverage' | 'coverage-data', { steps: { name?: string; run?: string }[] }>
 }
 const comparison = workflow.jobs.coverage.steps.find((step) => step.name === 'Compare snapshots')!.run!
-const revisions = workflow.jobs['coverage-data'].steps.find((step) => step.name === 'Resolve compared revisions')!.run!
+/** The step each catalogue lane resolves the revisions it compares with, as its workflow runs it. */
+const revisionSteps = {
+  coverage: workflow.jobs['coverage-data'].steps.find((step) => step.name === 'Resolve compared revisions')!.run!,
+  points: (
+    parse(fs.readFileSync(path.join(import.meta.dirname, '../.github/workflows/ci-points.yml'), 'utf8')) as {
+      jobs: { points: { steps: { name?: string; run?: string }[] } }
+    }
+  ).jobs.points.steps.find((step) => step.name === 'Choose a compatible comparison revision')!.run!,
+}
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
@@ -82,56 +90,62 @@ it('does not reuse catalogue exceptions when only the source release changes', (
 })
 
 /**
- * The coverage base the workflow picks for a branch that pins its own catalogue: `pr` merges main into the branch after
- * its pin and runs on the pull request's merge commit, `main` runs on main's own pin commit.
+ * The base `lane` compares a branch that pins its own catalogue against: on `pr` the branch merges main after its pin and
+ * the lane runs on the pull request's merge commit; on `main` it runs on main's own pin commit.
  */
-function coverageBase(event: 'pr' | 'main') {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-coverage-base-'))
+function comparisonBase(lane: keyof typeof revisionSteps, event: 'pr' | 'main') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-comparison-base-'))
   temporaryDirectories.push(root)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
-  const signed = ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false']
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false']
   const commit = (file: string, text: string) => {
     fs.writeFileSync(path.join(root, file), text)
     git('add', file)
-    git(...signed, 'commit', '-m', file)
+    git(...identity, 'commit', '-m', file)
     return git('rev-parse', 'HEAD')
   }
   git('init', '-b', 'main')
   const first = commit('catalogue.json', '{"pointer":{"id":"first"}}')
+  let githubSha: string
+  let headSha: string
+  let expected: string
   if (event === 'main') {
-    const pinned = commit('catalogue.json', '{"pointer":{"id":"second"}}')
-    git('update-ref', 'refs/remotes/origin/main', pinned)
-    return { base: run(root, pinned, pinned), expected: first }
+    githubSha = headSha = commit('catalogue.json', '{"pointer":{"id":"second"}}')
+    git('update-ref', 'refs/remotes/origin/main', headSha)
+    expected = first
+  } else {
+    git('checkout', '-b', 'branch')
+    commit('catalogue.json', '{"pointer":{"id":"second"}}')
+    git('checkout', 'main')
+    expected = commit('application.ts', 'export {}')
+    git('checkout', 'branch')
+    git(...identity, 'merge', '--no-edit', 'main')
+    headSha = git('rev-parse', 'HEAD')
+    git('checkout', 'main')
+    git(...identity, 'merge', '--no-ff', '--no-edit', 'branch')
+    githubSha = git('rev-parse', 'HEAD')
+    git('update-ref', 'refs/remotes/origin/main', expected)
   }
-  git('checkout', '-b', 'branch')
-  commit('catalogue.json', '{"pointer":{"id":"second"}}')
-  git('checkout', 'main')
-  const moved = commit('application.ts', 'export {}')
-  git('checkout', 'branch')
-  git(...signed, 'merge', '--no-edit', 'main')
-  const head = git('rev-parse', 'HEAD')
-  git('checkout', 'main')
-  git(...signed, 'merge', '--no-ff', '--no-edit', 'branch')
-  git('update-ref', 'refs/remotes/origin/main', moved)
-  return { base: run(root, git('rev-parse', 'HEAD'), head), expected: moved }
-}
-
-/** Runs the workflow's revision step as GitHub would, on `githubSha` for the head `headSha`, and returns its base. */
-function run(root: string, githubSha: string, headSha: string) {
+  // The steps run the repository's script, which the scratch repository holds untracked, as a checkout would.
+  fs.mkdirSync(path.join(root, 'scripts'))
+  fs.copyFileSync(path.join(import.meta.dirname, 'ciComparisonRevisions.sh'), path.join(root, 'scripts/ciComparisonRevisions.sh'))
   const output = path.join(root, 'output')
-  execFileSync('bash', ['-c', revisions], {
+  execFileSync('bash', ['-c', revisionSteps[lane]], {
     cwd: root,
     env: { ...process.env, GITHUB_SHA: githubSha, HEAD_SHA: headSha, BASE_REF: 'main', GITHUB_OUTPUT: output },
   })
-  return /base-sha=(\w+)/.exec(fs.readFileSync(output, 'utf8'))![1]
+  return { base: /^(?:base-)?sha=(\w+)$/m.exec(fs.readFileSync(output, 'utf8'))?.[1], expected }
 }
 
-it('measures a pinning branch that merged main from main, not from its own previous commit', () => {
-  const { base, expected } = coverageBase('pr')
-  expect(base).toBe(expected)
-})
+it.each(['coverage', 'points'] as const)(
+  'has the %s lane measure a pinning branch that merged main from main, not its own previous commit',
+  (lane) => {
+    const { base, expected } = comparisonBase(lane, 'pr')
+    expect(base).toBe(expected)
+  },
+)
 
-it('measures main’s own pin from main’s previous commit', () => {
-  const { base, expected } = coverageBase('main')
+it('has the coverage lane measure main’s own pin from main’s previous commit', () => {
+  const { base, expected } = comparisonBase('coverage', 'main')
   expect(base).toBe(expected)
 })
