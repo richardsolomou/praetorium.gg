@@ -199,7 +199,7 @@ describe('rosterGrades', () => {
 })
 
 describe('tournamentComparison', () => {
-  const winning = { lists: 10, units: { staple: 8, rare: 1 } }
+  const winning = { lists: 10, units: { staple: 8, rare: 1 }, cohort: 'faction' as const }
   const nameOf = (entryId: string) => entryId
   const picks = [
     { entryId: 'staple', name: 'staple', points: 150 },

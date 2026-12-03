@@ -4,8 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
-import { MIN_WINNING_LISTS } from '../core/rosterGrades'
+import { currentCatalogueFamilyId, currentDetachmentId } from '../core/retiredCatalogueIds'
+import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
   TOP_FOUR_MIN_PLAYERS,
@@ -440,9 +440,6 @@ function countedUnits(lists: readonly WinningList[]) {
   return { lists: lists.length, units }
 }
 
-/** Which of a faction's lists the staples come from. */
-export type StapleCohort = 'detachments' | 'detachment' | 'faction'
-
 /**
  * `unitCounts` for the lists a roster with `detachmentIds` is compared with, and which lists those are: those fielding
  * exactly its detachments when there are enough to compare with, else those fielding any of them, else the faction's.
@@ -454,12 +451,15 @@ export function cohortUnitCounts(
   detachmentIds: readonly string[],
 ): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
   const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
-  const wanted = new Set(detachmentIds)
-  const exact = faction.filter(
-    (list) => new Set(list.detachmentIds).size === wanted.size && list.detachmentIds.every((id) => wanted.has(id)),
-  )
+  // A list imported before a detachment's ID changed names it by its old ID, so both sides compare by today's.
+  const wanted = new Set(detachmentIds.map((id) => currentDetachmentId(id, catalogueId)))
+  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds.map((id) => currentDetachmentId(id, list.catalogueId)))
+  const exact = faction.filter((list) => {
+    const ids = detachmentsOf(list)
+    return ids.size === wanted.size && [...ids].every((id) => wanted.has(id))
+  })
   if (wanted.size && exact.length >= MIN_WINNING_LISTS) return { ...countedUnits(exact), cohort: 'detachments' }
-  const sharing = faction.filter((list) => list.detachmentIds.some((id) => wanted.has(id)))
+  const sharing = faction.filter((list) => [...detachmentsOf(list)].some((id) => wanted.has(id)))
   if (sharing.length >= MIN_WINNING_LISTS) return { ...countedUnits(sharing), cohort: 'detachment' }
   return { ...countedUnits(faction), cohort: 'faction' }
 }

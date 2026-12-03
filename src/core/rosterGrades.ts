@@ -236,6 +236,9 @@ export type GradeWeights = {
   overall: string
 }
 
+/** Which winning lists staples come from: those fielding a roster's exact detachments, those sharing one, or the faction's. */
+export type StapleCohort = 'detachments' | 'detachment' | 'faction'
+
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
 export const MIN_WINNING_LISTS = 10
 /** A staple is a datasheet at least this share of the faction's winning lists field. */
@@ -247,8 +250,7 @@ export const STAPLE_SHARE = 0.3
  */
 export type TournamentComparison = {
   lists: number
-  /** Which lists: those fielding the roster's exact detachments, those sharing one of them, or the whole faction's. */
-  cohort?: 'detachments' | 'detachment' | 'faction'
+  cohort: StapleCohort
   stapleShare: number
   staples: { name: string; lists: number }[]
   leftOut: string[]
@@ -258,7 +260,7 @@ export type TournamentComparison = {
 /** The comparison for picks priced by datasheet, from how many of `lists` winning lists field each datasheet id. */
 export function tournamentComparison(
   picks: readonly { entryId: string; name: string; points: number }[],
-  winning: { lists: number; units: Readonly<Record<string, number>>; cohort?: TournamentComparison['cohort'] },
+  winning: { lists: number; units: Readonly<Record<string, number>>; cohort: StapleCohort },
   nameOf: (entryId: string) => string,
 ): TournamentComparison | null {
   if (winning.lists < MIN_WINNING_LISTS) return null
@@ -271,7 +273,7 @@ export function tournamentComparison(
   const total = picks.reduce((sum, pick) => sum + pick.points, 0)
   return {
     lists: winning.lists,
-    ...(winning.cohort ? { cohort: winning.cohort } : {}),
+    cohort: winning.cohort,
     stapleShare: total ? picks.filter((pick) => isStaple.has(pick.entryId)).reduce((sum, pick) => sum + pick.points, 0) / total : 0,
     staples: staples.map(({ name, lists }) => ({ name, lists })),
     leftOut: staples.filter((staple) => !fielded.has(staple.entryId)).map((staple) => staple.name),
@@ -510,7 +512,7 @@ export function rosterGrades(
   const gap = deploymentGap(limit)
   const rows: GradeRow[] = [
     // Placed against its own army's lists: an elite army fields few units and a horde many, and neither is a target.
-    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} on the table at the start`),
+    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} in the list`),
     row(
       'hold',
       HOLD_LABEL,
@@ -641,7 +643,8 @@ function weightsOf(categories: readonly GradeCategory[]): GradeWeights {
         return category.rows.map((row) => [row.key, row.score === null ? 0 : share(1 / rows.length)])
       }),
     ),
-    overall: 'the average of the categories, placed among tournament lists, kept between the weakest and strongest category',
+    overall:
+      'Weights apply to percentiles before they become the scores shown, and are rounded: the overall is the average category percentile, placed among tournament lists and kept between the weakest and strongest category.',
   }
 }
 
