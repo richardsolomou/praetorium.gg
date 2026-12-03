@@ -26,7 +26,8 @@ const roster = () =>
       detachments: { 'det-vanguard': 'host.vanguard' },
       // The squad entry is the other faction's own unit in its book.
       units: { squad: 'host.squad', 'cat-other/squad': 'other.squad' },
-      enhancements: { 'enh-banner': 'host.vanguard.banner' },
+      // The frozen map files an Enhancement option under its Detachment; one option ID stands for one record in each.
+      enhancements: { 'host.vanguard/opt-banner': 'host.vanguard.banner', 'other.raid/opt-banner': 'other.raid.banner' },
     },
     null,
     (id) => ({ squad: 'Squad' })[id],
@@ -51,21 +52,28 @@ describe('the current rules version by VS Data IDs', () => {
     expect(current.saved.unit('cat-host', 'vs:host.beast')).toBe('host.beast')
   })
 
-  it("reads a saved book, a rules version's book key, Detachment and Enhancement by their VS Data IDs", () => {
+  it("reads a saved book, a rules version's book key and Detachment by their VS Data IDs", () => {
     expect([
       current.saved.faction('cat-host'),
       current.saved.faction('marine-main~cat-other'),
       current.saved.detachment('det-vanguard'),
-      current.saved.enhancement('enh-banner'),
       current.saved.faction('cat-gone'),
-    ]).toEqual(['host', 'other', 'host.vanguard', 'host.vanguard.banner', undefined])
+    ]).toEqual(['host', 'other', 'host.vanguard', undefined])
+  })
+
+  it('reads a saved Enhancement option under the Detachment it was taken in, as one option stands for one record in each', () => {
+    expect([
+      current.saved.enhancement('host.vanguard', 'opt-banner'),
+      current.saved.enhancement('other.raid', 'opt-banner'),
+      current.saved.enhancement('host.vanguard', 'opt-gone'),
+    ]).toEqual(['host.vanguard.banner', 'other.raid.banner', undefined])
   })
 
   it('shares the definitions every other reader of the roster data reads, with the effect facts laid on it after', () => {
     const data = roster()
     const later = vsCurrentOf(data, 'mfm-1-6')
-    Object.assign(data, { facts: { 'ability:host.squad.mount': { keywordRemovals: ['INFANTRY'] } } })
+    Object.assign(data, { facts: { 'ability:host.squad.mount': { keywordRemovals: [{ keyword: 'INFANTRY', recipient: 'unit' }] } } })
     expect(later.definitions).toBe(vsDefinitionsOf({ vsRoster: data }))
-    expect(later.definitions.get('unit', 'host.squad')?.name).toBe('Squad')
+    expect(later.definitions.keywordChangesOf('host.squad.mount')?.removed).toEqual([{ keyword: 'INFANTRY', recipient: 'unit' }])
   })
 })

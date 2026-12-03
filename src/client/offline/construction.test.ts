@@ -383,6 +383,14 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     'host',
     'Host',
   ])
+
+  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model.
+  const edition = (id: string) => ({ id, name: id, status: 'released' as const })
+  const data = { editions: [{ base: true, version: 1, revision: 'base', edition: edition('mfm-1-6') }] } as never
+  const read = (id: string) =>
+    buildConstruction({ ...source(80), edition: edition(id), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id }) }, data).catalogue
+      .vs?.rulesVersion
+  expect([read('mfm-1-6'), read('marine-main')]).toEqual(['mfm-1-6', undefined])
 })
 
 it('names imported entries from the frozen import names part', () => {

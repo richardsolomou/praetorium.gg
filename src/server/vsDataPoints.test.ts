@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { vsCurrentIn, vsPointsIn } from './vsDataPoints'
+import { isCurrentRulesVersion, vsCurrentIn, vsPointsIn } from './vsDataPoints'
 
 let root: string
 const construction = (release: string) => ({
@@ -89,8 +89,25 @@ describe('the current rules version read by VS Data IDs', () => {
     ])
   })
 
+  it("reads an Enhancement option the frozen map files under two Detachments as each one's record", () => {
+    const current = vsCurrentIn(root)
+    expect([
+      current?.saved.enhancement('aeldari.corsair-coterie', '8a73-4f00-0bb8-9298'),
+      current?.saved.enhancement('drukhari.reapers-wager', '8a73-4f00-0bb8-9298'),
+    ]).toEqual(['aeldari.corsair-coterie.archraider', 'drukhari.reapers-wager.archraider'])
+  })
+
   it('reads nothing from a snapshot with no current release', () => {
     fs.rmSync(path.join(root, 'summaries', 'mfm-1-6.construction.json'))
     expect(vsCurrentIn(root)).toBeNull()
   })
+})
+
+it('takes the base rules version as current whether a list names it or not, and no earlier one', () => {
+  const named = (id: string) => ({ id, name: id, status: 'released' as const })
+  expect([
+    isCurrentRulesVersion(root),
+    isCurrentRulesVersion(root, named('mfm-1-6')),
+    isCurrentRulesVersion(root, named('marine-main')),
+  ]).toEqual([true, true, false])
 })
