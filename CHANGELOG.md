@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.15 (2026-12-03)
+
+### Patch Changes
+
+- 6ca2707: [rosters] A new Cadian Recon Squad can take a weapons team alongside one long-las.
+- 06b6dff: [rosters] A unit's option prices in the builder now match the points it costs, so an option that costs nothing shows no points.
+
 ## 0.291.14 (2026-12-03)
 
 ### Patch Changes
