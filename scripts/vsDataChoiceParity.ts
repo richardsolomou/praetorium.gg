@@ -507,6 +507,13 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
     why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
+  {
+    check: 'wargear counts',
+    units: /^chaos-space-marines\.legionaries$/,
+    detail:
+      /^(plasma-pistol|flamer|plasma-gun|meltagun|havoc-autocannon|heavy-bolter|lascannon|missile-launcher|reaper-chaincannon): BSData up to 2, VS Data up to 1 at 10$/,
+    why: "VS Data follows the card: duplicates not allowed (the app's typed limit omits it)",
+  },
 ]
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
