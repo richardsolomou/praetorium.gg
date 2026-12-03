@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.291.16 (2026-12-03)
+
+### Patch Changes
+
+- e64f108: [battles] Threats now counts the range a rule always gives a unit's weapons, such as the Coldstar's 24-inch burst cannon in Experimental Prototype Cadre.
+- e64f108: [simulator] A leader's rule that names the leader, such as Aestred Thurga's Auto-Tapestry or the Dark Commune's Faithful Flock, now applies to the unit it leads in the simulator and its grade.
+- b476a7e: [rosters] A unit's datasheet in a list now shows the stat and weapon changes its abilities, wargear, Enhancement, allegiance and Detachment make as VS Data states them, such as Ignores Cover from an Icon of Flame.
+
 ## 0.291.15 (2026-12-03)
 
 ### Patch Changes
