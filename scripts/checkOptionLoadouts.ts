@@ -6,6 +6,7 @@ import { editionDirectory, readCatalogueComposition } from '../src/server/catalo
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { optionLoadouts, type Ruling, stillConfirmed } from './lib/optionLoadouts'
+import { vsOfferCoverage } from './lib/vsOfferCoverage'
 
 /**
  * The loadout gate for `catalogue/legacy-ids/options.json`, report-only (`optionLoadouts` says how a key is read):
@@ -14,7 +15,8 @@ import { optionLoadouts, type Ruling, stillConfirmed } from './lib/optionLoadout
  * fills with its first, so the reading stands for a guess, unless `options-confirmed.json` records it confirmed and
  * `stillConfirmed` holds, and the recorded confirmations whose key is no longer mapped or unsure. It also reads each
  * mapped `base` for BSData's first fielding at every size and prints the bases that differ, unless `RULED` keeps the
- * difference.
+ * difference. Last, it counts the release's option choices a VS pick can take and the builder offers (`vsOfferCoverage`),
+ * with the number of choices each unit can't take or isn't offered, in ID order, so two pins' reports compare line by line.
  *
  *   pnpm exec tsx scripts/checkOptionLoadouts.ts [catalogue directory] [options file] [confirmations file]
  */
@@ -110,3 +112,18 @@ console.log(`${guessed.length} unsure, passing a required group with no default 
 for (const line of guessed) console.log(line)
 console.log(`${stale.size} confirmations for keys no longer mapped or unsure`)
 for (const line of stale) console.log(line)
+const coverage = vsOfferCoverage(definitions)
+console.log(
+  `${coverage.choices} option choices on ${coverage.units} units: ${coverage.takeable} takeable, ${coverage.offered} of them offered, ${coverage.untakeable.length} not takeable from a first fielding's model mix, ${coverage.unoffered.length} takeable but not offered`,
+)
+const perUnit = (keys: readonly string[]) => {
+  const counts = new Map<string, number>()
+  for (const key of keys) {
+    const option = key.slice(0, key.indexOf(' '))
+    const unit = definitions.get('roster-option', option)?.data.unit ?? option
+    counts.set(unit, (counts.get(unit) ?? 0) + 1)
+  }
+  return [...counts]
+}
+for (const [unit, count] of perUnit(coverage.untakeable)) console.log(`not takeable\t${unit}\t${count}`)
+for (const [unit, count] of perUnit(coverage.unoffered)) console.log(`not offered\t${unit}\t${count}`)
