@@ -1555,6 +1555,8 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
       })),
     /** Every model the unit fields, by VS Data ID. */
     models: () => definitions.modelsOf(picked.unit).map((model) => model.id),
+    /** Every model the unit fields, by name. */
+    modelNames: () => definitions.modelsOf(picked.unit).map((model) => model.name),
     /** The pieces an option offers in place of the wargear that brings an ability, by name. */
     displacing: (ability: string) => displacingPieces(definitions, picked.unit, ability),
     /** The pieces whose own rules bring an ability, by name, as the catalogue annotates their bearers' lines. */
@@ -1750,6 +1752,14 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
       ...(lines.length ? { profileIds: lines } : bearer ? { bearers: groups } : {}),
     })
   }
+  // A save a leader's rule gives the unit it is attached to (`reachesAttached`) is every model's of the unit it leads.
+  if (holding)
+    for (const companion of context.companions ?? [])
+      for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? []) {
+        if (!facts?.invulnerableSave || !facts.combat?.judging.reachesAttached || bearerOnlyIn(facts.combat)) continue
+        if (holding.held().some((held) => held.ability === ability)) continue
+        saves.push({ value: facts.invulnerableSave, source: name, originIds: [], models: holding.modelNames(), modelIds: holding.models() })
+      }
   return saves
 }
 
@@ -1890,7 +1900,23 @@ function vsShownChanges(
       ? [{ source: name, ability: id, weapons, stats, bearers: lone, someBearers: [], piece: name, answers }]
       : []
   })
-  return [...held, ...army]
+  // What a leader brings the unit it leads (`leading` readings), on every model of that unit and on the simulator's sheet
+  // too, credited to the rule, which the simulator then counts as made (`combatRuleProjected`), as it did the catalogue's
+  // modifiers. A rule the unit holds itself is made once.
+  const own = new Set(holding.held().map(({ ability }) => ability))
+  const led = (context.companions ?? []).flatMap((companion) =>
+    (vsHoldingAt(loaded, context, companion)?.held() ?? []).flatMap(({ ability, name, facts }) => {
+      if (own.has(ability)) return []
+      const leading = (change: WeaponChange | StatChange) =>
+        change.scope === 'leading' && !change.option && !change.bearerOnly && reaches(change.units)
+      const weapons = (facts?.weaponChanges ?? []).filter(leading)
+      const stats = (facts?.statChanges ?? []).filter(leading)
+      return weapons.length || stats.length
+        ? [{ source: name, ability, weapons, stats, bearers: null, someBearers: [], piece: name, answers }]
+        : []
+    }),
+  )
+  return [...held, ...army, ...led]
 }
 
 /**

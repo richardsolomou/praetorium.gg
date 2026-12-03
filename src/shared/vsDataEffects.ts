@@ -777,7 +777,7 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
 
 /**
  * The weapon and characteristic changes the reading VS Data shows on a datasheet states (`shown`, else its `choices`) for
- * a rule's own unit and, as a Detachment rule, for the army's units, by the placement's tree: its default choice where
+ * a rule's own unit, for the unit its model leads and, as a Detachment rule, for the army's units, by the placement's tree: its default choice where
  * that holds under no condition, and each choice held under one of the rule's options alone. A choice under any other
  * condition holds only in play.
  * Paths to the same change are kept together as the units it reaches.
@@ -793,7 +793,7 @@ function shownChangesOf(combat: z.infer<typeof combatSchema>) {
     // A path answering no question reaches every unit, which no list of paths need say.
     if (kept.units) into.set(key, reaches ? { ...kept, units: [...kept.units, ...reaches] } : { ...change })
   }
-  for (const scope of ['own', 'army'] as const) {
+  for (const scope of ['own', 'leading', 'army'] as const) {
     const tree = combat.trees[combat.contexts[`${scope}.many.known`] ?? -1]
     for (const { reading, path } of tree ? pathsOf(tree) : []) {
       const read = combat.readings[reading]

@@ -34,9 +34,10 @@ export type CharacteristicChange = {
  */
 export type UnitKeywordPath = { has: string[]; lacks: string[] }
 
-/** Where a shown change holds: on the rule's own unit, or, from a Detachment rule, on the army's units it reaches. */
+/** Where a shown change holds: on the rule's own unit, on the unit its model leads, or on the army's units it reaches. */
 type ShownChangeScope = {
-  scope: 'own' | 'army'
+  /** The rule's own unit, the unit its model leads, or, from a Detachment rule, the army's units it reaches. */
+  scope: 'own' | 'leading' | 'army'
   /** The rule's named option the change holds under, as its combat choices name it; none where it always holds. */
   option?: string
   /** Only models with one of these keywords, or none of the excluded ones, take the change. */
