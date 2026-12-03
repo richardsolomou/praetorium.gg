@@ -170,8 +170,9 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, loaded
 
 /**
  * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree, each on the first group the map files
- * it under; null when it takes none, so a pick's own catalogue choices (an imported one's) arm the tree, or when a taken
- * choice has no catalogue option standing for it, so the tree can't follow the pick.
+ * it under; null when it takes none the map files, so a pick's own catalogue choices (an imported one's) arm the tree. A
+ * taken choice no catalogue option stands for leaves only its own place in the tree as the catalogue has it
+ * (`vsShellUnmapped`), so the rest of the loadout still arms it.
  */
 export function vsShellSpreads(
   shell: VsShell[string] | undefined,
@@ -182,15 +183,16 @@ export function vsShellSpreads(
     for (const [choice, count] of Object.entries(choices)) {
       if (count <= 0) continue
       const [key, optionId] = shell?.[option]?.[choice]?.[0] ?? []
-      if (!key || !optionId) return null
+      if (!key || !optionId) continue
       const group = (spreads[key] ??= {})
       group[optionId] = (group[optionId] ?? 0) + count
     }
   return Object.keys(spreads).length ? spreads : null
 }
 
-/** Red-first stub: replaced by the implementation. */
-export const vsShellUnmapped = (
-  _shell: VsShell[string] | undefined,
-  _options: VsPick['options'],
-): { option: string; choice: string }[] => []
+/** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellSpreads`). */
+export function vsShellUnmapped(shell: VsShell[string] | undefined, options: VsPick['options']): { option: string; choice: string }[] {
+  return Object.entries(options).flatMap(([option, choices]) =>
+    Object.entries(choices).flatMap(([choice, count]) => (count > 0 && !shell?.[option]?.[choice]?.[0] ? [{ option, choice }] : [])),
+  )
+}
