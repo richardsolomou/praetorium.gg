@@ -507,3 +507,29 @@ it('holds back a Battle-shock test or clear that names no trigger, or more than 
     ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
   ).toEqual([undefined, undefined, undefined])
 })
+
+it('keeps a save limited to some targets, models or weapons as a rule, not as every model’s save', () => {
+  const limited = [
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, targetKeywords: ['MONSTER'] },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, modelKeywords: ['CHARACTER'] },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weapon: 'lance' },
+  ]
+  expect(
+    limited.map((effect) => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 })).statChanges),
+  ).toEqual([undefined, undefined, undefined])
+})
+
+it('keeps a question about every model apart from one about any model', () => {
+  const faster = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'movement', add: 1 } }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [faster] }], default: 1 },
+        { choices: [], default: 0 },
+      ],
+      trees: [[{ ask: { everyModelHas: 'CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'own.many.known': 0 },
+    },
+  })
+  expect(facts.statChanges).toEqual([{ scope: 'own', kind: 'movement', add: 1, units: [{ has: [], lacks: [], every: ['CHARACTER'] }] }])
+})
