@@ -47,6 +47,8 @@ type AuthOptions = {
   ) => void | Promise<void>
   /** Called when a player adds a social sign-in to an account they already had. */
   captureSignInMethodAdded?: (userId: string, provider: SocialAuthProvider) => void | Promise<void>
+  /** Called when a provider callback's state is gone; `answered` when it repeated a native callback whose answer was kept. */
+  captureOAuthStateMissing?: (answered: boolean) => void | Promise<void>
   /** Called when a player connects an MCP client to their account or a connection is revoked. */
   captureMcpConnection?: (userId: string, event: McpConnectionEvent, properties: { client: string; write: boolean }) => void | Promise<void>
 }
@@ -336,6 +338,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         signedIn: async (context, userId) => {
           if (!createdAccounts.has(context.context)) await captureAuthentication(userId, 'account_signed_in', context)
         },
+        stateMissing: options.captureOAuthStateMissing,
       }),
       twoFactor({ issuer: 'Praetorium' }),
       // The OAuth provider signs its tokens with these keys and reads only the issuer from here.

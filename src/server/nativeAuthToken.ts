@@ -1,6 +1,6 @@
 import { hash } from 'node:crypto'
 import { constantTimeEqual } from 'better-auth/crypto'
-import type { AuthContext, GenericEndpointContext } from 'better-auth'
+import { getAuthStateVerificationIdentifier, type AuthContext, type GenericEndpointContext } from 'better-auth'
 import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api'
 import { setSessionCookie } from 'better-auth/cookies'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
@@ -16,6 +16,11 @@ const NULL_ORIGIN_ENDPOINTS = new Set(['/native-auth-token/exchange', '/native-a
 // Each of these signs its caller in or links a sign-in to them from a token alone, so no other site may post one.
 const SAME_ORIGIN_ENDPOINTS = new Set([...NULL_ORIGIN_ENDPOINTS, '/one-time-token/verify'])
 const PROVIDER_MINUTES = 10
+/** How long a browser that repeats the provider's callback is given the answer again; shorter than the exchange lives. */
+const ANSWER_MINUTES = 2
+/** How long a repeated callback waits for the first one, still asking the provider, to leave its answer. */
+const ANSWER_WAIT_MS = 5000
+const ANSWER_POLL_MS = 250
 const exchangeBody = z.object({
   id: z.string().min(32).max(128),
   token: z.string().min(32).max(128),
@@ -89,16 +94,77 @@ function pageReturn(baseURL: string, started: Started, answer: { id: string; tok
 type Options = {
   /** Called once a provider sign-in the shell asked for has a session, since no later hook sees one made here. */
   signedIn?: (context: GenericEndpointContext, userId: string) => Promise<void>
+  /**
+   * Called when a provider callback carries a state nothing waits for any more: `answered` when it repeated a callback
+   * the shell's answer was kept for, and otherwise it goes on to fail the site's own state check.
+   */
+  stateMissing?: (answered: boolean) => void | Promise<void>
 }
 
 /**
- * The provider's answer to what the shell started, or null for a callback the shell did not start. A sign-in gets its
- * session and a link its proof, each stored for the shell to collect; this browser is given neither.
+ * Where a callback's answer is kept, under the state and the provider's code together: the state alone shows in the
+ * provider's address, but only the browser the provider sent back holds the code.
+ */
+const answerKey = (state: string, code: string) => hash('sha256', `${state}\0${code}`, 'base64url')
+const answeredIdentifier = (key: string) => `native-auth-answer:${key}`
+/** Marks a callback still asking the provider, so only a repeat of one waits for its answer. */
+const answeringIdentifier = (key: string) => `native-auth-answering:${key}`
+
+async function keptAnswer(context: GenericEndpointContext, key: string) {
+  const kept = await context.context.internalAdapter.findVerificationValue(answeredIdentifier(key))
+  if (!kept || kept.expiresAt <= new Date()) return null
+  return symmetricDecrypt({ key: context.context.secret, data: kept.value })
+}
+
+/**
+ * The answer kept for a callback whose state is gone, or null for one the site started or nobody did. A repeat that
+ * arrives while the first callback is still asking the provider waits a few seconds for its answer.
+ */
+async function repeatedAnswer(context: GenericEndpointContext, state: string, key: string, options: Options) {
+  const internal = context.context.internalAdapter
+  const deadline = Date.now() + ANSWER_WAIT_MS
+  let answer = await keptAnswer(context, key)
+  while (!answer && Date.now() < deadline && (await internal.findVerificationValue(answeringIdentifier(key)))) {
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS))
+    answer = await keptAnswer(context, key)
+  }
+  if (answer || !(await internal.findVerificationValue(getAuthStateVerificationIdentifier(state)))) {
+    await Promise.resolve(options.stateMissing?.(Boolean(answer))).catch((error: unknown) =>
+      context.context.logger.error('Native callback analytics capture failed', error),
+    )
+  }
+  return answer
+}
+
+/**
+ * The provider's answer to what the shell started, or the answer it was already given when the browser repeats the
+ * callback, or null for a callback the shell did not start. A sign-in gets its session and a link its proof, each stored
+ * for the shell to collect; this browser is given neither.
+ *
+ * The answer is kept for a short while, so a browser that sends the same callback again, as an Android system browser
+ * can, is sent to the same page instead of failing on the state the first one consumed. It carries the exchange token,
+ * so it is stored encrypted; collecting a sign-in from it still needs the verifier only the shell holds.
  */
 async function answerShell(context: GenericEndpointContext, state: string, options: Options) {
-  const stored = await context.context.internalAdapter.consumeVerificationValue(startedIdentifier(state))
+  const internal = context.context.internalAdapter
+  const code: unknown = context.query?.code
+  const key = answerKey(state, typeof code === 'string' ? code : '')
+  const stored = await internal.consumeVerificationValue(startedIdentifier(state))
   const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-  if (!started) return null
+  if (!started) return repeatedAnswer(context, state, key, options)
+  const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
+  // Keeping the answer only serves a repeat, so a failure to keep it never fails this callback.
+  const keep = (identifier: string, value: () => Promise<string>) =>
+    value()
+      .then((data) => internal.createVerificationValue({ identifier, value: data, expiresAt }))
+      .catch((error: unknown) => context.context.logger.error('Native provider answer could not be kept', error))
+  await keep(answeringIdentifier(key), async () => '{}')
+  const answer = await answerStarted(context, started, options)
+  await keep(answeredIdentifier(key), () => symmetricEncrypt({ key: context.context.secret, data: answer }))
+  return answer
+}
+
+async function answerStarted(context: GenericEndpointContext, started: Started, options: Options) {
   const back = (answer: Parameters<typeof pageReturn>[2]) => pageReturn(context.context.baseURL, started, answer)
   const query = z
     .object({ code: z.string().optional(), device_id: z.string().optional(), user: z.string().optional() })
