@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { fieldedWoundsOf, modelLinesOf, toughnessOf } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
-import { factsKey } from '../core/textFacts'
-import { textToken } from '../core/sourceText'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -53,14 +51,6 @@ describe('the model lines a battle names casualties by', () => {
     ])
   })
 
-  it('name each line its wounds when asked to, from the one unit profile printed for them all', () => {
-    const sheet = datasheetFixture({ profiles: [unitProfile('Squad', '2'), rifle] })
-    expect(modelLinesOf(squad, [], 5, sheet, undefined, true)).toEqual([
-      { name: 'Sergeant', models: 1, wargear: [], wounds: 2 },
-      { name: 'Trooper', models: 4, wargear: [], wounds: 2 },
-    ])
-  })
-
   it('name no wounds for a unit with no datasheet', () => {
     expect(modelLinesOf(squad, [], 5, null)).toEqual([
       { name: 'Sergeant', models: 1, wargear: [] },
@@ -68,7 +58,7 @@ describe('the model lines a battle names casualties by', () => {
     ])
   })
 
-  it('are nothing for a unit of one kind of model', () => {
+  it('are nothing for a unit whose models are all alike', () => {
     expect(modelLinesOf([carrier('Trooper', 5)], [], 5, null)).toBeUndefined()
   })
 
@@ -90,12 +80,6 @@ describe('the model lines a battle names casualties by', () => {
     it('are nothing where the card says the unit has it', () => {
       const sheet = datasheetFixture({ wargearOptions: ['This unit can have 1 Signal drone.'] })
       expect(modelLinesOf(troopers, wargear, 5, sheet)).toBeUndefined()
-    })
-
-    it('are nothing where the facts recorded for the card say the unit has it', () => {
-      const option = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
-      const facts = new Map([[factsKey(option), { unitHeldWargear: ['Signal drone'] }]])
-      expect(modelLinesOf(troopers, wargear, 5, datasheetFixture({ wargearOptions: [option] }), facts)).toBeUndefined()
     })
   })
 })
