@@ -3,6 +3,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { changesTouching } from '../../core/catalogueChanges'
 import { historySince } from '../../core/catalogueHistory'
 import { app } from '../app'
+import { refuseArchivedRulesVersion } from '../archivedRulesVersion'
 import { playedArmiesPage } from '../playedArmiesPage'
 import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
@@ -678,6 +679,7 @@ export const saveUnitLoadout = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
+      await refuseArchivedRulesVersion(data.catalogueId)
       await app().service.rosterService.saveUnitLoadout(userId, data)
       captureMutation(userId, 'unit_loadout_saved')
       return null
