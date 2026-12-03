@@ -20,7 +20,8 @@ export const rosterConversionRecordSchema = z.object({
     units: z.array(z.object({ name })).max(1_000),
     enhancements: z.array(atPick).max(1_000),
     detachments: z.array(z.object({ id: z.string().min(1).max(200), name })).max(20),
-    warlord: atPick.nullable(),
+    /** Whether the Warlord's unit is gone, a saved choice on it is, or its unit can no longer be the Warlord. */
+    warlord: atPick.extend({ cause: z.enum(['unit-retired', 'choice-retired', 'not-eligible']) }).nullable(),
   }),
 })
 export type RosterConversionRecord = z.infer<typeof rosterConversionRecordSchema>

@@ -30,15 +30,23 @@ const currentDetachmentsOf = new Map<string, string[]>()
 for (const [id, vsId] of vsDetachmentIds)
   if (!catalogueEditionId(id)) currentDetachmentsOf.set(vsId, [...(currentDetachmentsOf.get(vsId) ?? []), id])
 
+/** The VS Data Detachment a current Detachment ID is, for the gate to show which chapter's copy a list moved to. */
+export const vsDetachmentOf = (id: string) => vsDetachmentIds.find(([key]) => key === id)?.[1]
+
 /**
  * A stored Detachment on a retired rules version, read as the one the current book offers that is the same VS Data
  * Detachment; one the map cannot place keeps its stored ID, for pricing to report. The map keys a retired ID under its own
- * rules version, another retired one, or bare, so all of them count when its own version has none.
+ * rules version, another retired one, or bare, and may name a chapter's Detachment as the Space Marines one there, so every
+ * key counts when its own version's places none the book offers.
  */
 function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
+  const offeredOf = (vsIds: readonly string[]) =>
+    new Set(vsIds.flatMap((vsId) => currentDetachmentsOf.get(vsId) ?? []).filter((key) => offered.has(key)))
   const own = vsDetachmentIds.find(([key]) => key === `${edition}~${id}`)?.[1]
-  const vsIds = own ? [own] : vsDetachmentIds.flatMap(([key, vsId]) => (key === id || key.endsWith(`~${id}`) ? [vsId] : []))
-  const current = new Set(vsIds.flatMap((vsId) => currentDetachmentsOf.get(vsId) ?? []).filter((key) => offered.has(key)))
+  const fromOwn = offeredOf(own ? [own] : [])
+  const current = fromOwn.size
+    ? fromOwn
+    : offeredOf(vsDetachmentIds.flatMap(([key, vsId]) => (key === id || key.endsWith(`~${id}`) ? [vsId] : [])))
   return current.size === 1 ? [...current][0]! : id
 }
 
@@ -70,6 +78,7 @@ function bridgedEnhancements(pick: RosterPick, edition: string, unit: PricedUnit
   return changed ? { ...pick, choices } : pick
 }
 
+/** Each pick the current rules cannot field as converted, and whether its unit is gone or only a saved choice on it. */
 function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
   const built = new Set(price.units.map((unit) => unit.key))
   const changed = new Set(
@@ -77,7 +86,11 @@ function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
       'unavailable' in error && Array.isArray(error.unavailable) ? error.unavailable.map((problem) => problem.pickIndex) : [],
     ),
   )
-  return new Set(picks.flatMap((_pick, index) => (!built.has(index) || changed.has(index) ? [index] : [])))
+  return new Map(
+    picks.flatMap((_pick, index) =>
+      !built.has(index) ? [[index, 'unit-retired'] as const] : changed.has(index) ? [[index, 'choice-retired'] as const] : [],
+    ),
+  )
 }
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
@@ -144,17 +157,25 @@ export function convertRetiredList<T extends StoredList>(
     dispositionBefore: stored.disposition,
     dispositionAfter: converted.disposition,
     repick: {
-      units: [...unavailable].map((index) => ({ name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId })),
+      units: [...unavailable.keys()].map((index) => ({ name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId })),
       enhancements: lostEnhancements,
-      detachments: detachmentIds.flatMap((id, at) =>
-        purchased.has(id)
-          ? []
-          : [{ id, name: before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ?? id }],
-      ),
-      warlord: warlord && !warlordOf(final) ? { pick: warlord.key, name: warlord.name } : null,
+      detachments: [
+        ...detachmentIds.flatMap((id, at) =>
+          purchased.has(id)
+            ? []
+            : [{ id, name: before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ?? id }],
+        ),
+        ...(borrowedDetachmentId && before.borrowedDetachment && !final.borrowedDetachment
+          ? [{ id: borrowedDetachmentId, name: before.borrowedDetachment }]
+          : []),
+      ],
+      warlord:
+        warlord && !warlordOf(final)
+          ? { pick: warlord.key, name: warlord.name, cause: unavailable.get(warlord.key) ?? 'not-eligible' }
+          : null,
     },
   }
-  return { list: converted, record, unavailable: [...unavailable] }
+  return { list: converted, record, unavailable: [...unavailable.keys()] }
 }
 
 export type RosterConversions = z.input<typeof rosterConversionsSchema>
