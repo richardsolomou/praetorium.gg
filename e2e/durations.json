@@ -169,7 +169,7 @@
   "combat-service.spec.ts › a full roster matrix batches projections and uses the server without browser scoring": 8.2,
   "combat-service.spec.ts › unit estimates run on the server across reloads and fall back locally when it is unavailable": 10.4,
   "custodes-codex.spec.ts › Custodes codex presentation": 23.5,
-  "custodes-codex.spec.ts › faction index cards and logo tooltips work with touch": 4.7,
+  "custodes-codex.spec.ts › faction index cards work with touch": 4.7,
   "datasheet-keywords.spec.ts › arkanyst-evaluator explains Overcharge": 5.2,
   "datasheet-keywords.spec.ts › basilisk explains Indirect Fire": 6.2,
   "datasheet-keywords.spec.ts › culexus-assassin explains Psychic Assassin": 5.3,

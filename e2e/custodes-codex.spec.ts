@@ -1,5 +1,5 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { retryUntilVisible, visitorSetup, chooseFaction, PHONE, desktopContext } from './account'
+import { visitorSetup, chooseFaction, PHONE, desktopContext } from './account'
 import { expect, test, type Locator, type Page } from './test'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
@@ -116,23 +116,16 @@ async function expectLoadout(page: Page) {
   await expect(page.getByText('Invulnerable save', { exact: true })).toBeVisible()
 }
 
-test('faction index cards and logo tooltips work with touch', async ({ browser }) => {
+test('faction index cards work with touch', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   await page.goto('/factions')
   const row = page.locator('[data-faction="Adeptus Custodes"]')
   await row.scrollIntoViewIfNeeded()
-  await expect(row).toContainText('3 rules versions')
+  await expect(row).not.toContainText('rules versions')
   await row.getByRole('link').first().tap()
   await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
-  await retryUntilVisible(page.getByRole('option').first(), () => page.getByRole('combobox', { name: 'Rules version' }).tap())
-  await screenshot(page, 'custodes-faction-versions-phone.png')
-  await page.getByRole('option', { name: /Custodes codex · 17 Oct 2026/ }).tap()
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/custodes-codex-2026-10-17$/)
-  await page.locator('[data-rules-version]').tap()
-  await expect(page.getByRole('tooltip')).toContainText('Archived Custodes codex · 17 Oct 2026')
-  await expect(page.getByRole('tooltip').locator('[data-rules-status="archived"]')).toHaveCSS('width', '72px')
-  await screenshot(page, 'custodes-touch-tooltip.png')
+  await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
   await expectNoHorizontalOverflow(page.locator('body'))
   await page.goto('/factions/adeptus-custodes/rules/unknown-version')
   await expect(page.getByRole('heading', { name: 'Not in the current data', exact: true })).toBeVisible()

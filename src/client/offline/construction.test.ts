@@ -6,6 +6,7 @@ import type { OfflineConstructionBase, OfflineConstructionSource } from '../../c
 import { calculateRosterAssessment } from '../../shared/pricing'
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
+import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
@@ -225,7 +226,7 @@ it('refuses unavailable codexes offline instead of reading base rules or request
   vi.stubGlobal('navigator', { onLine: false })
   const online = vi.fn()
   await expect(constructionRead('unitBattleDetails', { catalogueId: 'missing~cat', entryIds: [] }, online, 'missing~cat')).rejects.toThrow(
-    'Download this army',
+    RetiredRulesVersion,
   )
   expect(online).not.toHaveBeenCalled()
 })
