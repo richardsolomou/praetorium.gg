@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { frozenArmyRulesSchema } from '../core/commands'
-import { frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
+import { frozenArmyRules, frozenDetachmentRules, retiredFieldedCatalogueId } from './frozenArmyRules'
 
 type Arguments = Parameters<typeof frozenArmyRules>
 const faction = {
@@ -44,4 +44,18 @@ it('names a Stratagem by its VS Data ID only where its card was found', () => {
 
 it('reads a frozen army’s core Stratagems apart from its Detachment’s', () => {
   expect(frozenDetachmentRules(frozen).core).toEqual([reroll])
+})
+
+const RETIRED = new Set(['marine-points-1013', 'custodes-11e'])
+
+it('leaves an army fielded on the current rules version under its version’s own ID unfrozen', () => {
+  expect(retiredFieldedCatalogueId('mfm-1-6~1f19-6509-d906-ca10', 1_792_067_002_000, RETIRED)).toBeNull()
+})
+
+it('freezes an army a plain book ID fielded before its rules version retired, on that version', () => {
+  expect(retiredFieldedCatalogueId('1f19-6509-d906-ca10', 1_792_067_001_999, RETIRED)).toBe('marine-points-1013~1f19-6509-d906-ca10')
+})
+
+it('leaves an army a plain book ID fielded on the current rules version unfrozen', () => {
+  expect(retiredFieldedCatalogueId('1f19-6509-d906-ca10', 1_792_067_002_000, RETIRED)).toBeNull()
 })

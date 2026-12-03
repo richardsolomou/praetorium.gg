@@ -885,7 +885,7 @@ describe('frozen armies', () => {
       payload: JSON.stringify({
         id: 'battle',
         token: 'battle-token',
-        userId: 'host',
+        userId: 'user-of-session-1',
         allyIds: [],
         opponentIds: ['opponent'],
         initialCommands,
@@ -898,9 +898,14 @@ describe('frozen armies', () => {
       ) as {
         changed: boolean
       }
-    const stored = () =>
-      JSON.parse(host.call(host.operator, (ctx) => ctx.db.commands.key.find(JSON.stringify(['battle', 1]))!.body)) as typeof army
-    return { freeze, stored }
+    const body = () => host.call(host.operator, (ctx) => ctx.db.commands.key.find(JSON.stringify(['battle', 1]))!.body)
+    const stored = () => JSON.parse(body()) as typeof army
+    const watched = () => {
+      host.call(player('session-1'), (ctx) => module.onConnect(ctx, {}))
+      host.call(player('session-1'), (ctx) => module.watchBattle(ctx, { battleId: 'battle' }))
+      return () => module.myBattleRuleSignals(host.test.viewContext(player('session-1')))
+    }
+    return { freeze, stored, body, watched }
   }
 
   it('keeps the frozen rules on the army its battle fielded', () => {
@@ -912,7 +917,16 @@ describe('frozen armies', () => {
   it('leaves an army already frozen as it was', () => {
     const battle = setup()
     battle.freeze()
-    expect(battle.freeze({ ...FROZEN, dataslate: 'later' }).changed).toBe(false)
+    const first = battle.body()
+    battle.freeze({ ...FROZEN, dataslate: 'later' })
+    expect(battle.body()).toBe(first)
+  })
+
+  it('tells a screen watching the battle that its army froze, though no command was added', () => {
+    const battle = setup()
+    const signals = battle.watched()
+    battle.freeze()
+    expect(signals()).toEqual([{ battleId: 'battle', frozen: 1 }])
   })
 
   it('refuses frozen rules a player sends with their army', () => {

@@ -185,6 +185,7 @@ it.each(['product', 'battle'] as const)('recovers a %s subscription after socket
       mySession: signal,
       myBattleSignals: signal,
       myScoringDraftSignals: signal,
+      myBattleRuleSignals: signal,
       myProductSignals: signal,
       myAdminSignals: signal,
       publicProductSignals: signal,
@@ -241,6 +242,7 @@ function apply(rows: { product?: { scope: string; revision: bigint }[]; battle?:
     mySession: table(),
     myBattleSignals: table(rows.battle),
     myScoringDraftSignals: table(),
+    myBattleRuleSignals: table(),
     myProductSignals: table(rows.product),
     myAdminSignals: table(),
     publicProductSignals: table(),
@@ -377,6 +379,20 @@ it('refetches the battle its signal names once this device’s command has gone 
   answer()
   await sending
   expect(calls).toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
+})
+
+it('refetches an open battle whose army froze in place, which adds no command to signal', async () => {
+  vi.stubGlobal('fetch', issued('battle-id'))
+  mocks.getQueryData.mockReturnValue({ kind: 'battle', view: { seq: 7 } })
+  useSpacetimeLiveBattle('battle-token')
+  mount()
+  await vi.advanceTimersByTimeAsync(0)
+  const db = apply({ battle: [{ battleId: 'battle-id', seq: 7 }] })
+  mocks.invalidateQueries.mockClear()
+  const updated = db.myBattleRuleSignals.onUpdate.mock.calls[0]![0] as (context: unknown, old: unknown, row: unknown) => void
+  updated({}, { battleId: 'battle-id', frozen: 0 }, { battleId: 'battle-id', frozen: 1 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.invalidateQueries.mock.calls).toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
 })
 
 it('asks for an open battle again when its signal leaves, as it does when the battle is deleted', async () => {
