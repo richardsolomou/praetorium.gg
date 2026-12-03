@@ -443,7 +443,10 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
   return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
-function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue) {
+/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
+type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
+
+function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
@@ -1040,7 +1043,7 @@ function calculateRoster(
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
-  const savedChanges = [
+  const savedChanges: SavedChange[] = [
     ...savedSelectionErrors(data, picked, loaded),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
@@ -1144,7 +1147,7 @@ function calculateRoster(
     )
   // A saved selection the data no longer defines is reported once, with its reset, rather than again as a rule not checked.
   const resetNotes = new Set(
-    savedChanges.flatMap((change: { unavailable?: readonly UnavailableSelection[] }) =>
+    savedChanges.flatMap((change) =>
       (change.unavailable ?? []).flatMap((problem) =>
         [problem.optionId, problem.key?.split('/').at(-1)].flatMap((id) => (id ? [unknownSelectionNote(id)] : [])),
       ),

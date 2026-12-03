@@ -1,4 +1,4 @@
-import { type ComponentProps, memo } from 'react'
+import { type ComponentProps, Fragment, memo, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import type { AttachmentRow } from '../../../core/attachmentRows'
 import { remember } from '../../../core/collections'
@@ -204,9 +204,13 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   })
   const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
   const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
-  const listRow = (members: RosterCard[]) =>
-    members.length === 1 && members[0]!.unavailable ? (
-      renderCard(members[0]!)
+  // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.
+  const listRow = (members: RosterCard[]): ReactNode =>
+    members[0]!.unavailable ? (
+      <Fragment key={members[0]!.key}>
+        {renderCard(members[0]!)}
+        {members.length > 1 ? listRow(members.slice(1)) : null}
+      </Fragment>
     ) : (
       <MarkedRow
         key={members[0]!.key}
