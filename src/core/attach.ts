@@ -347,14 +347,15 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
-  // A claim that only adds hosts stays with the catalogue's associations, which already give them.
-  const upgrades = ('holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)).filter(
-    ({ claim }) => claim.replaces || claim.bearerKeywords,
-  )
-  if (!associated) {
-    const merged = remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
-    return upgrades.length ? withUpgradeClaims(merged, upgrades) : merged
-  }
+  const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
+  const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
+  // A claim that only adds hosts gives them in the bearer's own role where it is a VS pick's held rule, as an Enhancement's
+  // (Kaptin's Hat, Murdermind), since no catalogue association gives them once the catalogue is gone; any role the rule
+  // names is not applied yet (#2700). A catalogue tree's stays with its associations, which give them.
+  const added =
+    'holds' in selection ? claims.filter(({ claim }) => !claim.replaces && !claim.bearerKeywords).flatMap(({ claim }) => claim.names) : []
+  const settled = (merged: Attachment | null) => withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added)
+  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts)))
   const merged = withVsData(
     {
       kind: attachment?.kind ?? associated.kind,
@@ -366,7 +367,13 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
     vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
     hosts,
   )
-  return upgrades.length ? withUpgradeClaims(merged, upgrades) : merged
+  return settled(merged)
+}
+
+/** The attachment with the hosts held rules add in its own role, each once; a unit that joins none takes the Leader role. */
+function withAddedHosts(read: Attachment | null, added: readonly string[]): Attachment | null {
+  if (!added.length) return read
+  return { ...(read ?? { kind: 'leader' }), targets: uniqueNormalizedNames([...(read?.targets ?? []), ...added]) }
 }
 
 /**
