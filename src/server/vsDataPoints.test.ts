@@ -116,7 +116,9 @@ describe('a base rules version still in preview', () => {
   beforeEach(() => {
     const file = path.join(root, 'composition.json')
     const composition = JSON.parse(fs.readFileSync(file, 'utf8'))
-    for (const entry of composition.editions) if (entry.base) entry.edition.status = 'preview'
+    // A schema-valid preview: never the default, its release history ending in preview.
+    for (const entry of composition.editions)
+      if (entry.base) Object.assign(entry.edition, { status: 'preview', default: false, releases: [{ at: 1, status: 'preview' }] })
     fs.writeFileSync(file, JSON.stringify(composition))
   })
 
