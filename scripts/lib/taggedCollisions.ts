@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { nameOf } from '../../src/core/catalogue'
+import { targetOf } from '../../src/core/catalogue'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { editionDirectory, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
@@ -12,6 +12,8 @@ const frozenNames: Record<string, string[] | undefined> = rawDatasheetNames.name
 /**
  * Every rules version of a catalogue snapshot as `taggedCollisions` reads it: a datasheet's name from the version's
  * catalogue, else as `datasheet-names.json` froze it, and a unit ID through its release's replacements, as lists read it.
+ * It reads more than lists do (custodes-11e through the release it folds into, though that gives it no roster, and unit
+ * IDs no release defines), so it can only refuse a collision no list reads, never admit one.
  */
 export function collisionVersions(directory: string) {
   const composition = readCatalogueComposition(directory)
@@ -25,11 +27,13 @@ export function collisionVersions(directory: string) {
     const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
     return {
       version,
+      // Not `nameOf`, which falls back to the ID: a datasheet named nowhere in the catalogue reads its frozen name.
       name: (datasheet: string) => {
         const definition = index.definitions.get(datasheet)
-        return definition
-          ? nameOf(definition, index.definitions)
-          : (frozenNames[`${version}~${datasheet}`] ?? frozenNames[datasheet])?.join(' ')
+        return (
+          (definition && (definition.name ?? targetOf(definition, index.definitions).name)) ??
+          (frozenNames[`${version}~${datasheet}`] ?? frozenNames[datasheet])?.join(' ')
+        )
       },
       current: (unit: string) => definitions.current(unit),
     }

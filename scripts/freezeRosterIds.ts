@@ -499,7 +499,8 @@ const stripped = (key: string) => key.slice(key.indexOf('~') + 1)
 /**
  * A colliding key this run would add is left out, until leaving keys out exposes no new collision: a rules version's
  * dropped key falls back to the bare one, which can collide in turn. An already frozen key can't be left out, so a
- * collision through one stops the run below, before anything is written.
+ * collision through one stops the run below, before anything is written. A key left out in an early pass stays out even
+ * if a later one would have cleared its collision: it shows among the IDs without a match, and no colliding key is kept.
  */
 const refused = new Set<string>()
 for (;;) {
