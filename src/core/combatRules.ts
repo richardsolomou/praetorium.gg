@@ -242,6 +242,12 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
   }
 }
 
+/** The wounds a choice labelled "1–6 wounds remaining" holds for, as its range. */
+export function woundsRemainingRange(label: string) {
+  const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
+  return range ? { min: Number(range[1]), max: Number(range[2]) } : null
+}
+
 /**
  * How each rule with a "1-6 wounds remaining" choice starts for a unit whose health a battle records. Only a lone model
  * has one wounds count to read, so a squad keeps the rule's default.
@@ -255,8 +261,8 @@ export function combatDamageStateSelections(
   return Object.fromEntries(
     rules.flatMap((rule) => {
       const states = combatRuleChoices(rule).flatMap(({ label }, index) => {
-        const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
-        return range ? [{ selection: index + 1, min: Number(range[1]), max: Number(range[2]) }] : []
+        const range = woundsRemainingRange(label)
+        return range ? [{ selection: index + 1, ...range }] : []
       })
       return states.length ? [[rule.id, states.find(({ min, max }) => left >= min && left <= max)?.selection ?? 0]] : []
     }),

@@ -207,6 +207,22 @@ export function unitPointsAddUp(record: RosterConversionRecord, before: Price, a
   return change === record.pointsAfter - record.pointsBefore
 }
 
+/**
+ * The Enhancements a unit held before the move and lost, each by the name the price gave it. An option with no name of its
+ * own is priced under its ID, which is stored as no name: catalogue IDs are hex, so no real name equals one.
+ */
+export function lostEnhancementsOf(pick: number, before: PricedUnit | undefined, after: PricedUnit | undefined) {
+  const kept = new Set(after?.enhancements ?? [])
+  const optionIds = new Set(before?.choices.flatMap((choice) => choice.options.map((option) => option.id)) ?? [])
+  return (before?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick, ...(optionIds.has(name) ? {} : { name }) }))
+}
+
+/** A Detachment the list has to choose again, named as priced unless the price could name it only by one of its IDs. */
+export const detachmentToRepick = (id: string, storedId: string, name: string | undefined) => ({
+  id,
+  ...(name && name !== id && name !== storedId ? { name } : {}),
+})
+
 /** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
 function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {
   const stored = before?.toggles.find((candidate) => candidate.name === 'Warlord' && candidate.selected)
@@ -263,45 +279,51 @@ export function convertRetiredList<T extends StoredList>(
   const final = disposition === stored.disposition ? after : price(converted)!
 
   const unitAfter = (index: number) => final.units.find((unit) => unit.key === index)
-  const lostEnhancements = stored.picks.flatMap((_pick, index) => {
-    const kept = new Set(unitAfter(index)?.enhancements ?? [])
-    return (beforeUnits[index]?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick: index, name }))
-  })
+  const lostEnhancements = stored.picks.flatMap((_pick, index) => lostEnhancementsOf(index, beforeUnits[index], unitAfter(index)))
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
+  // A name the retired rules cannot give is left out rather than stood in for by an ID, which the notice would print;
+  // the notice names such a unit from the list's current price instead.
+  const named = (name: string | undefined) => (name ? { name } : {})
+  // A unit the price could only name by its entry ID has no name to store.
+  const unitNamed = (unit: PricedUnit | undefined) => named(unit && !unit.unnamed ? unit.name : undefined)
   const atPicks = (indices: readonly number[]) =>
-    indices.flatMap((index) =>
-      unavailable.has(index) ? [] : [{ pick: index, name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId }],
-    )
+    indices.flatMap((index) => (unavailable.has(index) ? [] : [{ pick: index, ...unitNamed(beforeUnits[index]) }]))
   const record: RosterConversionRecord = {
     pointsBefore: before.points,
     pointsAfter: final.points,
     dispositionBefore: stored.disposition,
     dispositionAfter: converted.disposition,
     repick: {
-      units: [...unavailable.keys()].map((index) => ({ name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId })),
+      units: [...unavailable.keys()].map((index) => ({ entryId: stored.picks[index]!.entryId, ...unitNamed(beforeUnits[index]) })),
       enhancements: lostEnhancements,
       wargear: atPicks(defaults.changed),
       detachments: [
         ...detachmentIds.flatMap((id, at) =>
           purchased.has(id)
             ? []
-            : [{ id, name: before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ?? id }],
+            : [
+                detachmentToRepick(
+                  id,
+                  stored.detachmentIds[at]!,
+                  before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name,
+                ),
+              ],
         ),
         ...(borrowedDetachmentId && before.borrowedDetachment && !final.borrowedDetachment
-          ? [{ id: borrowedDetachmentId, name: before.borrowedDetachment }]
+          ? [detachmentToRepick(borrowedDetachmentId, stored.borrowedDetachmentId!, before.borrowedDetachment)]
           : []),
       ],
       warlord:
         warlord && !warlordOf(final)
-          ? { pick: warlord.key, name: warlord.name, cause: unavailable.get(warlord.key) ?? 'not-eligible' }
+          ? { pick: warlord.key, ...unitNamed(warlord), cause: unavailable.get(warlord.key) ?? 'not-eligible' }
           : null,
     },
     points: stored.picks.flatMap((_pick, index) => {
       const was = beforeUnits[index]
       const now = unitAfter(index)
       return was && now && !unavailable.has(index) && was.points !== now.points
-        ? [{ pick: index, name: was.name, models: now.size.models, before: was.points, after: now.points }]
+        ? [{ pick: index, ...unitNamed(was), models: now.size.models, before: was.points, after: now.points }]
         : []
     }),
     carried: atPicks(defaults.carried),

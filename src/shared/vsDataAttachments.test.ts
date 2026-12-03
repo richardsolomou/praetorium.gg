@@ -107,6 +107,40 @@ describe('VS Data attachments joined to the catalogue', () => {
   })
 })
 
+describe("VS Data's hosts that depend on a Leader's own wargear", () => {
+  const gated = linksOf(
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        unit: { 'test.champion': unit('Champion'), 'test.strike': unit('Strike Squad'), 'test.paladins': unit('Paladin Squad') },
+        wargear: { 'test.champion.armour': record('Terminator Armour', {}) },
+        attachment: {
+          'test.champion': record('Champion', {
+            unit: 'test.champion',
+            conditional: [
+              { role: 'leads', units: ['test.strike'], when: { withoutWargear: ['test.champion.armour'] } },
+              { role: 'leads', units: ['test.paladins'], when: { withWargear: ['test.champion.armour'] } },
+            ],
+          }),
+        },
+      },
+    }),
+    { units: { champion: 'test.champion', strike: 'test.strike', paladins: 'test.paladins' }, detachments: {} },
+    null,
+    (entryId) => ({ strike: 'Strike Squad', paladins: 'Paladin Squad' })[entryId],
+  )
+
+  it('reads the wargear a host needs or excludes by the names the catalogue gives it', () => {
+    expect(gated.attachments.champion?.conditional).toEqual([
+      { kind: 'leader', targets: ['Strike Squad'], withoutWargear: ['Terminator Armour'] },
+      { kind: 'leader', targets: ['Paladin Squad'], wargear: ['Terminator Armour'] },
+    ])
+  })
+})
+
 describe("VS Data's attachment rules joined to the catalogue", () => {
   const keyed = (name: string, keywords: string[]) => record(name, { faction: 'test', keywords, sizes: [1] })
   const rules = linksOf(

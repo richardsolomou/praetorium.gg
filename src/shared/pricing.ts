@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentErrors, attachmentPartyOf, inArmy } from '../core/attach'
+import { armyIds, attachmentErrors, attachmentPartyOf, carriedNamesOf, inArmy } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
@@ -96,9 +96,10 @@ import {
   vsDataPlaces,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
-import { combatFactsIn, grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
+import { grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
@@ -150,7 +151,9 @@ function rosterForces(
     const entry = loaded.index.definitions.get(wanted.entryId)
     const vsUnit = built.vs && vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)
     const vsName = vsUnit && vsUnitName(vsUnit)
-    return [{ key, entryId: wanted.entryId, name: entry?.name ?? vsName ?? wanted.entryId, source, ...built }]
+    const named = entry?.name ?? vsName
+    // A unit with no name of its own is named by its entry ID, and says so, so nothing stores or shows that as its name.
+    return [{ key, entryId: wanted.entryId, name: named ?? wanted.entryId, ...(named ? {} : { unnamed: true as const }), source, ...built }]
   })
   // Each pick is built without the others, so a Warlord it must hold only while no other unit of its kind does, as a
   // SUPREME COMMANDER, reads as required beside one that already holds it; asked again beside the Warlord, it is not.
@@ -1313,7 +1316,9 @@ function calculateRoster(
                   }
                 : vsDataEnhancement(option.id)
               const detachment = filed?.detachment ?? enhancementDetachment(option.id, option.name, byVsDataIdFor(unit))
-              const combat = description === null ? undefined : combatFactsIn(description, loaded.index.textFacts)
+              // An option known by its VS Data record reads its combat through that record, never another its words join.
+              const combat =
+                description === null ? undefined : vsRuleCombatOf(loaded, filed ? `ability:${filed.vsDataId}` : undefined, description)
               const reminder = description === null ? undefined : reminderIn(description, loaded.index.textFacts)
               return {
                 ...option,
@@ -1436,11 +1441,14 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords) }
+      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
+      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried) }
       return {
         key: unit.key,
         entryId: unit.entryId,
         name: unit.name,
+        ...(unit.unnamed ? { unnamed: true as const } : {}),
         points: unitPoints.get(unit.key) ?? 0,
         size: {
           min: unit.size.min,

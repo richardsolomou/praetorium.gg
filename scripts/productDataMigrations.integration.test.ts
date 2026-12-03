@@ -153,7 +153,15 @@ it.skipIf(!existsSync(cli))(
       expect(await store.syncRoster(queued)).toEqual(saved)
       expect(saved).toEqual({ outcome: 'applied', version: 3, deleted: false, lifecycle: null })
       expect(await store.saveRoster({ ...fields, picks: '[]', now: 4 })).toBe('locked')
-      const repick = { units: [], enhancements: [], wargear: [], detachments: [], warlord: null }
+      // Names the retired rules could not give are left out, for units, Enhancements, wargear, Detachments, the Warlord and points.
+      const repick = {
+        units: [{ entryId: 'retired-datasheet' }],
+        enhancements: [{ pick: 0 }],
+        wargear: [{ pick: 0 }],
+        detachments: [{ id: 'first' }],
+        warlord: { pick: 0, cause: 'not-eligible' as const },
+      }
+      const points = [{ pick: 0, models: 1, before: 100, after: 110 }]
       const conversion = {
         rosterId: 'current',
         userId: 'migration-owner',
@@ -163,10 +171,20 @@ it.skipIf(!existsSync(cli))(
         borrowedDetachmentId: null,
         disposition: null,
         picks: '[]',
-        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick, points: [], carried: [] },
+        record: {
+          pointsBefore: 0,
+          pointsAfter: 0,
+          dispositionBefore: null,
+          dispositionAfter: null,
+          repick,
+          points,
+          carried: [{ pick: 0 }],
+        },
       }
       const connection = { url, database, token: identity.token }
       expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 1, skipped: 0 })
+      // The owner reads the record back as it was sent, with no name made up for what had none.
+      expect(await store.rosterConversion('current', 'migration-owner')).toMatchObject({ repick, points, carried: [{ pick: 0 }] })
       // The converted list has a new version, so the same read cannot write it twice.
       expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 0, skipped: 1 })
     } finally {

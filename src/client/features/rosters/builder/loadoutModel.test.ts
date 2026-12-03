@@ -149,6 +149,99 @@ it('counts each weapon a bundle holds, as a tank with a flamer and a pair of fla
   expect(viewedWeapons(unit, profiles, profiles).ranged.map((profile) => profile.count)).toEqual([3])
 })
 
+it('leaves out a default its card replaced though the equipped profiles still hold it', () => {
+  // A VS pick whose choices can't arm its catalogue tree equips the tree's default loadout.
+  const tempestor: LoadoutModel = {
+    name: 'Tempestor Aquilon',
+    fixed: [{ name: 'Sentry flamer', count: 0 }],
+    members: [{ id: 'tempestor', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'sentry', optionId: 'volley-gun', name: 'Sentry hot‐shot volley gun' }],
+  }
+  const unit = {
+    models: [tempestor],
+    choices: [{ ...choice([option('volley-gun', 1, 1)], 1, true), key: 'sentry' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const flamer = weapon('Sentry flamer', 'Ranged Weapons')
+
+  expect(
+    viewedWeapons(unit, [flamer, weapon('Sentry hot-shot volley gun', 'Ranged Weapons')], [flamer]).ranged.map(({ name }) => name),
+  ).toEqual(['Sentry hot-shot volley gun'])
+})
+
+it('leaves out a replaced default the equipped profiles spell the datasheet way', () => {
+  const captain: LoadoutModel = {
+    name: 'Captain',
+    fixed: [{ name: 'Chainsword', count: 0 }],
+    members: [{ id: 'captain', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'melee', optionId: 'fist', name: 'Power fist' }],
+  }
+  const unit = {
+    models: [captain],
+    choices: [{ ...choice([option('fist', 1, 1)], 1, true), key: 'melee' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const fist = weapon('Power fist', 'Melee Weapons')
+  const chainsword = weapon('Astartes Chainsword', 'Melee Weapons')
+
+  expect(
+    viewedWeapons(unit, [fist, chainsword], [chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Power fist'])
+})
+
+it('keeps a replaced default a taken option holds again, under the datasheet spelling', () => {
+  // The Chaplain Venerable Dreadnought swaps its storm bolter and combat weapon for a heavy flamer and a combat weapon.
+  const dreadnought: LoadoutModel = {
+    name: 'Dreadnought',
+    fixed: [{ name: 'Dreadnought combat weapon', count: 0 }],
+    members: [{ id: 'dreadnought', choiceKey: null, baseCount: 1 }],
+    rows: [
+      {
+        choiceKey: 'arm',
+        optionId: 'flamer',
+        name: 'Heavy flamer and Dreadnought combat weapon',
+        pieces: ['Heavy flamer', 'Dreadnought combat weapon'],
+      },
+    ],
+  }
+  const unit = {
+    models: [dreadnought],
+    choices: [{ ...choice([option('flamer', 1, 1)], 1, true), key: 'arm' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const fist = weapon('Dreadnought Fist', 'Melee Weapons')
+
+  expect(
+    viewedWeapons(unit, [weapon('Heavy flamer', 'Ranged Weapons'), fist], [fist])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Dreadnought Fist'])
+})
+
+it('keeps an equipped weapon no card holds though another card offers it as an untaken option', () => {
+  const veteran: LoadoutModel = {
+    name: 'Veteran',
+    fixed: [{ name: 'Bolt pistol' }],
+    members: [{ id: 'veteran', choiceKey: null, baseCount: 4 }],
+    rows: [{ choiceKey: 'melee', optionId: 'chainsword', name: 'Chainsword' }],
+  }
+  const unit = {
+    models: [veteran],
+    choices: [{ ...choice([option('chainsword', 0, 1)], 1, true), key: 'melee' }],
+    size: { min: 5, max: 5, models: 5, resizable: false },
+  }
+  const pistol = weapon('Bolt pistol', 'Ranged Weapons')
+  const chainsword = { ...weapon('Chainsword', 'Melee Weapons'), count: 1 }
+
+  expect(
+    viewedWeapons(unit, [pistol, chainsword], [pistol, chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Chainsword'])
+})
+
 describe('a choice labelled with its place on the model', () => {
   const read = (picked: VsRosterUnit, models: number) => {
     const unit = {

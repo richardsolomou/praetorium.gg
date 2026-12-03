@@ -416,13 +416,22 @@ const rosterSchema = z.strictObject({
     .min(1)
     .optional(),
 })
-const attachmentSchema = z.strictObject({
-  units: z.array(z.string().min(1)).min(1).optional(),
-  requiresLeader: z.literal(true).optional(),
-  substitutes: z.array(z.string().min(1)).min(1).optional(),
-  replaces: z.literal(true).optional(),
-  bearerKeywords: selectors.optional(),
-})
+const attachmentSchema = z
+  .strictObject({
+    units: z.array(z.string().min(1)).min(1).optional(),
+    requiresLeader: z.literal(true).optional(),
+    substitutes: z.array(z.string().min(1)).min(1).optional(),
+    replaces: z.literal(true).optional(),
+    bearerKeywords: selectors.optional(),
+    // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
+    role: z.enum(['leads', 'supports']).optional(),
+  })
+  // A role names the role of `units`, and attachment legality places it only on a list of units alone (vs-data#292), so a
+  // role beside any other field is refused rather than misread; compaction stops the release on it.
+  .refine(
+    (attachment) =>
+      !attachment.role || (attachment.units !== undefined && Object.keys(attachment).every((key) => key === 'units' || key === 'role')),
+  )
 const allowanceSchema = z
   .strictObject({
     options: z.string().min(1),
@@ -807,6 +816,22 @@ export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, rol
   const unread: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: read }
   if (!facts) return { ...UNREAD, leaves: [unread] }
   return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
+}
+
+/**
+ * A rule's combat by its own VS Data record (`own`), where that record states a combat block; else what its words' record
+ * reads (`read`). Words two records print alike join one of them, so a rule whose own record states no combat block keeps
+ * only the roles they read, listed as not calculated, never the other record's calculation.
+ */
+export function heldRecordCombat(own: TextFacts | undefined, read: CombatFacts | null | undefined): CombatFacts | null | undefined {
+  if (own?.combat) return own.combat
+  if (!own || !read) return read
+  // A calculated reading may leave its roles to its choices' effects, which name them.
+  const rolesOf = ({ roles, compiled, legacy }: CombatReading) =>
+    roles.length
+      ? roles
+      : [...new Set([...(compiled?.choices ?? []), ...legacy].flatMap((choice) => choice.effects.map((effect) => effect.role)))]
+  return { ...read, leaves: read.leaves.map((leaf) => ({ compiled: null, legacy: [], legacyDefault: 0, roles: rolesOf(leaf) })) }
 }
 
 /** Placements where a rule applies unless a condition says otherwise: its own unit's, its leader's and a Detachment's. */
@@ -1200,6 +1225,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
             ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
             ...(attachment.replaces ? { replaces: true } : {}),
             ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
+            ...(attachment.role ? { kind: attachment.role === 'supports' ? ('support' as const) : ('leader' as const) } : {}),
           },
         }
       : {}),

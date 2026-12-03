@@ -1,7 +1,9 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
-import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
-import type { BsdataRecords } from './vsData'
+import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
+import { combatFactsIn } from './textFacts'
+import { heldRecordCombat } from './vsDataEffects'
+import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
 import { isNonMatchedPlayName } from '../core/name'
@@ -58,8 +60,42 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   return changes
 }
 
+/** The kinds of VS Data rule record whose effect blocks the rules read: a datasheet's, army's or Detachment's ability, and a core or weapon ability. */
+export type VsRuleKind = 'ability' | 'core-ability' | 'weapon-ability'
+/** A VS Data rule record's key, its kind and ID, as `ability:<id>`. */
+export type VsRuleKey = `${VsRuleKind}:${string}`
+
 /** What a VS Data rule record does in the loaded rules version, by its record key, as `ability:<id>`. */
-export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: string): TextFacts | undefined => loaded.vsRoster?.facts?.[key]
+export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: VsRuleKey): TextFacts | undefined => loaded.vsRoster?.facts?.[key]
+
+/**
+ * What the VS Data rule record a catalogue rule or profile is does, by its own ID on the datasheet `sheet` holding it
+ * (`vsDataRecordOfBsdata`), never by its words, which another datasheet can print for a record that reads differently, as
+ * Damaged brackets do. Undefined where it is no record VS Data has read, which leaves it to its words' facts. The server
+ * and a device read the same records, as both hold the rules version's `VsRosterData`.
+ */
+export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: string, sheet: string): TextFacts | undefined {
+  const records = loaded.vsRoster?.abilities?.records
+  const key = records && vsDataRecordOfBsdata(records, holder, sheet)
+  return key ? loaded.vsRoster?.facts?.[key] : undefined
+}
+
+/**
+ * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
+ * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else only the roles its words read, listed
+ * as not calculated, never the calculation of another record its words join. A record the rules version's facts hold no
+ * entry for states no combat block. A rule known by no record, or in a rules version holding no facts to check its record
+ * against, as the retired Custodes codex, reads its words.
+ */
+export function vsRuleCombatOf(
+  loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
+  key: VsRuleKey | undefined,
+  text: string,
+) {
+  const facts = loaded.vsRoster?.facts
+  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, loaded.index.textFacts))
+}
+const NO_COMBAT_BLOCK: TextFacts = {}
 
 export function vsRosterData(
   construction: VsDataConstruction,

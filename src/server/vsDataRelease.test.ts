@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
@@ -674,6 +674,37 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].reminder).toEqual({
     unresolved: 'Praetorium cannot read this reminder block',
+  })
+})
+
+describe('an attachment block that gives a role', () => {
+  // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
+  const compacted = (attachment: Record<string, unknown>) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const fields = { attachment }
+    writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    return JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].attachment
+  }
+
+  it('stops the release for a role beside anything but its units, or one VS Data does not name', () => {
+    for (const attachment of [
+      { units: ['DESTROYERS'], role: 'supports', substitutes: ['TACTICAL SQUAD'] },
+      { units: ['DESTROYERS'], role: 'supports', requiresLeader: true },
+      { units: ['DESTROYERS'], role: 'support' },
+    ])
+      expect(() => compacted(attachment)).toThrow(/ability:necrons\.test\.phase-shift.*role/)
+  })
+
+  it('keeps a role beside only its units', () => {
+    expect(compacted({ units: ['DESTROYERS'], role: 'supports' })).toEqual({ units: ['DESTROYERS'], role: 'supports' })
+  })
+
+  it('still holds back an attachment block it cannot read that gives no role', () => {
+    expect(compacted({ units: ['DESTROYERS'], during: 'the battle' })).toEqual({
+      unresolved: 'Praetorium cannot read this attachment block',
+    })
   })
 })
 

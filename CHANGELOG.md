@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.291.10 (2026-12-03)
+
+### Patch Changes
+
+- 941ae89: [battles] Battle lists show the battle size instead of one player's primary mission, since each side plays its own.
+- 6c19577: [rosters] A list moved off a retired rules version shows a short summary of what changed: what to pick again, a cleared force disposition and units whose points changed.
+- bf7fe08: [battles] A battle with a Space Marines, Space Marine chapter or Adeptus Custodes army on the current rules opens offline instead of showing an error.
+
+## 0.291.9 (2026-12-03)
+
+### Patch Changes
+
+- d916dd8: [rosters] A unit's read-only loadout no longer lists a default weapon its chosen option replaced, such as the sentry flamer beside a Tempestus Aquilons sentry hot-shot volley gun.
+
+## 0.291.8 (2026-12-03)
+
+### Patch Changes
+
+- 40cc093: [rosters] When a list fails to import or needs review, its text is kept with your account so the importer can be fixed, even if your browser blocks analytics, and the privacy policy says so.
+
 ## 0.291.7 (2026-12-03)
 
 ### Patch Changes

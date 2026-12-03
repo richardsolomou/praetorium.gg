@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -175,6 +175,28 @@ it('calculates the rest of a rule whose models also regain wounds, as Feel No Pa
 it("reads an attachment list that replaces its bearer's and holds only for some bearers", () => {
   const facts = textFactsOfVsData({ attachment: { units: ['RAVENERS'], replaces: true, bearerKeywords: ['INFANTRY'] } })
   expect(facts.attachment).toEqual({ names: ['RAVENERS'], replaces: true, bearerKeywords: ['INFANTRY'] })
+})
+
+it('reads the role an attachment list names', () => {
+  const role = (given: string) => textFactsOfVsData({ attachment: { units: ['DESTROYERS'], role: given } }).attachment?.kind
+  expect([role('supports'), role('leads')]).toEqual(['support', 'leader'])
+})
+
+it('refuses a role VS Data does not name, or one without units', () => {
+  const read = (attachment: Record<string, unknown>) => textFactsOfVsData({ attachment })
+  expect([
+    read({ units: ['DESTROYERS'], role: 'support' }).attachment,
+    read({ substitutes: ['TACTICAL SQUAD'], role: 'supports' }).substitutes,
+  ]).toEqual([undefined, undefined])
+})
+
+it('refuses a role beside a replacing or bearer-limited list, which attachment legality cannot place yet', () => {
+  const read = (attachment: Record<string, unknown>) => textFactsOfVsData({ attachment }).attachment
+  expect([
+    read({ units: ['DESTROYERS'], role: 'supports', replaces: true }),
+    read({ units: ['DESTROYERS'], role: 'supports', bearerKeywords: ['INFANTRY'] }),
+    read({ units: ['DESTROYERS'], role: 'supports' })?.names,
+  ]).toEqual([undefined, undefined, ['DESTROYERS']])
 })
 
 it('reads an Order allowance that holds only while leading', () => {
@@ -534,4 +556,26 @@ it('keeps a question about every model apart from one about any model', () => {
     },
   })
   expect(facts.statChanges).toEqual([{ scope: 'own', kind: 'movement', add: 1, units: [{ has: [], lacks: [], every: ['CHARACTER'] }] }])
+})
+
+describe('heldRecordCombat', () => {
+  const calculated = () => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 })).combat!
+
+  // Words two records print alike join one of them; a rule whose own record states no combat block must not take the other's calculation.
+  it('reads a rule its own record states no combat block for as not calculated, though the words it shares with another record calculate', () => {
+    const held = heldRecordCombat(textFactsOfVsData({ references: ['Save Rolls'] }), calculated())!
+    expect(held.leaves.map((leaf) => ({ compiled: leaf.compiled, legacy: leaf.legacy, roles: leaf.roles.length > 0 }))).toEqual(
+      calculated().leaves.map(() => ({ compiled: null, legacy: [], roles: true })),
+    )
+  })
+
+  it("reads a rule by its own record's combat block, whatever its words join", () => {
+    const own = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 }))
+    expect(heldRecordCombat(own, null)).toBe(own.combat)
+  })
+
+  it('reads a rule with no record of its own by its words', () => {
+    const read = calculated()
+    expect(heldRecordCombat(undefined, read)).toBe(read)
+  })
 })
