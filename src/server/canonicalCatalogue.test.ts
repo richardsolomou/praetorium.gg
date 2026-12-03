@@ -15,6 +15,7 @@ import {
   loadEditionCanonicalCatalogues,
   readCanonicalCatalogue,
   referenceCatalogue,
+  withVsDetachmentRecord,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
 import type { SelectionEntry } from '../core/catalogue'
@@ -736,5 +737,65 @@ describe('packaged edition catalogues', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+// The agents' Detachment reads which rules, Enhancements and Stratagems it has, and their names, from VS Data's record,
+// keeping each card's text, points and type where a card prints it, and a card the record does not list.
+it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data record, keeping what its cards print', () => {
+  const detail = {
+    rules: [
+      { name: 'Combat Doctrines', description: 'card words', vsDataId: 'sm.gladius.combat-doctrines' },
+      { name: 'Corsairs and Travelling Players', description: 'card words' },
+    ],
+    enhancements: [{ name: "A'rgath, the King of Blades", points: 25, description: 'card words', vsDataId: 'sm.gladius.argath' }],
+    upgrades: [{ name: 'Assassins’ Eye', points: 10, description: null }],
+    stratagems: [
+      {
+        id: 'sm.gladius.armour-of-contempt',
+        name: 'Armour of Contempt',
+        cp: 1,
+        type: 'Battle Tactic',
+        phases: ['shooting'],
+        turn: 'opponent',
+        description: 'card words',
+      },
+    ],
+  }
+  const record = {
+    optionId: 'gladius',
+    vsDataId: 'sm.gladius',
+    name: 'Gladius Task Force',
+    rules: [
+      { id: 'sm.gladius.combat-doctrines', name: 'Combat Doctrines' },
+      { id: 'sm.gladius.shadow-legion', name: 'Shadow Legion' },
+    ],
+    enhancements: [
+      { id: 'sm.gladius.argath', name: 'A’rgath, The King of Blades' },
+      { id: 'sm.gladius.assassins-eye', name: 'Assassins’ Eye (Upgrade)' },
+    ],
+    stratagems: [
+      { id: 'sm.gladius.armour-of-contempt', name: 'Armour of Contempt', cp: 1, phases: ['shooting' as const], turn: 'opponent' as const },
+      { id: 'sm.gladius.honour-the-chapter', name: 'Honour the Chapter', cp: 1, phases: ['fight' as const], turn: 'own' as const },
+    ],
+  }
+  const read = withVsDetachmentRecord(detail, record)
+  expect({
+    rules: read.rules.map((rule) => [rule.name, rule.vsDataId ?? null, rule.description]),
+    enhancements: read.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
+    upgrades: read.upgrades.map((upgrade) => upgrade.name),
+    stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type, stratagem.description]),
+  }).toEqual({
+    rules: [
+      ['Combat Doctrines', 'sm.gladius.combat-doctrines', 'card words'],
+      ['Shadow Legion', 'sm.gladius.shadow-legion', null],
+      ['Corsairs and Travelling Players', null, 'card words'],
+    ],
+    enhancements: [['A’rgath, The King of Blades', 25]],
+    upgrades: ['Assassins’ Eye'],
+    stratagems: [
+      ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],
+      ['sm.gladius.honour-the-chapter', null, null],
+    ],
   })
 })

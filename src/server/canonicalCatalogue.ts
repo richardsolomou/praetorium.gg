@@ -35,6 +35,7 @@ import { readRevisions } from './catalogueSources'
 import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
+import type { VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
 export const CANONICAL_CATALOGUE_COMPILER_VERSION = 60 as const
@@ -254,6 +255,10 @@ const canonicalCatalogueSchema = z.object({
   ruleDocuments: z.array(ruleDocumentSchema),
   issues: z.array(issueSchema),
 })
+
+type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
+/** Red-first stub: replaced by the implementation. */
+export const withVsDetachmentRecord = <T extends DetachmentLists>(detail: T, _record: VsDetachmentRecord | null): T => detail
 
 export function compileCanonicalDetachments(
   loaded: LoadedCatalogue,
