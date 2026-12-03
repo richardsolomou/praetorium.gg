@@ -447,9 +447,12 @@ it('keeps the units a Detachment rule’s weapon change reaches, by the keywords
   ])
 })
 
-it('keeps no weapon change made against some targets alone', () => {
-  const against = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'LANCE', targetKeywords: ['VEHICLE'] }
-  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [against] }], default: 1 })).weaponChanges).toBeUndefined()
+it('keeps a weapon ability against some targets as one naming them, but no characteristic changed against them alone', () => {
+  const excluded = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'LETHAL HITS', excludedTargetKeywords: ['MONSTER', 'VEHICLE'] }
+  const stronger = { role: 'attacker', attacks: ['ranged'], characteristic: { name: 'strength', add: 1 }, targetKeywords: ['VEHICLE'] }
+  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [excluded, stronger] }], default: 1 })).weaponChanges).toEqual([
+    { scope: 'own', profileTypes: ['Ranged Weapons'], keyword: 'Lethal Hits: Non-Monster/Vehicle' },
+  ])
 })
 
 it('keeps the Save a rule always sets on its own unit, which the simulator makes itself', () => {
