@@ -532,12 +532,14 @@ describe('the picker', () => {
     const shelf = shelfOf(
       {
         selectionEntries: [
-          { id: 'walker', name: 'Plague Walker', type: 'unit', costs: points(100) },
-          { id: 'sentinel', name: 'Tomb Sentinel', type: 'unit', costs: points(120) },
+          { id: 'walker', name: 'Plague Walker', type: 'unit', costs: points(100), categoryLinks: categories('Faction: Test catalogue') },
+          { id: 'sentinel', name: 'Tomb Sentinel', type: 'unit', costs: points(120), categoryLinks: categories('Faction: Test catalogue') },
         ],
         catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
       },
-      { selectionEntries: [{ id: 'friend', name: 'Friend', type: 'unit', costs: points(30) }] },
+      {
+        selectionEntries: [{ id: 'friend', name: 'Friend', type: 'unit', costs: points(30), categoryLinks: categories('Faction: Book 1') }],
+      },
     )
     shelf.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers']))
     shelf.factionContents.set('book-1', withCards('Book 1', ['Friend']))
