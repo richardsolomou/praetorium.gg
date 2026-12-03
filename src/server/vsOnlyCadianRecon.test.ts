@@ -114,7 +114,16 @@ describe('a Cadian Recon Squad added to a list', () => {
     expect(armed({ ...weaponsTeam, [id('long-las')]: 1 })).toEqual([])
   })
 
-  it('takes one weapons team at most', () => {
-    expect(armed({ [id('laspistol-and-missile-launcher')]: 2, [id('laspistol')]: 2 })).not.toEqual([])
+  it('takes two long-las without a weapons team', () => {
+    expect(armed({ [id('long-las')]: 2 })).toEqual([])
+  })
+
+  // Each refusal breaks one limit alone, so losing any one of them fails its own test.
+  it('refuses a second missile launcher', () => {
+    expect(armed({ [id('laspistol-and-missile-launcher')]: 2 })).toHaveLength(1)
+  })
+
+  it('refuses a second long-las beside the missile launcher', () => {
+    expect(armed({ [id('laspistol-and-missile-launcher')]: 1, [id('long-las')]: 2 })).toHaveLength(1)
   })
 })
