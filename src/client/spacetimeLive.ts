@@ -18,7 +18,7 @@ import { setLiveProductRefresh } from './liveProductRefresh'
 import { isExpectedRealtimeDisconnect, RealtimeHttpError } from './realtimeErrors'
 import { withTimeout } from './abortSignals'
 import { battleCommandsSettled } from './pendingWrites'
-import { meKey, realtimeModeKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
+import { battleReplayKey, meKey, realtimeModeKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
 
 /** The SpacetimeDB proxy on the page's own origin, which a local server may have named by another host. */
 const browserUri = (uri: string) => new URL(new URL(uri).pathname, window.location.origin).toString()
@@ -138,6 +138,21 @@ export function useSpacetimeLiveBattle(token: string) {
 
   useEffect(() => {
     let leaving = false
+    // A freeze rewrites an army in place and moves no seq, so the count of frozen armies says when to read the battle again:
+    // first against the armies the screen already shows frozen, then against the count it last saw, across reconnects.
+    let frozenSeen: number | undefined
+    const rulesSignal = (frozen: number) => {
+      const held = queryClient.getQueryData<{ kind?: string; view?: { players?: { roster?: { frozenRules?: unknown } | null }[] } }>(
+        battleQuery(token).queryKey,
+      )
+      const seen =
+        frozenSeen ??
+        (held?.kind === 'battle' ? (held.view?.players ?? []).filter((player) => player.roster?.frozenRules).length : undefined)
+      frozenSeen = frozen
+      if (frozen === seen) return
+      void queryClient.invalidateQueries({ queryKey: battleReplayKey(token) })
+      refresh()
+    }
     const stop = maintainSpacetimeConnection({
       issue: async () => {
         // A viewer who is not seated is refused every time, so the battle polls instead of asking again.
@@ -167,9 +182,11 @@ export function useSpacetimeLiveBattle(token: string) {
             current.db.myScoringDraftSignals.onUpdate((_context, _previous, row) => {
               if (row.battleId === battleId) refreshDrafts()
             })
-            // A freeze rewrites an army in place, which no command signals; the screen and its offline copy read it again.
+            current.db.myBattleRuleSignals.onInsert((_context, row) => {
+              if (row.battleId === battleId) rulesSignal(row.frozen)
+            })
             current.db.myBattleRuleSignals.onUpdate((_context, _previous, row) => {
-              if (row.battleId === battleId) refresh()
+              if (row.battleId === battleId) rulesSignal(row.frozen)
             })
             // The row leaves when the battle is deleted or this player loses their seat, so the screen asks again.
             current.db.myBattleSignals.onDelete((_context, row) => {
@@ -182,6 +199,8 @@ export function useSpacetimeLiveBattle(token: string) {
                 ready()
                 setSubscribed(true)
                 refresh(Array.from(current.db.myBattleSignals.iter()).find((row) => row.battleId === battleId)?.seq)
+                const rules = Array.from(current.db.myBattleRuleSignals.iter()).find((row) => row.battleId === battleId)
+                if (rules) rulesSignal(rules.frozen)
                 void current.reducers.watchBattle({ battleId }).catch(report)
               })
               .onError((context) => failed(new Error(context.event?.message || 'Battle subscription failed')))
@@ -208,7 +227,7 @@ export function useSpacetimeLiveBattle(token: string) {
       leaving = true
       stop()
     }
-  }, [refresh, refreshDrafts, token])
+  }, [queryClient, refresh, refreshDrafts, token])
 
   useEffect(() => {
     if (subscribed) return

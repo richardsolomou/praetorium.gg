@@ -9,7 +9,7 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { spacetimeDatabaseUrl } from '../src/server/spacetime'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
-import { frozenArmyRules, retiredFieldedCatalogueId } from '../src/shared/frozenArmyRules'
+import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { requiredEnv } from './lib/requiredEnv'
@@ -18,7 +18,7 @@ import { requiredEnv } from './lib/requiredEnv'
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
  * opens as played once the version's catalogue is gone. Run it on the last snapshot that still holds those versions;
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
- * while any army's catalogue is missing.
+ * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
  *
  *   pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory> <database>
  */
@@ -57,9 +57,10 @@ const battleId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const composition = readCatalogueComposition(path.resolve(directory))
 if (!composition) throw new Error(`No catalogue composition in ${directory}`)
 // The rules versions that leave with this snapshot: every one retired, never the default the app serves.
-const retired = new Set(
-  composition.editions.flatMap(({ edition }) => (edition.status === 'retired' && !edition.default ? [edition.id] : [])),
+const editionStatus = new Map(
+  composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
+const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -88,13 +89,13 @@ for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
-    // Read as the battle reads it: a plain book ID is dated by when the battle took it, so its form alone says nothing.
-    const fielded = retiredFieldedCatalogueId(built.catalogueId, at, retired)
-    if (!fielded) {
-      const named = catalogueEditionId(built.catalogueId)
-      if (named) count(named, 'current')
+    const version = fieldedArmyVersion(built, at, editionStatus)
+    if (version.kind !== 'retired') {
+      const named = catalogueEditionId(built.catalogueId) ?? defaultEdition
+      count(named, version.kind === 'current' ? 'current' : 'unresolved')
       continue
     }
+    const fielded = version.catalogueId
     const edition = catalogueEditionId(fielded)!
     froze = true
     if (frozenRules) {
@@ -127,7 +128,7 @@ for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
 }
 for (const [edition, counts] of [...byEdition].sort(([left], [right]) => left.localeCompare(right)))
   console.log(
-    `${edition}: ${counts.frozen} frozen, ${counts.plainFrozen} frozen from a plain book ID, ${counts.alreadyFrozen} already frozen, ${counts.unresolved} whose catalogue this snapshot lacks, ${counts.current} left as current`,
+    `${edition}: ${counts.frozen} frozen, ${counts.plainFrozen} frozen from a plain book ID, ${counts.alreadyFrozen} already frozen, ${counts.unresolved} unresolved, ${counts.current} left as current`,
   )
 console.log(
   `${totals.battles} battles on a retired rules version; ${totals.summarized} of ${totals.stratagems} newly frozen Stratagems keep a summary after the drop`,

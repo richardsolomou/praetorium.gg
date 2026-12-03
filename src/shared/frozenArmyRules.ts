@@ -3,6 +3,7 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import type { FrozenArmyRules } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { fieldedRosterIds } from '../core/retiredCatalogueIds'
+import type { RosterPick } from '../core/roster'
 import type { selectedBattleDetachmentData } from './battleDetachmentData'
 import type { factionsFor } from './factionReferences'
 
@@ -63,13 +64,23 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
 }
 
 /**
- * The catalogue an army was fielded under, as the battle reads it (a plain book ID dated by when the battle took it), when
- * that rules version is one of `retired`; null for an army on a version still served, whatever form its ID takes.
+ * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by when the battle took it and by
+ * the Detachments and picks it was built with. `retired` names the catalogue to freeze it from; `unknown` is a rules
+ * version the snapshot has no record of, which the freeze refuses rather than mistakes for the current one.
  */
-export function retiredFieldedCatalogueId(catalogueId: string, fieldedAt: number | undefined, retired: ReadonlySet<string>) {
-  const fielded = fieldedRosterIds({ catalogueId, detachmentIds: [] }, fieldedAt).catalogueId
-  const edition = catalogueEditionId(fielded)
-  return edition && retired.has(edition) ? fielded : null
+export function fieldedArmyVersion(
+  built: { catalogueId: string; detachmentIds?: readonly string[]; picks?: readonly RosterPick[] },
+  fieldedAt: number | undefined,
+  editions: ReadonlyMap<string, 'retired' | 'served'>,
+): { kind: 'retired'; catalogueId: string } | { kind: 'current' } | { kind: 'unknown' } {
+  const { catalogueId } = fieldedRosterIds(
+    { catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], ...(built.picks ? { picks: built.picks } : {}) },
+    fieldedAt,
+  )
+  const edition = catalogueEditionId(catalogueId)
+  if (!edition) return { kind: 'current' }
+  const status = editions.get(edition)
+  return status === 'retired' ? { kind: 'retired', catalogueId } : status === 'served' ? { kind: 'current' } : { kind: 'unknown' }
 }
 
 /** A frozen army's faction as a reader shows it: its Detachments name no reference page, which left with its rules version. */
