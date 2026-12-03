@@ -94,20 +94,16 @@ export type LoadoutUnit = {
 
 export type WeaponProfileData = Datasheet['profiles'][number]
 
-/** Every piece of wargear some model card names, taken or not, by `wargearKey`. */
-const modeledWargear = (models: readonly LoadoutModel[]) =>
-  new Set(
-    models
-      .flatMap((model) => [...model.fixed.map((piece) => piece.name), ...model.rows.flatMap((row) => row.pieces ?? [row.name])])
-      .map((name) => wargearKey(name)),
-  )
-
 export function unmodeledGrantedWeapons(
   profiles: readonly WeaponProfileData[],
   models: readonly LoadoutModel[],
   choices: readonly LoadoutChoice[],
 ) {
-  const modeled = modeledWargear(models)
+  const modeled = new Set(
+    models
+      .flatMap((model) => [...model.fixed.map((piece) => piece.name), ...model.rows.flatMap((row) => row.pieces ?? [row.name])])
+      .map((name) => wargearKey(name)),
+  )
   const granted = new Set(
     choices
       .filter((choice) => choice.kind)
@@ -1032,10 +1028,16 @@ export function viewedWeapons(
   { slotLabels = true }: { slotLabels?: boolean } = {},
 ) {
   const kinds = carriedByModel(unit, available)
-  // A weapon a card names is the cards' to count, even at none: a VS pick whose choices can't arm its catalogue tree
-  // equips the tree's default, so a default it replaced, as a Tempestor Aquilon's sentry flamer, is still in `equipped`.
+  // A VS pick whose choices can't arm its catalogue tree equips the tree's default, so a default its card shows replaced,
+  // as a Tempestor Aquilon's sentry flamer, is still in `equipped`. Only a replaced default stays out: an untaken
+  // option names a weapon another model may hold, as an Apothecary's chainsword beside his squad's.
+  const replaced = unit.models.flatMap((model) =>
+    modelCount(model, unit.choices)
+      ? model.fixed.filter((piece) => !loadoutFixedCount(model, piece, unit.choices)).map((piece) => wargearKey(piece.name))
+      : [],
+  )
   const placed = new Set([
-    ...modeledWargear(unit.models),
+    ...replaced,
     ...kinds.flatMap((kind) => kind.weapons.flatMap(weaponProfileNames)).map((name) => wargearKey(name)),
   ])
   const unplaced = weaponTotals(equipped).filter((profile) => !weaponProfileNames(profile).some((name) => placed.has(wargearKey(name))))

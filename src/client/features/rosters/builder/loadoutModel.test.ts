@@ -169,6 +169,28 @@ it('leaves out a default its card replaced though the equipped profiles still ho
   ).toEqual(['Sentry hot-shot volley gun'])
 })
 
+it('keeps an equipped weapon no card holds though another card offers it as an untaken option', () => {
+  const veteran: LoadoutModel = {
+    name: 'Veteran',
+    fixed: [{ name: 'Bolt pistol' }],
+    members: [{ id: 'veteran', choiceKey: null, baseCount: 4 }],
+    rows: [{ choiceKey: 'melee', optionId: 'chainsword', name: 'Chainsword' }],
+  }
+  const unit = {
+    models: [veteran],
+    choices: [{ ...choice([option('chainsword', 0, 1)], 1, true), key: 'melee' }],
+    size: { min: 5, max: 5, models: 5, resizable: false },
+  }
+  const pistol = weapon('Bolt pistol', 'Ranged Weapons')
+  const chainsword = { ...weapon('Chainsword', 'Melee Weapons'), count: 1 }
+
+  expect(
+    viewedWeapons(unit, [pistol, chainsword], [pistol, chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Chainsword'])
+})
+
 describe('a choice labelled with its place on the model', () => {
   const read = (picked: VsRosterUnit, models: number) => {
     const unit = {
