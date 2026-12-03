@@ -134,7 +134,7 @@ function fewestSelections(
   moves: Move[],
   valid: (selections: Selections) => boolean,
   under: ReadonlyMap<string, Bag>,
-) {
+): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
   const parts = delta.size ? partsOf(moves, delta) : []
   if (parts.some((part) => !part?.levels.length)) return undefined
   const placed = (selections: Selections) => {
@@ -193,8 +193,12 @@ export function vsPrintReading(
   const map = entry?.unit === id ? entry : undefined
   const bsDataNamed = (bsDataId: string, name: string) => (bsData?.entryNames.get(bsDataId) ?? []).some((own) => same(own) === same(name))
   const kinds = definitions.modelsOf(id)
+  // A model without a reviewed spelling matches none: a name in another script reads as no letters at all.
   const modelNamed = (name: string) =>
-    kinds.find((model) => same(model.name) === same(name) || (bsData && same(MODEL_SPELLINGS[model.id] ?? '') === same(name)))
+    kinds.find((model) => {
+      const spelling = bsData && MODEL_SPELLINGS[model.id]
+      return same(model.name) === same(name) || (!!spelling && same(spelling) === same(name))
+    })
   const pieces = piecesOf(definitions, id)
   const keys = new Set([...pieces.keys()])
   // A model a list spelled in BSData's names prints by its loadout, as a Terminator with Ancient's Banner, is one of the
