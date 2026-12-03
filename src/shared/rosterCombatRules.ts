@@ -267,7 +267,7 @@ export function rosterCombatant(
     loaded,
     data.catalogueId,
     selectedPick,
-    datasheetIn(loaded, data.catalogueId, selectedPick.entryId, context),
+    datasheetIn(loaded, data.catalogueId, selectedPick.entryId, { ...context, forCombat: true }),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
   )
@@ -304,7 +304,7 @@ export function rosterCombatant(
         loaded,
         data.catalogueId,
         pick,
-        datasheetIn(loaded, data.catalogueId, pick.entryId, memberContext),
+        datasheetIn(loaded, data.catalogueId, pick.entryId, { ...memberContext, forCombat: true }),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
       )

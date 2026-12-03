@@ -27,6 +27,52 @@ export type CharacteristicChange = {
   bearerOnly?: true
 }
 
+/**
+ * The units a placement's reading reaches, as one of its tree's paths answers its questions: those with every `has`
+ * keyword and none of the `lacks` ones.
+ */
+export type UnitKeywordPath = { has: string[]; lacks: string[] }
+
+/** Where a shown change holds: on the rule's own unit, or, from a Detachment rule, on the army's units it reaches. */
+type ShownChangeScope = {
+  scope: 'own' | 'army'
+  /** The rule's named option the change holds under, as its combat choices name it; none where it always holds. */
+  option?: string
+  /** Only models with one of these keywords, or none of the excluded ones, take the change. */
+  modelKeywords?: string[]
+  excludedModelKeywords?: string[]
+  bearerOnly?: true
+  /** The units the change reaches, any one path of which a unit must answer; none where every unit does. */
+  units?: UnitKeywordPath[]
+}
+
+/**
+ * A change a rule makes to the weapons of the models it reaches, as the reading VS Data shows on a datasheet states it:
+ * a weapon ability gained, a characteristic added to or set, or both, on the weapons of these profile types, only on
+ * the weapon named, and only where the weapon has, or lacks, an ability.
+ */
+export type WeaponChange = ShownChangeScope & {
+  profileTypes: string[]
+  keyword?: string
+  characteristic?: {
+    kind: 'range' | 'attacks' | 'ballistic-skill' | 'weapon-skill' | 'strength' | 'armour-penetration' | 'damage'
+    add?: number
+    set?: number
+  }
+  weapon?: string
+  weaponHas?: string
+  weaponLacks?: string
+}
+
+/** A change a rule makes to a characteristic of the models it reaches, as the reading VS Data shows on a datasheet states it. */
+export type StatChange = ShownChangeScope & {
+  kind: CharacteristicChange['kind']
+  add?: number
+  set?: number
+  /** A change the simulator makes from the rule's combat reading, as a Toughness the attack is rolled against. */
+  inCombat?: true
+}
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
@@ -55,6 +101,13 @@ export type TextFacts = {
   invulnerableSaveFor?: { value: string; keywords: string[] }
   /** The characteristics a rule always changes on its own unit, or on its bearer alone, as a Relic Shield's extra wound. */
   characteristics?: CharacteristicChange[]
+  /**
+   * The weapon and characteristic changes the readings VS Data shows on a datasheet state, which a VS pick's datasheet
+   * prints in place of the catalogue's profile modifiers: those always made and those made under one of the rule's
+   * options, on the rule's own unit and, for a Detachment rule, on the army's units it reaches.
+   */
+  weaponChanges?: WeaponChange[]
+  statChanges?: StatChange[]
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */

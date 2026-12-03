@@ -4,7 +4,15 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
 import type { ReminderTiming } from '../core/reminders'
-import type { CharacteristicChange, PickedGrant, TextFacts, WrittenAbilityGrant } from '../core/textFacts'
+import type {
+  CharacteristicChange,
+  PickedGrant,
+  StatChange,
+  TextFacts,
+  UnitKeywordPath,
+  WeaponChange,
+  WrittenAbilityGrant,
+} from '../core/textFacts'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
@@ -689,6 +697,123 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
   }
 }
 
+/** Each reading a placement's tree reaches, with the keyword answers of the path that reaches it; a psychic question none. */
+function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
+  const found: { reading: number; path: UnitKeywordPath }[] = []
+  const walk = (at: number, path: UnitKeywordPath, seen: ReadonlySet<number>) => {
+    const node = tree[at]
+    if (!node || seen.has(at)) return
+    if ('reading' in node) return void found.push({ reading: node.reading, path })
+    const asked =
+      'unitHas' in node.ask
+        ? node.ask.unitHas
+        : 'everyModelHas' in node.ask
+          ? node.ask.everyModelHas
+          : 'keyword' in node.ask
+            ? node.ask.keyword
+            : null
+    if (asked === null) return
+    const next = new Set([...seen, at])
+    walk(node.yes, { ...path, has: [...path.has, asked] }, next)
+    walk(node.no, { ...path, lacks: [...path.lacks, asked] }, next)
+  }
+  walk(0, { has: [], lacks: [] }, new Set())
+  return found
+}
+
+const integral = (change: z.infer<typeof changeSchema> | undefined): change is number => typeof change === 'number'
+
+/** An effect's change to its holders' weapons or characteristics, as a datasheet prints it, with where it holds. */
+function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileTypes'>): { weapon?: WeaponChange; stats: StatChange[] } {
+  const scoped = {
+    ...where,
+    ...(effect.modelKeywords ? { modelKeywords: effect.modelKeywords } : {}),
+    ...(effect.excludedModelKeywords ? { excludedModelKeywords: effect.excludedModelKeywords } : {}),
+    ...(effect.bearerOnly ? { bearerOnly: true as const } : {}),
+  }
+  if (effect.role === 'defender') {
+    const { unitStat } = effect
+    return {
+      stats: [
+        ...(unitStat && (unitStat.add !== undefined || unitStat.set !== undefined) ? [{ ...scoped, ...unitStat }] : []),
+        ...(effect.wounds !== undefined ? [{ ...scoped, kind: 'wounds' as const, add: effect.wounds, inCombat: true as const }] : []),
+        ...(effect.toughness !== undefined
+          ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
+          : []),
+      ],
+    }
+  }
+  // A change against some targets, or under a condition of the attack, is no characteristic of the weapon.
+  if (effect.targetKeywords || effect.excludedTargetKeywords || effect.condition || effect.lostWeaponAbility) return { stats: [] }
+  const { characteristic } = effect
+  const changed =
+    characteristic &&
+    !characteristic.multiply &&
+    !characteristic.divide &&
+    (integral(characteristic.add) || integral(characteristic.set)) &&
+    (characteristic.add === undefined || integral(characteristic.add)) &&
+    (characteristic.set === undefined || integral(characteristic.set))
+      ? {
+          kind: characteristic.name,
+          ...(characteristic.add !== undefined ? { add: characteristic.add as number } : {}),
+          ...(characteristic.set !== undefined ? { set: characteristic.set as number } : {}),
+        }
+      : undefined
+  if (!effect.weaponAbility && !changed) return { stats: [] }
+  return {
+    weapon: {
+      ...scoped,
+      profileTypes: effect.attacks.map((attacks) => PROFILE[attacks]),
+      ...(effect.weaponAbility ? { keyword: titleCaseAbility(effect.weaponAbility) } : {}),
+      ...(changed ? { characteristic: changed } : {}),
+      ...(effect.weapon ? { weapon: effect.weapon } : {}),
+      ...(effect.weaponHas ? { weaponHas: titleCaseAbility(effect.weaponHas) } : {}),
+      ...(effect.weaponLacks ? { weaponLacks: titleCaseAbility(effect.weaponLacks) } : {}),
+    },
+    stats: [],
+  }
+}
+
+/**
+ * The weapon and characteristic changes the reading VS Data shows on a datasheet states (`shown`, else its `choices`) for
+ * a rule's own unit and, as a Detachment rule, for the army's units, by the placement's tree: its default choice where
+ * that holds under no condition, and each choice held under one of the rule's options alone. A choice under any other
+ * condition holds only in play.
+ * Paths to the same change are kept together as the units it reaches.
+ */
+function shownChangesOf(combat: z.infer<typeof combatSchema>) {
+  const weapons = new Map<string, WeaponChange>()
+  const stats = new Map<string, StatChange>()
+  const keep = <T extends { units?: UnitKeywordPath[] }>(into: Map<string, T>, change: T, path: UnitKeywordPath) => {
+    const key = JSON.stringify(change)
+    const reaches = path.has.length || path.lacks.length ? [path] : null
+    const kept = into.get(key)
+    if (!kept) return void into.set(key, reaches ? { ...change, units: reaches } : change)
+    // A path answering no question reaches every unit, which no list of paths need say.
+    if (kept.units) into.set(key, reaches ? { ...kept, units: [...kept.units, ...reaches] } : { ...change })
+  }
+  for (const scope of ['own', 'army'] as const) {
+    const tree = combat.trees[combat.contexts[`${scope}.many.known`] ?? -1]
+    for (const { reading, path } of tree ? pathsOf(tree) : []) {
+      const read = combat.readings[reading]
+      const shown = read?.shown === undefined ? read && { choices: read.choices, default: read.default } : read.shown
+      // A choice under no condition holds where it is the reading's default, as none does until the player picks one.
+      const held = (shown?.choices ?? []).filter(
+        (choice, at) =>
+          (!choice.conditions.length && shown?.default === at + 1) ||
+          (choice.option && choice.conditions.every((condition) => condition.kind === 'option')),
+      )
+      for (const choice of held)
+        for (const effect of choice.effects) {
+          const change = shownChangeOf(effect, { scope, ...(choice.conditions.length ? { option: choice.option! } : {}) })
+          if (change.weapon) keep(weapons, change.weapon, path)
+          for (const stat of change.stats) keep(stats, stat, path)
+        }
+    }
+  }
+  return { weaponChanges: [...weapons.values()], statChanges: [...stats.values()] }
+}
+
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
 function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
   const qualifiers = {
@@ -823,6 +948,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   )
   const ownWeaponGrant = weaponGrantTo('own-unit')
   const ledWeaponGrant = weaponGrantTo('led-unit')
+  const { weaponChanges, statChanges } = combat ? shownChangesOf(combat) : { weaponChanges: [], statChanges: [] }
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
@@ -846,6 +972,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { invulnerableSaveFor: { value: `${invulnerableSave.roll}+`, keywords: invulnerableSave.keywords } }
       : {}),
     ...(characteristics.length ? { characteristics } : {}),
+    ...(weaponChanges.length ? { weaponChanges } : {}),
+    ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(reminder
       ? {

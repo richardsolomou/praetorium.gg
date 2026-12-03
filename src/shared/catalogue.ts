@@ -1,7 +1,9 @@
-import type { CharacteristicChange, PickedGrant, WeaponAbilityGrant } from '../core/textFacts'
+import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponAbilityGrant, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
-import { withoutFactionPrefix } from '../core/name'
+import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import { combatTextKey } from '../core/combatRuleCompiler'
+import { combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import {
@@ -182,7 +184,34 @@ type DatasheetContext = {
   modifiers?: readonly ProfileModifier[]
   /** Each VS pick's VS Data unit by its place in `selections`, whose links decide the abilities it holds (`vsHoldingAt`). */
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
+  /**
+   * A sheet the simulator fields, which leaves off the changes VS Data's shown readings make that it applies from the
+   * same rules' combat readings (`vsShownChanges`), so a profile printing them would count them twice: every weapon
+   * change and a Toughness or Wounds an effect gives, but for one under the option the pick's allegiance takes.
+   */
+  forCombat?: true
 }
+
+/** The fields a VS pick's sheet still takes the catalogue's modifiers for: whether a profile shows, and what it is called. */
+const PRINTING_FIELDS = new Set(['hidden', 'name', 'annotation'])
+/** The characteristics VS Data states the changes to for a VS pick, which the catalogue's modifiers no longer make. */
+const STAT_KINDS = new Set<string>([
+  'movement',
+  'toughness',
+  'save',
+  'wounds',
+  'leadership',
+  'objective-control',
+  'invulnerable-save',
+  'range',
+  'attacks',
+  'ballistic-skill',
+  'weapon-skill',
+  'strength',
+  'armour-penetration',
+  'damage',
+  'keywords',
+])
 
 type Walked = NonNullable<ReturnType<typeof walk>>
 
@@ -515,7 +544,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const root = loaded.index.definitions.get(entryId)
   if (!root) return null
 
-  const modifiers =
+  const vsPicked = context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]
+  const catalogueModifiers =
     context?.modifiers ??
     (context
       ? profileModifiers(
@@ -527,6 +557,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           context.companions ?? [],
         )
       : [])
+  // A VS pick's characteristics change as VS Data states (`vsShownChanges`), never by the catalogue's modifiers, which
+  // still hide, rename and annotate its profiles and size its bases.
+  const modifiers = vsPicked
+    ? catalogueModifiers.filter(
+        (modifier) =>
+          PRINTING_FIELDS.has(modifier.field) ||
+          !STAT_KINDS.has(datasheetCharacteristicKind(loaded.characteristicNames.get(modifier.field) ?? modifier.field)),
+      )
+    : catalogueModifiers
   const grantedWeaponAbilities =
     context && !abilitiesOnly
       ? [
@@ -542,7 +581,6 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ? invulnerableSavesWithDetachments(context, loaded, catalogueId)
       : invulnerableSavesOnDatasheet(root, loaded.index)
   const removedAbilities = new Set(context ? removedAbilitiesIn(loaded, context).map(abilityKey) : [])
-  const vsPicked = context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]
   const grantedAbilities = context
     ? [
         ...grantedAbilitiesInAttachedUnit(
@@ -584,6 +622,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     wargearCounts.set(key, (wargearCounts.get(key) ?? 0) + count)
   }
   const equippedCounts = new Map<string, number>()
+  // The models carrying each weapon profile, by name, which a change limited to some models reads.
+  const carriedBy = new Map<string, Set<string>>()
   for (const carrier of selectedUnit
     ? combatCarriers(selectedUnit, loaded.index, {
         primaryCatalogueId: catalogueId,
@@ -591,7 +631,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       })
     : []) {
     for (const weapon of carrier.weapons) {
-      for (const id of weapon.profileIds ?? []) equippedCounts.set(id, (equippedCounts.get(id) ?? 0) + weapon.count)
+      for (const id of weapon.profileIds ?? []) {
+        equippedCounts.set(id, (equippedCounts.get(id) ?? 0) + weapon.count)
+        carriedBy.set(id, new Set([...(carriedBy.get(id) ?? []), carrier.name]))
+      }
     }
   }
   const profiles = new Map<string, { profile: Profile; lineage: string[]; owner: string[] }>()
@@ -795,7 +838,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }))
 
   const walkedProfiles = [...profiles.values()]
-  const grantedCharacteristics = context && !abilitiesOnly ? characteristicsInSelectedUnit(context, loaded, [...abilities.values()]) : []
+  const unitLineNames = walkedProfiles.flatMap(({ profile }) => (profile.typeName === 'Unit' && profile.name ? [profile.name] : []))
+  const shownChanges = context && !abilitiesOnly ? vsShownChanges(loaded, context, catalogueId, keywords, modelKeywords) : []
+  const grantedCharacteristics =
+    context && !abilitiesOnly
+      ? [...characteristicsInSelectedUnit(context, loaded, [...abilities.values()]), ...shownCharacteristics(shownChanges, unitLineNames)]
+      : []
   // A stat line VS Data prints for the datasheet replaces the catalogue's, which a roster's modifiers then change.
   const vsLines = vsStatLinesOf(
     loaded.vsProfiles,
@@ -891,7 +939,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           )
         : baseValues
     const displayedValues = weapon
-      ? addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities)
+      ? withShownWeaponChanges(
+          addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities),
+          { type: profileType, names: [profile.name, ...(equipmentName ? [equipmentName] : [])], carriers: carriedBy.get(profile.id) },
+          shownChanges,
+        )
       : characteristicValues
     const bearerLines =
       profileType === 'Unit' && !annotation ? bearerLinesOf(characteristicValues, grantedCharacteristics, changedName.value) : []
@@ -1642,7 +1694,9 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
     index,
     holding?.counts,
   )
-  for (const { ability, name, facts } of holding?.unshown() ?? []) {
+  // A save VS Data types for an ability a profile stands for holds as one no profile shows does, which a VS pick no
+  // longer takes from the catalogue's modifiers; a line takes the first save that lands on it, so never one twice.
+  for (const { ability, name, facts } of holding?.held() ?? []) {
     if (!facts?.invulnerableSave) continue
     const groups = holding!.bearers(ability)
     // A save only its bearers gain lands on a profile only where every model it stands for bears the wargear.
@@ -1693,6 +1747,202 @@ function characteristicsInSelectedUnit(
         ]
       : [],
   )
+}
+
+/**
+ * The changes a rule a VS pick holds, or one of its Detachments' rules, makes to the pick's weapons and characteristics,
+ * credited to the rule: `bearers` names the models bearing what brings it, null where every model does, as in a unit of
+ * one model; a rule no wargear brings has no bearer otherwise.
+ */
+type ShownChanges = {
+  source: string
+  ability: string
+  weapons: readonly WeaponChange[]
+  stats: readonly StatChange[]
+  bearers: readonly string[] | null
+  /** Whether a model, by name, answers a change's model keywords. */
+  answers: (model: string, change: Pick<WeaponChange, 'modelKeywords' | 'excludedModelKeywords'>) => boolean
+}
+
+const sameModel = (one: string, other: string) => normalizedNameVariants(one).includes(normalizedName(other))
+
+/**
+ * What VS Data's shown readings change on a VS pick (`weaponChanges`, `statChanges`), in place of the catalogue's
+ * modifiers: those of the abilities it holds, its own, its wargear's and its Enhancement's, under the option its
+ * allegiance takes, and those of its Detachments' rules that reach a unit with its keywords. A characteristic its
+ * carried wargear always changes is left to `characteristicsInSelectedUnit`, which prints it already.
+ */
+function vsShownChanges(
+  loaded: LoadedCatalogue,
+  context: DatasheetContext,
+  catalogueId: string,
+  keywords: readonly string[],
+  modelKeywords: Datasheet['modelKeywords'],
+): ShownChanges[] {
+  const at = context.unitSelectionIndex
+  const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
+  const holding = picked && at !== undefined ? vsHoldingAt(loaded, context, at) : null
+  if (!picked || !holding) return []
+  const unitKeys = keywords.map(combatTextKey)
+  const has = (keys: readonly string[]) => (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
+  const reaches = (units: readonly UnitKeywordPath[] | undefined) =>
+    !units || units.some((path) => path.has.every(has(unitKeys)) && !path.lacks.some(has(unitKeys)))
+  // An option a rule names, as Daemonic Allegiance's KHORNE, holds where the pick's allegiance is the one so named.
+  const allegiance = picked.allegiance ? vsDefinitionsOf(loaded)?.get('allegiance', picked.allegiance)?.name : undefined
+  const holds = (change: WeaponChange | StatChange) =>
+    (!change.option || (allegiance !== undefined && sameModel(change.option, allegiance))) && reaches(change.units)
+  // A unit's keywords include those only some of its models have, which are each model's own.
+  const partial = new Set((modelKeywords ?? []).flatMap((group) => group.keywords.map(combatTextKey)))
+  const answers: ShownChanges['answers'] = (model, change) => {
+    const keys = [
+      ...unitKeys.filter((key) => !partial.has(key)),
+      ...(modelKeywords ?? []).filter((group) => group.models.some((name) => sameModel(name, model))).flatMap((group) => group.keywords),
+      model,
+    ].map(combatTextKey)
+    return (!change.modelKeywords || change.modelKeywords.some(has(keys))) && !(change.excludedModelKeywords ?? []).some(has(keys))
+  }
+  const size = picked.models ? Object.values(picked.models).reduce((sum, count) => sum + count, 0) : (picked.size ?? 0)
+  const lone = size === 1 ? null : []
+  const printed = (change: StatChange, always: readonly CharacteristicChange[]) =>
+    !change.option &&
+    !change.modelKeywords &&
+    !change.excludedModelKeywords &&
+    !change.units &&
+    always.some(
+      (made) => made.kind === change.kind && made.add === change.add && made.set === change.set && made.bearerOnly === change.bearerOnly,
+    )
+  // The simulator applies a weapon's changes, and those a combat reading makes, from the rules themselves; an option
+  // the pick's allegiance takes is the roster's, which no rule offers it as a battle choice, so its sheet carries that.
+  const fielded = (change: WeaponChange | StatChange) =>
+    !context.forCombat || Boolean(change.option) || (!('profileTypes' in change) && !change.inCombat)
+  const held = holding.held().flatMap(({ ability, name, facts }) => {
+    const carried = holding.carried.has(ability)
+    const weapons = (facts?.weaponChanges ?? []).filter((change) => change.scope === 'own' && holds(change) && fielded(change))
+    const stats = (facts?.statChanges ?? []).filter(
+      (change) => change.scope === 'own' && holds(change) && fielded(change) && !(carried && printed(change, facts?.characteristics ?? [])),
+    )
+    if (!weapons.length && !stats.length) return []
+    const bearers = carried
+      ? holding
+          .bearers(ability)
+          .filter((group) => group.bearers === group.models)
+          .map((group) => group.model)
+      : lone
+    return [{ source: name, ability, weapons, stats, bearers, answers }]
+  })
+  const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
+  const detachments = definitionsInSelections(
+    context.selections,
+    context.selections.map((_, index) => index),
+    loaded.index,
+  ).filter((definition) => optionIds.has(definition.id))
+  const army = uniqueBy(
+    detachments.flatMap((definition) => vsDetachmentRules(loaded, definition.id) ?? []),
+    (rule) => rule.id,
+  ).flatMap(({ id, name, facts }) => {
+    const weapons = (facts?.weaponChanges ?? []).filter(
+      (change) => change.scope === 'army' && !change.option && reaches(change.units) && fielded(change),
+    )
+    const stats = (facts?.statChanges ?? []).filter(
+      (change) => change.scope === 'army' && !change.option && reaches(change.units) && fielded(change),
+    )
+    return weapons.length || stats.length ? [{ source: name, ability: id, weapons, stats, bearers: lone, answers }] : []
+  })
+  return [...held, ...army]
+}
+
+/**
+ * The characteristic changes `vsShownChanges` finds, as the sheet's Unit lines take them: one only some models take, by
+ * their keywords or as its bearers, lands on the lines of those models alone.
+ */
+function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[]): GrantedCharacteristics[] {
+  return shown.flatMap(({ source, ability, stats, bearers, answers }) =>
+    stats.map((change) => {
+      const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)
+      const bearing = (line: string) =>
+        answers(line, change) && (!change.bearerOnly || bearers === null || bearers.some((bearer) => sameModel(bearer, line)))
+      return {
+        source,
+        changes: [
+          {
+            kind: change.kind,
+            ...(change.add !== undefined ? { add: change.add } : {}),
+            ...(change.set !== undefined ? { set: change.set } : {}),
+            ...(limited ? { bearerOnly: true as const } : {}),
+          },
+        ],
+        bearers: limited ? lines.filter(bearing) : [],
+        someBearers: [],
+        ability,
+        piece: source,
+        displacedBy: [],
+      }
+    }),
+  )
+}
+
+/** A weapon profile's name as a rule names the weapon: without the mode a profile of several prints after it. */
+const weaponNameKey = (name: string) =>
+  plainQuotes(name)
+    .replace(/^➤\s*/, '')
+    .replace(/\s+-\s+.*$/, '')
+    .trim()
+    .toLowerCase()
+
+/** A characteristic's printed value changed as VS Data defines, a set before an add; a value with no leading number is left. */
+function changedValue(value: string, change: { add?: number; set?: number }) {
+  const number = /^(-?\d+)(.*)$/.exec(value.trim())
+  if (!number) return value
+  return `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
+}
+
+/**
+ * A weapon profile's values with the changes `vsShownChanges` finds made: those for its type, its weapon and the
+ * abilities it has, on a weapon every model carrying it takes them for, by their keywords and as bearers. A weapon no
+ * model carries takes only a change for every model.
+ */
+function withShownWeaponChanges(
+  values: Datasheet['profiles'][number]['values'],
+  weapon: { type: string; names: readonly string[]; carriers: ReadonlySet<string> | undefined },
+  shown: readonly ShownChanges[],
+) {
+  let current = values
+  const names = new Set(weapon.names.map(weaponNameKey))
+  const weaponKeywords = () =>
+    new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
+  const credit = (value: Datasheet['profiles'][number]['values'][number], changed: string, source: string) =>
+    changed === value.value
+      ? value
+      : {
+          ...value,
+          value: changed,
+          baseValue: value.baseValue ?? value.value,
+          modifiers: [...new Set([...(value.modifiers ?? []), source])],
+        }
+  const changes = shown
+    .flatMap((rule) => rule.weapons.map((change) => ({ rule, change })))
+    .toSorted((one, other) => Number(one.change.characteristic?.set === undefined) - Number(other.change.characteristic?.set === undefined))
+  for (const { rule, change } of changes) {
+    if (!change.profileTypes.includes(weapon.type)) continue
+    if (change.weapon && !names.has(weaponNameKey(change.weapon))) continue
+    if (change.weaponHas && !weaponKeywords().has(change.weaponHas.toLowerCase())) continue
+    if (change.weaponLacks && weaponKeywords().has(change.weaponLacks.toLowerCase())) continue
+    const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)
+    const takes = (model: string) =>
+      rule.answers(model, change) &&
+      (!change.bearerOnly || rule.bearers === null || rule.bearers.some((bearer) => sameModel(bearer, model)))
+    if (limited && !(weapon.carriers?.size && [...weapon.carriers].every(takes))) continue
+    const { keyword, characteristic } = change
+    if (keyword && !weaponKeywords().has(keyword.toLowerCase()))
+      current = addGrantedWeaponAbilities(current, weapon.type, [{ keyword, source: rule.source, profileTypes: [weapon.type] }])
+    if (characteristic)
+      current = current.map((value) =>
+        datasheetCharacteristicKind(value.name) === characteristic.kind
+          ? credit(value, changedValue(value.value, characteristic), rule.source)
+          : value,
+      )
+  }
+  return current
 }
 
 /** Whether the wargear a VS pick carries changes a characteristic, which only its datasheet in a roster shows. */
