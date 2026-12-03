@@ -74,7 +74,7 @@ describe('vsUnitToggles', () => {
     expect(vsUnitToggles(definitions, walker, { roster: { faction: 'titans', detachments: [] } })[0]?.required).toBe(true)
   })
 
-  it('requires the Warlord of a model VS Data says must hold it', () => {
+  it('requires the Warlord of a unit VS Data says must hold it', () => {
     const primarch = vsFirstFielding(definitions, 'host.primarch')
     expect(vsUnitToggles(definitions, primarch, { roster: { faction: 'host', detachments: [] } })[0]?.required).toBe(true)
   })
