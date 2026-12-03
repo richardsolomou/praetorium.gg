@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[reference] Warhammer Legends datasheets now print the stat lines of their Legends datasheets, and the simulator and battles read them.
+[reference] Warhammer Legends datasheets now print and play the profiles of their Legends PDFs.
