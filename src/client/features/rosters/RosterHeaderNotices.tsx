@@ -9,7 +9,7 @@ import { endRosterLoan } from '../../functions'
 import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
-import { RosterConversionChanges } from './RosterConversionChanges'
+import { type LineContext, RosterConversionChanges } from './RosterConversionChanges'
 import { type CarrierCheck, CarrierCheckNotice } from './carrierCheck'
 import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
@@ -31,9 +31,7 @@ export function RosterHeaderNotices({
   onConvert,
   detachmentError,
   savedAt,
-  unitName,
-  dispositionName,
-  appliedDisposition,
+  conversion,
   onSelectUnit,
   carrierChecks,
 }: {
@@ -52,12 +50,9 @@ export function RosterHeaderNotices({
   detachmentError?: string | null
   /** When the list as opened was saved. */
   savedAt?: number
-  /** The name of the unit at a pick, while the list holds one there. */
-  unitName: (pick: number) => string | undefined
-  /** A force disposition's name, from the ID the list stores. */
-  dispositionName: (id: string) => string
-  /** The force disposition the list plays now, as the header shows it; undefined until the list is priced. */
-  appliedDisposition: string | null | undefined
+  /** What the line about a move off a retired rules version reads from the list as it is now. */
+  conversion: Omit<LineContext, 'rulesVersion'>
+  /** Opens the card of the unit at a pick the move recorded. */
   onSelectUnit: (pick: number) => void
   /** Units whose item a translation put on a model the list never named, for their owner to check. */
   carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
@@ -111,9 +106,7 @@ export function RosterHeaderNotices({
           rosterId={savedId}
           savedAt={savedAt}
           rulesVersion={edition?.name ?? 'the current rules'}
-          unitName={unitName}
-          dispositionName={dispositionName}
-          appliedDisposition={appliedDisposition}
+          {...conversion}
           onSelectUnit={onSelectUnit}
         />
       ) : null}

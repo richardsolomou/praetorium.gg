@@ -67,6 +67,7 @@ import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { conversionPick } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
@@ -839,10 +840,19 @@ export function ListBuilder({
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
             savedAt={initial.updatedAt}
-            unitName={(pick) => units.find((unit) => unit.key === pick)?.name}
-            dispositionName={(id) => factionDisposition(faction, id)?.name ?? id}
-            appliedDisposition={priced ? priced.disposition : undefined}
-            onSelectUnit={selectUnit}
+            conversion={{
+              unitName: (pick) => {
+                const at = conversionPick(picks, pick, takenIn)
+                return at === undefined ? undefined : units.find((unit) => unit.key === at)?.name
+              },
+              dispositionName: (id) => factionDisposition(faction, id)?.name,
+              retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
+              playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,
+            }}
+            onSelectUnit={(pick) => {
+              const at = conversionPick(picks, pick, takenIn)
+              if (at !== undefined) selectUnit(at)
+            }}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]
               return check ? [{ unit: card.name, check }] : []

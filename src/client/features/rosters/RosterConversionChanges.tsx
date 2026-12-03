@@ -17,11 +17,26 @@ const possessive = (name: string) => (name.endsWith('s') ? `${name}’` : `${nam
 export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, savedAt: number | undefined) =>
   savedAt === undefined || savedAt <= conversion.convertedAt
 
-/** The pick a record names, by the key the list's pick had when it opened; scaffold: the recorded position. */
-export const conversionPick = (_picks: readonly { key: number }[], key: number, _takenIn: number): number | undefined => key
+/**
+ * Where a pick the record names is now. The record counts picks as the move left them, which is the list as it opened, so
+ * each is the session key its pick was given then and follows it through edits; once a list is taken in whole
+ * (`takenIn`), keys number another list and nothing is found.
+ */
+export function conversionPick(picks: readonly { key: number }[], key: number, takenIn: number) {
+  if (takenIn) return undefined
+  const at = picks.findIndex((pick) => pick.key === key)
+  return at < 0 ? undefined : at
+}
+
+/**
+ * Whether a name the record holds is the ID its writer stored when the retired rules could not name the datasheet or
+ * Detachment. IDs are written without capitals or spaces, and every name the catalogue gives has one or the other.
+ */
+const idLike = (name: string) => !/[\sA-Z]/.test(name)
+const readable = (name: string | undefined) => (name && !idLike(name) ? name : undefined)
 
 /** What the line reads from the list as it is now. */
-type LineContext = {
+export type LineContext = {
   rulesVersion: string
   /** The name of the unit at a recorded pick, while the list still holds it. */
   unitName: (pick: number) => string | undefined
@@ -38,39 +53,47 @@ type LineContext = {
  * A unit no longer available is named only, as it has no card to open; an Enhancement, wargear or the Warlord opens the
  * card of the unit holding it. Units that kept the loadout they were built with (`carried`) are left out.
  */
-export function conversionLine(conversion: Conversion, { rulesVersion, unitName, dispositionName, playing }: LineContext): Part[] {
+export function conversionLine(
+  conversion: Conversion,
+  { rulesVersion, unitName, dispositionName, retiredName, playing }: LineContext,
+): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
+  // Never an ID: the name the list's price gives the datasheet (from the rules version it was saved in, where known), else what it was.
+  const unit = (name: string) => readable(name) ?? readable(retiredName(name)) ?? 'a retired unit'
+  const disposition = (id: string | null) => (id ? (readable(dispositionName(id)) ?? 'a retired force disposition') : 'none')
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
     return holder ? { text: `${possessive(holder)} ${name}`, pick } : { text: name }
   }
   const repick: Part[] = [
-    ...units.map(({ name }) => ({ text: name })),
+    ...units.map(({ name }) => ({ text: unit(name) })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? name)} wargear`)),
-    ...detachments.map(({ name }) => ({ text: name })),
-    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name))} wargear`)),
+    ...detachments.map(({ name }) => ({ text: readable(name) ?? 'a retired Detachment' })),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${unit(warlord.name)})`)] : []),
   ]
   const points = conversion.points.map(
-    ({ name, models, before, after }) => `${name} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+    ({ name, models, before, after }) => `${unit(name)} ${countLabel(models, 'model')} ${before} → ${after} pts`,
   )
   // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
   const namedRepick = repick.slice(0, NAMED)
   const namedPoints = points.slice(0, NAMED - namedRepick.length)
   const more = repick.length + points.length - namedRepick.length - namedPoints.length
-  const { dispositionBefore } = conversion
-  // A Detachment offering one force disposition plays it when the list stores none, as the header shows it.
-  const dispositionNow = playing === undefined ? undefined : (conversion.dispositionAfter ?? playing.disposition)
-  const disposition = (id: string | null) => (id ? (dispositionName(id) ?? id) : 'none')
   const line: Part[] = [{ text: `Moved to ${rulesVersion}.` }]
   if (namedRepick.length) {
     line.push({ text: ' Re-pick: ' })
     namedRepick.forEach((part, at) => line.push(...(at ? [{ text: ', ' }] : []), part))
     line.push({ text: more > 0 && !namedPoints.length ? `, and ${more} more.` : '.' })
   }
-  if (dispositionNow !== undefined && dispositionBefore !== dispositionNow)
-    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${disposition(dispositionNow)}.` })
+  // Only a change the record holds is told, so two stored blanks say nothing whatever either version played by default.
+  // What the list plays now is read as the header reads it: the one it plays, or none chosen from several.
+  const { dispositionBefore, dispositionAfter } = conversion
+  const now = playing && (dispositionAfter ?? playing.disposition)
+  if (playing && dispositionBefore !== dispositionAfter && now !== dispositionBefore) {
+    const after = now ? disposition(now) : playing.choices.length > 1 ? 'none chosen' : 'none'
+    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${after}.` })
+  }
   if (namedPoints.length) line.push({ text: ` ${namedPoints.join('; ')}${more > 0 ? `; and ${more} more` : ''}.` })
   return line.length > 1 ? line : []
 }
@@ -79,32 +102,18 @@ export function conversionLine(conversion: Conversion, { rulesVersion, unitName,
 export function RosterConversionChanges({
   rosterId,
   savedAt,
-  rulesVersion,
-  unitName,
-  dispositionName,
-  appliedDisposition,
   onSelectUnit,
-}: {
+  ...context
+}: LineContext & {
   rosterId: string
   /** When the list as opened was saved. */
   savedAt: number | undefined
-  rulesVersion: string
-  unitName: (pick: number) => string | undefined
-  /** A force disposition's name, from the ID the list stores. */
-  dispositionName: (id: string) => string
-  /** The force disposition the list plays now, as its header reads it; undefined until the list is priced. */
-  appliedDisposition: string | null | undefined
+  /** Opens the card of the unit at a recorded pick. */
   onSelectUnit: (pick: number) => void
 }) {
   const { data: conversion } = useQuery(rosterConversionQuery(rosterId))
   if (!conversion || !conversionShown(conversion, savedAt)) return null
-  const line = conversionLine(conversion, {
-    rulesVersion,
-    unitName,
-    dispositionName,
-    retiredName: () => undefined,
-    playing: appliedDisposition === undefined ? undefined : { disposition: appliedDisposition, choices: [] },
-  })
+  const line = conversionLine(conversion, context)
   if (!line.length) return null
   // Each run is keyed by where it starts in the line's text, as separators repeat.
   const starts = line.map((_part, at) => line.slice(0, at).reduce((length, before) => length + before.text.length, 0))
