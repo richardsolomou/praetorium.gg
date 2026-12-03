@@ -1041,6 +1041,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const icon = 'host.squad.icon'
   const allegiance = 'host.prince.allegiance'
   const craft = 'host.cadre.craft'
+  const mistshield = 'host.band.mistshield'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string) => ({
     id,
     name,
@@ -1108,6 +1109,17 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         categoryLinks: [{ id: 'suit-battlesuit', targetId: 'keyword-battlesuit', name: 'battlesuit' }],
         selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
       },
+      {
+        id: 'band',
+        name: 'Band',
+        type: 'unit',
+        // One line the catalogue prints for every model, as the Corsair Voidreavers'.
+        profiles: [{ id: 'band-line', name: 'Band', typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '3' }] }],
+        selectionEntries: [
+          { id: 'reaver', name: 'Reaver', type: 'model' as const },
+          { id: 'felarch', name: 'Felarch', type: 'model' as const },
+        ],
+      },
     ],
   })
   const loaded = {
@@ -1127,17 +1139,21 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
+              'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
             },
             model: {
               'host.squad.marine': record('Marine', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.boltgun': 1 } }),
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.band.reaver': record('Reaver', { unit: 'host.band', min: 4, max: 4, wargear: {} }),
+              'host.band.felarch': record('Felarch', { unit: 'host.band', min: 1, max: 1, wargear: { [mistshield]: 1 } }),
             },
             wargear: {
               'host.squad.boltgun': record('Boltgun', {}),
               'host.squad.pistol': record('Pistol', {}),
               [icon]: record('Icon', { rules: [icon] }),
+              [mistshield]: record('Mistshield', { rules: [mistshield] }),
             },
             'roster-option': {
               'host.squad.icon-option': record('Icon', {
@@ -1153,13 +1169,34 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         {
           books: { cat: 'host' },
           detachments: { cadre: 'host.cadre' },
-          units: { squad: 'host.squad', prince: 'host.prince', suit: 'host.suit' },
+          units: { squad: 'host.squad', prince: 'host.prince', suit: 'host.suit', band: 'host.band' },
           enhancements: {},
         },
         null,
         () => undefined,
       ),
       facts: {
+        // A save VS Data's combat reading gives the shield's bearer alone.
+        [`ability:${mistshield}`]: {
+          invulnerableSave: '4+',
+          combat: {
+            judging: { target: null },
+            readings: {},
+            leaves: [
+              {
+                compiled: {
+                  choices: [
+                    { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: 4, bearerOnly: true }] },
+                  ],
+                  defaultChoice: 1,
+                },
+                legacy: [],
+                legacyDefault: 0,
+                roles: ['defender'],
+              },
+            ],
+          },
+        },
         [`ability:${icon}`]: {
           weaponChanges: [
             { scope: 'own', excludedModelKeywords: ['CHARACTER'], profileTypes: ['Ranged Weapons'], keyword: 'Ignores Cover' },
@@ -1191,7 +1228,19 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       },
       abilities: {
         records: { byId: {}, bySheet: {} },
-        names: { [icon]: 'Icon of Flame', [allegiance]: 'Daemonic Allegiance', [craft]: 'Superior Craftsmanship' },
+        names: {
+          [icon]: 'Icon of Flame',
+          [allegiance]: 'Daemonic Allegiance',
+          [craft]: 'Superior Craftsmanship',
+          [mistshield]: 'Mistshield',
+        },
+      },
+    },
+    // VS Data's one line for every model of the band, which prints no save.
+    vsProfiles: {
+      units: { band: 'host.band' },
+      lines: {
+        'host.band': { models: [], unit: [{ id: 'host.band.line', name: 'Band', values: { toughness: '3' }, saves: [] }], weapons: [] },
       },
     },
   } as typeof book
@@ -1254,6 +1303,18 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     expect(
       profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince, { forCombat: true })?.[0],
     ).toEqual(['Prince', 'T 6']))
+
+  it('shows a lone bearer’s save once, for its model, where its line is every model’s', () => {
+    const sheet = datasheetIn(loaded, 'cat', 'band', {
+      selections: [{ id: 'band', selections: [{ id: 'reaver', count: 4 }, { id: 'felarch' }] }] as never,
+      unitSelectionIndex: 0,
+      vsAtSelection: { 0: { unit: 'host.band', models: { 'host.band.reaver': 4, 'host.band.felarch': 1 }, options: {} } },
+    })
+    expect({ line: sheet?.profiles.find((profile) => profile.name === 'Band')?.values, bearerSaves: sheet?.bearerSaves }).toEqual({
+      line: [{ name: 'T', value: '3' }],
+      bearerSaves: [{ model: 'Felarch', bearers: 1, value: '4+', source: 'Mistshield' }],
+    })
+  })
 
   it('changes the weapons of a unit a Detachment rule reaches by its keywords', () =>
     expect(
