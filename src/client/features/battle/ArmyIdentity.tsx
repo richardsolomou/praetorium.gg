@@ -45,7 +45,7 @@ export function ArmyIdentity({
     ) : null,
     ...detachmentNames.map((name) => {
       const detachment = faction?.detachments.find((candidate) => candidate.name === name)
-      return detachment && 'referenceRoute' in detachment && detachment.referenceRoute !== null ? (
+      return detachment && detachment.referenceRoute !== null ? (
         <FactionReferenceLink
           key={name}
           to="/factions/$catalogueId/detachments/$detachmentId"

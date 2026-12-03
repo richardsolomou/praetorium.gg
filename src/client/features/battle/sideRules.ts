@@ -1,4 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { RosterView } from '../../../core/battleView'
 import { builtDetachments } from '../../../core/battle'
@@ -48,7 +49,12 @@ export function useArmyFaction(roster: RosterView | null | undefined) {
   const frozen = roster?.frozenRules?.faction
   const catalogueId = roster?.built?.catalogueId ?? ''
   const { data } = useQuery({ ...factionQuery(catalogueId), enabled: !frozen && Boolean(catalogueId) })
-  return frozen ?? data
+  // A retired version's reference pages go with it, so a frozen Detachment links nowhere.
+  const kept = useMemo(
+    () => frozen && { ...frozen, detachments: frozen.detachments.map((detachment) => ({ ...detachment, referenceRoute: null })) },
+    [frozen],
+  )
+  return kept || data
 }
 
 /** A stratagem's written card, read from whichever of the side's rule sets prints it. */
