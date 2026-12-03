@@ -51,7 +51,7 @@ it('skips a line another replica left half written', async () => {
   await before.load(1024)
   before.save(request, answer)
   await before.close()
-  const [file] = fs.readdirSync(directory).filter((name) => name.endsWith('.jsonl'))
+  const file = fs.readdirSync(directory).find((name) => name.endsWith('.jsonl'))
   fs.appendFileSync(path.join(directory, file!), '[{"ranged":')
   expect(await combatAnswerStore(directory, engine).load(1024)).toEqual([[request, answer]])
 })

@@ -243,7 +243,7 @@ const warmDiscoverCounts = () =>
 
 const warmGradeReferences = () =>
   import('./rosterGrades')
-    .then(({ warmGradeReferences }) => warmGradeReferences())
+    .then((grades) => grades.warmGradeReferences())
     .catch((error: unknown) => reportServerFailure({ event: 'grade_references_warm_failed', error }, 'warn'))
 
 // Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.

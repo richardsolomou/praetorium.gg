@@ -34,7 +34,7 @@ export function combatAnswerStore(directory: string, engineFile: string, onError
       if (bytes > maxBytes) break
       kept.push(lines[at]!)
     }
-    const saved = kept.reverse().flatMap((line) => {
+    const saved = kept.toReversed().flatMap((line) => {
       try {
         return [JSON.parse(line) as Saved]
       } catch {

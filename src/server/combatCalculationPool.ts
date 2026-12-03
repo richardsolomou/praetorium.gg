@@ -5,7 +5,6 @@ import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
 import type { LoadoutCandidates, LoadoutOptimization, LoadoutOptimizationMode, LoadoutScoring } from '../core/combatLoadouts'
 import { CombatAnswerCache, completeAnswer } from '../shared/combatAnswerCache'
 import { combatAnswerStore, type CombatAnswerStore } from './combatAnswerStore'
-import { reportServerFailure } from './serverTelemetry'
 
 const CACHE_BYTES = 32 * 1024 * 1024
 // An answer is about 3 KB, so the byte budget, not the count, bounds the cache.
@@ -174,11 +173,12 @@ export function createCombatWorker() {
   })
 }
 
-// Only a built worker is one file, so only production can name its engine by a hash of its code.
+// Only a built worker is one file, so only production can name its engine by a hash of its code. Failures go to the
+// server log alone, since the warm plugin's bundle imports this file and must not hold a second telemetry client.
 const answerStore = () =>
   production()
     ? combatAnswerStore(path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'combat-answers'), workerFile(), (error) =>
-        reportServerFailure({ event: 'combat_answer_store_failed', error }, 'warn'),
+        console.warn({ event: 'combat_answer_store_failed', error }),
       )
     : null
 
