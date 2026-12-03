@@ -4,6 +4,8 @@ import type { CombatPhase } from './combat'
 import { combatWeapons } from './combatProfiles'
 import {
   activeCombatRules,
+  combatRuleSelections,
+  combatRuleRecord,
   combatRuleChoices,
   combatRuleAppliesTo,
   combatRuleRecipient,
@@ -1023,4 +1025,33 @@ it('adds a weapon keyword the catalogue does not give, though it gives another u
   }
   const grant = { name: 'Grant', effects: [{ role: 'attacker' as const, phases: ['ranged' as const], keyword: 'Heavy' }] }
   expect(combatRuleProfiles(projected, [grant], 'attacker').profiles[0]!.values.at(-1)!.value).toBe('Assault, Heavy')
+})
+
+describe('combatRuleRecord', () => {
+  // Re-rolls hits against FLY targets, as a Hydra's Flak Battery does.
+  const flak = rule('', {
+    name: 'Flak',
+    reading: {
+      compiled: {
+        choices: [
+          { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], targetKeywords: ['Fly'], options: { hitModifier: 1 } }] },
+        ],
+        defaultChoice: 1,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+    },
+  })
+  const { rules, choices } = combatRuleSelections([flak], {})
+
+  it('leaves off a rule no reference unit it measures against qualifies for', () =>
+    expect(combatRuleRecord(rules, choices, { targets: [['Infantry']], attackers: [['Infantry']] })).toEqual({
+      applied: [],
+      off: ['Flak (no reference unit qualifies)'],
+      unsupported: [],
+    }))
+
+  it('applies it where a reference unit qualifies', () =>
+    expect(combatRuleRecord(rules, choices, { targets: [['Infantry'], ['Vehicle', 'Fly']], attackers: [] }).applied).toEqual(['Flak']))
 })
