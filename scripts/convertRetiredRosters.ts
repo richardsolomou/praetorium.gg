@@ -14,6 +14,7 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { offeredDetachments } from '../src/shared/vsDataOffers'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { requiredEnv } from './lib/requiredEnv'
@@ -68,11 +69,10 @@ const price = (list: StoredList) => {
   const loaded = editions.catalogueFor(list.catalogueId)
   return loaded && calculateRosterPrice(savedRosterPriceInput(list), loaded, editions.rulesFor(list.catalogueId))
 }
-const detachmentsOffered = (catalogueId: string) =>
-  editions
-    .catalogueFor(catalogueId)
-    ?.detachments.get(catalogueId)
-    ?.options.map((option) => option.id) ?? []
+const detachmentsOffered = (catalogueId: string) => {
+  const loaded = editions.catalogueFor(catalogueId)
+  return loaded ? offeredDetachments(loaded, catalogueId).map((option) => option.id) : []
+}
 const retired = (catalogueId: string) => editions.catalogueFor(catalogueId)?.edition?.status === 'retired'
 // A book on a named rules version that does not load cannot be told retired or not, so it blocks sending.
 const unloaded = (catalogueId: string) => Boolean(catalogueEditionId(catalogueId)) && !editions.catalogueFor(catalogueId)

@@ -5,6 +5,7 @@ import type { RosterPick } from '../src/core/roster'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { offeredDetachments } from '../src/shared/vsDataOffers'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { carriedDefaults, convertRetiredList, type StoredList, unitPointsAddUp, vsDetachmentOf } from './lib/retiredRosterConversion'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
@@ -35,10 +36,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       }
       convert = (stored) =>
         convertRetiredList(stored, price, (catalogueId) =>
-          editions
-            .catalogueFor(catalogueId)!
-            .detachments.get(catalogueId)!
-            .options.map((option) => option.id),
+          offeredDetachments(editions.catalogueFor(catalogueId)!, catalogueId).map((option) => option.id),
         )
       const definitionsOf = vsDefinitionsIn(directory)
       carry = (stored) =>
