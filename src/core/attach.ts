@@ -352,11 +352,16 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
   const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
   const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
-  // A claim that only adds hosts gives them in the bearer's own role where it is a VS pick's held rule, as an Enhancement's
+  // A claim that only adds hosts gives them in the bearer's own role where it is a VS pick's selected Enhancement's
   // (Kaptin's Hat, Murdermind), since no catalogue association gives them once the catalogue is gone; any role the rule
-  // names is not applied yet (#2700). A catalogue tree's stays with its associations, which give them.
+  // names is not applied yet (#2700). Any other held rule's, as a unit ability adding hosts its record allows only in
+  // some armies (a Master of Executions' Legionaries), and a catalogue tree's, stay as they were.
   const added =
-    'holds' in selection ? claims.filter(({ claim }) => !claim.replaces && !claim.bearerKeywords).flatMap(({ claim }) => claim.names) : []
+    'holds' in selection
+      ? claims
+          .filter(({ claim, enhancement }) => enhancement && !claim.replaces && !claim.bearerKeywords)
+          .flatMap(({ claim }) => claim.names)
+      : []
   const settled = (merged: Attachment | null) => withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added)
   if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts)))
   const merged = withVsData(
@@ -373,10 +378,16 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   return settled(merged)
 }
 
-/** The attachment with the hosts held rules add in its own role, each once; a unit that joins none takes the Leader role. */
+/**
+ * The attachment with the hosts an Enhancement adds in its own role, each once; a unit that joins none takes the Leader
+ * role. A host its record names only in some armies keeps that condition (a Detachment, a shared Mark, the unit's own
+ * wargear), so it is not added unconditionally.
+ */
 function withAddedHosts(read: Attachment | null, added: readonly string[]): Attachment | null {
-  if (!added.length) return read
-  return { ...(read ?? { kind: 'leader' }), targets: uniqueNormalizedNames([...(read?.targets ?? []), ...added]) }
+  const conditioned = new Set((read?.conditional ?? []).flatMap((condition) => condition.targets ?? []).map(normalizedName))
+  const plain = added.filter((name) => !conditioned.has(normalizedName(name)))
+  if (!plain.length) return read
+  return { ...(read ?? { kind: 'leader' }), targets: uniqueNormalizedNames([...(read?.targets ?? []), ...plain]) }
 }
 
 /**
