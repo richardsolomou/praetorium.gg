@@ -84,6 +84,23 @@ describe('rosterGrades', () => {
     expect(rowOf(grades, 'movement')?.units).toEqual(['Fast unit: 10″ normal move; Advance and charge'])
   })
 
+  it("names the slowest model's printed Move and the rules that change it", () => {
+    const grades = grade(
+      [unit({ name: 'Lychguard + Overlord', move: 7, moveFrom: { model: 'Lychguard', base: 5, modifiers: ['Destroyer Ankh'] } })],
+      2000,
+    )
+    expect(rowOf(grades, 'movement')?.units).toEqual(['Lychguard + Overlord: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)'])
+  })
+
+  it('names the roster entries no unit could be graded for', () => {
+    const graded = unit({ entries: [{ entry: 1, name: 'Immortals', wargear: [] }] })
+    const priced = [
+      { entry: 1, name: 'Immortals' },
+      { entry: 2, name: 'Reanimator' },
+    ]
+    expect(rosterGrades([graded], 2000, 'no-such-faction', null, priced).notGraded).toEqual([{ entry: 2, name: 'Reanimator' }])
+  })
+
   it('does not treat conditional movement as guaranteed charge reach', () => {
     expect(grade([unit({ movementTools: ['Advance and charge'] })], 600).score).toBe(grade([unit()], 600).score)
   })

@@ -5,6 +5,9 @@ type ReachMember = { sheet: Pick<Datasheet, 'profiles'>; companions?: readonly {
 
 const members = (unit: ReachMember) => [unit, ...(unit.companions ?? [])]
 
+/** The slowest model's name, its printed Move and the rules that change it. */
+export type MoveSource = { model: string; base: number; modifiers: string[] }
+
 /** The distance every model can move together, including slower attachments. */
 export const unitMove = (unit: ReachMember) =>
   Math.min(
