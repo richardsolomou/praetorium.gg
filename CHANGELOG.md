@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.8 (2026-12-03)
+
+### Patch Changes
+
+- 8f5f1b1: [rosters] The roster library no longer scrolls sideways, and a variant's changes now show as chips on one line in the library and the editor's Variants panel, counted, such as "+3 units · −6 units · 1 changed", when more than three different units change.
+
 ## 0.290.7 (2026-12-03)
 
 ### Patch Changes
