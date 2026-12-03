@@ -71,7 +71,15 @@ import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { type VsRosterUnit, vsAbilityBearers, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../core/vsDataRoster'
+import {
+  keywordsOf as vsKeywordsOf,
+  type VsRoster,
+  type VsRosterUnit,
+  vsAbilityBearers,
+  vsCarriedAbilities,
+  vsHeldAbilities,
+  vsLinkedAbilities,
+} from '../core/vsDataRoster'
 import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
@@ -185,6 +193,8 @@ type DatasheetContext = {
   modifiers?: readonly ProfileModifier[]
   /** Each VS pick's VS Data unit by its place in `selections`, whose links decide the abilities it holds (`vsHoldingAt`). */
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
+  /** The roster those picks stand in, whose faction, Detachments and Warlord decide the keywords each takes. */
+  vsRoster?: VsRoster
   /**
    * A sheet the simulator fields, which leaves off the changes VS Data's shown readings make that it applies from the
    * same rules' combat readings (`vsShownChanges`), so a profile printing them would count them twice: every weapon
@@ -192,6 +202,15 @@ type DatasheetContext = {
    */
   forCombat?: true
 }
+
+/**
+ * Whether a pick and every character standing with it are VS picks, which read VS Data's changes alone. A pair one of
+ * whose members the catalogue builds reads as the catalogue reads it, whole, until no saved list fields one.
+ */
+const vsOnlyAt = (context: Pick<DatasheetContext, 'vsAtSelection' | 'companions'>, at: number | undefined) =>
+  at !== undefined &&
+  Boolean(context.vsAtSelection?.[at]) &&
+  (context.companions ?? []).every((companion) => Boolean(context.vsAtSelection?.[companion]))
 
 /** The fields a VS pick's sheet still takes the catalogue's modifiers for: whether a profile shows, and what it is called. */
 const PRINTING_FIELDS = new Set(['hidden', 'name', 'annotation'])
@@ -559,28 +578,14 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         )
       : [])
   // A VS pick's characteristics change as VS Data states (`vsShownChanges`), never by the catalogue's modifiers, which
-  // still hide, rename and annotate its profiles and size its bases.
-  // A character the catalogue builds that stands with it, as a saved list may still field, has no VS Data reading to give
-  // it, so the modifiers that character brings stay: those its unit takes only with that character beside it.
-  const catalogueCompanions = vsPicked ? (context?.companions ?? []).filter((at) => !context?.vsAtSelection?.[at]) : []
-  const withoutThem = catalogueCompanions.length
-    ? new Set(
-        profileModifiers(
-          context!.selections,
-          entryId,
-          loaded.index,
-          { primaryCatalogueId: catalogueId },
-          context!.unitSelectionIndex,
-          (context!.companions ?? []).filter((at) => !catalogueCompanions.includes(at)),
-        ).map((modifier) => JSON.stringify(modifier)),
-      )
-    : null
-  const modifiers = vsPicked
+  // still hide, rename and annotate its profiles and size its bases. A pick standing with a character the catalogue
+  // builds, or one the catalogue builds itself, reads as the catalogue reads it, whole (`vsOnlyAt`).
+  const vsOnly = context ? vsOnlyAt(context, context.unitSelectionIndex) : false
+  const modifiers = vsOnly
     ? catalogueModifiers.filter(
         (modifier) =>
           PRINTING_FIELDS.has(modifier.field) ||
-          !STAT_KINDS.has(datasheetCharacteristicKind(loaded.characteristicNames.get(modifier.field) ?? modifier.field)) ||
-          (withoutThem !== null && !withoutThem.has(JSON.stringify(modifier))),
+          !STAT_KINDS.has(datasheetCharacteristicKind(loaded.characteristicNames.get(modifier.field) ?? modifier.field)),
       )
     : catalogueModifiers
   const grantedWeaponAbilities =
@@ -866,7 +871,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   // model's VS Data line.
   const printedProfiles = walkedProfiles.map(({ profile, lineage, owner }) => ({
     name:
-      vsPicked && profile.name && profile.typeName
+      vsOnly && profile.name && profile.typeName
         ? modifiedProfileField(profile.name, 'name', profile.typeName, [...lineage, profile.id], owner, modifiers).value
         : (profile.name ?? ''),
     type: profile.typeName ?? '',
@@ -878,7 +883,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }))
   const vsLines = vsStatLinesOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles)
   // The VS Data models each Unit line stands for, which a VS pick's saves land by.
-  const vsLineModels = vsPicked ? vsStatLineModelsOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles) : []
+  const vsLineModels = vsOnly ? vsStatLineModelsOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles) : []
   const everyModel = vsPicked
     ? (vsDefinitionsOf(loaded)
         ?.modelsOf(vsPicked.unit)
@@ -886,7 +891,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     : []
   const vsLineOf = (at: number) => {
     const line = vsLineModels[at]
-    return line ? { models: line.models === 'every' ? everyModel : line.models, saved: line.saved } : null
+    return line ? { models: line.models === 'every' ? everyModel : line.models, saved: line.saved, values: line.values } : null
   }
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
   const bearersOf = new Map<string, string>()
@@ -971,7 +976,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     for (const source of saved.find((value) => value.name === 'InSv' && !printedValues.includes(value))?.modifiers ?? [])
       for (const model of vsLine?.models ?? []) savedOn.add(`${source}\u0000${model}`)
     const characteristicValues =
-      profileType === 'Unit' ? withGrantedCharacteristics(saved, grantedCharacteristics, changedName.value, annotation) : baseValues
+      profileType === 'Unit'
+        ? withGrantedCharacteristics(
+            saved,
+            grantedCharacteristics,
+            changedName.value,
+            annotation,
+            vsLine?.models ? { ...vsLine, models: vsLine.models } : undefined,
+          )
+        : baseValues
     const displayedValues = weapon
       ? withShownWeaponChanges(
           addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities),
@@ -1748,10 +1761,12 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   )
   // A save VS Data types for an ability a profile stands for holds as one no profile shows does, which a VS pick no
   // longer takes from the catalogue's modifiers; a line takes the first save that lands on it, so never one twice.
-  const printed = holding
-    ? vsPrintedBearerLines(loaded, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex])
-    : null
-  for (const { ability, name, facts } of holding?.held() ?? []) {
+  // A pair one of whose members the catalogue builds reads as the catalogue reads it (`vsOnlyAt`): the saves no profile
+  // stands for alone, placed by the models' names.
+  const vsOnly = vsOnlyAt(context, unitSelectionIndex)
+  const printed =
+    holding && vsOnly ? vsPrintedBearerLines(loaded, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex]) : null
+  for (const { ability, name, facts } of (vsOnly ? holding?.held() : holding?.unshown()) ?? []) {
     if (!facts?.invulnerableSave) continue
     const groups = holding!.bearers(ability)
     // A save only its bearers gain lands on a profile only where every model it stands for bears the wargear, and on the
@@ -1760,6 +1775,16 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
     const bearer = bearerOnlyIn(facts.combat)
     const whole = bearer ? groups.filter((group) => group.bearers === group.models) : groups
     const lines = bearer && whole.length < groups.length ? [...(printed?.get(vsAbilityId(ability)) ?? [])] : []
+    if (!vsOnly) {
+      saves.push({
+        value: facts.invulnerableSave,
+        source: name,
+        originIds: [],
+        models: whole.map((group) => group.model),
+        ...(bearer ? { bearers: groups } : {}),
+      })
+      continue
+    }
     saves.push({
       value: facts.invulnerableSave,
       source: name,
@@ -1771,7 +1796,7 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   }
   // A save a leader's rule gives the unit it is attached to (`reachesAttached`) is every model's of the unit it leads.
   // The simulator applies it from the rule's combat reading, which follows the rule's toggle.
-  if (holding && !context.forCombat)
+  if (holding && vsOnly && !context.forCombat)
     for (const companion of context.companions ?? [])
       for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? []) {
         if (!facts?.invulnerableSave || !facts.combat?.judging.reachesAttached || bearerOnlyIn(facts.combat)) continue
@@ -1780,12 +1805,10 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
       }
   // A save a shown reading gives against every attack that no save block types, as one held only while its model leads,
   // is every model's: of the rule's own unit, and of the unit its leader leads.
-  if (holding) {
+  if (holding && vsOnly) {
     const leading = (context.companions?.length ?? 0) > 0
     // Its questions are of the unit the characters standing together make, as whether one of its models is a Cult Demagogue.
-    const models = [unitSelectionIndex, ...(context.companions ?? [])].flatMap((at) =>
-      vsFieldedModelKeys(loaded, context.vsAtSelection?.[at]),
-    )
+    const models = [unitSelectionIndex, ...(context.companions ?? [])].flatMap((at) => vsFieldedModelKeys(loaded, context, at))
     const reaches = unitPathsAnswer([], models)
     const every = (change: StatChange) =>
       change.kind === 'invulnerable-save' &&
@@ -1807,19 +1830,24 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   return saves
 }
 
-/** The keywords of each model a VS pick fields, its unit's and its own, with the names of both. */
-function vsFieldedModelKeys(loaded: LoadedCatalogue, picked: VsRosterUnit | undefined): string[][] {
+/**
+ * The keywords of each model a VS pick fields, its unit's and its own, with the names of both: its unit's as the roster
+ * makes them, with those its allegiance, wargear and Enhancement give it.
+ */
+function vsFieldedModelKeys(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'vsAtSelection' | 'vsRoster'>,
+  at: number,
+): string[][] {
+  const picked = context.vsAtSelection?.[at]
   const definitions = picked ? vsDefinitionsOf(loaded) : null
   const record = picked ? definitions?.get('unit', picked.unit) : undefined
   if (!picked || !definitions || !record) return []
+  const keywords = context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, picked) : (record.data.keywords ?? [])
   return definitions
     .modelsOf(picked.unit)
     .filter((model) => !picked.models || (picked.models[model.id] ?? 0) > 0)
-    .map((model) =>
-      [...(record.data.keywords ?? []), record.name, ...((model.data as { keywords?: string[] }).keywords ?? []), model.name].map(
-        combatTextKey,
-      ),
-    )
+    .map((model) => [...keywords, record.name, ...((model.data as { keywords?: string[] }).keywords ?? []), model.name].map(combatTextKey))
 }
 
 /**
@@ -1863,6 +1891,10 @@ function characteristicsInSelectedUnit(
               .bearers(ability)
               .filter((group) => group.bearers < group.models)
               .map((group) => group.model),
+            bearerIds: holding
+              .bearers(ability)
+              .filter((group) => group.bearers === group.models)
+              .map((group) => group.modelId),
             ability,
             piece: holding.pieces(ability)[0] ?? name,
             displacedBy: holding.displacing(ability),
@@ -1907,12 +1939,13 @@ function vsShownChanges(
 ): ShownChanges[] {
   const at = context.unitSelectionIndex
   const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
-  const holding = picked && at !== undefined ? vsHoldingAt(loaded, context, at) : null
-  if (!picked || !holding) return []
+  if (at === undefined || !picked || !vsOnlyAt(context, at)) return []
+  const holding = vsHoldingAt(loaded, context, at)
+  if (!holding) return []
   const unitKeys = keywords.map(combatTextKey)
   const has = (keys: readonly string[]) => (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
   // A rule's questions are of the unit the characters standing together make, by the models each fields.
-  const models = [at, ...(context.companions ?? [])].flatMap((place) => vsFieldedModelKeys(loaded, context.vsAtSelection?.[place]))
+  const models = [at, ...(context.companions ?? [])].flatMap((place) => vsFieldedModelKeys(loaded, context, place))
   const reaches = unitPathsAnswer(unitKeys, models)
   // A rule held only while its model leads holds where the pick stands with the unit it leads.
   const leading = (context.companions?.length ?? 0) > 0
@@ -2137,6 +2170,8 @@ export type GrantedCharacteristics = {
   piece: string
   /** The pieces taken in place of the wargear that brings the change. */
   displacedBy: readonly string[]
+  /** The VS Data models every one of which bears it, by ID, which a line standing for them takes it by. */
+  bearerIds?: readonly string[]
 }
 
 /** The wargear a unit can carry whose own rules bring `ability`, by name. */
@@ -2259,21 +2294,32 @@ export function withGrantedCharacteristics(
   granted: readonly GrantedCharacteristics[],
   model: string,
   annotation: string,
+  line?: { models: readonly string[]; values: VsStatValues },
 ) {
   const same = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
   // A line the catalogue annotates with a piece taken in place of the change's own, as "Bullgryn (Brute shield)" beside the
   // Slabshield, is that piece's bearers', so the change is not theirs; a line annotated otherwise keeps it.
   const bears = ({ bearers, displacedBy }: GrantedCharacteristics) =>
     bearers.some((bearer) => same(bearer, model)) && !(annotation && displacedBy.some((piece) => same(piece, annotation)))
+  // A line the catalogue names for the models VS Data names otherwise, as "Assault Terminator Sergeant w/ Storm Shield" for
+  // the Terminator Sergeant, bears the change where it stands for a bearer and its name names the change, so a sergeant
+  // and a Terminator taking the same shield both have its wound; the line for the claws they gave up does not.
+  const named = (grant: GrantedCharacteristics) =>
+    Boolean(line) &&
+    (grant.bearerIds ?? []).some((id) => line!.models.includes(id)) &&
+    [grant.source, grant.piece].some((piece) => plainQuotes(model).toLowerCase().includes(plainQuotes(piece).toLowerCase()))
   return values.map((printed) => {
     const kind = datasheetCharacteristicKind(printed.name)
+    // A line that already prints its bearers' value apart from VS Data's, as the catalogue's Terminator with a storm
+    // shield does, is not changed again.
+    const printedApart = line?.values[kind] !== undefined && line.values[kind] !== printed.value
     // A value the catalogue already changes for the same piece, which it may credit as the wargear is spelt ("Storm
     // shield", "Regimental standard"), stays as printed, so a value is never changed twice.
     const applied = granted
       .filter(({ source }) => !printed.modifiers?.some((credited) => same(credited, source)))
       .flatMap((grant) =>
         grant.changes
-          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(grant)))
+          .filter((change) => change.kind === kind && (!change.bearerOnly || bears(grant) || (named(grant) && !printedApart)))
           .map((change) => ({ source: grant.source, change })),
       )
       // A set goes before an add, as VS Data defines.

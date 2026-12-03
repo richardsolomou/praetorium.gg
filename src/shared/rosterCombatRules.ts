@@ -442,18 +442,25 @@ function rosterCombatRules(
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
   const attached = attachedUnit(data.picks, data.pickIndex!)
-  const others = placedUnits(context.unitSelections).flatMap((unit) => {
+  const fielded = placedUnits(context.unitSelections)
+  // A unit every member of which is a VS pick reads as VS Data fields it; one with a pick the catalogue builds reads as
+  // the catalogue does, whole, as its sheets do (`vsOnlyAt`).
+  const vsOnly = (pickIndex: number) =>
+    [pickIndex, ...attachedUnit(data.picks, pickIndex)].every((index) => fielded.some((unit) => unit.pickIndex === index && unit.vs))
+  const others = fielded.flatMap((unit) => {
     if (unit.pickIndex === data.pickIndex || data.inactivePicks?.includes(unit.pickIndex)) return []
     const pick = data.picks[unit.pickIndex]!
+    const vs = vsOnly(unit.pickIndex)
     const source = remember(context.supportSources, unit.selectionIndex, () =>
       datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, {
         selections: context.selections,
         unitSelectionIndex: unit.selectionIndex,
+        ...(vs ? { vsAtSelection: context.vsAtSelection, vsRoster: context.vsRoster } : {}),
       }),
     )
     // A VS pick's keywords are VS Data's, as its own sheet's are.
     const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
-    return [{ unit, source: source && keywords ? { ...source, keywords } : source }]
+    return [{ unit, vs, source: source && keywords ? { ...source, keywords } : source }]
   })
   const unitKeywords = [
     ...new Set([
@@ -468,7 +475,12 @@ function rosterCombatRules(
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: string, vsFacts?: TextFacts) => {
+  const add = (
+    rule: CombatRule,
+    judge: Pick<CombatRuleJudge, 'origin' | 'attached'> & { keywords?: readonly string[] },
+    holder?: string,
+    vsFacts?: TextFacts,
+  ) => {
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -482,7 +494,7 @@ function rosterCombatRules(
       ...(sheet.modelKeywords?.length ? { partialKeywords: sheet.modelKeywords.flatMap((group) => group.keywords) } : {}),
     }
     // Every unit's keywords are known only once the roster is read; `supportKeywords` fills as it is.
-    const placement: CombatRuleJudge = { ...judge, keywords: sheet.keywords, unitKeywords, supportKeywords }
+    const placement: CombatRuleJudge = { ...judge, keywords: judge.keywords ?? sheet.keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
@@ -523,21 +535,29 @@ function rosterCombatRules(
       vsFacts,
     )
   }
-  for (const { unit, source } of others) {
+  for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push(source.keywords)
+    const leads = attached.includes(unit.pickIndex)
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
-      if (!ability.description || ability.kind === 'core' || ability.kind === 'faction') continue
+      if (ability.kind === 'core' || ability.kind === 'faction') continue
+      // A VS unit's abilities read as VS Data's combat reading states them, where it has one, as its own do.
+      const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
+      const vsFacts = stated?.combat ? stated : undefined
+      if (!ability.description && !vsFacts) continue
       add(
         {
           id: `roster:${ability.id}`,
           name: ability.name,
           source: source!.name,
-          description: ability.description,
+          description: ability.description ?? '',
           scope: 'nearby',
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         },
-        { origin: 'support', attached: attached.includes(unit.pickIndex) },
+        // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
+        // which the sheet of the unit it leads holds no keyword for.
+        { origin: 'support', attached: leads, ...(leads && vs ? { keywords: unitKeywords } : {}) },
         ability.id,
+        vsFacts,
       )
     }
   }

@@ -914,6 +914,8 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
         !effect.targetKeywords &&
         !effect.excludedTargetKeywords &&
         !effect.weapon &&
+        !effect.weaponHas &&
+        !effect.weaponLacks &&
         !effect.condition &&
         !effect.modelKeywords &&
         !effect.excludedModelKeywords &&

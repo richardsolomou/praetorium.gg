@@ -334,7 +334,8 @@ function linesFound(
 
 /**
  * The VS Data line each printed Unit profile takes (`vsStatLinesOf`): the models it stands for, by ID, `'every'` for a
- * line every model of the unit stands on, and whether it prints an invulnerable save; null for a profile that takes none.
+ * line every model of the unit stands on, whether it prints an invulnerable save, and the values it prints, which the
+ * profile may not take where the catalogue prints its models apart; null for a profile that takes none.
  */
 export function vsStatLineModelsOf(
   index: VsProfilesIndex | undefined,
@@ -342,12 +343,12 @@ export function vsStatLineModelsOf(
   entryId: string,
   datasheetName: string,
   profiles: readonly PrintedProfile[],
-): ({ models: readonly string[] | 'every' | null; saved: boolean } | null)[] {
+): ({ models: readonly string[] | 'every' | null; saved: boolean; values: VsStatValues } | null)[] {
   const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
   return profiles.map((profile, at) => {
     const line = profile.type === 'Unit' ? found?.[at] : null
     if (!line || !('saves' in line)) return null
-    return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0 }
+    return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0, values: line.values }
   })
 }
 
