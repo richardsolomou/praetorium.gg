@@ -209,6 +209,9 @@ export async function fetchProductionRosters(
   })
 }
 
+/** A local production copy writes a u64 column as `{ $u64: "…" }`. */
+export const u64 = (field: unknown) => Number((field as { $u64: string }).$u64)
+
 /** A saved roster as it reads once the deploy's product data migration has rewritten its stored row. */
 export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][number]) {
   const row = migrateStoredRoster({

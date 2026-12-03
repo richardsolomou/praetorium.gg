@@ -15,6 +15,7 @@ import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { u64 } from './lib/productionRosters'
 import { requiredEnv } from './lib/requiredEnv'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import {
@@ -75,9 +76,6 @@ const detachmentsOffered = (catalogueId: string) =>
 const retired = (catalogueId: string) => editions.catalogueFor(catalogueId)?.edition?.status === 'retired'
 // A book on a named rules version that does not load cannot be told retired or not, so it blocks sending.
 const unloaded = (catalogueId: string) => Boolean(catalogueEditionId(catalogueId)) && !editions.catalogueFor(catalogueId)
-
-// The copy writes a u64 column as `{ $u64: "…" }`.
-const u64 = (field: unknown) => Number((field as { $u64: string }).$u64)
 
 const conversions: RosterConversions = []
 const counts = new Map<string, number>()
