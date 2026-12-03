@@ -85,7 +85,7 @@ import {
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
-import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
+import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -280,6 +280,9 @@ const unaccented = (value: string) => normalized(value).normalize('NFD').replace
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
 
+/** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
+export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
+
 export function importRosterFile(
   data: ImportRosterInput,
   loaded: LoadedCatalogue | null,
@@ -288,10 +291,11 @@ export function importRosterFile(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   importRosterSchema.parse(data)
   const found = parsedImport(data.file)
-  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps)
+  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps, fellBack)
   return {
     name: 'Imported list',
     catalogueId: null,
@@ -355,6 +359,7 @@ export function importParsedRoster(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   const { prints, keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
     factionNames,
@@ -392,6 +397,7 @@ export function importParsedRoster(
           priced,
           price,
           keptSizes,
+          fellBack && ((key, fallback) => fellBack(result.units[key]!.entryId, fallback)),
         )
       : built
   const final = units === built ? priced : price(units)

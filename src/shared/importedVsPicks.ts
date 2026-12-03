@@ -167,10 +167,21 @@ export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: stri
 export type FirstFielding = (entryId: string) => ReturnType<typeof buildUnit>
 
 /**
- * A catalogue pick of a datasheet the builder adds by VS Data, read through the frozen maps, with the catalogue choices
- * that arm its tree less its Enhancement, which `vs` holds; undefined where the maps can't read it.
+ * Why an imported catalogue pick stays one rather than coming in as a VS pick, for the corpus tools to count:
+ * `not-native` where the builder doesn't add its datasheet by VS Data, `unmapped` where the frozen per-choice map has no
+ * entry for it, `unread` where the map can't read its choices or models, `refused` where VS Data's checker refuses what it
+ * read, `enhancement` where its Enhancement is filed under no one VS Data Enhancement, `priced` where VS Data prices it to
+ * other points, models, Enhancements or wargear than the catalogue, `list` where the list's picks never settle, and
+ * `size` where the datasheet no longer fields its printed size.
  */
-function translated<T extends RosterPick>(
+export const IMPORT_FALLBACKS = ['not-native', 'unmapped', 'unread', 'refused', 'enhancement', 'priced', 'list', 'size'] as const
+export type ImportFallback = (typeof IMPORT_FALLBACKS)[number]
+
+/**
+ * A catalogue pick of a datasheet the builder adds by VS Data, read through the frozen maps, with the catalogue choices
+ * that arm its tree less its Enhancement, which `vs` holds; or why the maps can't read it.
+ */
+function translation<T extends RosterPick>(
   loaded: VsLoaded,
   firstFielding: FirstFielding,
   definitions: VsDataDefinitions,
@@ -178,10 +189,11 @@ function translated<T extends RosterPick>(
   list: List,
   pick: T,
   unit: PricedUnit,
-): T | undefined {
+): { pick: T } | { fallback: ImportFallback } {
   const id = vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
-  const entry = id && isVsNative(loaded, id) ? inBook(maps.options, list.catalogueId, pick.entryId) : undefined
-  if (!id || !entry || entry.unit !== id) return undefined
+  if (!id || !isVsNative(loaded, id)) return { fallback: 'not-native' }
+  const entry = inBook(maps.options, list.catalogueId, pick.entryId)
+  if (!entry || entry.unit !== id) return { fallback: 'unmapped' }
   const first = firstFielding(pick.entryId)
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
@@ -194,7 +206,7 @@ function translated<T extends RosterPick>(
     unit.choices,
   )
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
-  if (!read || !models) return undefined
+  if (!read || !models) return { fallback: 'unread' }
   const options: VsPick['options'] = {}
   for (const part of [definitions.get('unit', id)!.data.defaults ?? {}, read.selections])
     for (const [option, chosen] of Object.entries(part))
@@ -203,7 +215,7 @@ function translated<T extends RosterPick>(
     for (const [wargear, n] of Object.entries(chosen)) if (!n) delete chosen[wargear]
     if (!Object.keys(chosen).length) delete options[option]
   }
-  if (vsUnitProblems(definitions, { unit: id, models, options }).length) return undefined
+  if (vsUnitProblems(definitions, { unit: id, models, options }).length) return { fallback: 'refused' }
   // Each Enhancement or upgrade the unit holds is the one VS Data files under the list's Detachments; an option two of
   // them file apart is no one Enhancement, as pricing reads it.
   const detachments = list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? [])
@@ -217,7 +229,7 @@ function translated<T extends RosterPick>(
           })
       : [],
   )
-  if (specials.length > 1 || specials.some((found) => !found)) return undefined
+  if (specials.length > 1 || specials.some((found) => !found)) return { fallback: 'enhancement' }
   const allegiance = read.allegiance ?? inBook(maps.allegiances, list.catalogueId, pick.entryId)
   const warlord = hasWarlordToggle(unit.toggles) ? vsWarlordModel(definitions, id) : undefined
   const vs: VsPick = {
@@ -228,7 +240,7 @@ function translated<T extends RosterPick>(
     ...(warlord ? { warlord } : {}),
   }
   const { choices: _choices, ...rest } = pick
-  return { ...rest, ...(choices && Object.keys(choices).length ? { choices } : {}), vs } as T
+  return { pick: { ...rest, ...(choices && Object.keys(choices).length ? { choices } : {}), vs } as T }
 }
 
 const facts = (loaded: VsLoaded, list: List, unit: PricedUnit | undefined, pick: RosterPick, allegiance: string | undefined) =>
@@ -256,14 +268,27 @@ export function withImportedVsPicks<T extends RosterPick>(
   priced: Price,
   price: (units: readonly RosterPick[]) => Price | null,
   keptSizes: ReadonlySet<number> = new Set(),
+  fellBack?: (key: number, fallback: ImportFallback) => void,
 ): (T & { vs?: VsPick })[] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return picks
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   let next: (T & { vs?: VsPick })[] = picks.map((pick, key) => {
     const unit = built.get(key)
-    return (!pick.vs && unit && !keptSizes.has(key) && translated(loaded, firstFielding, definitions, maps, list, pick, unit)) || pick
+    if (pick.vs || !unit) return pick
+    if (keptSizes.has(key)) {
+      fellBack?.(key, 'size')
+      return pick
+    }
+    const read = translation(loaded, firstFielding, definitions, maps, list, pick, unit)
+    if ('pick' in read) return read.pick
+    fellBack?.(key, read.fallback)
+    return pick
   })
+  const reverted = (from: readonly RosterPick[], fallback: ImportFallback) =>
+    from.forEach((pick, key) => {
+      if (pick !== picks[key]) fellBack?.(key, fallback)
+    })
   // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it was read with.
   for (let round = 0; round < 3; round++) {
     if (next.every((pick, key) => pick === picks[key])) return picks
@@ -276,8 +301,12 @@ export function withImportedVsPicks<T extends RosterPick>(
         : picks[key]!,
     )
     if (kept.every((pick, key) => pick === next[key])) return next
+    next.forEach((pick, key) => {
+      if (pick !== picks[key] && kept[key] === picks[key]) fellBack?.(key, 'priced')
+    })
     next = kept
   }
+  reverted(next, 'list')
   return picks
 }
 

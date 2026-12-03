@@ -19,6 +19,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { RosterPick } from '../src/core/roster'
 import { CORPUS_ROOT, fetchSource, SOURCES } from './lib/importCorpusSources'
+import { IMPORT_FALLBACKS as FALLBACKS } from '../src/shared/importedVsPicks'
 import { importCorpusLists, liveCorpusCatalogue } from './lib/importCorpusLists'
 
 const { values, positionals } = parseArgs({
@@ -43,18 +44,21 @@ if (command === 'fetch') {
 } else throw new Error(`Unknown command ${command}: use fetch or run`)
 
 function run(directory: string, since: string | undefined, out: string | undefined, catalogueDirectory: string) {
-  const results = importCorpusLists([directory], { since }, catalogueDirectory).lists.map(({ listing, dataVersion, imported }) => ({
-    ...listing,
-    dataVersion,
-    format: imported.format,
-    catalogue: imported.catalogueName,
-    units: imported.units.length,
-    vsPicks: imported.units.filter((unit: RosterPick) => unit.vs).length,
-    unknown: imported.unknown,
-    unplaced: imported.unplaced,
-    reportedPoints: imported.reportedPoints,
-    currentPoints: imported.currentPoints,
-  }))
+  const results = importCorpusLists([directory], { since }, catalogueDirectory).lists.map(
+    ({ listing, dataVersion, imported, fallbacks }) => ({
+      ...listing,
+      dataVersion,
+      format: imported.format,
+      catalogue: imported.catalogueName,
+      units: imported.units.length,
+      vsPicks: imported.units.filter((unit: RosterPick) => unit.vs).length,
+      fallbacks,
+      unknown: imported.unknown,
+      unplaced: imported.unplaced,
+      reportedPoints: imported.reportedPoints,
+      currentPoints: imported.currentPoints,
+    }),
+  )
   if (out) fs.writeFileSync(out, JSON.stringify(results, null, 1))
 
   const issues = new Map<string, Set<string>>()
@@ -82,5 +86,13 @@ function run(directory: string, since: string | undefined, out: string | undefin
   const newest = Math.max(0, ...results.map((result) => result.dataVersion ?? 0))
   const current = results.filter((result) => result.dataVersion === newest)
   if (newest) console.log(`${current.length} on the official app's newest data (v${newest}), ${current.filter(isClean).length} clean`)
+  // Why each unit that stays a catalogue pick does, by `ImportFallback`, in a fixed order so two runs compare line by line;
+  // a unit no reader reached, as one of a list with no faction, counts as unreached.
+  const why = new Map<string, number>(FALLBACKS.map((fallback) => [fallback, 0]))
+  for (const result of results) for (const { fallback } of result.fallbacks) why.set(fallback, why.get(fallback)! + 1)
+  const reported = [...why.values()].reduce((total, n) => total + n, 0)
+  console.log(
+    `${units - vsPicks} units kept as catalogue picks: ${[...why].map(([fallback, n]) => `${fallback} ${n}`).join(', ')}, unreached ${units - vsPicks - reported}`,
+  )
   for (const [key, lists] of [...issues].toSorted((left, right) => right[1].size - left[1].size)) console.log(`${lists.size}\t${key}`)
 }
