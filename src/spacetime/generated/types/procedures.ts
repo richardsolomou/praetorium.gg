@@ -40,6 +40,7 @@ import * as CollectionPhotoForAdminProcedure from '../collection_photo_for_admin
 import * as CollectionPhotoIdsProcedure from '../collection_photo_ids_procedure'
 import * as CollectionProfileProcedure from '../collection_profile_procedure'
 import * as CollectionWishesByUserProcedure from '../collection_wishes_by_user_procedure'
+import * as ConvertRetiredRostersProcedure from '../convert_retired_rosters_procedure'
 import * as CreateBattleProcedure from '../create_battle_procedure'
 import * as CurrentStandingsViewProcedure from '../current_standings_view_procedure'
 import * as DatasheetPhotosProcedure from '../datasheet_photos_procedure'
@@ -219,6 +220,8 @@ export type CollectionProfileArgs = __Infer<typeof CollectionProfileProcedure.pa
 export type CollectionProfileResult = __Infer<typeof CollectionProfileProcedure.returnType>
 export type CollectionWishesByUserArgs = __Infer<typeof CollectionWishesByUserProcedure.params>
 export type CollectionWishesByUserResult = __Infer<typeof CollectionWishesByUserProcedure.returnType>
+export type ConvertRetiredRostersArgs = __Infer<typeof ConvertRetiredRostersProcedure.params>
+export type ConvertRetiredRostersResult = __Infer<typeof ConvertRetiredRostersProcedure.returnType>
 export type CreateBattleArgs = __Infer<typeof CreateBattleProcedure.params>
 export type CreateBattleResult = __Infer<typeof CreateBattleProcedure.returnType>
 export type CurrentStandingsViewArgs = __Infer<typeof CurrentStandingsViewProcedure.params>

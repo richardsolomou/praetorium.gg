@@ -25,6 +25,7 @@ import {
 } from '../../src/core/notificationConfig'
 import { noticeRecipients, type NoticeSubject, noticeSubjectSchema, type StoredNotice } from '../../src/core/notifications'
 import { rosterPointsMarksSchema } from '../../src/core/rosterPointsMarks'
+import { rosterConversionsSchema } from '../../src/core/rosterConversions'
 import {
   customPointsBudget,
   POINTS_BUDGET_MAX,
@@ -1053,6 +1054,7 @@ export const deleteUserData = spacetime.reducer({ userId: t.string() }, (ctx, { 
   if (feed) ctx.db.calendarFeeds.token.delete(feed.token)
   for (const row of Array.from(ctx.db.webPushSubscriptions.userId.filter(userId))) ctx.db.webPushSubscriptions.endpoint.delete(row.endpoint)
   for (const row of Array.from(ctx.db.rosterPointsMarks.userId.filter(userId))) ctx.db.rosterPointsMarks.rosterId.delete(row.rosterId)
+  for (const row of Array.from(ctx.db.rosterConversions.userId.filter(userId))) ctx.db.rosterConversions.rosterId.delete(row.rosterId)
   for (const row of Array.from(ctx.db.friendships.requesterId.filter(userId))) {
     touchFriends(ctx, row.requesterId, row.addresseeId)
     ctx.db.friendships.key.delete(row.key)
@@ -3120,6 +3122,7 @@ function nextVersion(current: StoredRoster | null, now: bigint) {
 function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   endLoans(ctx, roster.id)
   ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
+  ctx.db.rosterConversions.rosterId.delete(roster.id)
   ctx.db.rosters.id.delete(roster.id)
   touchProduct(ctx, roster.userId, 'rosters', 'onboarding')
   if (roster.visibility !== 'private') touchPublic(ctx, 'rosters')
@@ -4334,6 +4337,51 @@ export const replaceRosterPointsMarks = spacetime.procedure({ revision: t.string
       } else tx.db.rosterPointsMarks.insert(row)
     }
     return productJson(previous)
+  }),
+)
+
+/**
+ * Writes lists a script moved from a retired rules version to the current one, each with what its notice names. A list
+ * edited, moved or deleted since the script read it is skipped, for a later run to convert as it is then; a batch commits
+ * as one transaction, so one sent again finds every row it wrote already moved on and changes nothing.
+ */
+export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t.string(), (ctx, input) =>
+  operatorTx(ctx, (tx) => {
+    const rows = decodePayload(rosterConversionsSchema, input.rows, 'Invalid roster conversions')
+    let converted = 0
+    for (const row of rows) {
+      const current = tx.db.rosters.id.find(row.rosterId)
+      if (current?.userId !== row.userId || current.updatedAt !== BigInt(row.updatedAt)) continue
+      const now = nowMs(tx)
+      // A new version also stops the save date reading the plain book ID as the retired rules it was saved under.
+      tx.db.rosters.id.update({
+        ...current,
+        catalogueId: row.catalogueId,
+        detachmentId: JSON.stringify(row.detachmentIds),
+        borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
+        disposition: row.disposition ?? undefined,
+        picks: row.picks,
+        updatedAt: nextVersion(current, now),
+      })
+      const { record } = row
+      const conversion = {
+        rosterId: row.rosterId,
+        userId: row.userId,
+        convertedAt: now,
+        pointsBefore: record.pointsBefore,
+        pointsAfter: record.pointsAfter,
+        dispositionBefore: record.dispositionBefore ?? undefined,
+        dispositionAfter: record.dispositionAfter ?? undefined,
+        repick: JSON.stringify(record.repick),
+      }
+      if (tx.db.rosterConversions.rosterId.find(row.rosterId)) tx.db.rosterConversions.rosterId.update(conversion)
+      else tx.db.rosterConversions.insert(conversion)
+      touchProduct(tx, row.userId, 'rosters')
+      touchBorrowers(tx, row.rosterId)
+      if (current.visibility !== 'private') touchPublic(tx, 'rosters')
+      converted++
+    }
+    return productJson({ converted, skipped: rows.length - converted })
   }),
 )
 

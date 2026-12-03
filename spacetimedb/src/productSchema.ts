@@ -303,6 +303,25 @@ const rosterPointsMarks = table(
   },
 )
 
+/**
+ * What a list's one move from a retired rules version to the current one changed, written with the move and never
+ * edited, so its notice can still name what the retired rules held after they are gone. `repick` is the JSON of
+ * `rosterConversionRecordSchema`'s `repick`.
+ */
+const rosterConversions = table(
+  { name: 'roster_conversions' },
+  {
+    rosterId: t.string().primaryKey(),
+    userId: t.string().index('btree'),
+    convertedAt: t.u64(),
+    pointsBefore: t.u32(),
+    pointsAfter: t.u32(),
+    dispositionBefore: t.option(t.string()),
+    dispositionAfter: t.option(t.string()),
+    repick: t.string(),
+  },
+)
+
 /** Each army-data revision that priced lists, in the order they first did; only the newest may replace a total. */
 const rosterPointsRevisions = table(
   { name: 'roster_points_revisions' },
@@ -1049,6 +1068,7 @@ export const productTables = {
   rosters,
   rosterLoans,
   rosterPointsMarks,
+  rosterConversions,
   rosterPointsRevisions,
   sealedEvents,
   tournaments,

@@ -544,6 +544,18 @@ export const RevokedSession = __t.object('RevokedSession', {
 })
 export type RevokedSession = __Infer<typeof RevokedSession>
 
+export const RosterConversions = __t.object('RosterConversions', {
+  rosterId: __t.string(),
+  userId: __t.string(),
+  convertedAt: __t.u64(),
+  pointsBefore: __t.u32(),
+  pointsAfter: __t.u32(),
+  dispositionBefore: __t.option(__t.string()),
+  dispositionAfter: __t.option(__t.string()),
+  repick: __t.string(),
+})
+export type RosterConversions = __Infer<typeof RosterConversions>
+
 export const RosterEngagement = __t.object('RosterEngagement', {
   key: __t.string(),
   listKey: __t.string(),
