@@ -303,3 +303,25 @@ describe('what each unit is credited with', () => {
       missionFit: 'not scored',
     }))
 })
+
+describe('what a grade says about itself', () => {
+  it('calls the headline a coverage grade', () => expect(grade([unit()], 2000).kind).toBe('coverage'))
+
+  it('gives each category the same weight, and each scored measure the same weight within its category', () => {
+    const { weights } = grade([unit()], 2000)
+    expect(weights.categories).toEqual({ control: 0.25, mobility: 0.25, damage: 0.25, durability: 0.25 })
+    expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5, movement: 0 })
+  })
+
+  it('counts the units on the table without setting a number of objectives as the goal', () =>
+    expect(rowOf(grade([unit(), unit()], 2000), 'presence')?.detail).not.toMatch(/objective/i))
+
+  it('says which tournament lists its staples come from', () =>
+    expect(
+      tournamentComparison(
+        [{ entryId: 'staple', name: 'staple', points: 100 }],
+        { lists: 10, units: { staple: 8 }, cohort: 'detachments' },
+        (id) => id,
+      )?.cohort,
+    ).toBe('detachments'))
+})

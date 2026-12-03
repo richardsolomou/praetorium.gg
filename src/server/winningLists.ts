@@ -436,6 +436,19 @@ export function unitCounts(lists: readonly WinningList[], catalogueId: string, b
   return { lists: faction.length, units }
 }
 
+/** Which of a faction's lists the staples come from. */
+export type StapleCohort = 'detachments' | 'detachment' | 'faction'
+
+/** `unitCounts` for the lists a roster with `detachmentIds` is compared with, and which lists those are. */
+export function cohortUnitCounts(
+  lists: readonly WinningList[],
+  catalogueId: string,
+  battleSize: number | undefined,
+  _detachmentIds: readonly string[],
+): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
+  return { ...unitCounts(lists, catalogueId, battleSize), cohort: 'faction' }
+}
+
 /** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
 export function matchingLists(
   lists: readonly WinningList[],

@@ -214,6 +214,10 @@ export type GradedUnitJobs = {
  * list beside its faction's winning lists, or is null without enough of them.
  */
 export type RosterGrades = {
+  /** The headline measures coverage of the jobs below, never strength. */
+  kind?: 'coverage'
+  /** How the scores combine: each category's share of the overall, each measure's share of its category, and the clamp. */
+  weights?: GradeWeights
   score: number | null
   grade: Grade | null
   categories: GradeCategory[]
@@ -228,6 +232,12 @@ export type RosterGrades = {
   disposition?: { name: string; missionFit: 'not scored' }
 }
 
+export type GradeWeights = {
+  categories: Record<string, number>
+  measures: Partial<Record<MetricKey, number>>
+  overall: string
+}
+
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
 export const MIN_WINNING_LISTS = 10
 /** A staple is a datasheet at least this share of the faction's winning lists field. */
@@ -239,6 +249,8 @@ export const STAPLE_SHARE = 0.3
  */
 export type TournamentComparison = {
   lists: number
+  /** Which lists: those fielding the roster's exact detachments, those sharing one of them, or the whole faction's. */
+  cohort?: 'detachments' | 'detachment' | 'faction'
   stapleShare: number
   staples: { name: string; lists: number }[]
   leftOut: string[]
@@ -248,7 +260,7 @@ export type TournamentComparison = {
 /** The comparison for picks priced by datasheet, from how many of `lists` winning lists field each datasheet id. */
 export function tournamentComparison(
   picks: readonly { entryId: string; name: string; points: number }[],
-  winning: { lists: number; units: Readonly<Record<string, number>> },
+  winning: { lists: number; units: Readonly<Record<string, number>>; cohort?: TournamentComparison['cohort'] },
   nameOf: (entryId: string) => string,
 ): TournamentComparison | null {
   if (winning.lists < MIN_WINNING_LISTS) return null
