@@ -290,8 +290,7 @@ export function ListBuilder({
 
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
-  const { priced, units, pickUnits, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } =
-    price
+  const { priced, units, pickUnits, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } = price
   // Keep the saved automatic name visible while an edit is being priced.
   const storedAutomaticName = initial.automaticName ? initial.name : ''
   const label = pricePending ? storedAutomaticName || priced?.label || '' : priced?.label || storedAutomaticName

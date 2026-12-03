@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
-import { samePriceContext, survivingUnits } from './builder/pricePlaceholder'
+import { keptUnits, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
 import { settledWarlord, withWarlord } from './builder/usePicks'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
 
@@ -56,14 +56,8 @@ export function useRosterPrice({
       if (!previous || !samePriceContext(previousQuery?.queryKey, priceRequest.queryKey)) return undefined
       const kept = survivingUnits(previousQuery?.queryKey.at(-1), positioned)
       if (!kept) return undefined
-      if (kept.length === previous.units.length && kept.every((at, index) => at === index)) return previous
-      // Each unit takes the place of the pick it now stands for, so a saved pick the price could not build moves nothing.
-      const byKey = new Map(previous.units.map((unit) => [unit.key, unit]))
-      const units = kept.flatMap((at, index) => {
-        const unit = byKey.get(at)
-        return unit ? [{ ...unit, key: index }] : []
-      })
-      return { ...previous, units }
+      const units = keptUnits(previous.units, kept)
+      return units === previous.units ? previous : { ...previous, units: [...units] }
     },
   })
   const evaluatedPicks = useRef(new Map(picks.map((pick) => [pick.key, pick])))
