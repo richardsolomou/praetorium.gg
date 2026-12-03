@@ -68,4 +68,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the a
     const priced = calculateRosterPrice({ ...calgar, disposition: null, limit: 2000, units: calgar.picks }, loaded, rules)
     expect(priced?.units[1]?.grantPicks).toEqual([{ rule: 'Thunderhawk Insertion', ability: 'deep-strike', count: 1 }])
   })
+
+  // A unit the catalogue builds in part reads as the catalogue does, whose Marneus Calgar prints no Thunderhawk Insertion.
+  it('offers no such pick from a VS pick leading a unit the catalogue builds', () => {
+    const calgar = listOf('Ultramarines', ['Intercessor Squad', 'Marneus Calgar'])
+    const units = [{ entryId: calgar.picks[0]!.entryId }, { ...calgar.picks[1]!, attachedTo: 0 }]
+    const priced = calculateRosterPrice({ ...calgar, disposition: null, limit: 2000, units }, loaded, rules)
+    expect(priced?.units.map((unit) => unit.grantPicks)).toEqual([undefined, undefined])
+  })
 })
