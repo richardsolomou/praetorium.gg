@@ -26,14 +26,21 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
   const data = loaded.vsRoster
   if (!loaded.vs || !data) return null
   const bought = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
-  const allowed = vsDataEnhancementOptions(data, bought)
-  const filed = remember(filedOptions, data, () => new Set(Object.keys(data.enhancements).map((key) => key.slice(key.indexOf('/') + 1))))
+  const allowedIn = new Map<VsRosterData, ReadonlySet<string>>()
   return {
     /**
-     * A catalogue option, chosen or spread: one the current release's frozen maps file as an Enhancement or Upgrade under
-     * some Detachment counts only under a bought one.
+     * A catalogue option, chosen or spread, in `release`, the roster data of the release that builds the pick: one its
+     * frozen maps file as an Enhancement or Upgrade under some Detachment counts only under a bought one there.
      */
-    option: (optionId: string) => !filed.has(optionId) || allowed.has(optionId),
+    option: (release: VsRosterData, optionId: string) => {
+      const filed = remember(
+        filedOptions,
+        release,
+        () => new Set(Object.keys(release.enhancements).map((key) => key.slice(key.indexOf('/') + 1))),
+      )
+      if (!allowedIn.has(release)) allowedIn.set(release, vsDataEnhancementOptions(release, bought))
+      return !filed.has(optionId) || allowedIn.get(release)!.has(optionId)
+    },
     /**
      * A VS Data Enhancement or Upgrade in `release`, the roster data of the release that builds the pick: its record's
      * Detachment there against the list's bought Detachments, read as that release's VS Data IDs.
@@ -45,19 +52,23 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
   }
 }
 
-/** A pick's catalogue choices and spreads as its list builds them, without an Enhancement or Upgrade it doesn't buy. */
-export function withBoughtChoices(bought: BoughtEnhancements | null, pick: RosterPick): RosterPick {
-  if (!bought || (!pick.choices && !pick.spreads)) return pick
-  const choices = pick.choices && Object.entries(pick.choices).filter(([, option]) => bought.option(option))
+/**
+ * A pick's catalogue choices and spreads as its list builds them in `release`, without an Enhancement or Upgrade it
+ * doesn't buy there. A spread's count of none selects nothing, so it is kept as it is, as reading a saved pick does.
+ */
+export function withBoughtChoices(bought: BoughtEnhancements | null, release: VsRosterData | undefined, pick: RosterPick): RosterPick {
+  if (!bought || !release || (!pick.choices && !pick.spreads)) return pick
+  const kept = (option: string, count = 1) => count === 0 || bought.option(release, option)
+  const choices = pick.choices && Object.entries(pick.choices).filter(([, option]) => option === '' || kept(option))
   const spreads =
     pick.spreads &&
     Object.entries(pick.spreads).flatMap(([group, options]) => {
-      const kept = Object.entries(options).filter(([option]) => bought.option(option))
-      return kept.length ? [[group, Object.fromEntries(kept)] as const] : []
+      const held = Object.entries(options).filter(([option, count]) => kept(option, count))
+      return held.length ? [[group, Object.fromEntries(held)] as const] : []
     })
   const dropped =
     (choices && choices.length !== Object.keys(pick.choices!).length) ||
-    (pick.spreads && Object.values(pick.spreads).some((options) => Object.keys(options).some((option) => !bought.option(option))))
+    (pick.spreads && Object.values(pick.spreads).some((options) => Object.entries(options).some(([option, count]) => !kept(option, count))))
   if (!dropped) return pick
   return {
     ...pick,

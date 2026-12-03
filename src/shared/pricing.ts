@@ -683,26 +683,26 @@ function unboughtSelections(loaded: LoadedCatalogue, data: PriceInput, picked: R
   const current = loaded.vsRoster
   if (!bought || !current) return []
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
-  const optionNeeds = (option: string) => unboughtEnhancementNeeds(current, { option })
   return data.units.flatMap((pick, pickIndex) => {
-    const kept = withBoughtChoices(bought, pick)
+    // Read in the release that built the pick, as building read it: a VS Data pick's own, else the current one.
+    const unit = byKey.get(pickIndex)
+    const release = (unit?.vs?.rulesVersion ? loaded.vsRosterIn?.(unit.vs.rulesVersion) : current) ?? current
+    const optionNeeds = (option: string) => unboughtEnhancementNeeds(release, { option })
+    const kept = withBoughtChoices(bought, release, pick)
     const choices = Object.entries(pick.choices ?? {}).flatMap(([key, optionId]) =>
       kept.choices?.[key] === optionId
         ? []
         : [{ problem: { pickIndex, entryId: pick.entryId, kind: 'choice' as const, key, optionId }, needs: optionNeeds(optionId) }],
     )
     const spreads = Object.entries(pick.spreads ?? {}).flatMap(([key, options]) =>
-      Object.keys(options).flatMap((optionId) =>
-        kept.spreads?.[key]?.[optionId] !== undefined
+      Object.entries(options).flatMap(([optionId, count]) =>
+        count === 0 || kept.spreads?.[key]?.[optionId] !== undefined
           ? []
           : [{ problem: { pickIndex, entryId: pick.entryId, kind: 'spread' as const, key, optionId }, needs: optionNeeds(optionId) }],
       ),
     )
-    const unit = byKey.get(pickIndex)
     const enhancement = pick.vs?.enhancement
-    const release = unit?.vs && (unit.vs.rulesVersion ? loaded.vsRosterIn?.(unit.vs.rulesVersion) : current)
-    if (!enhancement || !unit?.vs || unit.vs.unit.enhancement || !release || bought.vs(release, enhancement))
-      return [...choices, ...spreads]
+    if (!enhancement || !unit?.vs || unit.vs.unit.enhancement || bought.vs(release, enhancement)) return [...choices, ...spreads]
     const { enhancement: _dropped, ...vs } = pick.vs!
     return [
       { problem: { pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs }, needs: unboughtEnhancementNeeds(release, { enhancement }) },

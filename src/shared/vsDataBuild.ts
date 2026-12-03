@@ -17,7 +17,8 @@ import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from './boughtEnhancements'
-import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
+import { boughtDetachmentIds } from './rosterDetachments'
+import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
@@ -95,12 +96,13 @@ export function buildPick(
   // Only the Enhancements and Upgrades the list buys are built or offered (`boughtEnhancements`): a catalogue pick's are
   // read here, a VS Data pick's in the release that builds it.
   const bought = boughtEnhancements(loaded, list)
-  const pick = withBoughtChoices(bought, held)
-  const own = builtVsPick(loaded, pick, list, context, bought)
+  const own = builtVsPick(loaded, held, list, context, bought)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
-  const saved = pick.vs && pick.rulesVersion ? savedVersionOf(loaded, pick.rulesVersion) : null
-  const kept = saved ? builtVsPick(saved, pick, list, context, bought) : undefined
+  const saved = held.vs && held.rulesVersion ? savedVersionOf(loaded, held.rulesVersion) : null
+  const kept = saved ? builtVsPick(saved, held, list, context, bought) : undefined
+  // A pick the catalogue builds is read in the current release.
+  const pick = withBoughtChoices(bought, loaded.vsRoster, held)
   if (kept?.vs) return { ...kept, vs: { ...kept.vs, rulesVersion: pick.rulesVersion! } }
   const build = (models: number | undefined) =>
     buildUnit(pick.entryId, loaded.index, models, pick.choices, {
@@ -109,23 +111,24 @@ export function buildPick(
       toggles: pick.toggles,
       floor: pick.floor,
     })
-  const plain = offeredOnly(build(pick.models), bought)
+  const plain = offeredOnly(build(pick.models), bought, loaded.vsRoster)
   // BSData can size a unit by ranges whose sum spans sizes VS Data never fields, as 1-2 Nobz and 9-18 Boyz reach 15.
   const sizes = vsSizesOf(loaded, list.catalogueId, pick.entryId)
   if (!plain || !sizes || plain.size.options || plain.size.min > sizes[0]! || plain.size.max < sizes.at(-1)!) return plain
   const wanted = plain.size.models
   const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
-  const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought) ?? plain)
+  const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought, loaded.vsRoster) ?? plain)
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
 }
 
 /** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
-function offeredOnly(built: BuiltUnit | null, bought: BoughtEnhancements | null): BuiltUnit | null {
-  if (!built || !bought || !built.choices.some((choice) => choice.options.some((option) => !bought.option(option.id)))) return built
+function offeredOnly(built: BuiltUnit | null, bought: BoughtEnhancements | null, release: VsRosterData | undefined): BuiltUnit | null {
+  if (!built || !bought || !release) return built
+  if (!built.choices.some((choice) => choice.options.some((option) => !bought.option(release, option.id)))) return built
   return {
     ...built,
     choices: built.choices.flatMap((choice) => {
-      const options = choice.options.filter((option) => bought.option(option.id))
+      const options = choice.options.filter((option) => bought.option(release, option.id))
       return options.length ? [{ ...choice, options }] : []
     }),
   }
@@ -160,11 +163,13 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
  */
 function builtVsPick(
   loaded: LoadedCatalogue,
-  pick: RosterPick,
+  held: RosterPick,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | null | undefined {
+  // The pick's catalogue choices and spreads are read in this release, through its own maps.
+  const pick = withBoughtChoices(bought, loaded.vsRoster, held)
   const unit = pick.vs && vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined
@@ -239,9 +244,11 @@ function vsRosterOf(
  */
 export function vsPickPrices(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): Map<number, number> {
+  // VS Data prices a pick under the Detachments the list buys (`boughtDetachmentIds`), never one it only holds.
+  const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   // A pick read in its saved rules version is priced there, among that version's picks; here it counts as its datasheet.
   const prices = pricesIn(
     loaded,

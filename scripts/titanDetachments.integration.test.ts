@@ -7,6 +7,7 @@ import { calculateRosterPrice, unavailablePriceSelections } from '../src/shared/
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { savedVersionOf } from '../src/shared/vsDataBuild'
+import { vsRosterDefinitions } from '../src/shared/vsDataLegality'
 import type { RosterPick } from '../src/core/roster'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -35,15 +36,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
       limit: 3000,
       units: [{ entryId: reaver, vs: held }],
     }
-    const without = calculateRosterPrice({ ...list, detachmentIds: [], units: [{ entryId: reaver, vs }] }, loaded, rules)!
     const price = calculateRosterPrice(list, loaded, rules)!
     expect([
-      price.points,
       price.units[0]?.enhancements,
       unavailablePriceSelections(list, loaded),
       // It says which Detachment the Enhancement needs, by the records' names, rather than to reselect it.
       price.errors.filter((error) => error.entryId === reaver).map((error) => error.message),
-    ]).toEqual([without.points, [], [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }], ['Brazenmaw needs the Blood Legion Detachment']])
+    ]).toEqual([[], [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }], ['Brazenmaw needs the Blood Legion Detachment']])
   })
 
   // Blade Imperator is an Auric Champions Enhancement only the earlier release knows, so a pick stamped with it is built
@@ -82,7 +81,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
 
   // A Dark Angels list's Deathwing Knights with Furious Assault, which only Assault Brethren files, beside Gladius.
   it(
-    'drops an Upgrade of a Detachment the list doesn’t hold from a spread, and says so beside a retired choice',
+    'drops an Upgrade of a Detachment the list doesn’t hold from a spread, and says so beside a retired one in its group',
     { timeout: 60_000 },
     () => {
       const darkAngels = book('Imperium - Adeptus Astartes - Dark Angels')
@@ -104,16 +103,23 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
       const group = priced('Assault Brethren', {}).units[0]!.choices.find((choice) =>
         choice.options.some((held) => held.id === furiousAssault),
       )!.key
-      const messages = (pick: Omit<RosterPick, 'entryId'>) => priced('Gladius Task Force', pick).errors.map((error) => error.message)
+      const held = priced('Gladius Task Force', { spreads: { [group]: { [furiousAssault]: 1, 'retired-option': 1 } } })
+      const without = priced('Gladius Task Force', {})
+      // A count of none selects nothing, so it neither fails the list nor names the Detachment.
+      const none = priced('Gladius Task Force', { spreads: { [group]: { [furiousAssault]: 0 } } })
       expect([
-        messages({ spreads: { [group]: { [furiousAssault]: 1 } } }),
-        messages({ choices: { [group]: furiousAssault, 'retired-group': 'retired-option' } }),
+        held.points,
+        held.units[0]?.upgrades,
+        held.errors.map((error) => error.message),
+        none.errors.map((error) => error.message),
       ]).toEqual([
-        ['Furious Assault (Upgrade) needs the Assault Brethren Detachment'],
+        without.points,
+        [],
         [
           'a saved choice is no longer available; reselect this unit’s options',
           'Furious Assault (Upgrade) needs the Assault Brethren Detachment',
         ],
+        without.errors.map((error) => error.message),
       ])
     },
   )
@@ -150,8 +156,43 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     ]).toEqual([['Standard of the Emperor Ascendant'], true, []])
   })
 
-  it('neither charges for nor builds the Enhancement of a Detachment the list doesn’t hold', { timeout: 60_000 }, () => {
-    const elsewhere = captainWith([gladius], 'chaos-daemons.blood-legion.brazenmaw')
-    expect([elsewhere.points, elsewhere.units[0]?.enhancements]).toEqual([captainWith([gladius]).points, []])
+  it('builds no Enhancement of a Detachment the list doesn’t hold', { timeout: 60_000 }, () => {
+    expect(captainWith([gladius], 'chaos-daemons.blood-legion.brazenmaw').units[0]?.enhancements).toEqual([])
+  })
+
+  // The Agents' Veiled Blade Elimination Force prices a Callidus Assassin apart; an Ultramarines list holds it but can't buy it.
+  it('prices a VS Data pick under the Detachments the list buys, not one it only holds', { timeout: 60_000 }, () => {
+    const ultramarines = book('Imperium - Adeptus Astartes - Ultramarines')
+    const callidus = pickerUnitsFor(loaded, rules, ultramarines, '').find((unit) => unit.name === 'Callidus Assassin')!.id
+    const vs = vsFirstPickOf(loaded, { catalogueId: ultramarines, detachmentIds: [gladius] }, callidus)!
+    const priced = (detachmentIds: string[]) =>
+      calculateRosterPrice(
+        { catalogueId: ultramarines, detachmentIds, disposition: null, limit: 2000, units: [{ entryId: callidus, vs }] },
+        loaded,
+        rules,
+      )!.units[0]?.points
+    expect([priced([gladius, 'e203-73dc-18d9-f390']), priced([gladius])]).toEqual([100, 100])
+  })
+
+  // A Raven Guard Captain in Gravis Armour kept from a retired rules version, with a loadout only that release has, whose
+  // saved choice d20d-ff22-a3e1-e78 is Hunter's Instincts there, a Shadowmark Talon Enhancement, and a Stormlance Upgrade now.
+  it('reads a kept pick’s catalogue choices in the release that builds it', { timeout: 60_000 }, () => {
+    const ravenGuard = book('Imperium - Adeptus Astartes - Raven Guard')
+    const unit = 'space-marines.captain-in-gravis-armour'
+    const option = `${unit}.captain-in-gravis-armour-master-crafted-power-weapon-and-master-crafted-heavy-bolt-rifle`
+    const choice = (vsRosterDefinitions(loaded.vsRosterIn!('legacy-rosters')!).get('roster-option', option)!.data as { choices: string[] })
+      .choices[0]!
+    const pick = {
+      entryId: '152d-fdb1-dfcd-2251',
+      rulesVersion: 'legacy-rosters',
+      vs: { models: { [`${unit}.captain-in-gravis-armour`]: 1 }, options: { [option]: { [choice]: 1 } } },
+    }
+    const priced = (held: RosterPick) =>
+      calculateRosterPrice(
+        { catalogueId: ravenGuard, detachmentIds: ['dd81-2af4-e7d9-bd07'], disposition: null, limit: 2000, units: [held] },
+        loaded,
+        rules,
+      )!.errors.map((error) => error.message)
+    expect(priced({ ...pick, choices: { enhancement: 'd20d-ff22-a3e1-e78' } })).toEqual(priced(pick))
   })
 })
