@@ -25,6 +25,7 @@ import { rosterReaderKey } from './rosterEngagement'
 import { AccountRepository } from './accountRepository'
 import { connect, databaseUrl, type AppDatabase } from '../db/database'
 import { realtimeDisconnect, realtimePublisher } from './realtime'
+import { sharedCacheAt } from './sharedCache'
 import { recordServerStart } from './serverStartRecord'
 import { checkDatabaseBackup } from './databaseBackupCheck'
 import { ProductOperator } from './productOperator'
@@ -406,7 +407,12 @@ export function app(): App {
     const email = emailDelivery()
     // The server entry migrates before the application starts, so the pool opens here without waiting.
     const database = connect(databaseUrl())
-    const operator = new ProductOperator(database, realtimePublisher(process.env))
+    const valkeyUrl = process.env.VALKEY_URL?.trim()
+    const operator = new ProductOperator(
+      database,
+      realtimePublisher(process.env),
+      valkeyUrl ? sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX) : null,
+    )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
     const summariesFolded = operator.refreshBattleSummaries().catch((error: unknown) => {

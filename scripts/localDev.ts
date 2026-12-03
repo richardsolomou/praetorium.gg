@@ -157,6 +157,8 @@ async function main() {
   reservations.push(postgres)
   const centrifugo = await reserveLocalPort(Number(process.env.LOCAL_CENTRIFUGO_PORT ?? savedPreview?.centrifugoPort ?? 0))
   reservations.push(centrifugo)
+  const valkey = await reserveLocalPort(Number(process.env.LOCAL_VALKEY_PORT ?? savedPreview?.valkeyPort ?? 0))
+  reservations.push(valkey)
   const appUrl = `http://127.0.0.1:${app.port}`
   const publicUrl =
     process.env.LOCAL_PUBLIC_URL ??
@@ -181,6 +183,7 @@ async function main() {
     internalPort: internal.port,
     postgresPort: postgres.port,
     centrifugoPort: centrifugo.port,
+    valkeyPort: valkey.port,
     controlPort,
     dataDir: root,
     catalogueDir: catalogueDirectory,
@@ -193,12 +196,14 @@ async function main() {
   const name = testMode ? path.basename(root) : `praetorium-dev-${hash('sha256', root, 'hex').slice(0, 12)}`
   await postgres.release()
   await centrifugo.release()
+  await valkey.release()
   const configured: LocalServices = {
     name,
     owner: root,
     ...(testMode ? {} : { volume: `${name}-postgres`, fresh }),
     postgresPort: postgres.port,
     centrifugoPort: centrifugo.port,
+    valkeyPort: valkey.port,
     databasePassword: value.databasePassword,
     realtimeSecret: value.realtimeSecret,
     origins: [...new Set([new URL(publicUrl).origin, appUrl, `http://localhost:${app.port}`])],

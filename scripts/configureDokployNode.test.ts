@@ -16,6 +16,7 @@ const environment = {
   DATABASE_URL: 'postgres://praetorium:password@praetoriumgg-postgres-staging-abc123:5432/praetorium',
   REALTIME_SECRET: 'r'.repeat(64),
   REALTIME_API_URL: 'http://praetoriumgg-centrifugo-staging-abc123:8000/api',
+  VALKEY_URL: 'redis://default:password@praetoriumgg-valkey-staging-abc123:6379',
   R2_ACCOUNT_ID: 'b'.repeat(32),
   R2_ACCESS_KEY_ID: 'r2-id',
   R2_SECRET_ACCESS_KEY: 'r2-secret',

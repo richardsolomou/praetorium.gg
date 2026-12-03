@@ -20,9 +20,6 @@ const PLAYED_ARMY_BATTLES = 12
 /** How far one filtered read walks a feed: enough to fill a page for most filters without tying up the product database. */
 const FILTER_SCAN_BATTLES = 50
 const FILTER_SCAN_PAGES = 6
-/** How long one public feed page serves repeated reads, such as a burst of tabs refetching after the same signal. */
-const PUBLIC_FEED_HOLD_MS = 5_000
-const PUBLIC_FEED_HELD_PAGES = 200
 /** How long one walk of the played armies serves every reader's counts; they move only as battles finish. */
 const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The most public battles Played counts walk, in the feed's largest pages; past it the counts are left out rather than undercounted. */
@@ -32,7 +29,6 @@ type FieldedArmy = PlayedArmy & { battleId: string }
 type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
-  private readonly publicFeedHeld = new Map<string, { until: number; page: Promise<unknown> }>()
   private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: FieldedArmy }[] | null> } | null = null
 
   constructor(
@@ -76,24 +72,20 @@ export class BattleFeedService {
   ) {
     const limit = page?.limit ?? PUBLIC_BATTLES_PAGE
     if (battleFilterActive(page?.filter))
-      return this.filteredFeed((read) => this.heldPublicFeed(viewerId, read), { ...page, limit }, viewerId, rules, factions)
-    const { battles: histories, nextCursor } = await this.heldPublicFeed(viewerId, { limit, before: page?.before, order: page?.order })
+      return this.filteredFeed(
+        (read) => this.repository.publicBattles({ ...read, viewerId }),
+        { ...page, limit },
+        viewerId,
+        rules,
+        factions,
+      )
+    const { battles: histories, nextCursor } = await this.repository.publicBattles({
+      limit,
+      before: page?.before,
+      order: page?.order,
+      viewerId,
+    })
     return { battles: this.battleSummaries(histories, viewerId, rules, factions), nextCursor }
-  }
-
-  /** Anyone can ask for this signed out and with any search text, so every reader's scan shares the one held read of each page. */
-  private heldPublicFeed(viewerId: string | null, page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) {
-    const now = this.clock()
-    const key = JSON.stringify([viewerId, page.limit, page.before ?? null, page.order ?? null])
-    const read = () => this.repository.publicBattles({ ...page, viewerId })
-    const held = this.publicFeedHeld.get(key)
-    if (held && held.until > now) return held.page as ReturnType<typeof read>
-    const pending = read()
-    this.publicFeedHeld.set(key, { until: now + PUBLIC_FEED_HOLD_MS, page: pending })
-    pending.catch(() => this.publicFeedHeld.delete(key))
-    for (const [heldKey, entry] of this.publicFeedHeld)
-      if (entry.until <= now || this.publicFeedHeld.size > PUBLIC_FEED_HELD_PAGES) this.publicFeedHeld.delete(heldKey)
-    return pending
   }
 
   /**

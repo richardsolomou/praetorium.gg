@@ -92,6 +92,7 @@ jobs:
       DATABASE_URL: ${{ inputs.environment == 'production' && secrets.PRODUCTION_DATABASE_URL || secrets.STAGING_DATABASE_URL }}
       REALTIME_SECRET: ${{ inputs.environment == 'production' && secrets.PRODUCTION_REALTIME_SECRET || secrets.STAGING_REALTIME_SECRET }}
       DOKPLOY_CENTRIFUGO_APP_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_CENTRIFUGO_APP_ID || vars.DOKPLOY_STAGING_CENTRIFUGO_APP_ID }}
+      DOKPLOY_VALKEY_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_VALKEY_ID || vars.DOKPLOY_STAGING_VALKEY_ID }}
       DOKPLOY_POSTGRES_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_POSTGRES_ID || '' }}
       R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_PLAYERS_PRIVATE_ACCESS_KEY_ID }}

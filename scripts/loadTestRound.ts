@@ -136,14 +136,15 @@ async function measure(
   }
 }
 
-const [postgresPort, centrifugoPort] = [await reserveLocalPort(), await reserveLocalPort()]
-await Promise.all([postgresPort.release(), centrifugoPort.release()])
+const [postgresPort, centrifugoPort, valkeyPort] = [await reserveLocalPort(), await reserveLocalPort(), await reserveLocalPort()]
+await Promise.all([postgresPort.release(), centrifugoPort.release(), valkeyPort.release()])
 // Its own containers, holding data in memory, so a run never touches a development stack.
 const services: LocalServices = {
   name: `praetorium-load-${process.pid}`,
   owner: process.cwd(),
   postgresPort: postgresPort.port,
   centrifugoPort: centrifugoPort.port,
+  valkeyPort: valkeyPort.port,
   databasePassword: randomBytes(16).toString('hex'),
   realtimeSecret: randomBytes(32).toString('hex'),
   origins: [],

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
+import { valkeyArguments, valkeyImage, valkeyPort } from '../valkey.ts'
 
 const POSTGRES_IMAGE = 'postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
 const execute = promisify(execFile)
@@ -20,6 +21,7 @@ export type LocalServices = {
   fresh?: boolean
   postgresPort: number
   centrifugoPort: number
+  valkeyPort: number
   databasePassword: string
   realtimeSecret: string
   /** Browser origins Centrifugo accepts WebSockets from; it compares them exactly. */
@@ -28,7 +30,8 @@ export type LocalServices = {
 
 const docker = (args: string[], signal?: AbortSignal) => execute('docker', args, { signal, maxBuffer: 4_000_000 })
 
-const containers = (services: Pick<LocalServices, 'name'>) => [`${services.name}-postgres`, `${services.name}-centrifugo`] as const
+const containers = (services: Pick<LocalServices, 'name'>) =>
+  [`${services.name}-postgres`, `${services.name}-centrifugo`, `${services.name}-valkey`] as const
 
 /** The variables the application reads to reach the stack's services. */
 export function servicesEnvironment(services: LocalServices) {
@@ -37,6 +40,7 @@ export function servicesEnvironment(services: LocalServices) {
     REALTIME_SECRET: services.realtimeSecret,
     REALTIME_API_URL: `http://127.0.0.1:${services.centrifugoPort}/api`,
     CENTRIFUGO_ORIGIN: `http://127.0.0.1:${services.centrifugoPort}`,
+    VALKEY_URL: `redis://127.0.0.1:${services.valkeyPort}`,
   }
 }
 
@@ -51,14 +55,14 @@ async function waitUntil(check: () => Promise<boolean>, what: string, signal: Ab
 }
 
 /**
- * Starts Postgres and Centrifugo in Docker on loopback ports and waits until both answer, returning their container
+ * Starts Postgres, Centrifugo and Valkey in Docker on loopback ports and waits until each answers, returning their container
  * names. A failed start stops whatever it started.
  */
 export async function startServices(services: LocalServices, signal: AbortSignal) {
   try {
     await docker(['version', '--format', '{{.Server.Version}}'], signal)
   } catch (error) {
-    throw new Error('Docker must be running to start the local Postgres and Centrifugo', { cause: error })
+    throw new Error('Docker must be running to start the local Postgres, Centrifugo and Valkey', { cause: error })
   }
   await stopServices(services)
   if (services.volume && services.fresh) await docker(['volume', 'rm', '--force', services.volume], signal)
@@ -72,7 +76,7 @@ export async function startServices(services: LocalServices, signal: AbortSignal
 }
 
 async function runServices(services: LocalServices, signal: AbortSignal) {
-  const [postgres, centrifugo] = containers(services)
+  const [postgres, centrifugo, valkey] = containers(services)
   const label = ['--label', `${STACK_LABEL}=${services.owner}`]
   if (services.volume) await docker(['volume', 'create', ...label, services.volume], signal)
   await docker(
@@ -111,6 +115,20 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
     ],
     signal,
   )
+  await docker(
+    [
+      'run',
+      '--detach',
+      '--name',
+      valkey,
+      ...label,
+      '--publish',
+      `127.0.0.1:${services.valkeyPort}:${valkeyPort}`,
+      valkeyImage,
+      ...valkeyArguments(),
+    ],
+    signal,
+  )
   // Over TCP, so the entrypoint's first, socket-only server during initialisation does not count as ready.
   await waitUntil(
     async () => {
@@ -125,6 +143,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
     'Centrifugo',
     signal,
   )
+  await waitUntil(async () => (await docker(['exec', valkey, 'valkey-cli', 'ping'])).stdout.trim() === 'PONG', 'Valkey', signal)
 }
 
 /** Stops and removes the stack's containers; a named volume keeps the database for the next start. */

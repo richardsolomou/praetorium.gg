@@ -22,6 +22,7 @@ const preview = (): LocalDevPreview => ({
   internalPort: 3302,
   postgresPort: 13301,
   centrifugoPort: 13302,
+  valkeyPort: 13304,
   controlPort: 23301,
   dataDir: '/worktree/data-dev/hosted',
   catalogueDir: '/worktree/catalogue-data',

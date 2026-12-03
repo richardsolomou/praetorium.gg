@@ -43,4 +43,4 @@ for (const directory of abandoned) {
 }
 // Also the containers and volumes of any stack whose directory is gone, such as a worktree removed without a teardown.
 await removeServices((owner) => owner.startsWith(`${worktree}${path.sep}`) || abandoned.includes(owner) || !fs.existsSync(owner))
-console.log("Browser-test stacks and this worktree's Postgres and Centrifugo containers cleared")
+console.log("Browser-test stacks and this worktree's Postgres, Centrifugo and Valkey containers cleared")

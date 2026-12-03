@@ -6,6 +6,7 @@ import { type DokployApi, dokployWebApplication } from './lib/dokployWeb.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { STARTUP_BUDGET_MS } from './lib/startupBudget.ts'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from './realtime.ts'
+import { ensureValkey } from './valkey.ts'
 
 type Application = {
   env: string | null
@@ -26,6 +27,7 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     DATABASE_URL: database.href,
     REALTIME_SECRET: requiredEnv('REALTIME_SECRET', environment),
     REALTIME_API_URL: requiredEnv('REALTIME_API_URL', environment),
+    VALKEY_URL: requiredEnv('VALKEY_URL', environment),
     R2_ACCOUNT_ID: requiredEnv('R2_ACCOUNT_ID', environment),
     ASSETS_R2_ACCESS_KEY_ID: requiredEnv('ASSETS_R2_ACCESS_KEY_ID', environment),
     ASSETS_R2_SECRET_ACCESS_KEY: requiredEnv('ASSETS_R2_SECRET_ACCESS_KEY', environment),
@@ -315,6 +317,7 @@ async function run() {
     requiredEnv('REALTIME_SECRET'),
     webHost(target),
   )
+  process.env.VALKEY_URL = await ensureValkey(api, requiredEnv('DOKPLOY_VALKEY_ID'), requiredEnv('DOKPLOY_ENVIRONMENT_ID'))
   const env = nodeEnvironment(process.env, target)
   // The client's error quotes Dokploy's answer, which may echo the secrets sent.
   await api('application.saveEnvironment', {

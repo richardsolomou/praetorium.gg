@@ -7,6 +7,8 @@ import path from 'node:path'
 import { connect, type AppDatabase } from '../src/db/database'
 import { realtimePublisher } from '../src/server/realtime'
 import { ProductOperator } from '../src/server/productOperator'
+import { SHARED_SCOPES } from '../src/server/productOperator/client'
+import { sharedCacheAt, type SharedCache } from '../src/server/sharedCache'
 import { root } from './stackEnv'
 
 export async function savedWork(page: Page) {
@@ -59,16 +61,33 @@ function stackDatabase(directory = root) {
   return database
 }
 
-export async function productOperator(directory = root) {
-  return new ProductOperator(await stackDatabase(directory), realtimePublisher(await stackServices(directory)))
+const caches = new Map<string, Promise<SharedCache>>()
+
+function stackCache(directory = root) {
+  let cache = caches.get(directory)
+  if (!cache) {
+    cache = stackServices(directory).then((services) => sharedCacheAt(services.VALKEY_URL!))
+    caches.set(directory, cache)
+  }
+  return cache
 }
 
-/** A tagged query on the stack in `directory`, auth and product tables alike, with each value sent as a parameter. */
+/** The stack's operator, which invalidates the server's shared answers as the server's own writes do. */
+export async function productOperator(directory = root) {
+  return new ProductOperator(await stackDatabase(directory), realtimePublisher(await stackServices(directory)), await stackCache(directory))
+}
+
+/**
+ * A tagged query on the stack in `directory`, auth and product tables alike, with each value sent as a parameter. A
+ * write signals nothing, so it drops every shared answer the server holds, as though each public list had changed.
+ */
 export const sqlIn =
   (directory: string) =>
-  async <T extends Record<string, unknown> = Record<string, unknown>>(parts: TemplateStringsArray, ...values: Value[]): Promise<T[]> => [
-    ...(await (await stackDatabase(directory)).$client<T[]>(parts, ...values)),
-  ]
+  async <T extends Record<string, unknown> = Record<string, unknown>>(parts: TemplateStringsArray, ...values: Value[]): Promise<T[]> => {
+    const rows = [...(await (await stackDatabase(directory)).$client<T[]>(parts, ...values))]
+    if (!/^\s*SELECT\b/i.test(parts[0]!)) await (await stackCache(directory)).invalidate(SHARED_SCOPES)
+    return rows
+  }
 
 export const productSql = sqlIn(root)
 

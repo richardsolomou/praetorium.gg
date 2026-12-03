@@ -13,11 +13,12 @@ import { isEntryPoint } from './lib/entryPoint.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { waitForWebRevision } from './lib/webReadiness.ts'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from './realtime.ts'
+import { ensureValkey } from './valkey.ts'
 
 const execFile = promisify(execFileCallback)
 // The catalogue bucket's read-only key, so a preview starts from the snapshot CI tested instead of building one from sources.
 const snapshotKey = ['SNAPSHOT_R2_ACCOUNT_ID', 'SNAPSHOT_R2_ACCESS_KEY_ID', 'SNAPSHOT_R2_SECRET_ACCESS_KEY']
-const allowedSecrets = ['STAGING_POSTGRES_HOST', 'DOKPLOY_STAGING_WEB_APP_ID', ...snapshotKey]
+const allowedSecrets = ['STAGING_POSTGRES_HOST', 'DOKPLOY_STAGING_WEB_APP_ID', 'DOKPLOY_STAGING_VALKEY_ID', ...snapshotKey]
 
 export function previewDatabase(number: string) {
   return `praetorium_pr_${pullRequestNumber(number)}`
@@ -207,6 +208,11 @@ async function deploy() {
   await runOnStagingDatabase(client, number, previewDatabaseStatements(number, password))
   const realtimeSecret = randomBytes(32).toString('hex')
   const realtimeApi = await deployCentrifugo(client, config.applicationPrefix, number, host, realtimeSecret)
+  const valkey = await ensureValkey(
+    (procedure, options) => client.api(procedure, options),
+    requiredEnv('DOKPLOY_STAGING_VALKEY_ID'),
+    client.environmentId,
+  )
   process.env.PREVIEW_ENVIRONMENT = [
     'APP_URL={{PREVIEW_URL}}',
     `AUTH_SECRET=${randomBytes(32).toString('hex')}`,
@@ -217,6 +223,9 @@ async function deploy() {
     `DATABASE_URL=postgres://${name}:${password}@${requiredEnv('STAGING_POSTGRES_HOST')}:5432/${name}`,
     `REALTIME_SECRET=${realtimeSecret}`,
     `REALTIME_API_URL=${realtimeApi}`,
+    // Previews share staging's Valkey, each deploy under keys of its own, since its database starts over.
+    `VALKEY_URL=${valkey}`,
+    `VALKEY_PREFIX=pr-${number}-${randomBytes(6).toString('hex')}:`,
     // Where its pull request's CI shared the server projections and browser downloads for this snapshot and compiler.
     `CATALOGUE_RUNTIME_STORE=${CI_OUTPUTS_BASE_URL}`,
     ...snapshotKey.map((variable) => `${variable}=${requiredEnv(variable)}`),
