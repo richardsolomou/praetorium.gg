@@ -1,5 +1,26 @@
 # praetorium
 
+## 0.291.22 (2026-12-03)
+
+### Patch Changes
+
+- e4a44fe: [rosters] A unit now shows the abilities its own rules grant it where its datasheet printed none, such as Fulgrim's Fights First.
+- e4a44fe: [rosters] Roster grades now count the movement a unit's own rule allows where its datasheet printed none, such as the Watch Master's.
+- e4a44fe: [battles] Battle setup now offers the pick a rule like Marneus Calgar's Thunderhawk Insertion gives other units.
+
+## 0.291.21 (2026-12-03)
+
+### Patch Changes
+
+- f27f301: [reference] Weapon and model profiles a datasheet names differently from VS Data, such as The Executioner's Axe, a Knight's Icarus autocannons or a Chainfist's Hunter mode, now show VS Data's characteristics like the rest of their datasheet.
+
+## 0.291.20 (2026-12-03)
+
+### Patch Changes
+
+- 6a37a03: [rosters] When an imported list groups units without saying which one is the bodyguard, a Crucible Daemonic Herald or Daemonic Charioteer is no longer counted as able to join another of the same unit.
+- 6a37a03: [rosters] When an imported list groups a Ministorum Priest, Watch Master or Watch Captain Artemis with units without saying which one it joins, it now joins the squad it can lead.
+
 ## 0.291.19 (2026-12-03)
 
 ### Patch Changes
