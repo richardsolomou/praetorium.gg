@@ -191,21 +191,33 @@ it('leaves out a replaced default the equipped profiles spell the datasheet way'
   ).toEqual(['Power fist'])
 })
 
-it('leaves out a default option the player took away though the equipped profiles still hold it', () => {
-  const ravener: LoadoutModel = {
-    name: 'Ravener',
-    fixed: [],
-    members: [{ id: 'ravener', choiceKey: null, baseCount: 1 }],
-    rows: [{ choiceKey: 'gun', optionId: 'venom-bolt', name: 'Venom bolt' }],
+it('keeps a replaced default a taken option holds again, under the datasheet spelling', () => {
+  // The Chaplain Venerable Dreadnought swaps its storm bolter and combat weapon for a heavy flamer and a combat weapon.
+  const dreadnought: LoadoutModel = {
+    name: 'Dreadnought',
+    fixed: [{ name: 'Dreadnought combat weapon', count: 0 }],
+    members: [{ id: 'dreadnought', choiceKey: null, baseCount: 1 }],
+    rows: [
+      {
+        choiceKey: 'arm',
+        optionId: 'flamer',
+        name: 'Heavy flamer and Dreadnought combat weapon',
+        pieces: ['Heavy flamer', 'Dreadnought combat weapon'],
+      },
+    ],
   }
   const unit = {
-    models: [ravener],
-    choices: [{ ...choice([{ ...option('venom-bolt', 0, 1), default: true }], 1, true), key: 'gun' }],
+    models: [dreadnought],
+    choices: [{ ...choice([option('flamer', 1, 1)], 1, true), key: 'arm' }],
     size: { min: 1, max: 1, models: 1, resizable: false },
   }
-  const venomBolt = weapon('Venom bolt', 'Ranged Weapons')
+  const fist = weapon('Dreadnought Fist', 'Melee Weapons')
 
-  expect(viewedWeapons(unit, [venomBolt], [venomBolt]).ranged).toEqual([])
+  expect(
+    viewedWeapons(unit, [weapon('Heavy flamer', 'Ranged Weapons'), fist], [fist])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Dreadnought Fist'])
 })
 
 it('keeps an equipped weapon no card holds though another card offers it as an untaken option', () => {
