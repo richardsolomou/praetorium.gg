@@ -16,7 +16,7 @@ import {
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
 import type { VsRosterUnit } from '../../../../core/vsDataRoster'
-import { vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
+import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
 
@@ -120,8 +120,9 @@ function vsSpread<T extends RosterPick>(
     if (!counts) return null
     if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
     const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-    // A model given up takes its options with it, so the unit is refitted at the size it keeps.
-    return vsResized(definitions, regrouped, vsUnitSize(definitions, picked))
+    // A model given up takes its options with it, so the unit is refitted at the size it keeps; counts none of its
+    // compositions field are refused, never moved into one the player did not ask for.
+    return vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked))
   })
 }
 

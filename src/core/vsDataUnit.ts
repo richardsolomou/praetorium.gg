@@ -126,9 +126,22 @@ export function vsWithChoice(
 
 /**
  * The unit fielded at `size`: each model at its bounds for that size, the one model whose count is free taking the rest,
- * in the composition of that size nearest them where its compositions decide, and every option trimmed to what the new size allows, its minimum met from its first choice.
+ * and every option trimmed to what the new size allows, its minimum met from its first choice. Where the size changes and
+ * the unit's compositions decide, the models take the composition of the new size nearest them (`composed`).
  */
 export function vsResized(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number): VsRosterUnit {
+  return refitted(definitions, picked, size, sum(modelCounts(definitions, picked).values()) !== size)
+}
+
+/**
+ * The unit with the model counts the player set, refitted at `size` as `vsResized` fits it, but never moved into a
+ * composition: a count none of its compositions fields stays for the checker to refuse, rather than becoming another.
+ */
+export function vsRegrouped(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number): VsRosterUnit {
+  return refitted(definitions, picked, size, false)
+}
+
+function refitted(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, compose: boolean): VsRosterUnit {
   const models = definitions.modelsOf(picked.unit)
   const counts = modelCounts(definitions, picked)
   const next = new Map(models.map((model) => [model.id, clamp(counts.get(model.id) ?? 0, modelBounds(model.data, size))]))
@@ -138,7 +151,7 @@ export function vsResized(definitions: VsDataDefinitions, picked: VsRosterUnit, 
     const bounds = modelBounds(model.data, size)
     next.set(model.id, clamp(next.get(model.id)! + over, bounds))
   }
-  const resized = { ...picked, models: Object.fromEntries(composed(definitions, picked.unit, next, size)) }
+  const resized = { ...picked, models: Object.fromEntries(compose ? composed(definitions, picked.unit, next, size) : next) }
   return withMinima(definitions, trimmed(definitions, resized))
 }
 
@@ -156,12 +169,14 @@ const clamp = (n: number, { min, max }: Bounds) => Math.min(Math.max(n, min), ma
 
 /**
  * `counts` where they field `size` in one of the unit's compositions, or where it states none; else the composition that
- * fields `size` nearest them, each model kept at as many as it allows, so Grenadiers grown from seven and a Heavy Weapons
- * Team to ten field nine Grenadiers, and back at nine take their team again.
+ * fields `size` nearest them, so Grenadiers grown from seven and a Heavy Weapons Team to ten field nine Grenadiers, and
+ * back at nine take their team again. A composition is read only where each model's own bounds at the size meet the
+ * composition's; each model keeps as many as both allow, and the rest go to models in model-ID order. Nearest is the
+ * fewest models moved, then the earlier composition in the release.
  */
 function composed(definitions: VsDataDefinitions, unitId: string, counts: ReadonlyMap<string, number>, size: number) {
   const compositions = definitions.get('unit', unitId)?.data.compositions
-  const models = definitions.modelsOf(unitId)
+  const models = definitions.modelsOf(unitId).toSorted((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
   const fits = (composition: Record<string, Bounds>, held: ReadonlyMap<string, number>) =>
     models.every((model) => {
       const n = held.get(model.id) ?? 0
@@ -171,7 +186,6 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
     return counts
   let nearest: { counts: Map<string, number>; distance: number } | undefined
   for (const composition of compositions) {
-    // Each model within both its own bounds at the size and the composition's.
     const bounds = new Map(
       models.map((model) => {
         const own = modelBounds(model.data, size)
@@ -179,13 +193,15 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
         return [model.id, { min: Math.max(own.min, within.min), max: Math.min(own.max, within.max) }]
       }),
     )
+    // A model whose own bounds miss the composition's can't field it at all.
+    if ([...bounds.values()].some(({ min, max }) => min > max)) continue
     const next = new Map(models.map((model) => [model.id, clamp(counts.get(model.id) ?? 0, bounds.get(model.id)!)]))
     for (const model of models) {
       const over = size - sum(next.values())
       if (over === 0) break
       next.set(model.id, clamp(next.get(model.id)! + over, bounds.get(model.id)!))
     }
-    if (sum(next.values()) !== size || !fits(composition, next)) continue
+    if (sum(next.values()) !== size) continue
     const distance = sum(models.map((model) => Math.abs(next.get(model.id)! - (counts.get(model.id) ?? 0))))
     if (!nearest || distance < nearest.distance) nearest = { counts: next, distance }
   }
