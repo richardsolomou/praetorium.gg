@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.4 (2026-12-03)
+
+### Patch Changes
+
+- 9ed587e: [rosters] Lists on a retired rules version move to the current rules, keeping everything the current rules still allow.
+- dff1e23: [rosters] Moving a list to another rules version keeps its Enhancements and upgrades when a Detachment only changed its ID.
+
 ## 0.291.3 (2026-12-03)
 
 ### Patch Changes

@@ -1,5 +1,5 @@
 import type { RosterPick, VsPick } from './roster'
-import { currentCatalogueFamilyId, picksForRulesVersion } from './retiredCatalogueIds'
+import { currentCatalogueFamilyId, currentDetachmentId, picksForRulesVersion } from './retiredCatalogueIds'
 
 const withoutEnhancement = ({ enhancement: _enhancement, ...vs }: VsPick): VsPick => vs
 
@@ -36,7 +36,8 @@ export function picksAfterSetupChange<T extends RosterPick>(
 ): T[] {
   if (currentCatalogueFamilyId(source.catalogueId) !== currentCatalogueFamilyId(next.catalogueId)) return []
   const moved = source.catalogueId === next.catalogueId ? picks : picksForRulesVersion(picks, next.catalogueId, source.catalogueId)
-  return picksAfterDetachmentChange(moved, units, source.detachmentIds, next.detachmentIds)
+  const current = (ids: readonly string[]) => ids.map((id) => currentDetachmentId(id, next.catalogueId))
+  return picksAfterDetachmentChange(moved, units, current(source.detachmentIds), current(next.detachmentIds))
 }
 
 type ConvertedSetup = Pick<
