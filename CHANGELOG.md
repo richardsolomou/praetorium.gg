@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.6 (2026-12-03)
+
+### Patch Changes
+
+- ec2b666: [rosters] A 10-model Legionaries squad can no longer take two of the same special or heavy weapon.
+
 ## 0.290.5 (2026-12-03)
 
 ### Patch Changes
