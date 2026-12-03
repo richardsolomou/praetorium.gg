@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.4 (2026-12-03)
+
+### Patch Changes
+
+- 75edf42: [rosters] A unit over a wargear limit where some wargear counts for more than one, such as a Daemonic Charioteer's Daemon of Blood, now names the wargear and how much each counts for, instead of the options it comes from.
+
 ## 0.290.3 (2026-12-03)
 
 ### Patch Changes
