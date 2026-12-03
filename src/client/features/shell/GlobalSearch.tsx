@@ -133,7 +133,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
           <DialogDescription className="sr-only">
             Search pages, factions, datasheets and their rules, detachments, missions, rosters and battles.
           </DialogDescription>
-          <div className="flex min-h-0 flex-col bg-popover">
+          <div className="flex min-h-0 flex-col">
             <div className="flex items-center gap-1 border-b border-edge p-2">
               <Search aria-hidden className="ml-2 size-5 shrink-0 text-dim" />
               <input
