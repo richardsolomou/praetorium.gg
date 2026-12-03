@@ -556,6 +556,15 @@ describe('the picker', () => {
   })
 
   describe('a picker where VS Data marks a datasheet Legends', () => {
+    // The record and the catalogue's name disagree both ways, for Legends and for Crucible; a stray has no record at all,
+    // so its name still says what it is.
+    const entries = [
+      { id: 'old', name: 'Old Guard', type: 'unit' as const, costs: points(100) },
+      { id: 'new', name: 'New Guard [Legends]', type: 'unit' as const, costs: points(100) },
+      { id: 'champion', name: 'Champion', type: 'unit' as const, costs: points(100) },
+      { id: 'cousin', name: 'Cousin [Crucible]', type: 'unit' as const, costs: points(100) },
+      { id: 'stray', name: 'Stray [Legends]', type: 'unit' as const, costs: points(100) },
+    ]
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
     const unit = (extra: Record<string, unknown> = {}) => ({ faction: 'host', keywords: ['INFANTRY'], sizes: [1], ...extra })
     const vsRoster = vsRosterData(
@@ -582,25 +591,24 @@ describe('the picker', () => {
         enhancements: {},
       },
       null,
-      () => undefined,
+      // The catalogue's names, which say the frozen map's entries are datasheets.
+      (id) => entries.find((entry) => entry.id === id)?.name,
     )
-    // The record and the catalogue's name disagree both ways, for Legends and for Crucible.
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'old', name: 'Old Guard', type: 'unit', costs: points(100) },
-        { id: 'new', name: 'New Guard [Legends]', type: 'unit', costs: points(100) },
-        { id: 'champion', name: 'Champion', type: 'unit', costs: points(100) },
-        { id: 'cousin', name: 'Cousin [Crucible]', type: 'unit', costs: points(100) },
-      ],
-    })
-    const listed = (nonMatchedPlay: boolean) =>
-      unitsIn({ ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', '', { nonMatchedPlay }).map((found) => found.id)
+    const book = bookOf({ selectionEntries: entries })
+    const units = (nonMatchedPlay: boolean) =>
+      unitsIn({ ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', '', { nonMatchedPlay })
+    const listed = (nonMatchedPlay: boolean) => units(nonMatchedPlay).map((found) => found.id)
 
     it('reads Legends and Crucible from the record where VS Data places the datasheet, not its name', () => {
       expect([listed(false).toSorted(), listed(true).toSorted()]).toEqual([
         ['cousin', 'new'],
-        ['champion', 'cousin', 'new', 'old'],
+        ['champion', 'cousin', 'new', 'old', 'stray'],
       ])
+    })
+
+    it('tells the builder’s and reference pages’ filters the kind the record gives', () => {
+      const kinds = Object.fromEntries(units(true).map((found) => [found.id, found.nonMatchedPlay ?? null]))
+      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null, stray: 'legends' })
     })
   })
 
