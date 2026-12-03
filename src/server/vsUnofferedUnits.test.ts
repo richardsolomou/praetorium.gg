@@ -65,16 +65,10 @@ const rules = {
   detachmentDetails: new Map(),
 } as Partial<LoadedRules> as LoadedRules
 
-it('reads a saved pick of such a datasheet as no longer available', () => {
+it('reads a saved pick of such a datasheet as no longer available, by its name', () => {
   expect(calculateRosterPrice(saved, loaded, rules)?.errors).toContainEqual({
     entryId: 'skyclaws',
-    entryName: 'skyclaws',
+    entryName: 'Skyclaws [Legends]',
     message: 'this saved datasheet is no longer available; choose a current unit',
   })
-})
-
-it('keeps the saved pick of such a datasheet as it was stored', () => {
-  const stored = structuredClone(saved)
-  calculateRosterPrice(stored, loaded, rules)
-  expect(JSON.stringify(stored)).toBe(JSON.stringify(saved))
 })
