@@ -234,7 +234,13 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
   // Praetorium's ruling: a joining unit with nothing to join takes no part in the battle, whatever VS Data's `required`.
   it('lets a unit whose join VS Data marks required stand alone', () => {
     const index = {
-      ...buildIndex([system, { catalogue: { id: 'cat', name: 'Test', sharedSelectionEntries: [{ id: 'ogryns', name: 'Ogryns', type: 'unit' } as const] } }], 'test'),
+      ...buildIndex(
+        [
+          system,
+          { catalogue: { id: 'cat', name: 'Test', sharedSelectionEntries: [{ id: 'ogryns', name: 'Ogryns', type: 'unit' } as const] } },
+        ],
+        'test',
+      ),
       attachments: rules.attachments,
     }
     expect(attachmentErrors([{ entryId: 'ogryns' }], index)).toEqual([])

@@ -1517,7 +1517,12 @@ describe('a bodyguard VS Data defines', () => {
 
   it('takes no second Leader that only the catalogue allows', () => {
     expect(
-      messages([{ entryId: 'guardians' }, { entryId: 'farseer', attachedTo: 0 }, { entryId: 'autarch', attachedTo: 0 }, { entryId: 'conclave', attachedTo: 0 }]),
+      messages([
+        { entryId: 'guardians' },
+        { entryId: 'farseer', attachedTo: 0 },
+        { entryId: 'autarch', attachedTo: 0 },
+        { entryId: 'conclave', attachedTo: 0 },
+      ]),
     ).toEqual(['Autarch: cannot lead Guardian Defenders, which is already led by Farseer'])
   })
 
