@@ -2634,6 +2634,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
         'host.retinue': record('Retinue', { faction: 'host', keywords: ['CHARACTER'], sizes: [3, 6] }),
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
         'host.guardians': record('Guardians', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
+        'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
         'ally.priest': record('Priest', { faction: 'ally', keywords: ['CHARACTER'], sizes: [1] }),
       },
       model: {
@@ -2645,6 +2646,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
         'host.captain.relic': record('Relic', {}),
         'host.priest.melta': record('Melta', {}),
         'host.priest.plasma': record('Plasma', {}),
+        'host.tank.lascannon': record('Lascannon', {}),
         'ally.priest.melta': record('Melta', {}),
       },
     },
@@ -2685,6 +2687,12 @@ describe('an option price a catalogue pick shows on the current rules version', 
                     ],
                   },
                 ],
+              },
+              {
+                id: 'host.tank',
+                name: 'Tank',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 160 }] }],
+                wargear: [{ item: 'host.tank.lascannon', points: 5 }],
               },
               {
                 id: 'host.guardians',
@@ -2740,6 +2748,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
       priest: 'host.priest',
       'ally/priest': 'ally.priest',
       guardians: 'host.guardians',
+      tank: 'host.tank',
     },
     enhancements: {
       'host.guard/banner': 'host.guard.banner',
@@ -2753,6 +2762,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
     retinue: 'Retinue',
     priest: 'Priest',
     guardians: 'Guardians',
+    tank: 'Tank',
     banner: 'Banner',
     'retinue-banner': 'Banner',
     'wall-banner': 'Banner',
@@ -2812,6 +2822,28 @@ describe('an option price a catalogue pick shows on the current rules version', 
             },
           ],
           selectionEntryGroups: [enhancements('retinue-enhancements', [['retinue-banner', 'Banner']])],
+        },
+        {
+          // Its sponson holds a lascannon VS Data prices, which a heavy bolter it doesn't price may replace.
+          id: 'tank',
+          name: 'Tank',
+          type: 'model',
+          costs: pointsCost(160),
+          selectionEntryGroups: [
+            {
+              id: 'tank-sponson',
+              name: 'Lascannon',
+              defaultSelectionEntryId: 'tank-lascannon',
+              constraints: [
+                { id: 'sponson-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'sponson-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [
+                { id: 'tank-lascannon', name: 'Lascannon', type: 'upgrade', costs: pointsCost(0) },
+                { id: 'tank-bolter', name: 'Heavy bolter', type: 'upgrade', costs: pointsCost(0) },
+              ],
+            },
+          ],
         },
         {
           // Its size is a choice of composition, each holding its models, as the Allarus Custodians' is.
@@ -2915,6 +2947,13 @@ describe('an option price a catalogue pick shows on the current rules version', 
 
   it('shows a size option at the difference between its size’s cost row and the size it replaces', () => {
     expect(shownAndCharged([], { entryId: 'guardians' }, 'guardians-composition', 'guardians-3')).toEqual({ shown: 65, charged: 65 })
+  })
+
+  it('shows an option that only lowers the charge at nothing, the builder showing no negative price', () => {
+    const tank = priced([], { entryId: 'tank', choices: { 'tank-sponson': 'tank-bolter' } })
+    expect(
+      tank?.choices.find((choice) => choice.key === 'tank-sponson')?.options.find((option) => option.id === 'tank-bolter')?.points,
+    ).toBe(0)
   })
 
   it('shows a later copy’s item at what it adds to that copy’s charge', () => {
