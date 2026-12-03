@@ -1,5 +1,22 @@
 # praetorium
 
+## 0.291.4 (2026-12-03)
+
+### Patch Changes
+
+- 9ed587e: [rosters] Lists on a retired rules version move to the current rules, keeping everything the current rules still allow.
+- dff1e23: [rosters] Moving a list to another rules version keeps its Enhancements and upgrades when a Detachment only changed its ID.
+
+## 0.291.3 (2026-12-03)
+
+### Patch Changes
+
+- a8cf2be: [rosters] An imported list that prints a unit's icon or helix gauntlet on no model now places it as a saved list would, on the Champion for Chaos Space Marine Legionaries, Chosen and Chaos Bikers, and asks you to check it.
+- a8cf2be: [rosters] Importing a NewRecruit list now reads its Chaos Bikers, which it names Bikers, with the wargear each model carries.
+- a8cf2be: [rosters] Importing a NewRecruit list in the WTC layout now keeps which model carries each piece of wargear it prints under a model, such as a Khorne Berzerker's icon.
+- 6692d76: [rosters] A saved choice the current rules no longer have shows only with its Reset options, not again as an unknown ID under Could not check every rule.
+- 6692d76: [rosters] A unit the current rules no longer have keeps its card in your list, marked no longer available, so you can see it and choose a current unit.
+
 ## 0.291.2 (2026-12-03)
 
 ### Patch Changes
