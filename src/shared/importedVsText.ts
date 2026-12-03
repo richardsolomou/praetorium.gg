@@ -1,7 +1,7 @@
 import type { LegacyOptions } from '../core/legacyIds'
 import type { RosterPick, VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
