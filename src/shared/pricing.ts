@@ -488,6 +488,8 @@ function changedCountErrors(
     // A VS pick's own selections are checked by VS Data; the catalogue's choices it keeps are not what it fields.
     if (unit.vs) return []
     const saved = data.units[unit.key]!
+    // One lists may not take is to be replaced whole (`savedSelectionErrors`), so its size and counts go unsaid.
+    if (!isOfferedToLists(loaded, data.catalogueId, saved.entryId)) return []
     const short = (built: BuiltUnit) =>
       Object.entries(saved.spreads ?? {}).flatMap(([key, counts]) =>
         Object.entries(counts).flatMap(([id, count]) => {
@@ -1145,11 +1147,14 @@ function calculateRoster(
   return {
     kind: 'full' as const,
     unitLimits: data.includeUnitLimits
-      ? unitIdsIn(loaded, data.catalogueId, { battleSize: data.limit, waivedRules: data.waivedRules, nonMatchedPlay: true }).map((id) => ({
-          id,
-          ...contextualUnitLimit(loaded, data.catalogueId, id, data.limit, data.waivedRules ?? [], selections, vsChecked),
-          vs: vsFirstPickOf(loaded, data, id),
-        }))
+      ? // Every way of adding a unit asks these, so a datasheet lists may not take has none; a held copy is still counted.
+        unitIdsIn(loaded, data.catalogueId, { battleSize: data.limit, waivedRules: data.waivedRules, nonMatchedPlay: true })
+          .filter((id) => isOfferedToLists(loaded, data.catalogueId, id))
+          .map((id) => ({
+            id,
+            ...contextualUnitLimit(loaded, data.catalogueId, id, data.limit, data.waivedRules ?? [], selections, vsChecked),
+            vs: vsFirstPickOf(loaded, data, id),
+          }))
       : undefined,
     revision: loaded.index.revision,
     edition: loaded.edition ? { id: loaded.edition.id, name: loaded.edition.name, status: loaded.edition.status } : undefined,
