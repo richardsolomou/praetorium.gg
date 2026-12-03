@@ -715,4 +715,11 @@ describe('the best loadout', () => {
       best.outcome as Record<string, unknown>,
     )
   })
+
+  it('answers every search when an agent sends one per unit at once', async () => {
+    const burst = await Promise.all(
+      Array.from({ length: 10 }, () => optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })),
+    )
+    expect(burst.map((result) => ('isError' in result ? result.content : 'answered'))).toEqual(Array(10).fill('answered'))
+  })
 })
