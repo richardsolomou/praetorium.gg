@@ -998,6 +998,165 @@ describe('enhancement descriptions', () => {
   })
 })
 
+describe('an Enhancement option the frozen maps file under a VS Data record', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  /**
+   * A captain offered one Enhancement option in the Assault Brethren Detachment, which the frozen maps file under the
+   * VS Data record `filed` names, of `type`; the card prints `card` as an Enhancement or an upgrade.
+   */
+  const priced = ({
+    option,
+    filed,
+    card,
+    edition,
+  }: {
+    option: { id: string; name: string }
+    filed?: { id: string; type: 'model' | 'unit' | 'upgrade'; indexName: string }
+    card: { enhancements?: string[]; upgrades?: string[] }
+    edition?: { default: boolean }
+  }) => {
+    const vsDataId = filed && `host.assault.${filed.id}`
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }] },
+            ],
+          },
+          {
+            id: 'captain',
+            name: 'Captain',
+            type: 'unit',
+            selectionEntryGroups: [
+              {
+                id: 'enhancements',
+                name: 'Enhancements',
+                constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+                selectionEntries: [{ ...option, type: 'upgrade', costs: pointsCost(10) }],
+              },
+            ],
+          },
+        ],
+      }),
+      ...(edition
+        ? {
+            edition: {
+              id: 'legacy',
+              name: 'Legacy',
+              status: 'released' as const,
+              default: edition.default,
+              catalogueIds: ['cat'],
+              releases: [{ at: 1, status: 'released' as const }],
+            },
+          }
+        : {}),
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: {
+          assault: {
+            faction: 'host',
+            name: 'Assault Brethren',
+            dp: 1,
+            enhancements: filed && vsDataId ? [{ name: filed.indexName, points: 10, id: vsDataId }] : [],
+            enhancementIds: vsDataId ? { [option.id]: vsDataId } : {},
+          },
+        },
+      } satisfies VsPointsIndex,
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.assault': record('Assault Brethren', { faction: 'host' }) },
+            enhancement:
+              filed && vsDataId
+                ? { [vsDataId]: record(filed.indexName, { detachment: 'host.assault', type: filed.type, eligibility: { anyOf: [{}] } }) }
+                : {},
+          },
+        },
+        { books: {}, detachments: { assault: 'host.assault' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+    }
+    const printed = (name: string) => ({ name, points: 10, description: `${name}.`, eligibility: { anyOf: [[]], excluded: [] } })
+    const rules = {
+      factionKeys: new Map([['test-catalogue', 'test-catalogue']]),
+      detachmentReferences: new Map(),
+      detachmentDetails: new Map([
+        [
+          'test-catalogue',
+          new Map([
+            [
+              'assault-brethren',
+              {
+                id: 'assault-brethren',
+                name: 'Assault Brethren',
+                points: 1,
+                dispositions: [],
+                rules: [],
+                enhancements: (card.enhancements ?? []).map(printed),
+                upgrades: (card.upgrades ?? []).map(printed),
+                stratagems: [],
+              },
+            ],
+          ]),
+        ],
+      ]),
+    } as Partial<LoadedRules> as LoadedRules
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['assault'],
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId: 'captain', choices: { enhancements: option.id } }],
+      },
+      loaded,
+      rules,
+    )?.units[0]
+    return unit?.choices.find((candidate) => candidate.key === 'enhancements')
+  }
+  const cardUpgradeFiledAsEnhancement = {
+    option: { id: 'furious', name: 'Furious Assault' },
+    filed: { id: 'furious-assault', type: 'unit' as const, indexName: 'Furious Assault' },
+    card: { upgrades: ['Furious Assault'] },
+  }
+
+  it('is an Enhancement when VS Data says so, though the card prints an upgrade of its name', () => {
+    expect(priced(cardUpgradeFiledAsEnhancement)?.kind).toBe('enhancement')
+  })
+
+  it('is an upgrade when VS Data says so, though no card or index name matches', () => {
+    expect(
+      priced({
+        option: { id: 'banner', name: 'Rallying Banner' },
+        filed: { id: 'rally-banner', type: 'upgrade', indexName: 'Rally Banner (Upgrade)' },
+        card: { upgrades: ['Rally Banner'] },
+      })?.kind,
+    ).toBe('upgrade')
+  })
+
+  it('names no Detachment for an option filed under none, though a chosen card prints its name', () => {
+    expect(priced({ option: { id: 'will', name: 'Iron Will' }, card: { enhancements: ['Iron Will'] } })?.options[0]?.detachment).toBe(
+      undefined,
+    )
+  })
+
+  it('keeps the card’s word in an earlier rules version', () => {
+    expect(priced({ ...cardUpgradeFiledAsEnhancement, edition: { default: false } })?.kind).toBe('upgrade')
+  })
+})
+
 describe('catalogue-backed deployment rules', () => {
   const detachmentBook = (...units: SelectionEntry[]) =>
     bookOf({
