@@ -869,16 +869,16 @@ function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
     const node = tree[at]
     if (!node || seen.has(at)) return
     if ('reading' in node) return void found.push({ reading: node.reading, path })
-    const asked =
-      'unitHas' in node.ask
-        ? node.ask.unitHas
-        : 'everyModelHas' in node.ask
-          ? node.ask.everyModelHas
-          : 'keyword' in node.ask
-            ? node.ask.keyword
-            : null
-    if (asked === null) return
     const next = new Set([...seen, at])
+    // Whether every model has a keyword is no question of whether one does.
+    if ('everyModelHas' in node.ask) {
+      const asked = node.ask.everyModelHas
+      walk(node.yes, { ...path, every: [...(path.every ?? []), asked] }, next)
+      walk(node.no, { ...path, notEvery: [...(path.notEvery ?? []), asked] }, next)
+      return
+    }
+    const asked = 'unitHas' in node.ask ? node.ask.unitHas : 'keyword' in node.ask ? node.ask.keyword : null
+    if (asked === null) return
     walk(node.yes, { ...path, has: [...path.has, asked] }, next)
     walk(node.no, { ...path, lacks: [...path.lacks, asked] }, next)
   }
@@ -906,8 +906,18 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
           ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
           : []),
         ...(effect.save !== undefined ? [{ ...scoped, kind: 'save' as const, set: effect.save, inCombat: true as const }] : []),
-        // An invulnerable save against every attack, which a line prints; one against some attacks alone it cannot.
-        ...(effect.invulnerable !== undefined && effect.attacks.includes('ranged') && effect.attacks.includes('melee')
+        // An invulnerable save against every attack from every attacker, on every model, which a line prints; one limited
+        // otherwise stays the rule's.
+        ...(effect.invulnerable !== undefined &&
+        effect.attacks.includes('ranged') &&
+        effect.attacks.includes('melee') &&
+        !effect.targetKeywords &&
+        !effect.excludedTargetKeywords &&
+        !effect.weapon &&
+        !effect.condition &&
+        !effect.modelKeywords &&
+        !effect.excludedModelKeywords &&
+        !effect.bearerOnly
           ? [{ ...scoped, kind: 'invulnerable-save' as const, set: effect.invulnerable, inCombat: true as const }]
           : []),
       ],
@@ -963,7 +973,7 @@ function shownChangesOf(combat: z.infer<typeof combatSchema>) {
   const stats = new Map<string, StatChange>()
   const keep = <T extends { units?: UnitKeywordPath[] }>(into: Map<string, T>, change: T, path: UnitKeywordPath) => {
     const key = JSON.stringify(change)
-    const reaches = path.has.length || path.lacks.length ? [path] : null
+    const reaches = path.has.length || path.lacks.length || path.every?.length || path.notEvery?.length ? [path] : null
     const kept = into.get(key)
     if (!kept) return void into.set(key, reaches ? { ...change, units: reaches } : change)
     // A path answering no question reaches every unit, which no list of paths need say.

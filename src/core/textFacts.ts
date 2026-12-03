@@ -32,7 +32,13 @@ export type CharacteristicChange = {
  * The units a placement's reading reaches, as one of its tree's paths answers its questions: those with every `has`
  * keyword and none of the `lacks` ones.
  */
-export type UnitKeywordPath = { has: string[]; lacks: string[] }
+export type UnitKeywordPath = {
+  has: string[]
+  lacks: string[]
+  /** Keywords every model of the unit has, and ones not every model has. */
+  every?: string[]
+  notEvery?: string[]
+}
 
 /** Where a shown change holds: on the rule's own unit, on the unit its model leads, or on the army's units it reaches. */
 type ShownChangeScope = {

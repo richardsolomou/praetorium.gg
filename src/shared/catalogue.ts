@@ -560,11 +560,27 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       : [])
   // A VS pick's characteristics change as VS Data states (`vsShownChanges`), never by the catalogue's modifiers, which
   // still hide, rename and annotate its profiles and size its bases.
+  // A character the catalogue builds that stands with it, as a saved list may still field, has no VS Data reading to give
+  // it, so the modifiers that character brings stay: those its unit takes only with that character beside it.
+  const catalogueCompanions = vsPicked ? (context?.companions ?? []).filter((at) => !context?.vsAtSelection?.[at]) : []
+  const withoutThem = catalogueCompanions.length
+    ? new Set(
+        profileModifiers(
+          context!.selections,
+          entryId,
+          loaded.index,
+          { primaryCatalogueId: catalogueId },
+          context!.unitSelectionIndex,
+          (context!.companions ?? []).filter((at) => !catalogueCompanions.includes(at)),
+        ).map((modifier) => JSON.stringify(modifier)),
+      )
+    : null
   const modifiers = vsPicked
     ? catalogueModifiers.filter(
         (modifier) =>
           PRINTING_FIELDS.has(modifier.field) ||
-          !STAT_KINDS.has(datasheetCharacteristicKind(loaded.characteristicNames.get(modifier.field) ?? modifier.field)),
+          !STAT_KINDS.has(datasheetCharacteristicKind(loaded.characteristicNames.get(modifier.field) ?? modifier.field)) ||
+          (withoutThem !== null && !withoutThem.has(JSON.stringify(modifier))),
       )
     : catalogueModifiers
   const grantedWeaponAbilities =
@@ -911,10 +927,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const vsLine = vsLineOf(at)
     const values = (profile.characteristics ?? []).flatMap((value) => {
       if (!value.name) return []
-      // A VS pick's line prints the invulnerable save its VS Data line does, as a Cyber-mastiff beside its squad has none.
-      if (vsLine?.saved === false && datasheetCharacteristicKind(value.name) === 'invulnerable-save') return []
+      // A VS pick's line prints the invulnerable save its VS Data line does, as a Cyber-mastiff beside its squad has none,
+      // which a modifier still kept, as a leader the catalogue builds brings, may give it.
+      const unsaved = vsLine?.saved === false && datasheetCharacteristicKind(value.name) === 'invulnerable-save'
       const changed = modifiedProfileField(
-        vsData?.[datasheetCharacteristicKind(value.name)] ?? value.$text ?? '',
+        unsaved ? '' : (vsData?.[datasheetCharacteristicKind(value.name)] ?? value.$text ?? ''),
         value.typeId,
         profileType,
         profileLineage,
@@ -1753,7 +1770,8 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
     })
   }
   // A save a leader's rule gives the unit it is attached to (`reachesAttached`) is every model's of the unit it leads.
-  if (holding)
+  // The simulator applies it from the rule's combat reading, which follows the rule's toggle.
+  if (holding && !context.forCombat)
     for (const companion of context.companions ?? [])
       for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? []) {
         if (!facts?.invulnerableSave || !facts.combat?.judging.reachesAttached || bearerOnlyIn(facts.combat)) continue
@@ -1765,17 +1783,23 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   if (holding) {
     const leading = (context.companions?.length ?? 0) > 0
     // Its questions are of the unit the characters standing together make, as whether one of its models is a Cult Demagogue.
-    const keys = [unitSelectionIndex, ...(context.companions ?? [])].flatMap((at) => vsUnitKeys(loaded, context.vsAtSelection?.[at]?.unit))
-    const has = (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
-    const reaches = (units: StatChange['units']) => !units || units.some((path) => path.has.every(has) && !path.lacks.some(has))
+    const models = [unitSelectionIndex, ...(context.companions ?? [])].flatMap((at) =>
+      vsFieldedModelKeys(loaded, context.vsAtSelection?.[at]),
+    )
+    const reaches = unitPathsAnswer([], models)
     const every = (change: StatChange) =>
-      change.kind === 'invulnerable-save' && !change.option && !change.bearerOnly && reaches(change.units)
+      change.kind === 'invulnerable-save' &&
+      !change.option &&
+      !change.bearerOnly &&
+      !change.modelKeywords &&
+      !change.excludedModelKeywords &&
+      reaches(change.units)
     const given = (name: string, change: StatChange) =>
       saves.push({ value: `${change.set}+`, source: name, originIds: [], models: holding.modelNames(), modelIds: holding.models() })
-    for (const { name, facts } of holding.held())
+    for (const { name, facts } of context.forCombat ? [] : holding.held())
       for (const change of facts?.statChanges ?? [])
         if (change.scope === 'own' && every(change) && (!change.whileLeading || leading)) given(name, change)
-    for (const companion of context.companions ?? [])
+    for (const companion of context.forCombat ? [] : (context.companions ?? []))
       for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? [])
         if (!holding.held().some((held) => held.ability === ability))
           for (const change of facts?.statChanges ?? []) if (change.scope === 'leading' && every(change)) given(name, change)
@@ -1783,16 +1807,33 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   return saves
 }
 
-/** A VS Data unit's keywords and its models', with their names, as a rule's questions about the unit read them. */
-function vsUnitKeys(loaded: LoadedCatalogue, unit: string | undefined) {
-  const definitions = unit ? vsDefinitionsOf(loaded) : null
-  const record = unit ? definitions?.get('unit', unit) : undefined
-  if (!unit || !definitions || !record) return []
-  return [
-    ...(record.data.keywords ?? []),
-    record.name,
-    ...definitions.modelsOf(unit).flatMap((model) => [...((model.data as { keywords?: string[] }).keywords ?? []), model.name]),
-  ].map(combatTextKey)
+/** The keywords of each model a VS pick fields, its unit's and its own, with the names of both. */
+function vsFieldedModelKeys(loaded: LoadedCatalogue, picked: VsRosterUnit | undefined): string[][] {
+  const definitions = picked ? vsDefinitionsOf(loaded) : null
+  const record = picked ? definitions?.get('unit', picked.unit) : undefined
+  if (!picked || !definitions || !record) return []
+  return definitions
+    .modelsOf(picked.unit)
+    .filter((model) => !picked.models || (picked.models[model.id] ?? 0) > 0)
+    .map((model) =>
+      [...(record.data.keywords ?? []), record.name, ...((model.data as { keywords?: string[] }).keywords ?? []), model.name].map(
+        combatTextKey,
+      ),
+    )
+}
+
+/**
+ * Whether a unit answers any one path of a rule's tree: some model or the unit holds each keyword it must, none it must
+ * not, every fielded model each keyword every model must, and not every model one it must not.
+ */
+const unitPathsAnswer = (unitKeys: readonly string[], models: readonly (readonly string[])[]) => {
+  const any = (keyword: string) =>
+    combatKeywordPhraseMatches(combatTextKey(keyword), unitKeys) ||
+    models.some((keys) => combatKeywordPhraseMatches(combatTextKey(keyword), keys))
+  const all = (keyword: string) => models.length > 0 && models.every((keys) => combatKeywordPhraseMatches(combatTextKey(keyword), keys))
+  return (units: readonly UnitKeywordPath[] | undefined) =>
+    !units ||
+    units.some((path) => path.has.every(any) && !path.lacks.some(any) && (path.every ?? []).every(all) && !(path.notEvery ?? []).some(all))
 }
 
 /**
@@ -1870,9 +1911,9 @@ function vsShownChanges(
   if (!picked || !holding) return []
   const unitKeys = keywords.map(combatTextKey)
   const has = (keys: readonly string[]) => (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
-  const reachesWith = (keys: readonly string[]) => (units: readonly UnitKeywordPath[] | undefined) =>
-    !units || units.some((path) => path.has.every(has(keys)) && !path.lacks.some(has(keys)))
-  const reaches = reachesWith(unitKeys)
+  // A rule's questions are of the unit the characters standing together make, by the models each fields.
+  const models = [at, ...(context.companions ?? [])].flatMap((place) => vsFieldedModelKeys(loaded, context.vsAtSelection?.[place]))
+  const reaches = unitPathsAnswer(unitKeys, models)
   // A rule held only while its model leads holds where the pick stands with the unit it leads.
   const leading = (context.companions?.length ?? 0) > 0
   // An option a rule names, as Daemonic Allegiance's KHORNE, holds where the pick's allegiance is the one so named.
@@ -1937,7 +1978,6 @@ function vsShownChanges(
       ? [{ source: name, ability: id, weapons, stats, bearers: lone, someBearers: [], piece: name, answers }]
       : []
   })
-  const companionKeys = (companion: number) => vsUnitKeys(loaded, context.vsAtSelection?.[companion]?.unit)
   // What a leader brings the unit it leads (`leading` readings), on every model of that unit and on the simulator's sheet
   // too, credited to the rule, which the simulator then counts as made (`combatRuleProjected`), as it did the catalogue's
   // modifiers. A rule the unit holds itself is made once.
@@ -1945,10 +1985,10 @@ function vsShownChanges(
   const led = (context.companions ?? []).flatMap((companion) =>
     (vsHoldingAt(loaded, context, companion)?.held() ?? []).flatMap(({ ability, name, facts }) => {
       if (own.has(ability)) return []
-      // Its questions are of the unit the two make, as whether it holds the leader's own name.
-      const together = reachesWith([...unitKeys, ...companionKeys(companion)])
+      // The simulator applies a leader's rule from its combat reading, which follows the rule's toggle, so its sheet takes
+      // only the changes no reading makes.
       const brought = (change: WeaponChange | StatChange) =>
-        change.scope === 'leading' && !change.option && !change.bearerOnly && together(change.units)
+        change.scope === 'leading' && !change.option && !change.bearerOnly && reaches(change.units) && fielded(change)
       const weapons = (facts?.weaponChanges ?? []).filter(brought)
       const stats = (facts?.statChanges ?? []).filter(brought)
       return weapons.length || stats.length
@@ -2015,14 +2055,40 @@ function withShownWeaponChanges(
   const weaponKeywords = () =>
     new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
   // A numbered ability the weapon already has at least as much of, as Sustained Hits 2 beside a Sustained Hits 1 granted.
-  const outdone = (keyword: string) => {
+  // The fewest and most a numbered ability gives, as the simulator bounds a roll (D3 is 1 to 3).
+  const bounds = (amount: number | { dice: number; sides: number; bonus: number }) =>
+    typeof amount === 'number' ? [amount, amount] : [amount.dice + amount.bonus, amount.dice * amount.sides + amount.bonus]
+  /**
+   * A numbered ability granted beside one of its kind the weapon has: none where the one it has gives at least as much
+   * however it rolls; else it, in place of any it always gives at least as much as, so the strongest stands alone
+   * whichever came first.
+   */
+  const strongest = (keyword: string, source: string) => {
     const granted = combatKeyword(keyword)
-    if (typeof granted?.amount !== 'number' || granted.target) return false
-    return [...weaponKeywords()].some((held) => {
-      const printed = combatKeyword(held)
-      return printed?.kind === granted.kind && !printed.target && typeof printed.amount === 'number' && printed.amount >= granted.amount!
-    })
+    const keywords = current.find((value) => value.name === 'Keywords')
+    if (granted?.amount === undefined || granted.target || !keywords) return false
+    const [low, high] = bounds(granted.amount)
+    const held = splitWeaponKeywords(keywords.value).map((written) => ({ written, parsed: combatKeyword(written) }))
+    const alike = held.flatMap(({ written, parsed }) =>
+      parsed?.kind === granted.kind && parsed.amount !== undefined && !parsed.target ? [{ written, range: bounds(parsed.amount) }] : [],
+    )
+    if (!alike.length) return false
+    if (alike.some(({ range }) => range[0]! >= high!)) return true
+    const weaker = new Set(alike.filter(({ range }) => low! >= range[1]!).map(({ written }) => written))
+    if (!weaker.size) return false
+    current = current.map((value) =>
+      value === keywords
+        ? {
+            ...value,
+            value: [...held.map(({ written }) => written).filter((written) => !weaker.has(written)), keyword].join(', '),
+            baseValue: value.baseValue ?? value.value,
+            modifiers: [...new Set([...(value.modifiers ?? []), source])],
+          }
+        : value,
+    )
+    return true
   }
+
   const changes = shown
     .flatMap((rule) => rule.weapons.map((change) => ({ rule, change })))
     .toSorted((one, other) => Number(one.change.characteristic?.set === undefined) - Number(other.change.characteristic?.set === undefined))
@@ -2037,7 +2103,7 @@ function withShownWeaponChanges(
       (!change.bearerOnly || rule.bearers === null || rule.bearers.some((bearer) => sameModel(bearer, model)))
     if (limited && !(weapon.carriers.size && [...weapon.carriers].every(takes))) continue
     const { keyword, characteristic } = change
-    if (keyword && !weaponKeywords().has(keyword.toLowerCase()) && !outdone(keyword))
+    if (keyword && !weaponKeywords().has(keyword.toLowerCase()) && !strongest(keyword, rule.source))
       current = addGrantedWeaponAbilities(current, weapon.type, [{ keyword, source: rule.source, profileTypes: [weapon.type] }])
     // Changed as the simulator changes a characteristic (`adjustedCharacteristic`): a roll's bonus, as D6+4 to D6+5, a
     // skill within 2+ and 6+, and AP never above 0; a value it leaves alone stays uncredited.
