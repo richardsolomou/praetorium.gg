@@ -2613,3 +2613,101 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
     ])
   })
 })
+
+describe('an option price a catalogue pick shows on the current rules version', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      detachment: { 'host.guard': record('Guard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
+      enhancement: {
+        'host.guard.banner': record('Banner', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.wall.banner': record('Banner', { detachment: 'host.wall', type: 'model', eligibility: { anyOf: [{}] } }),
+      },
+      unit: { 'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+    },
+    points: [
+      {
+        id: 'test',
+        factions: [
+          {
+            id: 'host',
+            detachments: [
+              { id: 'host.guard', dp: 1, enhancements: [{ id: 'host.guard.banner', points: 10 }] },
+              { id: 'host.wall', dp: 1, enhancements: [{ id: 'host.wall.banner', points: 25 }] },
+            ],
+            units: [{ id: 'host.captain', name: 'Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+          },
+        ],
+      },
+    ],
+  }
+  // Each Detachment prints a Banner; the captain's option is the Guard's, filed under it alone.
+  const ids = {
+    books: { cat: 'host' },
+    detachments: { guard: 'host.guard', wall: 'host.wall' },
+    units: { captain: 'host.captain' },
+    enhancements: { 'host.guard/banner': 'host.guard.banner', 'host.wall/wall-banner': 'host.wall.banner' },
+  }
+  const names: Record<string, string> = { captain: 'Captain', banner: 'Banner', 'wall-banner': 'Banner' }
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [
+                { id: 'guard', name: 'Guard', type: 'upgrade' },
+                { id: 'wall', name: 'Wall', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          costs: pointsCost(80),
+          selectionEntryGroups: [
+            {
+              id: 'enhancements',
+              name: 'Enhancements',
+              constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+              selectionEntries: [{ id: 'banner', name: 'Banner', type: 'upgrade', costs: pointsCost(15) }],
+            },
+          ],
+        },
+      ],
+    }),
+    vsRoster: vsRosterData(construction, ids, null, (id) => names[id]),
+    vsPoints: vsPointsIndex(vsRosterDefinitions(vsRosterData(construction, ids, null, (id) => names[id])), ids, null, (id) => names[id]),
+  }
+  const captain = (detachmentIds: string[]) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds,
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId: 'captain', choices: { enhancements: 'banner' } }],
+      },
+      loaded,
+      rulesWithout,
+    )?.units[0]
+
+  it('shows an Enhancement at its filed record’s price, as the unit is charged, though another Detachment names one alike', () => {
+    const unit = captain(['guard', 'wall'])
+    expect({
+      shown: unit?.choices.find((choice) => choice.key === 'enhancements')?.options.find((option) => option.id === 'banner')?.points,
+      charged: unit?.points,
+    }).toEqual({ shown: 10, charged: 90 })
+  })
+})
