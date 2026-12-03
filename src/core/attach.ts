@@ -268,8 +268,11 @@ export type OwnSelections = {
   carries?: () => readonly string[]
 }
 
-/** An attachment claim a unit holds through an upgrade, with the role its rule's title gives it where it has one. */
-export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim }
+/**
+ * An attachment claim a unit holds through an upgrade, with the role its rule's title gives it where it has one, and
+ * `enhancement` where the rule is the unit's selected Enhancement's.
+ */
+export type UpgradeClaim = { kind?: Attachment['kind']; claim: AttachmentClaim; enhancement?: true }
 
 const ownOf = (selection: Selection | OwnSelections, index: CatalogueIndex): OwnSelections =>
   'holds' in selection

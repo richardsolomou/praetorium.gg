@@ -1339,39 +1339,43 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
 })
 
 describe('the hosts a VS Data rule a unit holds adds, with no catalogue association to give them', () => {
-  // A unit's catalogue reads its Leader text and nothing of its Enhancement, as once the catalogue's associations are gone.
-  const index = indexOf({
-    sharedSelectionEntries: [
-      {
-        id: 'warboss',
-        name: 'Warboss',
-        type: 'model',
-        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ BOYZ')],
+  // Each bearer's VS Data attachment record names its role and hosts, as v0.18.29's do: the Warboss leads Boyz, the
+  // Technomancer supports Necron Warriors and the Lokhust Lord leads Lokhust Destroyers. No catalogue association gives the
+  // hosts an Enhancement adds, as once the catalogue is gone.
+  const index = {
+    ...indexOf({
+      sharedSelectionEntries: [
+        { id: 'warboss', name: 'Warboss', type: 'model' },
+        { id: 'det-warboss', name: 'Kult Warboss', type: 'model' },
+        { id: 'technomancer', name: 'Technomancer', type: 'model' },
+        { id: 'lokhust-lord', name: 'Lokhust Lord', type: 'model' },
+        { id: 'boyz', name: 'Boyz', type: 'unit' },
+        { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
+        { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
+        { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+      ],
+    }),
+    attachments: {
+      warboss: { kind: 'leader' as const, targets: ['Boyz'], named: ['Boyz'] },
+      technomancer: { kind: 'support' as const, targets: ['Necron Warriors'], named: ['Necron Warriors'] },
+      'lokhust-lord': { kind: 'leader' as const, targets: ['Lokhust Destroyers'], named: ['Lokhust Destroyers'] },
+      // A Warboss that leads Boyz anywhere and Flash Gitz only in one Detachment, to which an Enhancement adds Flash Gitz too.
+      'det-warboss': {
+        kind: 'leader' as const,
+        targets: ['Boyz'],
+        conditional: [{ kind: 'leader' as const, targets: ['Flash Gitz'], requires: [['kult']] }],
+        named: ['Boyz', 'Flash Gitz'],
       },
-      {
-        id: 'technomancer',
-        name: 'Technomancer',
-        type: 'model',
-        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ NECRON WARRIORS')],
-      },
-      {
-        id: 'overlord',
-        name: 'Overlord',
-        type: 'model',
-        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ LOKHUST DESTROYERS')],
-      },
-      { id: 'boyz', name: 'Boyz', type: 'unit' },
-      { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
-      { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
-    ],
-  })
+    },
+    attachmentHosts: ['Boyz', 'Flash Gitz', 'Necron Warriors', 'Lokhust Destroyers'],
+  }
   const holding = (entryId: string, claims: Parameters<typeof ownByName>[4]) =>
     ownByName(index.definitions.get(entryId)!, index, [], 1, claims)
   const errors = (units: Parameters<typeof attachmentErrors>[0], held: Parameters<typeof attachmentErrors>[2]) =>
     attachmentErrors(units, index, held).map((error) => error.message)
 
-  it("leads the units a held Enhancement's rule adds, beside those its datasheet gives (Kaptin's Hat)", () => {
-    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+  it("leads the units a held Enhancement's rule adds, beside those its record gives (Kaptin's Hat)", () => {
+    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
     expect([
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat]),
       errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'boyz' }], [hat]),
@@ -1379,16 +1383,31 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
     ]).toEqual([[], [], ['cannot be attached to Flash Gitz']])
   })
 
-  it("joins them in the bearer's own place, whatever role the rule names (Murdermind)", () => {
-    // Murdermind's rule names a support role, which legality doesn't apply yet (#2700), so the Technomancer leads.
-    const mind = holding('technomancer', [{ kind: 'support', claim: { names: ['Lokhust Destroyers'], kind: 'support' } }])
+  it("adds no host for a held rule that isn't the unit's selected Enhancement's", () => {
+    // A unit ability adding hosts its attachment record allows only in some armies leaves them to that record.
+    const unitRule = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+    expect(errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [unitRule])).toEqual(['cannot be attached to Flash Gitz'])
+  })
+
+  it("keeps the condition on a host the bearer's record names only in some armies, though its Enhancement adds it", () => {
+    const hat = holding('det-warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    expect(errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat])).toEqual(['cannot be attached to Flash Gitz'])
+  })
+
+  it("joins them in the role the bearer's record gives it, whatever role the rule names (Murdermind)", () => {
+    // The Technomancer's record makes it a support unit, so Murdermind's Destroyers take it in a support place, beside the
+    // Lokhust Lord leading them; the rule's own role is not applied yet (#2700). Support is the catalogue's role today too.
+    const mind = holding('technomancer', [
+      { kind: 'support', claim: { names: ['Lokhust Destroyers'], kind: 'support' }, enhancement: true },
+    ])
     expect([
       errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [mind]),
       errors(
-        [{ entryId: 'overlord', attachedTo: 2 }, { entryId: 'technomancer', attachedTo: 2 }, { entryId: 'destroyers' }],
+        [{ entryId: 'lokhust-lord', attachedTo: 2 }, { entryId: 'technomancer', attachedTo: 2 }, { entryId: 'destroyers' }],
         [undefined, mind],
       ),
-    ]).toEqual([[], ['cannot lead Lokhust Destroyers, which is already led by Overlord']])
+      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [holding('technomancer', [])]),
+    ]).toEqual([[], [], ['cannot be attached to Lokhust Destroyers']])
   })
 })
 
