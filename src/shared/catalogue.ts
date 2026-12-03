@@ -1190,29 +1190,27 @@ export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string
 /**
  * A VS pick's carriers as VS Data fields them, each weapon naming the profiles it fires, with its Enhancement's weapons,
  * as the simulator arms them (`vsFielding`). Undefined where a weapon names no profile the datasheet prints, as a Legends
- * datasheet VS Data arms otherwise, which leaves the sheet to its tree's weapons.
+ * datasheet VS Data arms otherwise, or two it prints under one name, which leaves the sheet to its tree's weapons.
  */
 function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, catalogue: CombatCarrier[]) {
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
   const firing = vsCarriersFiring(vs.carriers, weapons, catalogue)
   // VS Data's carriers hold every piece of wargear, a vox-caster as much as a gun; only a piece VS Data prints a weapon
-  // line for has to fire a profile. Without its weapon lines, every piece counts.
+  // line for has to fire a profile. Where a line names no wargear, the lines can't tell, and every piece counts.
   const lines = loaded.vsProfiles?.lines[vs.unit.unit]?.weapons
-  const weaponWargear = lines?.length ? new Set(lines.flatMap((line) => line.wargear ?? [])) : undefined
+  const weaponWargear = lines?.length && lines.every((line) => line.wargear) ? new Set(lines.map((line) => line.wargear!)) : undefined
   const isWeapon = (weapon: CombatCarrier['weapons'][number]) =>
     !weaponWargear || !weapon.wargear?.length || weapon.wargear.some((id) => weaponWargear.has(id))
-  if (firing.some((carrier) => carrier.weapons.some((weapon) => !weapon.profileIds?.length && isWeapon(weapon)))) return undefined
-  // A name the datasheet prints once for each kind of model reaches every such profile where VS Data names its model
-  // otherwise, as Bike Squad's Close combat weapon for its bikers and its Attack Bike; the tree's carriers say which.
-  const treeFires = new Set(catalogue.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
-  const narrowed = firing.map((carrier) => ({
-    ...carrier,
-    weapons: carrier.weapons.map((weapon) => {
-      const fired = weapon.profileIds?.filter((id) => treeFires.has(id)) ?? []
-      return fired.length && fired.length < weapon.profileIds!.length ? { ...weapon, profileIds: fired } : weapon
-    }),
-  }))
-  return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, narrowed).carriers
+  // A name the datasheet prints once for each kind of model, as Bike Squad's Close combat weapon for its bikers and its
+  // Attack Bike, reaches every such profile where VS Data names its model otherwise; which one it is, nothing says.
+  const printedName = new Map(weapons.map((profile) => [profile.id, profile.name]))
+  const ambiguous = (weapon: CombatCarrier['weapons'][number]) => {
+    const names = (weapon.profileIds ?? []).map((id) => printedName.get(id))
+    return new Set(names).size < names.length
+  }
+  const unread = (weapon: CombatCarrier['weapons'][number]) => (!weapon.profileIds?.length && isWeapon(weapon)) || ambiguous(weapon)
+  if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
+  return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
 
 type VsRosterContext = RosterContext & { unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[] }
