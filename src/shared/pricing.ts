@@ -75,14 +75,7 @@ import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
-import {
-  choiceOptionsForPricing,
-  mfmOptionAdjustment,
-  mfmOptionPoints,
-  mfmUnitFor,
-  unitPointAdjustment,
-  vsDataUnitPoints,
-} from './unitPoints'
+import { choiceOptionsForPricing, mfmOptionAdjustment, optionPoints, mfmUnitFor, unitPointAdjustment, vsDataUnitPoints } from './unitPoints'
 import { isUpgrade, mfmDetachmentFor, withoutUpgrade } from './mfm'
 import { deploymentRules } from './rosterDeployment'
 import {
@@ -1291,8 +1284,18 @@ function calculateRoster(
           }
           const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
-          const mfmPoints = mfmOptionPoints(mfmDetachments, mfmUnit, choice.name, option.name, ownPieces, option.count)
-          const priced = mfmPoints === null ? option : { ...option, points: mfmPoints }
+          const shown = optionPoints(
+            loaded,
+            { catalogueId: unitCatalogueId(data, unit), detachmentIds: data.detachmentIds },
+            unit.entryId,
+            mfmDetachments,
+            mfmUnit,
+            choice.name,
+            option,
+            ownPieces,
+            option.count,
+          )
+          const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced
         })
         const kind = specialKind(choice, upgradeOptionOf(unit))
