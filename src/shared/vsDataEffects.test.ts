@@ -451,3 +451,10 @@ it('keeps no weapon change made against some targets alone', () => {
   const against = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'LANCE', targetKeywords: ['VEHICLE'] }
   expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [against] }], default: 1 })).weaponChanges).toBeUndefined()
 })
+
+it('keeps the Save a rule always sets on its own unit, which the simulator makes itself', () => {
+  const armoured = { role: 'defender', attacks: ['ranged', 'melee'], save: 3 }
+  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [armoured] }], default: 1 })).statChanges).toEqual([
+    { scope: 'own', kind: 'save', set: 3, inCombat: true },
+  ])
+})

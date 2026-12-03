@@ -5,6 +5,7 @@ import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { combatUnitTarget } from '../core/combatUnit'
@@ -1044,6 +1045,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const mistshield = 'host.band.mistshield'
   const rage = 'host.spawn.rage'
   const field = 'host.jet.field'
+  const vanes = 'host.blade.vanes'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
     name,
@@ -1112,6 +1114,12 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
       },
       {
+        id: 'blade',
+        name: 'Blade',
+        type: 'unit',
+        profiles: [{ id: 'blade-line', name: 'Blade', typeName: 'Unit', characteristics: [{ name: 'Sv', typeId: 'sv', $text: '4+' }] }],
+      },
+      {
         id: 'jet',
         name: 'Jet',
         type: 'unit',
@@ -1169,6 +1177,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.blade': record('Blade', { faction: 'host', keywords: [], sizes: [1] }),
               'host.jet': record('Jet', { faction: 'host', keywords: [], sizes: [1] }),
               'host.spawn': record('Spawn', { faction: 'host', keywords: [], sizes: [1], abilities: [rage] }),
             },
@@ -1177,6 +1186,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.blade.blade': record('Blade', { unit: 'host.blade', min: 1, max: 1, wargear: { [vanes]: 1 } }),
               'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: { [field]: 1 } }),
               'host.spawn.spawn': record('Spawn', { unit: 'host.spawn', min: 1, max: 1, wargear: {} }),
               'host.band.reaver': record('Reaver', { unit: 'host.band', min: 4, max: 4, wargear: {} }),
@@ -1188,6 +1198,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               [icon]: record('Icon', { rules: [icon] }),
               [mistshield]: record('Mistshield', { rules: [mistshield] }),
               [field]: record('Force Field', { rules: [field] }),
+              [vanes]: record('Shieldvanes', { rules: [vanes] }),
             },
             'roster-option': {
               'host.squad.icon-option': record('Icon', {
@@ -1203,7 +1214,15 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         {
           books: { cat: 'host' },
           detachments: { cadre: 'host.cadre' },
-          units: { squad: 'host.squad', prince: 'host.prince', suit: 'host.suit', band: 'host.band', spawn: 'host.spawn', jet: 'host.jet' },
+          units: {
+            squad: 'host.squad',
+            prince: 'host.prince',
+            suit: 'host.suit',
+            band: 'host.band',
+            spawn: 'host.spawn',
+            jet: 'host.jet',
+            blade: 'host.blade',
+          },
           enhancements: {},
         },
         null,
@@ -1232,6 +1251,16 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           },
         },
         [`ability:${field}`]: { invulnerableSave: '5+' },
+        // As VS Data's effect blocks state it: a Save the rule always sets on its own unit.
+        [`ability:${vanes}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              { choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], save: 3 }] }], default: 1 },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
         [`ability:${rage}`]: {
           weaponChanges: [{ scope: 'own', profileTypes: ['Melee Weapons'], characteristic: { kind: 'attacks', add: 1 } }],
         },
@@ -1273,6 +1302,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [mistshield]: 'Mistshield',
           [rage]: 'Relentless Rage',
           [field]: 'Force Field',
+          [vanes]: 'Shieldvanes',
         },
       },
     },
@@ -1348,6 +1378,9 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     expect(
       profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince, { forCombat: true })?.[0],
     ).toEqual(['Prince', 'T 6']))
+
+  it('sets the Save its carried wargear shows', () =>
+    expect(profilesOf('blade', { models: { 'host.blade.blade': 1 } }, [{ id: 'blade' }])).toEqual([['Blade', 'Sv 3+']]))
 
   it('gives a line the better save its wargear grants over the one it prints', () =>
     expect(profilesOf('jet', { models: { 'host.jet.jet': 1 } }, [{ id: 'jet' }])).toEqual([['Jet', 'T 9, InSv 5+']]))
