@@ -8,6 +8,7 @@ import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { vsUnitName } from './vsDataOffers'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
+const MARKED = / \[(?:legends|crucible)\]$/i
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
 const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
@@ -104,7 +105,11 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
   const granted = new Set(read.plain.map(normalizedName))
   // In the served reading's order (`withVsData`): the catalogue's hosts as its datasheets print them, those VS Data
   // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
-  const kept = (own?.targets ?? []).filter((target) => !defined.has(normalizedName(target)) || granted.has(normalizedName(target)))
+  // VS Data decides a catalogue host it defines, by the name the catalogue's reading gave it before the page marked it as
+  // a Legends or Crucible datasheet: VANGUARD VETERAN SQUAD, printed for a Vanguard Veteran Squad [Legends], is no host
+  // VS Data defines, so the page keeps it, as the served reading (`withVsData`) does.
+  const decided = (target: string) => defined.has(normalizedName(target.replace(MARKED, '')))
+  const kept = (own?.targets ?? []).filter((target) => !decided(target) || granted.has(normalizedName(target)))
   const targets = uniqueBy([...kept, ...read.plain, ...read.conditional], normalizedName)
   return { kind: read.kind, targets, ...(own?.swap ? { swap: own.swap } : {}) } satisfies Attachment
 }
