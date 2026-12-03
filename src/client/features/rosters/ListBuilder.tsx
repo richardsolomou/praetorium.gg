@@ -719,11 +719,18 @@ export function ListBuilder({
     detachmentName: (id: string) => faction?.detachments.find((entry) => entry.id === id)?.name,
     disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
   }
+  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const variantMenu = savedId ? (
     <RosterVariantMenu
+      open={savedId}
       variants={variants}
+      comparison={variantCompare.comparison}
       comparing={variantCompare.comparing}
+      against={variantCompare.against}
+      hold={saving}
+      onOpenChange={variantCompare.setListing}
       onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
+      onOpenOther={openOther}
     />
   ) : null
   // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
@@ -731,7 +738,6 @@ export function ListBuilder({
     variantCompare.comparing &&
     variantCompare.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
-  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const backToVariants = () => {
     closeAllPanes()
     setSelected(null)
