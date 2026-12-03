@@ -511,7 +511,7 @@ export function ListBuilder({
         { status: factionRead.status, faction },
         factionIndex?.factions.map((candidate) => candidate.id),
       )
-  const cards = useMemo(() => rosterCards(frozen, units, picks), [frozen, units, picks])
+  const cards = useMemo(() => rosterCards(frozen, units, picks, null), [frozen, units, picks])
   const variantCompare = useVariantCompare({
     savedId,
     variants,

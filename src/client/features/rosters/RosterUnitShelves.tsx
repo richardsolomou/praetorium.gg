@@ -36,6 +36,7 @@ export const rosterCards = (
   frozen: FrozenRoster | undefined,
   units: ReturnType<typeof useRosterPrice>['units'],
   picks: readonly KeyedPick[],
+  _errors: readonly { entryId: string; entryName: string }[] | null,
 ) =>
   frozen
     ? frozen.units.map((unit, index) => ({
