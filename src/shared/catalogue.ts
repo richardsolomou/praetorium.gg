@@ -935,7 +935,8 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
-    // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities.
+    // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
+    // current rules version on; a retired one reads as it was played, as its datasheets printed it.
     abilities: withVsCoreValues(
       uniqueAbilities(
         withGrantsOverLinks(
@@ -946,7 +947,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           grantedAbilities,
         ),
       ),
-      vsCoreAbilitiesOf(loaded, catalogueId, entryId),
+      loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
     ),
     enhancements: [...enhancements.values()],

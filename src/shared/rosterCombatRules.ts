@@ -473,13 +473,12 @@ function rosterCombatRules(
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
   /**
-   * A rule's combat is its own VS Data record's, by the ID of the rule or profile `holder` on its datasheet, where VS Data
-   * has read that record for combat; else what its words' record reads.
+   * A rule's combat is its own VS Data record's, by the ID of the rule or profile `holder` on its datasheet, where that
+   * record states a combat block; else what its words' record reads. A record stating none, as an Enhancement's
+   * conditional save, is no word that the rule takes no part, so the simulator keeps listing it as not calculated.
    */
-  const recordedCombat = (description: string, holder?: Holder) => {
-    const own = holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet)?.combat
-    return own !== undefined ? own : combatFactsIn(description, loaded.index.textFacts, holder?.id)
-  }
+  const recordedCombat = (description: string, holder?: Holder) =>
+    (holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet)?.combat) || combatFactsIn(description, loaded.index.textFacts, holder?.id)
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
