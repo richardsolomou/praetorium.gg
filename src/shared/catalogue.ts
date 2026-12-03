@@ -4,7 +4,7 @@ import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
-import { combatKeyword, combatKeywordPhraseMatches } from '../core/combatKeywords'
+import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import {
@@ -2087,6 +2087,15 @@ function withShownWeaponChanges(
   const names = new Set(weapon.names.map(weaponNameKey))
   const weaponKeywords = () =>
     new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
+  // Whether the weapon has an ability of this kind, as the simulator asks: Melta 3 and Melta 6 are both Melta. One no
+  // kind is read for, as Psychic, by its name.
+  const weaponHas = (ability: string) => {
+    const kind = combatKeywordKind(ability)
+    if (!kind) return weaponKeywords().has(ability.toLowerCase())
+    return splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').some(
+      (keyword) => combatKeyword(keyword)?.kind === kind,
+    )
+  }
   // A numbered ability the weapon already has at least as much of, as Sustained Hits 2 beside a Sustained Hits 1 granted.
   // The fewest and most a numbered ability gives, as the simulator bounds a roll (D3 is 1 to 3).
   const bounds = (amount: number | { dice: number; sides: number; bonus: number }) =>
@@ -2128,8 +2137,8 @@ function withShownWeaponChanges(
   for (const { rule, change } of changes) {
     if (!change.profileTypes.includes(weapon.type)) continue
     if (change.weapon && !names.has(weaponNameKey(change.weapon))) continue
-    if (change.weaponHas && !weaponKeywords().has(change.weaponHas.toLowerCase())) continue
-    if (change.weaponLacks && weaponKeywords().has(change.weaponLacks.toLowerCase())) continue
+    if (change.weaponHas && !weaponHas(change.weaponHas)) continue
+    if (change.weaponLacks && weaponHas(change.weaponLacks)) continue
     const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)
     const takes = (model: string) =>
       rule.answers(model, change) &&

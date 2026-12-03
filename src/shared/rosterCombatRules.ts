@@ -414,6 +414,11 @@ export function rosterCombatant(
     : {}
   return {
     selected: sheet,
+    /**
+     * Whether the unit and every unit standing with it are VS picks, whose sheets leave to their rules what those rules
+     * change; a unit the catalogue builds in whole or part prints it on its sheet, as main did.
+     */
+    vsOnly: members.every((index) => placedUnits(context.unitSelections).some((unit) => unit.pickIndex === index && unit.vs)),
     models: selectedUnit!.models,
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
