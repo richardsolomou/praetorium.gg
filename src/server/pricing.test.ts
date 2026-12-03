@@ -21,6 +21,7 @@ import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
+import { NO_IMPORT_NAMES } from '../shared/importNames'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { RosterPick } from '../core/roster'
 import { type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
@@ -157,9 +158,26 @@ it('marks a saved datasheet missing from the new source as illegal', () => {
   )
   expect(priced?.errors).toContainEqual({
     entryId: 'retired',
-    entryName: 'retired',
+    entryName: 'A retired unit',
     message: 'this saved datasheet is no longer available; choose a current unit',
   })
+})
+
+it('names a saved datasheet no rules version defines as the rules version it was saved in named it, never by its ID', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  // BSData's names for each stored ID, newest last; an earlier rules version keeps its own under its prefix.
+  const datasheetNames = new Map([
+    ['retired', ['Sagittarum Guard', 'Sagittarum Custodians']],
+    ['legacy-rosters~older', ['Vexilus Praetor']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const names = (entryId: string) =>
+    calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units: [{ entryId }] },
+      loaded,
+      rules,
+    )?.errors.find((error) => error.entryId === entryId)?.entryName
+  expect([names('retired'), names('older'), names('unknown')]).toEqual(['Sagittarum Custodians', 'Vexilus Praetor', 'A retired unit'])
 })
 
 describe('saved counts a unit no longer allows', () => {
