@@ -40,7 +40,7 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 ## Threats
 
-**Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. The list does not count Advance, charges, terrain, Fly or other abilities, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
+**Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. Range includes what a rule that always applies adds to it, such as a leader's or a Detachment's. The list does not count Advance, charges, terrain, Fly or abilities used during play, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
 
 ## Notes, timer and reminders
 

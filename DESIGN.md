@@ -110,7 +110,7 @@ components:
     rounded: '{rounded.md}'
     height: '2rem'
   dialog:
-    backgroundColor: '{colors.panel}'
+    backgroundColor: '{colors.void}'
     rounded: '{rounded.xl}'
   dialog-footer:
     backgroundColor: '{colors.sunken}'
@@ -144,7 +144,7 @@ components:
 - Unit keywords are Field Green text on a faint green chip (`Keyword.tsx`).
 - What's new tints each app area with its own muted hue (`area-*`), on the area's icon and filter only, used nowhere else.
 - Achievement medals carry their own bronze, silver, gold and platinum metals (`AchievementBadge.tsx`), used elsewhere only for the unit picker's top-four trophy, bronze, silver or gold by how many of a faction's top-four lists take the unit; a medal not yet earned is the same medal in grey.
-- Neutrals: Void page; Masthead the page header band; Panel parts, dialogs, menus; Raised tooltips, popovers, tab lists, hover and current nav items, disabled primary; Sunken dialog action strips and phone bars; Edge hairlines and row dividers; Runner input, chip and tooltip borders and scrollbars, Runner Hi hovered scrollbars and pending line segments.
+- Neutrals: Void page and dialogs; Masthead the page header band; Panel parts and menus; Raised tooltips, popovers, tab lists, hover and current nav items, disabled primary; Sunken dialog action strips and phone bars; Edge hairlines and row dividers; Runner input, chip and tooltip borders and scrollbars, Runner Hi hovered scrollbars and pending line segments.
 
 **The One Green Rule.** Field Green marks only what acts or is current: the primary action, selection, focus, the current tab or phase, unit keywords. Never decoration. A player's green side colour is not Field Green: its fill is deep under Bone ink or a saturated lime, never the pale green of an action.
 

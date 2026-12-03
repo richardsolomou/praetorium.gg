@@ -8,6 +8,8 @@ import path from 'node:path'
 import { z } from 'zod'
 import {
   vsDataAttributionSchema,
+  vsDataCitationSchema,
+  vsDataSourceSchema,
   vsDataMissionPackSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
@@ -61,8 +63,11 @@ type IdentityEntry = z.infer<typeof identitySchema>['entries'][number]
 const recordSchema = refSchema.extend({
   rulesVersion: z.object({ update: z.string() }),
   attribution: vsDataAttributionSchema.optional(),
+  source: vsDataSourceSchema.optional(),
   data: z.object({
     summary: z.string().min(1),
+    citations: z.array(vsDataCitationSchema).optional(),
+    provisional: z.boolean().optional(),
     summarySpans: z
       .array(z.object({ start: z.number().int(), end: z.number().int(), bold: z.literal(true).optional(), target: refSchema.optional() }))
       .optional(),
@@ -272,7 +277,7 @@ function compactUnits(
   const recordsOf = (category: string, kind: string) =>
     (manifest.categories.find((candidate) => candidate.name === category)?.records ?? [])
       .filter((entry) => entry.path.split('/')[2] === kind)
-      .map((entry) => read(entry.path) as { id: string; rulesVersion?: { update?: string }; data: unknown })
+      .map((entry) => read(entry.path) as { id: string; rulesVersion?: { update?: string }; source?: unknown; data: unknown })
       .filter((record) => record.rulesVersion?.update === manifest.rulesVersion.update)
   const units: Record<string, VsDataUnit> = {}
   const unitOf = (id: string) => (units[id] ??= { sizes: [], models: [], options: [] })
@@ -356,7 +361,7 @@ function compactUnits(
       if (option) option.defaults = counted(defaults)
     }
   // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
-  const conditions: { kind: string; id: string; summary: string }[] = []
+  const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
   for (const record of recordsOf('profiles', 'unit-profile')) {
     const { unit, models, baseSize, gaps, invulnerableSave } = unitProfileDataSchema.parse(record.data)
     // A base no official source prints, or one in a form this reader does not know, is shown as none, which leaves the
@@ -380,7 +385,10 @@ function compactUnits(
           ...(save.summary ? { condition } : {}),
         },
       ]
-      if (save.summary) conditions.push({ kind: 'unit-profile', id: condition, summary: save.summary })
+      // The condition's summary keeps the official source its profile was checked against.
+      const source = vsDataSourceSchema.safeParse(record.source)
+      if (save.summary)
+        conditions.push({ kind: 'unit-profile', id: condition, summary: save.summary, ...(source.success ? { source: source.data } : {}) })
     }
   }
   for (const record of recordsOf('profiles', 'transport-profile')) {
@@ -647,6 +655,24 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
  * summary is for or links to, each Stratagem's typed facts, the mission packs and the terrain records. The unpacked
  * release is removed.
  */
+/** Sources Praetorium never credits for a summary, by any name or address that would credit them. */
+const UNCREDITED = /battle\s*base|bsdata|wahapedia/i
+
+/**
+ * Refuses a summary whose provenance, the official source it was checked against, the publications it cites or the
+ * licensed work it adapts, names a source Praetorium never credits, so no release can bring such a credit to a page or the API.
+ */
+function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
+  const named = [
+    record.source?.title,
+    record.source?.url,
+    ...(record.data.citations ?? []).flatMap((citation) => [citation.title, citation.url]),
+    record.attribution?.credit,
+    record.attribution?.url,
+  ].find((text) => text !== undefined && UNCREDITED.test(text))
+  if (named) throw new Error(`VS Data record ${vsDataKey(record)} credits ${named}, a source Praetorium never credits`)
+}
+
 export function compactVsDataRelease(directory: string, file: string) {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
@@ -662,8 +688,11 @@ export function compactVsDataRelease(directory: string, file: string) {
       .filter(hasSummary)
       .map((record) => recordSchema.parse(record))
       .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update),
-    ...conditions.map(({ kind, id, summary }) => recordSchema.parse({ kind, id, rulesVersion: manifest.rulesVersion, data: { summary } })),
+    ...conditions.map(({ kind, id, summary, source }) =>
+      recordSchema.parse({ kind, id, rulesVersion: manifest.rulesVersion, ...(source ? { source } : {}), data: { summary } }),
+    ),
   ]
+  for (const record of records) refuseUncreditedSources(record)
   const wanted = new Set(
     records.flatMap((record) => [
       vsDataKey(record),
@@ -740,13 +769,17 @@ export function compactVsDataRelease(directory: string, file: string) {
         ),
       ).values(),
     ],
-    records: records.map(({ kind, id, data }) => ({
+    // Each summary keeps the official source and publications it was checked against, and whether it has none yet.
+    records: records.map(({ kind, id, source, data }) => ({
       kind,
       id,
       summary: data.summary,
       spans: data.summarySpans ?? [],
       questions: (data.interpretation ?? []).map(({ question }) => question),
       ...(data.parts ? { parts: data.parts } : {}),
+      ...(source ? { source } : {}),
+      ...(data.citations?.length ? { citations: data.citations } : {}),
+      ...(data.provisional ? { provisional: true as const } : {}),
     })),
   }
   const effects: VsDataEffectsFile = {
