@@ -48,7 +48,6 @@ type Submission = { file: string; link?: { name: string | null; site: string | n
 /** Sends the failure with the exact input to error tracking and the administrators, so it can be reproduced. */
 export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
   const sessionId = posthog.get_session_id()
-  const distinctId = posthog.get_distinct_id()
   void sendImportReport({
     data: {
       message: importFailureReport(report),
@@ -56,7 +55,6 @@ export function reportImportFailure(report: Parameters<typeof importFailureRepor
       reason: report.reason,
       entries: importReportEntries(report),
       ...(sessionId ? { sessionId } : {}),
-      ...(distinctId ? { distinctId } : {}),
     },
   }).catch(() => {
     // The server reports a failed request itself, and the import's own event already counts the failure.

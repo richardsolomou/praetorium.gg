@@ -127,10 +127,5 @@ export const importReportSchema = feedbackEmailSchema.extend({
   reason: z.enum(IMPORT_FAILURE_REASONS),
   /** What could not be matched or placed, which groups reports of the same gap into one error tracking issue. */
   entries: z.array(z.string().trim().min(1).max(300)).max(100),
-  /** The browser's PostHog id, which ties a guest's report to them; a signed-in report is tied to the account instead. */
-  distinctId: z
-    .string()
-    .regex(/^[^\s]{1,200}$/)
-    .optional(),
 })
 export type ImportReportInput = z.infer<typeof importReportSchema>

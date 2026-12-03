@@ -40,10 +40,12 @@ export function importFailureReport({
   return `${report.slice(0, kept)}\n[truncated ${report.length - kept} characters]`
 }
 
-/** What a report could not match or place, at most as many as the server takes, which groups repeats of one gap. */
+/** What a report could not match or place, at most as many as the server takes, which groups repeats of one gap into one issue. */
 export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeof importFailureReport>[0], 'unknown' | 'unplaced'>) {
-  return [...unknown.map(({ name }) => name), ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`))]
-    .map((entry) => entry.trim().slice(0, 300))
-    .filter(Boolean)
-    .slice(0, 100)
+  const entries = [
+    ...unknown.map(({ name }) => name),
+    ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`)),
+  ]
+  // Sorted before the cap, so the same gap keeps the same entries, and the same issue, in any order.
+  return [...new Set(entries.map((entry) => entry.trim().slice(0, 300)).filter(Boolean))].sort().slice(0, 100)
 }

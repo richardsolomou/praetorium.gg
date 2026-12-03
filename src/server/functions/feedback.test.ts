@@ -46,7 +46,6 @@ const input: ImportReportInput = {
   sessionId: 'session-1',
   reason: 'review_required',
   entries: ['Gretchin', 'Boyz: Big shoota'],
-  distinctId: 'browser-1',
 }
 const captured = () =>
   mocks.captureException.mock.calls.map(([error, { distinctId, properties }]) => ({
@@ -75,12 +74,12 @@ beforeEach(() => {
 })
 
 describe('sendImportReport', () => {
-  it('keeps the report in error tracking as the guest who sent it, and emails every administrator', async () => {
+  it('keeps the report in error tracking and emails every administrator', async () => {
     await send({ data: input })
     expect(captured()).toEqual([
       {
         message: 'Automatic report: roster import needed review from pasted text.',
-        distinctId: 'browser-1',
+        distinctId: undefined,
         fingerprint: expect.any(String),
         report: input.message,
         session: 'session-1',
@@ -92,7 +91,7 @@ describe('sendImportReport', () => {
     ])
   })
 
-  it('ties a signed-in report to the account, not the id the browser claims', async () => {
+  it('ties a signed-in report to the account', async () => {
     mocks.sender = { id: 'user-1', name: 'Ada', email: 'ada@example.com' }
     await send({ data: input })
     expect(captured()[0]!.distinctId).toBe('user-1')

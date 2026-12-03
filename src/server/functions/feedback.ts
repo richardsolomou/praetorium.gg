@@ -52,8 +52,9 @@ export const sendImportReport = createServerFn({ method: 'POST' })
       const limited = reportRateLimit(request)
       if (limited) throw limited
       const sender = await currentUser()
+      // A guest's report goes to the person the request context proves, never to an id the request body claims.
       app().telemetry.posthog.captureException(new ImportReport(data.message), {
-        distinctId: sender?.id ?? data.distinctId,
+        ...(sender ? { distinctId: sender.id } : {}),
         level: 'warning',
         properties: {
           $exception_fingerprint: reportFingerprint(data),
