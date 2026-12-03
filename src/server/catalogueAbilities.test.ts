@@ -1011,22 +1011,252 @@ describe('the characteristics a VS pick’s wargear changes', () => {
       ),
     ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
 
-  it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
+  const catalogueShield = bookWith({
+    selectionEntries: [
+      {
+        id: 'shield-entry',
+        name: 'Relic shield',
+        type: 'upgrade',
+        modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+      },
+    ],
+  })
+
+  it('changes a VS pick’s characteristic as VS Data states, never by the catalogue’s modifier for the piece', () =>
+    expect(captainLine(catalogueShield, [{ id: 'captain', selections: [{ id: 'shield-entry' }] }])).toEqual([
+      { name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] },
+    ]))
+
+  it('changes a catalogue pick’s characteristic by the catalogue’s modifier', () =>
     expect(
-      captainLine(
-        bookWith({
-          selectionEntries: [
+      datasheetIn(catalogueShield, 'cat', 'captain', {
+        selections: [{ id: 'captain', selections: [{ id: 'shield-entry' }] }] as never,
+        unitSelectionIndex: 0,
+      })?.profiles.find((profile) => profile.type === 'Unit')?.values,
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+})
+
+describe('the weapon and characteristic changes VS Data shows for a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const icon = 'host.squad.icon'
+  const allegiance = 'host.prince.allegiance'
+  const craft = 'host.cadre.craft'
+  const weaponOf = (id: string, name: string, typeName: string, keywords: string) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    profiles: [
+      {
+        id: `${id}-profile`,
+        name,
+        typeName,
+        characteristics: [
+          { name: 'Range', typeId: 'range', $text: typeName === 'Melee Weapons' ? 'Melee' : '18"' },
+          { name: 'A', typeId: 'a', $text: '3' },
+          { name: 'S', typeId: 's', $text: '4' },
+          { name: 'Keywords', typeId: 'keywords', $text: keywords },
+        ],
+      },
+    ],
+  })
+  const modelOf = (id: string, name: string, weapons: unknown[], keywords: string[] = []) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+    categoryLinks: keywords.map((keyword) => ({ id: `${id}-${keyword}`, targetId: `keyword-${keyword}`, name: keyword })),
+    profiles: [{ id: `${id}-line`, name, typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '5' }] }],
+    selectionEntries: weapons,
+  })
+  const book = bookOf({
+    categoryEntries: ['character', 'battlesuit'].map((keyword) => ({ id: `keyword-${keyword}`, name: keyword })),
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cadre', name: 'Prototype Cadre', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('marine', 'Marine', [weaponOf('boltgun', 'Boltgun', 'Ranged Weapons', 'Rapid Fire 1')]),
+          modelOf('sorcerer', 'Sorcerer', [weaponOf('pistol', 'Pistol', 'Ranged Weapons', 'Pistol')], ['character']),
+        ],
+      },
+      {
+        id: 'prince',
+        name: 'Prince',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('prince-model', 'Prince', [
+            weaponOf('blades', '➤ Hellforged blades - strike', 'Melee Weapons', ''),
+            weaponOf('cannon', 'Cannon', 'Ranged Weapons', ''),
+          ]),
+        ],
+      },
+      {
+        id: 'suit',
+        name: 'Suit',
+        type: 'unit',
+        categoryLinks: [{ id: 'suit-battlesuit', targetId: 'keyword-battlesuit', name: 'battlesuit' }],
+        selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
+      },
+    ],
+  })
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.cadre': record('Prototype Cadre', { faction: 'host', rules: [craft] }) },
+            allegiance: { 'host.khorne': record('Khorne', {}), 'host.nurgle': record('Nurgle', {}) },
+            unit: {
+              'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
+              'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
+            },
+            model: {
+              'host.squad.marine': record('Marine', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.boltgun': 1 } }),
+              'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
+              'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
+              'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+            },
+            wargear: {
+              'host.squad.boltgun': record('Boltgun', {}),
+              'host.squad.pistol': record('Pistol', {}),
+              [icon]: record('Icon', { rules: [icon] }),
+            },
+            'roster-option': {
+              'host.squad.icon-option': record('Icon', {
+                unit: 'host.squad',
+                carrier: 'host.squad.marine',
+                choices: [icon],
+                choose: { min: 0, max: 1 },
+                per: 'unit',
+              }),
+            },
+          },
+        },
+        {
+          books: { cat: 'host' },
+          detachments: { cadre: 'host.cadre' },
+          units: { squad: 'host.squad', prince: 'host.prince', suit: 'host.suit' },
+          enhancements: {},
+        },
+        null,
+        () => undefined,
+      ),
+      facts: {
+        [`ability:${icon}`]: {
+          weaponChanges: [
+            { scope: 'own', excludedModelKeywords: ['CHARACTER'], profileTypes: ['Ranged Weapons'], keyword: 'Ignores Cover' },
+          ],
+        },
+        [`ability:${allegiance}`]: {
+          weaponChanges: [
             {
-              id: 'shield-entry',
-              name: 'Relic shield',
-              type: 'upgrade',
-              modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+              scope: 'own',
+              option: 'KHORNE',
+              bearerOnly: true,
+              profileTypes: ['Melee Weapons'],
+              characteristic: { kind: 'strength', add: 2 },
+              weapon: 'hellforged blades',
             },
           ],
-        }),
-        [{ id: 'captain', selections: [{ id: 'shield-entry' }] }],
-      ),
-    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+          statChanges: [{ scope: 'own', option: 'NURGLE', bearerOnly: true, kind: 'toughness', add: 1, inCombat: true }],
+        },
+        [`ability:${craft}`]: {
+          weaponChanges: [
+            {
+              scope: 'army',
+              profileTypes: ['Ranged Weapons'],
+              characteristic: { kind: 'range', add: 6 },
+              units: [{ has: ['BATTLESUIT'], lacks: [] }],
+            },
+          ],
+        },
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [icon]: 'Icon of Flame', [allegiance]: 'Daemonic Allegiance', [craft]: 'Superior Craftsmanship' },
+      },
+    },
+  } as typeof book
+  const profilesOf = (
+    entryId: string,
+    picked: Record<string, unknown>,
+    selections: unknown[] = [{ id: entryId }],
+    extra: Record<string, unknown> = {},
+  ) =>
+    datasheetIn(loaded, 'cat', entryId, {
+      selections: selections as never,
+      unitSelectionIndex: selections.length - 1,
+      vsAtSelection: { [selections.length - 1]: { unit: `host.${entryId}`, models: {}, options: {}, ...picked } },
+      ...extra,
+    })?.profiles.map(({ name, values }) => [name, values.map(({ name: characteristic, value }) => `${characteristic} ${value}`).join(', ')])
+  const squad = [
+    {
+      id: 'squad',
+      selections: [
+        { id: 'marine', selections: [{ id: 'boltgun' }] },
+        { id: 'sorcerer', selections: [{ id: 'pistol' }] },
+      ],
+    },
+  ]
+  const withIcon = {
+    models: { 'host.squad.marine': 4, 'host.squad.sorcerer': 1 },
+    options: { 'host.squad.icon-option': { [icon]: 1 } },
+  }
+
+  it('gives the weapons of the models its carried wargear reaches the weapon ability it shows, not those of a model it leaves out', () =>
+    expect(profilesOf('squad', withIcon, squad).filter(([, values]) => values.startsWith('Range'))).toEqual([
+      ['Boltgun', 'Range 18", A 3, S 4, Keywords Rapid Fire 1, Ignores Cover'],
+      ['Pistol', 'Range 18", A 3, S 4, Keywords Pistol'],
+    ]))
+
+  const prince = [{ id: 'prince', selections: [{ id: 'prince-model', selections: [{ id: 'blades' }, { id: 'cannon' }] }] }]
+
+  it('changes the weapon a rule names only under the option the pick’s allegiance takes', () =>
+    expect(profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.khorne' }, prince)).toEqual([
+      ['Prince', 'T 5'],
+      ['➤ Hellforged blades - strike', 'Range Melee, A 3, S 6'],
+      ['Cannon', 'Range 18", A 3, S 4'],
+    ]))
+
+  it('changes the characteristic a rule shows under the option the pick’s allegiance takes', () =>
+    expect(profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince)?.[0]).toEqual([
+      'Prince',
+      'T 6',
+    ]))
+
+  it('leaves the weapon changes the simulator makes from a rule’s combat reading off the sheet it fields', () =>
+    expect(profilesOf('squad', withIcon, squad, { forCombat: true })?.find(([name]) => name === 'Boltgun')).toEqual([
+      'Boltgun',
+      'Range 18", A 3, S 4, Keywords Rapid Fire 1',
+    ]))
+
+  it('keeps a change under the option the pick’s allegiance takes on the sheet the simulator fields', () =>
+    expect(
+      profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince, { forCombat: true })?.[0],
+    ).toEqual(['Prince', 'T 6']))
+
+  it('changes the weapons of a unit a Detachment rule reaches by its keywords', () =>
+    expect(
+      profilesOf('suit', {}, [{ id: 'cadre' }, { id: 'suit', selections: [{ id: 'suit-model', selections: [{ id: 'burst' }] }] }])?.[1],
+    ).toEqual(['Burst cannon', 'Range 24", A 3, S 4']))
 })
 
 it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {

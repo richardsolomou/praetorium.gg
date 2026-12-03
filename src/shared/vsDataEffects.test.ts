@@ -375,3 +375,79 @@ it('keeps a save only units with some keywords have apart from one the whole uni
 it('shows no invulnerable save on the datasheet when it holds against ranged attacks alone', () => {
   expect(textFactsOfVsData({ invulnerableSave: { roll: 4, against: 'ranged' } }).invulnerableSave).toBeUndefined()
 })
+
+const ignoresCover = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'IGNORES COVER', excludedModelKeywords: ['CHARACTER'] }
+
+it('keeps a weapon ability a rule always gives its own unit’s weapons, with the models it leaves out', () => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [ignoresCover] }], default: 1 }))
+  expect(facts.weaponChanges).toEqual([
+    { scope: 'own', excludedModelKeywords: ['CHARACTER'], profileTypes: ['Ranged Weapons'], keyword: 'Ignores Cover' },
+  ])
+})
+
+it('keeps a named weapon’s characteristic a rule changes for its bearer under one of its options', () => {
+  const stronger = {
+    role: 'attacker',
+    attacks: ['melee'],
+    bearerOnly: true,
+    characteristic: { name: 'strength', add: 2 },
+    weapon: 'hellforged weapons',
+  }
+  const facts = textFactsOfVsData(
+    combat({ choices: [{ option: 'KHORNE', conditions: [{ kind: 'option' }], effects: [stronger] }], default: 0 }),
+  )
+  expect(facts.weaponChanges).toEqual([
+    {
+      scope: 'own',
+      option: 'KHORNE',
+      bearerOnly: true,
+      profileTypes: ['Melee Weapons'],
+      characteristic: { kind: 'strength', add: 2 },
+      weapon: 'hellforged weapons',
+    },
+  ])
+})
+
+it('keeps the characteristics a shown reading changes, under an option, and marks one the simulator makes itself', () => {
+  const option = (name: string, effect: Record<string, unknown>) => ({ option: name, conditions: [{ kind: 'option' }], effects: [effect] })
+  const tougher = { role: 'defender', attacks: ['ranged', 'melee'], toughness: 1 }
+  const faster = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'movement', add: 2 } }
+  const facts = textFactsOfVsData(
+    combat({
+      choices: [option('NURGLE', tougher)],
+      default: 0,
+      shown: { choices: [option('NURGLE', tougher), option('SLAANESH', faster)], default: 0 },
+    }),
+  )
+  expect(facts.statChanges).toEqual([
+    { scope: 'own', option: 'NURGLE', kind: 'toughness', add: 1, inCombat: true },
+    { scope: 'own', option: 'SLAANESH', kind: 'movement', add: 2 },
+  ])
+})
+
+it('keeps the units a Detachment rule’s weapon change reaches, by the keywords its tree asks', () => {
+  const longer = { role: 'attacker', attacks: ['ranged'], characteristic: { name: 'range', add: 6 } }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [longer] }], default: 1 },
+        { choices: [], default: 0 },
+      ],
+      trees: [[{ ask: { unitHas: 'BATTLESUIT CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'army.many.known': 0 },
+    },
+  })
+  expect(facts.weaponChanges).toEqual([
+    {
+      scope: 'army',
+      profileTypes: ['Ranged Weapons'],
+      characteristic: { kind: 'range', add: 6 },
+      units: [{ has: ['BATTLESUIT CHARACTER'], lacks: [] }],
+    },
+  ])
+})
+
+it('keeps no weapon change made against some targets alone', () => {
+  const against = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'LANCE', targetKeywords: ['VEHICLE'] }
+  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [against] }], default: 1 })).weaponChanges).toBeUndefined()
+})
