@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.6 (2026-12-03)
+
+### Patch Changes
+
+- 6a4c13d: [reference] The Exalted Champion and Sorcerous Champion pages no longer list the Drukhari Raider among the units they can lead.
+- c24dbb0: [rosters] A unit's own weapon or ability that shares a name with one of its Detachment's Enhancements, such as Yvraine's Storm of Whispers, now shows as its wargear instead of as an Enhancement.
+
 ## 0.291.5 (2026-12-03)
 
 ### Patch Changes
