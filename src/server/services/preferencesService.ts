@@ -5,7 +5,7 @@ import { ABILITY_REMINDERS_FULL, type AbilityReminder } from '../../core/reminde
 import type { PushPlatform } from '../../core/notificationConfig'
 import { simulatorPairing } from '../../contracts/simulatorState'
 import { describeNotices } from '../pushNotifier'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 
 export class PreferencesService {
   constructor(

@@ -1,12 +1,21 @@
 import { attachedUnitList, attachedUnitName } from '../../../core/attachedUnits'
 import type { UnitFormation, UnitState } from '../../../core/battle'
+import { activeCombatRules, type CombatRule, combatRuleProfiles } from '../../../core/combatRules'
 import type { Datasheet } from '../../../core/datasheet'
 import type { RosterPick } from '../../../core/roster'
 import { unitMove, unitRange } from '../../../core/unitReach'
 
-type Sheet = Pick<Datasheet, 'profiles'>
-/** What `combatantDatasheets` answers for one unit, as far as its reach needs. */
-type Projection = { selected: Sheet; companions: readonly { selected: Sheet }[] } | null | undefined
+/** What `combatantDatasheets` answers for one unit and each unit attached to it, as far as its reach needs. */
+type Member = { selected: Datasheet; rules?: readonly CombatRule[] }
+type Projection = (Member & { companions: readonly Member[]; vsOnly?: boolean }) | null | undefined
+
+/**
+ * A unit's sheet as it attacks: for a unit only VS picks make, with the rules that hold without the player's choosing
+ * applied, as a Detachment rule's longer range, which the simulator applies from the rule rather than printing on the
+ * sheet it fields; for one the catalogue builds in whole or part, as its sheet prints it.
+ */
+const attacking = ({ selected, rules = [] }: Member, vsOnly: boolean) =>
+  vsOnly ? combatRuleProfiles(selected, activeCombatRules(rules, {}), 'attacker') : selected
 
 export type Threat = {
   key: string
@@ -65,7 +74,11 @@ export function armyThreats(rows: ReturnType<typeof survivingUnits>['rows'], pro
   const threats = rows.map(({ key, name, formation, pickIndex }) => {
     const projection = pickIndex === null ? null : projections[read++]
     if (!projection) return { key, name, formation, move: null, range: null }
-    const unit = { sheet: projection.selected, companions: projection.companions.map((member) => ({ sheet: member.selected })) }
+    const vsOnly = projection.vsOnly ?? false
+    const unit = {
+      sheet: attacking(projection, vsOnly),
+      companions: projection.companions.map((member) => ({ sheet: attacking(member, vsOnly) })),
+    }
     return { key, name, formation, move: unitMove(unit), range: unitRange(unit) }
   })
   return threats.toSorted((first, second) => (threatReach(second) ?? -1) - (threatReach(first) ?? -1))

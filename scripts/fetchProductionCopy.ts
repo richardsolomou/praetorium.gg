@@ -3,35 +3,64 @@ import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { pipeline } from 'node:stream/promises'
-import { createGunzip, createGzip } from 'node:zlib'
-import { downloadProductionCopy } from './productionCopy'
-
-/** The product tables that hold players' lists and units: saved rosters, battle commands (lists fielded into a battle), sealed entries and saved unit loadouts. */
-const KEPT = new Set(['rosters', 'commands', 'sealedEventEntries', 'unitLoadouts'])
+import { createGzip } from 'node:zlib'
+import { overProductionSsh } from './productionCopy'
 
 /**
- * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/vsDataParity.ts`. The
- * production copy also carries accounts and every other table, so it is read once and deleted, whatever happens.
+ * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
+ * commands (lists fielded into a battle), sealed entries and saved unit loadouts.
+ */
+const KEPT = { rosters: 'rosters', commands: 'commands', sealed_event_entries: 'sealedEventEntries', unit_loadouts: 'unitLoadouts' }
+const PAGE = 1_000
+
+const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+
+/**
+ * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/vsDataParity.ts`, read in one
+ * read-only snapshot of production's database. Each line is `{ product, rows }` with the rows' fields in camel case, and
+ * the last is `{ end, capturedAt }`, when the snapshot was taken.
  */
 const file = path.resolve(process.argv[2] ?? 'data-dev/production-lists.ndjson.gz')
-const full = `${file}.download`
+const rows = `${file}.rows`
 await mkdir(path.dirname(file), { recursive: true })
 try {
-  await downloadProductionCopy(
-    process.env.PRODUCTION_SSH_HOST ?? 'hera',
-    process.env.PRODUCTION_WEB_SERVICE ?? 'praetoriumgg-web-ecmusg',
-    full,
+  await overProductionSsh(
+    'query',
+    [
+      'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;',
+      `SELECT json_build_object('capturedAt', now());`,
+      ...Object.keys(KEPT).flatMap((table) => [`SELECT json_build_object('table', '${table}');`, `SELECT row_to_json(t) FROM ${table} t;`]),
+      'COMMIT;',
+    ].join('\n'),
+    rows,
   )
-  const lines = createInterface({ input: createReadStream(full).pipe(createGunzip()), crlfDelay: Infinity })
-  async function* kept() {
-    for await (const line of lines) {
-      const entry = line ? (JSON.parse(line) as { product?: string; end?: string }) : {}
-      // The last record names when the backup was taken, which anything frozen from the copy is dated by.
-      if ((entry.product && KEPT.has(entry.product)) || entry.end) yield `${line}\n`
+  async function* records() {
+    let table: keyof typeof KEPT | undefined
+    let capturedAt: string | undefined
+    let page: Record<string, unknown>[] = []
+    const flush = () => {
+      const line = table && page.length ? `${JSON.stringify({ product: KEPT[table], rows: page })}\n` : ''
+      page = []
+      return line
     }
+    for await (const line of createInterface({ input: createReadStream(rows), crlfDelay: Infinity })) {
+      if (!line) continue
+      const value = JSON.parse(line) as Record<string, unknown>
+      if (Object.keys(value).length === 1 && 'capturedAt' in value) capturedAt = new Date(value.capturedAt as string).toISOString()
+      else if (Object.keys(value).length === 1 && 'table' in value) {
+        yield flush()
+        table = value.table as keyof typeof KEPT
+      } else {
+        page.push(Object.fromEntries(Object.entries(value).map(([key, field]) => [camel(key), field])))
+        if (page.length === PAGE) yield flush()
+      }
+    }
+    yield flush()
+    if (!capturedAt) throw new Error('The production copy ended early')
+    yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }
-  await pipeline(kept, createGzip(), createWriteStream(file, { mode: 0o600 }))
+  await pipeline(records, createGzip(), createWriteStream(file, { mode: 0o600 }))
   console.log(file)
 } finally {
-  await rm(full, { force: true })
+  await rm(rows, { force: true })
 }

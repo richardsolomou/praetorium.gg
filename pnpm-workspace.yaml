@@ -1,7 +1,6 @@
 packages:
   - .
   - mobile
-  - spacetimedb
 
 allowBuilds:
   '@posthog/cli': true

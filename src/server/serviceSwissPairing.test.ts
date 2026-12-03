@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ALICE, BOB } from '../core/battle.fixtures'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 it('refuses to pair a round from a partial read of the event’s battles', async () => {

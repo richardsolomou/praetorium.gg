@@ -2,8 +2,7 @@
  * The Content Security Policy's sources by directive, which `middleware.ts` turns into the header. Add the sources the
  * application's own features load from here, so recipe updates to the middleware never conflict with them.
  *
- * `cspPlugin.ts` widens the header at runtime with what each deployment configures: where pictures are served from,
- * and `'unsafe-eval'` for SpacetimeDB's binary codecs when it is hosted.
+ * `cspPlugin.ts` widens the header at runtime with what each deployment configures: where pictures are served from.
  */
 export const contentSecurityPolicy: Record<string, string[]> = {
   'default-src': ["'self'"],

@@ -67,7 +67,7 @@ export const meQuery = () =>
   })
 export const notificationSettingsQuery = () =>
   queryOptions({ queryKey: notificationSettingsKey(), queryFn: () => notificationSettings(), staleTime: SSR_STALE_TIME })
-/** The signed-in player's notices, which the module's notifications signal refreshes on every device. */
+/** The signed-in player's notices, which the notifications signal refreshes on every device. */
 export const noticesQuery = () => queryOptions({ queryKey: noticesKey(), queryFn: () => notices(), staleTime: SSR_STALE_TIME })
 export const listFilterPreferencesQuery = () =>
   queryOptions({ queryKey: listFilterPreferencesKey(), queryFn: () => listFilterPreferences(), staleTime: SSR_STALE_TIME })
