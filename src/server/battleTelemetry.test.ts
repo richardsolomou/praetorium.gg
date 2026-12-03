@@ -63,7 +63,14 @@ it('reports the formation a unit was set to', async () => {
 })
 
 it.each([90, null])('reports the chess clock limit a battle is set up with: %s', async (clockLimitMinutes) => {
-  const command = { kind: 'configure-battle', limit: 2000, clockLimitMinutes } as unknown as Command
+  const command: Command = {
+    kind: 'configure-battle',
+    limit: 2000,
+    missionPackId: null,
+    terrainLayoutId: null,
+    twistId: null,
+    clockLimitMinutes,
+  }
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
