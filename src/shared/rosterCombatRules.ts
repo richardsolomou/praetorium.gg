@@ -3,6 +3,7 @@ import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import type { TextFacts, TextFactsByKey } from '../core/textFacts'
+import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
@@ -473,12 +474,15 @@ function rosterCombatRules(
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
   /**
-   * A rule's combat is its own VS Data record's, by the ID of the rule or profile `holder` on its datasheet, where that
-   * record states a combat block; else what its words' record reads. A record stating none, as an Enhancement's
-   * conditional save, is no word that the rule takes no part, so the simulator keeps listing it as not calculated.
+   * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
+   * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the
+   * rule takes no part, so the simulator keeps listing it as not calculated.
    */
   const recordedCombat = (description: string, holder?: Holder) =>
-    (holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet)?.combat) || combatFactsIn(description, loaded.index.textFacts, holder?.id)
+    heldRecordCombat(
+      holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet),
+      combatFactsIn(description, loaded.index.textFacts, holder?.id),
+    )
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
