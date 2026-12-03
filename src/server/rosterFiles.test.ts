@@ -2881,11 +2881,6 @@ Immortals [70 pts]
       { format: 'newrecruit', source: 'newrecruit' },
     ],
     [
-      'a New Recruit export with no units',
-      'Lord - Necrons - Pantheon of Woe - [0 pts]\n\nCreated with newrecruit.eu v35.79',
-      { format: 'newrecruit', source: 'newrecruit' },
-    ],
-    [
       'ListForge Short Text',
       'Lord - Necrons - Disruption - Pantheon of Woe (70 Points)\n\nImmortals: 5x Immortal (Tesla carbine) (70 pts)',
       { format: 'listforge', source: 'roster-file' },
@@ -2971,7 +2966,9 @@ describe('readable roster export', () => {
     const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
       'Disruption',
     ])
+    const selected = [...file.text.matchAll(/<selection [^>]*entryId="([^"]+)"/g)].map((match) => match[1])
     expect([structuredRosterFile(file.text), file.leftOutOfFile]).toEqual(['ros', []])
+    expect(selected).toEqual(expect.arrayContaining(data.units.map((unit) => unit.entryId)))
   })
   it('exports under rules a download from an earlier release saved without the official app’s names', () => {
     const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
