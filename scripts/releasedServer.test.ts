@@ -24,6 +24,7 @@ const released = process.env.RELEASED_CHECKOUT
  */
 const UNREACHED = new Set([
   'battle_by_invite',
+  'freeze_army_rules',
   'battle_draft_state',
   'battle_invite',
   'drafts_by_user',
@@ -45,6 +46,7 @@ const UNREACHED = new Set([
   'accept_friend_invite',
   'cancel_friend_invite',
   'claim_guest_seat',
+  'convert_retired_rosters',
   'decline_roster_sharing',
   'keep_roster_translations',
   'delete_battle_for_operator',
@@ -59,6 +61,7 @@ const UNREACHED = new Set([
   'migrate_product_data',
   'ratings_before',
   'ranked_roster_activity',
+  'roster_conversion_for',
   'roster_engagement_counts',
   'reject_friend',
   'remove_calendar_feed',

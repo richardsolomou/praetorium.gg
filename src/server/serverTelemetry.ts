@@ -2,6 +2,7 @@ import packageJson from '../../package.json' with { type: 'json' }
 import { deploymentHost, reportsToTelemetry, serverEventContext } from '../adapters/posthog'
 import { globalSingleton } from '../lib/globalSingleton'
 import { createTelemetry } from './telemetry'
+import { trackWork } from './workInFlight'
 
 /**
  * The server's PostHog telemetry, created on first use and shared by every bundle; it sends nothing outside production.
@@ -37,5 +38,5 @@ export function countServerMetric(name: string, attributes: Record<string, strin
 }
 
 export function withServerSpan<T>(name: string, work: () => Promise<T>): Promise<T> {
-  return reportsToTelemetry ? serverTelemetry().posthog.withSpan(name, () => work()) : work()
+  return trackWork(name, () => (reportsToTelemetry ? serverTelemetry().posthog.withSpan(name, () => work()) : work()))
 }

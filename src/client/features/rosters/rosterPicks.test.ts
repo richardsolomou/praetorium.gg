@@ -50,6 +50,16 @@ describe('changing roster detachments', () => {
     expect(moved[0]?.vs).toEqual({ models: vs.models, options: {} })
   })
 
+  it('keeps enhancements and upgrades when a retired detachment ID moves to its current one', () => {
+    const moved = picksAfterSetupChange(
+      picks,
+      units,
+      { catalogueId: 'sm', detachmentIds: ['profile-detachment-option-14f0-2e5f-1ef8-7d6a-f261-3980-2765-e3be'] },
+      { catalogueId: 'sm', detachmentIds: ['549e-86b2-b786-c802'] },
+    )
+    expect(moved).toEqual(picks)
+  })
+
   it('keeps enhancements and upgrades when another detachment is added', () => {
     expect(picksAfterDetachmentChange(picks, units, ['awakened'], ['awakened', 'obeisance'])).toEqual(picks)
   })

@@ -1027,10 +1027,13 @@ function candidateRoot(index: CatalogueIndex, options: EvaluateOptions, census: 
   return root
 }
 
+/** What the census says of a saved selection the catalogue no longer defines. */
+export const unknownSelectionNote = (id: string) => `unknown selection id ${id}`
+
 function build(selection: Selection, parent: Node, index: CatalogueIndex, census: Census, counter: { next: number }): Node | null {
   const definition = index.definitions.get(selection.id)
   if (!definition) {
-    census.note(`unknown selection id ${selection.id}`)
+    census.note(unknownSelectionNote(selection.id))
     return null
   }
   const link = isLink(definition) ? definition : null

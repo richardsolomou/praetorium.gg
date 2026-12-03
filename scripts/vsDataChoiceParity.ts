@@ -163,10 +163,16 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'VS Data follows the app (build 995): its plural and name keywords stand, and Recon Augury, Harlequin Allies and the categories BSData gives wargear such as Terminator Armour are no keywords any source prints',
   },
   {
+    check: 'datasheet',
+    units: new Set(['adeptus-mechanicus.archaeopter-stratoraptor', 'adeptus-mechanicus.archaeopter-transvector']),
+    detail: /^characteristics or abilities differ with Chaff Launcher$/,
+    why: 'the app (build 995) gives the Chaff Launcher’s bearer SMOKE, which VS Data grants (vs-data-tools#300; gdc:unit-ability:a4830798-deae-5bf2-9f49-4b5e5e5bd4bb, gdc:unit-ability:b8f2f15a-f7ca-5d18-a8fd-9532d26292c7)',
+  },
+  {
     check: 'keywords',
-    units: new Set(['leagues-of-votann.kapricus-carrier', 'leagues-of-votann.kapricus-defenders']),
-    detail: /^BSData keywords change with Smoke launcher$/,
-    why: 'the app (build 995) gives the Smoke Launcher’s bearer SMOKE, which VS Data records but does not grant (vs-data-tools#299)',
+    units: new Set(['tau-empire.tiger-shark']),
+    detail: /^BSData aircraft,fly,tauempire,tigershark,vehicle, VS Data aircraft,fly,tauempire,tigershark,transport,vehicle$/,
+    why: 'the app (build 995) gives the Transport Bay’s bearer TRANSPORT, which VS Data grants (vs-data-tools#300; gdc:unit-ability:55b3aceb-df4e-5d5f-9865-cc95d73f3cf2)',
   },
   {
     check: 'warlord',

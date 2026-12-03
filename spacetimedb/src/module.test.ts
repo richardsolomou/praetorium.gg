@@ -864,6 +864,80 @@ describe('calendar feeds', () => {
   })
 })
 
+describe('frozen armies', () => {
+  const FROZEN = {
+    faction: { id: 'mfm-1-5~cat', slug: 'death-guard', name: 'Death Guard', displayName: 'Death Guard', icon: null, detachments: [] },
+    stratagems: [{ key: 'death-guard.flyblown-host.cloud', name: 'Cloud', cp: 1, limit: 'phase', type: 'Battle Tactic', core: false }],
+    keywordRules: [],
+    dataslate: null,
+  }
+  const army = {
+    kind: 'attach-roster',
+    roster: {
+      name: 'Death Guard',
+      text: 'Plague Marines',
+      built: { catalogueId: 'mfm-1-5~cat', revision: 'rev', limit: 2000, detachment: null, disposition: null, units: [] },
+    },
+  }
+  function setup(initialCommands: unknown[] = [army]) {
+    const host = harness()
+    module.createBattle(host.procedure(host.operator), {
+      payload: JSON.stringify({
+        id: 'battle',
+        token: 'battle-token',
+        userId: 'user-of-session-1',
+        allyIds: [],
+        opponentIds: ['opponent'],
+        initialCommands,
+        now: NOW,
+      }),
+    })
+    const freeze = (frozenRules: unknown = FROZEN) =>
+      JSON.parse(
+        module.freezeArmyRules(host.procedure(host.operator), { battleId: 'battle', seq: 1, frozenRules: JSON.stringify(frozenRules) }),
+      ) as {
+        changed: boolean
+      }
+    const row = () => host.call(host.operator, (ctx) => ({ ...ctx.db.commands.key.find(JSON.stringify(['battle', 1]))! }))
+    const body = () => row().body
+    const log = () => (JSON.parse(module.battleForOperator(host.procedure(host.operator), { battleId: 'battle' })) as { log: unknown }).log
+    const stored = () => JSON.parse(body()) as typeof army
+    const watched = () => {
+      host.call(player('session-1'), (ctx) => module.onConnect(ctx, {}))
+      host.call(player('session-1'), (ctx) => module.watchBattle(ctx, { battleId: 'battle' }))
+      return () => module.myBattleRuleSignals(host.test.viewContext(player('session-1')))
+    }
+    return { freeze, stored, row, log, watched }
+  }
+
+  it('keeps the frozen rules on the army its battle fielded', () => {
+    const battle = setup()
+    battle.freeze()
+    expect(battle.stored().roster).toMatchObject({ frozenRules: FROZEN })
+  })
+
+  it('leaves an army already frozen as it was', () => {
+    const battle = setup()
+    battle.freeze()
+    const first = { row: battle.row(), log: battle.log() }
+    battle.freeze({ ...FROZEN, dataslate: 'later' })
+    expect({ row: battle.row(), log: battle.log() }).toEqual(first)
+  })
+
+  it('tells a screen watching the battle that its army froze, though no command was added', () => {
+    const battle = setup()
+    const signals = battle.watched()
+    battle.freeze()
+    expect(signals()).toEqual([{ battleId: 'battle', frozen: 1 }])
+  })
+
+  it('refuses frozen rules a player sends with their army', () => {
+    expect(() => setup([{ ...army, roster: { ...army.roster, frozenRules: FROZEN } }])).toThrow(
+      'only a retiring rules version freezes an army',
+    )
+  })
+})
+
 describe('group battles', () => {
   function setup(members: string[], initialCommands: unknown[] = []) {
     const host = harness()
@@ -4870,6 +4944,110 @@ describe('roster points notices', () => {
     marks(h, 'old', 1000)
     h.call(h.operator, (ctx) => module.deleteRoster(ctx, { id: 'owner-list', userId: 'owner' }))
     expect(h.test.db.rosterPointsMarks.rosterId.find('owner-list')).toBeNull()
+  })
+})
+
+describe('lists converted from a retired rules version', () => {
+  function setup() {
+    const h = harness()
+    module.saveRoster(h.procedure(h.operator), {
+      payload: JSON.stringify({
+        id: 'list',
+        userId: 'owner',
+        name: 'list',
+        automaticName: false,
+        catalogueId: 'legacy-proof~catalogue-proof',
+        detachmentId: '["old-detachment"]',
+        disposition: 'take-and-hold',
+        limit: 2_000,
+        picks: '[{"entryId":"captain"}]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        baseRosterId: null,
+        visibility: 'private',
+        source: 'editable',
+        now: NOW,
+      }),
+    })
+    return h
+  }
+  const convert = (h: ReturnType<typeof harness>, updatedAt: number) =>
+    JSON.parse(
+      module.convertRetiredRosters(h.procedure(h.operator), {
+        rows: JSON.stringify([
+          {
+            rosterId: 'list',
+            userId: 'owner',
+            updatedAt,
+            catalogueId: 'catalogue-proof',
+            detachmentIds: ['detachment'],
+            borrowedDetachmentId: null,
+            disposition: null,
+            picks: '[{"entryId":"captain"}]',
+            record: {
+              pointsBefore: 1990,
+              pointsAfter: 2005,
+              dispositionBefore: 'take-and-hold',
+              dispositionAfter: null,
+              repick: { units: [], enhancements: [], wargear: [], detachments: [], warlord: null },
+              points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
+              carried: [],
+            },
+          },
+        ]),
+      }),
+    ) as { converted: number; skipped: number }
+  const stored = (h: ReturnType<typeof harness>) => h.test.db.rosters.id.find('list')!
+
+  it('moves a list still as the script read it to the current rules', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(stored(h).catalogueId).toBe('catalogue-proof')
+  })
+
+  it('records what the move changed beside the list', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(h.test.db.rosterConversions.rosterId.find('list')).toMatchObject({ pointsBefore: 1990, pointsAfter: 2005 })
+  })
+
+  it('skips a list saved after the script read it', () => {
+    const h = setup()
+    expect(convert(h, Number(stored(h).updatedAt) - 1)).toEqual({ converted: 0, skipped: 1 })
+  })
+
+  it('never converts a list twice', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(convert(h, Number(stored(h).updatedAt))).toEqual({ converted: 0, skipped: 1 })
+  })
+
+  it('forgets what the move changed with the list', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    h.call(h.operator, (ctx) => module.deleteRoster(ctx, { id: 'list', userId: 'owner' }))
+    expect(h.test.db.rosterConversions.rosterId.find('list')).toBeNull()
+  })
+
+  it('shows what the move changed to the list owner', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    const read = JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'owner' })) as unknown
+    expect(read).toMatchObject({
+      dispositionBefore: 'take-and-hold',
+      dispositionAfter: null,
+      repick: { warlord: null },
+      points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
+    })
+  })
+
+  it('shows nobody else what the move changed', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'reader' }))).toBeNull()
   })
 })
 

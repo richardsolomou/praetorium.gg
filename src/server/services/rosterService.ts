@@ -83,6 +83,8 @@ export class RosterService {
   constructor(
     private readonly repository: RepositoryPort,
     private readonly clock: () => number,
+    /** Whether a book ID names a retired rules version, whose lists are only read. */
+    private readonly archived: (catalogueId: string) => Promise<boolean> = async () => false,
   ) {}
 
   async saveRoster(
@@ -403,6 +405,9 @@ export class RosterService {
   }
 
   async saveUnitLoadout(userId: string, { id, ...loadout }: UnitLoadout & { id: string }) {
+    // A retired rules version's lists move to the current one by script, which converts no loadout.
+    if (await this.archived(loadout.catalogueId))
+      throw new Response('That rules version is archived. Save this unit on the current rules.', { status: 409 })
     const outcome = await this.repository.saveUnitLoadout(id, userId, loadout, this.clock())
     if (outcome === 'full') throw new Response(`You can keep up to ${UNIT_LOADOUTS_MAX} saved loadouts. Delete one first.`, { status: 409 })
     if (outcome === 'refused') throw new Response('you do not own this loadout', { status: 403 })

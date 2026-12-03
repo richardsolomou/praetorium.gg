@@ -97,7 +97,7 @@ for (const book of catalogue.factions) {
   const faction = books[book.id]
   if (!faction) continue
   totals.books++
-  const offered = unitSummaries(catalogue, book.id, { factionCards: true, nonMatchedPlay: true }).get()
+  const offered = unitSummaries(catalogue, book.id, { nonMatchedPlay: true }).get()
   const vs = admitted(faction)
   const unitOf = (id: string) => inBook(units, book.id, id)
   const mapped = new Map(

@@ -298,8 +298,11 @@ export function ChoiceCard({
     )
   }
 
-  /** A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. */
-  const specialRow = (special: Special, weapon: string) => {
+  /**
+   * A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. `label` names the place of
+   * the choices offering it, where its box names none.
+   */
+  const specialRow = (special: Special, weapon: string, label: string | undefined) => {
     const { option, swap, addOn, form, most } = special
     const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
     const held = form === 'swap' ? swap : form === 'addOn' ? addOn : undefined
@@ -342,7 +345,13 @@ export function ChoiceCard({
         muted={!held && !toggle}
         annotation={
           <>
-            {note ? <span className="block font-rules text-2xs text-faint">{note}</span> : null}
+            {note || label ? (
+              <span className="block font-rules text-2xs text-faint">
+                {label ? <span className="font-semibold text-bone">{label}</span> : null}
+                {label && note ? ' · ' : null}
+                {note}
+              </span>
+            ) : null}
             {both && held ? (
               // `relative` holds the hidden checkbox inside the scrolled panel: positioned against the scroll area's
               // clipped root instead, focusing it scrolls that root and hides the whole loadout.
@@ -380,9 +389,13 @@ export function ChoiceCard({
     )
   }
 
-  const specialists = ({ key, specials, weapon }: SquadLoadout) => (
-    <OneOf key={`${key}/specialists`} id={`${key}/specialists`} header={<Cap line={bare('Specialists, one model each')} />}>
-      {specials.map((special) => specialRow(special, weapon.name))}
+  const specialists = ({ key, specials, weapon, specialsLabel }: SquadLoadout) => (
+    <OneOf
+      key={`${key}/specialists`}
+      id={`${key}/specialists`}
+      header={<Cap line={{ ...bare('Specialists, one model each'), ...(specialsLabel ? { label: specialsLabel } : {}) }} />}
+    >
+      {specials.map((special) => specialRow(special, weapon.name, specialsLabel ? undefined : special.label))}
     </OneOf>
   )
 
@@ -461,7 +474,14 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
     <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
       <span className="flex items-center justify-between gap-2">
         <span className={`flex min-w-0 flex-wrap items-center gap-2 ${over ? 'text-destructive' : 'text-dim'}`}>
-          {line.text}
+          {line.label ? (
+            <span>
+              <span className="font-semibold text-bone">{line.label}</span>
+              {line.text ? ` · ${line.text}` : null}
+            </span>
+          ) : (
+            line.text
+          )}
           {tag ? <span className="rounded-sm border border-runner px-1.5 text-2xs font-medium">{tag}</span> : null}
         </span>
         {line.bare ? null : (

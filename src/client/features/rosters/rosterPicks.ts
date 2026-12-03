@@ -72,3 +72,10 @@ const withPositions = (picks: readonly KeyedPick[]): RosterPick[] => {
 
 export const positionedPicks = (picks: readonly KeyedPick[]): RosterPick[] => normalisePicks(withPositions(picks))
 export const positionedAnnotatedPicks = (picks: readonly KeyedPick[]): RosterPick[] => annotatedPicks(withPositions(picks))
+
+/** The priced units at their picks' places, leaving a gap at a pick the price could not build. */
+export function unitsByPick<T extends { key: number }>(units: readonly T[], picks: number) {
+  const placed: (T | undefined)[] = Array.from({ length: picks })
+  for (const unit of units) if (unit.key < picks) placed[unit.key] = unit
+  return placed
+}
