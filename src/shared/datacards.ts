@@ -7,6 +7,7 @@ import { countLabel, foldedText, joinKey } from '../core/text'
 import type { SourceTexts, TextTransform } from '../core/sourceText'
 import type { TextFacts } from '../core/textFacts'
 import { type PrintedTransport, printedTransport } from '../core/transport'
+import { loadoutItemsIn } from '../core/loadoutItems'
 /**
  * What Game Datacards says: the shape of each datasheet, and every piece of rules
  * prose the app shows — army rules, detachment rules, enhancements and stratagems.
@@ -21,6 +22,12 @@ export const DATACARDS_ATTRIBUTION = 'Data provided by game-datacards'
 export type DatasheetDetails = {
   composition: string[]
   loadout: string | null
+  /**
+   * The items the loadout says its models are equipped with (`loadoutItemsIn`), read before its words are published only
+   * as tokens. It exists only for the gate that prints VS Data's loadout where it covers the card's (`vsLoadoutOf`), and
+   * goes with the cards at P29.
+   */
+  loadoutItems?: string[]
   wargear: string[]
   wargearGroups?: { instruction: string; options: string[] }[]
   transport: string | null
@@ -831,15 +838,18 @@ function datasheetDetails(value: unknown, texts: SourceTexts): DatasheetDetails 
     return instruction && options.length ? [{ instruction, options }] : []
   })
   const { lines, loadout } = composition(value, texts)
-  const counted = composition(value, transformed).lines
+  const { lines: counted, loadout: looseWords } = composition(value, transformed)
   const transport = localizedField(value, 'transport') ?? abilityTransport(value)
   const printedLoadout = localizedField(value, 'loadout')
+  const loadoutWords = printedLoadout ? transformed(printedLoadout, 'plain') : looseWords
+  const loadoutItems = loadoutWords ? loadoutItemsIn(loadoutWords) : null
   const capacity = transport ? printedTransport(prose(transport)) : null
   const abilities = describedAbilities(value, texts)
   return {
     composition: lines,
     ...(counted.length ? { modelCount: compositionCount(counted) } : {}),
     loadout: printedLoadout ? texts(printedLoadout, 'plain') : loadout,
+    ...(loadoutItems ? { loadoutItems } : {}),
     wargear: localizedList(value, 'wargear').map(labelOr(texts)),
     ...(wargearGroups.length ? { wargearGroups } : {}),
     transport: transport ? texts(transport, 'prose') : null,
