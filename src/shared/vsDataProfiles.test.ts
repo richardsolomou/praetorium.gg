@@ -88,6 +88,33 @@ it('keeps an offline download saved before battles were gated apart reading Cruc
   }).toEqual({ unit: undefined, lines: [null, null] })
 })
 
+it('keeps the catalogue’s lines, for print and battle, on a Chaos Daemons unit whose gods’ weapons VS Data collapses', () => {
+  const champion = 'chaos-daemons.immortal-champion'
+  const index = vsProfilesIndex(
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        unit: { [champion]: record('Immortal Champion', { faction: 'chaos-daemons', keywords: [], sizes: [1] }) },
+        wargear: { [`${champion}.infernal-cannon`]: record('Infernal cannon', {}) },
+        'weapon-profile': {
+          [`${champion}.infernal-cannon`]: record('Infernal cannon', { unit: champion, wargear: `${champion}.infernal-cannon`, ...RIFLE }),
+        },
+      },
+    }),
+    { entry: champion },
+    null,
+    [],
+    () => 'Immortal Champion [Crucible]',
+  )
+  expect([
+    vsStatLinesOf(index, 'book', 'entry', 'Immortal Champion [Crucible]', [printed('Infernal cannon', 'Ranged Weapons')]),
+    vsUnitOf(index, 'book', 'entry'),
+  ]).toEqual([[null], undefined])
+})
+
 it('keeps the catalogue’s lines where it prints two models apart that one VS Data line describes', () => {
   const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS }) } })
   const lines = vsStatLinesOf(index, 'book', 'entry', 'Squad', [

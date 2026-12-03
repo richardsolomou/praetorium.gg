@@ -146,6 +146,13 @@ const printedWeaponKey = (name: string) =>
   ).replace(/(hunter)+$/, 'hunter')
 
 /**
+ * VS Data units whose lines a datasheet never reads, for print or battle, in any book. VS Data collapses each god's
+ * weapons on these to the Slaanesh lines (one Infernal cannon, one Hellforged strike and sweep), where the catalogue
+ * prints the god's own by the unit's god choice. Held until upstream ties per-god wargear to that choice (Slice 1).
+ */
+const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
+
+/**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
  * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none, and so, like their
  * prices, do Warhammer Legends datasheets; battles read a Crucible datasheet's only through it (`battleFromDatasheet`).
@@ -227,7 +234,7 @@ export function vsProfilesIndex(
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !definition.data.legends && kind !== 'legends'
+      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) && !definition.data.legends && kind !== 'legends'
         ? (lines[unit] ?? linesOf(unit))
         : undefined
     if (found && (found.unit.length || found.weapons.length)) {
