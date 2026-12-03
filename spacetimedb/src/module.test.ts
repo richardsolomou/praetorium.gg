@@ -4919,6 +4919,7 @@ describe('lists converted from a retired rules version', () => {
               dispositionBefore: 'take-and-hold',
               dispositionAfter: null,
               repick: { units: [], enhancements: [], wargear: [], detachments: [], warlord: null },
+              points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
               carried: [],
             },
           },
@@ -4961,7 +4962,12 @@ describe('lists converted from a retired rules version', () => {
     const h = setup()
     convert(h, Number(stored(h).updatedAt))
     const read = JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'owner' })) as unknown
-    expect(read).toMatchObject({ dispositionBefore: 'take-and-hold', dispositionAfter: null, repick: { warlord: null } })
+    expect(read).toMatchObject({
+      dispositionBefore: 'take-and-hold',
+      dispositionAfter: null,
+      repick: { warlord: null },
+      points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
+    })
   })
 
   it('shows nobody else what the move changed', () => {

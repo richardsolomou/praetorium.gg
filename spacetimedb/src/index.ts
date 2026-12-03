@@ -4375,6 +4375,7 @@ export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t
         dispositionBefore: record.dispositionBefore ?? undefined,
         dispositionAfter: record.dispositionAfter ?? undefined,
         repick: JSON.stringify(record.repick),
+        points: JSON.stringify(record.points),
         carried: JSON.stringify(record.carried),
       })
       touchProduct(tx, row.userId, 'rosters')
@@ -4391,8 +4392,9 @@ export const rosterConversionFor = spacetime.procedure({ rosterId: t.string(), u
   operatorTx(ctx, (tx) => {
     const row = tx.db.rosterConversions.rosterId.find(input.rosterId)
     if (!row || row.userId !== input.userId) return productJson(null)
-    const { rosterId: _rosterId, userId: _userId, repick, carried, ...record } = row
-    return productJson({ ...record, repick: JSON.parse(repick) as unknown, carried: JSON.parse(carried) as unknown })
+    const { rosterId: _rosterId, userId: _userId, repick, points, carried, ...record } = row
+    const parsed = { repick: JSON.parse(repick) as unknown, points: JSON.parse(points) as unknown, carried: JSON.parse(carried) as unknown }
+    return productJson({ ...record, ...parsed })
   }),
 )
 

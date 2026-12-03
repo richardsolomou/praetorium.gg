@@ -147,8 +147,7 @@ for await (const line of lines) {
         base: { edition: baseEdition, index: catalogue.index },
         loaded: editions.catalogueFor(stored.catalogueId)!,
       })
-      const input = { ...stored, picks: carry.picks }
-      const converted = convertRetiredList(input, price, detachmentsOffered, carry)
+      const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
       // A pick the current rules cannot field keeps its stored bytes and served translation, not the read the conversion started from.
       const list = {
@@ -159,7 +158,7 @@ for await (const line of lines) {
       count('picks', list.picks.length)
       count('picks unavailable', unavailable.length)
       for (const index of unavailable)
-        if (JSON.stringify(converted.list.picks[index]) !== JSON.stringify(input.picks[index])) count('BREACH: unavailable pick changed')
+        if (JSON.stringify(converted.list.picks[index]) !== JSON.stringify(stored.picks[index])) count('BREACH: unavailable pick changed')
       const names = (units: typeof before.units) => units.flatMap((unit) => unit.enhancements)
       count('Enhancements before', names(before.units).length)
       count('Enhancements after', names(after.units).length)
@@ -187,6 +186,13 @@ for await (const line of lines) {
       for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${unit.name}`)
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')
+      count('unit point changes', record.points.length)
+      // Picks kept as stored have no entry, but their points still move the total: a retired unit's drop out of it.
+      const pointsOf = (units: typeof before.units, index: number) => units.find((unit) => unit.key === index)?.points ?? 0
+      const unitChange =
+        record.points.reduce((sum, unit) => sum + unit.after - unit.before, 0) +
+        unavailable.reduce((sum, index) => sum + pointsOf(after.units, index) - pointsOf(before.units, index), 0)
+      if (unitChange !== record.pointsAfter - record.pointsBefore) count('lists whose unit point changes differ from the total change')
       conversions.push({
         rosterId: row.id as string,
         userId: row.userId as string,

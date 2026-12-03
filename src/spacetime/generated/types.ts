@@ -553,6 +553,7 @@ export const RosterConversions = __t.object('RosterConversions', {
   dispositionBefore: __t.option(__t.string()),
   dispositionAfter: __t.option(__t.string()),
   repick: __t.string(),
+  points: __t.string(),
   carried: __t.string(),
 })
 export type RosterConversions = __Infer<typeof RosterConversions>

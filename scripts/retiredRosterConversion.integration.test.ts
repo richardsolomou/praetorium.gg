@@ -110,8 +110,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
     })
     const custodes = 'marine-points-1013~1f19-6509-d906-ca10'
     const converted = (list: StoredList) => {
-      const defaults = carry(list)
-      return convertRetiredList({ ...list, picks: defaults.picks }, price, () => [], defaults)
+      return convertRetiredList(list, price, () => [], carry(list))
     }
 
     it('keeps a default loadout the current rules only offer as an option', { timeout: 60_000 }, () => {
@@ -121,6 +120,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
 
     it('records a kept default loadout for its owner', { timeout: 60_000 }, () => {
       expect(converted(defaulted(custodes, 'Shield-Captain')).record.carried.map((unit) => unit.name)).toEqual(['Shield-Captain'])
+    })
+
+    it('records a unit’s points before and after as the rules versions price them', { timeout: 60_000 }, () => {
+      const list = defaulted(custodes, 'Shield-Captain')
+      const { list: after, record } = converted(list)
+      const [was, now] = [price(list)!.units[0]!, price(after)!.units[0]!]
+      expect(record.points).toEqual([{ pick: 0, name: 'Shield-Captain', models: 1, before: was.points, after: now.points }])
+    })
+
+    it('reads the points before a carried default loadout as the list was stored', { timeout: 60_000 }, () => {
+      const list = defaulted(custodes, 'Vigilators')
+      expect(converted(list).record.pointsBefore).toBe(price(list)!.points)
     })
 
     it('names a unit whose default loadout the current rules cannot field whole', { timeout: 60_000 }, () => {
