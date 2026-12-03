@@ -280,6 +280,10 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
     )
     return fielded.size === 1 ? [...fielded][0] : undefined
   }
+  // A Legends or Crucible datasheet is never the current datasheet of its name, even where VS Data aliases it there.
+  const admits = (name: string, unit: string) =>
+    (!/\[legends\]/i.test(name) || vs.legends.has(unit)) && (!/\[crucible\]/i.test(name) || vs.crucible.has(unit))
+  const refused = new Set<string>()
   const add = (section: Section, id: string, current: string) => {
     const held = read[section].get(id)
     if (held !== undefined && held !== current)
@@ -346,11 +350,8 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
       const target = targetOf(definition, index.definitions)
       const name = nameOf(definition, index.definitions)
       const matched = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
-      // A Legends or Crucible datasheet is never the current datasheet of its name, even where VS Data aliases it there.
-      const unit =
-        matched && (!/\[legends\]/i.test(name) || vs.legends.has(matched)) && (!/\[crucible\]/i.test(name) || vs.crucible.has(matched))
-          ? matched
-          : undefined
+      const unit = matched && admits(name, matched) ? matched : undefined
+      if (matched && !unit) refused.add(datasheet)
       if (unit) {
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
@@ -361,7 +362,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           : from && from.id !== book.id
             ? ownUnitInBook(
                 { faction, parent: vs.armies.get(faction)?.parent },
-                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit) },
+                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit), crucible: vs.crucible.has(unit) },
                 (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => ({ id: named.id, name: named.name ?? '' })),
               )
             : undefined
@@ -468,6 +469,20 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
         if (allegiance) allegiances.set(key.replace(/[^/]+$/, id), allegiance)
       }
   }
+  // Every way a key reads, book and retired ones included, meets the same rule as a datasheet's own match.
+  for (const [key, unit] of [...read.units]) {
+    const definition = index.definitions.get(key.slice(key.indexOf('/') + 1))
+    const name = definition && nameOf(definition, index.definitions)
+    if (!name || admits(name, unit)) continue
+    read.units.delete(key)
+    allegiances.delete(key)
+    refused.add(key)
+    missing.add(`${entry.edition.id} unit ${key} ${name} (not ${unit})`)
+  }
+  // A rules version's key falls back to the bare one, so the map cannot say that one version reads a datasheet as none.
+  for (const key of refused)
+    if (!key.includes('/') && base?.units.has(key) && !read.units.has(key))
+      throw new Error(`${entry.edition.id}: ${key} reads as no unit, but the current rules version's ${base.units.get(key)} would read for it`)
   for (const section of SECTIONS)
     for (const [id, current] of read[section])
       if (!base) found[section].push([id, current])
@@ -477,6 +492,8 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
     if (id.includes('/') && !read.units.has(id)) {
       const datasheet = id.slice(id.indexOf('/') + 1)
       const current = read.units.get(datasheet)
+      if (!current && (refused.has(datasheet) || refused.has(id)))
+        throw new Error(`${entry.edition.id}: ${id} reads as no unit, but the current rules version's ${scoped} would read for it`)
       if (!current || current === scoped) continue
       found.units.push([`${entry.edition.id}~${id}`, current])
       const allegiance = allegiances.get(datasheet)

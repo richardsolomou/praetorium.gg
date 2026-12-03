@@ -92,35 +92,29 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     expect(disagreements).toEqual([])
   })
 
-  it('read a Legends or Crucible datasheet only as a unit VS Data marks the same', () => {
+  it('read a Legends or Crucible datasheet only as a unit VS Data marks the same, in each rules version', () => {
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
-    const constructions = new Map<string, VsDataDefinitions>()
-    const definitionsOf = (edition: string) => {
-      if (!constructions.has(edition))
-        constructions.set(
-          edition,
-          vsDataDefinitions(
-            vsDataConstructionSchema.parse(
-              JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.construction.json`), 'utf8')),
-            ),
-          ),
-        )
-      return constructions.get(edition)!
-    }
     const names: Record<string, string[] | undefined> = datasheetNames.names
-    const wrong = Object.entries(units.ids).flatMap(([key, unit]) => {
-      const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : base
-      const datasheet = key
-        .slice(key.indexOf('~') + 1)
-        .split('/')
-        .at(-1)!
-      const name = (names[key] ?? names[`${edition}~${datasheet}`] ?? names[datasheet] ?? []).join(' ')
-      const definitions = definitionsOf(edition)
-      const data = definitions.get('unit', definitions.current(unit) ?? unit)?.data
-      return (/\[legends\]/i.test(name) && !data?.legends) || (/\[crucible\]/i.test(name) && !data?.crucible)
-        ? [`${key} ${name}: ${unit}`]
-        : []
-    })
+    const wrong = fs
+      .readdirSync(path.join(source, 'summaries'))
+      .filter((file) => file.endsWith('.construction.json'))
+      .flatMap((file) => {
+        const edition = path.basename(file, '.construction.json')
+        const definitions = vsDataDefinitions(
+          vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(path.join(source, 'summaries', file), 'utf8'))),
+        )
+        // Every key a list of the version can read: its own, then the bare one, each also under a book.
+        return [...idsIn(units.ids, edition === base ? null : edition)].flatMap(([key, unit]) => {
+          const datasheet = key.slice(key.indexOf('/') + 1)
+          const name = (names[`${edition}~${datasheet}`] ?? names[datasheet] ?? []).join(' ')
+          // A unit the version doesn't define is the frozen-value test's to report.
+          const data = definitions.get('unit', definitions.current(unit) ?? unit)?.data
+          if (!data) return []
+          return (/\[legends\]/i.test(name) && !data.legends) || (/\[crucible\]/i.test(name) && !data.crucible)
+            ? [`${edition} ${key} ${name}: ${unit}`]
+            : []
+        })
+      })
     expect(wrong).toEqual([])
   })
 
@@ -173,7 +167,12 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
             ownDefinition &&
             ownUnitInBook(
               { faction: bookFaction, parent: faction?.data.parent },
-              { id: ownDefinition.id, name: ownDefinition.name, legends: ownDefinition.data.legends },
+              {
+                id: ownDefinition.id,
+                name: ownDefinition.name,
+                legends: ownDefinition.data.legends,
+                crucible: ownDefinition.data.crucible,
+              },
               definitions.all('unit'),
             ) === unit
           )
