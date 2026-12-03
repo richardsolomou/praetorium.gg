@@ -1190,7 +1190,7 @@ export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string
 /**
  * A VS pick's carriers as VS Data fields them, each weapon naming the profiles it fires, with its Enhancement's weapons,
  * as the simulator arms them (`vsFielding`). Undefined where a weapon names no profile the datasheet prints, as a Legends
- * datasheet VS Data arms otherwise, or two it prints under one name, which leaves the sheet to its tree's weapons.
+ * datasheet VS Data arms otherwise, or one read by name alone reaches several, which leaves the sheet to its tree's weapons.
  */
 function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, catalogue: CombatCarrier[]) {
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
@@ -1201,15 +1201,16 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   const weaponWargear = lines?.length && lines.every((line) => line.wargear) ? new Set(lines.map((line) => line.wargear!)) : undefined
   const isWeapon = (weapon: CombatCarrier['weapons'][number]) =>
     !weaponWargear || !weapon.wargear?.length || weapon.wargear.some((id) => weaponWargear.has(id))
-  // A name the datasheet prints once for each kind of model, as Bike Squad's Close combat weapon for its bikers and its
-  // Attack Bike, reaches every such profile where VS Data names its model otherwise; which one it is, nothing says.
-  const printedName = new Map(weapons.map((profile) => [profile.id, profile.name]))
-  const ambiguous = (weapon: CombatCarrier['weapons'][number]) => {
-    const names = (weapon.profileIds ?? []).map((id) => printedName.get(id))
-    return new Set(names).size < names.length
+  // A VS model the tree names otherwise, as Space Marine Bikers for Space Marine Bikers w/ Bolt Pistol, has its weapons
+  // read by name alone; a name reaching several profiles may then be another model's, as Bike Squad's Close combat weapon
+  // is its bikers' and its Attack Bike's, as much as a weapon's modes, and nothing says which.
+  const treeModels = new Set(catalogue.map((carrier) => normalizedName(carrier.name)))
+  const unread = (carrier: CombatCarrier) => {
+    const byNameAlone = !normalizedNameVariants(carrier.name).some((name) => treeModels.has(name))
+    return (weapon: CombatCarrier['weapons'][number]) =>
+      weapon.profileIds?.length ? byNameAlone && weapon.profileIds.length > 1 : isWeapon(weapon)
   }
-  const unread = (weapon: CombatCarrier['weapons'][number]) => (!weapon.profileIds?.length && isWeapon(weapon)) || ambiguous(weapon)
-  if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
+  if (firing.some((carrier) => carrier.weapons.some(unread(carrier)))) return undefined
   return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
 
