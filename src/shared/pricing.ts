@@ -453,18 +453,29 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
 /** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
 export const RETIRED_DATASHEET_NAME = 'A retired unit'
 
+/** What a saved datasheet the data no longer builds is reported with; its error is matched by entry ID, never by name. */
+export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer available; choose a current unit'
+
 /**
- * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it in the rules version the
- * list was saved in, which only the frozen import names still hold, newest last, under the loaded rules version's key, the
- * bare ID or an earlier version's key; a device without them says only that it was a unit.
+ * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it, which only the frozen
+ * import names still hold, newest last. The rules version the pick was saved in names it as its player knew it, then the
+ * loaded version or the base names; failing those, earlier versions name it only where they all agree, as the same ID can
+ * be named differently in each. A device without them says only that it was a unit.
  */
-function savedDatasheetName(loaded: LoadedCatalogue, names: ImportNames['datasheetNames'] | undefined, entryId: string) {
+function savedDatasheetName(
+  loaded: LoadedCatalogue,
+  names: ImportNames['datasheetNames'] | undefined,
+  entryId: string,
+  rulesVersion: string | undefined,
+) {
   const current = loaded.index.definitions.get(entryId)?.name
   if (current) return current
-  const stored = names && storedNames(names, loaded, entryId)
-  if (stored?.length) return stored.at(-1)!
-  for (const [id, spelled] of names ?? []) if (id.endsWith(`~${entryId}`) && spelled.length) return spelled.at(-1)!
-  return RETIRED_DATASHEET_NAME
+  const known = (rulesVersion && names?.get(`${rulesVersion}~${entryId}`)?.at(-1)) || (names && storedNames(names, loaded, entryId)?.at(-1))
+  if (known) return known
+  const named = new Set(
+    [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
+  )
+  return named.size === 1 ? [...named][0]! : RETIRED_DATASHEET_NAME
 }
 
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
@@ -486,8 +497,8 @@ function savedSelectionErrors(
       return [
         {
           entryId: saved.entryId,
-          entryName: savedDatasheetName(loaded, names, saved.entryId),
-          message: 'this saved datasheet is no longer available; choose a current unit',
+          entryName: savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion),
+          message: SAVED_DATASHEET_UNAVAILABLE,
         },
       ]
     // Errors are said once per datasheet, so each carries what every copy needs reset.
