@@ -46,7 +46,7 @@ const everyNameOf = (loaded: LoadedCatalogue) =>
  * reading stands: no current rules version, no VS Data unit or record, a record that doesn't say who the unit joins
  * (`listsEveryHost`), and, for now, a unit that joins others as part of them or takes another role in some armies.
  */
-export function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Attachment | undefined {
+function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const vs = loaded.vs
   const unit = vs?.saved.unit(catalogueId, entryId)
   const read = unit ? vs!.attachment(unit) : undefined
@@ -62,8 +62,12 @@ export function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: st
     const definition = vs.definitions.get('unit', host)
     return [definition ? vsUnitName(definition) : host]
   }
-  const hosts = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units)]
-  return { kind: ROLE[read.role], targets: uniqueBy(hosts.flatMap(named), normalizedName) }
+  // The hosts it takes in any army, and those only some armies give it, apart, as the served reading orders them.
+  return {
+    kind: ROLE[read.role],
+    plain: uniqueBy(read.hosts.flatMap(named), normalizedName),
+    conditional: uniqueBy(read.conditional.flatMap((entry) => entry.units).flatMap(named), normalizedName),
+  }
 }
 
 /**
@@ -97,6 +101,10 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
   }))
   const own = referenceAttachmentOf(definition, catalogueIndex)
   const defined = remember(definedHostCache, loaded, () => new Set((loaded.index.attachmentHosts ?? []).map(normalizedName)))
-  const kept = (own?.targets ?? []).filter((target) => !defined.has(normalizedName(target)))
-  return { ...read, targets: uniqueBy([...read.targets, ...kept], normalizedName) }
+  const granted = new Set(read.plain.map(normalizedName))
+  // In the served reading's order (`withVsData`): the catalogue's hosts as its datasheets print them, those VS Data
+  // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
+  const kept = (own?.targets ?? []).filter((target) => !defined.has(normalizedName(target)) || granted.has(normalizedName(target)))
+  const targets = uniqueBy([...kept, ...read.plain, ...read.conditional], normalizedName)
+  return { kind: read.kind, targets, ...(own?.swap ? { swap: own.swap } : {}) } satisfies Attachment
 }
