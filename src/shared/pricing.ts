@@ -452,7 +452,7 @@ function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof roster
       return [
         {
           entryId: saved.entryId,
-          entryName: saved.entryId,
+          entryName: loaded.index.definitions.get(saved.entryId)?.name ?? saved.entryId,
           message: 'this saved datasheet is no longer available; choose a current unit',
         },
       ]
