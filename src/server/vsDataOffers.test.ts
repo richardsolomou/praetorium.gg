@@ -3,6 +3,8 @@ import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogu
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
+import { calculateRosterPrice } from '../shared/pricing'
+import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { points, shelfOf, system } from './catalogue.fixtures'
@@ -37,11 +39,12 @@ const vsRoster = vsRosterData(
         'other.stranger': record('Stranger', unitIn('other')),
         'other.relic': record('Relic', { ...unitIn('other'), legends: true }),
         'other.ghost': record('Ghost', { ...unitIn('other'), legends: true }),
+        'engines.warlord': record('Warlord Titan', unitIn('engines')),
       },
     },
   },
   {
-    books: { cat: 'host', 'cat-1': 'engines' },
+    books: { cat: 'host', 'cat-1': 'engines', 'cat-2': 'engines' },
     detachments: { guard: 'host.guard', raid: 'other.raid', lost: 'host.lost', wall: 'host.wall' },
     units: {
       mob: 'host.mob',
@@ -50,12 +53,21 @@ const vsRoster = vsRosterData(
       stranger: 'other.stranger',
       relic: 'other.relic',
       ghost: 'other.ghost',
+      'cat-2/warlord-titan': 'engines.warlord',
     },
     enhancements: {},
   },
   null,
   (id) =>
-    ({ mob: 'Mob', banned: 'Banned', friend: 'Friend', stranger: 'Stranger', relic: 'Relic [Legends]', ghost: 'Ghost [Legends]' })[id],
+    ({
+      mob: 'Mob',
+      banned: 'Banned',
+      friend: 'Friend',
+      stranger: 'Stranger',
+      relic: 'Relic [Legends]',
+      ghost: 'Ghost [Legends]',
+      'warlord-titan': 'Warlord Titan',
+    })[id],
 )
 const datasheet = (id: string, name: string) => ({ id, name, type: 'unit' as const, costs: points(10) })
 const book: Partial<Catalogue> = {
@@ -88,6 +100,7 @@ const book: Partial<Catalogue> = {
 }
 // A Titan book none of whose datasheets VS Data reads as its own, as Titanicus Traitoris's, holding another army's Detachment.
 const titans: Partial<Catalogue> = {
+  selectionEntries: [datasheet('titan', 'Titan')],
   sharedSelectionEntries: [
     {
       id: 'titan-wrapper',
@@ -99,7 +112,21 @@ const titans: Partial<Catalogue> = {
     },
   ],
 }
-const loaded = { ...shelfOf(book, titans), vsRoster }
+// A Titan book VS Data places, so its checker reads the book's lists whole.
+const engines: Partial<Catalogue> = {
+  selectionEntries: [datasheet('warlord-titan', 'Warlord Titan')],
+  sharedSelectionEntries: [
+    {
+      id: 'engine-wrapper',
+      name: 'Detachment',
+      type: 'upgrade',
+      selectionEntryGroups: [
+        { id: 'engine-choices', name: 'Detachment', selectionEntries: [{ id: 'storm', name: 'Storm', type: 'upgrade' }] },
+      ],
+    },
+  ],
+}
+const loaded = { ...shelfOf(book, titans, engines), vsRoster }
 const offered = unitsIn(loaded, 'cat', '')
 
 describe('the units a book offers under VS Data', () => {
@@ -143,6 +170,40 @@ describe('the Detachments a book offers under VS Data', () => {
 
   it('offers a Titan army no Detachment even where VS Data cannot place its book', () => {
     expect(offeredDetachments(loaded, 'cat-1')).toEqual([])
+  })
+
+  it('buys a Titan army no Detachment its list holds, held or borrowed, on the current rules version, and refuses it once', () => {
+    const current = { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }
+    const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
+    const held = calculateRosterPrice(list, current, null)!
+    const borrowed = calculateRosterPrice({ ...list, detachmentIds: [], borrowedDetachmentId: 'storm' }, current, null)!
+    // An earlier rules version prices a list as it was built, as a battle or sealed entry re-read in it is.
+    const earlier = calculateRosterPrice(list, loaded, null)!
+    // A Titan book VS Data can't place says it of a borrowed Detachment as of a held one.
+    const unplaced = calculateRosterPrice(
+      { ...list, catalogueId: 'cat-1', detachmentIds: [], borrowedDetachmentId: 'tide' },
+      current,
+      null,
+    )!
+    const refusals = (price: typeof held) =>
+      [price.detachmentError, ...price.errors.map((error) => error.message)].filter((message) => message?.includes('take'))
+    expect([
+      held.detachments,
+      refusals(held),
+      refusals(borrowed),
+      refusals(unplaced),
+      earlier.detachments.map((detachment) => detachment.id),
+    ]).toEqual([
+      [],
+      ['takes no Detachment'],
+      ['takes no Detachment'],
+      ['This roster has a detachment, which this army cannot take.'],
+      ['storm'],
+    ])
+  })
+
+  it('buys only the Detachments a current book offers, never another book’s', () => {
+    expect(boughtDetachmentIds({ ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', ['guard', 'storm'])).toEqual(['guard'])
   })
 
   it('leaves out a Detachment the release has no record of', () => {

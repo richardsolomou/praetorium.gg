@@ -96,6 +96,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       expect(convert(stored([captain])).list.disposition).toBeNull()
     })
 
+    // A Titan army takes no Detachment, so its list buys none of the ones the catalogue still holds for it, as Blood Legion.
+    it('lists a Titan army’s Detachment to choose again', { timeout: 60_000 }, () => {
+      const bloodLegion = '21b4-7a36-fec6-b7ea'
+      const { record } = convert({ ...stored([]), catalogueId: 'legacy-profiles~880c-c7e-4a43-a0c1', detachmentIds: [bloodLegion] })
+      expect(record.repick.detachments).toEqual([{ id: bloodLegion, name: 'Blood Legion' }])
+    })
+
     // The map names these as the Space Marines Detachments on this rules version, which the chapter book does not offer.
     it.each([
       ['4029-9237-e8db-af55', 'profile-detachment-option-4029-9237-e8db-af55-6d9d-6462-1738-6bb3', 'ultramarines.blade-of-ultramar'],
