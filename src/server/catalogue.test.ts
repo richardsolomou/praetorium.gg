@@ -666,14 +666,45 @@ describe('a datasheet', () => {
       expect(shown(views)).toEqual([['Volley gun', 1]])
     })
 
-    it("keeps the tree's weapons where a VS weapon's name reaches two profiles the sheet prints under it", () => {
-      const blade = (id: string, attacks: string): SelectionEntry => ({
+    it("keeps the tree's weapons for an unmapped piece where a VS weapon line names no wargear", () => {
+      const line = { melee: false, values: {}, id: 'vs-volley', name: 'Volley gun' }
+      const book = {
+        ...bookOf({ selectionEntries: [captain()] }),
+        vsProfiles: {
+          units: {},
+          lines: {
+            'vs-captain': {
+              models: [],
+              unit: [],
+              weapons: [
+                { ...line, keys: ['volley gun'], wargear: 'vs-volley-gun' },
+                { ...line, id: 'vs-lance', name: 'Lance', keys: ['lance'] },
+              ],
+            },
+          },
+        },
+      }
+      const views = datasheetViewsIn(
+        book,
+        'cat',
+        'captain',
+        fielding([
+          { name: 'Volley gun', count: 1, wargear: ['vs-volley-gun'] },
+          { name: 'Lance', count: 1, wargear: ['vs-lance'] },
+        ]),
+      )
+      expect(views.selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
+    })
+
+    it("keeps the tree's weapons where a weapon VS Data's model reads by name alone reaches two profiles", () => {
+      const blade = (id: string, name: string, attacks: string): SelectionEntry => ({
         id: `${id}-entry`,
-        name: 'Blade',
+        name,
         type: 'upgrade',
-        profiles: [{ id, name: 'Blade', typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
+        profiles: [{ id, name, typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
       })
-      const book = bookOf({ selectionEntries: [captain([blade('captain-blade', '2'), blade('bike-blade', '3')])] })
+      // Each kind of model prints its own Blade, one spelled otherwise, as a Bike Squad prints its bikers' and Attack Bike's.
+      const book = bookOf({ selectionEntries: [captain([blade('captain-blade', 'Blade', '2'), blade('bike-blade', 'blade', '3')])] })
       const context = fielding([
         { name: 'Volley gun', count: 1 },
         { name: 'Blade', count: 1 },
