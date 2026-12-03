@@ -146,7 +146,7 @@ const withoutArticle = (name: string) => name.replace(/^[\s➤]*the\s+/i, '')
  * its phase, as a Stikka (melee) beside a Stikka (ranged).
  */
 function weaponKeys(wargear: string | undefined, mode: string, modes: number, melee: boolean) {
-  const names = wargear ? [same(wargear), ...(bsdataSpellings.get(same(wargear)) ?? [])] : []
+  const names = wargear ? [wargear, ...(bsdataSpellings.get(wargear) ?? [])] : []
   const own = same(mode)
   const keys = modes > 1 ? [own, ...names.flatMap((name) => (own.startsWith(name) ? [] : [`${name}${own}`]))] : [own, ...names]
   return [...new Set(keys.flatMap((key) => [key, `${key}${melee ? 'melee' : 'ranged'}`]))]
@@ -162,7 +162,8 @@ function weaponKeys(wargear: string | undefined, mode: string, modes: number, me
  */
 function weaponAliases(wargear: string | undefined, mode: string, modes: number, melee: boolean, hunter: boolean) {
   const phase = melee ? 'melee' : 'ranged'
-  const names = wargear ? [same(withoutArticle(wargear)), ...(aliasSpellings.get(same(wargear)) ?? [])] : []
+  const bare = wargear && same(withoutArticle(wargear))
+  const names = bare ? [bare, ...(aliasSpellings.get(same(wargear)) ?? [])] : []
   const own = same(withoutArticle(mode))
   const spelled = Object.hasOwn(MODE_SPELLINGS, own) ? [MODE_SPELLINGS[own]!] : []
   const both = names.flatMap((name) => [own, ...spelled].flatMap((as) => (as.startsWith(name) ? [] : [`${name}${as}`])))
@@ -176,7 +177,7 @@ function weaponAliases(wargear: string | undefined, mode: string, modes: number,
           ...(names.includes(own) ? [`${own}${hunter ? 'hunter' : 'standard'}`] : []),
         ]
       : [own, ...spelled, ...names, ...both]
-  const exact = new Set(weaponKeys(wargear, mode, modes, melee))
+  const exact = new Set(weaponKeys(wargear && same(wargear), mode, modes, melee))
   return [...new Set(keys.flatMap((key) => [key, `${key}${phase}`]))].filter((key) => !exact.has(key))
 }
 
@@ -243,7 +244,7 @@ export function vsProfilesIndex(
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
       return {
-        keys: weaponKeys(wargear, name, count, data.range === 'melee'),
+        keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
         aliases: weaponAliases(wargear, name, count, data.range === 'melee', !!data.onlyAgainst?.length),
         melee: data.range === 'melee',
         values,

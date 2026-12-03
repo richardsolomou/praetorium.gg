@@ -3,6 +3,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { importVsMaps } from '../src/server/importVsMaps'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -225,7 +226,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         '  • 1x Thunderstrike gauntlet',
       ].join('\n'),
     )
-    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs]).toEqual([undefined, undefined])
+    const cutters = calculateRosterPrice(
+      { catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units: defiler.units },
+      loaded,
+      rules,
+    )?.units[0]?.wargear.find((piece) => piece.name === 'Pyraflux magma cutter')
+    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs, cutters?.count]).toEqual([undefined, undefined, 2])
   })
 
   it('still reports a piece only a profile spelling names, as a Cultist Champion’s Novitiate autopistol', () => {

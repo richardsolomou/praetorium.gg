@@ -81,6 +81,17 @@ it('reads a profile the catalogue names apart from VS Data: by article, mode spe
   expect(lines.map((line) => line?.strength ?? line?.toughness)).toEqual(['1', '2', '3', '4', '6', '7', '9'])
 })
 
+it('gives a weapon whose wargear name reads as nothing no bare phase name, so another line keeps its exact join', () => {
+  const index = indexOf({
+    wargear: { [`${unit}.upgrade`]: record('Upgrade', {}), [`${unit}.gun`]: record('Gun', {}) },
+    'weapon-profile': {
+      [`${unit}.blast`]: record('Blast', { unit, wargear: `${unit}.upgrade`, ...RIFLE, strength: 5 }),
+      [`${unit}.ranged`]: record('Ranged', { unit, wargear: `${unit}.gun`, ...RIFLE, strength: 8 }),
+    },
+  })
+  expect(vsStatLinesOf(index, 'book', 'entry', 'Squad', [printed('Ranged', 'Ranged Weapons')])[0]?.strength).toBe('8')
+})
+
 it('leaves to the catalogue a profile an alias gives two lines, or a line another profile reads', () => {
   const melee = { ...RIFLE, range: 'melee' }
   const index = indexOf(
