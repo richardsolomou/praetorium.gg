@@ -1,5 +1,5 @@
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import type { VsUnitAttachment } from './vsAttachmentView'
+import { vsAttachmentView, type VsUnitAttachment } from './vsAttachmentView'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 
@@ -24,14 +24,14 @@ export type VsSavedIds = {
 
 /**
  * The current rules version's VS Data by VS Data's own IDs: its roster definitions, datasheet profiles and points
- * snapshots (`definitions`), and the IDs a saved list's BSData IDs read as (`saved`). Readers move to it from the
- * BSData-keyed indexes; nothing reads it yet.
+ * snapshots (`definitions`), who each unit may join (`attachment`), and the IDs a saved list's BSData IDs read as
+ * (`saved`). Readers move to it from the BSData-keyed indexes.
  */
 export type VsCurrent = {
   release: string
   rulesVersion: string
   definitions: VsDataDefinitions
-  /** Not read yet. */
+  /** Who a unit may join, from its attachment record by VS Data IDs (`vsAttachmentView`); undefined where it has none. */
   attachment(unit: string): VsUnitAttachment | undefined
   saved: VsSavedIds
 }
@@ -47,7 +47,7 @@ export function vsCurrentOf(roster: VsRosterData, rulesVersion: string): VsCurre
     get definitions() {
       return vsRosterDefinitions(roster)
     },
-    attachment: () => undefined,
+    attachment: (unit) => vsAttachmentView(vsRosterDefinitions(roster))(unit),
     saved: {
       unit: (catalogueId, entryId) => inBook(roster.units, catalogueId, entryId),
       faction: (catalogueId) => roster.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
