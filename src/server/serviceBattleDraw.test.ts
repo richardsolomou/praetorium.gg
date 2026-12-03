@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
 import { ALICE, BOB, NAMES, log, started } from '../core/battle.fixtures'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 const cards = [

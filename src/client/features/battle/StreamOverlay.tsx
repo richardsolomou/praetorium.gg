@@ -7,7 +7,7 @@ import { battleResult } from '../../battleOutcome'
 import { battleQuery } from '../../queries'
 import { useArmyFaction } from './sideRules'
 import { formatName, sideName, sides, type Army, type Side, type SideMission } from '../../sides'
-import { useSpacetimeLiveBattle } from '../../spacetimeLive'
+import { useLiveBattle } from '../../liveUpdates'
 import { tint } from './battleTints'
 import { PaintedBattle, PlayerTint } from './battleColours'
 
@@ -16,7 +16,7 @@ import { PaintedBattle, PlayerTint } from './battleColours'
  */
 export function StreamOverlay({ token }: { token: string }) {
   const { data: screen, isPending } = useQuery(battleQuery(token))
-  useSpacetimeLiveBattle(token)
+  useLiveBattle(token)
   if (isPending) return null
   if (!screen || screen.kind === 'unavailable')
     return (

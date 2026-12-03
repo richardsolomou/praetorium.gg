@@ -524,7 +524,7 @@ export const unitWoundsSchema = z
 const prepSchema = z.object({
   stratagems: z.array(stratagemSchema).max(STRATAGEMS_MAX),
   secondaries: z.array(z.object({ key: id, name: nameSchema })).max(SECONDARIES_MAX),
-  /** Per-unit alerts from older builds, which the product module moves to the owner's account on save; none is no field. */
+  /** Per-unit alerts from older builds, which the server moves to the owner's account on save; none is no field. */
   reminders: z
     .array(rosterReminderSchema)
     .max(ROSTER_REMINDERS_MAX)

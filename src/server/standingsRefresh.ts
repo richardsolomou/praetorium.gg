@@ -7,7 +7,7 @@ import type { PlayedBattle } from '../core/rosterPlays'
 import { counted, newcomer, OVERALL, rateBattle, shownRating, type Rated, type StandingBattle } from '../core/standings'
 import { battleResultSchema, type BattleResult, type StandingStep, type StandingsVersions } from '../contracts/battleResults'
 import { battleSummary, builtFaction, type BattleFaction } from '../shared/battleSummary'
-import type { BattleHistory, RepositoryPort } from './spacetimeRepository'
+import type { BattleHistory, RepositoryPort } from './productRepository'
 import { rating } from 'openskill'
 
 /** Raise when what a stored result holds changes: the next refresh rereads every battle's log. */

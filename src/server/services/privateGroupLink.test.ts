@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { SealedEventService } from './sealedEventService'
 
 /** A private group's hidden-list game, as a reader reaches it from a public battle: by the game's token alone. */

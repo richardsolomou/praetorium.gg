@@ -13,7 +13,7 @@ import { rosterForUse } from './rosterUsage'
 import { savedPicks, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 
 const fixture = vi.hoisted(() => ({
   catalogueId: 'codex~cat',

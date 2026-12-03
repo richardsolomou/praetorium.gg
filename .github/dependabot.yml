@@ -14,11 +14,6 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
-    ignore:
-      # Production's SpacetimeDB server (clockworklabs/spacetime v2.16.3) may not read a module built with a newer SDK; raise this once its image is upgraded.
-      - dependency-name: spacetimedb
-        versions:
-          - '>= 2.17.0'
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       better-auth:
@@ -31,11 +26,6 @@ updates:
         applies-to: version-updates
         patterns:
           - '@opentelemetry/*'
-      # The CLI pins, their checksums and the generated bindings must move with the SDK by hand, so it never blocks other updates.
-      spacetimedb:
-        applies-to: version-updates
-        patterns:
-          - spacetimedb
       patch-updates:
         applies-to: version-updates
         patterns:

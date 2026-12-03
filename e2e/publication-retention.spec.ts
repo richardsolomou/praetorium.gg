@@ -16,7 +16,7 @@ import {
   chooseLibraryAction,
   scoreboard,
 } from './account'
-import { battleCommands, productOperator, productSql, savedWork, withAuthSql, userIdNamed, lastPathSegment, battleIdFor } from './storage'
+import { battleCommands, productOperator, productSql, savedWork, userIdNamed, lastPathSegment, battleIdFor } from './storage'
 import { screenshot } from './screenshots'
 
 test.setTimeout(300_000)
@@ -130,7 +130,7 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
     productSql`SELECT roster_snapshot FROM sealed_event_entries WHERE event_id = ${sealedEvent.eventId} AND user_id = ${userId}`
   const sealedBefore = await sealedCopy()
   expect(sealedBefore).toHaveLength(1)
-  expect(z.tuple([z.literal(0), z.string()]).parse(sealedBefore[0]?.roster_snapshot)[1]).toContain('Skorpekh Lord')
+  expect(z.string().parse(sealedBefore[0]?.roster_snapshot)).toContain('Skorpekh Lord')
 
   const battleUrl = await practiceBattle(page, rosterName)
   await startBattle(page)
@@ -299,7 +299,7 @@ test('self-account deletion removes populated shared history and sealed entries 
     await dialog.getByRole('button', { name: 'Permanently delete account', exact: true }).click()
     await owner.waitForURL('/')
     await expect(owner.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
-    expect(await withAuthSql((database) => database.prepare('SELECT id FROM user WHERE id = ?').all(ownerId))).toEqual([])
+    expect(await productSql`SELECT id FROM "user" WHERE id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT id FROM rosters WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT entry_id FROM collection WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT entry_id FROM favourite_datasheets WHERE user_id = ${ownerId}`).toEqual([])

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { SqliteAccountRepository } from '../accountRepository'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { AccountRepository } from '../accountRepository'
+import type { ProductOperator } from '../productOperator'
 import { RepositoryArea } from './area'
 import { withSealedEvents } from './sealedEvents'
 
@@ -24,8 +24,8 @@ const record = {
 }
 
 const repository = new (withSealedEvents(RepositoryArea))(
-  { profilesByIds: async () => new Map() } as unknown as SqliteAccountRepository,
-  { sealedEventByToken: async () => record } as unknown as SpacetimeOperator,
+  { profilesByIds: async () => new Map() } as unknown as AccountRepository,
+  { sealedEventByToken: async () => record } as unknown as ProductOperator,
 )
 
 it('opens a private group’s game to its members alone', async () => {

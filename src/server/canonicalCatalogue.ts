@@ -16,6 +16,7 @@ import type {
 } from '../contracts/catalogue'
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
+import { vsLoadoutOf } from '../shared/vsDataLoadout'
 import { hasTextTokens } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -465,6 +466,8 @@ export function* canonicalCatalogueSteps(
       const baseSize = vsDataBaseSize || profileBaseSize(described.profiles)
       // Count lines VS Data fields; a card's lines are its own words, published only as tokens, so they say nothing here.
       const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
+      // The loadout in the reference page's words, from VS Data, where it covers the card's (`vsLoadoutOf`).
+      const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId, joined?.details ?? null)
       const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
       const cardsCosts = described.costs
       const mfmUnit = mfmUnitFor(loaded, faction.id, entryId)
@@ -493,7 +496,7 @@ export function* canonicalCatalogueSteps(
       const usesDatacards = Boolean(
         cardsComposition.length ||
         cardsCosts.length ||
-        described.loadout ||
+        (described.loadout && !vsLoadout) ||
         described.transport ||
         joined?.details.wargear.length ||
         joined?.details.wargearGroups?.length ||
@@ -533,6 +536,7 @@ export function* canonicalCatalogueSteps(
         profiles: structureDatasheetProfiles(described.profiles),
         baseSize,
         composition: vsComposition ?? cardsComposition,
+        loadout: vsLoadout ?? described.loadout,
         costs: sourceCosts,
         provenance: {
           definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
@@ -550,7 +554,7 @@ export function* canonicalCatalogueSteps(
             profiles: sourceOrUnresolved('definitions'),
             abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
-            loadout: sourceOrUnresolved(joined && described.loadout ? 'datacards' : null),
+            loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
             wargear: sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
             baseSize: sourceOrUnresolved(vsDataBaseSize ? 'summaries' : baseSize ? 'definitions' : null),
             transport: sourceOrUnresolved(joined && described.transport ? 'datacards' : null),

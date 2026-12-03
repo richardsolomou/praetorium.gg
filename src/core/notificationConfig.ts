@@ -10,7 +10,7 @@ export type PushPlatform = (typeof PUSH_PLATFORMS)[number]
 /** Notices one account keeps; a new one past this drops the oldest. */
 export const NOTICES_PER_USER = 50
 
-/** A stored notice's id as it travels outside the module: a decimal u64. */
+/** A stored notice's id as it travels outside the database: a decimal bigint. */
 export const NOTICE_ID = /^\d{1,20}$/
 
 /** How long a notice stays listed, read or not. */

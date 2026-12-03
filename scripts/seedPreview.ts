@@ -1,5 +1,4 @@
 import { randomToken } from '../src/server/random.ts'
-import { hash } from 'node:crypto'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { Command, Roster } from '../src/core/battle'
@@ -12,13 +11,12 @@ import { rosterDiscoveryQuerySchema } from '../src/core/rosterDiscovery'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../src/core/rosterLibrary'
 import { routeSlug } from '../src/core/slug'
 import { account as authAccount, user } from '../src/db/authSchema'
-import { createSqliteAuth } from '../src/server/sqliteAuth'
-import { SqliteAccountRepository } from '../src/server/accountRepository'
-import { localAuthDatabase } from '../src/server/localAuthDatabase'
+import { createAuth } from '../src/server/auth'
+import { AccountRepository } from '../src/server/accountRepository'
+import { connect } from '../src/db/database'
 import { rosterRow } from '../src/server/rosterPersistence'
-import { SpacetimeOperator } from '../src/server/spacetimeOperator'
-import { SpacetimeRepository } from '../src/server/spacetimeRepository'
-import { SpacetimeRequestError } from '../src/server/spacetime'
+import { ProductOperator } from '../src/server/productOperator'
+import { ProductRepository } from '../src/server/productRepository'
 import { PraetoriumService } from '../src/server/service'
 import { unitBattleDetailsIn } from '../src/shared/unitBattleDetails'
 import { buildSealedEventBattle } from '../src/shared/sealedEventBattle'
@@ -43,8 +41,6 @@ import {
   PREVIEW_PLAYER_NAME,
   PREVIEW_RIVAL_NAME,
   previewFaker,
-  previewFakerDrawn,
-  rewindPreviewFaker,
 } from './lib/previewPeople'
 
 export const PREVIEW_EMAIL = 'preview@praetorium.gg'
@@ -366,145 +362,72 @@ const PREVIEW_ALL_ROSTERS = PREVIEW_ACCOUNTS.flatMap((account) => account.roster
 
 type PreviewSnapshots = ReadonlyMap<string, Roster>
 
-export function previewAccountId(database: string, email: string) {
-  return hash('sha256', `${database}\0${email}`).slice(0, 32)
-}
-
 export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   if (process.env.PRAETORIUM_SEED_PREVIEW !== 'true') throw new Error('Refusing to seed a database without the preview flag')
-  if (
-    !process.env.SPACETIME_URL ||
-    !process.env.SPACETIME_DATABASE ||
-    !process.env.SPACETIME_OPERATOR_TOKEN ||
-    !process.env.AUTH_SECRET ||
-    !process.env.AUTH_SQLITE_PATH
-  ) {
-    throw new Error('Preview seed requires SpacetimeDB and auth configuration')
-  }
+  if (!process.env.DATABASE_URL || !process.env.AUTH_SECRET) throw new Error('Preview seed requires DATABASE_URL and AUTH_SECRET')
   const catalogues = providedSnapshots ? null : await previewCatalogue()
   // The tournament lists are already as the builder imports them; only the hand-written seeds are fielded as VS Data picks.
   const fielded = (roster: PreviewRoster) =>
     catalogues && !PREVIEW_TOURNAMENT_ROSTERS.includes(roster) ? fieldedAsVs(roster, catalogues(roster.catalogueId).catalogue) : roster
   const snapshots = providedSnapshots ?? verifiedSnapshots(catalogues!, fielded)
-  const local = localAuthDatabase(process.env.AUTH_SQLITE_PATH)
-  const database = local.database
-  const product = new SpacetimeOperator(
-    process.env.SPACETIME_URL,
-    process.env.SPACETIME_DATABASE,
-    process.env.SPACETIME_OPERATOR_TOKEN,
-    fetch,
-    process.env.SPACETIME_ACCESS_CLIENT_ID && process.env.SPACETIME_ACCESS_CLIENT_SECRET
-      ? { clientId: process.env.SPACETIME_ACCESS_CLIENT_ID, clientSecret: process.env.SPACETIME_ACCESS_CLIENT_SECRET }
-      : undefined,
-    process.env.SPACETIME_INTERNAL_HOST,
-  )
-  const authOptions: Parameters<typeof createSqliteAuth>[2] = {
+  const database = connect(process.env.DATABASE_URL)
+  // Nobody is connected to a database being seeded, so nothing is published.
+  const product = new ProductOperator(database)
+  const auth = createAuth(database, process.env.AUTH_SECRET, {
     environment: process.env,
-    userIdForNewAccount: (email) => previewAccountId(process.env.SPACETIME_DATABASE!, email),
     deleteUserData: (userId) => product.deleteUserData(userId),
-    revokeSessionAccess: (sessionId) => product.revokeSession(sessionId),
     storeSocialAvatar: async () => null,
     updateProfile: async (data) => ({ ok: true, data }),
-  }
-  const auth = createSqliteAuth(database, process.env.AUTH_SECRET, authOptions)
-  const repository = new SpacetimeRepository(new SqliteAccountRepository(database), product)
-  const drawn = previewFakerDrawn()
-  const startOver = async () => {
-    for (const account of PREVIEW_ACCOUNTS) await product.deleteUserData(previewAccountId(process.env.SPACETIME_DATABASE!, account.email))
-    rewindPreviewFaker(drawn)
-  }
+  })
+  const repository = new ProductRepository(new AccountRepository(database), product)
   try {
-    await againFromScratchIfOutcomeUnknown(startOver, async () => {
-      const userIds = await seedInto(
-        repository,
-        auth,
-        async (email) => {
-          const [row] = await database.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1)
-          return row?.id ?? null
-        },
-        snapshots,
-        fielded,
-      )
-      await database
-        .update(user)
-        .set({ role: 'admin' })
-        .where(eq(user.id, previewAccountId(process.env.SPACETIME_DATABASE!, PREVIEW_EMAIL)))
-      for (const opponent of PRACTICE_OPPONENTS) {
-        const email = `${opponent.id}@praetorium.invalid`
-        const [existing] = await database.select({ email: user.email }).from(user).where(eq(user.id, opponent.id)).limit(1)
-        if (existing && existing.email !== email) throw new Error(`Practice opponent ${opponent.id} is an existing account`)
-        const [credential] = await database
-          .select({ id: authAccount.id })
-          .from(authAccount)
-          .where(eq(authAccount.userId, opponent.id))
-          .limit(1)
-        if (credential) throw new Error(`Practice opponent ${opponent.id} has sign-in credentials`)
-        if (!existing) {
-          const now = new Date()
-          await database.insert(user).values({
-            id: opponent.id,
-            name: opponent.name,
-            email,
-            emailVerified: false,
-            createdAt: now,
-            updatedAt: now,
-          })
-        }
-        await product.registerPracticeOpponent(opponent.id)
-      }
-      await readBack(repository, product, userIds)
-    })
-  } finally {
-    local.client.close()
-  }
-}
-
-/**
- * SpacetimeDB answers "outcome unknown" when it can't confirm in time that a transaction reached disk, so that call may
- * or may not have applied, and a step that wrote part of its data can't tell what is left. Clearing every preview
- * account's data removes everything the seed made, so the second pass starts from nothing.
- */
-async function againFromScratchIfOutcomeUnknown(startOver: () => Promise<void>, seed: () => Promise<void>) {
-  try {
-    await seed()
-  } catch (error) {
-    // A procedure reports it as a 500 and a reducer as a 504, with the same message.
-    if (
-      !(error instanceof SpacetimeRequestError) ||
-      ![500, 504].includes(error.status) ||
-      !error.message.includes('outcome unknown') ||
-      !disposableDatabase()
+    const userIds = await seedInto(
+      repository,
+      auth,
+      async (email) => {
+        const [row] = await database.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1)
+        return row?.id ?? null
+      },
+      snapshots,
+      fielded,
     )
-      throw error
-    console.error(`Preview seed: ${error.message}; clearing the preview accounts and seeding again`)
-    await startOver()
-    await seed()
+    await database.update(user).set({ role: 'admin' }).where(eq(user.email, PREVIEW_EMAIL))
+    for (const opponent of PRACTICE_OPPONENTS) {
+      const email = `${opponent.id}@praetorium.invalid`
+      const [existing] = await database.select({ email: user.email }).from(user).where(eq(user.id, opponent.id)).limit(1)
+      if (existing && existing.email !== email) throw new Error(`Practice opponent ${opponent.id} is an existing account`)
+      const [credential] = await database
+        .select({ id: authAccount.id })
+        .from(authAccount)
+        .where(eq(authAccount.userId, opponent.id))
+        .limit(1)
+      if (credential) throw new Error(`Practice opponent ${opponent.id} has sign-in credentials`)
+      if (!existing) {
+        const now = new Date()
+        await database.insert(user).values({
+          id: opponent.id,
+          name: opponent.name,
+          email,
+          emailVerified: false,
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+      await product.registerPracticeOpponent(opponent.id)
+    }
+    await readBack(repository, product, userIds)
+  } finally {
+    await database.$client.end({ timeout: 5 })
   }
 }
 
-/**
- * Only a pull request's preview, a local or browser-test stack, or the integration lane's database may lose the preview
- * accounts' data; production, staging and the released-server check never do, whatever runs the seed.
- */
-function disposableDatabase() {
-  return (
-    process.env.PRAETORIUM_SEED_PREVIEW === 'true' &&
-    /^praetorium-(?:pr-\d+|local-\d+|integration)$/.test(process.env.SPACETIME_DATABASE ?? '')
-  )
-}
-
-/**
- * Reads everything the seeded data feeds, as each account. `scripts/releasedServer.test.ts` runs a released seed
- * against a newer module, so this is where the released server's parsers meet what that module returns; it also fails
- * when a module procedure is neither called by the seed nor listed there as one it cannot reach.
- */
-async function readBack(repository: SpacetimeRepository, product: SpacetimeOperator, userIds: readonly string[]) {
+/** Reads everything the seeded data feeds, as each account, so a read the seeded data breaks fails the seed. */
+async function readBack(repository: ProductRepository, product: ProductOperator, userIds: readonly string[]) {
   const page = { limit: 100 }
   const service = new PraetoriumService(repository, Date.now, () => 0)
   await product.health()
   await service.standingsService.syncAchievementDefinitions()
   await service.standingsService.standings()
-  // Released servers still read these individual views while the module rolls out.
   const [firstUser] = userIds
   if (firstUser) {
     await repository.playerStandings(firstUser, 0)
@@ -669,8 +592,8 @@ function verifiedSnapshots(catalogues: PreviewCatalogues, fielded: (roster: Prev
 }
 
 async function seedInto(
-  repository: SpacetimeRepository,
-  auth: ReturnType<typeof createSqliteAuth>,
+  repository: ProductRepository,
+  auth: ReturnType<typeof createAuth>,
   userIdByEmail: (email: string) => Promise<string | null>,
   snapshots: PreviewSnapshots,
   fielded: (roster: PreviewRoster) => PreviewRoster,
