@@ -439,6 +439,16 @@ it('keeps the VS Data loadout an optimised VS pick holds', () => {
   expect(applyOptimizedLoadout(vsRequest.picks, [{ pickIndex: 0, pick: best }])[0]!.vs).toEqual(best.vs)
 })
 
+it('drops a carrier a translation guessed from a candidate that rearms the unit', async () => {
+  const guessed = { models: {}, options: {}, carrierGuessed: { item: 'host.squad.strong', kind: 'host.squad.model' } }
+  const request = { ...vsRequest, picks: [{ entryId: 'squad', vs: guessed }] }
+  const found = []
+  for await (const batch of combatLoadoutCandidates(vsBook, request, new AbortController().signal)) found.push(...batch.candidates)
+  expect(
+    found.find((candidate) => candidate.members[0]!.pick.vs?.options['host.squad.weapon'])?.members[0]!.pick.vs?.carrierGuessed,
+  ).toBeUndefined()
+})
+
 it('fights each VS candidate with what VS Data fields for it', async () => {
   const found = []
   for await (const batch of combatLoadoutCandidates(vsBook, vsRequest, new AbortController().signal)) found.push(...batch.candidates)
