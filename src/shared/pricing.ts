@@ -96,9 +96,10 @@ import {
   vsDataPlaces,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
-import { combatFactsIn, grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
+import { grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
@@ -1313,7 +1314,9 @@ function calculateRoster(
                   }
                 : vsDataEnhancement(option.id)
               const detachment = filed?.detachment ?? enhancementDetachment(option.id, option.name, byVsDataIdFor(unit))
-              const combat = description === null ? undefined : combatFactsIn(description, loaded.index.textFacts)
+              // An option known by its VS Data record reads its combat through that record, never another its words join.
+              const combat =
+                description === null ? undefined : vsRuleCombatOf(loaded, filed ? `ability:${filed.vsDataId}` : undefined, description)
               const reminder = description === null ? undefined : reminderIn(description, loaded.index.textFacts)
               return {
                 ...option,

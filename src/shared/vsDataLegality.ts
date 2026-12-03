@@ -2,6 +2,7 @@ import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, typ
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
 import { combatFactsIn } from './textFacts'
+import { heldRecordCombat } from './vsDataEffects'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
@@ -79,12 +80,18 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
   return key ? loaded.vsRoster?.facts?.[key] : undefined
 }
 
-/** Red-first stub: replaced by the implementation. */
-export const vsRuleCombatOf = (
+/**
+ * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
+ * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else its words' reading, never the
+ * calculation of another record its words join. A rule known by no record reads its words.
+ */
+export function vsRuleCombatOf(
   loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
-  _key: VsRuleKey | undefined,
+  key: VsRuleKey | undefined,
   text: string,
-) => combatFactsIn(text, loaded.index.textFacts)
+) {
+  return heldRecordCombat(key ? vsRecordFactsOf(loaded, key) : undefined, combatFactsIn(text, loaded.index.textFacts))
+}
 
 export function vsRosterData(
   construction: VsDataConstruction,

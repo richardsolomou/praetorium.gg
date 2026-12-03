@@ -4,7 +4,7 @@ import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import type { TextFacts, TextFactsByKey } from '../core/textFacts'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
+import { vsHeldRuleFactsOf, vsRecordFactsOf, vsRuleCombatOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
@@ -604,7 +604,8 @@ function rosterCombatRules(
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
       const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
-      const { read, unread } = detachmentRulesRead(cards, vsDetachmentRules(loaded, option.id) ?? [])
+      const named = vsDetachmentRules(loaded, option.id) ?? []
+      const { read, unread } = detachmentRulesRead(cards, named)
       // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
       // has one; one no card names or grants shows VS Data's summary by its own id.
       for (const { rule, card } of read) {
@@ -640,6 +641,10 @@ function rosterCombatRules(
             )?.description
           : undefined
         const description = judgeable ?? rule.description
+        // A card the rules know by its VS Data record, by its id or as the rule of its name, reads its combat through that
+        // record (`vsRuleCombatOf`), never another record its words join; one known by none reads its words.
+        const known = rule.vsDataId ?? named.find((candidate) => sameRuleName(rule.name, candidate.name))?.id
+        const combat = known && description ? vsRuleCombatOf(loaded, `ability:${known}`, description) : undefined
         if (description)
           add(
             {
@@ -652,6 +657,8 @@ function rosterCombatRules(
               ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
             },
             { origin: 'listed' },
+            undefined,
+            combat === undefined ? undefined : { combat },
           )
       }
     }
