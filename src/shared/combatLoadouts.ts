@@ -611,5 +611,5 @@ function withVsEdit(definitions: VsDataDefinitions, unit: string, resolved: Rost
   const { carrierGuessed, ...held } = resolved.vs
   const { unit: _unit, size: _size, ...vs } = vsWithSpread(definitions, { unit, ...held }, choice.key, current, counts)
   const kept = Object.keys({ ...current, ...counts }).every((id) => (current[id] ?? 0) === (counts[id] ?? 0))
-  return { ...resolved, vs: { ...vs, ...(kept && carrierGuessed ? { carrierGuessed } : {}) } }
+  return { ...resolved, vs: { ...held, ...vs, ...(kept && carrierGuessed ? { carrierGuessed } : {}) } }
 }
