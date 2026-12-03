@@ -11,7 +11,7 @@ Under **Loadout**, a unit lists the weapons it always carries and, in its own bo
 - **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own, with a dashed edge and a square tick.
 - **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
 
-Where a choice fills a named place on the model or role in the squad, such as a tank's sponsons, its heading starts with that name, as in **Sponsons · Up to one of these**, and a read loadout names it after each weapon taken there, as in **3× Heavy bolter · Hull weapon, Sponsons**. Weapons a model starts with aren't named yet.
+Where a choice fills a named place on the model or role in the squad, such as a tank's sponsons, its heading starts with that name, as in **Sponsons · Up to one of these**, and a read loadout names it after each weapon taken there, as in **3× Heavy bolter · Hull weapon, Sponsons**. Weapons a model starts with aren't named yet, and a battle's loadout names none.
 
 Each option shows what it costs beside its name, as an Enhancement does. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
 

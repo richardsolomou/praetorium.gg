@@ -81,6 +81,8 @@ type Props = {
   battleChoices?: string
   /** What a battle's survivors still carry, so wargear nobody standing holds reads as gone. */
   standing?: StandingWargear
+  /** Whether a read loadout says the places its weapons were taken for; a battle's, counting survivors, does not. */
+  slotLabels?: boolean
 }
 
 /**
@@ -116,6 +118,7 @@ export function Loadout({
   footer,
   battleChoices,
   standing,
+  slotLabels = true,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -198,7 +201,7 @@ export function Loadout({
   const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
 
-  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles)
+  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
   const mark: WeaponMark | undefined = standing
     ? (profiles) => {
         const carries = (piece: string) => profilesCarry(profiles, piece)
@@ -549,15 +552,10 @@ function MeleeByModel({
                 </p>
               ) : null}
               <div className="border-t border-edge">
-                {/* A kind of model says only the places its own weapons were taken for, except in a battle, whose counts are
-                    the unit's survivors and so take the unit's places. */}
-                {mark ? (
+                {/* A kind of model says only the places its own weapons were taken for. */}
+                <WeaponSlotLabel.Provider value={group.slotOf}>
                   <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
-                ) : (
-                  <WeaponSlotLabel.Provider value={group.slotOf}>
-                    <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
-                  </WeaponSlotLabel.Provider>
-                )}
+                </WeaponSlotLabel.Provider>
               </div>
             </div>
           )

@@ -231,6 +231,39 @@ describe('a choice labelled with its place on the model', () => {
       undefined,
     ])
   })
+  it('says no place at all where the loadout is read without places, as in a battle', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    const viewed = viewedWeapons(unit, profiles, equipped('Flamer'), { slotLabels: false })
+
+    expect([viewed.slotOf('Flamer'), ...viewed.melee.map((group) => group.slotOf('Flamer'))]).toEqual([undefined, undefined])
+  })
+
+  it('says no place before weapons of one model whose names read alike', () => {
+    // Two labelled choices give a plasma pistol and a plasma gun, whose profiles both read as a plasma weapon.
+    const taken = (key: string, name: string, slotLabel: string): LoadoutChoice => ({
+      ...choice([{ ...option(name, 1, 1), name }], 1, true),
+      key,
+      ownSlot: true,
+      addsOnly: true,
+      slotLabel,
+    })
+    const choices = [taken('pistol', 'Plasma pistol', 'Holster'), taken('gun', 'Plasma gun', 'Arm')]
+    const model: LoadoutModel = {
+      name: 'Gunner',
+      fixed: [],
+      members: [{ id: 'gunner', choiceKey: null, baseCount: 1 }],
+      rows: choices.map((one) => ({ name: one.options[0]!.name, choiceKey: one.key, optionId: one.options[0]!.id })),
+    }
+    const plasma = [
+      { ...weapon('Plasma weapon (Pistol)', 'Ranged Weapons'), equipmentName: 'Plasma pistol' },
+      { ...weapon('Plasma weapon (Gun)', 'Ranged Weapons'), equipmentName: 'Plasma gun' },
+    ]
+    const viewed = viewedWeapons({ models: [model], choices, size: { min: 1, max: 1, models: 1, resizable: false } }, plasma, plasma)
+
+    expect([viewed.slotOf('Plasma weapon (Pistol)'), viewed.slotOf('Plasma weapon (Gun)')]).toEqual([undefined, undefined])
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
