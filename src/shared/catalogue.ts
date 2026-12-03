@@ -1916,7 +1916,8 @@ function vsShownChanges(
         : []
     }),
   )
-  return [...held, ...army, ...led]
+  // What the unit is given by the characters it stands with comes first, as the catalogue credited it.
+  return [...led, ...held, ...army]
 }
 
 /**
