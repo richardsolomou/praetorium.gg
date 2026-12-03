@@ -100,6 +100,46 @@ it.each([
   )
 })
 
+it('marks only the unavailable pick illegal when its recovered name is another built unit’s, and names it', () => {
+  // The historical and current Terminator Squad IDs: the old one is no longer built, but its recovered name is the new one's.
+  const picks = [{ entryId: '13d8-1933-472c-80ed' }, { entryId: 'a05a-33d3-6d3d-c133' }]
+  const terminators = { key: 0, name: 'Terminator Squad', points: 170, size: { models: 5 }, choices: [], enhancements: [], upgrades: [] }
+  const unavailable = {
+    entryId: 'a05a-33d3-6d3d-c133',
+    entryName: 'Terminator Squad',
+    message: 'this saved datasheet is no longer available; choose a current unit',
+  }
+  const priced = { points: 170, detachments: [], unhandled: [], units: [terminators], errors: [unavailable] }
+  const html = render(170, 170, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
+  // Unit rows only, which carry a status chip; changed units are listed before unchanged ones, and problems apart.
+  const rows = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []).filter((row) => row.includes('chip'))
+  const built = rows.find((row) => row.includes('Terminator Squad · '))
+  const gone = rows.find((row) => row.includes('Terminator Squad (no longer available)'))
+  expect([Boolean(built), /Illegal/.test(built ?? ''), /Illegal/.test(gone ?? ''), html.includes('a05a-33d3-6d3d-c133')]).toEqual([
+    true,
+    false,
+    true,
+    false,
+  ])
+})
+
+it('marks only the unbuilt copy illegal where a built copy shares its entry ID, each row named as its own', () => {
+  const picks = [{ entryId: 'sicaran' }, { entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]
+  const tank = { key: 0, name: 'Sicaran Battle Tank', points: 200, size: { models: 1 }, choices: [], enhancements: [], upgrades: [] }
+  const unbuilt = {
+    entryId: 'sicaran',
+    entryName: 'Sicaran Venator',
+    message: 'this saved datasheet is no longer available; choose a current unit',
+    picks: [1],
+  }
+  const priced = { points: 200, detachments: [], unhandled: [], units: [tank], errors: [unbuilt] }
+  const html = render(200, 200, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
+  const rows = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []).filter((row) => row.includes('chip'))
+  const built = rows.find((row) => row.includes('Sicaran Battle Tank · '))
+  const gone = rows.find((row) => row.includes('Sicaran Venator (no longer available)'))
+  expect([Boolean(built), /Illegal/.test(built ?? ''), /Illegal/.test(gone ?? '')]).toEqual([true, false, true])
+})
+
 it.each(['detachmentError', 'borrowedError'])('surfaces %s even when units are unchanged', (field) => {
   expect(render(65, 65, { after: { ...price(65), [field]: 'Invalid setup' } })).toMatch(
     /Needs attention[\s\S]*text-destructive[\s\S]*Invalid setup/,
