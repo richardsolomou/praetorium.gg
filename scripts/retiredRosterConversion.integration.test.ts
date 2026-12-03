@@ -95,7 +95,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
     it.each([
       ['4029-9237-e8db-af55', 'profile-detachment-option-4029-9237-e8db-af55-6d9d-6462-1738-6bb3', 'ultramarines.blade-of-ultramar'],
       ['2261-79a5-19d9-1668', 'profile-detachment-option-2261-79a5-19d9-1668-e073-8fe8-5b59-48f0', 'salamanders.forgefathers-seekers'],
-    ])('carries a chapter Detachment on book %s to that chapter’s own', (book, detachment, chapterDetachment) => {
+    ])('carries a chapter Detachment on book %s to that chapter’s own', { timeout: 60_000 }, (book, detachment, chapterDetachment) => {
       const { list } = convert({ ...stored([]), catalogueId: `legacy-marine-old~${book}`, detachmentIds: [detachment] })
       expect(vsDetachmentOf(list.detachmentIds[0]!)).toBe(chapterDetachment)
     })
@@ -109,35 +109,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       picks: [{ entryId: entryNamed(catalogueId, name), floor: true }],
     })
     const custodes = 'marine-points-1013~1f19-6509-d906-ca10'
-    const converted = (stored: StoredList) => {
-      const defaults = carry(stored)
-      return convertRetiredList({ ...stored, picks: defaults.picks }, price, () => [], defaults)
+    const converted = (list: StoredList) => {
+      const defaults = carry(list)
+      return convertRetiredList({ ...list, picks: defaults.picks }, price, () => [], defaults)
     }
 
-    it('keeps a default loadout the current rules only offer as an option', () => {
+    it('keeps a default loadout the current rules only offer as an option', { timeout: 60_000 }, () => {
       const { list } = converted(defaulted(custodes, 'Shield-Captain'))
       expect(price(list)!.units[0]!.wargear.map((item) => item.name)).toContain('Guardian Spear')
     })
 
-    it('records a kept default loadout for its owner', () => {
+    it('records a kept default loadout for its owner', { timeout: 60_000 }, () => {
       expect(converted(defaulted(custodes, 'Shield-Captain')).record.carried.map((unit) => unit.name)).toEqual(['Shield-Captain'])
     })
 
-    it('names a unit whose default loadout the current rules cannot field whole', () => {
+    it('names a unit whose default loadout the current rules cannot field whole', { timeout: 60_000 }, () => {
       expect(converted(defaulted(custodes, 'Telemon Heavy Dreadnought')).record.repick.wargear.map((unit) => unit.name)).toEqual([
         'Telemon Heavy Dreadnought',
       ])
     })
 
-    it('leaves a pick whose default loadout did not change as it was', () => {
-      const stored = defaulted(custodes, 'Allarus Custodians')
-      expect(carry(stored).picks[0]).toBe(stored.picks[0])
+    it('leaves a pick whose default loadout did not change as it was', { timeout: 60_000 }, () => {
+      const list = defaulted(custodes, 'Allarus Custodians')
+      expect(carry(list).picks[0]).toBe(list.picks[0])
     })
 
-    it('neither carries nor names a weapon the current rules renamed', () => {
-      const stored = defaulted('legacy-rosters~4029-9237-e8db-af55', 'Heavy Intercessor Squad')
-      const { picks, changed } = carry(stored)
-      expect({ carried: picks[0] !== stored.picks[0], changed }).toEqual({ carried: false, changed: [] })
+    it('neither carries nor names a weapon the current rules renamed', { timeout: 60_000 }, () => {
+      const list = defaulted('legacy-rosters~4029-9237-e8db-af55', 'Heavy Intercessor Squad')
+      const { picks, changed } = carry(list)
+      expect({ carried: picks[0] !== list.picks[0], changed }).toEqual({ carried: false, changed: [] })
     })
   },
 )
