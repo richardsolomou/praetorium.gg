@@ -15,11 +15,10 @@ import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
 import { inBook, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
-import { grantedWargear } from './heldWargear'
 import { priceVsUnit } from '../core/vsDataRoster'
 import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
 import { rosterDetachments } from './rosterDetachments'
-import { wargearOf } from '../core/wargear'
+import { isWargearEntry, wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
 import {
   type mfmDetachmentFor,
@@ -232,11 +231,12 @@ export function vsDataUnitPrice(
  * What one option of a catalogue pick costs as the builder shows it, `selectedCount` of it taken, read from the source
  * the pick is charged by. A pick `charged` by VS Data (`vsDataUnitPrice`) shows VS Data's price by ID, as
  * `currentVsUnitPoints` adds it: an Enhancement or upgrade at its filed record's price, else at the price its
- * Detachment lists by name, else at its catalogue option's (null); an item at the one VS Data prices of its name. Any
- * other pick, its total moved by `mfmOptionAdjustment`, shows the field manual's shape by name (`mfmOptionPoints`).
- * Null where nothing prices it, so the catalogue's price stands.
+ * Detachment lists by name, else at its catalogue option's (null); an item option at what its pieces add to the charge
+ * (`vsItemOptionPoints`), 0 where they add nothing, and a model or size option at its catalogue price. Any other pick, its total moved by `mfmOptionAdjustment`, shows the
+ * field manual's shape by name (`mfmOptionPoints`). Null where nothing prices it, so the catalogue's price stands.
  */
 export function optionPoints(
+  index: LoadedCatalogue['index'],
   charged: VsChargedPick | undefined,
   detachmentIds: readonly string[],
   detachments: readonly MfmDetachment[],
@@ -249,7 +249,7 @@ export function optionPoints(
   if (!charged) return mfmOptionPoints(detachments, mfmUnit, choiceName, option.name, pieces, selectedCount)
   if (/enhancement|upgrade/i.test(choiceName))
     return filedEnhancement(charged, detachmentIds, option.id)?.points ?? specialPoints(detachments, option.name)
-  return vsItemOptionPoints(charged, option.name, pieces, selectedCount || 1)
+  return vsItemOptionPoints(charged, index, option, pieces, selectedCount || 1)
 }
 
 type PriceRequest = {
@@ -315,20 +315,28 @@ function itemPrice(pick: CurrentVsPick, items: readonly { id: string; name: stri
 }
 
 /**
- * An item option's price shown for one of `selectedCount` taken, as `mfmWargearOptionPoints` reads the field manual: the
- * priced pieces it holds, else the item it names, else the one it grants.
+ * An item option's price shown for one of `selectedCount` taken, as the charge adds it (`currentVsUnitPoints`): each
+ * piece it holds that VS Data prices on the unit, matched by name as the charge carries it, or, where it holds none and
+ * is itself a piece of wargear (`isWargearEntry`), the option under its own name. A piece VS Data doesn't price, or whose
+ * price isn't settled, adds nothing to the charge, so it shows nothing; nor does an item the option only grants in its
+ * rules text, which the charge never reads. An option that is no wargear, as a model or a unit size, changes the charge
+ * by its size rather than an item, so it keeps its catalogue price (null).
  */
-function vsItemOptionPoints(pick: CurrentVsPick, name: string, pieces: readonly { name: string; count: number }[], selectedCount: number) {
+function vsItemOptionPoints(
+  pick: CurrentVsPick,
+  index: LoadedCatalogue['index'],
+  option: { id: string; name: string },
+  pieces: readonly { name: string; count: number }[],
+  selectedCount: number,
+) {
+  const held = pieces.length
+    ? pieces
+    : isWargearEntry(index.definitions.get(option.id), index)
+      ? [{ name: option.name, count: selectedCount }]
+      : null
+  if (!held) return null
   const items = pricedItems(pick)
-  const costs = pieces.flatMap((piece) => {
-    const price = itemPrice(pick, items, piece.name)
-    return price === null ? [] : [(price * piece.count) / selectedCount]
-  })
-  if (costs.length) return costs.reduce((total, price) => total + price, 0)
-  const direct = itemPrice(pick, items, name)
-  if (direct !== null) return direct
-  const granted = grantedWargear(name)
-  return granted ? itemPrice(pick, items, granted) : null
+  return held.reduce((total, piece) => total + ((itemPrice(pick, items, piece.name) ?? 0) * piece.count) / selectedCount, 0)
 }
 
 /** The Enhancement and upgrade options a catalogue pick takes, each as many times as it takes it. */

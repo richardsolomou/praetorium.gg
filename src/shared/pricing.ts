@@ -1296,6 +1296,7 @@ function calculateRoster(
           const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const shown = optionPoints(
+            loaded.index,
             charged.get(unit.key),
             data.detachmentIds,
             mfmDetachments,
