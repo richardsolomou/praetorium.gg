@@ -38,7 +38,7 @@ const loaded = configured
   : loadCatalogue(directory)
 if (!loaded?.index.attachments) throw new Error(`${directory} has no VS Data attachments for ${version ?? 'the current rules version'}`)
 const index = loaded.index
-const catalogueOnly: CatalogueIndex = { ...index, attachments: undefined }
+const catalogueOnly: CatalogueIndex = { ...index, attachments: undefined, attachmentHosts: undefined }
 const printedOnly = loaded.vsProfiles ? { ...loaded, vsProfiles: { ...loaded.vsProfiles, transports: {} } } : loaded
 const kind = (name: string) => nonMatchedPlayKind(name) ?? 'matched'
 
