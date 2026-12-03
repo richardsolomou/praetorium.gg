@@ -37,6 +37,11 @@ const vsRoster = {
       points: [],
       definitions: {
         faction: { host: record('Host', {}) },
+        // A VS pick keeps only an Enhancement the release defines (`vsPickIn`).
+        enhancement: {
+          'host.wreckas.kaptins-hat': record("Kaptin's Hat", { detachment: 'host.wreckas' }),
+          'host.cursed-legion.murdermind': record('Murdermind', { detachment: 'host.cursed-legion' }),
+        },
         unit: Object.fromEntries(
           Object.entries(entries).map(([key, [id, name]]) => [
             id,
