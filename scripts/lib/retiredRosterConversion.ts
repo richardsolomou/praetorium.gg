@@ -4,10 +4,12 @@ import { catalogueEditionId } from '../../src/core/catalogueEdition'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
 import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../../src/core/roster'
-import type { RosterConversionRecord } from '../../src/core/rosterConversions'
+import { ROSTER_CONVERSIONS_MAX, type RosterConversionRecord, rosterConversionsSchema } from '../../src/core/rosterConversions'
 import { picksAfterSetupChange } from '../../src/core/rosterSetup'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
+import { callSpacetime, type SpacetimeConnection } from '../../src/server/spacetime'
 import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
+import { z } from 'zod'
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
@@ -153,4 +155,21 @@ export function convertRetiredList<T extends StoredList>(
     },
   }
   return { list: converted, record, unavailable: [...unavailable] }
+}
+
+export type RosterConversions = z.input<typeof rosterConversionsSchema>
+
+const sentSchema = z.object({ converted: z.number().int().min(0), skipped: z.number().int().min(0) })
+
+/** Writes converted lists as the operator, 20 a transaction; a list saved since it was read is skipped and stays as it is. */
+export async function sendRosterConversions(connection: SpacetimeConnection, conversions: RosterConversions) {
+  const totals = { converted: 0, skipped: 0 }
+  for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
+    const rows = rosterConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
+    const response = await callSpacetime(connection, 'convert_retired_rosters', [JSON.stringify(rows)], 60_000)
+    const sent = sentSchema.parse(JSON.parse(z.string().parse(await response.json())))
+    totals.converted += sent.converted
+    totals.skipped += sent.skipped
+  }
+  return totals
 }

@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { expect, it, vi } from 'vitest'
 import { SpacetimeOperator } from '../src/server/spacetimeOperator'
 import { migrateProductData } from './lib/productDataMigrations'
+import { sendRosterConversions } from './lib/retiredRosterConversion'
 import { copyProductModule, reserveLocalPort, startLocalChild, stopLocalChildren } from './lib/localStack'
 import { moduleEnvironment } from './lib/spacetimeEnvironment'
 import { installedSpacetimeCli } from './lib/spacetimeCli'
@@ -46,7 +47,7 @@ export const seedMigrationFixture = spacetime.reducer({ broken: t.bool() }, (ctx
 `
 
 it.skipIf(!existsSync(cli))(
-  'backfills real saved rows atomically, preserves retries and rejects untrusted callers',
+  'backfills real saved rows atomically, preserves retries, converts retired lists once and rejects untrusted callers',
   { timeout: 90_000 },
   async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'praetorium-data-migrations-'))
@@ -152,6 +153,22 @@ it.skipIf(!existsSync(cli))(
       expect(await store.syncRoster(queued)).toEqual(saved)
       expect(saved).toEqual({ outcome: 'applied', version: 3, deleted: false, lifecycle: null })
       expect(await store.saveRoster({ ...fields, picks: '[]', now: 4 })).toBe('locked')
+      const repick = { units: [], enhancements: [], detachments: [], warlord: null }
+      const conversion = {
+        rosterId: 'current',
+        userId: 'migration-owner',
+        updatedAt: (await rawRoster('current')).updatedAt as number,
+        catalogueId: 'converted',
+        detachmentIds: ['first'],
+        borrowedDetachmentId: null,
+        disposition: null,
+        picks: '[]',
+        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick },
+      }
+      const connection = { url, database, token: identity.token }
+      expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 1, skipped: 0 })
+      // The converted list has a new version, so the same read cannot write it twice.
+      expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 0, skipped: 1 })
     } finally {
       if (server) await stopLocalChildren([server])
       await port.release()
