@@ -1128,7 +1128,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         name: 'Guard',
         type: 'unit',
         selectionEntries: [
-          modelOf('guard-model', 'Guard', [held(weaponOf('guard-rifle', 'Guard rifle', 'Ranged Weapons', 'Rapid Fire 1'))]),
+          modelOf('guard-model', 'Guard', [held(weaponOf('guard-rifle', 'Guard rifle', 'Ranged Weapons', 'Sustained Hits 2'))]),
         ],
       },
       {
@@ -1346,7 +1346,20 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           combat: {
             readings: [
               {
-                choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'LETHAL HITS' }] }],
+                choices: [
+                  {
+                    conditions: [],
+                    effects: [
+                      {
+                        role: 'attacker',
+                        attacks: ['ranged', 'melee'],
+                        weaponAbility: 'LETHAL HITS',
+                        excludedTargetKeywords: ['MONSTER', 'VEHICLE'],
+                      },
+                      { role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'SUSTAINED HITS 1' },
+                    ],
+                  },
+                ],
                 default: 1,
                 roles: ['attacker'],
               },
@@ -1561,11 +1574,12 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     ],
   }
 
+  // A Lieutenant's Lethal Hits holds against all but MONSTER and VEHICLE units, and a weaker Sustained Hits adds nothing.
   it('gives a unit the save and weapon abilities the leader leading it brings', () => {
     const sheet = datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...led, pickIndex: 0 }))
     expect(sheet?.profiles.map(({ name, values }) => [name, values.map((value) => `${value.name} ${value.value}`).join(', ')])).toEqual([
       ['Guard', 'T 5, InSv 4+'],
-      ['Guard rifle', 'Range 18", A 3, S 4, Keywords Rapid Fire 1, Lethal Hits'],
+      ['Guard rifle', 'Range 18", A 3, S 4, Keywords Sustained Hits 2, Lethal Hits: Non-Monster/Vehicle'],
     ])
   })
 
@@ -1574,7 +1588,12 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       rosterCombatant(loaded, null, { ...led, pickIndex: 0 })
         ?.selected.profiles.find((profile) => profile.name === 'Guard rifle')
         ?.values.find((value) => value.name === 'Keywords'),
-    ).toEqual({ name: 'Keywords', value: 'Rapid Fire 1, Lethal Hits', baseValue: 'Rapid Fire 1', modifiers: ['Tactical Precision'] }))
+    ).toEqual({
+      name: 'Keywords',
+      value: 'Sustained Hits 2, Lethal Hits: Non-Monster/Vehicle',
+      baseValue: 'Sustained Hits 2',
+      modifiers: ['Tactical Precision'],
+    }))
 
   it('sets the Save its carried wargear shows', () =>
     expect(profilesOf('blade', { models: { 'host.blade.blade': 1 } }, [{ id: 'blade' }])).toEqual([['Blade', 'Sv 3+']]))
