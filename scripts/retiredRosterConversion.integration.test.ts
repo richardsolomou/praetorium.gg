@@ -82,6 +82,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       expect(JSON.stringify(list.picks[1])).toBe(JSON.stringify(retired))
     })
 
+    it('stores no name for a pick the retired rules cannot price, only its entry ID', () => {
+      const retired = { entryId: 'retired-datasheet', models: 3 }
+      expect(convert(stored([captain, retired])).record.repick.units).toEqual([{ entryId: 'retired-datasheet' }])
+    })
+
     it('keeps the stored Warlord', () => {
       const { list } = convert(stored([captain]))
       expect(price(list)!.units[0]!.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)).toBe(true)

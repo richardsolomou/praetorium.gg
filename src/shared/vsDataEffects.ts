@@ -810,6 +810,22 @@ export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, rol
   return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
 }
 
+/**
+ * A rule's combat by its own VS Data record (`own`), where that record states a combat block; else what its words' record
+ * reads (`read`). Words two records print alike join one of them, so a rule whose own record states no combat block keeps
+ * only the roles they read, listed as not calculated, never the other record's calculation.
+ */
+export function heldRecordCombat(own: TextFacts | undefined, read: CombatFacts | null | undefined): CombatFacts | null | undefined {
+  if (own?.combat) return own.combat
+  if (!own || !read) return read
+  // A calculated reading may leave its roles to its choices' effects, which name them.
+  const rolesOf = ({ roles, compiled, legacy }: CombatReading) =>
+    roles.length
+      ? roles
+      : [...new Set([...(compiled?.choices ?? []), ...legacy].flatMap((choice) => choice.effects.map((effect) => effect.role)))]
+  return { ...read, leaves: read.leaves.map((leaf) => ({ compiled: null, legacy: [], legacyDefault: 0, roles: rolesOf(leaf) })) }
+}
+
 /** Placements where a rule applies unless a condition says otherwise: its own unit's, its leader's and a Detachment's. */
 const APPLIES = new Set(['unit', 'attached', 'detachment'])
 

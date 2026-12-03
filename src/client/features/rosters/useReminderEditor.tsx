@@ -5,6 +5,7 @@ import {
   fieldedReminders,
   reminderKey,
   reminderTimingCountsByUnit,
+  savedAbilityReminder,
   suggestReminderTimings,
   suggestReminderWhileDestroyed,
   type ReminderSubject,
@@ -38,7 +39,7 @@ export function useReminderEditor({
   const [editing, setEditing] = useState<{ draft: ReminderDraft; rule: ReactNode } | null>(null)
   const resetAbilityAlert = abilityAlerts.reset
   const controls = {
-    active: (subject: ReminderSubject) => abilityAlerts.settings.some((reminder) => reminder.key === reminderKey(subject)),
+    active: (subject: ReminderSubject) => savedAbilityReminder(abilityAlerts.settings, reminderKey(subject)) !== undefined,
     onSelect: (subject: ReminderSubject, rule: ReactNode) => {
       const key = reminderKey(subject)
       const description = ownWords(subject.description ?? '') ?? ''
@@ -47,7 +48,7 @@ export function useReminderEditor({
         ...(suggestReminderWhileDestroyed(description) ? { whileDestroyed: true as const } : {}),
       }
       resetAbilityAlert()
-      const saved = abilityAlerts.settings.find((reminder) => reminder.key === key)
+      const saved = savedAbilityReminder(abilityAlerts.settings, key)
       const draft: ReminderDraft = saved
         ? { ...saved, description: subject.description ?? saved.description }
         : {
