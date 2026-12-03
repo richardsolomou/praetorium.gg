@@ -10,14 +10,15 @@ const workflow = parse(fs.readFileSync(path.join(import.meta.dirname, '../.githu
   jobs: Record<'coverage' | 'coverage-data', { steps: { name?: string; run?: string }[] }>
 }
 const comparison = workflow.jobs.coverage.steps.find((step) => step.name === 'Compare snapshots')!.run!
+const pointsSteps = (
+  parse(fs.readFileSync(path.join(import.meta.dirname, '../.github/workflows/ci-points.yml'), 'utf8')) as {
+    jobs: { points: { steps: { name?: string; run?: string }[] } }
+  }
+).jobs.points.steps
 /** The step each catalogue lane resolves the revisions it compares with, as its workflow runs it. */
 const revisionSteps = {
   coverage: workflow.jobs['coverage-data'].steps.find((step) => step.name === 'Resolve compared revisions')!.run!,
-  points: (
-    parse(fs.readFileSync(path.join(import.meta.dirname, '../.github/workflows/ci-points.yml'), 'utf8')) as {
-      jobs: { points: { steps: { name?: string; run?: string }[] } }
-    }
-  ).jobs.points.steps.find((step) => step.name === 'Choose a compatible comparison revision')!.run!,
+  points: pointsSteps.find((step) => step.name === 'Choose a compatible comparison revision')!.run!,
 }
 
 afterEach(() => {
@@ -100,7 +101,7 @@ it('does not reuse catalogue exceptions when only the source release changes', (
  * main moves on; on `batch` a batch branch merges two branches, one pinning, and main moves on after it; both run on
  * GitHub's merge commit with main's tip. On `main` the lane runs on main's own pin commit.
  */
-function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch' | 'main') {
+function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch' | 'main' | 'dispatch') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-comparison-'))
   temporaryDirectories.push(root)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
@@ -123,6 +124,13 @@ function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch'
   let expected: { base: string; head: string }
   if (event === 'main') {
     githubSha = headSha = mainTip = commit('catalogue.json', '{"pointer":{"id":"second"}}')
+    expected = { base: first, head: githubSha }
+  } else if (event === 'dispatch') {
+    git('checkout', '-b', 'feature')
+    commit('catalogue.json', '{"pointer":{"id":"second"}}')
+    githubSha = headSha = commit('application.ts', 'export {}')
+    git('checkout', 'main')
+    mainTip = commit('later.ts', 'export {}')
     expected = { base: first, head: githubSha }
   } else {
     git('checkout', '-b', 'pin')
@@ -160,6 +168,10 @@ function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch'
       GITHUB_SHA: githubSha,
       HEAD_SHA: headSha,
       BASE_REF: 'main',
+      GITHUB_EVENT_NAME: { pinned: 'pull_request', batch: 'pull_request', main: 'push', dispatch: 'workflow_dispatch' }[event],
+      GITHUB_REF: { pinned: 'refs/pull/1/merge', batch: 'refs/pull/2/merge', main: 'refs/heads/main', dispatch: 'refs/heads/feature' }[
+        event
+      ],
       GITHUB_OUTPUT: output,
     },
   })
@@ -175,7 +187,37 @@ it.each([
   ['points', 'batch'],
   ['coverage', 'main'],
   ['points', 'main'],
+  ['coverage', 'dispatch'],
+  ['points', 'dispatch'],
 ] as const)('has the %s lane measure %s as it lands on current main', (lane, event) => {
   const { measured, expected } = revisionsOf(lane, event)
   expect(measured).toEqual(expected)
+})
+
+/** Whether `lane`'s gate step passes a head that evaluates the floor against a base that read nothing from the snapshot. */
+function passesEmptyBase(lane: 'coverage' | 'points') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-empty-base-'))
+  temporaryDirectories.push(root)
+  const write = (file: string, text: string) => fs.writeFileSync(path.join(root, file), text)
+  let step: string
+  if (lane === 'coverage') {
+    step = workflow.jobs.coverage.steps.find((candidate) => candidate.name === 'Require no lost coverage')!.run!
+    write('coverage.txt', '## lost (0)\n## gained (0)\n')
+    write('base.json', '[]')
+    write('head.json', JSON.stringify([{ name: 'Faction', datasheets: Array.from({ length: 1600 }, (_, at) => ({ name: `${at}` })) }]))
+  } else {
+    step = pointsSteps.find((candidate) => candidate.name === 'Require no points regression')!.run!
+    write('base-points.txt', 'matched: 0\nevaluated: 0\n')
+    write('head-points.txt', 'matched: 1600\nevaluated: 1700\n')
+  }
+  try {
+    execFileSync('bash', ['-c', step], { cwd: root, stdio: 'pipe' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+it.each(['coverage', 'points'] as const)('fails the %s lane when its base reads nothing from the snapshot', (lane) => {
+  expect(passesEmptyBase(lane)).toBe(false)
 })

@@ -91,7 +91,9 @@ jobs:
           : "${head_checked:?missing head evaluated count}"
           echo "base: $base_matched of $base_checked"
           echo "head: $head_matched of $head_checked"
-          test "$head_checked" -ge 1500
+          # Both revisions evaluate at least the floor: a base that reads nothing from the snapshot, as one that cannot
+          # read its format, would otherwise pass every head as 0 of 0.
+          test "$base_checked" -ge 1500 && test "$head_checked" -ge 1500
           test "$((head_matched * base_checked))" -ge "$((base_matched * head_checked))"
       - name: Keep main's measurement for the pull requests based on it
         if: steps.scope.outputs.needed == 'true' && github.event_name == 'push'
