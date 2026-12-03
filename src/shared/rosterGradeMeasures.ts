@@ -142,13 +142,17 @@ function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapsh
   if (held !== null && holding !== null && held !== holding) changes.push(`OC ${held} → ${holding}`)
   const [was, now] = [combatUnitTarget(before, 'ranged').target, combatUnitTarget(after, 'ranged').target]
   if (!was || !now) return changes
-  // Wargear on some models splits them into a group of their own, so each characteristic reads every group in order
-  // with its models, and only a unit whose groups all agree prints a single value.
+  // Wargear on some models splits them into a group of their own, so each characteristic counts the models at each
+  // value: a split alone changes nothing, a model moving from one value to another does. A single value prints bare.
   const values = (target: DefenceTarget, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
-    const groups = target.groups.map((group) => ({ value: read(group, target), models: group.models }))
-    return new Set(groups.map(({ value }) => value)).size === 1
-      ? groups[0]!.value
-      : groups.map(({ value, models }) => `${value} ×${models}`).join('/')
+    const models = new Map<string, number>()
+    for (const group of target.groups) models.set(read(group, target), (models.get(read(group, target)) ?? 0) + group.models)
+    return models.size === 1
+      ? [...models.keys()][0]!
+      : [...models]
+          .toSorted(([left], [right]) => left.localeCompare(right))
+          .map(([value, count]) => `${value} ×${count}`)
+          .join('/')
   }
   const compare = (label: string, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
     const [from, to] = [values(was, read), values(now, read)]
