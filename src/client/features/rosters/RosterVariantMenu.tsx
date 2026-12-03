@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, Layers } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -10,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { isOffline } from '../../offline/reads'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, variantLabels } from './variantCompare'
 import { Points, Summary } from './VariantsPanel'
@@ -50,11 +52,19 @@ export function RosterVariantMenu({
   /** As another list opens while comparing, so the editor can carry its comparison across. */
   onOpenOther: (id: string, against: string) => void
 }) {
+  const [notice, setNotice] = useState(false)
   if (variants.length < 2) return null
+  // Offline only the open list stays in reach, as in the Variants panel, so a tap never leaves it for a list that can't load.
+  const offline = isOffline()
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu
+      onOpenChange={(next) => {
+        if (!next) setNotice(false)
+        onOpenChange(next)
+      }}
+    >
       <DropdownMenuTrigger render={<Button variant={comparing ? 'secondary' : 'ghost'} size="sm" />}>
         <Layers aria-hidden />
         <span className="hidden sm:inline">Variants</span>
@@ -66,6 +76,31 @@ export function RosterVariantMenu({
         {variants.map((variant, index) => {
           const member = comparison?.members.find((candidate) => candidate.id === variant.id)
           const current = variant.id === open
+          const heading = (
+            <>
+              <Check aria-hidden className={cn('mt-0.5', current ? '' : 'invisible')} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate">{labels[index]}</span>
+                  <Points member={member} />
+                </span>
+                {/* Every row keeps one line's room whatever the read does, so no row moves under a tap while the menu is open. */}
+                <span className="mt-0.5 block min-h-5 text-xs">
+                  {comparison && member ? (
+                    <Summary comparison={comparison} member={member} />
+                  ) : !comparison && status === 'loading' ? (
+                    <Skeleton className="mt-0.5 h-4 w-3/4" />
+                  ) : null}
+                </span>
+              </span>
+            </>
+          )
+          if (offline && !current)
+            return (
+              <DropdownMenuItem key={variant.id} closeOnClick={false} onClick={() => setNotice(true)} className="items-start">
+                {heading}
+              </DropdownMenuItem>
+            )
           return (
             <DropdownMenuItem
               key={variant.id}
@@ -85,24 +120,11 @@ export function RosterVariantMenu({
               }}
               className={cn('items-start', current && 'text-bone')}
             >
-              <Check aria-hidden className={cn('mt-0.5', current ? '' : 'invisible')} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate">{labels[index]}</span>
-                  <Points member={member} />
-                </span>
-                {/* Every row keeps one line's room whatever the read does, so no row moves under a tap while the menu is open. */}
-                <span className="mt-0.5 block min-h-5 text-xs">
-                  {comparison && member ? (
-                    <Summary comparison={comparison} member={member} />
-                  ) : !comparison && status === 'loading' ? (
-                    <Skeleton className="mt-0.5 h-4 w-3/4" />
-                  ) : null}
-                </span>
-              </span>
+              {heading}
             </DropdownMenuItem>
           )
         })}
+        {notice && offline ? <p className="px-1.5 py-1 text-xs text-dim">Opening another list needs a connection.</p> : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onToggle}>
           <ArrowLeftRight aria-hidden />
