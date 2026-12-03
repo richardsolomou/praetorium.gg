@@ -384,7 +384,8 @@ export function projectLocalState(state: LocalState) {
       continue
     }
     if (!resource.startsWith('roster:')) continue
-    if (navigator.onLine && !state.operations.some((operation) => operation.resource === resource)) continue
+    const queued = state.operations.some((operation) => operation.resource === resource)
+    if (navigator.onLine && !queued) continue
     const id = resource.slice(7)
     const roster = document.data as LocalRoster | null
     const previous = client.getQueryData<Awaited<ReturnType<typeof server.rosterBootstrap>>>(rosterBootstrapKey(id))
@@ -402,6 +403,9 @@ export function projectLocalState(state: LocalState) {
     const access = roster ? accessFor(roster, state) : null
     client.setQueryData(rosterAccessKey(id), access)
     client.setQueryData(sharedRosterKey(id), roster)
+    // The army picker's row holds this roster's points; the server's acknowledgement refreshes it with the other roster
+    // reads, so until then only a device edit still queued makes it old.
+    if (queued) void client.invalidateQueries({ queryKey: savedRosterPageKey(id), exact: true })
     client.setQueryData(
       rosterBootstrapKey(id),
       roster ? { ...previous, ...access, price: pricedRoster(roster), changes: previous?.changes ?? [] } : null,
