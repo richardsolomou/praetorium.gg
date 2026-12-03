@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.10 (2026-12-03)
+
+### Patch Changes
+
+- 9d7aad8: [rosters] Guardian, Storm Guardian, Windrider, Corsair and Ynnari units no longer take a second Leader when a Warlock Conclave, Warlock Skyrunners, or Yvraine with the Visarch is attached to them.
+
 ## 0.290.9 (2026-12-03)
 
 ### Patch Changes
