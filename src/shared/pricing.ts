@@ -489,9 +489,12 @@ function savedDatasheetName(
   )
   if (named.size === 1) return [...named][0]!
   // A datasheet VS Data still defines, saved as a pick it can't build, as one never translated, is named as VS Data names
-  // its unit rather than as retired.
-  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
-  return (unit && vsDefinitionsOf(loaded)?.get('unit', unit)?.name) || RETIRED_DATASHEET_NAME
+  // its unit rather than as retired: in the rules version the pick was saved in where the host holds it, as pricing reads
+  // such a pick there, else in the list's.
+  const release = (rulesVersion && savedVersionOf(loaded, rulesVersion)) || loaded
+  const unit = vsUnitIdOf(release, catalogueId, entryId)
+  const defined = unit && vsDefinitionsOf(release)?.get('unit', unit)
+  return defined ? vsUnitName(defined) : RETIRED_DATASHEET_NAME
 }
 
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
