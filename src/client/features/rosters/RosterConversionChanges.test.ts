@@ -24,7 +24,8 @@ const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens'
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
-  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold' })[id] ?? id,
+  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe' })[id] ?? id,
+  appliedDisposition: null,
 }
 const text = (line: ReturnType<typeof conversionLine>) => line.map((part) => part.text).join('')
 const named = (count: number) => Array.from({ length: count }, (_, at) => ({ name: `Unit ${at + 1}` }))
@@ -42,6 +43,14 @@ it('says what to pick again first, then the force disposition, by name', () => {
     'Moved to MFM 1.6. Re-pick: Sagittarum Custodians, Shield-Captain’s Auric Mantle, Custodian Wardens’ wargear, ' +
       'Shield Host, Warlord (Shield-Captain). Force disposition: Take and Hold → none.',
   )
+})
+
+it('says the force disposition the list plays now where the move left its Detachment only one', () => {
+  const cleared = { ...only({}), dispositionBefore: 'purge-the-foe' }
+  expect([
+    text(conversionLine(cleared, { ...context, appliedDisposition: 'take-and-hold' })),
+    text(conversionLine(cleared, { ...context, appliedDisposition: 'purge-the-foe' })),
+  ]).toEqual(['Moved to MFM 1.6. Force disposition: Purge the Foe → Take and Hold.', ''])
 })
 
 it('names each kept unit whose points changed, after what to pick again', () => {

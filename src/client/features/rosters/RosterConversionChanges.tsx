@@ -28,7 +28,13 @@ export function conversionLine(
     rulesVersion,
     unitName,
     dispositionName,
-  }: { rulesVersion: string; unitName: (pick: number) => string | undefined; dispositionName: (id: string) => string },
+  }: {
+    rulesVersion: string
+    unitName: (pick: number) => string | undefined
+    dispositionName: (id: string) => string
+    /** The force disposition the list plays now, as its header reads it; undefined until the list is priced. */
+    appliedDisposition?: string | null
+  },
 ): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
