@@ -1,51 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { vsFirstPick } from '../core/unitChoices'
+import { grenadierRecords, grenadierSquad } from '../core/vsCompositions.fixtures'
 import type { VsRosterUnit } from '../core/vsDataRoster'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsResized, vsUnitProblems, vsUnitSize } from '../core/vsDataUnit'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlyLoaded } from './vsOnly.fixtures'
 
-const unit = 'astra-militarum.death-korps-grenadier-squad'
-const sergeant = `${unit}.grenadier-sergeant`
-const grenadiers = `${unit}.grenadiers`
-const team = `${unit}.heavy-weapons-team`
-const wargear = (name: string) => `${unit}.${name}`
+const { unit, sergeant, grenadiers, team } = grenadierSquad
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** The release's records for a squad its compositions size: nine Grenadiers, or seven and a Heavy Weapons Team. */
-const definitions = vsDefinitionsOf(
-  vsOnlyLoaded({
-    definitions: {
-      faction: { 'astra-militarum': record('Astra Militarum') },
-      unit: {
-        [unit]: record('Death Korps Grenadier Squad', {
-          faction: 'astra-militarum',
-          keywords: ['INFANTRY', 'IMPERIUM', 'ASTRA MILITARUM'],
-          sizes: [9, 10],
-          compositions: [
-            { [sergeant]: { min: 1, max: 1 }, [grenadiers]: { min: 9, max: 9 } },
-            { [sergeant]: { min: 1, max: 1 }, [grenadiers]: { min: 7, max: 7 }, [team]: { min: 1, max: 1 } },
-          ],
-        }),
-      },
-      model: {
-        [sergeant]: record('Grenadier Sergeant', { unit, min: 1, max: 1, wargear: { [wargear('sergeants-pistol')]: 1 } }),
-        [grenadiers]: record('Grenadiers', { unit, min: 7, max: 9, wargear: { [wargear('hot-shot-lasgun')]: 1 } }),
-        [team]: record('Heavy Weapons Team', { unit, min: 0, max: 1, wargear: { [wargear('heavy-flamer')]: 1 } }),
-      },
-      wargear: {
-        [wargear('sergeants-pistol')]: record('Sergeant’s pistol'),
-        [wargear('hot-shot-lasgun')]: record('Hot-shot lasgun'),
-        [wargear('heavy-flamer')]: record('Heavy flamer'),
-      },
-    },
-  }),
-)!
+const definitions = vsDefinitionsOf(vsOnlyLoaded({ definitions: grenadierRecords }))!
 
-const fielded = (picked: VsRosterUnit) => ({
-  size: vsUnitSize(definitions, picked),
+const fielded = (picked: VsRosterUnit, read: VsDataDefinitions = definitions) => ({
+  size: vsUnitSize(read, picked),
   models: picked.models,
-  problems: vsUnitProblems(definitions, picked),
+  problems: vsUnitProblems(read, picked),
 })
 
 describe('a VS pick whose compositions decide how it fields its models', () => {
@@ -60,5 +31,35 @@ describe('a VS pick whose compositions decide how it fields its models', () => {
     const grown = vsResized(definitions, vsFirstPick(definitions, unit), 10)
     expect(fielded(grown)).toEqual(ten)
     expect(fielded(vsResized(definitions, grown, 9))).toEqual(nine)
+  })
+
+  it('takes, of two compositions as near, one its models’ own bounds allow', () => {
+    // Two leaders and two followers are as far from one and three as from three and one, but no fewer than two lead.
+    const pack = 'space-wolves.test-pack'
+    const [leader, follower] = [`${pack}.leader`, `${pack}.follower`]
+    const read = vsDefinitionsOf(
+      vsOnlyLoaded({
+        definitions: {
+          faction: { 'space-wolves': record('Space Wolves') },
+          unit: {
+            [pack]: record('Test Pack', {
+              faction: 'space-wolves',
+              keywords: ['INFANTRY'],
+              sizes: [4],
+              defaultModels: { [follower]: 2 },
+              compositions: [
+                { [leader]: { min: 1, max: 1 }, [follower]: { min: 3, max: 3 } },
+                { [leader]: { min: 3, max: 3 }, [follower]: { min: 1, max: 1 } },
+              ],
+            }),
+          },
+          model: {
+            [leader]: record('Leader', { unit: pack, min: 2, max: 3, wargear: {} }),
+            [follower]: record('Follower', { unit: pack, min: 0, max: 3, wargear: {} }),
+          },
+        },
+      }),
+    )!
+    expect(fielded(vsFirstPick(read, pack), read)).toEqual({ size: 4, models: { [leader]: 3, [follower]: 1 }, problems: [] })
   })
 })
