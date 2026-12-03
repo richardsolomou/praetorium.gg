@@ -91,7 +91,9 @@ function vsEdited<T extends RosterPick>(
   // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
   const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
-  return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
+  // The player arming the unit themselves settles a carrier a translation guessed.
+  const { carrierGuessed: _guessed, ...vs } = pick.vs
+  return { ...kept, vs: { ...vs, models: next.models ?? pick.vs.models, options } }
 }
 
 /** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
