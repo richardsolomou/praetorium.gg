@@ -15,8 +15,10 @@ import { vsOfferCoverage } from './lib/vsOfferCoverage'
  * fills with its first, so the reading stands for a guess, unless `options-confirmed.json` records it confirmed and
  * `stillConfirmed` holds, and the recorded confirmations whose key is no longer mapped or unsure. It also reads each
  * mapped `base` for BSData's first fielding at every size and prints the bases that differ, unless `RULED` keeps the
- * difference. Last, it counts the release's option choices a VS pick can take and the builder offers (`vsOfferCoverage`),
- * with the number of choices each unit can't take or isn't offered, in ID order, so two pins' reports compare line by line.
+ * difference. Last, it counts the release's option choices a VS pick can take on some pick VS Data's checker accepts,
+ * and that `vsUnitChoices` offers on that pick (`vsOfferCoverage`), not that a player reaches that pick through the
+ * builder's edits, with the number of choices each unit can't take, isn't offered or wasn't searched to the end
+ * (unknown), in ID order, so two pins' reports compare line by line.
  *
  *   pnpm exec tsx scripts/checkOptionLoadouts.ts [catalogue directory] [options file] [confirmations file]
  */
@@ -114,7 +116,10 @@ console.log(`${stale.size} confirmations for keys no longer mapped or unsure`)
 for (const line of stale) console.log(line)
 const coverage = vsOfferCoverage(definitions)
 console.log(
-  `${coverage.choices} option choices on ${coverage.units} units: ${coverage.takeable} takeable, ${coverage.offered} of them offered, ${coverage.untakeable.length} not takeable from a first fielding's model mix, ${coverage.unoffered.length} takeable but not offered`,
+  'Option choices takeable on some pick VS Data accepts and offered by vsUnitChoices on it (not proof a player reaches that pick through builder edits):',
+)
+console.log(
+  `${coverage.choices} option choices on ${coverage.units} units: ${coverage.takeable} takeable, ${coverage.offered} of them offered, ${coverage.untakeable.length} not takeable from a first fielding's model mix, ${coverage.unknown.length} unknown (search cut short), ${coverage.unoffered.length} takeable but not offered`,
 )
 const perUnit = (keys: readonly string[]) => {
   const counts = new Map<string, number>()
@@ -126,4 +131,5 @@ const perUnit = (keys: readonly string[]) => {
   return [...counts]
 }
 for (const [unit, count] of perUnit(coverage.untakeable)) console.log(`not takeable\t${unit}\t${count}`)
+for (const [unit, count] of perUnit(coverage.unknown)) console.log(`unknown\t${unit}\t${count}`)
 for (const [unit, count] of perUnit(coverage.unoffered)) console.log(`not offered\t${unit}\t${count}`)

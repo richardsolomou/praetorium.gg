@@ -5,12 +5,17 @@ import { vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../../sr
 
 /**
  * How much of a release's option choices a VS pick can take and the builder offers, for the loadout gate to report on
- * each pin. A choice is takeable where some pick the checker accepts holds it: the unit first fielded at one of its sizes,
- * each requirement of the option opened by one of its choices, then the choice added, or one selection of the option
- * moved to it, with its `uniformOptions` partners for a uniform option, and a substitute taking one carrier's place. It is
- * offered where `vsUnitChoices`, which the builder and `get_unit_options` read, lists it on that pick with room to take
- * it or already holds it. Model counts stay as first fielded, so a choice only another model mix carries, as a Paladin
- * Ancient's banner, reads as not takeable.
+ * each pin. It proves that a choice is takeable on some pick VS Data's checker accepts, and offered by `vsUnitChoices`
+ * (which the builder and `get_unit_options` read) on that pick: not that a player can reach that pick through the
+ * builder's edits, which refuse some steps the search takes, nor that `get_unit_options` shows it, which reads only the
+ * first pick.
+ *
+ * The search starts from the unit's first fielding at each size, opens each requirement of the option by one of its
+ * choices (a choice the pick already holds keeps it open), then adds the choice or moves one selection of the option to
+ * it. A uniform option's choice goes to every carrier that keeps no substitute, with its `uniformOptions` partners; a
+ * substitute takes one carrier's place. Model counts stay as first fielded, so a choice only another model mix carries,
+ * as a Paladin Ancient's banner, reads as not takeable. Each option's search tries at most `maxPicks` picks; one cut
+ * short before it finds a pick is `unknown`, never not takeable.
  */
 export type VsOfferCoverage = {
   units: number
@@ -23,50 +28,69 @@ export type VsOfferCoverage = {
   unknown: string[]
 }
 
-/** At most this many picks are tried per option once its requirements are opened. */
-const OPENED_PICKS = 200
+/** The most picks an option's search tries, opened requirements included. */
+const MAX_PICKS = 200
 
-export function vsOfferCoverage(definitions: VsDataDefinitions, _search: { maxPicks?: number } = {}): VsOfferCoverage {
+export function vsOfferCoverage(definitions: VsDataDefinitions, search: { maxPicks?: number } = {}): VsOfferCoverage {
+  const maxPicks = search.maxPicks ?? MAX_PICKS
   const clean = (pick: VsRosterUnit) => vsUnitProblems(definitions, pick).length === 0
   const held = (pick: VsRosterUnit, optionId: string, choice: string) => (pick.options?.[optionId]?.[choice] ?? 0) > 0
+
+  /** The uniform option's `choice` on every carrier that keeps no substitute, with the substitutes it holds kept. */
+  const whole = (pick: VsRosterUnit, optionId: string, choice: string) => {
+    const option = vsUnitOptions(definitions, pick).find((candidate) => candidate.id === optionId)
+    if (!option?.choices.some((candidate) => candidate.id === choice)) return pick
+    const kept = Object.fromEntries(
+      option.substitutes.flatMap((id) => (held(pick, optionId, id) ? [[id, pick.options![optionId]![id]!]] : [])),
+    )
+    const rest = option.bounds.max - Object.values(kept).reduce((total, n) => total + n, 0)
+    return vsWithChoice(definitions, pick, optionId, { ...kept, [choice]: rest })
+  }
 
   /** Every pick one more of `choice` in `optionId` makes. */
   const takes = (pick: VsRosterUnit, optionId: string, choice: string): VsRosterUnit[] => {
     const option = vsUnitOptions(definitions, pick).find((candidate) => candidate.id === optionId)
     if (!option?.open) return []
+    if (option.uniform && !option.substitutes.includes(choice)) {
+      let taken = whole(pick, optionId, choice)
+      for (const entry of definitions.get('unit', pick.unit)?.data.uniformOptions ?? [])
+        if (entry.includes(optionId)) for (const partner of entry.filter((id) => id !== optionId)) taken = whole(taken, partner, choice)
+      return [taken]
+    }
     const counts = { ...pick.options?.[optionId] }
     const moved = Object.entries(counts).flatMap(([other, n]) =>
       other !== choice && n > 0
         ? [vsWithChoice(definitions, pick, optionId, { ...counts, [other]: n - 1, [choice]: (counts[choice] ?? 0) + 1 })]
         : [],
     )
-    if (option.uniform && !option.substitutes.includes(choice)) {
-      let whole = vsWithChoice(definitions, pick, optionId, { [choice]: option.bounds.max })
-      for (const entry of definitions.get('unit', pick.unit)?.data.uniformOptions ?? [])
-        if (entry.includes(optionId))
-          for (const partner of entry.filter((id) => id !== optionId)) {
-            const other = vsUnitOptions(definitions, whole).find((candidate) => candidate.id === partner)
-            if (other?.choices.some((candidate) => candidate.id === choice))
-              whole = vsWithChoice(definitions, whole, partner, { [choice]: other.bounds.max })
-          }
-      return [whole]
-    }
     return [vsWithChoice(definitions, pick, optionId, { ...counts, [choice]: (counts[choice] ?? 0) + 1 }), ...moved]
   }
 
-  /** The picks that open `optionId`: one choice of each requirement, through the requirements' own. */
-  const opened = (pick: VsRosterUnit, optionId: string): VsRosterUnit[] => {
+  /**
+   * The picks that open `optionId`: one choice of each requirement, through the requirements' own, at most `maxPicks`,
+   * and whether any were left untried.
+   */
+  const opened = (pick: VsRosterUnit, optionId: string): { picks: VsRosterUnit[]; cut: boolean } => {
     let picks = [pick]
+    let cut = false
     for (const requirement of [definitions.get('roster-option', optionId)?.data.requires ?? []].flat()) {
-      picks = picks
-        .flatMap((current) =>
-          requirement.choices.flatMap((choice) =>
-            opened(current, requirement.option).flatMap((open) => takes(open, requirement.option, choice)),
-          ),
-        )
-        .slice(0, OPENED_PICKS)
+      const next: VsRosterUnit[] = []
+      expanding: for (const current of picks) {
+        const inner = opened(current, requirement.option)
+        cut ||= inner.cut
+        for (const choice of requirement.choices)
+          for (const open of inner.picks)
+            for (const taken of held(open, requirement.option, choice) ? [open] : takes(open, requirement.option, choice)) {
+              if (next.length >= maxPicks) {
+                cut = true
+                break expanding
+              }
+              next.push(taken)
+            }
+      }
+      picks = next
     }
-    return picks
+    return { picks, cut }
   }
 
   const offered = (pick: VsRosterUnit, optionId: string, choice: string) => {
@@ -88,16 +112,21 @@ export function vsOfferCoverage(definitions: VsDataDefinitions, _search: { maxPi
     for (const option of definitions.optionsOf(unit.id).toSorted((left, right) => (left.id < right.id ? -1 : 1)))
       for (const choice of option.data.choices) {
         coverage.choices++
-        const from = sizes
-          .flatMap((size) => opened(vsResized(definitions, first, size), option.id))
-          .find(
+        let cut = false
+        let from: VsRosterUnit | undefined
+        for (const size of sizes) {
+          const open = opened(vsResized(definitions, first, size), option.id)
+          cut ||= open.cut
+          from = open.picks.find(
             (pick) =>
               (held(pick, option.id, choice) && clean(pick)) ||
               takes(pick, option.id, choice).some((taken) => held(taken, option.id, choice) && clean(taken)),
           )
+          if (from) break
+        }
         const key = `${option.id} ${choice}`
         if (!from) {
-          coverage.untakeable.push(key)
+          ;(cut ? coverage.unknown : coverage.untakeable).push(key)
           continue
         }
         coverage.takeable++
