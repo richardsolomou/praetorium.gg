@@ -1051,6 +1051,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const ankh = 'host.lord.ankh'
   const helm = 'host.chief.helm'
   const precision = 'host.chief.precision'
+  const blessed = 'host.herald.blessed'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
     name,
@@ -1129,6 +1130,20 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         type: 'unit',
         selectionEntries: [
           modelOf('guard-model', 'Guard', [held(weaponOf('guard-rifle', 'Guard rifle', 'Ranged Weapons', 'Sustained Hits 2'))]),
+        ],
+      },
+      {
+        id: 'mob',
+        name: 'Mob',
+        type: 'unit',
+        profiles: [{ id: 'mob-line', name: 'Mob', typeName: 'Unit', characteristics: [{ name: 'InSv', typeId: 'insv', $text: '5+' }] }],
+      },
+      {
+        id: 'herald',
+        name: 'Herald',
+        type: 'unit',
+        profiles: [
+          { id: 'herald-line', name: 'Herald', typeName: 'Unit', characteristics: [{ name: 'InSv', typeId: 'insv', $text: '5+' }] },
         ],
       },
       {
@@ -1230,6 +1245,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
               'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.mob': record('Mob', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.herald': record('Herald', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [blessed] }),
               'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision] }),
               'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
               'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
@@ -1243,6 +1260,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
               'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
+              'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
+              'host.herald.herald': record('Herald', { unit: 'host.herald', min: 1, max: 1, wargear: {} }),
               'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: { 'host.chief.sword': 1 } }),
               'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
               'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
@@ -1295,6 +1314,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             tombs: 'host.tombs',
             guard: 'host.guard',
             chief: 'host.chief',
+            mob: 'host.mob',
+            herald: 'host.herald',
             lord: 'host.lord',
           },
           enhancements: {},
@@ -1340,6 +1361,29 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             ],
             trees: [[{ reading: 0 }]],
             contexts: { 'own.many.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        // As VS Data states a save a leader and the unit it leads hold only while it leads, which no save block types.
+        [`ability:${blessed}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4, conditional: true },
+          combat: {
+            applies: { leading: true, reachesAttached: true },
+            readings: [
+              {
+                choices: [
+                  { conditions: [{ kind: 'leading' }], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] },
+                ],
+                default: 0,
+                roles: ['defender'],
+              },
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+            ],
+            trees: [[{ reading: 0 }], [{ reading: 1 }]],
+            contexts: { 'own.many.known': 0, 'leading.many.known': 1 },
           },
         }),
         [`ability:${precision}`]: textFactsOfVsData({
@@ -1466,6 +1510,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [ankh]: 'Destroyer Ankh',
           [helm]: 'Lion Helm',
           [precision]: 'Tactical Precision',
+          [blessed]: 'Blessed by the Plague God',
         },
       },
     },
@@ -1581,6 +1626,22 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       ['Guard', 'T 5, InSv 4+'],
       ['Guard rifle', 'Range 18", A 3, S 4, Keywords Sustained Hits 2, Lethal Hits: Non-Monster/Vehicle'],
     ])
+  })
+
+  it('gives a leader and the unit it leads the save its rule gives them only while it leads', () => {
+    const plagued = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [
+        { entryId: 'mob', vs: { models: { 'host.mob.mob': 5 }, options: {} } },
+        { entryId: 'herald', vs: { models: { 'host.herald.herald': 1 }, options: {} }, attachedTo: 0 },
+      ],
+    }
+    const insv = (entryId: string, pickIndex: number) =>
+      datasheetIn(loaded, 'cat', entryId, rosterDatasheetContext(loaded, { ...plagued, pickIndex }))?.profiles[0]?.values.find(
+        (value) => value.name === 'InSv',
+      )?.value
+    expect([insv('mob', 0), insv('herald', 1)]).toEqual(['4+', '4+'])
   })
 
   it('keeps the weapon abilities a leader brings on the profile the simulator fields for the unit it leads', () =>

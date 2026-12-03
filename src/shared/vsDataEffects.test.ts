@@ -461,3 +461,13 @@ it('keeps the Save a rule always sets on its own unit, which the simulator makes
     { scope: 'own', kind: 'save', set: 3, inCombat: true },
   ])
 })
+
+it('keeps an invulnerable save a reading shows against every attack, and a change held only while leading', () => {
+  const blessed = { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }
+  const vector = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LANCE' }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [{ kind: 'leading' }], effects: [blessed, vector] }], default: 0 }))
+  expect({ weapons: facts.weaponChanges, stats: facts.statChanges }).toEqual({
+    weapons: [{ scope: 'own', whileLeading: true, profileTypes: ['Melee Weapons'], keyword: 'Lance' }],
+    stats: [{ scope: 'own', whileLeading: true, kind: 'invulnerable-save', set: 4, inCombat: true }],
+  })
+})
