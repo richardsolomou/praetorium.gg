@@ -276,6 +276,9 @@ const nameKey = (name: string) =>
  */
 export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
   if (!record) return detail
+  // Until the display names settle (P12b), a name VS Data spells in other letter case only, as "KEYWORDS", keeps the card's.
+  const named = (card: { name: string } | undefined, ref: { name: string }) =>
+    card && card.name.toLowerCase() === ref.name.toLowerCase() ? card.name : ref.name
   const claimed = new Set<object>()
   const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
     const card = cards.find((candidate) =>
@@ -287,19 +290,21 @@ export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, rec
   const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
   const rules = record.rules.map((ref) => {
     const card = claim(detail.rules, ref)
-    return card ? { ...card, name: ref.name, vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
   })
   const upgrade = (ref: { id: string; name: string }) => Boolean(claim(detail.upgrades, ref))
   const enhancements = record.enhancements.flatMap((ref) => {
     if (upgrade(ref)) return []
     const card = claim(detail.enhancements, ref)
-    return [card ? { ...card, name: ref.name, vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id }]
+    return [
+      card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id },
+    ]
   })
   const stratagems = record.stratagems.map((ref) => {
     const card = detail.stratagems.find((candidate) => candidate.id === ref.id)
     if (card) claimed.add(card)
     return card
-      ? { ...card, name: ref.name }
+      ? { ...card, name: named(card, ref) }
       : { id: ref.id, name: ref.name, cp: ref.cp ?? null, type: null, phases: ref.phases ?? [], turn: ref.turn ?? null, description: null }
   })
   return {
