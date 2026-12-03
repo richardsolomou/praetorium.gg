@@ -756,17 +756,22 @@ function calculateRoster(
       const type = id && currentDefinitions?.get('enhancement', id)?.data.type
       return type ? [type] : []
     })
+  // A VS pick's options are VS Data's own records, which the frozen maps file nothing by, so it keeps the names.
+  const byVsDataIdFor = (unit: { vs?: unknown }) => byVsDataId && !unit.vs
   // Whose an enhancement or upgrade is, so its summary reads as that detachment's: the one chosen detachment whose card
   // prints its name; else the one BSData files its entry under, by name in the entry's comment; else the list's only one.
-  // On the current rules version only the frozen maps file one (`vsDataEnhancement`), so one they file under none is no one's.
-  const enhancementDetachment = (optionId: string, name: string) => {
-    if (byVsDataId) return undefined
-    const printing = detachmentSpecials.filter(({ detail, catalogue }) =>
-      [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? []), ...(catalogue?.forcedEnhancements ?? [])].some(
-        (enhancement) => cardName(enhancement.name) === cardName(name),
-      ),
-    )
+  // `byId`, on the current rules version, the frozen maps stand for the cards and a list's only detachment: one they file
+  // under none is no one's, and one they file under several is the one of those its entry's comment names.
+  const enhancementDetachment = (optionId: string, name: string, byId: boolean) => {
+    const printing = byId
+      ? detachmentSpecials.filter(({ option }) => loaded.vsPoints?.detachments[option.id]?.enhancementIds?.[optionId])
+      : detachmentSpecials.filter(({ detail, catalogue }) =>
+          [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? []), ...(catalogue?.forcedEnhancements ?? [])].some(
+            (enhancement) => cardName(enhancement.name) === cardName(name),
+          ),
+        )
     if (printing.length === 1) return printing[0]!.option.id
+    if (byId && !printing.length) return undefined
     const candidates = printing.length ? printing : detachmentSpecials
     const definition = loaded.index.definitions.get(optionId)
     const comment = definition && targetOf(definition, loaded.index.definitions).comment
@@ -801,14 +806,16 @@ function calculateRoster(
       ),
     ]),
   )
-  const isUpgradeOption = (option: SpecialOption) =>
-    byVsDataId ? vsDataTypes(option.id).includes('upgrade') : upgradeNames.has(cardName(option.name))
+  const upgradeOptionOf = (unit: { vs?: unknown }) =>
+    byVsDataIdFor(unit)
+      ? (option: SpecialOption) => vsDataTypes(option.id).includes('upgrade')
+      : (option: SpecialOption) => upgradeNames.has(cardName(option.name))
   const anyFiled = filings.some((filed) => filed && Object.keys(filed).length)
   // The Enhancements a catalogue pick's tree holds, as one a Detachment forces on it: on the current rules version each
   // entry the frozen maps file under an Enhancement record, else each piece the cards or the field manual name as one.
-  const heldEnhancements = (selection: Selection | undefined) => {
+  const heldEnhancements = ({ selection, vs }: { selection?: Selection; vs?: unknown }) => {
     if (!selection) return []
-    if (!byVsDataId) {
+    if (!byVsDataIdFor({ vs })) {
       return enhancementNames.size
         ? wargearOf(selection, loaded.index)
             .filter((piece) => enhancementNames.has(routeSlug(piece.name)))
@@ -978,7 +985,7 @@ function calculateRoster(
       // once a reader of richardsolomou/vs-data#232's required Enhancements lands.
       unit.vs && (unit.vs.unit.enhancement || !unit.selection)
         ? vsSpecials(loaded, unit.vs)
-        : selectedSpecials(unit.choices, heldEnhancements(unit.selection), isUpgradeOption),
+        : selectedSpecials(unit.choices, heldEnhancements(unit), upgradeOptionOf(unit)),
     ]),
   )
   // The wargear a unit carries as its card lists it; a catalogue pick's Enhancements and upgrades are listed under their own headings.
@@ -996,7 +1003,7 @@ function calculateRoster(
     const { specialSelections } = specialsByKey.get(unit.key)!
     const specialWargear = new Set(
       choices.flatMap((choice) =>
-        specialKind(choice, isUpgradeOption)
+        specialKind(choice, upgradeOptionOf(unit))
           ? choice.options.flatMap((option) => ('pieceCounts' in option ? option.pieceCounts.map((piece) => routeSlug(piece.name)) : []))
           : [],
       ),
@@ -1271,7 +1278,7 @@ function calculateRoster(
           const priced = mfmPoints === null ? option : { ...option, points: mfmPoints }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced
         })
-        const kind = specialKind(choice, isUpgradeOption)
+        const kind = specialKind(choice, upgradeOptionOf(unit))
         if (!kind) return { ...choice, options: choiceOptions }
         return {
           ...choice,
@@ -1288,7 +1295,7 @@ function calculateRoster(
                     vsDataId: enhancement.id,
                   }
                 : vsDataEnhancement(option.id)
-              const detachment = filed?.detachment ?? enhancementDetachment(option.id, option.name)
+              const detachment = filed?.detachment ?? enhancementDetachment(option.id, option.name, byVsDataIdFor(unit))
               const combat = description === null ? undefined : combatFactsIn(description, loaded.index.textFacts)
               const reminder = description === null ? undefined : reminderIn(description, loaded.index.textFacts)
               return {
@@ -1329,7 +1336,7 @@ function calculateRoster(
         const cost = targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
         const filed = vsDataEnhancement(entryId)
         const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
-        const detachment = filed?.detachment ?? enhancementDetachment(entryId, name)
+        const detachment = filed?.detachment ?? enhancementDetachment(entryId, name, byVsDataIdFor(unit))
         return [
           {
             // Keyed as a chosen one would be, by its VS Data record where it has one, so an alert set on it reaches a battle.
