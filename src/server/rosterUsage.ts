@@ -53,6 +53,10 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
   return rosterSnapshot({ ...saved, reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings) }, priced, details)
 }
 
+/** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */
+export const unheldRulesVersion = async (catalogueId: string) =>
+  Boolean(catalogueEditionId(catalogueId)) && !(await app().catalogueFor(catalogueId))
+
 /**
  * A sealed list as a battle fields it: with its player's alerts, and with the model lines a list sealed before
  * units were split into them lacks. A list the catalogue no longer prices into its sealed units gains neither.
@@ -62,8 +66,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
   const { reminders: _sealed, ...list } = roster
   const built = roster.built
   // Its battle would read no Stratagems or rules from a rules version the snapshot no longer holds.
-  if (built && catalogueEditionId(built.catalogueId) && !(await app().catalogueFor(built.catalogueId)))
-    throw new Response(RETIRED_RULES_VERSION, { status: 409 })
+  if (built && (await unheldRulesVersion(built.catalogueId))) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
   if (!built?.picks) return list
   const { catalogueId } = built
   const [catalogue, rules, settings] = await Promise.all([
