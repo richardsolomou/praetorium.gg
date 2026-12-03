@@ -9,6 +9,7 @@ import { rosterPlayHistory } from '../core/rosterPlays'
 import { playedBattle } from './standingsRefresh'
 import { battleSummary, type BattleFaction } from '../shared/battleSummary'
 import { freshDatabase } from '../db/testDatabase'
+import { user } from '../db/authSchema'
 import { PraetoriumService } from './service'
 import { ProductOperator } from './productOperator'
 import { ProductRepository, type BattleHistory } from './productRepository'
@@ -88,6 +89,20 @@ function product() {
 describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
   beforeEach(async () => {
     fresh = await freshDatabase()
+    // Medals are read only for players with an account.
+    const at = new Date(NOW)
+    await fresh.database
+      .insert(user)
+      .values(
+        [ALICE, BOB, CAROL, DAVE].map((id) => ({
+          id,
+          name: id,
+          email: `${id}@example.com`,
+          emailVerified: true,
+          createdAt: at,
+          updatedAt: at,
+        })),
+      )
     // The store stamps what it records with the server clock, so only Date is faked and the database driver's timers still run.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
@@ -186,7 +201,7 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
 
   it('announces a medal earned in a battle', async () => {
     const { service, conceded } = product()
-    await service.standingsService.syncAchievementDefinitions()
+    await service.standingsService.newAchievements(ALICE)
     await conceded('one', ALICE, BOB, NOW)
     expect((await service.standingsService.newAchievements(ALICE)).map((achievement) => achievement.id)).toContain('first-blood')
   })

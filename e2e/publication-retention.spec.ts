@@ -130,7 +130,7 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
     productSql`SELECT roster_snapshot FROM sealed_event_entries WHERE event_id = ${sealedEvent.eventId} AND user_id = ${userId}`
   const sealedBefore = await sealedCopy()
   expect(sealedBefore).toHaveLength(1)
-  expect(z.tuple([z.literal(0), z.string()]).parse(sealedBefore[0]?.roster_snapshot)[1]).toContain('Skorpekh Lord')
+  expect(z.string().parse(sealedBefore[0]?.roster_snapshot)).toContain('Skorpekh Lord')
 
   const battleUrl = await practiceBattle(page, rosterName)
   await startBattle(page)
