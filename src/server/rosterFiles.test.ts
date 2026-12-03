@@ -3,6 +3,7 @@ import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from 
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
+import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
 import {
   exportRosterFile,
@@ -14,6 +15,7 @@ import {
   assumeWarlord,
   groupHosts,
   importReachOf,
+  UNSUPPORTED_ARMY_TEXT,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -2321,6 +2323,11 @@ describe('Praetorium roster import', () => {
     expect(() => importRosterFile({ file: text }, loaded)).toThrow('at most 100 entries')
   })
 
+  it('imports a list of exactly the largest entry set it accepts', () => {
+    const text = setup + 'Tomb Blades (70 Points)\n'.repeat(100) + footer
+    expect(importRosterFile({ file: text }, loaded).units).toHaveLength(100)
+  })
+
   it('refuses oversized text before attempting format recognition', () => {
     expect(() => importRosterFile({ file: 'x'.repeat(200_001) }, loaded)).toThrow('200000')
   })
@@ -2857,6 +2864,69 @@ Created with newrecruit.eu v35.79`,
   })
 })
 
+describe('the tool an imported text names', () => {
+  it.each([
+    [
+      'a New Recruit Markdown export',
+      `Xenos - Necrons - Lord - [70 pts]
+
+# ++ Army Roster ++ [70 pts, 1 Detachment Points]
+## Configuration
+Battle Size: Strike Force (2000 Point limit)
+Detachment [1 Detachment Points]: Pantheon of Woe [1 Detachment Points]
+
+## Battleline [70 pts]
+Immortals [70 pts]
+• 5x Immortal: Tesla carbine`,
+      { format: 'newrecruit', source: 'newrecruit' },
+    ],
+    [
+      'a New Recruit export with no units',
+      'Lord - Necrons - Pantheon of Woe - [0 pts]\n\nCreated with newrecruit.eu v35.79',
+      { format: 'newrecruit', source: 'newrecruit' },
+    ],
+    [
+      'ListForge Short Text',
+      'Lord - Necrons - Disruption - Pantheon of Woe (70 Points)\n\nImmortals: 5x Immortal (Tesla carbine) (70 pts)',
+      { format: 'listforge', source: 'roster-file' },
+    ],
+    [
+      'ListForge Simple Text',
+      'Lord - Necrons - Disruption - Pantheon of Woe (70 Points)\n\n5 Immortals (70 pts)',
+      { format: 'listforge-simple', source: 'roster-file' },
+    ],
+    [
+      'a WarOrgan export',
+      'Lord [70 points]\nNecrons\nBattle Size: Strike Force (2000 point limit)\n\nDetachments: Pantheon of Woe (1/3 Detachment Points)\n\nBattleline\n\n  Immortals (70 points)\n\nCreated with WarOrgan ()',
+      { format: 'warorgan', source: 'roster-file' },
+    ],
+    [
+      'a sectioned list with no tool footer',
+      'Lord (70 Points)\n\nNecrons\nPantheon of Woe\n\nOTHER DATASHEETS\n\nImmortals (70 Points)\n',
+      { format: 'roster-file', source: 'roster-file' },
+    ],
+  ])('reads %s by its tool and saves it by its origin', (_label, file, origin) => {
+    expect(importRosterFile({ file }, loaded)).toMatchObject(origin)
+  })
+
+  it('names text no importer reads as unsupported and imports nothing from it', () => {
+    expect(importRosterFile({ file: 'Shopping list\nmilk\neggs' }, loaded)).toEqual({
+      name: 'Imported list',
+      catalogueId: null,
+      catalogueName: null,
+      detachmentIds: [],
+      units: [],
+      unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
+      unplaced: [],
+      source: null,
+      format: null,
+      reportedPoints: null,
+      currentPoints: null,
+      sourceUnitCount: 0,
+    })
+  })
+})
+
 describe('readable roster export', () => {
   const data = {
     catalogueId: 'necrons',
@@ -2890,6 +2960,23 @@ describe('readable roster export', () => {
   })
   it('counts a saved option the text leaves out', () => {
     expect(exportOf({ units: [{ entryId: 'immortals', models: 6, choices: { retired: 'option' } }] }).omittedSelectionCount).toBe(1)
+  })
+  it('counts an entry the rules version cannot price as a left-out unit, not a left-out option', () => {
+    expect(exportOf({ units: [...data.units, { entryId: 'retired-unit' }] })).toMatchObject({
+      omittedUnitCount: 1,
+      omittedSelectionCount: 0,
+    })
+  })
+  it('writes a roster file for Tabletop Simulator that leaves out no catalogue entry', () => {
+    const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
+      'Disruption',
+    ])
+    expect([structuredRosterFile(file.text), file.leftOutOfFile]).toEqual(['ros', []])
+  })
+  it('exports under rules a download from an earlier release saved without the official app’s names', () => {
+    const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
+    const earlier = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'], rules)
+    expect(earlier.text).toBe(exported.text)
   })
   const { source: _source, format: _format, ...readable } = importRosterFile({ file: exported.text }, loaded)
   it('round-trips every supported field', () => {
