@@ -168,7 +168,8 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
   const pending = await internal.findVerificationValue(startedIdentifier(state))
   if (!pending || pending.expiresAt <= new Date()) {
     // The site's own sign-ins go straight on to Better Auth, which checks their state and cookie itself.
-    if (await internal.findVerificationValue(getAuthStateVerificationIdentifier(state))) return null
+    const site = await internal.findVerificationValue(getAuthStateVerificationIdentifier(state))
+    if (site && site.expiresAt > new Date()) return null
     return repeatedAnswer(context, key, options)
   }
   // Keeping the answer only serves a repeat, so a failure to keep it never fails this callback.
@@ -183,11 +184,18 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
     const expiresAt = new Date(Date.now() + MARKER_SECONDS * 1000)
     await keep(() => internal.createVerificationValue({ identifier: answeringIdentifier(key), value: '{}', expiresAt }))
   }
+  // Only the copy that consumed the state clears the marker, or a later one that already read the answer, so no copy
+  // ends another's wait while the first is still asking the provider; a marker nobody clears dies within its expiry.
+  let clear = false
   try {
     const stored = await internal.consumeVerificationValue(startedIdentifier(state))
+    clear = Boolean(stored)
     const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-    // Another copy of this callback consumed the state first; it keeps its answer before it clears the marker.
-    if (!started) return await repeatedAnswer(context, key, options)
+    if (!started) {
+      const answer = await repeatedAnswer(context, key, options)
+      clear ||= Boolean(answer)
+      return answer
+    }
     const answer = await answerStarted(context, started, options)
     if (key) {
       const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
@@ -198,9 +206,7 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
     }
     return answer
   } finally {
-    // Each copy clears the marker once its own part is over: the first after keeping its answer, a later one after its
-    // wait, which ends only on the answer, the marker gone, or the wait running out.
-    if (key) await keep(() => internal.deleteVerificationByIdentifier(answeringIdentifier(key)))
+    if (key && clear) await keep(() => internal.deleteVerificationByIdentifier(answeringIdentifier(key)))
   }
 }
 
