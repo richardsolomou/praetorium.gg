@@ -2,6 +2,7 @@
 import { act, type ComponentProps, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { ARMY_REFUSAL } from '../../../shared/vsDataLegality'
 import { RosterUnitShelves, rosterCards } from './RosterUnitShelves'
 
 type Units = Parameters<typeof rosterCards>[1]
@@ -43,34 +44,36 @@ it('marks the card of a saved unit the price could not build as unavailable', ()
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-it('gives a Leader still attached to an unavailable unit a list row of its own, selecting the Leader', async () => {
-  const leader = {
-    key: 1,
-    entryId: 'leader',
-    name: 'Leader',
-    group: 'character',
-    points: 50,
-    toggles: [],
-    size: { models: 1 },
-    wargear: [],
-    attachment: { kind: 'leader' },
-    enhancements: [],
-    upgrades: [],
-  }
-  const shown = [leader] as unknown as Units
-  const attached = [
-    { key: 0, entryId: 'retired' },
-    { key: 1, entryId: 'leader', attachedTo: 0 },
-  ]
+const pricedUnit = (key: number, entryId: string, name: string, attachment: { kind: string } | null) => ({
+  key,
+  entryId,
+  name,
+  group: 'character',
+  points: 50,
+  toggles: [],
+  size: { models: 1 },
+  wargear: [],
+  attachment,
+  enhancements: [],
+  upgrades: [],
+})
+
+/** The roster's shelves as the builder draws them, holding `priced` units at `held` picks. */
+async function shelves(
+  priced: Units,
+  held: { key: number; entryId: string; attachedTo?: number }[],
+  given: typeof errors,
+  layout = 'list',
+) {
   const onSelect = vi.fn()
   const props = {
-    cards: rosterCards(undefined, shown, attached, errors),
+    cards: rosterCards(undefined, priced, held, given),
     arrangement: 'attached',
-    layout: 'list',
+    layout,
     frozenEmbarks: null,
-    picks: attached,
+    picks: held,
     checks: [],
-    units: shown,
+    units: priced,
     catalogueId: 'cat',
     relationships: new Map(),
     selected: null,
@@ -89,7 +92,38 @@ it('gives a Leader still attached to an unavailable unit a list row of its own, 
   const host = document.createElement('div')
   const root = createRoot(host)
   await act(async () => root.render(createElement(RosterUnitShelves, props)))
+  return { host, onSelect, unmount: () => act(async () => root.unmount()) }
+}
+
+it('gives a Leader still attached to an unavailable unit a list row of its own, selecting the Leader', async () => {
+  const shown = [pricedUnit(1, 'leader', 'Leader', { kind: 'leader' })] as unknown as Units
+  const { host, onSelect, unmount } = await shelves(
+    shown,
+    [
+      { key: 0, entryId: 'retired' },
+      { key: 1, entryId: 'leader', attachedTo: 0 },
+    ],
+    errors,
+  )
   host.querySelector<HTMLButtonElement>('[data-roster-row="Leader"] > button')?.click()
   expect(onSelect).toHaveBeenCalledWith(1)
-  await act(async () => root.unmount())
+  await unmount()
+})
+
+it('says on its card that the army cannot take a unit the price refuses, and on no other', async () => {
+  const shown = [pricedUnit(0, 'ally', 'Ally', null), pricedUnit(1, 'own', 'Own', null)] as unknown as Units
+  const refusal = [{ entryId: 'ally', entryName: 'Ally', message: ARMY_REFUSAL }]
+  const { host, unmount } = await shelves(
+    shown,
+    [
+      { key: 0, entryId: 'ally' },
+      { key: 1, entryId: 'own' },
+    ],
+    refusal,
+    'cards',
+  )
+  expect([...host.querySelectorAll('[data-unit-status]')].map((status) => status.textContent)).toEqual([
+    'Cannot be taken by this army. Choose another unit.',
+  ])
+  await unmount()
 })

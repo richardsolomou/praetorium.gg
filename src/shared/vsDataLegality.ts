@@ -404,6 +404,9 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
 
 const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
 
+/** What a list is told of a unit its army may not take, in VS Data's checker's words. */
+export const ARMY_REFUSAL = 'cannot be taken by this army'
+
 /** Names compared by their letters and digits alone, without the "upgrade" BSData adds to some (Character upgrade). */
 const same = (name: string) =>
   name
