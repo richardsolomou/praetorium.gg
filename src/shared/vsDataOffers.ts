@@ -176,7 +176,11 @@ export function offeredDetachments(loaded: LoadedCatalogue, catalogueId: string)
   return (loaded.detachments.get(catalogueId)?.options ?? []).filter((option) => !offer?.refusedDetachments.has(option.id))
 }
 
-function recordedDetachments(loaded: LoadedCatalogue, vs: VsCurrent, catalogueId: string) {
+/**
+ * A current book's Detachments from VS Data's records (`offeredDetachments`), named as `loaded.detachments` names them where
+ * it holds them, else by the record; a catalogue with no BSData books takes its Detachments from it (`vsOnlyBooks`).
+ */
+export function recordedDetachments(loaded: Pick<LoadedCatalogue, 'detachments'>, vs: VsCurrent, catalogueId: string) {
   // Names stay the catalogue's until the switch: a record's spelling can differ, and pages, links, search and battles
   // still find a Detachment by the name lists were built with (P12 adds the aliases a rename needs).
   const catalogue = new Map((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => [option.id, option]))

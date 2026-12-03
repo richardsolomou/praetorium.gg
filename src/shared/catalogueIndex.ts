@@ -8,10 +8,11 @@ import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { MfmIndex } from './mfm'
 import type { VsRosterData } from './vsDataLegality'
+import { vsCurrentOf } from './vsCurrent'
+import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
 import type { TextFacts } from '../core/textFacts'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
-import rawDetachmentNames from '../../catalogue/legacy-ids/detachment-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
 type DetachmentOption = { id: string; name: string; disposition: string | null }
@@ -68,40 +69,27 @@ export function catalogueFromIndex(
     ...(vsRoster ? { vsRoster } : {}),
   }
 }
-type Records = VsRosterData['construction']['definitions']
-const factionData = (records: Records, id: string) =>
-  records.faction?.[id]?.data as { parent?: string; excludedDetachments?: readonly string[] } | undefined
 const bookNames = rawBookNames.names as Record<string, readonly string[]>
-const detachmentNames = rawDetachmentNames.names as Record<string, readonly string[]>
 
 /**
  * A rules version's books and their Detachments read from VS Data alone, in the shapes the catalogue gives them, for a
  * catalogue that holds no BSData books. Its books are those the frozen book map files under a VS Data faction that BSData
  * last named under their own ID (a retired book is named only under the rules version that held it), each by that name.
- * A book's Detachments are those the frozen map files under its faction or the faction it is part of (`parent`), less
- * those VS Data excludes, each by its frozen name, with the force disposition VS Data gives it. Each Detachment keeps the
- * ID a saved list holds it by; a book holds no wrapper to select one through.
+ * A book's Detachments are those VS Data's records give it, as setup offers a current book's (`recordedDetachments`):
+ * each by the ID a saved list holds it by, with the record's first force disposition; a book holds no wrapper to select
+ * one through.
  */
 export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'factions' | 'detachments'> {
   const records = vsRoster.construction.definitions
   const units = Object.values(records.unit ?? {})
+  const vs = vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? '')
+  const none = { detachments: new Map<string, DetachmentOptions>() }
   const detachments = new Map<string, DetachmentOptions>()
   const factions: LoadedCatalogue['factions'] = []
   for (const [id, faction] of Object.entries(vsRoster.books)) {
     const name = bookNames[id]?.at(-1)
     if (id.includes('~') || !name || !records.faction?.[faction]) continue
-    const chain: string[] = []
-    for (let at: string | undefined = faction; at && !chain.includes(at); at = factionData(records, at)?.parent) chain.push(at)
-    const excluded = new Set(chain.flatMap((at) => factionData(records, at)?.excludedDetachments ?? []))
-    const options = Object.entries(vsRoster.detachments)
-      .flatMap(([option, detachment]) => {
-        const named = detachmentNames[option]?.at(-1)
-        const of = (records.detachment?.[detachment]?.data as { faction?: string } | undefined)?.faction
-        return !option.includes('~') && named && of && chain.includes(of) && !excluded.has(detachment)
-          ? [{ id: option, name: named, disposition: vsDisposition(vsRoster, option, null) }]
-          : []
-      })
-      .toSorted((left, right) => compareText(left.name, right.name))
+    const options = recordedDetachments(none, vs, id) ?? []
     if (options.length) detachments.set(id, { wrapperId: '', groupId: '', options })
     const datasheets = units.filter((unit) => (unit.data as { faction?: string }).faction === faction).length
     factions.push({ id, name, references: [{ id, name, datasheets, detachments: options.length }] })
