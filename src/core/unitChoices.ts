@@ -148,7 +148,8 @@ export type UnitToggle = { key: string; name: string; selected: boolean; require
 export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]) =>
   toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)
 
-export type ChoiceOptions = EvaluateOptions & { depth?: number }
+/** `vsUnits` are the list's other units as VS Data picks, for a VS pick's Warlord read beside them. */
+export type ChoiceOptions = EvaluateOptions & { depth?: number; vsUnits?: VsRoster['units'] }
 
 const MODEL_COUNT = /^\d+\s+models?$/i
 const CACHE_LIMIT = 4096
@@ -1080,7 +1081,10 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
   if (!models.some((id) => granted.has(id)) && (!able || !character || allied || !own.includes(unit.data.faction))) return []
-  const must = models.some((id) => required.has(id)) || definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
+  // A model that must be the Warlord yields it to another unit already holding it, as one of two such models must.
+  const held = roster.units.some((other) => other.warlord !== undefined && !models.includes(other.warlord))
+  const flagged = !held && definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
+  const must = models.some((id) => required.has(id)) || flagged
   return [{ key: warlord, name: 'Warlord', selected: picked.warlord !== undefined, ...(must ? { required: true as const } : {}) }]
 }
 

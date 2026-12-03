@@ -158,7 +158,14 @@ function rosterForces(
     if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
     const others = warlords.filter((selection) => selection !== unit.selection)
     if (!others.length) continue
-    const context = { primaryCatalogueId: data.catalogueId, mustering: true, roster: [...roster, ...others] }
+    const context = {
+      primaryCatalogueId: data.catalogueId,
+      mustering: true,
+      roster: [...roster, ...others],
+      vsUnits: picked
+        .filter((other) => other !== unit && hasWarlordToggle(other.toggles))
+        .flatMap((other) => (other.vs ? [other.vs.unit] : [])),
+    }
     const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
       if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
