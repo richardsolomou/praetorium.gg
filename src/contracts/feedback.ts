@@ -94,7 +94,7 @@ export const messagePreview = (content: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** The SDK cuts any string property at 65,535 characters; the message is sent twice, well inside the 1 MB event limit. */
+/** The longest automatic import report the email accepts; the report cuts its input to fit. */
 export const IMPORT_REPORT_MAX_LENGTH = 60_000
 
 export const FEEDBACK_SCREENSHOT_MAX_BYTES = 5_000_000
@@ -109,7 +109,7 @@ export const feedbackScreenshotPath = (id: string) => `/api/feedback-screenshots
 
 const link = z.url({ protocol: /^https?$/ }).max(2000)
 
-/** What the client knows about an automatic import report; who sent it comes from the server's session. */
+/** What the administrators' email carries of an automatic import report; who sent it comes from the server's session. */
 export const feedbackEmailSchema = z.object({
   message: z.string().trim().min(1).max(IMPORT_REPORT_MAX_LENGTH),
   pageUrl: link,
@@ -119,3 +119,13 @@ export const feedbackEmailSchema = z.object({
     .optional(),
 })
 export type FeedbackEmailInput = z.infer<typeof feedbackEmailSchema>
+
+export const IMPORT_FAILURE_REASONS = ['request', 'catalogue_unmatched', 'review_required'] as const
+
+/** What the client knows about an automatic import report. */
+export const importReportSchema = feedbackEmailSchema.extend({
+  reason: z.enum(IMPORT_FAILURE_REASONS),
+  /** What could not be matched or placed, which groups reports of the same gap into one error tracking issue. */
+  entries: z.array(z.string().trim().min(1).max(300)).max(100),
+})
+export type ImportReportInput = z.infer<typeof importReportSchema>

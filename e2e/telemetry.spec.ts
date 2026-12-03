@@ -132,6 +132,12 @@ test('each failed import reports only its reason and format, and a matched impor
   page,
 }) => {
   const events = await openRostersToImport(page, 'Import analytics')
+  // The automatic report goes to the administrators by email, never to analytics.
+  const reports: string[] = []
+  page.on('request', (request) => {
+    const body = request.postData()
+    if (request.url().includes('/_serverFn/') && body?.includes('Automatic report:')) reports.push(body)
+  })
   const dialog = page.getByRole('dialog', { name: 'Import roster', exact: true })
   /** Submits `text` from a fresh import dialog, recording only the events it reports. */
   const importText = async (text: string) => {
@@ -155,19 +161,14 @@ test('each failed import reports only its reason and format, and a matched impor
         name: 'roster_import_failed',
         properties: { reason: 'catalogue_unmatched', input: 'text', format: 'unrecognized' },
       },
-      {
-        name: 'survey sent',
-        properties: expect.objectContaining({
-          $survey_id: '01a14042-306c-0000-f070-c4fc0aadccf2',
-          '$survey_response_38c2962f-d6ad-4daf-95b9-1a7b540d24ed': 'Problem',
-          automatic: true,
-          source: 'import_failure',
-        }),
-      },
     ])
-  expect(events.at(-1)!.properties['$survey_response_1e9261de-1a9e-4465-b2a6-cc43acd873f4']).toMatch(
-    /^Automatic report: roster import failed \(no faction matched\) from pasted text\.\n[\s\S]*\nInput:\nprivate unmatched roster$/,
-  )
+  await expect
+    .poll(() => reports)
+    .toEqual([
+      expect.stringMatching(
+        /Automatic report: roster import failed \(no faction matched\) from pasted text\.[\s\S]*private unmatched roster/,
+      ),
+    ])
 
   // A New Recruit link that cannot be opened asks for the exported text and reports no list contents.
   await importText('https://www.newrecruit.eu/app/list/AbC123xyz')
