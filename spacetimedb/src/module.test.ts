@@ -864,6 +864,64 @@ describe('calendar feeds', () => {
   })
 })
 
+describe('frozen armies', () => {
+  const FROZEN = {
+    faction: { id: 'mfm-1-5~cat', slug: 'death-guard', name: 'Death Guard', displayName: 'Death Guard', icon: null, detachments: [] },
+    stratagems: [{ key: 'death-guard.flyblown-host.cloud', name: 'Cloud', cp: 1, limit: 'phase', type: 'Battle Tactic', core: false }],
+    keywordRules: [],
+    dataslate: null,
+  }
+  const army = {
+    kind: 'attach-roster',
+    roster: {
+      name: 'Death Guard',
+      text: 'Plague Marines',
+      built: { catalogueId: 'mfm-1-5~cat', revision: 'rev', limit: 2000, detachment: null, disposition: null, units: [] },
+    },
+  }
+  function setup(initialCommands: unknown[] = [army]) {
+    const host = harness()
+    module.createBattle(host.procedure(host.operator), {
+      payload: JSON.stringify({
+        id: 'battle',
+        token: 'battle-token',
+        userId: 'host',
+        allyIds: [],
+        opponentIds: ['opponent'],
+        initialCommands,
+        now: NOW,
+      }),
+    })
+    const freeze = (frozenRules: unknown = FROZEN) =>
+      JSON.parse(
+        module.freezeArmyRules(host.procedure(host.operator), { battleId: 'battle', seq: 1, frozenRules: JSON.stringify(frozenRules) }),
+      ) as {
+        changed: boolean
+      }
+    const stored = () =>
+      JSON.parse(host.call(host.operator, (ctx) => ctx.db.commands.key.find(JSON.stringify(['battle', 1]))!.body)) as typeof army
+    return { freeze, stored }
+  }
+
+  it('keeps the frozen rules on the army its battle fielded', () => {
+    const battle = setup()
+    battle.freeze()
+    expect(battle.stored().roster).toMatchObject({ frozenRules: FROZEN })
+  })
+
+  it('leaves an army already frozen as it was', () => {
+    const battle = setup()
+    battle.freeze()
+    expect(battle.freeze({ ...FROZEN, dataslate: 'later' }).changed).toBe(false)
+  })
+
+  it('refuses frozen rules a player sends with their army', () => {
+    expect(() => setup([{ ...army, roster: { ...army.roster, frozenRules: FROZEN } }])).toThrow(
+      'only a retiring rules version freezes an army',
+    )
+  })
+})
+
 describe('group battles', () => {
   function setup(members: string[], initialCommands: unknown[] = []) {
     const host = harness()

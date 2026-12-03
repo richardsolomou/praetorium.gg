@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import { frozenArmyRulesSchema } from '../core/commands'
+import { frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
+
+type Arguments = Parameters<typeof frozenArmyRules>
+const faction = {
+  id: 'mfm-1-5~cat',
+  slug: 'death-guard',
+  name: 'Death Guard',
+  displayName: 'Death Guard',
+  icon: null,
+  edition: { id: 'mfm-1-5', name: 'MFM 1.5', description: 'version words', status: 'retired' },
+  armyRules: [{ name: 'Nurgle’s Gift', description: 'army words' }],
+  detachments: [
+    {
+      id: 'd1',
+      slug: 'flyblown-host',
+      name: 'Flyblown Host',
+      points: null,
+      dispositions: [],
+      exclusiveWith: [],
+      vsDataId: 'death-guard.flyblown-host',
+    },
+  ],
+} as unknown as Arguments[0]
+const cloud = { key: 'death-guard.flyblown-host.cloud', name: 'Cloud', cp: 1, limit: 'phase' as const }
+const reroll = { key: 'gdc-reroll', name: 'Command Re-roll', cp: 1, limit: 'phase' as const }
+const selected: Arguments[1] = {
+  dataslate: null,
+  stratagems: [cloud],
+  core: [reroll],
+  written: [{ key: cloud.key, type: 'Battle Tactic', description: 'card words' }],
+  keywordRules: [{ name: 'Contagion', description: 'keyword words' }],
+}
+const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selected))
+
+it('keeps no words of any rule', () => {
+  expect(JSON.stringify(frozen)).not.toMatch(/words/)
+})
+
+it('names a Stratagem by its VS Data ID only where its card was found', () => {
+  expect(frozen.stratagems.map((stratagem) => stratagem.vsDataId)).toEqual([cloud.key, undefined])
+})
+
+it('reads a frozen army’s core Stratagems apart from its Detachment’s', () => {
+  expect(frozenDetachmentRules(frozen).core).toEqual([reroll])
+})
