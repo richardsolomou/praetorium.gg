@@ -347,8 +347,8 @@ function unitPointsOf(
   catalogued: ReadonlyMap<Selection, number>,
 ) {
   const points = new Map<number, number>()
-  // The VS Data unit each pick VS Data's calculation charged, whose prices its options then show.
-  const charged = new Map<number, VsChargedPick>()
+  // The VS Data unit each pick VS Data's calculation charged, as which copy, whose prices its options then show.
+  const charged = new Map<number, { pick: VsChargedPick; copy: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -368,7 +368,7 @@ function unitPointsOf(
     }
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
     const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
-    if (vsData?.charged) charged.set(unit.key, vsData.charged)
+    if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy })
     // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
@@ -901,6 +901,26 @@ function calculateRoster(
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  // What a VS-charged pick is charged with its choices as given, built and priced as `unitPointsOf` prices it, so an
+  // option no priced item resolves shows what choosing it moves the charge by (`optionPoints`). Each choice's price
+  // without it is asked once, and only for such options.
+  const chargedAs = (key: number, choices: Record<string, string>) => {
+    const saved = data.units[key]
+    const was = charged.get(key)
+    if (!saved || !was) return null
+    const built = buildPick(loaded, { ...saved, choices }, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    if (!built || built.vs) return null
+    return vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, mfmDetachments, built, was.copy)?.points ?? null
+  }
+  const chargedWithout = new Map<string, number | null>()
+  const marginalCharge = (key: number, choiceKey: string, optionId: string) => () => {
+    const { [choiceKey]: _held, ...others } = data.units[key]?.choices ?? {}
+    const memo = `${key}\u0000${choiceKey}`
+    if (!chargedWithout.has(memo)) chargedWithout.set(memo, chargedAs(key, others))
+    const without = chargedWithout.get(memo) ?? null
+    const taken = without === null ? null : chargedAs(key, { ...others, [choiceKey]: optionId })
+    return taken === null || without === null ? null : taken - without
+  }
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
@@ -1297,7 +1317,7 @@ function calculateRoster(
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const shown = optionPoints(
             loaded.index,
-            charged.get(unit.key),
+            charged.get(unit.key)?.pick,
             data.detachmentIds,
             mfmDetachments,
             mfmUnit,
@@ -1305,6 +1325,7 @@ function calculateRoster(
             option,
             ownPieces,
             option.count,
+            marginalCharge(unit.key, choice.key, option.id),
           )
           const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced

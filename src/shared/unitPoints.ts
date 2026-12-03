@@ -231,9 +231,11 @@ export function vsDataUnitPrice(
  * What one option of a catalogue pick costs as the builder shows it, `selectedCount` of it taken, read from the source
  * the pick is charged by. A pick `charged` by VS Data (`vsDataUnitPrice`) shows VS Data's price by ID, as
  * `currentVsUnitPoints` adds it: an Enhancement or upgrade at its filed record's price, else at the price its
- * Detachment lists by name, else at its catalogue option's (null); an item option at what its pieces add to the charge
- * (`vsItemOptionPoints`), 0 where they add nothing, and a model or size option at its catalogue price. Any other pick, its total moved by `mfmOptionAdjustment`, shows the
- * field manual's shape by name (`mfmOptionPoints`). Null where nothing prices it, so the catalogue's price stands.
+ * Detachment lists by name, else at its catalogue option's (null); an item option at what its priced pieces add to the
+ * charge (`vsItemOptionPoints`); any other option at its `marginal` charge, the pick's charged price with it chosen less
+ * without it, as a unit size moves the cost row and an item VS Data doesn't price adds nothing. Any other pick, its
+ * total moved by `mfmOptionAdjustment`, shows the field manual's shape by name (`mfmOptionPoints`). Null where nothing
+ * prices it, so the catalogue's price stands.
  */
 export function optionPoints(
   index: LoadedCatalogue['index'],
@@ -245,11 +247,12 @@ export function optionPoints(
   option: { id: string; name: string },
   pieces: readonly { name: string; count: number }[],
   selectedCount: number,
+  marginal: () => number | null,
 ) {
   if (!charged) return mfmOptionPoints(detachments, mfmUnit, choiceName, option.name, pieces, selectedCount)
   if (/enhancement|upgrade/i.test(choiceName))
     return filedEnhancement(charged, detachmentIds, option.id)?.points ?? specialPoints(detachments, option.name)
-  return vsItemOptionPoints(charged, index, option, pieces, selectedCount || 1)
+  return vsItemOptionPoints(charged, index, option, pieces, selectedCount || 1) ?? marginal()
 }
 
 type PriceRequest = {
@@ -317,10 +320,10 @@ function itemPrice(pick: CurrentVsPick, items: readonly { id: string; name: stri
 /**
  * An item option's price shown for one of `selectedCount` taken, as the charge adds it (`currentVsUnitPoints`): each
  * piece it holds that VS Data prices on the unit, matched by name as the charge carries it, or, where it holds none and
- * is itself a piece of wargear (`isWargearEntry`), the option under its own name. A piece VS Data doesn't price, or whose
- * price isn't settled, adds nothing to the charge, so it shows nothing; nor does an item the option only grants in its
- * rules text, which the charge never reads. An option that is no wargear, as a model or a unit size, changes the charge
- * by its size rather than an item, so it keeps its catalogue price (null).
+ * is itself a piece of wargear (`isWargearEntry`), the option under its own name. Undefined where no piece it holds has a
+ * VS Data price, as a model, a unit size or an item VS Data doesn't price, which the charge moves, if at all, by more
+ * than an item: `optionPoints` shows those at their marginal charge. An item the option only grants in its rules text
+ * is never read, as the charge never reads it.
  */
 function vsItemOptionPoints(
   pick: CurrentVsPick,
@@ -333,10 +336,13 @@ function vsItemOptionPoints(
     ? pieces
     : isWargearEntry(index.definitions.get(option.id), index)
       ? [{ name: option.name, count: selectedCount }]
-      : null
-  if (!held) return null
+      : []
   const items = pricedItems(pick)
-  return held.reduce((total, piece) => total + ((itemPrice(pick, items, piece.name) ?? 0) * piece.count) / selectedCount, 0)
+  const priced = held.flatMap((piece) => {
+    const price = itemPrice(pick, items, piece.name)
+    return price === null ? [] : [(price * piece.count) / selectedCount]
+  })
+  return priced.length ? priced.reduce((total, price) => total + price, 0) : undefined
 }
 
 /** The Enhancement and upgrade options a catalogue pick takes, each as many times as it takes it. */

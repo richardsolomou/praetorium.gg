@@ -28,7 +28,7 @@ export function isWargearEntry(definition: Definition | undefined, index: Catalo
   // option, for example; taking the orb must not turn the weapon into a heading.
   const described = Boolean(target.profiles?.length || target.infoLinks?.some((link) => link.type === 'profile'))
   const name = target.name ?? definition.name
-  return (described || childrenOf(definition, index).length === 0) && Boolean(name) && !isRosterToggle(name!)
+  return (described || childrenOf(definition, index).length === 0) && Boolean(name) && !isRosterToggle(name)
 }
 
 export function wargearOf(selection: Selection, index: CatalogueIndex, carriers = 1): Wargear[] {
