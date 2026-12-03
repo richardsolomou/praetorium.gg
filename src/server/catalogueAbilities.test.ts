@@ -1046,6 +1046,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const rage = 'host.spawn.rage'
   const field = 'host.jet.field'
   const vanes = 'host.blade.vanes'
+  const bladeVanes = 'host.tombs.vanes'
+  const ankh = 'host.lord.ankh'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
     name,
@@ -1114,6 +1116,34 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
       },
       {
+        id: 'tombs',
+        name: 'Tombs',
+        type: 'unit',
+        profiles: [
+          {
+            id: 'tombs-line',
+            name: 'Tomb Blade',
+            typeName: 'Unit',
+            characteristics: [
+              { name: 'M', typeId: 'm', $text: '12"' },
+              { name: 'Sv', typeId: 'sv', $text: '4+' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'lord',
+        name: 'Lord',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('lord-model', 'Lord', [
+            weaponOf('lord-blade', 'Lord blade', 'Melee Weapons', '', '4'),
+            // A weapon the lord could take in place of its blade, which the pick does not hold.
+            weaponOf('lord-scythe', 'Scythe', 'Melee Weapons', '', '3'),
+          ]),
+        ],
+      },
+      {
         id: 'blade',
         name: 'Blade',
         type: 'unit',
@@ -1177,6 +1207,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
+              'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
               'host.blade': record('Blade', { faction: 'host', keywords: [], sizes: [1] }),
               'host.jet': record('Jet', { faction: 'host', keywords: [], sizes: [1] }),
               'host.spawn': record('Spawn', { faction: 'host', keywords: [], sizes: [1], abilities: [rage] }),
@@ -1186,6 +1218,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
+              'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
               'host.blade.blade': record('Blade', { unit: 'host.blade', min: 1, max: 1, wargear: { [vanes]: 1 } }),
               'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: { [field]: 1 } }),
               'host.spawn.spawn': record('Spawn', { unit: 'host.spawn', min: 1, max: 1, wargear: {} }),
@@ -1199,8 +1233,16 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               [mistshield]: record('Mistshield', { rules: [mistshield] }),
               [field]: record('Force Field', { rules: [field] }),
               [vanes]: record('Shieldvanes', { rules: [vanes] }),
+              [bladeVanes]: record('Shieldvanes', { rules: [bladeVanes] }),
             },
             'roster-option': {
+              'host.tombs.vanes-option': record('Shieldvanes', {
+                unit: 'host.tombs',
+                carrier: 'host.tombs.blade',
+                choices: [bladeVanes],
+                choose: { min: 0, max: 3 },
+                per: 'unit',
+              }),
               'host.squad.icon-option': record('Icon', {
                 unit: 'host.squad',
                 carrier: 'host.squad.marine',
@@ -1222,6 +1264,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             spawn: 'host.spawn',
             jet: 'host.jet',
             blade: 'host.blade',
+            tombs: 'host.tombs',
+            lord: 'host.lord',
           },
           enhancements: {},
         },
@@ -1251,6 +1295,48 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           },
         },
         [`ability:${field}`]: { invulnerableSave: '5+' },
+        // As VS Data's effect blocks state them: what only the bearer of each gains.
+        [`ability:${bladeVanes}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, save: 3 }] }],
+                default: 1,
+                shown: {
+                  choices: [
+                    {
+                      conditions: [],
+                      effects: [
+                        { role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, save: 3 },
+                        { role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, unitStat: { kind: 'movement', set: 8 } },
+                      ],
+                    },
+                  ],
+                  default: 1,
+                },
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
+        [`ability:${ankh}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              {
+                choices: [
+                  {
+                    conditions: [],
+                    effects: [{ role: 'attacker', attacks: ['melee'], bearerOnly: true, characteristic: { name: 'attacks', add: 2 } }],
+                  },
+                ],
+                default: 1,
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
         // As VS Data's effect blocks state it: a Save the rule always sets on its own unit.
         [`ability:${vanes}`]: textFactsOfVsData({
           combat: {
@@ -1303,6 +1389,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [rage]: 'Relentless Rage',
           [field]: 'Force Field',
           [vanes]: 'Shieldvanes',
+          [bladeVanes]: 'Shieldvanes',
+          [ankh]: 'Destroyer Ankh',
         },
       },
     },
@@ -1378,6 +1466,29 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     expect(
       profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince, { forCombat: true })?.[0],
     ).toEqual(['Prince', 'T 6']))
+
+  it('prints the changes a piece only one of a line’s models carries makes on a line of its own', () =>
+    expect(
+      profilesOf('tombs', { models: { 'host.tombs.blade': 3 }, options: { 'host.tombs.vanes-option': { [bladeVanes]: 1 } } }, [
+        { id: 'tombs' },
+      ]),
+    ).toEqual([
+      ['Tomb Blade', 'M 12", Sv 4+'],
+      ['Tomb Blade (Shieldvanes)', 'M 8", Sv 3+'],
+    ]))
+
+  it('changes a weapon the bearer of an Enhancement could take as well as the one it holds', () =>
+    expect(
+      profilesOf(
+        'lord',
+        { models: { 'host.lord.lord': 1 }, enhancement: ankh },
+        [{ id: 'lord', selections: [{ id: 'lord-model', selections: [{ id: 'lord-blade' }] }] }],
+        { everyWeapon: true },
+      )?.slice(1),
+    ).toEqual([
+      ['Lord blade', 'Range Melee, A 6, S 4'],
+      ['Scythe', 'Range Melee, A 5, S 4'],
+    ]))
 
   it('sets the Save its carried wargear shows', () =>
     expect(profilesOf('blade', { models: { 'host.blade.blade': 1 } }, [{ id: 'blade' }])).toEqual([['Blade', 'Sv 3+']]))
