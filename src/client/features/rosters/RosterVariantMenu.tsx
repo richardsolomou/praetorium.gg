@@ -98,6 +98,9 @@ export function RosterVariantMenu({
                 ) : !comparison && status === 'loading' ? (
                   // Holds the line the read fills, so no row moves under a tap as it lands.
                   <Skeleton className="mt-1 h-4 w-3/4" />
+                ) : status !== 'offline' ? (
+                  // A failed read, or a list past those the read chose, keeps the placeholder's room for the same reason.
+                  <span aria-hidden className="mt-1 block h-4" />
                 ) : null}
               </span>
             </DropdownMenuItem>
