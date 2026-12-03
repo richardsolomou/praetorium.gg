@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ComparedUnit } from '../../../core/variantComparison'
-import { type Comparison, type Member, rosterMarks, summaryOf } from './variantCompare'
+import { type Comparison, distinctLabels, type Member, rosterMarks, summaryOf } from './variantCompare'
 
 const unit = (position: number, models: number): ComparedUnit => ({
   models,
@@ -61,6 +61,17 @@ describe('what the panel says a list changes from the base', () => {
         units: 2,
         datasheet: 'Necron Warriors',
       },
+    ])
+  })
+})
+
+describe('what the editor calls each list of a group', () => {
+  it('tells apart lists whose names read alike, even one named like another with its place', () => {
+    expect(distinctLabels(['Base', 'Raid', 'Raid', 'Raid (Variant 2)'])).toEqual([
+      'Base',
+      'Raid (Variant 2) (Variant 2)',
+      'Raid (Variant 3)',
+      'Raid (Variant 2) (Variant 4)',
     ])
   })
 })

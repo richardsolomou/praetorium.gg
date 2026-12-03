@@ -21,6 +21,21 @@ export type Member = Comparison['members'][number]
 /** What a list is called in its group: the base, or a variant by its place. */
 export const memberLabel = (index: number) => (index ? `Variant ${index + 1}` : 'Base')
 
+/**
+ * A name two lists share also gives each one's place, again until no two read alike, since a list may itself be named like
+ * another's label with its place, so the picker never offers two lists alike.
+ */
+export function distinctLabels(names: readonly string[]) {
+  let labels = [...names]
+  for (let pass = 0; pass < names.length; pass++) {
+    const seen = new Map<string, number>()
+    for (const label of labels) seen.set(label, (seen.get(label) ?? 0) + 1)
+    if (labels.every((label) => seen.get(label) === 1)) break
+    labels = labels.map((label, index) => (seen.get(label)! > 1 ? `${label} (${memberLabel(index)})` : label))
+  }
+  return labels
+}
+
 const labelled = new WeakMap<readonly RosterVariant[], string[]>()
 
 /**
@@ -31,8 +46,7 @@ export function variantLabels(group: readonly RosterVariant[]) {
   let labels = labelled.get(group)
   if (!labels) {
     const named = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
-    // A name two lists share also gives each one's place, so the picker never offers two lists alike.
-    labels = named.map((label, index) => (named.indexOf(label) === named.lastIndexOf(label) ? label : `${label} (${memberLabel(index)})`))
+    labels = distinctLabels(named)
     labelled.set(group, labels)
   }
   return labels

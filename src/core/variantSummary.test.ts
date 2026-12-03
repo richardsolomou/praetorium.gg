@@ -12,6 +12,12 @@ describe('the summary a variant row shows', () => {
     expect(shownSummary(parts)).toEqual(parts)
   })
 
+  it('names a datasheet once however many parts it changes in', () => {
+    const squad = (models: string): SummaryPart => ({ tone: 'changed', text: `Immortals ${models}`, units: 1, datasheet: 'Immortals' })
+    const parts = [added('Lychguard'), removed('Wraiths'), squad('5 → 10 models'), squad('5 → 6 models')]
+    expect(shownSummary(parts)).toBe(parts)
+  })
+
   it('counts the units of a bigger rewrite by tone, still naming its setup', () => {
     const parts = [
       setup,
