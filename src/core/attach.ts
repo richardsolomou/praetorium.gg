@@ -685,8 +685,15 @@ function findAttachment(definition: Definition, index: CatalogueIndex): Attachme
 /**
  * Who a Leader or Support ability says its model can join, as its words list them. An upgrade's claim `replaces` the
  * list its bearer's datasheet gives rather than adding to it, and counts only for a bearer matching `bearerKeywords`.
+ * `kind` is the role a VS Data fact gives it, where the rule says so rather than its title.
  */
-export type AttachmentClaim = { names: string[]; requiresLeader?: true; replaces?: true; bearerKeywords?: string[] }
+export type AttachmentClaim = {
+  names: string[]
+  requiresLeader?: true
+  replaces?: true
+  bearerKeywords?: string[]
+  kind?: Attachment['kind']
+}
 
 export function attachmentClaim(text: string): AttachmentClaim | null {
   const claim = CLAIM.exec(text)
