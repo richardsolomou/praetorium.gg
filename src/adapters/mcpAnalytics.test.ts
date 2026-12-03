@@ -58,6 +58,10 @@ it('drops non-MCP events', () => {
   expect(privateMcpEvent(event('$exception'), tools)).toBeNull()
 })
 
+it('drops the list events nothing reads', () => {
+  expect([privateMcpEvent(event('$mcp_tools_list'), tools), privateMcpEvent(event('$mcp_resources_list'), tools)]).toEqual([null, null])
+})
+
 it('reports a failure no tool declared as internal rather than the error class', () => {
   const failure = event('$mcp_tool_call')
   Object.assign(failure.properties, { $mcp_is_error: true, $mcp_error_type: 'TypeError', $mcp_error_message: 'x is undefined' })
