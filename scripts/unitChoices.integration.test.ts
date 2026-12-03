@@ -2,19 +2,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { nameOf } from '../src/core/catalogue'
-import { buildUnit } from '../src/core/roster'
+import { buildUnit, type RosterPick } from '../src/core/roster'
 import { wargearOf } from '../src/core/wargear'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { vsShellIn, vsShellSpreads, vsShellUnmapped } from '../src/shared/vsDataShell'
+import type { LoadedRules } from '../src/shared/rules'
+import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
+import { vsShellIn, vsShellUnmapped } from '../src/shared/vsDataShell'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options and size-bound wargear a datasheet builds with', () => {
   let loaded: LoadedCatalogue
+  let rules: LoadedRules
 
   beforeAll(() => {
-    ;({ catalogue: loaded } = sharedSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   const built = (factionName: string, datasheet: string, models?: number) => {
@@ -57,26 +61,74 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
     expect([3, 6].map(plasmacytes)).toEqual([1, 2])
   })
 
-  // The options map files no catalogue option for the Dreadknight's ranged wargear. A pick taking it beside a greathammer
-  // once armed the tree with neither, so readers of the tree saw Dreadfists; the greathammer arms it, the wargear is reported.
-  it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer beside wargear the options map doesn't file", () => {
-    const entryId = '3066-9274-c887-86b'
-    const unit = 'grey-knights.grand-master-in-nemesis-dreadknight'
-    const options = {
-      [`${unit}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${unit}.nemesis-daemon-greathammer`]: 1 },
-      [`${unit}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${unit}.heavy-incinerator-and-heavy-psycannon`]: 1 },
+  // The options map files no catalogue option for some of a VS pick's choices. The trees the simulator, grades and weapon
+  // counts read take every choice it does file; pricing and legality keep the catalogue's build until every choice maps.
+  describe('a VS pick taking a choice the options map files no catalogue option for', () => {
+    const vsPick = (entryId: string, unit: string, model: string, options: Record<string, Record<string, number>>, models = 1) => ({
+      entryId,
+      vs: { models: { [`${unit}.${model}`]: models }, options },
+    })
+    const loadoutOf = (catalogueId: string, pick: RosterPick) =>
+      wargearOf(buildRosterPick(loaded, catalogueId, [], pick)!.selection!, loaded.index).map((wargear) => wargear.name)
+    const dreadknight = 'grey-knights.grand-master-in-nemesis-dreadknight'
+    const defiler = 'chaos-space-marines.defiler'
+    const defilerTaking = (options: Record<string, Record<string, number>>, models = 1) =>
+      vsPick('429b-856c-7cb8-f6a2', defiler, 'defiler', options, models)
+    const lascannonAndElectroscourge = {
+      [`${defiler}.defiler-heavy-missile-launcher`]: { [`${defiler}.hades-lascannon`]: 1 },
+      [`${defiler}.defiler-heavy-baleflamer`]: { [`${defiler}.electroscourge`]: 1 },
     }
-    const shell = vsShellIn(loaded, entryId)
-    const spreads = vsShellSpreads(shell, options)
-    const tree = buildUnit(entryId, loaded.index, undefined, {}, { ...(spreads ? { spreads } : {}) })!
-    expect({
-      wargear: wargearOf(tree.selection, loaded.index).map((wargear) => wargear.name),
-      unmapped: vsShellUnmapped(shell, options),
-    }).toEqual({
-      wargear: ['Nemesis daemon greathammer'],
-      unmapped: [
-        { option: `${unit}.grand-master-in-nemesis-dreadknight-wargear`, choice: `${unit}.heavy-incinerator-and-heavy-psycannon` },
-      ],
+
+    it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer, and reports the wargear the map doesn't file", () => {
+      const options = {
+        [`${dreadknight}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${dreadknight}.nemesis-daemon-greathammer`]: 1 },
+        [`${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${dreadknight}.heavy-incinerator-and-heavy-psycannon`]: 1 },
+      }
+      expect({
+        wargear: loadoutOf(
+          '50c4-3e83-fe54-97c4',
+          vsPick('3066-9274-c887-86b', dreadknight, 'grand-master-in-nemesis-dreadknight', options),
+        ),
+        unmapped: vsShellUnmapped(vsShellIn(loaded, '3066-9274-c887-86b'), options),
+      }).toEqual({
+        wargear: ['Nemesis daemon greathammer'],
+        unmapped: [
+          {
+            option: `${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`,
+            choice: `${dreadknight}.heavy-incinerator-and-heavy-psycannon`,
+          },
+        ],
+      })
+    })
+
+    // The Electroscourge replaces the heavy baleflamer; with no catalogue option for it, the slot stays empty rather than
+    // arming the baleflamer the pick gave up.
+    it('leaves a Defiler no heavy baleflamer where its pick replaces it by an Electroscourge the map does not file', () => {
+      expect(loadoutOf('c8da-e875-58f7-f6d6', defilerTaking(lascannonAndElectroscourge)).toSorted()).toEqual([
+        'Excruciator cannon',
+        'Hades battle cannon',
+        'Hades lascannon',
+        'Shearing claws',
+      ])
+    })
+
+    // At a size VS Data does not price, a Defiler is priced by its catalogue tree, which arms none of the pick's choices
+    // while one of them has no catalogue option: the Hades lascannon it takes is not charged there.
+    it("prices a Defiler VS Data can't price by the catalogue's build of it, without the choices of a partly filed pick", () => {
+      const pointsOf = (options: Record<string, Record<string, number>>) =>
+        calculateRosterPrice(
+          savedRosterPriceInput({
+            catalogueId: 'c8da-e875-58f7-f6d6',
+            detachmentIds: [],
+            disposition: null,
+            limit: 2000,
+            picks: [defilerTaking(options, 2)],
+            waivedRules: [],
+          }),
+          loaded,
+          rules,
+        )?.units[0]?.points
+      expect(pointsOf(lascannonAndElectroscourge)).toBe(pointsOf({}))
     })
   })
 })
