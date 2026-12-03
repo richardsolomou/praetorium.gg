@@ -5,7 +5,6 @@ import { rosterFolderChangeSchema } from '../core/rosterFolders'
 import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
-import { refuseArchivedRulesVersion } from './archivedRulesVersion'
 import { battlebaseCode } from './battlebase'
 import { importBattlebaseHistory, linkedBattlebaseAccount } from './battlebaseAccountImport'
 import { captureMutation, checkInSealedEventEntrant, inviteFriendToBattle } from './mutationTelemetry'
@@ -243,7 +242,6 @@ export const workflowAccountTools = {
     'Saves a named unit configuration using datasheet and choice ids from get_unit_options. Use a new UUID for a new configuration. Reusing an id keeps the first saved configuration. Use rename_unit_loadout to change its name.',
     forms.saveUnitLoadoutSchema,
     async (owner, data) => {
-      await refuseArchivedRulesVersion(data.catalogueId)
       await app().service.rosterService.saveUnitLoadout(owner, data)
       captureMutation(owner, 'unit_loadout_saved')
       return { id: data.id }
