@@ -37,6 +37,7 @@ export const definitions = vsDataDefinitions({
       }),
       'host.captain': record('Captain', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }),
       'host.primarch': record('Primarch', { faction: 'host', keywords: ['MONSTER', 'CHARACTER'], sizes: [1] }),
+      'host.regent': record('Regent', { faction: 'host', keywords: ['MONSTER', 'CHARACTER'], sizes: [1] }),
       // Two caps of one sword that share the rifle's swap, as a Space Marines Captain's do.
       'host.knight': record('Knight', {
         faction: 'host',
@@ -76,6 +77,13 @@ export const definitions = vsDataDefinitions({
       'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
       'host.primarch.primarch': record('Primarch', {
         unit: 'host.primarch',
+        min: 1,
+        max: 1,
+        wargear: { 'host.sword': 1 },
+        warlord: 'required',
+      }),
+      'host.regent.regent': record('Regent', {
+        unit: 'host.regent',
         min: 1,
         max: 1,
         wargear: { 'host.sword': 1 },
