@@ -92,7 +92,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     expect([
       attacking(aestred, rule, 'Hallowed mace', true).Keywords?.includes('Devastating Wounds'),
       attacking(aestred, rule, 'Hallowed mace', false).Keywords?.includes('Devastating Wounds') ?? false,
-      defaultSnapshot(combatantOf(aestred)).rules.some((active) => active.name === rule),
+      (defaultSnapshot(combatantOf(aestred)).rules ?? []).some((active) => active.name === rule),
     ]).toEqual([true, false, true])
   })
 
@@ -106,7 +106,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     expect([
       saves({}),
       saves(Object.fromEntries(flock.map((each) => [combatRuleKey(each), 0]))),
-      defaultSnapshot(combatantOf(commune)).rules.some((active) => active.name === 'Faithful Flock'),
+      (defaultSnapshot(combatantOf(commune)).rules ?? []).some((active) => active.name === 'Faithful Flock'),
     ]).toEqual([[5], [], true])
   })
 
