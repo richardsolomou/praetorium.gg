@@ -30,7 +30,7 @@ vi.mock('../app', () => ({
   app: () => ({
     email: mocks.email ? { send: mocks.send } : undefined,
     repository: { admins: mocks.admins },
-    telemetry: { posthog: { captureException: mocks.captureException } },
+    telemetry: { posthog: { captureExceptionImmediate: mocks.captureException } },
   }),
 }))
 vi.mock('../playerSession', () => ({
@@ -71,6 +71,7 @@ beforeEach(() => {
     { id: 'admin-2', email: 'two@example.com' },
   ])
   mocks.send.mockResolvedValue(undefined)
+  mocks.captureException.mockResolvedValue(undefined)
 })
 
 describe('sendImportReport', () => {

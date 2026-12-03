@@ -7,7 +7,7 @@ import {
   ticketSubject,
 } from '../../../contracts/feedback'
 import { version } from '../../../../package.json'
-import { importFailureReport } from './feedback'
+import { importFailureReport, importReportEntries } from './feedback'
 
 describe('feedbackTicketMessage', () => {
   it('follows the trimmed message with its kind and the running version', () => {
@@ -142,11 +142,34 @@ describe('importFailureReport', () => {
     )
   })
 
+  it('keeps room for the input when the importer echoes a huge unread line into the details', () => {
+    const unread = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
+    const sent = importFailureReport({
+      reason: 'review_required',
+      inputKind: 'text',
+      unknown: Array.from({ length: 200 }, () => ({ name: unread, reason: unread })),
+      unplaced: [],
+      input: '++ Orks ++',
+    })
+    expect(sent.endsWith('Input:\n++ Orks ++')).toBe(true)
+  })
+
   it('cuts a long input to fit the limit and says how many characters were left out', () => {
     const input = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
     const sent = report(input)
     const marker = /\n\[truncated (\d+) characters\]$/.exec(sent)!
     expect(sent.length).toBeLessThanOrEqual(IMPORT_REPORT_MAX_LENGTH)
     expect(marker.index + Number(marker[1])).toBe(report('').length + input.length)
+  })
+})
+
+describe('importReportEntries', () => {
+  it('names the same gap the same way wherever its units sit in the list', () => {
+    const gap = (at: number) =>
+      importReportEntries({
+        unknown: [{ name: 'Gretchin', reason: 'no such datasheet' }],
+        unplaced: [{ unit: `Boyz (entry ${at})`, choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
+      })
+    expect(gap(2)).toEqual(gap(3))
   })
 })

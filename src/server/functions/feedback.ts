@@ -53,7 +53,8 @@ export const sendImportReport = createServerFn({ method: 'POST' })
       if (limited) throw limited
       const sender = await currentUser()
       // A guest's report goes to the person the request context proves, never to an id the request body claims.
-      app().telemetry.posthog.captureException(new ImportReport(data.message), {
+      // Sent before answering, so a report past the email limit is in PostHog, or the caller hears it is not.
+      await app().telemetry.posthog.captureExceptionImmediate(new ImportReport(data.message), {
         ...(sender ? { distinctId: sender.id } : {}),
         level: 'warning',
         properties: {

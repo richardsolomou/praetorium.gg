@@ -6,6 +6,10 @@ const IMPORT_FAILURES = {
   review_required: 'roster import needed review',
 } as const
 const INPUT_KINDS = { text: 'pasted text', 'exchange-code': 'exchange code', 'newrecruit-link': 'a New Recruit share link' } as const
+// An importer echoes unread lines into names and reasons, so the details are bounded to leave room for the input itself.
+const DETAIL_LENGTH = 300
+const DETAIL_LINES = 50
+const clip = (text: string) => (text.length > DETAIL_LENGTH ? `${text.slice(0, DETAIL_LENGTH - 1)}…` : text)
 
 /** The report an import emails the administrators by itself, carrying the exact input so the failure can be reproduced. */
 export function importFailureReport({
@@ -27,8 +31,12 @@ export function importFailureReport({
     `Automatic report: ${IMPORT_FAILURES[reason]} from ${INPUT_KINDS[inputKind]}.`,
     ...(olderData ? [`Exported from app data v${olderData.exported}; Praetorium reads v${olderData.current}.`] : []),
     `Unmatched: ${unknown.length}. Units with unplaced choices: ${unplaced.length}.`,
-    ...unknown.map(({ name, reason: why }) => `- Could not match ${name}: ${why}`),
-    ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name, reason: why }) => `- ${unit}: could not place ${name}: ${why}`)),
+    ...detailLines([
+      ...unknown.map(({ name, reason: why }) => `- Could not match ${clip(name)}: ${clip(why)}`),
+      ...unplaced.flatMap(({ unit, choices }) =>
+        choices.map(({ name, reason: why }) => `- ${clip(unit)}: could not place ${clip(name)}: ${clip(why)}`),
+      ),
+    ]),
     '',
     'Input:',
     '',
@@ -40,12 +48,24 @@ export function importFailureReport({
   return `${report.slice(0, kept)}\n[truncated ${report.length - kept} characters]`
 }
 
+const detailLines = (lines: string[]) =>
+  lines.length > DETAIL_LINES ? [...lines.slice(0, DETAIL_LINES), `- and ${lines.length - DETAIL_LINES} more`] : lines
+
 /** What a report could not match or place, at most as many as the server takes, which groups repeats of one gap into one issue. */
 export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeof importFailureReport>[0], 'unknown' | 'unplaced'>) {
   const entries = [
     ...unknown.map(({ name }) => name),
     ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`)),
   ]
-  // Sorted before the cap, so the same gap keeps the same entries, and the same issue, in any order.
-  return [...new Set(entries.map((entry) => entry.trim().slice(0, 300)).filter(Boolean))].sort().slice(0, 100)
+  // Without roster positions, such as "Boyz (entry 3)", and sorted before the cap, so the same gap keeps the same entries,
+  // and the same issue, wherever its units sit in the list.
+  const gaps = entries
+    .map((entry) =>
+      entry
+        .replace(/\bentry \d+\b/g, 'entry')
+        .trim()
+        .slice(0, DETAIL_LENGTH),
+    )
+    .filter(Boolean)
+  return [...new Set(gaps)].sort().slice(0, 100)
 }
