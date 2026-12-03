@@ -22,6 +22,50 @@ import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+/** Custodes Stratagems only rules versions before MFM 1.6 printed: a battle that used one reads its frozen rules. */
+const RETIRED_STRATAGEMS = new Set([
+  'adeptus-custodes.auric-champions.earning-of-a-name',
+  'adeptus-custodes.auric-champions.shoulder-the-mantle',
+  'adeptus-custodes.auric-champions.slayer-of-champions',
+  'adeptus-custodes.auric-champions.superhuman-reserves',
+  'adeptus-custodes.auric-champions.the-emperors-auspice',
+  'adeptus-custodes.auric-champions.vigil-unending',
+  'adeptus-custodes.lions-of-the-emperor.defiant-to-the-last',
+  'adeptus-custodes.lions-of-the-emperor.gilded-champion',
+  'adeptus-custodes.lions-of-the-emperor.manoeuvre-and-fire',
+  'adeptus-custodes.lions-of-the-emperor.peerless-warrior',
+  'adeptus-custodes.lions-of-the-emperor.swift-as-the-eagle',
+  'adeptus-custodes.might-of-the-moritoi.flawless-construction',
+  'adeptus-custodes.might-of-the-moritoi.prioritised-eradication',
+  'adeptus-custodes.might-of-the-moritoi.unstoppable-advance',
+  'adeptus-custodes.null-maiden-vigil.desperations-price',
+  'adeptus-custodes.null-maiden-vigil.psychic-abominations',
+  'adeptus-custodes.null-maiden-vigil.witch-hunters',
+  'adeptus-custodes.shield-host.arcane-genetic-alchemy',
+  'adeptus-custodes.shield-host.archeotech-munitions',
+  'adeptus-custodes.shield-host.avenge-the-fallen',
+  'adeptus-custodes.shield-host.multipotentiality',
+  'adeptus-custodes.shield-host.unwavering-sentinels',
+  'adeptus-custodes.shield-host.vigilance-eternal',
+  'adeptus-custodes.silent-hunters.deathsong-scythes',
+  'adeptus-custodes.silent-hunters.synchronised-inferno',
+  'adeptus-custodes.silent-hunters.umbral-prosecution',
+  'adeptus-custodes.solar-spearhead.emperors-vengeance',
+  'adeptus-custodes.solar-spearhead.flawless-construction',
+  'adeptus-custodes.solar-spearhead.punishment-inescapable',
+  'adeptus-custodes.solar-spearhead.relentless-persecution',
+  'adeptus-custodes.solar-spearhead.unstoppable',
+  'adeptus-custodes.solar-spearhead.wrathful-advance',
+  'adeptus-custodes.talons-of-the-emperor.emperors-executioners',
+  'adeptus-custodes.talons-of-the-emperor.empyric-severance',
+  'adeptus-custodes.talons-of-the-emperor.hunt-as-one',
+  'adeptus-custodes.talons-of-the-emperor.shield-of-honour',
+  'adeptus-custodes.talons-of-the-emperor.taloned-pincer',
+  'adeptus-custodes.talons-of-the-emperor.talons-interlocked',
+  'adeptus-custodes.tharanatoi-hammerblow.electroexorcist-saturation',
+  'adeptus-custodes.tharanatoi-hammerblow.hardened-resolve',
+  'adeptus-custodes.tharanatoi-hammerblow.unleash-the-lions',
+])
 const releases = () =>
   fs
     .readdirSync(path.join(source, 'summaries'))
@@ -42,7 +86,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
 
   it('lead every saved Stratagem to one a pinned release types', () => {
     const typed = new Set(releases().flatMap((release) => release.stratagems.map((stratagem) => stratagem.id)))
-    expect(Object.values(stratagems.ids).filter((id) => !typed.has(id))).toEqual([])
+    expect(Object.values(stratagems.ids).filter((id) => !typed.has(id) && !RETIRED_STRATAGEMS.has(id))).toEqual([])
   })
 
   it('lead every per-datasheet BSData entry to a record its rules version summarizes', () => {

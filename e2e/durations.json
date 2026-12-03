@@ -333,7 +333,6 @@
   "offline-loading.spec.ts › an unopened rule from an older download stays readable throughout hosted revalidation": 5.3,
   "offline-loading.spec.ts › factions stay visible with an older native download": 13.4,
   "offline-work.spec.ts › a battle conflict awaiting review does not stop connected play": 14.3,
-  "offline-work.spec.ts › a roster on another rules version saves that version for offline edits": 29.7,
   "offline-work.spec.ts › a roster still waiting to sync opens in a new tab and a missing one shows not found": 5.8,
   "offline-work.spec.ts › an offline practice battle and its commands survive reopening and sync together": 24,
   "offline-work.spec.ts › conflicting roster edits stay saved and export before choosing the server version": 19.1,
