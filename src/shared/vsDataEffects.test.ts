@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, textFactsOfVsData } from './vsDataEffects'
+import { combatOfVsDataOrWords, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -32,6 +32,20 @@ it('reads a Stratagem’s Fight phase placement', () => {
   expect(Object.keys(facts.combat!.readings)).toEqual(['stratagem:1:0:melee'])
 })
 
+const leadership = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'leadership', set: 6 } }
+
+it('reads a characteristic a rule always sets on its own unit', () => {
+  const facts = textFactsOfVsData(
+    combat({ choices: [], default: 0, shown: { choices: [{ conditions: [], effects: [leadership] }], default: 1 } }),
+  )
+  expect(facts.characteristics).toEqual([{ kind: 'leadership', set: 6 }])
+})
+
+it('leaves a characteristic a condition changes to the simulator', () => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [{ kind: 'charged' }], effects: [leadership] }], default: 0 }))
+  expect(facts.characteristics).toBeUndefined()
+})
+
 it('names a choice by its conditions', () => {
   const facts = textFactsOfVsData(
     combat({ choices: [{ conditions: [{ kind: 'charged' }, { kind: 'within', inches: 6 }], effects: [reroll] }], default: 0 }),
@@ -43,6 +57,51 @@ it('reads a halved Attacks characteristic', () => {
   const halved = { role: 'attacker', attacks: ['ranged', 'melee'], characteristic: { name: 'attacks', divide: 2 } }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [halved] }], default: 1 }))
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.effects[0]!.characteristic).toEqual({ kind: 'attacks', divide: 2 })
+})
+
+/** Grants given under one of a rule's options, to units the player picks each battle round. */
+const optionGrants = {
+  abilities: [
+    {
+      ability: 'Stealth',
+      to: 'unit',
+      named: true,
+      option: 'Smoke Shells',
+      picked: { timing: { at: 'round-start', turn: 'any' } },
+      conditional: true,
+    },
+  ],
+  keywords: [
+    {
+      keyword: 'HALO OVERRIDE',
+      to: 'unit',
+      picked: { count: 2, timing: { at: 'phase-start', phase: 'command', turn: 'own' } },
+      conditional: true,
+    },
+  ],
+}
+
+it('reads a grant under a rule option, picked during the battle, as a grants block it can read', () => {
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse(optionGrants).success).toBe(true)
+})
+
+it('keeps the rule option a grant holds under', () => {
+  const underOption = { abilities: [{ ability: 'Stealth', to: 'unit', named: true, option: 'Smoke Shells', conditional: true }] }
+  expect(textFactsOfVsData({ grants: underOption }).abilityGrants?.grants[0]).toMatchObject({ option: 'Smoke Shells' })
+})
+
+it('offers no pick as the battle begins for units a rule picks during it', () => {
+  expect(textFactsOfVsData({ grants: optionGrants }).pickedGrants).toBeUndefined()
+})
+
+it('reads a grant under a rule option that is not conditional as a grants block it cannot read', () => {
+  const unconditional = { abilities: [{ ability: 'Stealth', to: 'unit', option: 'Smoke Shells' }] }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse(unconditional).success).toBe(false)
+})
+
+it('offers no pick as the battle begins for units a rule picks only under one of its options', () => {
+  const underOption = { abilities: [{ ability: 'Stealth', to: 'unit', option: 'Smoke Shells', picked: { count: 2 }, conditional: true }] }
+  expect(textFactsOfVsData({ grants: underOption }).pickedGrants).toBeUndefined()
 })
 
 it('reads the abilities a rule takes away', () => {
@@ -147,7 +206,7 @@ it('gives the defender its single save re-roll', () => {
 
 it('gives a keyword a rule grants as an ability of that name', () => {
   const facts = textFactsOfVsData({ grants: { keywords: [{ keyword: 'MOBILE', to: 'unit' }] } })
-  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit' }])
+  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit', keyword: true }])
 })
 
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
@@ -165,6 +224,13 @@ it('leaves out a grant only the units the player picks gain, and keeps the rest 
   }
   const facts = textFactsOfVsData({ grants: { abilities: [picked, { ability: 'Stealth', to: 'unit' }] } })
   expect(facts.abilityGrants!.grants).toEqual([{ written: 'Stealth', recipient: 'unit' }])
+})
+
+it('keeps the units a grant is for, as a Detachment rule names them', () => {
+  const grant = { ability: 'Stealth', to: 'unit', recipientKeywords: ['INFANTRY'] }
+  expect(textFactsOfVsData({ grants: { abilities: [grant] } }).abilityGrants!.grants).toEqual([
+    { written: 'Stealth', recipient: 'unit', recipients: ['INFANTRY'] },
+  ])
 })
 
 it('offers a grant only the units the player picks gain, for the units it names', () => {
@@ -259,10 +325,51 @@ it('answers a keyword question VS Data spells with a typographic apostrophe', ()
   expect(combatReadingFor(facts, rule)!.compiled).not.toBeNull()
 })
 
+it('offers a choice for MOUNTED units only to a unit that is MOUNTED, as Spear Thrust and Sabre Swing gives both', () => {
+  const lance = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LANCE' }
+  const lethal = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        {
+          choices: [
+            { conditions: [{ kind: 'option' }], option: 'LANCE', effects: [lance] },
+            {
+              conditions: [{ kind: 'option' }, { kind: 'for-units', keywords: ['MOUNTED'] }],
+              option: 'LETHAL HITS and LANCE',
+              effects: [lethal, lance],
+            },
+          ],
+          default: 0,
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0 },
+    },
+  }).combat!
+  const options = (keywords: string[]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Rule',
+      source: 'Unit',
+      description: '',
+      scope: 'unit',
+      keywords,
+    })!.compiled!.choices.map((choice) => choice.option)
+  expect([options(['Infantry']), options(['Mounted'])]).toEqual([['LANCE'], ['LANCE', 'LETHAL HITS and LANCE']])
+})
+
 it('reads a weapon ability the attacks lose', () => {
   const lost = { role: 'attacker', attacks: ['ranged'], lostWeaponAbility: 'LETHAL HITS' }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [lost] }], default: 1, roles: ['attacker'] })).combat!
   expect(facts.leaves[0]!.compiled!.choices[0]!.effects[0]!.lostKeyword).toBe('Lethal Hits')
+})
+
+it('keeps a save only units with some keywords have apart from one the whole unit has', () => {
+  expect(textFactsOfVsData({ invulnerableSave: { roll: 5, keywords: ['INFANTRY'] } }).invulnerableSaveFor).toEqual({
+    value: '5+',
+    keywords: ['INFANTRY'],
+  })
 })
 
 it('shows no invulnerable save on the datasheet when it holds against ranged attacks alone', () => {

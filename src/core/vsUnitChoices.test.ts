@@ -45,6 +45,14 @@ describe('vsUnitChoices', () => {
     )
   })
 
+  it('marks an option that replaces nothing as one that only adds', () => {
+    expect(choiceOf(vsFirstFielding(definitions, 'host.captain'), 'host.captain.captain-wargear')?.addsOnly).toBe(true)
+  })
+
+  it('leaves an option that replaces wargear unmarked', () => {
+    expect(choiceOf(squad, 'host.squad.sergeant-rifle')?.addsOnly).toBeUndefined()
+  })
+
   it('requires an allegiance its Detachment requires', () => {
     expect(choiceOf(squad, VS_ALLEGIANCE, { faction: 'host', detachments: ['host.vanguard'] })?.optional).toBe(false)
   })

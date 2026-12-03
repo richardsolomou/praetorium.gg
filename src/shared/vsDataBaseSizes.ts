@@ -1,4 +1,4 @@
-import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import type { VsDataBaseSize, VsDataSingleBase, VsDataSummariesFile, VsDataUnit } from './vsData'
 
 type Plain = Exclude<VsDataSingleBase, { alternatives: unknown }>
@@ -62,4 +62,4 @@ export function baseSizesByEntry(release: Pick<VsDataSummariesFile, 'units' | 'e
 }
 
 /** The base size a datasheet shows: VS Data's for its unit, or null where VS Data gives it none. */
-export const baseSizeOf = (loaded: Pick<LoadedCatalogue, 'baseSizes'>, entryId: string) => loaded.baseSizes?.[entryId] ?? null
+export const baseSizeOf = (loaded: Pick<VsLoaded, 'baseSizes'>, entryId: string) => loaded.baseSizes?.[entryId] ?? null

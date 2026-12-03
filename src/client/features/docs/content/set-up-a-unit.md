@@ -4,13 +4,30 @@ Select a unit card to open its loadout. Use the minus and plus buttons to change
 
 ## Wargear and enhancements
 
-Each kind of model has its own card with its weapons and choices. Choices for the whole unit are under **Wargear options**. If a plus is disabled, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room. Wargear the datasheet gives to all models or none, such as a Combat Shield on every Vanguard Veteran, has a single plus that equips the whole squad.
+Under **Loadout**, a unit lists the weapons it always carries and, in its own box headed by what it allows, each choice it can make. A unit with more than one kind of model, such as a sergeant and troopers, has a card for each, named with how many there are.
 
-Pick enhancements and detachment **Unit upgrades** here too. **No enhancement** or **No upgrade** clears them.
+- **One of these**: the model holds exactly one, such as an Impulsor's Storm Bolters or Fragstorm Grenade Launchers. The weapon it starts with is one of the rows; press another to take it instead.
+- **Up to one of these**: at most one, or none, such as an Impulsor's four arrays. Press the one taken again to take it off.
+- **Optional**: wargear that only adds, such as a Hunter-killer missile, each taken or not on its own, with a dashed edge and a square tick.
+- **One of these each** and **Up to one of these each**: every model in a squad holds one, or may. Use the minus and plus buttons to say how many take each. Where only some can swap, the line adds the limit, such as one of each per 5 models, and a meter counts them as you go. Once it's full, the rest are dimmed and their plus is disabled until you remove one.
+
+Each option shows what it costs beside its name, as an Enhancement does. Weapons nothing can replace are listed with their count and nothing to press. Wargear the whole squad takes together, such as Lychguard's Dispersion Shields and Hyperphase swords, swaps every model at once, and its box is tagged **Whole squad**. A rule several options share, such as a Storm Shield's, is said once at the foot of their box.
+
+A weapon that can take the place of either of two, such as a Lieutenant's Power Fist for his Ceramite Fists or his Master-crafted Bolter, is a row in each of their boxes. Options that replace several weapons at once, such as his Neo-volkite Pistol sets, have a box of their own headed with what they replace. Taking one empties the boxes of the weapons it replaced, which say what replaced them; taking anything in those boxes puts the set down again. Weapons a choice only ever replaces together, such as a Boltgun and Close combat weapon, share one row. A weapon with ranged and melee profiles, such as a Staff of light, shows both on one row.
+
+Wargear offered both on top of a model's weapons and in place of one says under each row whether it keeps that weapon or goes without it. Its rules are said once. While one form is taken, a row of another form that can't be pressed says which form holds it.
+
+In a squad where each model takes either a weapon swap or one piece of wargear, such as a Tempestus Command Squad, Plague Marines or Deathwing Terminators, the box headed **In place of** the squad's weapon counts the models still holding it, then shows a row for each group that swapped it: pick that group's weapon from its menu, and use the minus and plus buttons to say how many hold it. **+ Swap a** followed by the weapon's name picks a weapon for one more model, and a weapon at its limit can't be picked. The heading says how many swaps the squad allows and what counts toward them, such as a Cyclone Missile Launcher counting among a Deathwing squad's heavy weapons, and a meter counts them as you go. **Specialists, one model each** lists the wargear that takes a model of its own, such as a Master Vox or an Icon of Despair, ticked on its own or counted where the squad's size allows more than one, and says whether its bearer keeps the squad's weapon. A Medi-pack that can come with or without the Hot-shot lasgun has a **Keeps Hot-shot lasgun** tick.
+
+Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed.
+
+To see more of a unit at once, press the fold button above its loadout, or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
+
+Some units, whose wargear Praetorium doesn't yet read from the current datasheets, count each option instead. If a plus is disabled there, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room.
 
 ## Warlord
 
-The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it.
+The first eligible unit you add becomes your Warlord. To move it, press **Warlord** on another character. If you remove it on purpose, it stays removed. A unit whose datasheet says it must be your Warlord, such as Trajann Valoris, takes it as soon as you add it and keeps it. A unit that's a character only through its upgrade, such as a Wazbom Blastajet with Flyboss, can't be your Warlord.
 
 ## Names and notes
 

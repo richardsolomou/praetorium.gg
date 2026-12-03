@@ -53,6 +53,10 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (environment[name]) entries[name] = requiredEnv(name, environment)
   }
   if (target === 'production') {
+    if (environment.ROSTER_AI_ACCOUNT_ID && environment.ROSTER_AI_TOKEN) {
+      entries.ROSTER_AI_ACCOUNT_ID = requiredEnv('ROSTER_AI_ACCOUNT_ID', environment)
+      entries.ROSTER_AI_TOKEN = requiredEnv('ROSTER_AI_TOKEN', environment)
+    }
     entries.R2_ACCESS_KEY_ID = requiredEnv('R2_ACCESS_KEY_ID', environment)
     entries.R2_SECRET_ACCESS_KEY = requiredEnv('R2_SECRET_ACCESS_KEY', environment)
     // The private bucket's key reaches nothing else, so snapshots and the live archive it publishes need their own.

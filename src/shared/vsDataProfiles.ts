@@ -1,5 +1,5 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
-import type { Definition, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
+import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
@@ -8,7 +8,8 @@ import type { PrintedTransport } from '../core/transport'
 
 /** A stat line's values as a datasheet prints them, by characteristic; a characteristic VS Data leaves out is absent. */
 export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
-type UnitLine = { name: string; models?: string[]; values: VsStatValues }
+/** `id` is the VS Data unit profile's record, `modelIds` the models it stands for, and `saves` its invulnerable saves. */
+type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
  * `id`, `name` and `wargear` are the VS Data weapon profile's record, its name as the catalogue prints one and the wargear
  * it is a profile of; `onlyAgainst` the target keywords it is limited to.
@@ -29,6 +30,12 @@ export type WeaponLine = {
 export type VsProfilesIndex = {
   /** Each datasheet's VS Data unit, keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
   units: Record<string, string | null>
+  /**
+   * The datasheets, keyed as `units` is, whose lines stand only beside the profiles the catalogue prints, and only where
+   * they agree (`vsStatLinesOf`): Crucible datasheets, whose VS Data records do not yet always stand for what the
+   * catalogue prints.
+   */
+  agreeing?: Record<string, true>
   lines: Record<string, { models: string[]; unit: UnitLine[]; weapons: WeaponLine[] }>
   /** What each transport carries, from VS Data's records, by the BSData entry IDs saved lists hold. */
   transports?: Record<string, PrintedTransport>
@@ -135,7 +142,7 @@ const printedWeaponKey = (name: string) =>
 /**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
  * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none, and so, like their
- * prices, do Warhammer Legends and Crucible datasheets, whose VS Data records do not yet stand for what the catalogue prints.
+ * prices, do Warhammer Legends datasheets; a Crucible datasheet's stand only where they agree with it (`agreeing`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -159,7 +166,8 @@ export function vsProfilesIndex(
         if (value !== undefined) values[kind] = value
       }
       const models = profile.data.models?.flatMap((id) => named('model', id) ?? [])
-      return [{ name: profile.name, ...(models ? { models } : {}), values }]
+      const saves = profile.data.invulnerableSave === undefined ? [] : [profile.data.invulnerableSave].flat()
+      return [{ id: profile.id, name: profile.name, ...(models ? { models, modelIds: profile.data.models } : {}), values, saves }]
     })
     const weapons = definitions.weaponProfilesOf(unit)
     const modes = new Map<string, number>()
@@ -207,19 +215,30 @@ export function vsProfilesIndex(
     }
   }
   const joined: VsProfilesIndex['units'] = {}
+  const agreeing: Record<string, true> = {}
   for (const [entryId, unit] of idsIn(units, edition)) {
     const definition = definitions.get('unit', unit)
     const name = nameOf(datasheetOf(entryId))
+    const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !definition.data.legends && !nonMatchedPlayKind(name)
+      definition && name && !definitions.unavailable.has(unit) && !definition.data.legends && kind !== 'legends'
         ? (lines[unit] ?? linesOf(unit))
         : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
+      if (kind) agreeing[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
-  return { units: joined, lines }
+  return { units: joined, lines, ...(Object.keys(agreeing).length ? { agreeing } : {}) }
+}
+
+/**
+ * The VS Data unit a datasheet's stat lines may be read from without its printed profiles: none for one whose lines
+ * stand only where they agree with those (`agreeing`), which only `vsStatLinesOf` reads.
+ */
+export function vsUnitOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
+  return inBook(index?.agreeing, catalogueId, entryId) ? undefined : inBook(index?.units, catalogueId, entryId)
 }
 
 const sameValues = (lines: readonly { values: VsStatValues }[]) =>
@@ -260,12 +279,47 @@ function candidateOf(
   return sameValues(found) ? found[0]! : null
 }
 
+const STAT_PROFILES = new Set(['Unit', 'Ranged Weapons', 'Melee Weapons'])
+const SKILLS = new Set<string>(['ballistic-skill', 'weapon-skill'])
+
+/** A value as a datasheet means it: case and the order of weapon keywords do not matter, and N/A reads as a dash. */
+export const comparableValue = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/,\s*/)
+    .map((part) => part.trim())
+    .toSorted()
+    .join(', ')
+    .replace(/^(-|n\/a)$/, '-')
+
+/**
+ * Whether a datasheet's lines agree with what the catalogue prints: every unit and weapon profile finds its line, and
+ * every value that line prints is the profile's (`comparableValue`), but the skill of a weapon's other phase. Lines for
+ * weapons the datasheet does not print, as a Crucible specialism's, are never read for it.
+ */
+function agrees(profiles: readonly PrintedProfile[], found: readonly (VsStatValues | null)[]) {
+  const none = (text: string | undefined) => comparableValue(text ?? '') || '-'
+  return profiles.every((profile, at) => {
+    if (!STAT_PROFILES.has(profile.type)) return true
+    const line = found[at]
+    return (
+      line &&
+      Object.entries(line).every(
+        ([kind, value]) =>
+          none(profile.values[kind as DatasheetCharacteristicKind]) === none(value) ||
+          (profile.type !== 'Unit' && SKILLS.has(kind) && !(kind in profile.values)),
+      )
+    )
+  })
+}
+
 /**
  * The VS Data stat line each of a datasheet's profiles stands for, or null where VS Data has none for its datasheet or
  * the profile names no single one: a model's by its name, else by the models the carrier rule reads it as
  * (`modelsNamed`), and a weapon's by any name `weaponKeys` gives it in the same phase; candidates printing the same
  * values are one answer. Profiles the catalogue prints differently that would take one line, as a Terminator with a storm
- * shield beside one without, keep the catalogue's, since VS Data tells them apart elsewhere than in its stat lines.
+ * shield beside one without, keep the catalogue's, since VS Data tells them apart elsewhere than in its stat lines. A
+ * datasheet whose lines stand only where they agree with it (`agreeing`) keeps all the catalogue's where they do not.
  */
 export function vsStatLinesOf(
   index: VsProfilesIndex | undefined,
@@ -285,9 +339,10 @@ export function vsStatLinesOf(
   const found = profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
   const printed = (at: number, line: { values: VsStatValues }) =>
     JSON.stringify(Object.keys(line.values).map((kind) => profiles[at]!.values[kind as DatasheetCharacteristicKind] ?? null))
-  return found.map((line, at) => {
+  const values = found.map((line, at) => {
     if (!line) return null
     const sharing = found.flatMap((other, step) => (other === line ? [step] : []))
     return sharing.every((step) => printed(step, line) === printed(at, line)) ? line.values : null
   })
+  return inBook(index?.agreeing, catalogueId, entryId) && !agrees(profiles, values) ? profiles.map(() => null) : values
 }

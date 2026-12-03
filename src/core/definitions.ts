@@ -20,6 +20,7 @@ import {
   resolve,
 } from './catalogue'
 import { isCollectiveGroup } from './collective'
+import { remember } from './collections'
 import { type EvaluateOptions, flattenedModifiers, selectionCountBounds, selectionCountBoundsAt, type Selection } from './evaluate'
 
 /**
@@ -154,22 +155,31 @@ export function hasDynamicSelectionLimit(definition: Definition, index: Catalogu
  * places rather than adding a body.
  */
 export function replacesSquadmate(definition: Definition, squadmates: readonly Option[], index: CatalogueIndex) {
-  const ids = new Set([definition.id, resolve(definition, index).id])
-  const counted = (childId: string | undefined) => childId !== undefined && ids.has(childId)
+  const targetId = resolve(definition, index).id
+  const indexed = remember(squadmateDecrements, index, () => new WeakMap())
   return squadmates.some((squadmate) => {
-    if (ids.has(squadmate.id)) return false
-    const limits = new Set(
-      constraintsOn(squadmate.definition, index)
-        .filter((constraint) => constraint.field === 'selections')
-        .map((constraint) => constraint.id),
-    )
-    return flattenedModifiers(definitionAndTarget(squadmate.definition, index)).some(
-      (modifier) =>
-        modifier.type === 'decrement' &&
-        limits.has(modifier.field) &&
-        [...(modifier.repeats ?? []), ...(modifier.conditions ?? [])].some((counter) => counted(counter.childId)),
-    )
+    if (squadmate.id === definition.id || squadmate.id === targetId) return false
+    const counted = remember(indexed, squadmate.definition, () => squadmateDecrementTargets(squadmate.definition, index))
+    return counted.has(definition.id) || counted.has(targetId)
   })
+}
+
+const squadmateDecrements = new WeakMap<CatalogueIndex, WeakMap<Definition, ReadonlySet<string>>>()
+
+function squadmateDecrementTargets(definition: Definition, index: CatalogueIndex) {
+  const limits = new Set(
+    constraintsOn(definition, index)
+      .filter((constraint) => constraint.field === 'selections')
+      .map((constraint) => constraint.id),
+  )
+  const counted = new Set<string>()
+  for (const modifier of flattenedModifiers(definitionAndTarget(definition, index))) {
+    if (modifier.type !== 'decrement' || !limits.has(modifier.field)) continue
+    for (const { childId } of [...(modifier.repeats ?? []), ...(modifier.conditions ?? [])]) {
+      if (childId !== undefined) counted.add(childId)
+    }
+  }
+  return counted
 }
 
 /** What the entry says about itself, plus what the link's target says, without repeating either. */

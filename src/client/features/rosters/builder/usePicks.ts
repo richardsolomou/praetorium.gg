@@ -5,7 +5,15 @@ import { remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
-import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE, vsWithSpread } from '../../../../core/unitChoices'
+import {
+  isUnitCompositionChoice,
+  VS_ALLEGIANCE,
+  VS_ENHANCEMENT,
+  VS_MODELS,
+  VS_UPGRADE,
+  vsModelKinds,
+  vsWithSpread,
+} from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
 import type { VsRosterUnit } from '../../../../core/vsDataRoster'
 import { vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
@@ -86,6 +94,73 @@ function vsEdited<T extends RosterPick>(
   return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
 }
 
+/** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
+function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
+  const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
+  return vsEdited(pick, unit?.vs, (definitions, picked, held) => {
+    const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
+    return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
+  })
+}
+
+/** A VS Data pick with one group's counts changed by `update`, as a press makes it: unchanged where VS Data's checker refuses it. */
+function vsSpread<T extends RosterPick>(
+  pick: T,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  key: string,
+  update: SpreadUpdate,
+): T {
+  const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
+  return vsEdited(pick, unit?.vs, (definitions, picked, vs) => {
+    const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
+    const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
+    const counts = update(current)
+    if (!counts) return null
+    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
+    const regrouped = { ...picked, models: { ...vs.models, ...counts } }
+    // A model given up takes its options with it, so the unit is refitted at the size it keeps.
+    return vsResized(definitions, regrouped, vsUnitSize(definitions, picked))
+  })
+}
+
+/** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
+export function vsTakesSpread(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  updates: readonly (readonly [string, SpreadUpdate])[],
+): boolean {
+  if (!unit?.vs) return true
+  let current: RosterPick = withHeldVs(pick)
+  if (!current.vs) return true
+  for (const [key, update] of updates) {
+    const next = vsSpread(current, unit, key, update)
+    if (next === current) return false
+    current = next
+  }
+  return true
+}
+
+/**
+ * Whether a VS Data pick takes every step of a swap, each pressed as `choose` presses it: a step its checker refuses would
+ * leave the swap half made, as a Captain putting down a pistol for a Relic Shield whose other cap is still full.
+ */
+export function vsTakesSteps(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  steps: readonly (readonly [string, string])[],
+): boolean {
+  if (!unit?.vs) return true
+  // A pick still read from the translation it was served is pressed as that translation, as `editedPick` presses it.
+  let current: RosterPick = withHeldVs(pick)
+  if (!current.vs) return true
+  for (const [key, optionId] of steps) {
+    const next = vsChosen(current, unit, key, optionId)
+    if (next === current) return false
+    current = next
+  }
+  return true
+}
+
 const takenOf = (options: VsPick['options']) =>
   Object.entries(options)
     .flatMap(([option, choices]) => Object.entries(choices).flatMap(([choice, n]) => (n > 0 ? [`${option}/${choice}=${n}`] : [])))
@@ -113,6 +188,14 @@ export function draftModels(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | unde
   if (!pick.vs || !records) return pick.models
   const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
   return vsUnitSize(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
+}
+
+/** A VS pick's kinds of model as drafted, each with the wargear its options leave it, as its price will draw them. */
+export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined) {
+  const records = unit?.vs
+  if (!pick.vs || !records) return undefined
+  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  return vsModelKinds(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
 }
 
 /**
@@ -257,9 +340,12 @@ export function usePicks(initial: readonly RosterPick[]) {
   const [picks, setPicks] = useState<KeyedPick[]>(() => initial.map((pick, key) => ({ ...pick, key })))
   const nextKey = useRef(initial.length)
   const allocateKey = useCallback(() => nextKey.current++, [])
+  // A list taken in whole numbers its units afresh, so a key may then name another unit; this counts each time it happens.
+  const [takenIn, setTakenIn] = useState(0)
   const resetPicks = useCallback((saved: readonly RosterPick[]) => {
     nextKey.current = saved.length
     setPicks(saved.map((pick, key) => ({ ...pick, key })))
+    setTakenIn((count) => count + 1)
   }, [])
   const positioned = useMemo(() => positionedPicks(picks), [picks])
   const annotated = useMemo(() => positionedAnnotatedPicks(picks), [picks])
@@ -270,7 +356,7 @@ export function usePicks(initial: readonly RosterPick[]) {
     return counts
   }, [picks])
 
-  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey }
+  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn }
 }
 
 /**
@@ -452,11 +538,7 @@ export function pickEditor(
             const { allegiance: _previous, ...rest } = vs
             return { ...pick, vs: optionId ? { ...rest, allegiance: optionId } : rest }
           }
-          const ids = context.units[index]?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-          return vsEdited(pick, context.units[index]?.vs, (definitions, picked, held) => {
-            const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
-            return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
-          })
+          return vsChosen(pick, context.units[index], key, optionId)
         }
         const choices = { ...pick.choices }
         if (optionId) choices[key] = optionId
@@ -475,19 +557,7 @@ export function pickEditor(
     spread: (index: number, key: string, update: SpreadUpdate) =>
       editAt(index, (pick) => {
         const unit = context.units[index]
-        if (editsVs(pick, unit)) {
-          const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-          return vsEdited(pick, unit?.vs, (definitions, picked, vs) => {
-            const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
-            const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
-            const counts = update(current)
-            if (!counts) return null
-            if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
-            const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-            // A model given up takes its options with it, so the unit is refitted at the size it keeps.
-            return vsResized(definitions, regrouped, vsUnitSize(definitions, picked))
-          })
-        }
+        if (editsVs(pick, unit)) return vsSpread(pick, unit, key, update)
         const current = pressedCounts(unit?.choices.find((choice) => choice.key === key) ?? { options: [] }, pick.spreads?.[key])
         const counts = update(current)
         if (!counts) return pick

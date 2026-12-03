@@ -270,4 +270,82 @@ describe('the wargear a unit is carrying', () => {
     }
     expect(wargearOf(selection, index)).toEqual([])
   })
+
+  // BattleScribe stores a collective weapon as its immediate holder's number times its per-holder amount, so under a
+  // kit each of several models takes, the one stored number is one model's share.
+  it.each([
+    ['a Cadian sergeant pair', 'Sergeant', 2, 'Laspistol and chainsword', 'Laspistol', 'Chainsword'],
+    ['a Deathwatch Terminator squad', 'Deathwatch Terminator', 4, 'Storm Bolter & Power Weapon', 'Storm bolter', 'Power weapon'],
+  ])('counts a collective weapon in a kit once for each model of %s', (_, model, models, kit, collective, other) => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'body',
+              name: model,
+              type: 'model',
+              selectionEntryGroups: [
+                {
+                  id: 'options',
+                  name: 'Wargear Options',
+                  selectionEntries: [
+                    {
+                      id: 'kit',
+                      name: kit,
+                      type: 'upgrade',
+                      selectionEntries: [
+                        { id: 'collective', name: collective, type: 'upgrade', collective: true },
+                        { id: 'other', name: other, type: 'upgrade' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const kitSelection = {
+      id: 'kit',
+      count: 1,
+      selections: [
+        { id: 'collective', count: 1 },
+        { id: 'other', count: 1 },
+      ],
+    }
+    const selection = {
+      id: 'squad',
+      selections: [{ id: 'body', count: models, selections: [{ id: 'options', selections: [kitSelection] }] }],
+    }
+    expect(wargearOf(selection, index)).toContainEqual({ name: collective, count: models })
+  })
+
+  // A refit can leave a model kind at 0×, as a squad of three no longer holding its plain model; what that kind stores,
+  // collective weapons too, is no one's.
+  it('counts no collective weapon a model kind left at none holds', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'plain',
+              name: 'Pioneer',
+              type: 'model',
+              selectionEntries: [{ id: 'beamer', name: 'Ion beamer', type: 'upgrade', collective: true }],
+            },
+          ],
+        },
+      ],
+    })
+    const selection = { id: 'squad', selections: [{ id: 'plain', count: 0, selections: [{ id: 'beamer', count: 3 }] }] }
+    expect(wargearOf(selection, index)).toEqual([])
+  })
 })

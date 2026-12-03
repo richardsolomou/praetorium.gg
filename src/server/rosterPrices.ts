@@ -1,8 +1,11 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { RecentlyUsed, remember } from '../core/collections'
+import type { RosterPick } from '../core/roster'
+import { withHeldVs } from '../core/savedPicks'
 import { app } from './app'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { type RosterVerdict, rosterVerdict } from './rosterStatus'
+import { type FieldedUnit, fieldedUnits } from '../core/fieldedUnits'
 
 /**
  * A list's total and display name change only when the list or the catalogue
@@ -75,35 +78,48 @@ export async function cachedRosterTotalsFor(rosters: readonly TotalsRoster[]) {
 
 const rosterPriceCache = new RecentlyUsed<string, ReturnType<typeof calculateRosterPrice>>(500)
 
-export async function cachedRosterPrice(
-  roster: {
-    id: string
-    updatedAt: Date | number
-    catalogueId: string
-    detachmentIds: string[]
-    disposition: string | null
-    limit: number
-    pointsBudget?: number | null
-    picks: Parameters<typeof calculateRosterPrice>[0]['units']
-    waivedRules: Parameters<typeof calculateRosterPrice>[0]['waivedRules']
-    optionalRules: Parameters<typeof calculateRosterPrice>[0]['optionalRules']
-    borrowedDetachmentId: string | null
-  },
-  includeUnitLimits = false,
-) {
-  const key = `${revisionKey(roster, await catalogueRevision())}${includeUnitLimits ? ':unit-limits' : ''}`
+type PricedRoster = {
+  id: string
+  updatedAt: Date | number
+  catalogueId: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+  pointsBudget?: number | null
+  picks: Parameters<typeof calculateRosterPrice>[0]['units']
+  waivedRules: Parameters<typeof calculateRosterPrice>[0]['waivedRules']
+  optionalRules: Parameters<typeof calculateRosterPrice>[0]['optionalRules']
+  borrowedDetachmentId: string | null
+}
+
+export const cachedRosterPrice = (roster: PricedRoster, includeUnitLimits = false) =>
+  pricedOnce(roster, includeUnitLimits ? ':unit-limits' : '', { ...savedRosterPriceInput(roster), includeUnitLimits })
+
+/**
+ * A served list priced as the editor prices it, each translation it was served standing in for the `vs` its pick lacks. Only
+ * a list served one prices apart from its stored price, under a key of its own; any other reuses its stored price.
+ */
+export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly RosterPick[] }) {
+  const picks: readonly RosterPick[] = roster.picks
+  // A served pick carries a translation only where it holds no `vs` of its own.
+  if (!picks.some((pick) => pick.translatedVs)) return cachedRosterPrice(roster)
+  return pricedOnce(roster, ':held', savedRosterPriceInput({ ...roster, picks: picks.map(withHeldVs) }))
+}
+
+async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
+  const key = `${revisionKey(roster, await catalogueRevision())}${variant}`
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
   const held = rosterPriceCache.get(key)
   if (held !== undefined) return held
-  const price = calculateRosterPrice({ ...savedRosterPriceInput(roster), includeUnitLimits }, catalogue, rules)
+  const price = calculateRosterPrice(input, catalogue, rules)
   rosterPriceCache.set(key, price)
   return price
 }
 
-/** Library assessments keep points and verdicts without retaining unit projections. */
-type RosterAssessment = { verdict: RosterVerdict; points: number | null }
+/** Library assessments keep points, verdicts and what Discover's loadout filters read, without retaining unit projections. */
+type RosterAssessment = { verdict: RosterVerdict; points: number | null; fielded: FieldedUnit[] }
 const rosterVerdictCache = new RecentlyUsed<string, RosterAssessment>(10_000)
 
 export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<typeof cachedRosterPrice>[0][]) {
@@ -126,7 +142,12 @@ export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<ty
           continue
         }
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
-        const assessment = { verdict: rosterVerdict(roster, priced), points: priced?.points ?? null }
+        const builtAt = new Map(priced?.units.map((unit) => [unit.key, unit]))
+        const assessment = {
+          verdict: rosterVerdict(roster, priced),
+          points: priced?.points ?? null,
+          fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
+        }
         values[index] = assessment
         rosterVerdictCache.set(key, assessment)
         if (performance.now() >= deadline) {

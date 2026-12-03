@@ -1,16 +1,7 @@
 import type { MissionAction } from '../../contracts/missions'
-import {
-  appliesInMode,
-  conditionLabel,
-  groupKey,
-  type MissionAward as Award,
-  payoutJoin,
-  roundLabel,
-  timingLabel,
-  title,
-} from '../missionText'
+import { appliesInMode, groupKey, type MissionAward as Award, payoutJoin, roundLabel, timingLabel, title } from '../missionText'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { useMissionSummary, useRuleSummary } from '../ruleSummaries'
+import { useMissionSummary } from '../ruleSummaries'
 import { OUTLINE_TAG } from './rosterSetup'
 import { groupBy } from '../../core/collections'
 import { awardsOnce } from '../../core/scoring'
@@ -128,14 +119,15 @@ function ScoringBlock({ entries }: { entries: ReturnType<typeof awardsOnce> }) {
   )
 }
 
-/** What an award asks for: its summary, by its VS Data ID or the token a battle saved, and nothing where it has none. */
+/**
+ * What an award asks for: its summary by its VS Data ID, and nothing where it has none, as an award a battle saved before
+ * VS Data's missions has, whose words no summary prints.
+ */
 export function AwardCondition({ award, className }: { award: Award; className: string }) {
-  const byId = useMissionSummary('mission-award', award.id)
-  const byToken = useRuleSummary(conditionLabel(award) ?? '')
-  const summary = byId.summary ?? byToken.summary
+  const { summary, pending } = useMissionSummary('mission-award', award.id)
   if (summary) return <RuleSummaryText summary={summary} className={className} />
   // A row lays its summary out beside the VP, where only a growing skeleton has width.
-  if (byId.pending || byToken.pending) return <RuleSummarySkeleton className={`${className} flex-1`} />
+  if (pending) return <RuleSummarySkeleton className={`${className} flex-1`} />
   return <span className="min-w-0 flex-1" />
 }
 

@@ -19,7 +19,7 @@ import { wargearKey } from '../core/wargearNames'
 import {
   type mfmDetachmentFor,
   mfmEnhancementPoints,
-  mfmWargearPoints,
+  mfmWargearRow,
   withoutUpgrade,
   mfmPrice,
   mfmSlugs,
@@ -204,7 +204,10 @@ export function vsDataUnitPoints(
   const specialNames = new Set(specials.map((special) => wargearKey(withoutUpgrade(special.name))))
   const items = wargearOf(catalogueTreeOf(unit), loaded.index)
     .filter((piece) => !specialNames.has(wargearKey(piece.name)))
-    .reduce((total, piece) => total + (mfmWargearPoints(priced, piece.name) ?? 0) * piece.count, 0)
+    .reduce((total, piece) => {
+      const row = mfmWargearRow(priced, piece.name)
+      return total + (row ? row.points * Math.max(0, piece.count - (row.free ?? 0)) : 0)
+    }, 0)
   return base + items + specials.reduce((total, special) => total + special.points, 0)
 }
 

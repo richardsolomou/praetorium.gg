@@ -1,17 +1,14 @@
 import { offlineData } from '../client/offline/runtime'
 import { chunkRecoveryScript } from '../client/chunkRecovery'
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, useLocation, useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { createRootRouteWithContext } from '@tanstack/react-router'
 import sofiaSans from '@fontsource-variable/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-wght-normal.woff2?url'
 import barlow from '@fontsource/barlow/files/barlow-latin-700-normal.woff2?url'
-import { pageSection, SectionLink } from '../client/components/pageSections'
-import { FullPageState } from '../client/components/PageState'
+import { NotFoundPage } from '../client/components/NotFoundPage'
 import { siteMeta } from '../client/linkPreview'
 import { AppShell } from '../client/features/shell/AppShell'
 import { warnIfSlow } from '../client/features/shell/slowLoader'
 import { meQuery } from '../client/queries'
-import { notFoundPage } from '../client/routeErrors'
 import { RAIL_SCRIPT } from '../client/features/shell/railState'
 import { APP_STORE_ID } from '../client/projectLinks'
 import { APPS_SCRIPT } from '../client/features/home/appsBand'
@@ -48,15 +45,5 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient; orig
         ],
   }),
   component: AppShell,
-  notFoundComponent: NotFound,
+  notFoundComponent: NotFoundPage,
 })
-
-function NotFound() {
-  const router = useRouter()
-  const pathname = useLocation({ select: (location) => location.pathname })
-  useEffect(() => notFoundPage(pathname, Object.keys(router.routesByPath)), [pathname, router])
-  const section = pageSection(pathname)
-  return (
-    <FullPageState title={section.missing} explanation={section.explanation} action={<SectionLink section={section} variant="default" />} />
-  )
-}

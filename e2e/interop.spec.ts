@@ -52,7 +52,7 @@ test('a list can be copied as Games Workshop text', async ({ browser }) => {
   // Immortals take one weapon or the other for the whole squad, so the export has to
   // carry whichever was picked.
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await loadout.getByRole('button', { name: 'Select Tesla carbine' }).click()
+  await loadout.locator('li[role="button"][aria-label="Tesla carbine"]').click()
   await expect(page.getByText('10x Tesla carbine')).toBeVisible()
 
   await chooseRosterAction(page, 'Export')

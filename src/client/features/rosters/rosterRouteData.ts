@@ -47,8 +47,8 @@ export async function loadRoster(
     const seed = (key: readonly unknown[], data: unknown) => {
       if ((queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) <= updatedAt) queryClient.setQueryData(key, data, { updatedAt })
     }
-    const { roster, editable, variants, differences, copiedFrom, lentBy, faction, price, changes } = value
-    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, copiedFrom, lentBy, faction })
+    const { roster, editable, variants, differences, lentBy, faction, price, changes } = value
+    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, lentBy, faction })
     seed(rosterChangesQuery(id).queryKey, changes)
     // Keyed as the builder asks, so the editor opens on this answer; an owner's needs unit limits, which a price
     // worked out on this device for unsynced edits can lack. The server prices the list as stored, so a list served

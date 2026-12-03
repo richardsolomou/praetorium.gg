@@ -97,6 +97,12 @@ export function structureDatasheetProfiles(profiles: readonly DatasheetProfile[]
   }))
 }
 
+/** The sheet a unit defends on: its `defence` lines, where it has them, in place of its Unit profiles. */
+export function defendingSheet<T extends Pick<Datasheet, 'profiles' | 'defence'>>(sheet: T): T {
+  if (!sheet.defence) return sheet
+  return { ...sheet, profiles: [...sheet.defence, ...sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) !== 'unit')] }
+}
+
 export function datasheetProfilesByKind(sheet: Pick<Datasheet, 'profiles'>) {
   const profiles = structureDatasheetProfiles(sheet.profiles)
   return {
@@ -121,6 +127,18 @@ export function profileBaseSize(profiles: readonly DatasheetProfile[]): string |
 
 /** What a unit's statline shows apart from its columns, or not at all. */
 export const NON_STATLINE_KINDS: readonly DatasheetCharacteristicKind[] = ['invulnerable-save', 'base-size']
+
+/**
+ * A unit profile's values with an invulnerable save in the catalogue's column for it, which comes before the base size;
+ * callers decide whether it replaces one already there.
+ */
+export function withInvulnerableColumn<Value extends Pick<DatasheetCharacteristic, 'name' | 'kind'>>(
+  values: readonly Value[],
+  save: Value,
+): Value[] {
+  const base = values.findIndex((value) => datasheetCharacteristicKindOf(value) === 'base-size')
+  return values.toSpliced(base >= 0 ? base : values.length, 0, save)
+}
 
 /**
  * Whether an ability is the catalogue writing out the unit's invulnerable save, as "Invulnerable Save (5+*)", which the

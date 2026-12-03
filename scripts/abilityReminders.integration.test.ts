@@ -5,6 +5,7 @@ import { datasheetIn } from '../src/shared/catalogue'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { datasheetCombatant } from '../src/shared/rosterCombatRules'
+import { detachmentReference } from '../src/shared/detachmentReference'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -32,6 +33,16 @@ describe.skipIf(!fs.existsSync(directory))('ability reminders', () => {
     ['Chaos Daemons', 'Contorted Epitome', 'Fights First', 'fight'],
   ] as const)('%s %s reminds of %s in the %s phase', (faction, unit, ability, phase) => {
     expect(phases(faction, unit, ability)).toContain(phase)
+  })
+
+  // Titanicus Traitoris prints Blood Legion's rule as "Bloodtainted", whose words suggest no moment; its VS Data record says
+  // as each phase begins and ends, in either turn.
+  it('suggests when a Detachment rule acts from its VS Data record', () => {
+    const book = index.find((candidate) => candidate.name === 'Titanicus Traitoris')!
+    const rules = detachmentReference(snapshot.catalogue, snapshot.rules, book.catalogueId, 'blood-legion')!.rules
+    const rule = rules.find((candidate) => candidate.name === 'Bloodtainted')
+    const timings = rule && 'reminder' in rule ? rule.reminder.timings : []
+    expect(timings.map((timing) => timing.moment).toSorted()).toEqual(['phase-end', 'phase-start'])
   })
 
   it('shows a Detachment rule a datasheet prints, which grants itself to its units, once', () => {

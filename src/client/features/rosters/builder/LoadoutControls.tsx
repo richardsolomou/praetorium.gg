@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
@@ -23,9 +23,13 @@ import {
   weaponProfileNames,
   weaponPieceMatches,
   optionNameMatches,
+  sameName,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
+import { OUTLINE_TAG } from '../../../components/rosterSetup'
+import { DisclosureChevron } from '../../../components/DisclosureChevron'
+import { useCompactLoadout } from './compactLoadout'
 
 /**
  * Rules prose inside the pane, at the size of the labels it sits between.
@@ -146,6 +150,13 @@ export function WargearRow({
   highlightSelection = true,
   instructions,
   standing,
+  optional = false,
+  muted = false,
+  each = true,
+  split = false,
+  skipAbilities,
+  onSelect,
+  title,
 }: Described & {
   name: string
   pieces?: readonly string[]
@@ -157,14 +168,53 @@ export function WargearRow({
   /** What the options this row comes from allow, in Praetorium's words. */
   instructions?: readonly RuleSummaryBlock[][]
   standing?: StandingWargear
+  /** A piece that only comes on top of others, drawn with a dashed edge. */
+  optional?: boolean
+  /** Taking the row by pressing anywhere on it, where a press has one meaning. */
+  onSelect?: () => void
+  /** A row its group's cap leaves no room for, until another is put down. */
+  muted?: boolean
+  /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
+  each?: boolean
+  /** Whether a name of three or more weapons is set one weapon to a line. */
+  split?: boolean
+  /** Abilities said once for the rows around this one, which it leaves out. */
+  skipAbilities?: readonly string[]
+  /** What the row's heading says in place of its name, which still finds its profiles and labels it. */
+  title?: ReactNode
 }) {
   const matching = weaponProfilesFor({ name, pieces }, weapons)
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
   const fallen = standing?.fallen(carries)
+  const compact = useCompactLoadout()
+  const kinds = [
+    ...(matching.some((profile) => profile.type === 'Ranged Weapons') ? ['Ranged'] : []),
+    ...(matching.some((profile) => profile.type === 'Melee Weapons') ? ['Melee'] : []),
+  ]
+  const profiles = (
+    <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+  )
   const label = (
     <span className="min-w-0 flex-1">
-      <span className={`block text-sm font-semibold ${fallen ? 'line-through' : ''}`}>{name}</span>
-      {points ? <span className="readout text-2xs text-info">+{points} each</span> : null}
+      <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${fallen ? 'line-through' : ''}`}>
+        {title ??
+          (split && name.split(' and ').length > 2 ? (
+            <span className="flex flex-col">
+              {name.split(' and ').map((part) => (
+                <span key={part}>{part}</span>
+              ))}
+            </span>
+          ) : (
+            <span>{name}</span>
+          ))}
+        {compact
+          ? kinds.map((kind) => (
+              <span key={kind} className={`${OUTLINE_TAG} border-runner text-dim`}>
+                {kind}
+              </span>
+            ))
+          : null}
+      </span>
       {annotation}
     </span>
   )
@@ -172,8 +222,25 @@ export function WargearRow({
     <li
       aria-label={name}
       data-fallen={fallen || undefined}
+      data-taken={count > 0 || undefined}
       data-sought={standing?.sought(carries) || undefined}
-      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen ? 'opacity-50' : ''}`}
+      className={`${OPTION} scroll-mt-2.5 print:break-inside-avoid ${count && highlightSelection ? PICKED : 'border-edge'} ${fallen || muted ? 'opacity-50' : ''} ${optional ? 'border-dashed' : ''} ${onSelect ? 'cursor-pointer hover:bg-raised' : ''}`}
+      {...(onSelect
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
+            // control's alone.
+            onClick: (event: MouseEvent<HTMLLIElement>) => {
+              if ((event.target as Element).closest('a, button, input, label, summary, [role="button"]') === event.currentTarget) onSelect()
+            },
+            onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
+              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+              event.preventDefault()
+              onSelect()
+            },
+          }
+        : {})}
     >
       {instructions?.map((instruction) => (
         <div
@@ -186,6 +253,7 @@ export function WargearRow({
       ))}
       <div className="flex items-center gap-2 px-2.5 py-1.5" data-equipped={count > 0}>
         {label}
+        {points ? <PointsBadge points={points} each={each} /> : null}
         {control ?? (
           <span className="chip readout" aria-label={`${name} count`}>
             {count}
@@ -193,8 +261,23 @@ export function WargearRow({
         )}
       </div>
       <div>
-        <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
-        <OptionAbilities option={{ name, pieces: pieces ? [...pieces] : undefined }} abilities={abilities} rules={rules} />
+        {compact && matching.length ? (
+          <details>
+            <summary className="mx-2.5 mb-1.5 flex w-fit cursor-pointer list-none items-center gap-1 font-rules text-2xs text-dim [&::-webkit-details-marker]:hidden">
+              <DisclosureChevron className="size-3.5" />
+              {matching.length > 1 ? `${matching.length} profiles` : 'Profile'}
+            </summary>
+            {profiles}
+          </details>
+        ) : (
+          profiles
+        )}
+        <OptionAbilities
+          option={{ name, pieces: pieces ? [...pieces] : undefined }}
+          abilities={abilities}
+          rules={rules}
+          skip={skipAbilities}
+        />
       </div>
     </li>
   )
@@ -271,14 +354,24 @@ function ChoiceOption({
             <span className="block text-sm font-semibold text-bone">{option.name}</span>
             {annotation}
           </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {option.points ? <span className="chip text-info">+{option.points} pts</span> : null}
+          {/* As tall as the reminder button a chosen option gains, so choosing one does not shift the rows below. */}
+          <span className="flex min-h-6 shrink-0 items-center gap-1.5">
+            {option.points ? <PointsBadge points={option.points} /> : null}
             {action}
           </span>
         </div>
         {children}
       </div>
     </article>
+  )
+}
+
+/** What an option costs, as every wargear and Enhancement row shows it. */
+function PointsBadge({ points, each = false }: { points: number; each?: boolean }) {
+  return (
+    <span className="chip shrink-0 text-info">
+      +{points} {each ? 'each' : 'pts'}
+    </span>
   )
 }
 
@@ -314,6 +407,7 @@ function DeclineButton({
 export function SpecialChoice({
   choice,
   unitName,
+  labelled = true,
   editable,
   controlsDisabled = false,
   onChoose,
@@ -323,6 +417,8 @@ export function SpecialChoice({
 }: {
   choice: LoadoutChoice
   unitName: string
+  /** Whether it names itself; alone in a section, the section's heading already does. */
+  labelled?: boolean
   editable: boolean
   controlsDisabled?: boolean
   onChoose: (key: string, optionId: string) => void
@@ -344,7 +440,7 @@ export function SpecialChoice({
   if (!showOptions && !choice.chosen) return null
   return (
     <fieldset aria-label={`${unitName} ${heading}`} className="m-0 min-w-0 border-0">
-      <legend className="eyebrow mb-1.5">{heading}</legend>
+      <legend className={labelled ? 'eyebrow mb-1.5' : 'sr-only'}>{heading}</legend>
       <div className="space-y-1.5">
         {choice.optional && showOptions ? (
           <DeclineButton
@@ -397,6 +493,7 @@ export function SpecialChoice({
 export function EitherChoice({
   choice,
   unitName,
+  labelled = true,
   editable,
   controlsDisabled = false,
   onChoose,
@@ -408,6 +505,8 @@ export function EitherChoice({
 }: Described & {
   choice: LoadoutChoice
   unitName: string
+  /** Whether it names itself; alone in a section, the section's heading already does. */
+  labelled?: boolean
   editable: boolean
   controlsDisabled?: boolean
   onChoose: (key: string, optionId: string) => void
@@ -417,7 +516,7 @@ export function EitherChoice({
   const options = showOptions ? defaultFirst(choice.options) : choice.options.filter((option) => choice.chosen === option.id)
   return (
     <fieldset aria-label={`${unitName} ${choice.name}`} className="m-0 min-w-0 border-0 p-0">
-      <legend className="eyebrow p-0">{choice.name}</legend>
+      <legend className={labelled ? 'eyebrow p-0' : 'sr-only'}>{choice.name}</legend>
       <div className="mt-1.5 space-y-1.5">
         {choice.optional && showOptions ? (
           <DeclineButton
@@ -511,26 +610,54 @@ export function SpreadChoice({
   )
 }
 
-function OptionAbilities({
-  option,
-  abilities,
-  rules,
-}: {
-  option: Pick<LoadoutOption, 'name' | 'pieces'>
-  abilities: Datasheet['abilities']
-  rules: Datasheet['keywordRules']
-}) {
+const NONE: readonly string[] = []
+const everyName = () => true
+
+/** The datasheet's abilities an option's name or pieces name, as a Storm Shield's. */
+export function optionAbilities(option: Pick<LoadoutOption, 'name' | 'pieces'>, abilities: Datasheet['abilities']) {
   const names = [option.name, ...(option.pieces ?? [])]
-  const matching = abilities.filter(
+  return abilities.filter(
     (ability) =>
       (ability.kind === 'datasheet' || ability.kind === 'upgrade' || ability.kind === 'wargear') &&
       names.some((name) => optionNameMatches(name, ability.name)),
   )
+}
+
+export function OptionAbilities({
+  option,
+  abilities,
+  rules,
+  skip = NONE,
+}: {
+  option: Pick<LoadoutOption, 'name' | 'pieces'>
+  abilities: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  skip?: readonly string[]
+}) {
+  const matching = optionAbilities(option, abilities).filter((ability) => !skip.includes(ability.id))
   return matching.length ? (
     <div data-slot="option-abilities" className="space-y-2 border-t border-edge px-2.5 pb-2">
+      <AbilityNotes matching={matching} rules={rules} named={(ability) => !sameName(ability.name, option.name)} />
+    </div>
+  ) : null
+}
+
+/** Each ability's rule, under its name where `named` says the reader needs it. */
+export function AbilityNotes({
+  matching,
+  rules,
+  named = everyName,
+}: {
+  matching: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  named?: (ability: Datasheet['abilities'][number]) => boolean
+}) {
+  const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
+  return (
+    <>
       {matching.map((ability) => (
         <div key={ability.id}>
-          {ability.name.toLocaleLowerCase() === option.name.toLocaleLowerCase() ? null : <p className="eyebrow pt-2">{ability.name}</p>}
+          {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
           {ability.description ? (
             <RuleText
               text={ability.description}
@@ -539,11 +666,14 @@ function OptionAbilities({
               // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
               {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
             />
+          ) : ability.vsDataId && catalogueId ? (
+            // A rule only VS Data gives the wargear reads its summary, as the datasheet's list of wargear abilities does.
+            <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} />
           ) : null}
         </div>
       ))}
-    </div>
-  ) : null
+    </>
+  )
 }
 
 function OptionProfiles({

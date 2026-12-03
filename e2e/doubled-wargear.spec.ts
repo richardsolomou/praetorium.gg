@@ -15,46 +15,53 @@ test('Fireknife suits keep both weapons and up to two different drones per model
   const name = 'Crisis Fireknife Battlesuits'
   await addUnit(page, name)
   await closePicker(page)
-  await page.locator(`[data-unit="${name}"]`).getByRole('button', { name, exact: true }).click()
+  const card = page.locator(`[data-unit="${name}"]`)
+  await card.getByRole('button', { name, exact: true }).click()
   const loadout = page.getByRole('complementary', { name: 'Loadout', exact: true })
-  const leader = loadout.getByLabel(/Shas.vre models/).locator('xpath=ancestor::section[1]')
-  const squad = loadout.getByLabel(/Shas.ui models/).locator('xpath=ancestor::section[1]')
-  const add = (gear: string) => leader.getByRole('button', { name: `More ${gear}`, exact: true })
-  const count = (gear: string) => leader.getByLabel(`${gear} count`, { exact: true })
+  // Each model's group is its heading paragraph and the list after it.
+  const group = (model: RegExp) => loadout.getByLabel(model).locator('xpath=ancestor::p[1]/..')
+  const leader = group(/Shas.vre models/)
+  const squad = group(/Shas.ui models/)
+  // The leader is one suit: each weapon is a row of its own, taken or put down by pressing it.
+  const row = (where: typeof leader, gear: string) => where.locator(`li[role="button"][aria-label="${gear}"]`)
+  const drone = (where: typeof leader, gear: string) => where.getByLabel(`${gear} count`, { exact: true })
+  const press = (where: typeof leader, label: string) => where.getByRole('button', { name: label, exact: true })
+  const taken = (gear: string) => leader.locator(`li[aria-label="${gear}"]`)
 
-  await add('Missile pod').click()
-  await expect(count('Plasma rifle')).toHaveText('1')
-  await add('Plasma rifle').click()
-  await expect(count('Plasma rifle')).toHaveText('2')
-  await add('Gun Drone').click()
-  await expect(count('Gun Drone')).toHaveText('1')
-  await expect(add('Gun Drone')).toBeDisabled()
-  await add('Shield Drone').click()
-  await expect(count('Shield Drone')).toHaveText('1')
-  await expect(add('Marker Drone')).toBeDisabled()
-  await expect(count('Plasma rifle')).toHaveText('2')
-  await leader.getByRole('button', { name: 'Fewer Gun Drone', exact: true }).click()
-  await add('Marker Drone').click()
-  await expect(count('Marker Drone')).toHaveText('1')
-  await expect(count('Shield Drone')).toHaveText('1')
-  await leader.getByRole('button', { name: 'Fewer Shield Drone', exact: true }).click()
-  await add('Gun Drone').click()
-  await expect(count('Gun Drone')).toHaveText('1')
-  await expect(count('Marker Drone')).toHaveText('1')
-  await count('Gun Drone').scrollIntoViewIfNeeded()
+  await expect(card.getByText(wargear(3, 'Missile pod'))).toBeVisible()
+  await expect(card.getByText(wargear(3, 'Plasma rifle'))).toBeVisible()
+  await row(leader, 'Plasma rifle').click()
+  await expect(card.getByText(wargear(4, 'Plasma rifle'))).toBeVisible()
+  await expect(card.getByText(wargear(2, 'Missile pod'))).toBeVisible()
+
+  await row(leader, 'Gun Drone').click()
+  await expect(taken('Gun Drone')).toHaveAttribute('data-taken')
+  await row(leader, 'Shield Drone').click()
+  await expect(taken('Shield Drone')).toHaveAttribute('data-taken')
+  // Two drones fill the suit: a third is not offered until one is put down, rather than trading one away unseen.
+  await expect(taken('Marker Drone')).toBeVisible()
+  await expect(row(leader, 'Marker Drone')).toHaveCount(0)
+  await row(leader, 'Shield Drone').click()
+  await row(leader, 'Marker Drone').click()
+  await expect(taken('Gun Drone')).toHaveAttribute('data-taken')
+  await expect(taken('Marker Drone')).toHaveAttribute('data-taken')
+  await expect(taken('Shield Drone')).not.toHaveAttribute('data-taken')
+  await expect(card.getByText(wargear(4, 'Plasma rifle'))).toBeVisible()
+  await taken('Gun Drone').scrollIntoViewIfNeeded()
   await screenshot(page, 'fireknife-phone.png')
 
-  for (const [drone, amount] of [
+  for (const [gear, amount] of [
     ['Gun Drone', 1],
     ['Marker Drone', 1],
     ['Shield Drone', 2],
   ] as const) {
     for (let index = 0; index < amount; index += 1) {
-      await squad.getByRole('button', { name: `More ${drone}`, exact: true }).click()
-      await expect(squad.getByLabel(`${drone} count`, { exact: true })).toHaveText(String(index + 1))
+      await press(squad, `More ${gear}`).click()
+      await expect(drone(squad, gear)).toHaveText(String(index + 1))
     }
   }
-  await expect(squad.getByLabel('Shield Drone count', { exact: true })).toHaveText('2')
+  await expect(drone(squad, 'Shield Drone')).toHaveText('2')
+  await expect(press(squad, 'More Shield Drone')).toBeDisabled()
 })
 
 test(`saved Tankbustas count doubled fixed weapons through reload and view at 390px`, async ({ page }) => {

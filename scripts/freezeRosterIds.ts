@@ -8,6 +8,7 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { retainedRules } from '../src/core/retainedRosterRules'
 import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
+import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { freezeLegacyIds } from './lib/legacyIdFiles'
 
 /**
@@ -91,6 +92,7 @@ const entrySchema = z.object({
 const detachmentSchema = z.object({ data: z.object({ faction: z.string(), enhancements: z.array(z.string()).optional() }) })
 const unitSchema = z.object({
   data: z.object({
+    legends: z.boolean().optional(),
     allegiances: z
       .array(z.object({ choices: z.array(z.string()), required: z.boolean().optional(), detachment: z.string().optional() }))
       .optional(),
@@ -102,13 +104,6 @@ const factionSchema = z.object({
 const manifestSchema = z.object({
   categories: z.array(z.object({ name: z.string(), records: z.array(z.object({ id: z.string(), kind: z.string(), path: z.string() })) })),
 })
-
-/** Names as printed, compared by their letters and digits alone: the sources differ in case, spacing, hyphens and commas. */
-const same = (name: string) =>
-  name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
 
 type VsDetachment = { id: string; name: string; faction: string; enhancements?: string[] }
 
@@ -171,19 +166,16 @@ function readRelease(directory: string) {
       .filter((record) => record.kind === 'detachment')
       .map((record) => [record.id, detachmentSchema.parse(read(record.path)).data] as const),
   )
+  const unitRecords = manifest
+    .filter((record) => record.kind === 'unit')
+    .map((record) => [record.id, unitSchema.parse(read(record.path)).data] as const)
+  const legends = new Set(unitRecords.flatMap(([id, unit]) => (unit.legends ? [id] : [])))
   const allegiances = new Map(
-    manifest
-      .filter((record) => record.kind === 'unit')
-      // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
-      .map(
-        (record) =>
-          [
-            record.id,
-            (unitSchema.parse(read(record.path)).data.allegiances ?? [])
-              .filter((offer) => offer.required && !offer.detachment)
-              .flatMap(({ choices }) => choices),
-          ] as const,
-      ),
+    // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
+    unitRecords.map(
+      ([id, unit]) =>
+        [id, (unit.allegiances ?? []).filter((offer) => offer.required && !offer.detachment).flatMap(({ choices }) => choices)] as const,
+    ),
   )
   const armies = new Map(
     manifest
@@ -230,6 +222,7 @@ function readRelease(directory: string) {
     unitNames,
     allegiances,
     armies,
+    legends,
   }
 }
 
@@ -353,7 +346,16 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
         if (implied) allegiances.set(datasheet, implied)
-        const scoped = index.catalogues.get(index.catalogueOf.get(datasheet) ?? '')?.library ? bookUnit(faction, unit) : undefined
+        const from = index.catalogues.get(index.catalogueOf.get(datasheet) ?? '')
+        const scoped = from?.library
+          ? bookUnit(faction, unit)
+          : from && from.id !== book.id
+            ? ownUnitInBook(
+                { faction, parent: vs.armies.get(faction)?.parent },
+                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit) },
+                (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => ({ id: named.id, name: named.name ?? '' })),
+              )
+            : undefined
         if (scoped) {
           add('units', `${bookId}/${datasheet}`, scoped)
           const impliedHere = impliedAllegiance(datasheet, scoped)

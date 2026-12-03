@@ -6,8 +6,10 @@ import {
   vsDataErrors,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsRosterDefinitions,
   type CheckedUnit,
 } from './vsDataLegality'
+import { keywordsOf } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
@@ -53,6 +55,29 @@ const data = vsRosterData(
           keywords: ['INFANTRY'],
           sizes: [5, 10],
           uniformOptions: [['host.squad.trooper-carbines', 'host.squad.sergeant-carbine']],
+          optionGroups: [
+            {
+              max: 1,
+              options: [
+                { option: 'host.squad.guns', choices: ['host.squad.melta'] },
+                { option: 'host.squad.rokkits', choices: ['host.squad.melta'] },
+              ],
+            },
+          ],
+        }),
+        'host.chariot': record('Chariot', {
+          faction: 'host',
+          keywords: ['MOUNTED'],
+          sizes: [1],
+          optionGroups: [
+            {
+              max: 2,
+              options: [
+                { option: 'host.chariot.patron', choices: ['host.chariot.blood'], weight: 2 },
+                { option: 'host.chariot.weapons', choices: ['host.chariot.axle', 'host.chariot.tongue'] },
+              ],
+            },
+          ],
         }),
         'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
@@ -92,6 +117,16 @@ const data = vsRosterData(
           choose: { min: 0, max: 1 },
           choices: ['host.squad.ember', 'host.squad.ash'],
         }),
+        'host.chariot.patron': record('Patron', {
+          unit: 'host.chariot',
+          choose: { min: 0, max: 1 },
+          choices: ['host.chariot.blood'],
+        }),
+        'host.chariot.weapons': record('Melee weapons', {
+          unit: 'host.chariot',
+          choose: { min: 0, max: 2 },
+          choices: ['host.chariot.axle', 'host.chariot.tongue'],
+        }),
         'host.squad.scope': record('Scope', {
           unit: 'host.squad',
           choose: { min: 0, max: 1 },
@@ -106,12 +141,16 @@ const data = vsRosterData(
         'host.squad.ember': record('Ember carbine', {}),
         'host.squad.ash': record('Ash carbine', {}),
         'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
+        'host.chariot.blood': record('Daemon of Blood', {}),
+        'host.chariot.axle': record('Bladed axle', {}),
+        'host.chariot.tongue': record('Lashing tongue', {}),
       },
       model: {
         'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
         'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
         'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
         'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
+        'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
       },
       enhancement: {
         'host.guard.crown': record('Crown', {
@@ -132,6 +171,7 @@ const data = vsRosterData(
       'bs-titan/bs-mob': 'titan.walker',
       'bs-walker': 'engines.walker',
       'bs-squad': 'host.squad',
+      'bs-chariot': 'host.chariot',
       'bs-agent': 'other.agent',
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
@@ -151,6 +191,7 @@ const data = vsRosterData(
       'bs-fort': 'Fort [Legends]',
       'bs-walker': 'Walker',
       'bs-squad': 'Squad',
+      'bs-chariot': 'Chariot',
       'bs-agent': 'Agent [Crucible]',
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
@@ -286,6 +327,34 @@ describe('vsDataErrors', () => {
       ])
     })
 
+    it('names each choice a weighted limit counts, with its weight', () => {
+      const chariot = unit({
+        entryId: 'bs-chariot',
+        name: 'Chariot',
+        vs: {
+          unit: 'host.chariot',
+          models: { 'host.chariot.chariot': 1 },
+          options: { 'host.chariot.patron': { 'host.chariot.blood': 1 }, 'host.chariot.weapons': { 'host.chariot.axle': 1 } },
+        },
+      })
+      expect(errors([chariot])).toEqual([
+        {
+          entryId: 'bs-chariot',
+          entryName: 'Chariot',
+          message: 'takes at most 2 Daemon of Blood (counts as 2), Bladed axle or Lashing tongue, has 3',
+        },
+      ])
+    })
+
+    it('names the wargear a limit across options counts, not the options', () => {
+      const options = { 'host.squad.guns': { 'host.squad.melta': 1 }, 'host.squad.rokkits': { 'host.squad.melta': 1 } }
+      expect(errors([squad({ options })])).toContainEqual({
+        entryId: 'bs-squad',
+        entryName: 'Squad',
+        message: 'takes at most 1 Meltagun, has 2',
+      })
+    })
+
     it('takes one choice across options its datasheet ties together', () => {
       const options = { 'host.squad.trooper-carbines': { 'host.squad.ember': 4 }, 'host.squad.sergeant-carbine': { 'host.squad.ash': 1 } }
       expect(errors([squad({ options })])).toEqual([
@@ -373,5 +442,34 @@ describe('vsDataDetachmentsOffering', () => {
 
   it('is null once the list takes that Detachment', () => {
     expect(offering('bs-warden', ['bs-vigil'])).toBeNull()
+  })
+})
+
+describe('the keywords a rule a unit holds grants', () => {
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      unit: { 'host.rider': record('Rider', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], wargear: { 'host.rider.flare': 1 } }) },
+      model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
+      wargear: { 'host.rider.flare': record('Flare launcher', { rules: ['host.rider.flare-rule'] }) },
+    },
+  }
+  const picked = { unit: 'host.rider', models: { 'host.rider.rider': 1 } }
+  const keywords = (qualifiers: Record<string, unknown>) => {
+    const grant = { written: 'Smoke', recipient: 'unit', keyword: true, ...qualifiers }
+    const facts = { 'ability:host.rider.flare-rule': { abilityGrants: { matched: true, grants: [grant] } } }
+    return keywordsOf(vsRosterDefinitions({ construction, facts } as never), { faction: 'host', detachments: [], units: [picked] }, picked)
+  }
+
+  it('gives the unit a keyword the rule grants outright', () => {
+    expect(keywords({})).toContain('SMOKE')
+  })
+
+  it('keeps off a keyword the rule grants only under a condition', () => {
+    expect(keywords({ conditional: true })).not.toContain('SMOKE')
   })
 })

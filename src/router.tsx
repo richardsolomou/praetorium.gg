@@ -1,4 +1,4 @@
-import { createRouter } from '@tanstack/react-router'
+import { createRouter, type RouteComponent } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { RouteError } from './client/components/RouteError'
 import { createQueryClient } from './client/queryClient'
@@ -52,7 +52,12 @@ export function getRouter() {
       if (!routeRecoveryPending(window.location.href)) return
       const location = router.state.location.href
       const matches = router.state.matches
-      const components = matches.map((match) => router.routesById[match.routeId]?.options.component)
+      // A missing page is drawn by its own component, which loads separately.
+      const components = matches.map((match) => {
+        const options = router.routesById[match.routeId]?.options
+        // Typed without `preload`, which code splitting gives it when a route splits its missing page off.
+        return match.status === 'notFound' ? (options?.notFoundComponent as RouteComponent | undefined) : options?.component
+      })
       // SSR can commit before its lazy import settles; an unsuccessful import retains its preload function.
       // A timer, not an animation frame: a reload that finishes in a background tab paints nothing until the player returns.
       void Promise.all(components.map((component) => Promise.resolve(component?.preload?.()))).then(
@@ -61,7 +66,8 @@ export function getRouter() {
             if (
               router.state.location.href !== location ||
               document.querySelector('[data-route-error]') ||
-              matches.some((match) => match.status !== 'success') ||
+              // A missing page is where the address leads, so the recovery has finished there too.
+              matches.some((match) => match.status !== 'success' && match.status !== 'notFound') ||
               components.some((component) => component?.preload)
             )
               return

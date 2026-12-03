@@ -7,7 +7,9 @@
  * builder adds as VS Data picks in that version (its entry in `src/shared/vsNativeUnits.json`). Run it once per rules
  * version that keeps a VS Data release, each in its own process.
  *
- *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--list] [--write] [--json <file>]
+ *   pnpm exec tsx scripts/vsDataChoiceParity.ts [catalogue directory] [--edition <rules version>] [--unit <id>]... [--list] [--write] [--json <file>]
+ *
+ * `--unit` compares only the datasheets named, and cannot be combined with `--write`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,11 +31,12 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
@@ -44,11 +47,16 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
+import { modelNamedLines } from './lib/modelNamedLines'
+import { wargearNamedLines } from './lib/wargearNamedLines'
 import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
+import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
+import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing, vsPairFielding } from './lib/choiceParity'
+import { carriedKeywords } from './lib/carriedKeywords'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -57,8 +65,11 @@ const { values, positionals } = parseArgs({
     list: { type: 'boolean', default: false },
     write: { type: 'boolean', default: false },
     json: { type: 'string' },
+    unit: { type: 'string', multiple: true },
   },
 })
+const only = values.unit && new Set(values.unit)
+if (only && values.write) throw new Error('--write needs every datasheet compared, not just --unit')
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const version = readCatalogueComposition(directory)?.editions.find((entry) =>
   values.edition ? entry.edition.id === values.edition : entry.base,
@@ -112,13 +123,19 @@ const price = (catalogueId: string, entryId: string, detachmentIds: string[], mo
  * conditional keyword (Shadow Legion) and allegiances (Undivided) instead: they say nothing about the datasheet a player sees.
  */
 const legalityCategory = (keyword: string) => keyword.startsWith('allies') || ['shadowlegion', 'undivided'].includes(keyword)
-const keywordsOf = (unit: Priced | undefined) =>
-  [...new Set((unit?.keywords ?? []).map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+const keywordsOf = (keywords: readonly string[] = []) =>
+  [...new Set(keywords.map(same).filter((keyword) => !legalityCategory(keyword)))].toSorted().join()
+/** A catalogue pick's keywords: its unit's, and those its carried wargear gives. */
+const bsdataKeywordsOf = (catalogueId: string, pick: RosterPick, unit = priceOf(catalogueId, pick)) =>
+  keywordsOf([...(unit?.keywords ?? []), ...carriedKeywords(loaded, catalogueId, pick)])
 
 /** Differences where VS Data follows the app, which leave a datasheet VS-native. */
 const LISTED_SIZES = 'sizes the field manual lists'
 const SPELLINGS = 'Enhancement spellings'
-const accepted = (check: string) => check === LISTED_SIZES || check === SPELLINGS || check.endsWith(' (ruled for VS Data)')
+/** A characteristic a VS build's carried wargear changes on its sheet, credited to the ability, which the catalogue prints unchanged. */
+const CARRIED_STATS = 'stats changed by carried wargear'
+const accepted = (check: string) =>
+  check === LISTED_SIZES || check === SPELLINGS || check === CARRIED_STATS || check.endsWith(' (ruled for VS Data)')
 
 /** How many single-letter edits turn one name into the other. */
 function distance(one: string, other: string) {
@@ -144,6 +161,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: new Set(keywordRulings),
     detail: /.*/,
     why: 'VS Data follows the app (build 995): its plural and name keywords stand, and Recon Augury, Harlequin Allies and the categories BSData gives wargear such as Terminator Armour are no keywords any source prints',
+  },
+  {
+    check: 'keywords',
+    units: new Set(['leagues-of-votann.kapricus-carrier', 'leagues-of-votann.kapricus-defenders']),
+    detail: /^BSData keywords change with Smoke launcher$/,
+    why: 'the app (build 995) gives the Smoke Launcher’s bearer SMOKE, which VS Data records but does not grant (vs-data-tools#299)',
   },
   {
     check: 'warlord',
@@ -264,13 +287,6 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
   },
   {
-    check: 'datasheet',
-    units: /^genestealer-cults\.achilles-ridgerunners$/,
-    detail:
-      /^characteristics or abilities differ with genestealer-cults\.achilles-ridgerunners\.spotter with genestealer-cults\.achilles-ridgerunners\.survey-augur, which loses Survey Augur$/,
-    why: 'the card lets any number of Ridgerunners take each swap, which the catalogue’s one group cannot hold together',
-  },
-  {
     check: 'wargear counts',
     units: /^adeptus-custodes\.contemptor-achillus-dreadnought$/,
     detail: /^(adrathic-combi-destructor|twin-infernus-incinerator):/,
@@ -338,6 +354,24 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'wargear counts',
+    units: /^tau-empire\.stealth-battlesuits$/,
+    detail: /^homing-beacon:/,
+    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
+  },
+  {
+    check: 'wargear counts',
+    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
+    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle): BSData up to 4, VS Data up to 3 at 1$/,
+    why: 'the card lets the Commander swap its main weapon for one of the list and take up to three more with duplicates, 4 of one weapon in all, which VS Data offers as two options and the reach counts as the larger of them',
+  },
+  {
+    check: 'wargear',
+    units: /^tau-empire\.pathfinder-team$/,
+    detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
+    why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
+  },
+  {
+    check: 'wargear counts',
     units: /^space-marines\.lieutenant$/,
     detail: /^master-crafted-power-weapon:/,
     why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
@@ -359,6 +393,12 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: /^tau-empire\.tidewall-shieldline$/,
     detail: /^only BSData offers tidewall-defence-platform$/,
     why: 'the app (build 995) fields the defence platform as a model, not wargear',
+  },
+  {
+    check: 'datasheet',
+    units: /^tau-empire\.tidewall-shieldline$/,
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    why: 'the card (build 995) prints Tidewall Defence Platform as a datasheet ability the Shieldline always has, which the catalogue prints only on its optional platform, so its default build has none',
   },
   {
     check: 'enhancements',
@@ -389,7 +429,7 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   {
     check: 'simulator',
     units:
-      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
+      /^(aeldari\.falcon|space-marines\.relic-razorback|tau-empire\.crisis-fireknife-battlesuits|tau-empire\.crisis-starscythe-battlesuits|tau-empire\.kroot-war-shaper|tau-empire\.kroot-lone-spear|imperial-knights\.canis-rex|thousand-sons\.chaos-spawn|necrons\.canoptek-tomb-crawlers|world-eaters\.chaos-rhino|chaos-space-marines\.havocs|death-guard\.helbrute|(chaos-)?titan-legions\.(chaos-)?(warhound|reaver|warlord|warbringer-nemesis)-titan|space-marines\.victrix-honour-guard|imperial-knights\.armiger-moirax|chaos-knights\.war-dog-moirax|tau-empire\.taunar-supremacy-armour)$/,
     // A weapon scoring nothing is the simulator missing its profile, not a loadout, so that stays a difference.
     detail: /^(?!.*\bnone\b)/,
     why: 'VS Data starts these on the default loadout the app (build 995) prints, and fires both of a Tomb Crawler’s twin gauss reapers, so their damage differs from BSData’s',
@@ -438,33 +478,71 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
   },
   {
     check: 'simulator',
-    units: /^adepta-sororitas\.paragon-warsuits$/,
+    units:
+      /^(adepta-sororitas\.paragon-warsuits|aeldari\.shining-spears|(chaos-daemons|death-guard)\.plague-drones|leagues-of-votann\.einhyr-hearthguard)$/,
     detail: /^(?!.*\bnone\b)/,
-    why: 'Slice 2’s ruling: the same weapons, grouped 2 and 1 where BSData merges all 3, which the simulator rounds apart',
+    why: 'Slice 2’s ruling: the same weapons, grouped by model on one side and merged on the other, which the simulator rounds apart',
+  },
+  {
+    check: 'simulator',
+    units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
+    detail: /^(?!.*\bnone\b)/,
+    why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
+  },
+  {
+    check: 'datasheet',
+    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
+  },
+  {
+    check: 'datasheet',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
+    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
+  },
+  {
+    check: 'wargear counts',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
+  },
+  {
+    check: 'wargear counts',
+    units: /^chaos-space-marines\.legionaries$/,
+    detail:
+      /^(flamer|plasma-gun|meltagun|havoc-autocannon|heavy-bolter|lascannon|missile-launcher|reaper-chaincannon): BSData up to 2, VS Data up to 1 at 10$/,
+    why: "VS Data follows the card: duplicates not allowed (the app's typed limit omits it)",
+  },
+  {
+    check: 'wargear counts',
+    units: /^chaos-space-marines\.legionaries$/,
+    detail: /^plasma-pistol: BSData up to 2, VS Data up to 1 at 10$/,
+    why: "the Aspiring Champion's plasma pistol and a Legionary's chainsword and plasma pistol are separate choices, 2 in all as in BSData, which the reach counts once per choice",
   },
 ]
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
  * ID, so the builder keeps adding them as the catalogue builds them until a release with the fix is pinned.
  */
-const HELD_BACK = new Map([
-  [
-    'imperial-agents.imperial-navy-breachers',
-    'richardsolomou/vs-data#201: each Armsman picks freely, where the card fixes one las-volley and one endurant shield',
-  ],
-])
+const HELD_BACK = new Map<string, string>()
 const RULED_SUFFIX = ' (ruled for VS Data)'
 
 const differences = new Map<string, Map<string, string[]>>()
+/** The units whose differences each ruling matched, by its place in `RULED`. */
+const ruledUnits = new Map<number, Set<string>>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
 const differ = (check: string, unit: string, detail: string) => {
   const name = definitions.get('unit', unit)?.name ?? unit
-  const ruled = RULED.some(
-    (row) =>
-      row.check === check &&
-      (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
-      row.detail.test(detail),
+  const rulings = RULED.flatMap((row, at) =>
+    row.check === check &&
+    (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
+    row.detail.test(detail)
+      ? [at]
+      : [],
   )
+  for (const at of rulings) ruledUnits.set(at, (ruledUnits.get(at) ?? new Set()).add(unit))
+  const ruled = rulings.length > 0
   const filed = ruled ? `${check}${RULED_SUFFIX}` : check
   const byUnit = differences.get(filed) ?? new Map<string, string[]>()
   differences.set(filed, byUnit)
@@ -616,18 +694,40 @@ function vsReach(picked: VsRosterUnit) {
 
 const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.json')
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
-// A datasheet is compared in its own book's catalogue where one lists it, as an ally's Detachments are not the roster's.
-const listing = new Map<string, string>()
 // Legends and Crucible datasheets are built from BSData, as most stay with the catalogue's checks (`vsDataChecks`).
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
+const listing = parityListing(
+  loaded.factions.flatMap((faction) => {
+    const book = bookOf(faction.id)
+    if (!book) return []
+    return unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
+      const unitId = inBook(mapped, faction.id, entryId)
+      return unitId
+        ? [
+            {
+              catalogueId: faction.id,
+              entryId,
+              unitId,
+              own: definitions.get('unit', unitId)!.data.faction === book,
+              direct: mapped.get(entryId) === unitId,
+            },
+          ]
+        : []
+    })
+  }),
+)
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
 for (const faction of loaded.factions) {
   const book = bookOf(faction.id)
   if (!book) continue
-  for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
-    const unitId = inBook(mapped, faction.id, entryId)
-    if (!unitId) continue
-    const own = definitions.get('unit', unitId)!.data.faction === book
-    if (!listing.has(entryId) || own) listing.set(entryId, faction.id)
+  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+    const unit = inBook(mapped, faction.id, entryId)
+    const data = unit ? definitions.get('unit', unit)!.data : undefined
+    if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === book) {
+      listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
+      listedEntries.add(entryId)
+    }
   }
 }
 
@@ -646,11 +746,11 @@ const targets = [
 
 let units = 0
 const compared = new Set<string>()
-for (const [entryId, catalogueId] of listing) {
+for (const { catalogueId, entryId, unitId } of listing.values()) {
   {
     const faction = { id: catalogueId }
     const book = bookOf(catalogueId)!
-    const unitId = inBook(mapped, catalogueId, entryId)!
+    if (only && !only.has(unitId)) continue
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
@@ -695,7 +795,6 @@ for (const [entryId, catalogueId] of listing) {
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
 
-    // VS Data's options grant no keywords yet, so a datasheet whose BSData keywords follow its wargear keeps BSData.
     count('keywords')
     // A catalogue datasheet that stands for one of a VS Data unit's allegiances, as one Soul Grinder datasheet per god does,
     // is compared with the VS pick taking that allegiance.
@@ -705,15 +804,17 @@ for (const [entryId, catalogueId] of listing) {
     const fromModels = new Set(
       definitions.modelsOf(unitId).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []).map(same) : [])),
     )
-    const bsKeywords = keywordsOf(plain)
-    const vsKeywords = keywordsOf(priceOf(faction.id, { entryId, vs: { models: {}, options: {}, ...firstPick } }))
-      .split(',')
-      // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
-      .filter(
-        (keyword) =>
-          (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsKeywords.split(',').includes(keyword),
-      )
-      .join()
+    const bsKeywords = bsdataKeywordsOf(faction.id, { entryId }, plain)
+    const vsKeywordsOf = (pick: RosterPick, bsdata: string) =>
+      keywordsOf(priceOf(faction.id, pick)?.keywords)
+        .split(',')
+        // VS Data prints a datasheet's own name as a keyword, as the app does, where BSData spells it shorter or leaves it off.
+        .filter(
+          (keyword) =>
+            (!fromModels.has(keyword) && keyword !== same(definitions.get('unit', unitId)!.name)) || bsdata.split(',').includes(keyword),
+        )
+        .join()
+    const vsKeywords = vsKeywordsOf({ entryId, vs: { models: {}, options: {}, ...firstPick } }, bsKeywords)
     if (vsKeywords !== bsKeywords) differ('keywords', unitId, `BSData ${bsKeywords}, VS Data ${vsKeywords}`)
     // A VS pick's datasheet (characteristics and abilities) is read from its catalogue tree, which follows the pick's VS
     // Data choices through the options map (`vsShellSpreads`), with the abilities VS Data's links hold for it in place of
@@ -730,13 +831,100 @@ for (const [entryId, catalogueId] of listing) {
     const sheetOf = (pick: RosterPick) => {
       const sheet = combatSheet(pick)
       if (!sheet) return 'none'
-      // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
-      const abilities = sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name]))
-      return JSON.stringify([characteristicsOf(sheet).toSorted(), abilities.toSorted()])
+      return sheetKey(sheet, characteristicsOf(sheet))
+    }
+    // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
+    const sheetKey = (sheet: NonNullable<ReturnType<typeof combatSheet>>, lines: readonly string[]) =>
+      JSON.stringify([lines.toSorted(), sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name])).toSorted()])
+    // What a VS build's carried wargear changes, the sheet credits to the ability that brings it, under VS Data's name or
+    // that of the catalogue ability standing for it; with those values put back, a line the catalogue prints unchanged
+    // agrees, and each change is listed.
+    const statChanges: string[] = []
+    const putBack = (unit: VsRosterUnit) => {
+      const sheet = combatSheet(vsPickOf(unit))
+      if (!sheet) return null
+      const abilityLinks = loaded.vsRoster?.abilities
+      const credits = new Set(
+        [...vsCarriedAbilities(definitions, unit)].flatMap((id) =>
+          vsRecordFactsOf(loaded, `ability:${id}`)?.characteristics
+            ? [
+                ...(abilityLinks?.names[id] ? [abilityLinks.names[id]] : []),
+                ...sheet.abilities.flatMap((ability) =>
+                  abilityLinks && vsDataRecordOfBsdata(abilityLinks.records, ability.id, entryId) === `ability:${id}` ? [ability.name] : [],
+                ),
+              ]
+            : [],
+        ),
+      )
+      const changes: string[] = []
+      const lines = sheet.profiles
+        .filter((profile) => profile.type !== 'Ranged Weapons' && profile.type !== 'Melee Weapons')
+        .map((profile) => {
+          const printed = profile.values.map((value) => {
+            const credit = value.modifiers?.find((source) => credits.has(source))
+            if (!credit || value.baseValue === undefined) return value.value
+            changes.push(`${profile.name} ${value.name} ${value.baseValue} → ${value.value} (${credit})`)
+            return value.baseValue
+          })
+          return `${profile.name}:${printed.join('/')}`
+        })
+      return { key: sheetKey(sheet, lines), lines, changes }
+    }
+    // The wargear a VS build selects, with what bundles include.
+    const selectedPieces = (unit: VsRosterUnit) => {
+      const pieces = new Set(
+        Object.values(unit.options ?? {}).flatMap((chosen) => Object.entries(chosen).flatMap(([id, n]) => (n > 0 ? [id] : []))),
+      )
+      for (const id of [...pieces]) for (const piece of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) pieces.add(piece)
+      return pieces
+    }
+    // The abilities a VS build's selected wargear brings by its own record (a Gun Drone's), as its sheet names them.
+    const ownAbilities = (unit: VsRosterUnit) => {
+      const brought = new Set([...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+      return new Set(
+        combatSheet(vsPickOf(unit))?.abilities.flatMap((ability) =>
+          ability.vsDataId && brought.has(ability.vsDataId) ? [ability.name] : [],
+        ) ?? [],
+      )
+    }
+    // A sheet key that agrees with the catalogue's apart from what the VS build's selected wargear brings by its own
+    // records: their abilities (`abilitiesAgree`) and a line for the bearer of their save (`bearerSaveLines`).
+    const agreesApart = (unit: VsRosterUnit, key: string, catalogue: string, own: ReadonlySet<string>) => {
+      if (key === 'none' || catalogue === 'none') return false
+      const [lines, abilities] = JSON.parse(key) as [string[], string[]]
+      const [catalogueLines, catalogueAbilities] = JSON.parse(catalogue) as [string[], string[]]
+      const sheet = combatSheet(vsPickOf(unit))
+      const pieces = [...selectedPieces(unit)].flatMap((id) => definitions.get('wargear', id)?.name ?? [])
+      const bearer = sheet
+        ? bearerSaveLines(
+            sheet.profiles.filter((profile) => profile.type === 'Unit'),
+            catalogueLines,
+            pieces,
+          )
+        : new Set<string>()
+      if (!own.size && !bearer.size) return false
+      const kept = lines.filter((line) => !bearer.has(line))
+      return JSON.stringify(kept) === JSON.stringify(catalogueLines) && abilitiesAgree(abilities, catalogueAbilities, own)
+    }
+    /**
+     * Whether a VS build's sheet agrees with a catalogue one as printed, or once its carried wargear's changes are put back,
+     * leaving out only the abilities its selected wargear's own records bring.
+     */
+    const agrees = (unit: VsRosterUnit, catalogue: string) => {
+      const built = sheetOf(vsPickOf(unit))
+      if (built === catalogue) return true
+      const own = ownAbilities(unit)
+      if (agreesApart(unit, built, catalogue, own)) return true
+      const base = putBack(unit)
+      if (!base?.changes.length || (base.key !== catalogue && !agreesApart(unit, base.key, catalogue, own))) return false
+      statChanges.push(...base.changes)
+      return true
     }
     const plainSheet = sheetOf({ entryId })
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
     const catalogueOption = (key: string, optionId: string, name: string) => ({
+      key,
+      optionId,
       name,
       pick:
         (choiceAt.get(key)?.room ?? 1) > 1
@@ -750,27 +938,40 @@ for (const [entryId, catalogueId] of listing) {
           .filter((option) => option.count === 0 && option.max > 0)
           .map((option) => catalogueOption(choice.key, option.id, option.name)),
       )
-    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
-    // allegiance, not its wargear.
-    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
-    const granting = optionPicks.flatMap(({ name: option, pick }) =>
-      sworn(option) || keywordsOf(priceOf(faction.id, pick)) === keywordsOf(plain) ? [] : [option],
-    )
-    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
-    const shell = vsShellIn(loaded.vsRoster, entryId)
+    const shell = vsShellIn(loaded, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },
     })
+    // A catalogue option that is one of the unit's allegiances, as a Mark of Chaos is, gives its keywords through VS Data's
+    // allegiance, not its wargear. One that changes BSData's keywords otherwise agrees where every VS Data choice standing
+    // for it (those the options map files it under, else those of its name) changes VS Data's alike, as a Spotter in place
+    // of a Flare launcher takes Smoke from both.
+    const sworn = (option: string) => [...allegianceNames].some((name) => same(option) === name || same(option).endsWith(name))
+    const vsChoices = vsUnitOptions(definitions, first).flatMap((option) =>
+      option.choices.map((choice) => ({ option: option.id, choice: choice.id })),
+    )
+    const granting = optionPicks.flatMap(({ key, optionId, name: option, pick }) => {
+      const taking = bsdataKeywordsOf(faction.id, pick)
+      if (sworn(option) || taking === bsKeywords) return []
+      const filed = vsChoices.filter(({ option: vsOption, choice }) =>
+        shell?.[vsOption]?.[choice]?.some(([placeKey, placeOption]) => placeKey === key && placeOption === optionId),
+      )
+      const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
+      const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
+        vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
+      return optionGrantsAgree(filed, named, takes) ? [] : [option]
+    })
+    if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
-    if (sheetOf(vsPickOf(first)) !== plainSheet) changing.push('the default loadout')
+    if (!agrees(first, plainSheet)) changing.push('the default loadout')
     for (const option of vsUnitOptions(definitions, first))
       for (const choice of option.choices) {
         const name = definitions.get('wargear', choice.id)?.name ?? choice.id
         const standsFor = shell?.[option.id]?.[choice.id]?.[0]
         if (!standsFor) continue
         const taken = vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })
-        if (taken && sheetOf(vsPickOf(taken)) !== sheetOf(catalogueOption(...standsFor, name).pick)) changing.push(name)
+        if (taken && !agrees(taken, sheetOf(catalogueOption(...standsFor, name).pick))) changing.push(name)
       }
     // Choices taken together, or one at its most, can crowd each other out of the catalogue tree, where a group holds fewer
     // than VS Data allows, so each must keep the abilities it gives alone.
@@ -802,13 +1003,9 @@ for (const [entryId, catalogueId] of listing) {
     }
     takes.forEach((one, at) =>
       takes.slice(at + 1).forEach((other) => {
-        // Two choices of one option are taken together in it, as a Tankbusta squad's pulsa rokkit beside a busta rokkit launcha.
-        const both =
-          one.option === other.option
-            ? vsWithChoice(definitions, first, one.option, { [one.choice]: 1, [other.choice]: 1 })
-            : vsWithChoice(definitions, one.once, other.option, { [other.choice]: 1 })
-        // A pair VS Data refuses, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
-        if (vsUnitProblems(definitions, both).length) return
+        // A pair VS Data refuses at every size, as a Skitarii squad's one data-tether or omnispex in all, is no pick to compare.
+        const both = vsPairFielding(definitions, first, sizes, one, other)
+        if (!both) return
         const missing = lost(both, [...one.gives, ...other.gives])
         if (missing.length) changing.push(`${one.choice} with ${other.choice}, which loses ${missing.join(', ')}`)
       }),
@@ -842,7 +1039,15 @@ for (const [entryId, catalogueId] of listing) {
         })
         return [...characteristicsOf(sheet).map((line) => `characteristic:${line}`), ...abilities]
       }
-      const reachedByVs = new Set([first, ...takes.map((take) => take.once)].flatMap((unit) => reachOf(vsPickOf(unit))))
+      const builds = [first, ...takes.map((take) => take.once)]
+      const reachedByVs = new Set(builds.flatMap((unit) => reachOf(vsPickOf(unit))))
+      // A catalogue line reached only once a VS build's carried wargear's changes are put back.
+      const putBackLines = new Map(
+        builds.flatMap((unit) => {
+          const base = putBack(unit)
+          return base?.changes.length ? base.lines.map((line): [string, string[]] => [`characteristic:${line}`, base.changes]) : []
+        }),
+      )
       // A characteristic line no VS build reaches is shown with the lines VS builds give the same profile.
       const nameOf = (key: string) => {
         if (key.startsWith('ability:')) return links?.names[key.slice('ability:'.length)] ?? key
@@ -880,7 +1085,32 @@ for (const [entryId, catalogueId] of listing) {
           })
         }),
       )
-      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => !reachedByVs.has(key) && !bearerLines.has(key))
+      const catalogueLines = catalogueBuilds.flatMap((pick) => {
+        const sheet = combatSheet(pick)
+        return sheet ? unitLines(sheet) : []
+      })
+      const vsBuilds = [first, ...takes.map((take) => take.once)].map((unit) => {
+        const sheet = combatSheet(vsPickOf(unit))
+        return { unit, lines: sheet ? unitLines(sheet) : [] }
+      })
+      const wargearLines = wargearNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ unit, lines }) => ({
+          pieces: [...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [id.slice(id.lastIndexOf('.') + 1)] : [])),
+          lines,
+        })),
+      )
+      const modelLines = modelNamedLines(
+        catalogueLines,
+        vsBuilds.map(({ lines }) => lines),
+        definitions.modelsOf(unitId).map((model) => model.name),
+      )
+      const unreached = [...new Set(catalogueBuilds.flatMap(reachOf))].filter((key) => {
+        if (reachedByVs.has(key) || bearerLines.has(key) || wargearLines.has(key) || modelLines.has(key)) return false
+        const changes = putBackLines.get(key)
+        if (changes) statChanges.push(...changes)
+        return !changes
+      })
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
         const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
@@ -903,6 +1133,7 @@ for (const [entryId, catalogueId] of listing) {
       }
     }
     if (changing.length) differ('datasheet', unitId, `characteristics or abilities differ with ${changing.join(', ')}`)
+    if (statChanges.length) differ(CARRIED_STATS, unitId, [...new Set(statChanges)].join('; '))
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
     count('simulator')
@@ -1028,6 +1259,12 @@ if (values.json) {
   fs.mkdirSync(path.dirname(values.json), { recursive: true })
   fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
 }
+
+// A ruling only a full comparison can find unused; the current rules version's are settled against its app build, so
+// writing it refuses to trust one that no longer settles anything.
+const dead = only ? [] : deadRulings(RULED, ruledUnits)
+for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
+if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every matched-play one compared that differs only where VS Data follows the app.
 if (values.write) {

@@ -69,7 +69,14 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     changes.map((unit) => ({ count: unit.count, name: catalogue?.index.definitions.get(unit.entryId)?.name ?? unit.entryId }))
   const differences =
     raw && base
-      ? { ...raw, baseId: base.id, baseName: base.name, added: named(raw.added), removed: named(raw.removed) }
+      ? {
+          ...raw,
+          baseId: base.id,
+          baseName: base.name,
+          added: named(raw.added),
+          removed: named(raw.removed),
+          changed: named(raw.changed),
+        }
       : (cached?.differences ?? null)
   return {
     ...cached,
@@ -78,7 +85,6 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
     differences,
-    copiedFrom: cached?.copiedFrom ?? null,
     lentBy: null,
   }
 }

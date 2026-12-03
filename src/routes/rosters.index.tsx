@@ -28,6 +28,7 @@ import {
   meQuery,
   playedArmiesQuery,
   trendingRostersQuery,
+  unitsQuery,
   winningListsQuery,
 } from '../client/queries'
 import { pageHead } from '../client/linkPreview'
@@ -64,13 +65,22 @@ export const Route = createFileRoute('/rosters/')({
   // Keyed by the tab alone, so a filter change keeps the page and its list refetches in place instead of blocking navigation.
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, location }) => {
-    const { view, sort, ...search } = rostersSearch(location.search)
+    const { view, sort, ...address } = rostersSearch(location.search)
     const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
     if (view) {
       const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
       const factions = index?.factions ?? []
-      const { discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters } =
-        await import('../client/features/rosters/discoveryFilters')
+      const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
+        await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
+      // The address names units by slug; the filters read the IDs of the units the chosen factions offer, as the page does.
+      const units = address.unit
+        ? await Promise.all(
+            chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
+              context.queryClient.query({ ...unitsQuery(faction.id), staleTime: 'static' }),
+            ),
+          )
+        : []
+      const search = unitAddressing(units.flat().filter((unit) => !unit.nonMatchedPlay)).read(address)
       if (view === 'discover') {
         const sources = discoverSources(search)
         await Promise.allSettled([
@@ -114,14 +124,14 @@ export const Route = createFileRoute('/rosters/')({
       match.search.view === 'discover'
         ? {
             title: 'Discover Warhammer 40,000 army lists',
-            description: 'Browse community rosters, armies from finished Praetorium battles, and top-four tournament lists in one place.',
+            description: 'Browse community rosters, armies from finished Praetorium battles, and tournament lists in one place.',
             path: '/rosters?view=discover',
           }
         : match.search.view === 'tournament-lists'
           ? {
-              title: 'Top-four Warhammer 40,000 tournament lists',
+              title: 'Warhammer 40,000 tournament lists',
               description:
-                'Browse Warhammer 40,000 lists that finished in the top four at tournaments outside Praetorium and are still legal under today’s points, and import one as your own roster.',
+                'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
               path: '/rosters?view=tournament-lists',
             }
           : match.search.view === 'played'

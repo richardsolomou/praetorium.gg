@@ -1,6 +1,6 @@
 import type { VsPick } from '../core/roster'
 import { vsFirstPick } from '../core/unitChoices'
-import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
 import { vsSwornIn } from './vsDataShell'
@@ -16,7 +16,7 @@ const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([
  * Whether the builder adds a VS Data unit as a VS pick in the rules version whose VS Data `loaded` reads, whether the list
  * names that version by its bare or its qualified ID.
  */
-export const isVsNative = (loaded: LoadedCatalogue, unit: string) =>
+export const isVsNative = (loaded: VsLoaded, unit: string) =>
   Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
@@ -25,7 +25,7 @@ export const isVsNative = (loaded: LoadedCatalogue, unit: string) =>
  * other starts as the catalogue builds it.
  */
 export function vsFirstPickOf(
-  loaded: LoadedCatalogue,
+  loaded: VsLoaded,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   entryId: string,
 ): VsPick | undefined {

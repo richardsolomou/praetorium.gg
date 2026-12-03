@@ -5,9 +5,8 @@ import { cn } from '@/lib/utils'
 import type { RuleLinks } from '../ruleLinks'
 import { Keyword, type KeywordRule } from './Keyword'
 import { RuleMarkup } from './RuleMarkup'
-import { useAbilitySummary } from '../ruleSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
+import { DatasheetUnit, useSourcedRuleSummaries, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
 import { hasTextTokens } from '../../core/sourceText'
 
 const noRules: KeywordRule[] = []
@@ -101,12 +100,15 @@ export function RuleText({
   authored = false,
   name,
   abilityId,
+  anyOwner,
   fallback = null,
 }: {
   text: string
   rules?: KeywordRule[]
   className?: string
   authored?: boolean
+  /** Whether its words may name a record the owner around it does not reach, as a Detachment rule's alert does. */
+  anyOwner?: boolean
   /** What shows where the rule has no summary and no words of the app's own. */
   fallback?: ReactNode
   /** The ability's name, which finds its summary through the datasheet around it where its text alone does not. */
@@ -116,7 +118,7 @@ export function RuleText({
 }) {
   // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name.
   if (hasTextTokens(text) || (!text && name))
-    return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} fallback={fallback} />
+    return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} anyOwner={anyOwner} fallback={fallback} />
   return authored ? <RuleTextBody text={text} rules={rules} className={className} /> : fallback
 }
 
@@ -149,19 +151,18 @@ function SummarizedRule({
   className,
   name,
   abilityId,
+  anyOwner,
   fallback,
 }: {
   text: string
   className?: string
   name?: string
   abilityId?: string
+  anyOwner?: boolean
   fallback: ReactNode
 }) {
-  const own = useDatasheetAbilitySummary(text, name, abilityId)
-  // A core ability a datasheet prints in BSData's words, such as Leader, is VS Data's core ability of that name.
-  const core = useAbilitySummary(name && own === null ? { name } : null)
-  if (own === undefined || core === undefined) return <RuleSummarySkeleton className={className} />
-  const shown = own ?? core
+  const [shown] = useSourcedRuleSummaries([{ text, owner: useContext(DatasheetUnit), name, abilityId, anyOwner }])
+  if (shown === undefined) return <RuleSummarySkeleton className={className} />
   return shown ? <RuleSummaryText summary={shown} className={className} /> : fallback
 }
 

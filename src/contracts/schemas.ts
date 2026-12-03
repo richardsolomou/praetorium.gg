@@ -614,6 +614,8 @@ export const textFileSchema = z.object({
 })
 
 export const rosterIdSchema = z.object({ id })
+/** A roster whose variant group is compared, and the list of the group it is compared with, always among those read. */
+export const rosterComparisonSchema = z.object({ id, against: id.optional() })
 /** `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was. */
 export const copyRosterSchema = z
   .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })

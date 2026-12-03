@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
-import { SpecialChoice } from './LoadoutControls'
+import { OptionAbilities, SpecialChoice } from './LoadoutControls'
 import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
@@ -57,3 +57,18 @@ it('explains an enhancement by the record of the list’s detachment it belongs 
 
 it('explains an enhancement the catalogue prints no text for by its detachment’s record', () =>
   expect(shown({})).toContain('Black Spear beacon.'))
+
+it('gives a wargear rule no heading when it only repeats its option’s name, spelt with the other apostrophe', () =>
+  expect(
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(OptionAbilities, {
+          option: { name: 'Pech’ra' },
+          abilities: [{ id: 'pechra', name: "Pech'ra", description: 'Rule text.', kind: 'wargear' }],
+          rules: [],
+        }),
+      ),
+    ),
+  ).not.toContain('Pech'))

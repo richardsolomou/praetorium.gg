@@ -71,7 +71,10 @@ export async function openCombatBreakdown(scope: Page | Locator) {
 
 export async function chooseCombatUnit(page: Page, side: string, faction: string, name: string) {
   await chooseUnit(page, side, faction, name)
-  await expect(page.getByRole('region', { name: side, exact: true }).getByRole('button', { name: 'Loadout', exact: true })).toBeEnabled()
+  // A faction's first unit loads its catalogue on the server, which a loaded runner can take past the default wait.
+  await expect(page.getByRole('region', { name: side, exact: true }).getByRole('button', { name: 'Loadout', exact: true })).toBeEnabled({
+    timeout: 30_000,
+  })
   await openCombatControls(page)
 }
 

@@ -4,6 +4,7 @@ import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
 import { facetActive, facetMatches } from '../../../core/listFilter'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
+import { rulesVersionStatus } from '../../../core/rosterDiscoveryScope'
 import type { factionIndexQuery, QueryData } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch, type RosterDiscoverySearch } from './rosterSearch'
@@ -15,7 +16,7 @@ type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['faction
 export const DISCOVER_SOURCES = [
   { value: 'community', label: 'Community' },
   { value: 'played', label: 'Battle' },
-  { value: 'tournament', label: 'Tournament top four' },
+  { value: 'tournament', label: 'Tournament lists' },
 ] as const
 
 export function discoverSources(search: DiscoverSearch) {
@@ -63,6 +64,14 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
     ...(owner ? { owner: owner } : {}),
     ...(search.q ? { q: search.q } : {}),
   }
+}
+
+/** The factions, in each rules version the filter allows, whose units the Unit filter offers. */
+export const chosenFactionsOf = (filter: RosterDiscoveryFilter, factions: IndexedFactions) => {
+  const families = new Set(filter.faction?.in ?? [])
+  return factions.filter(
+    (faction) => families.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
+  )
 }
 
 /** Every filter Discover's address holds, for counting what each choice would leave. */

@@ -1,0 +1,68 @@
+diff --git a/definitions/Imperium - Space Marines.json b/definitions/Imperium - Space Marines.json
+--- a/definitions/Imperium - Space Marines.json
++++ b/definitions/Imperium - Space Marines.json
+@@ -7572,6 +7572,37 @@
+           }
+         ]
+       },
++      {
++        "name": "Master-crafted power weapon",
++        "id": "5e1a-7c3d-0b9f-4a21",
++        "collective": false,
++        "comment": "A5 WS2+ S6, the Lieutenant's",
++        "hidden": false,
++        "import": true,
++        "type": "upgrade",
++        "categoryLinks": [
++          {"name": "Melee Weapon", "id": "5e1a-7c3d-0b9f-4a22", "hidden": false, "primary": false, "targetId": "ccdd-3987-11ed-90cd"},
++          {"name": "Power Weapon", "id": "5e1a-7c3d-0b9f-4a23", "hidden": false, "primary": false, "targetId": "72a2-ff76-451c-9d12"}
++        ],
++        "profiles": [
++          {
++            "name": "Master-crafted power weapon",
++            "id": "5e1a-7c3d-0b9f-4a24",
++            "hidden": false,
++            "typeId": "8a40-4aaa-c780-9046",
++            "typeName": "Melee Weapons",
++            "characteristics": [
++              {"name": "Range", "$text": "Melee", "typeId": "914c-b413-91e3-a132"},
++              {"name": "A", "$text": "5", "typeId": "2337-daa1-6682-b110"},
++              {"name": "WS", "$text": "2+", "typeId": "95d1-95f-45b4-11d6"},
++              {"name": "S", "$text": "6", "typeId": "ab33-d393-96ce-ccba"},
++              {"name": "AP", "$text": "-2", "typeId": "41a0-1301-112a-e2f2"},
++              {"name": "D", "$text": "2", "typeId": "3254-9fe6-d824-513e"},
++              {"name": "Keywords", "typeId": "893f-9000-ccf7-648e"}
++            ]
++          }
++        ]
++      },
+       {
+         "name": "Close combat weapon",
+         "id": "6e7b-4796-0ba3-a2d0",
+@@ -47280,7 +47311,7 @@
+                         "collective": false,
+                         "hidden": false,
+                         "import": true,
+-                        "targetId": "3728-095b-3418-111b",
++                        "targetId": "5e1a-7c3d-0b9f-4a21",
+                         "type": "selectionEntry",
+                         "entryLinks": [{"name": "Weapon Upgrades", "id": "8758-ae97-f75a-b53b", "hidden": false, "import": true, "targetId": "8cf2-a48c-58d2-cb4e", "type": "selectionEntryGroup"}]
+                       },
+@@ -47361,7 +47392,7 @@
+                         "collective": false,
+                         "hidden": false,
+                         "import": true,
+-                        "targetId": "3728-095b-3418-111b",
++                        "targetId": "5e1a-7c3d-0b9f-4a21",
+                         "type": "selectionEntry",
+                         "entryLinks": [{"name": "Weapon Upgrades", "id": "6eb6-e01c-66cc-93b5", "hidden": false, "import": true, "targetId": "8cf2-a48c-58d2-cb4e", "type": "selectionEntryGroup"}]
+                       },
+@@ -47412,7 +47443,7 @@
+                         "collective": false,
+                         "hidden": false,
+                         "import": true,
+-                        "targetId": "ebda-08ed-994a-b579",
++                        "targetId": "5e1a-7c3d-0b9f-4a21",
+                         "type": "selectionEntry",
+                         "entryLinks": [{"name": "Weapon Upgrades", "id": "7e94-2edb-38f6-bd89", "hidden": false, "import": true, "targetId": "8cf2-a48c-58d2-cb4e", "type": "selectionEntryGroup"}]
+                       },

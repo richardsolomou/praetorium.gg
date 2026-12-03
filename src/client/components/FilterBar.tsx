@@ -54,6 +54,10 @@ export type FilterDimension = {
   multiple?: boolean
   /** Why no row could carry this value beside `others` as well, when asking for all of them. */
   refuse?: (value: string, others: readonly string[]) => string | null
+  /** Why this value cannot be chosen however the others are matched, such as when no list has it beside the other filters. */
+  unavailable?: (value: string) => string | null
+  /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
+  edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
 }
 
 const SEARCHABLE_FROM = 8
@@ -335,7 +339,7 @@ function FacetPill({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="max-h-[min(26rem,var(--available-height))] w-72 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto"
+          className="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
         >
           <FacetChoices dimension={dimension} facet={facet} onChange={onChange} />
         </PopoverContent>
@@ -475,8 +479,10 @@ function FacetChoices({
     write(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
   const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
   const allRefused = included.some((value) => refusalOf(value, true))
+  // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
+  const [held] = useState(() => new Set([...included, ...excluded]))
   const seen = new Set<string>()
-  const groups = dimension.groups
+  const groups = [{ label: 'Selected', items: optionsOf(dimension.groups).filter((option) => held.has(option.value)) }, ...dimension.groups]
     .map((group) => ({
       ...group,
       items: group.items.filter((option) => {
@@ -528,9 +534,10 @@ function FacetChoices({
                 option={option}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
-                refusal={included.includes(option.value) ? null : refusalOf(option.value)}
+                refusal={included.includes(option.value) ? null : (dimension.unavailable?.(option.value) ?? refusalOf(option.value))}
                 onInclude={() => toggleIn(option.value)}
                 onExclude={() => toggleOut(option.value)}
+                edit={dimension.edit}
               />
             ))}
           </ul>
@@ -548,14 +555,16 @@ function FacetRow({
   refusal,
   onInclude,
   onExclude,
+  edit,
 }: {
   option: SearchableOption
   included: boolean
   excluded: boolean
-  /** Why it cannot join the values already chosen; it stays readable, with the reason under its name. */
+  /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
   refusal: string | null
   onInclude: () => void
   onExclude: () => void
+  edit?: FilterDimension['edit']
 }) {
   const [explaining, setExplaining] = useState(false)
   const reasonId = useId()
@@ -610,6 +619,17 @@ function FacetRow({
           {choice}
         </button>
       )}
+      {edit?.offers(option.value) ? (
+        <button
+          type="button"
+          aria-label={edit.label(option)}
+          title={edit.label(option)}
+          onClick={() => edit.onEdit(option.value)}
+          className="flex w-9 shrink-0 items-start justify-center pt-2.5 text-faint hover:text-bone"
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
       <button
         type="button"
         aria-pressed={excluded}

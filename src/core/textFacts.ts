@@ -20,6 +20,13 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  * as a Leader's claims, are read from the words as the token is made (`definitionFactsOf`).
  * Both travel with the data, so both sides answer from the same facts.
  */
+export type CharacteristicChange = {
+  kind: 'movement' | 'toughness' | 'wounds' | 'leadership' | 'objective-control'
+  set?: number
+  add?: number
+  bearerOnly?: true
+}
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
@@ -41,6 +48,13 @@ export type TextFacts = {
   ownWeaponGrant?: GrantedWeaponKeyword
   ledWeaponGrant?: GrantedWeaponKeyword
   invulnerableSave?: string
+  /**
+   * A save only models with these keywords always have, as a Detachment rule gives some of its models; a reader applies it
+   * per model, as `limitedDefences` does a profile's `modelKeywords`, never to a whole unit some of whose models lack them.
+   */
+  invulnerableSaveFor?: { value: string; keywords: string[] }
+  /** The characteristics a rule always changes on its own unit, or on its bearer alone, as a Relic Shield's extra wound. */
+  characteristics?: CharacteristicChange[]
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
@@ -78,9 +92,28 @@ export type WrittenAbilityGrant =
       condition?: string
       /** Applies only under a further condition the rule's summary alone states, as a distance. */
       conditional?: true
+      /** Applies only while the player has picked this option of the rule, as its combat choices name it. */
+      option?: string
+      /** The keywords of the units it reaches, as a Detachment rule names them. */
+      recipients?: string[]
+      /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
+      keyword?: true
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true }
+  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
+
+/** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */
+export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<WrittenAbilityGrant, { written: string }> =>
+  'written' in grant &&
+  grant.recipient !== 'leader' &&
+  !grant.attached &&
+  !grant.target &&
+  !grant.linked &&
+  !grant.condition &&
+  !grant.conditional &&
+  !grant.option &&
+  !grant.recipients
+
 /**
  * An ability a rule gives up to `count` units the player picks as the battle begins, each matching one of `recipients`
  * (any unit where it names none), within `withinInches` of the bearer where the rule says so; `limited` where the rule

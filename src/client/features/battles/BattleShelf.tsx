@@ -3,8 +3,6 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { EllipsisVertical, Eye, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
 import { BATTLE_ROUNDS, pointsLabel } from '../../../core/battle'
@@ -20,7 +18,23 @@ import { SectionHeading } from '../../components/SectionHeading'
 import { tint } from '../battle/battleTints'
 import { battleColours } from '../../../core/playerColours'
 import { BattleColoursProvider, PlayerTint } from '../battle/battleColours'
-import { ContextMenuItem, DropdownMenuItem } from '../../components/Menu'
+import { createRowMenus } from '../../components/RowMenus'
+
+/** A battle row's menus: the right-click menu opens or deletes it, and the overflow button only deletes it. */
+const battleMenus = createRowMenus<{ battle: Battle; onDelete?: () => void }>(({ row: { battle, onDelete }, menu, Item }) => (
+  <>
+    {menu === 'context' ? (
+      <Item render={<Link to="/battles/$token" params={{ token: battle.token }} />}>
+        <Eye /> Open battle
+      </Item>
+    ) : null}
+    {onDelete ? (
+      <Item variant="destructive" onClick={onDelete}>
+        <Trash2 /> Delete battle
+      </Item>
+    ) : null}
+  </>
+))
 
 /**
  * One heading's worth of battles, a hairline row each: how it stands, who played whom with
@@ -62,7 +76,7 @@ export function BattleShelf({
   return (
     <section data-battle-shelf={name ?? ''}>
       {title ? <SectionHeading title={title} count={battles.length} /> : null}
-      <div className={lead ? 'grid gap-3' : '@container divide-y divide-edge border-y border-edge'}>
+      <battleMenus.List render={<div className={lead ? 'grid gap-3' : '@container divide-y divide-edge border-y border-edge'} />}>
         {battles.map((battle) => {
           const canDelete = Boolean(viewerId && onDelete && battle.playerIds[0] === viewerId)
           // Folded into sides rather than read seat by seat: an ally of a 2v1 sits second.
@@ -92,125 +106,109 @@ export function BattleShelf({
           ) : (
             <span className="shrink-0">{date(battle.lastActivity)}</span>
           )
+          const actions = { battle, onDelete: canDelete && onDelete ? () => onDelete(battle) : undefined }
           return (
             <BattleColoursProvider key={battle.token} value={colours?.players ?? NO_COLOURS}>
-              <ContextMenu>
-                <ContextMenuTrigger
-                  render={
-                    <article
-                      data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
-                      className={
-                        lead
-                          ? 'group relative min-w-0 part'
-                          : cn('group relative min-w-0 transition-colors hover:bg-raised', battle.status === 'playing' && 'bg-raised/50')
-                      }
-                      style={colours?.variables}
-                    />
-                  }
-                >
-                  {lead ? (
-                    <Plate
-                      battle={battle}
-                      sides={[ours, theirs]}
-                      viewerId={viewerId}
-                      when={date(battle.lastActivity)}
-                      idle={idle}
-                      setting={[
-                        ...(label ? [label(battle)] : []),
-                        ...(battle.settings.limit && battle.mission && !battle.settings.manual ? [pointsLabel(battle.settings.limit)] : []),
-                        ...(battle.settings.manual ? ['Manual tracking'] : []),
-                        ...(battlefield ? [battlefield] : []),
-                        ...[battleEnding(battle.result?.reason)].filter((ending) => ending !== undefined),
-                      ]}
-                      reserveMenu={canDelete}
-                    />
-                  ) : (
-                    <Link
-                      to="/battles/$token"
-                      params={{ token: battle.token }}
-                      data-battle-status={battle.status}
-                      className={cn(
-                        'grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 pl-2 @2xl:grid-cols-[4.75rem_minmax(0,1fr)_auto_14rem] @2xl:gap-x-4',
-                        menus ? 'pr-9' : 'pr-2',
-                      )}
-                    >
-                      {/*
-                       * Explicit grid lines throughout: a span utility at a breakpoint resets the start line it sat beside.
-                       * A narrow row gives the names the width and says the outcome in its last line instead.
-                       */}
-                      <span className="hidden @2xl:col-[1] @2xl:row-[1/3] @2xl:block">
-                        <StatusChip name={stage.name} className={stage.tint} />
+              <battleMenus.Row
+                row={actions}
+                render={
+                  <article
+                    data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
+                    className={
+                      lead
+                        ? 'group relative min-w-0 part'
+                        : cn('group relative min-w-0 transition-colors hover:bg-raised', battle.status === 'playing' && 'bg-raised/50')
+                    }
+                    style={colours?.variables}
+                  />
+                }
+              >
+                {lead ? (
+                  <Plate
+                    battle={battle}
+                    sides={[ours, theirs]}
+                    viewerId={viewerId}
+                    when={date(battle.lastActivity)}
+                    idle={idle}
+                    setting={[
+                      ...(label ? [label(battle)] : []),
+                      ...(battle.settings.limit && battle.mission && !battle.settings.manual ? [pointsLabel(battle.settings.limit)] : []),
+                      ...(battle.settings.manual ? ['Manual tracking'] : []),
+                      ...(battlefield ? [battlefield] : []),
+                      ...[battleEnding(battle.result?.reason)].filter((ending) => ending !== undefined),
+                    ]}
+                    reserveMenu={canDelete}
+                  />
+                ) : (
+                  <Link
+                    to="/battles/$token"
+                    params={{ token: battle.token }}
+                    data-battle-status={battle.status}
+                    className={cn(
+                      'grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 pl-2 @2xl:grid-cols-[4.75rem_minmax(0,1fr)_auto_14rem] @2xl:gap-x-4',
+                      menus ? 'pr-9' : 'pr-2',
+                    )}
+                  >
+                    {/*
+                     * Explicit grid lines throughout: a span utility at a breakpoint resets the start line it sat beside.
+                     * A narrow row gives the names the width and says the outcome in its last line instead.
+                     */}
+                    <span className="hidden @2xl:col-[1] @2xl:row-[1/3] @2xl:block">
+                      <StatusChip name={stage.name} className={stage.tint} />
+                    </span>
+                    <span className="col-[1] row-[1] text-[0.9375rem] leading-snug [overflow-wrap:anywhere] @2xl:col-[2] @2xl:truncate @2xl:leading-tight">
+                      <Names battle={battle} side={ours} ratings />
+                      <span className="text-faint"> vs </span>
+                      <Names battle={battle} side={theirs} ratings />
+                    </span>
+                    {battle.status === 'setup' ? null : (
+                      <span className="figure col-[2] row-[1] text-xl leading-none whitespace-nowrap @2xl:col-[3] @2xl:row-[1/3] @2xl:text-3xl">
+                        <Score side={ours} lost={lost(ours)} />
+                        <span className="px-1 text-base text-faint @2xl:text-xl">–</span>
+                        <Score side={theirs} lost={lost(theirs)} />
                       </span>
-                      <span className="col-[1] row-[1] text-[0.9375rem] leading-snug [overflow-wrap:anywhere] @2xl:col-[2] @2xl:truncate @2xl:leading-tight">
-                        <Names battle={battle} side={ours} ratings />
-                        <span className="text-faint"> vs </span>
-                        <Names battle={battle} side={theirs} ratings />
+                    )}
+                    <span className="col-[1/3] row-[2] truncate text-2xs text-dim @2xl:col-[2]">
+                      <Armies side={ours} />
+                      <span className="text-faint"> vs </span>
+                      <Armies side={theirs} />
+                    </span>
+                    <span className="col-[1/3] row-[3] flex min-w-0 text-2xs text-faint @2xl:hidden">
+                      <span className={cn("shrink-0 font-medium after:px-[0.25em] after:text-faint after:content-['·']", stage.tint)}>
+                        {stage.name}
                       </span>
-                      {battle.status === 'setup' ? null : (
-                        <span className="figure col-[2] row-[1] text-xl leading-none whitespace-nowrap @2xl:col-[3] @2xl:row-[1/3] @2xl:text-3xl">
-                          <Score side={ours} lost={lost(ours)} />
-                          <span className="px-1 text-base text-faint @2xl:text-xl">–</span>
-                          <Score side={theirs} lost={lost(theirs)} />
-                        </span>
-                      )}
-                      <span className="col-[1/3] row-[2] truncate text-2xs text-dim @2xl:col-[2]">
-                        <Armies side={ours} />
-                        <span className="text-faint"> vs </span>
-                        <Armies side={theirs} />
-                      </span>
-                      <span className="col-[1/3] row-[3] flex min-w-0 text-2xs text-faint @2xl:hidden">
-                        <span className={cn("shrink-0 font-medium after:px-[0.25em] after:text-faint after:content-['·']", stage.tint)}>
-                          {stage.name}
-                        </span>
-                        {detail ? <span className="truncate">{detail}</span> : null}
-                        <span className={cn('flex shrink-0', detail && "before:px-[0.25em] before:content-['·']")}>{when}</span>
-                      </span>
-                      <span className="col-[4] row-[1/3] hidden text-right text-2xs text-faint @2xl:block">
-                        {detail ? <span className="block truncate text-dim">{detail}</span> : null}
-                        <span className="flex justify-end">{when}</span>
-                      </span>
-                    </Link>
-                  )}
-                  {canDelete ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className={cn(
-                              'absolute right-1 size-7 opacity-60 group-hover:opacity-100',
-                              lead ? 'bottom-0' : 'top-1/2 -translate-y-1/2',
-                            )}
-                            aria-label={`Actions for ${battle.players.join(' versus ')}`}
-                          />
-                        }
-                      >
-                        <EllipsisVertical />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem variant="destructive" onClick={() => onDelete?.(battle)}>
-                          <Trash2 /> Delete battle
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null}
-                </ContextMenuTrigger>
-                <ContextMenuContent>
-                  <ContextMenuItem render={<Link to="/battles/$token" params={{ token: battle.token }} />}>
-                    <Eye /> Open battle
-                  </ContextMenuItem>
-                  {canDelete ? (
-                    <ContextMenuItem variant="destructive" onClick={() => onDelete?.(battle)}>
-                      <Trash2 /> Delete battle
-                    </ContextMenuItem>
-                  ) : null}
-                </ContextMenuContent>
-              </ContextMenu>
+                      {detail ? <span className="truncate">{detail}</span> : null}
+                      <span className={cn('flex shrink-0', detail && "before:px-[0.25em] before:content-['·']")}>{when}</span>
+                    </span>
+                    <span className="col-[4] row-[1/3] hidden text-right text-2xs text-faint @2xl:block">
+                      {detail ? <span className="block truncate text-dim">{detail}</span> : null}
+                      <span className="flex justify-end">{when}</span>
+                    </span>
+                  </Link>
+                )}
+                {canDelete ? (
+                  <battleMenus.Trigger
+                    row={actions}
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className={cn(
+                          'absolute right-1 size-7 opacity-60 group-hover:opacity-100',
+                          lead ? 'bottom-0' : 'top-1/2 -translate-y-1/2',
+                        )}
+                        aria-label={`Actions for ${battle.players.join(' versus ')}`}
+                      />
+                    }
+                  >
+                    <EllipsisVertical />
+                  </battleMenus.Trigger>
+                ) : null}
+              </battleMenus.Row>
             </BattleColoursProvider>
           )
         })}
-      </div>
+      </battleMenus.List>
     </section>
   )
 }

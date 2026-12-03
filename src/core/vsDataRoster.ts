@@ -1,6 +1,6 @@
 import { cachedIn } from './collections'
 import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
-import { costRowFor, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -119,26 +119,31 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
   if (!unit) return []
   const sizeOnly = picked.size !== undefined && !picked.models
   const keywords = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
-  return sizeOnly ? keywords : withoutRemovedKeywords(definitions, picked, keywords)
+  return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
 }
 
 /**
- * Keywords less those the rules a picked unit holds take from it: its unit's, or its bearer's where it fields one model.
- * Removals go before grants, so one another rule it holds gives stays; a leader's is the unit it joins to read.
+ * Keywords as the rules a picked unit holds change them, as a Marker Drone gives its unit Markerlight: its unit's, or its
+ * bearer's where it fields one model. Removals go before grants, so one another rule it holds gives stays; a leader's is
+ * the unit it joins to read.
  */
-export function withoutRemovedKeywords(definitions: VsDataDefinitions, picked: VsRosterUnit, keywords: readonly string[]): string[] {
-  if (!definitions.removesKeywords) return [...keywords]
+export function withKeywordChanges(definitions: VsDataDefinitions, picked: VsRosterUnit, keywords: readonly string[]): string[] {
+  if (!definitions.changesKeywords) return [...keywords]
   const changes = [...vsHeldAbilities(definitions, picked)].flatMap((id) => definitions.keywordChangesOf(id) ?? [])
-  if (!changes.some((change) => change.removed.length)) return [...keywords]
+  if (!changes.length) return [...keywords]
   const lone = [...modelCounts(definitions, picked).values()].reduce((total, count) => total + count, 0) === 1
   const own = ({ recipient }: { recipient: string }) => recipient === 'unit' || (recipient === 'bearer' && lone)
-  const granted = new Set(changes.flatMap((change) => change.granted.filter(own).map(({ keyword }) => keyword.toUpperCase())))
+  const granted = changes.flatMap((change) => change.granted.filter(own))
+  const kept = new Set(granted.map(({ keyword }) => keyword.toUpperCase()))
   const removed = new Set(
     changes
       .flatMap((change) => change.removed.filter(own).map(({ keyword }) => keyword.toUpperCase()))
-      .filter((keyword) => !granted.has(keyword)),
+      .filter((keyword) => !kept.has(keyword)),
   )
-  return keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
+  const left = keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
+  const has = new Set(left.map((keyword) => keyword.toUpperCase()))
+  const given = [...new Set(granted.filter(({ held }) => held).map(({ keyword }) => keyword.toUpperCase()))]
+  return [...left, ...given.filter((keyword) => !has.has(keyword))]
 }
 
 /**
@@ -148,7 +153,23 @@ export function withoutRemovedKeywords(definitions: VsDataDefinitions, picked: V
 export function countedKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const counts = modelCounts(definitions, picked)
   const fielded = definitions.modelsOf(picked.unit).flatMap((model) => ((counts.get(model.id) ?? 0) > 0 ? (model.data.keywords ?? []) : []))
-  return withoutRemovedKeywords(definitions, picked, [...new Set([...keywordsOf(definitions, roster, picked), ...fielded])])
+  return withKeywordChanges(definitions, picked, [...new Set([...keywordsOf(definitions, roster, picked), ...fielded])])
+}
+
+/**
+ * A picked unit as mustered, before its Enhancement or upgrade: what the Warlord and Enhancement eligibility read, so
+ * neither counts a keyword the unit's own Enhancement slot grants.
+ */
+export const beforeEnhancement = (picked: VsRosterUnit): VsRosterUnit => ({ ...picked, enhancement: undefined })
+
+/**
+ * Whether a picked unit's model is a CHARACTER when the Warlord is chosen: at Select Units, before Enhancements and
+ * upgrades, so a CHARACTER keyword either grants, as the Flyboss upgrade's, doesn't count.
+ */
+export function musteredCharacter(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit, model: string): boolean {
+  const mustered = beforeEnhancement(picked)
+  const own = [...keywordsOf(definitions, roster, mustered), ...(definitions.get('model', model)?.data.keywords ?? [])]
+  return withKeywordChanges(definitions, mustered, own).some((keyword) => keyword.toUpperCase() === 'CHARACTER')
 }
 
 const holdsAll = (keywords: readonly string[], wanted: readonly string[]) => wanted.every((keyword) => keywords.includes(keyword))
@@ -196,7 +217,11 @@ export function countedEnhancements(definitions: VsDataDefinitions, units: reado
   return new Set(counted).size
 }
 
-/** Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. */
+/**
+ * Whether an Enhancement's eligibility admits this unit, before the roster's Warlord is considered. `keywords` are the
+ * unit's before its own Enhancement (`keywordsOf` on `beforeEnhancement`), so a unit is admitted by no keyword an
+ * Enhancement or upgrade it holds grants.
+ */
 export function enhancementAdmits(
   definitions: VsDataDefinitions,
   enhancement: Definition<'enhancement'>,
@@ -223,7 +248,7 @@ export function enhancementAdmits(
   const counts = modelCounts(definitions, picked)
   const bearers = definitions.modelsOf(picked.unit).filter((model) => sizeOnly || (counts.get(model.id) ?? 0) > 0)
   const withModel = (model: Definition<'model'>) =>
-    withoutRemovedKeywords(definitions, picked, [...keywords, ...(model.data.keywords ?? [])])
+    withKeywordChanges(definitions, beforeEnhancement(picked), [...keywords, ...(model.data.keywords ?? [])])
   if (!(bearers.length ? bearers.map(withModel) : [keywords]).some(bears)) return false
   // A unit read by its size alone has no wargear read, so what it carries is the catalogue's to check.
   if (sizeOnly) return true
@@ -285,11 +310,12 @@ export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster):
             `enhancement:${enhancement.id}`,
           )
         : 0) +
-      // A priced item costs for every one the unit carries, by default or through a bundle as much as by its own choice.
+      // A priced item costs for every one the unit carries, by default or through a bundle as much as by its own choice,
+      // but for those `freeDefaultWargear` leaves free.
       [...carried(definitions, picked)].reduce((sum, [item, n]) => {
         if (!(n > 0)) return sum
         const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-        return sum + (found.ok ? n * found.points : 0)
+        return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
       }, 0)
     unpriced.push(...missing)
     return { points, unpriced: missing }
@@ -402,7 +428,13 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
     const carriers = group.carrier ? (counts.get(group.carrier) ?? 0) : total
     const most = group.bySize?.find((row) => row.size === total)?.max ?? group.max * blocks(group.per, total, carriers)
     const least = (group.min ?? 0) * blocks(group.per, total, carriers)
-    const names = group.options.map(({ option }) => `roster-option:${option}`).join(', ')
+    // A limit on named wargear across options is said of that wargear, as a Command Squad's one Medi-pack, with what each
+    // counts for where that is more than one, as a Daemonic Charioteer's Daemon of Blood.
+    const weights = new Map(group.options.flatMap(({ choices, weight = 1 }) => (choices ?? []).map((id) => [id, weight] as const)))
+    const wargear = group.options.every(({ choices }) => choices?.length)
+      ? [...weights].map(([id, weight]) => (weight === 1 ? `wargear:${id}` : `wargear:${id} (counts as ${weight})`))
+      : null
+    const names = (wargear ?? group.options.map(({ option }) => `roster-option:${option}`)).join(', ')
     if (taken > most) add('option-group-count', `${names} together take at most ${most}, have ${taken}`)
     else if (taken < least) add('option-group-count', `${names} together take at least ${least}, have ${taken}`)
   }
@@ -691,8 +723,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
       if (warlords > 1) add('warlord-repeated', 'a roster has one warlord')
       // A unit read by its size alone fields the Warlord's model as the catalogue builds it.
       const fielded = picked.size !== undefined && !picked.models ? true : (modelCounts(definitions, picked).get(warlord) ?? 0) > 0
-      const held = [...keywords, ...(models.find((model) => model.id === warlord)?.data.keywords ?? [])]
-      const character = held.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+      const character = musteredCharacter(definitions, roster, picked, warlord)
       const barred = models.find((model) => model.id === warlord)?.data.warlord === false
       if (inUnit && !fielded) add('warlord-ineligible', `model:${warlord} is not fielded in ${unit.name}`)
       else if (inUnit && !granted.has(warlord) && (barred || !character || offered.length > 0 || !own.has(unit.data.faction)))
@@ -727,7 +758,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
           add('enhancement-exclusive', `${unit.name} takes only ${keeper.name} enhancements`)
       }
       if (entry >= 0 && !allies[entry]!.enhancements) add('ally-enhancement', `${unit.name} cannot take enhancements`)
-      if (!enhancementAdmits(definitions, enhancement, picked, keywords))
+      if (!enhancementAdmits(definitions, enhancement, picked, keywordsOf(definitions, roster, beforeEnhancement(picked))))
         add('enhancement-keywords', `${unit.name} cannot take ${enhancement.name}`)
       if (enhancement.data.eligibility.notWarlord && picked.warlord !== undefined)
         add('enhancement-keywords', `${enhancement.name} cannot be taken by the warlord`)

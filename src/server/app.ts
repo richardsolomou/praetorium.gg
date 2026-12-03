@@ -51,11 +51,13 @@ import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/fa
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
 import { winningListsStore, type WinningListsStore } from './winningLists'
+import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
+import { vsShellDecisions } from '../shared/vsDataShell'
 
 export type App = {
   refreshCatalogue: () => void
@@ -104,7 +106,7 @@ export type App = {
   telemetry: ReturnType<typeof serverTelemetry>
   /** Mirrors GitHub's sponsor list into auth storage; a no-op without `GITHUB_SPONSORS_TOKEN`. */
   githubSponsors: GithubSponsorRefresh
-  /** Recent tournament placings whose lists import cleanly, cached from 40k Stats and Mini Headquarters. */
+  /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
   /** Resolves after installed catalogue data has paid its one-time preparation cost. */
   ready: () => Promise<void>
@@ -186,39 +188,43 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * index. A faction costs seconds on a production replica, so the build runs in slices that let
  * requests in between, until a sync swap replaces these loaders.
  *
- * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, and the reference
- * corpus; `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
+ * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, the reference
+ * corpus, and the reads `afterEditions` warms, so a replica takes traffic only once nothing a player opens is cold;
+ * `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
  * at once, holding every other request. Pricing the other editions takes minutes and few requests read them, so that
  * stays in the background.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want every edition loaded, started once they are and never awaited. */
+  /** Reads that are slow cold and want every edition loaded, started once they are; they never reject. */
   afterEditions: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
+  let loaded: LoadedCatalogue | null
   try {
     await instance.searchIndexFor()
     instance.canonicalCatalogue()
     instance.combatUnits()
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    instance.catalogue()
+    loaded = instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
   }
-  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
-  if (process.env.LOCAL_TEST_MODE === 'true') return
   const { construction } = instance
   const current = () => instance.construction === construction
   const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
+  // A partly matched VS Data datasheet arms its catalogue tree only once decided for this catalogue (`vsShellDecisions`).
+  const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
+  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
+  if (process.env.LOCAL_TEST_MODE === 'true') return
   const serving = inBackground(construction('serving'), current).catch(failed)
   const editionsLoaded = serving.then(() => inBackground(construction('editions-loaded'), current)).catch(failed)
   const prepared = untilBuilt ? editionsLoaded.then(prepareReference) : editionsLoaded
   void prepared.then(() => inBackground(construction('others'), current)).catch(failed)
-  void editionsLoaded.then(afterEditions)
-  if (untilBuilt) await prepared
+  const warmed = editionsLoaded.then(afterEditions)
+  if (untilBuilt) await Promise.all([prepared, warmed, shells])
 }
 
 // The Played tab's first page reads each battle's log and prices each army under its rules version, which takes
@@ -227,6 +233,12 @@ const warmPlayedArmies = () =>
   import('./playedArmiesPage')
     .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
+
+// Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
+const warmDiscoverCounts = () =>
+  Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
+    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
+    .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
 // Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
 const prepareRecentPickers = (current: () => boolean) =>
@@ -349,7 +361,10 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
         : null
     },
     factionsFor: async () => editions.factions(),
-    factionFor: async (catalogueId: string) => editions.factionFor(catalogueId) ?? null,
+    factionFor: async (catalogueId: string) => {
+      await editions.loadForRequest(catalogueId)
+      return editions.factionFor(catalogueId) ?? null
+    },
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
   }
@@ -408,7 +423,10 @@ export function app(): App {
     const startup = readiness((untilBuilt) =>
       warm(instance, untilBuilt, () => {
         const { construction } = instance
-        return Promise.all([warmPlayedArmies(), prepareRecentPickers(() => instance.construction === construction)])
+        return Promise.all([
+          Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
+          prepareRecentPickers(() => instance.construction === construction),
+        ])
       }),
     )
     const loaded = catalogueLoaders(catalogueDataDirectory)
@@ -480,6 +498,7 @@ export function app(): App {
         path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'winning-lists'),
         () => instance.catalogue(),
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
+        winningListsObjects(process.env),
       ),
       ready: startup.ready,
     }

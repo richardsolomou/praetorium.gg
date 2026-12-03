@@ -99,7 +99,6 @@ it('anchors structured transport profiles beside transport prose', () => {
         transport: 'Carries twelve models.',
         profiles: [{ id: 'capacity' }],
         abilities: [],
-        rules: [],
       }),
     ),
   )
@@ -114,7 +113,6 @@ it('leaves the transport rule to the abilities when they already print it', () =
         transport: 'Carries twelve models.',
         profiles: [],
         abilities: [{ name: 'TRANSPORT' }],
-        rules: [],
       }),
     ),
   )
@@ -141,7 +139,6 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
           transport: 'Carries twelve models.',
           profiles: [],
           abilities: [],
-          rules: [],
           catalogueId: 'cat',
           entryId: 'manta',
         }),

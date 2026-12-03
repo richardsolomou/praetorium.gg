@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { rulesVersionOf } from './savedPicksRun'
+import { runTranslations, rulesVersionOf } from './savedPicksRun'
+
+it('reads the translations of a translator run', () => {
+  const vs = { models: { 'space-marines.intercessor': 10 }, options: {} }
+  const run = {
+    copiedAt: '2026-11-30T00:00:00.000Z',
+    live: [],
+    disputed: [],
+    translations: { format: 'praetorium.saved-picks.v1', picks: { '0123456789abcdef': vs } },
+  }
+  expect(runTranslations(run)('0123456789abcdef')).toEqual(vs)
+})
 
 describe('rulesVersionOf', () => {
   it('stops a run whose retained list loads as another rules version', () => {

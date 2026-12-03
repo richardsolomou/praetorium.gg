@@ -206,11 +206,13 @@ export type AttachmentData = {
 }
 /** One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them. */
 export type TransportPool = { limit: number; count: 'models' | 'units'; selectors: string[]; maxWounds?: number }
+/** A pool that replaces a transport's first while one of its models carries the wargear, or while the model itself stands. */
+export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
 /** The transport's alternative loads, refusals, places a model takes, and pools that replace the first with some wargear. */
 export type TransportCapacity = {
   loads: TransportPool[][]
-  whenEquipped?: { wargear: string; pool: TransportPool }[]
-  excluded?: { selectors: string[]; except?: string[] }[]
+  whenEquipped?: TransportCondition[]
+  excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
@@ -288,14 +290,17 @@ export type VsDataDefinitions = {
   points: PointsSnapshot[]
   /** The keywords an ability takes away and gives, by its id, from VS Data's effect blocks. */
   keywordChangesOf(ability: string): VsKeywordChanges | undefined
-  /** Whether any ability removes a keyword, so a rules version without one reads every unit's keywords as they are. */
-  removesKeywords: boolean
+  /** Whether any ability gives or takes away a keyword, so a rules version without one reads every unit's keywords as they are. */
+  changesKeywords: boolean
 }
 
-/** The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. */
+/**
+ * The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. A grant `held` is a
+ * keyword the holder always has; any other only keeps a removal off, as an ability of that name or one held under a condition.
+ */
 export type VsKeywordChanges = {
   removed: readonly { keyword: string; recipient: string }[]
-  granted: readonly { keyword: string; recipient: string }[]
+  granted: readonly { keyword: string; recipient: string; held?: true }[]
 }
 
 export function vsDataDefinitions(
@@ -332,6 +337,6 @@ export function vsDataDefinitions(
     current: (unit) => construction.replacements?.[unit] ?? unit,
     points: construction.points as PointsSnapshot[],
     keywordChangesOf: (ability) => keywordChanges.get(ability),
-    removesKeywords: [...keywordChanges.values()].some((changes) => changes.removed.length > 0),
+    changesKeywords: keywordChanges.size > 0,
   }
 }

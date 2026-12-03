@@ -158,6 +158,14 @@ describe('combat', () => {
     ]
     expect(calculateCombat(scenario).meanDamage).toBeCloseTo(1 - 1 / 6 ** 3, 12)
   })
+  it('keeps the odds whole when the rolls cannot reach the mortal wound cap', () => {
+    const scenario = input()
+    scenario.weapons = []
+    scenario.mortalWounds = [
+      { timing: 'before', rolls: 1, limit: 6, outcomes: [{ min: 3, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }] },
+    ]
+    expect(calculateCombat(scenario).meanDamage).toBeCloseTo(4 / 6, 12)
+  })
   it('counts Cleave attacks from the original target size throughout the attack sequence', () => {
     const scenario = input()
     Object.assign(scenario.target.groups[0]!, { models: 5, wounds: 1 })

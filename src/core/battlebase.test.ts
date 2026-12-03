@@ -111,6 +111,7 @@ describe('BattleBase text import', () => {
           name: 'Lokhust Lord',
           leading: 'Lokhust Destroyers',
           warlord: true,
+          points: 70,
           selections: [
             { name: "Lord's blade", count: 1 },
             { name: 'Resurrection Orb', count: 1 },
@@ -121,6 +122,7 @@ describe('BattleBase text import', () => {
           leading: null,
           leader: 'Lokhust Lord',
           warlord: false,
+          points: 170,
           selections: [
             { name: 'Close combat weapon', count: 6 },
             { name: 'Gauss cannon', count: 6 },
@@ -397,8 +399,15 @@ TOTAL ARMY POINTS: 600pts`
 
     it('reads model counts and skips the closing points total', () => {
       expect(fromBattleBaseText(handEdited)?.units).toEqual([
-        { name: 'Lokhust Lord', models: 1, leading: null, warlord: true, selections: [{ name: "Lord's blade", count: 1 }] },
-        { name: 'Lokhust Destroyers', models: 6, leading: null, warlord: false, selections: [{ name: 'Gauss cannon', count: 6 }] },
+        { name: 'Lokhust Lord', models: 1, leading: null, warlord: true, selections: [{ name: "Lord's blade", count: 1 }], points: 70 },
+        {
+          name: 'Lokhust Destroyers',
+          models: 6,
+          leading: null,
+          warlord: false,
+          selections: [{ name: 'Gauss cannon', count: 6 }],
+          points: 170,
+        },
       ])
     })
   })

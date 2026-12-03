@@ -13,6 +13,10 @@ export type VsUnitOption = {
   bounds: Bounds
   taken: number
   replaces: Counts
+  /** Each cap at the unit's size, with what one block of it allows where it grows with the unit. */
+  caps: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** Limits at the unit's size on named wargear this option shares with others, as a cyclone counting among heavy weapons. */
+  joint: { choices: string[]; max: number }[]
   uniform: boolean
   substitutes: string[]
   open: boolean
@@ -45,7 +49,10 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const blocks = carriers === 0 ? 0 : group.per === 'carrier' ? carriers : group.per ? Math.floor(total / group.per.models) : 1
     const most = group.bySize?.find((row) => row.size === total)?.max ?? group.max * blocks
     const taken = sum(group.options.map(({ option, choices, weight = 1 }) => weight * takenOf(option, choices)))
-    return { members: group.options, room: most - taken }
+    // A limit on named wargear across options, each counted once, is one the builder can say of that wargear.
+    const named = group.options.length > 1 && group.options.every(({ choices, weight = 1 }) => choices?.length && weight === 1)
+    const joint = named ? { choices: [...new Set(group.options.flatMap(({ choices }) => choices!))], max: most } : null
+    return { members: group.options, room: most - taken, joint }
   })
   return definitions.optionsOf(picked.unit).map((option) => {
     const { data } = option
@@ -55,7 +62,10 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const caps = (data.caps ?? []).map((cap) => {
       const sized = cap.bySize?.find((row) => row.size === total)
       const blocks = carriers === 0 ? 0 : cap.per === 'carrier' ? carriers : cap.per ? Math.floor(total / cap.per.models) : 1
-      return { choices: cap.choices, max: sized && carriers > 0 ? sized.max : cap.max * blocks }
+      const max = sized && carriers > 0 ? sized.max : cap.max * blocks
+      // Only a cap that grows by blocks of models is said per block; one set by the unit's size or its carriers is its maximum.
+      const perModels = !(sized && carriers > 0) && cap.per && cap.per !== 'carrier' ? cap.per.models : undefined
+      return { choices: cap.choices, max, each: perModels ? cap.max : max, ...(perModels ? { perModels } : {}) }
     })
     const taken = sum(Object.values(chosen))
     return {
@@ -66,6 +76,8 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
       bounds,
       taken,
       replaces: data.replaces ?? {},
+      caps,
+      joint: groups.flatMap(({ members, joint }) => (joint && members.some((member) => member.option === option.id) ? [joint] : [])),
       uniform: Boolean(data.uniform),
       substitutes: data.substitutes ?? [],
       open: requirements(data).every((requirement) =>
@@ -252,6 +264,6 @@ export function vsUnitDefinitions(records: VsUnitRecords): VsDataDefinitions {
     points: [],
     // Editing a unit reads none of its keywords.
     keywordChangesOf: () => undefined,
-    removesKeywords: false,
+    changesKeywords: false,
   }
 }

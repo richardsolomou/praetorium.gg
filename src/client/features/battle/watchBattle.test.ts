@@ -25,8 +25,23 @@ function screen(entries: [string, Command][] = started(), viewer = ALICE, player
   )
   return { view, clock: battleClock(players, history, playerSides) }
 }
-const project = (value: ReturnType<typeof screen>, prompts: WatchReminderPrompt[] = [], described?: (text: string) => string | null) =>
-  watchBattle(value.view, value.clock, [], () => undefined, prompts, 1000, 'https://praetorium.test/api/watch/battles/battle', described)
+const project = (
+  value: ReturnType<typeof screen>,
+  prompts: WatchReminderPrompt[] = [],
+  described?: (text: string) => string | null,
+  describedReminder?: (reminder: RosterReminder) => string | null,
+) =>
+  watchBattle(
+    value.view,
+    value.clock,
+    [],
+    () => undefined,
+    prompts,
+    1000,
+    'https://praetorium.test/api/watch/battles/battle',
+    described,
+    describedReminder,
+  )
 
 describe('watch battle snapshot', () => {
   it('reads scores and CP from the saved battle flow', () => {
@@ -169,6 +184,7 @@ describe('watch battle snapshot', () => {
       value,
       [{ reminders, moment: 'Start of your Command phase', context: { round: 1, activePlayerId: ALICE, phase: 'command' } }],
       (text) => (text === rule ? 'Hold the centre.' : null),
+      (reminder) => (reminder.description === rule ? 'Hold the centre.' : null),
     )
     expect([snapshot?.reminders[0]?.description, snapshot?.objectives[0]?.summary]).toEqual([
       'Hold the centre.',

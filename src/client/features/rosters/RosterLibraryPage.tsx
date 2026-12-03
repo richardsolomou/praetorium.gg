@@ -16,6 +16,7 @@ import {
 import { childFolders, folderAndInside, folderPath, ROSTER_FOLDER_DEPTH_MAX, type RosterFolder } from '../../../core/rosterFolders'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { NESTED_ROWS } from './builder/AttachedUnitBlock'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { currentRulesFor } from '../../../core/currentRules'
@@ -63,7 +64,7 @@ import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { matchesSearch } from '../../text'
-import { RosterRow } from './RosterRow'
+import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
@@ -92,7 +93,8 @@ import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
-import { variantCards, variantGroups } from '../../../core/rosterVariants'
+import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
+import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -385,7 +387,7 @@ export function RosterLibraryPage({
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
   const startBattle = useNewBattle()
-  const [grading, setGrading] = useState<{ id: string; name: string } | null>(null)
+  const [grading, setGrading] = useState<string | null>(null)
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
@@ -433,6 +435,20 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
+    // A variant is named by its place in its whole group, as the editor's Variants panel names it, whatever the library sorts,
+    // pages or archives onto another card.
+    const key = head.roster.baseRosterId ?? head.roster.id
+    const group = orderVariantGroup(
+      saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
+      key,
+    )
+    const placeOf = (roster: SavedRoster) => group.findIndex((member) => member.id === roster.id)
+    // Listed in their order in the group, as they are numbered, whatever order the library sorts the cards in.
+    const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
+    const headingOf = (roster: SavedRoster) => {
+      const at = placeOf(roster)
+      return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
+    }
     const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
       <RosterRow
         key={roster.id}
@@ -453,13 +469,14 @@ export function RosterLibraryPage({
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
-        onGrade={() => setGrading({ id: roster.id, name: rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) })}
+        onGrade={() => setGrading(roster.id)}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
         onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
+        variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
       />
     )
     return variants.length ? (
@@ -469,7 +486,13 @@ export function RosterLibraryPage({
         className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
       >
         {row(head, 'base')}
-        {variants.map((variant) => row(variant, 'variant'))}
+        {/*
+         * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
+         * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
+         */}
+        <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+          {numbered.map((variant) => row(variant, 'variant'))}
+        </div>
         {detachingFrom === head.roster.id ? (
           <p className="border-t border-edge px-3 py-2 text-xs text-dim">Drop it anywhere outside this card to make it its own roster.</p>
         ) : null}
@@ -681,15 +704,17 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <div className="divide-y divide-edge border-y border-edge">
+                            <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
-                            </div>
+                            </rosterMenus.List>
                           </CollapsibleContent>
                         </Collapsible>
                       ))}
                     </div>
                   ) : (
-                    <div className="divide-y divide-edge border-y border-edge">{groups.map(renderCard)}</div>
+                    <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
+                      {groups.map(renderCard)}
+                    </rosterMenus.List>
                   )}
                   {pageResults.some((result) => result.isError) || guestRow.failed ? (
                     <Button
@@ -769,7 +794,9 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div className="mt-2 divide-y divide-edge border-y border-edge">{archivedGroups.map(renderCard)}</div>
+              <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
+                {archivedGroups.map(renderCard)}
+              </rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
@@ -908,7 +935,22 @@ export function RosterLibraryPage({
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
-      {grading ? <SavedRosterGradesDialog id={grading.id} guest={guest} name={grading.name} onClose={() => setGrading(null)} /> : null}
+      {grading ? (
+        <SavedRosterGradesDialog
+          id={grading}
+          guest={guest}
+          onClose={() => setGrading(null)}
+          makePublic={
+            guest
+              ? undefined
+              : {
+                  start: () => actions.access.mutate({ id: grading, visibility: 'public' }),
+                  pending: actions.access.isPending && actions.access.variables?.id === grading,
+                  error: actions.access.isError && actions.access.variables?.id === grading ? actions.access.error : undefined,
+                }
+          }
+        />
+      ) : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>

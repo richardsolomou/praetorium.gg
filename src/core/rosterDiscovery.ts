@@ -4,6 +4,7 @@ import { currentEntryId } from './retiredCatalogueIds'
 import { compareRosters, ROSTER_SORTS } from './rosterSort'
 import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from './listFilter'
 import { matchesSearch } from './text'
+import { isLoadout } from './fieldedUnits'
 
 export const ROSTER_DISCOVERY_PAGE_SIZE = 24
 export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
@@ -65,8 +66,12 @@ export const ROSTER_POINTS_BANDS = [
   { value: '2000-plus', label: '2,000 or more', below: Infinity },
 ] as const
 
-/** Whether a list fields the units a filter asks for, read as current datasheets whatever rules version it was built under. */
+/**
+ * Whether a list fields the units a filter asks for, read as current datasheets whatever rules version it was built under.
+ * A filter asking for a loadout waits for the list's price, which `fieldsLoadout` reads.
+ */
 export const fieldsUnits = (unit: Facet | undefined, catalogueId: string, entryIds: readonly string[]) =>
+  [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) ||
   facetMatches(
     unit,
     entryIds.map((entryId) => currentEntryId(entryId, catalogueId)),

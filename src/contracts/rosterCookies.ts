@@ -23,3 +23,6 @@ export const ROSTER_ARRANGEMENT_COOKIE = 'praetorium_roster_arrangement'
 
 /** Whether the builder draws units as cards or as a list, read by the server so the first frame is already laid out. */
 export const ROSTER_LAYOUT_COOKIE = 'praetorium_roster_layout'
+
+/** Whether the builder draws loadouts compact, read by the server so the first frame already does. */
+export const ROSTER_LOADOUT_COOKIE = 'praetorium_roster_loadout'

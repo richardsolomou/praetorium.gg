@@ -94,6 +94,7 @@ export function WinningListRoster({ id }: { id: string }) {
         }}
         initialFaction={faction}
         editable={false}
+        assessmentSource={{ source: 'winning-list', id: list.id }}
         resolvePersistedRoster={false}
       />
     </main>

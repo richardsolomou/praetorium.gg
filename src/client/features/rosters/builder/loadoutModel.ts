@@ -2,12 +2,15 @@ import { escapeRegExp } from '../../../../core/text'
 import { groupBy, uniqueBy } from '../../../../core/collections'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CombatFacts } from '../../../../core/combatReading'
+import type { VsPick } from '../../../../core/roster'
+import { VS_MODELS } from '../../../../core/unitChoices'
 import type { ReminderSuggestion } from '../../../../core/reminders'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { weaponProfileGroups } from '../../../datasheet'
 import {
   modelFixedCount,
   modelRowCount,
+  modelRowPieceCount,
   modelRowPieces,
   modelRowSources,
   type ModelKind,
@@ -15,6 +18,7 @@ import {
   type ModelRowSource,
 } from '../../../../core/modelKinds'
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
+import { bsdataSpellings } from '../../../../shared/wargearSpellings'
 
 /**
  * What the loadout pane is drawing, and the reasoning that does not need a screen.
@@ -34,6 +38,14 @@ export type LoadoutChoice = {
   least?: number
   multiplePerModel?: true
   ownSlot?: true
+  /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
+  addsOnly?: true
+  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  oneWith?: string[]
+  replaces?: { name: string; count: number; points: number }[]
+  caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
+  joint?: { choices: string[]; max: number }[]
   /** The squad answers this once for all of it, however many models carry it. */
   uniform: boolean
   owner: { id: string; name: string; profile: string | null } | null
@@ -74,6 +86,8 @@ export type LoadoutUnit = {
   toggles: { key: string; name: string; selected: boolean }[]
   choices: LoadoutChoice[]
   models: LoadoutModel[]
+  /** Enhancements the unit carries without a choice, as its Detachment gives them. */
+  fixedEnhancements?: Pick<LoadoutOption, 'id' | 'name' | 'points' | 'description' | 'keywordRules' | 'detachment' | 'vsDataId'>[]
 }
 
 export type WeaponProfileData = Datasheet['profiles'][number]
@@ -321,6 +335,26 @@ export function changedDraftSpreadCounts(
   return changed.length ? Object.fromEntries(changed) : undefined
 }
 
+/**
+ * A VS pick's drafted option and model counts that the evaluated pick does not yet hold, as spreads keyed like its loadout's
+ * choices; every choice either pick holds is listed, so one the draft let go of reads 0.
+ */
+export function changedDraftVsCounts(current: VsPick, evaluated: VsPick | undefined) {
+  type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>
+  const now: Counts = { ...current.options, [VS_MODELS]: current.models }
+  const before: Counts = { ...evaluated?.options, [VS_MODELS]: evaluated?.models ?? {} }
+  const filled = (counts: Counts) =>
+    Object.fromEntries(
+      [...new Set([...Object.keys(now), ...Object.keys(before)])].map((key) => [
+        key,
+        Object.fromEntries(
+          [...new Set([...Object.keys(now[key] ?? {}), ...Object.keys(before[key] ?? {})])].map((id) => [id, counts[key]?.[id] ?? 0]),
+        ),
+      ]),
+    )
+  return changedDraftSpreadCounts(filled(now), filled(before))
+}
+
 export function withDraftSpreadCounts(
   choices: readonly LoadoutChoice[],
   spreads: Readonly<Record<string, Readonly<Record<string, number>>>> | undefined,
@@ -361,7 +395,18 @@ export function weaponTotals(profiles: readonly WeaponProfileData[]) {
 export const weaponProfileNames = (profile: WeaponProfileData) =>
   profile.equipmentName ? [profile.name, profile.equipmentName] : [profile.name]
 
-export function weaponProfilesFor(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
+export function weaponProfilesFor(
+  option: { name: string; pieces?: readonly string[] },
+  profiles: readonly WeaponProfileData[],
+): WeaponProfileData[] {
+  const found = namedProfiles(option, profiles)
+  if (found.length || option.pieces?.length) return found
+  // A name the loose match misses, as one spelt with other punctuation or listed in the spelling table, matches by wargear key.
+  const keys = new Set([wargearKey(option.name), ...bsdataSpellings(option.name)])
+  return uniqueWeaponProfiles(profiles.filter((profile) => weaponProfileNames(profile).some((name) => keys.has(wargearKey(name)))))
+}
+
+function namedProfiles(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
   return uniqueWeaponProfiles(
     option.pieces?.length
       ? option.pieces.flatMap((name) =>
@@ -405,6 +450,8 @@ const normalizeName = (name: string) =>
     .toLocaleLowerCase()
     .replaceAll(/\s+/g, '')
     .replaceAll(/[‘’]/g, "'")
+
+export const sameName = (one: string, other: string) => normalizeName(one) === normalizeName(other)
 
 /**
  * Whether a wargear option and a profile or rule are the same thing.
@@ -891,6 +938,12 @@ const extraAttacks = (profile: WeaponProfileData) => profile.values.some((value)
 const isRanged = (profile: WeaponProfileData) => profile.type === 'Ranged Weapons'
 const isMeleeProfile = (profile: WeaponProfileData) => profile.type === 'Melee Weapons'
 
+/** How many of a profile's weapon one of a row holds: a pair of sponsons holds two of its heavy flamer. */
+const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
+  const piece = row.pieces?.find((name) => weaponProfileNames(profile).some((candidate) => weaponPieceMatches(name, candidate)))
+  return piece ? modelRowPieceCount(row, piece) : 1
+}
+
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
 function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
   return unit.models.flatMap((model) => {
@@ -900,7 +953,11 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
-        return carried ? weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({ ...profile, count: carried })) : []
+        if (!carried) return []
+        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({
+          ...profile,
+          count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1),
+        }))
       }),
     )
     return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons }]
@@ -952,4 +1009,15 @@ function meleeHeld(weapons: readonly WeaponProfileData[]) {
   return weaponProfileGroups(weapons)
     .filter((modes) => modes.some((profile) => !extraAttacks(profile)))
     .reduce((total, modes) => total + (modes[0]?.count ?? 1), 0)
+}
+
+export type Band = 'Ranged' | 'Melee' | 'Wargear'
+
+export const BANDS: readonly Band[] = ['Ranged', 'Melee', 'Wargear']
+
+export const bandOf = (name: string, weapons: readonly WeaponProfileData[]): Band => {
+  const matching = weaponProfilesFor({ name }, weapons)
+  if (matching.some((profile) => profile.type === 'Ranged Weapons')) return 'Ranged'
+  if (matching.some((profile) => profile.type === 'Melee Weapons')) return 'Melee'
+  return 'Wargear'
 }

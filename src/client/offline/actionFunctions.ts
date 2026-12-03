@@ -7,7 +7,7 @@ import { sealedEventTitle, sealedEventWarlordRefusal, sealedEventWarlordValid, w
 import { attemptLocalSync } from './localRuntime'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
-import { unitBattleDetailsIn } from '../../shared/catalogue'
+import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOptions'
 import { onboardingProgress as foldOnboarding, type OnboardingTaskId, type StoredOnboarding } from '../../core/onboarding'
 import * as server from '../../server/functions'

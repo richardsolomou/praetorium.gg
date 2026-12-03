@@ -649,7 +649,7 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   expect(await page.evaluate(() => window.scrollX)).toBe(0)
   await imotekh.getByRole('button', { name: 'Imotekh the Stormlord', exact: true }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  await expect(loadout.getByText('Equipped ranged weapons', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('Ranged', { exact: true }).first()).toBeVisible()
   await expectNoPageOverflow(page)
   await expectInsideHorizontalBounds(loadout, loadout.locator('[data-slot="unit-profile"] > div:first-child > div'))
   await expectInsideHorizontalBounds(loadout, loadout.locator('[data-slot="datasheet-content"] [class*="grid-cols-6"] > div'))

@@ -44,6 +44,16 @@ const changed = (each: ReadonlyMap<string, number>, lost: ReadonlyMap<string, nu
   return next
 }
 
+/** A VS pick as the roster unit VS Data prices and checks. */
+export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
+  unit: unitId,
+  models: pick.models,
+  options: pick.options,
+  ...(pick.enhancement ? { enhancement: pick.enhancement } : {}),
+  ...(pick.allegiance ? { allegiance: pick.allegiance } : {}),
+  ...(pick.warlord ? { warlord: pick.warlord } : {}),
+})
+
 /**
  * The unit a VS pick fields. Each selection goes to one model of its option's carrier, taken from the largest group still
  * holding what it replaces, so "two of ten swap their bolter for a plasma gun" is two models apart from eight; a
@@ -52,14 +62,7 @@ const changed = (each: ReadonlyMap<string, number>, lost: ReadonlyMap<string, nu
  */
 export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick): VsBuiltUnit {
   const unit = definitions.get('unit', unitId)
-  const picked: VsRosterUnit = {
-    unit: unitId,
-    models: pick.models,
-    options: pick.options,
-    ...(pick.enhancement ? { enhancement: pick.enhancement } : {}),
-    ...(pick.allegiance ? { allegiance: pick.allegiance } : {}),
-    ...(pick.warlord ? { warlord: pick.warlord } : {}),
-  }
+  const picked = vsPickedUnit(unitId, pick)
   const models = definitions.modelsOf(unitId)
   const counts = modelCounts(definitions, picked)
   const lines: Line[] = models.flatMap((model) => {
@@ -131,6 +134,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   const carriers: CombatCarrier[] = [
     ...lines.map((line) => ({
       name: nameOf(line.model),
+      model: line.model,
       models: line.models,
       weapons: armed(totalOf(line)),
       ...abilitiesOf(totalOf(line), (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
@@ -154,6 +158,9 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
 
 /** The id a VS Data ability a VS pick holds takes on its datasheet and its carriers, which its bearer-only effects match. */
 export const vsAbilityId = (ability: string) => `vs:${ability}`
+
+/** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
+export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
 
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {

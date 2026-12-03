@@ -1,8 +1,8 @@
 import { rulesReferencedIn } from './catalogueRules'
 import { routeSlug } from '../core/slug'
-import { describedEnhancements, mergeDetachmentRules } from './catalogueDescriptions'
+import { describedEnhancements, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
+import { vsDetachmentRules } from './catalogue'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
-import { detachmentPoints } from './detachmentPoints'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { detachmentNamed } from './factionReferences'
@@ -28,7 +28,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const mfm = mfmDetachmentFor(loaded, catalogueId, option.name)
   const attribution = factionContentOf(loaded, faction.name)?.attribution
-  const reference = detachmentNamed(rules.detachmentReferences.get(rulesId), option.name)
   const cardEnhancements = detail?.enhancements ?? []
   const cardUpgrades = detail?.upgrades ?? []
   // A priced entry is the card naming its VS Data id, as VS Data's "The Thief of Secrets" is BSData's "Thief of Secrets";
@@ -98,17 +97,19 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...vsDataIdOf(upgrade.vsDataId),
   }))
   const vsDataId = loaded.vsRoster?.detachments[option.id]
+  const vsRules = vsDetachmentRules(loaded, option.id)
   return {
     ...detail,
     name: option.name,
     ...(vsDataId ? { vsDataId } : {}),
-    points: detachmentPoints(loaded, catalogueId, option.id, reference),
+    points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
     dispositions: (detail?.dispositions ?? (option.disposition ? [option.disposition] : [])).map(
       (disposition) => rules.dispositions?.get(disposition) ?? disposition,
     ),
-    // An alert for a rule suggests when VS Data says it acts, as a datasheet ability's does.
+    // An alert for a rule suggests when the rule's VS Data record says it acts, else when its card's words do.
     rules: detachmentRuleCards.map((rule) => {
-      const reminder = rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined
+      const vs = vsRules?.find((candidate) => (rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)))
+      const reminder = vs?.facts?.reminder ?? (rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined)
       return reminder ? { ...rule, reminder } : rule
     }),
     enhancements,

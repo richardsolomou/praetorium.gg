@@ -18,6 +18,8 @@ const legends = '1bb6-f47f-34a2-7796'
 const guilliman = '49fb-cb39-f830-9ee'
 const legionaries = 'db9f-5b64-ba4-dcd7'
 const immortals = '821d-665-499f-e895'
+const apothecary = 'a74c-27a6-a054-e13c'
+const assaultBrethren = '549e-86b2-b786-c802'
 const squad = 'space-marines.terminator-squad'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fielded by VS Data IDs', () => {
@@ -116,6 +118,109 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     }
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId: immortals, vs }], pickIndex: 0 })!
     expect(unit.selected.profiles.some((profile) => profile.name === 'Tesla carbine')).toBe(true)
+  })
+
+  describe('with the weapon its Enhancement gives', () => {
+    const vs = {
+      models: { 'space-marines.apothecary.apothecary': 1 },
+      options: {},
+      enhancement: 'space-marines.assault-brethren.imperiums-sword',
+    }
+    const apothecaryWithSword = () =>
+      rosterCombatant(loaded, rules, { ...list, detachmentIds: [assaultBrethren], picks: [{ entryId: apothecary, vs }], pickIndex: 0 })!
+
+    it('carries it', () => {
+      expect(apothecaryWithSword().carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.name))).toContain(
+        "Imperium's Sword",
+      )
+    })
+
+    it('prints its profile', () => {
+      expect(apothecaryWithSword().selected.profiles.some((profile) => profile.name === "Imperium's Sword")).toBe(true)
+    })
+  })
+
+  it('names the Enhancement its Detachment gives it beside the points it costs', () => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
+    const pantheon = loaded.detachments.get(catalogueId)!.options.find((option) => option.name === 'Pantheon of Woe')!
+    const voidDragon = Object.entries(loaded.vsRoster!.units).find(([, unit]) => unit === 'necrons.ctan-shard-of-the-void-dragon')![0]
+    const units = calculateRosterPrice(
+      { catalogueId, detachmentIds: [pantheon.id], disposition: null, limit: 2000, units: [{ entryId: voidDragon }] },
+      loaded,
+      rules,
+    )!.units
+    expect(units[0]!.fixedEnhancements).toContainEqual(expect.objectContaining({ name: 'Animus Damper', points: 35 }))
+  })
+
+  describe('the keywords its wargear and upgrades grant', () => {
+    const unitOf = (faction: string, unit: string, vs: RosterPick['vs'], detachment?: string) => {
+      const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
+      const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
+      const options = loaded.detachments.get(catalogueId)!.options
+      const detachmentIds = [(detachment ? options.find((option) => option.name === detachment) : options[0])!.id]
+      const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, vs }] }
+      return calculateRosterPrice(roster, loaded, rules)!.units[0]!
+    }
+    const keywordsOf = (...args: Parameters<typeof unitOf>) => unitOf(...args).keywords
+
+    it('gives a Broadside with a Marker Drone Markerlight', () => {
+      const vs = {
+        models: {},
+        options: { 'tau-empire.broadside-battlesuits.broadside-shasvre-wargear': { 'tau-empire.broadside-battlesuits.marker-drone': 1 } },
+      }
+      expect(keywordsOf("T'au Empire", 'tau-empire.broadside-battlesuits', vs)).toContain('Markerlight')
+    })
+
+    it('gives Hellions with a Phantasm Grenade Launcher Smoke and Grenades', () => {
+      const vs = { models: {}, options: { 'drukhari.hellions.helliarch-wargear-2': { 'drukhari.hellions.phantasm-grenade-launcher': 1 } } }
+      expect(keywordsOf('Drukhari', 'drukhari.hellions', vs)).toEqual(expect.arrayContaining(['Smoke', 'Grenades']))
+    })
+
+    it('gives Achilles Ridgerunners carrying a Spotter in place of the Flare Launcher no Smoke', () => {
+      const ridgerunners = 'genestealer-cults.achilles-ridgerunners'
+      const vs = { models: {}, options: { [`${ridgerunners}.achilles-ridgerunner-flare-launcher`]: { [`${ridgerunners}.spotter`]: 1 } } }
+      expect(unitOf('Genestealer Cults', ridgerunners, vs)).toMatchObject({
+        wargear: expect.arrayContaining([{ name: 'Spotter', count: 1 }]),
+        keywords: expect.not.arrayContaining(['Smoke']),
+      })
+    })
+
+    it('gives a Wazbom Blastajet with the Flyboss upgrade Character', () => {
+      const vs = { models: {}, options: {}, enhancement: 'orks.flyboyz.flyboss-upgrade' }
+      expect(keywordsOf('Orks', 'orks.wazbom-blastajet', vs, 'Flyboyz')).toContain('Character')
+    })
+  })
+
+  describe('the points of wargear its datasheet gives free', () => {
+    const pointsOf = (faction: string, unit: string, pick: Omit<RosterPick, 'entryId'> = {}) => {
+      const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
+      const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
+      const detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
+      const roster = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [{ entryId, ...pick }] }
+      return calculateRosterPrice(roster, loaded, rules)!.units[0]!.points
+    }
+    const valiant = 'black-templars.gladiator-valiant'
+    const thirdMelta = { [`${valiant}.gladiator-valiant-wargear`]: { [`${valiant}.multi-melta`]: 1 } }
+
+    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant built from the catalogue free', () => {
+      expect(pointsOf('Black Templars', valiant)).toBe(145)
+    })
+
+    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant fielded by VS Data IDs free', () => {
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: {} } })).toBe(145)
+    })
+
+    it('charges a Black Templars Gladiator Valiant built from the catalogue for a third multi-melta', () => {
+      expect(pointsOf('Black Templars', valiant, { spreads: { '4e12-0e6e-622d-3914': { '8968-b002-7d15-3ab0': 3 } } })).toBe(155)
+    })
+
+    it('charges a Black Templars Gladiator Valiant fielded by VS Data IDs for a third multi-melta', () => {
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: thirdMelta } })).toBe(155)
+    })
+
+    it('still charges a Ravager for the dark lances it carries by default', () => {
+      expect(pointsOf('Drukhari', 'drukhari.ravager', { vs: { models: {}, options: {} } })).toBe(125)
+    })
   })
 
   it('builds from the catalogue where VS Data does not field the datasheet', () => {

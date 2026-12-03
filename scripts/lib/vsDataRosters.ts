@@ -4,10 +4,11 @@ import { z } from 'zod'
 import { type CatalogueIndex, resolve } from '../../src/core/catalogue'
 import { battleSizeSelection, evaluate, type Selection } from '../../src/core/evaluate'
 import { buildUnit } from '../../src/core/roster'
+import { vsPickedUnit } from '../../src/core/vsDataBuild'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { wargearOf } from '../../src/core/wargear'
 import { wargearKey } from '../../src/core/wargearNames'
-import { leaves, vsSpelling } from '../../src/shared/wargearSpellings'
+import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../../src/shared/wargearSpellings'
 import { same } from '../../src/shared/vsDataModelNames'
 import { vsModels } from '../../src/shared/importedVsPicks'
 import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
@@ -104,22 +105,39 @@ export function catalogueUnitErrors(index: CatalogueIndex, roster: readonly Sele
   return said([...roster, unit]).filter((error) => !before.has(error))
 }
 
-/** How many models of each name the built unit fields. */
-export function modelsByName(selection: Selection, index: CatalogueIndex) {
-  const found = new Map<string, number>()
+/** How many models of each kind (catalogue model ID, with its name) the built unit fields. */
+export function modelKinds(selection: Selection, index: CatalogueIndex) {
+  const found = new Map<string, { name: string; count: number }>()
+  const addKind = (id: string, name: string, count: number) => found.set(id, { name, count: (found.get(id)?.count ?? 0) + count })
   const walk = (node: Selection, carried: number) => {
     for (const child of node.selections ?? []) {
       const definition = index.definitions.get(child.id)
       const target = definition && resolve(definition, index)
       const count = (child.count ?? 1) * carried
-      if (target?.type === 'model') add(found, same(definition?.name ?? target.name ?? ''), count)
+      if (target?.type === 'model') addKind(child.id, definition?.name ?? target.name ?? '', count)
       walk(child, target?.type === 'model' ? 1 : count)
     }
   }
   const root = index.definitions.get(selection.id)
   const target = root && resolve(root, index)
-  if (target?.type === 'model') add(found, same(root?.name ?? target.name ?? ''), selection.count ?? 1)
+  if (target?.type === 'model') addKind(selection.id, root?.name ?? target.name ?? '', selection.count ?? 1)
   walk(selection, 1)
+  return found
+}
+
+/** The built unit's model total, and how many models of a `same` name it fields. */
+export function selectionModelCount(selection: Selection, index: CatalogueIndex) {
+  const kinds = [...modelKinds(selection, index).values()]
+  return {
+    total: kinds.reduce((n, kind) => n + kind.count, 0),
+    count: (name: string) => kinds.reduce((n, kind) => n + (same(kind.name) === name ? kind.count : 0), 0),
+  }
+}
+
+/** How many models of each name the built unit fields. */
+export function modelsByName(selection: Selection, index: CatalogueIndex) {
+  const found = new Map<string, number>()
+  for (const { name, count } of modelKinds(selection, index).values()) add(found, same(name), count)
   return found
 }
 
@@ -168,6 +186,12 @@ export function vsRosterOf(
             : `unit ${unit} has no VS Data definition`,
       })
       return []
+    }
+    // Read as saved, without `vsPickIn`, which reads one this rules version no longer holds as its catalogue choices: once
+    // no catalogue is left to fall back to, that refusal is what players meet, so the gate surfaces it.
+    if (pick.vs) {
+      keys.push(at)
+      return [vsPickedUnit(unit, pick.vs)]
     }
     const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, {
       primaryCatalogueId: input.catalogueId,
@@ -257,7 +281,71 @@ function wargearSelections(
     if (specials.has(wargearKey(name))) continue
     add(bag, vsSpelling(name, known), count)
   }
+  withoutCarried(bag, known)
+  const fielded = vsModelCount(definitions, read.unit, read.models)
+  withoutBsdataExtras(bag, read.unit, fielded.total, fielded.count)
   const delta = new Map(bag)
   for (const [name, n] of base) add(delta, name, -n)
   return delta.size ? selectionsFor(definitions, read, delta) : {}
+}
+
+/**
+ * Each of the unit's combined VS Data items by the key of its name, as a BSData item so named is that item's parts (a
+ * Triarch Praetorian's particle caster and voidblade).
+ */
+export const combinedWargear = (definitions: VsDataDefinitions, unit: string) =>
+  new Map(
+    [
+      ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
+      ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
+      ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
+    ].flatMap((id) => {
+      const item = definitions.get('wargear', id)
+      return item && Object.keys(item.data.includes ?? {}).length ? [[wargearKey(item.name), id] as const] : []
+    }),
+  )
+
+/**
+ * VS Data's model counts with each kind it fixes at one and the pick leaves empty taking a model from a kind fielding more
+ * than its most: one of a BSData selection read as that kind whose item counts all divide evenly by its models, which
+ * stands for them all carrying the same wargear as BSData puts differently armed models in separate selections, every
+ * item of it the single kind's own or one its options give, and the moves with the wargear each moved model carries.
+ * Null where no such model is left for one.
+ */
+export function withSingles(
+  definitions: VsDataDefinitions,
+  unit: string,
+  counts: Counts,
+  total: number,
+  held: readonly { kind: string | undefined; count: number; bag: Map<string, number> }[],
+) {
+  const next = { ...counts }
+  const moved: { from: string; to: string; bag: Map<string, number> }[] = []
+  const kinds = definitions.modelsOf(unit)
+  const most = (id: string) => {
+    const model = kinds.find((kind) => kind.id === id)!
+    return (model.data.bySize?.find((row) => row.size === total) ?? model.data).max
+  }
+  const movable = held.flatMap(({ kind, count, bag }) =>
+    kind && [...bag.values()].every((n) => n % count === 0)
+      ? [{ kind, left: count, bag: new Map([...bag].map(([item, n]) => [item, n / count])) }]
+      : [],
+  )
+  for (const single of kinds) {
+    const { min, max } = single.data.bySize?.find((row) => row.size === total) ?? single.data
+    if (min !== 1 || max !== 1 || next[single.id]) continue
+    const allowed = new Map<string, number>()
+    for (const [id, n] of Object.entries(single.data.wargear)) leaves(definitions, id, n, allowed)
+    for (const option of definitions.optionsOf(unit))
+      if (option.data.carrier === single.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, allowed)
+    const from = movable.find(
+      (model) => model.left && next[model.kind]! > most(model.kind) && [...model.bag.keys()].every((item) => allowed.has(item)),
+    )
+    if (!from) return null
+    from.left--
+    next[from.kind]!--
+    next[single.id] = 1
+    moved.push({ from: from.kind, to: single.id, bag: from.bag })
+  }
+  return { counts: next, moved }
 }

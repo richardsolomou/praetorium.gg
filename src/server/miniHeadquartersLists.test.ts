@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest'
-import { eventLists, eventResults } from './miniHeadquartersLists'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { eventLists, eventResults, miniHeadquartersEvents } from './miniHeadquartersLists'
 
 const result = (ranking: number, player: string, games: string[]) => `
   <article class="rounded-3xl border">
@@ -45,3 +48,48 @@ it('reads each army list as text under its player and faction label', () => {
     { label: 'Ayor - Imperium - Adeptus Custodes', text: "Shield Host (1 000 Points)\n\nAllarus Custodians' axes" },
   ])
 })
+
+it('backfills larger events without putting deeper finishes in the field older refreshers read', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mini-headquarters-lists-'))
+  const slug = 'gt-2026-07-12'
+  const cache = path.join(directory, 'miniheadquarters')
+  const cacheFile = path.join(cache, `${slug}.json`)
+  const original = { ranking: 1, record: 'W3 L0 D0', list: 'existing-id' }
+  await fs.mkdir(cache)
+  await fs.writeFile(cacheFile, JSON.stringify({ eventId: slug, name: 'GT', date: '2026-07-12', player_count: 16, players: [original] }))
+  const rows = Array.from({ length: 16 }, (_, index) => result(index + 1, `Player ${index + 1}`, ['W', 'L', 'W']))
+  const lists = Array.from(
+    { length: 16 },
+    (_, index) =>
+      `<article><span class="text-base font-semibold">Player ${index + 1}</span><div class="whitespace-pre-line">List ${index + 1}</div></article>`,
+  )
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (url.pathname.endsWith('/' + slug)) {
+      return new Response(url.pathname.includes('/results/') ? `<title>GT | MiniHeadQuarters</title>${rows.join('')}` : lists.join(''))
+    }
+    return new Response(url.searchParams.get('page') === '1' ? `<a href="/tournaments/individual/details/${slug}">GT</a>` : '')
+  })
+  const written: string[] = []
+  try {
+    const loaded = await miniHeadquartersEvents(
+      directory,
+      async (_id, text) => {
+        written.push(text)
+      },
+      new Date('2026-07-30'),
+    )
+    const stored = JSON.parse(await fs.readFile(cacheFile, 'utf8')) as {
+      players: { ranking: number; list: string }[]
+      extraPlacings: { ranking: number }[]
+    }
+    expect(loaded.failure).toBeNull()
+    expect(loaded.events[0]?.players.map(({ ranking }) => ranking)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(stored.players.map(({ ranking }) => ranking)).toEqual([1, 2, 3, 4])
+    expect(stored.players[0]).toEqual(original)
+    expect(stored.extraPlacings.map(({ ranking }) => ranking)).toEqual([5, 6, 7, 8, 9, 10])
+    expect(written).toContain('List 10')
+  } finally {
+    fetch.mockRestore()
+  }
+}, 10_000)

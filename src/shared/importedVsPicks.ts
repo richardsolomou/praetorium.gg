@@ -1,20 +1,24 @@
 import { remember } from '../core/collections'
 import { type LegacyOptions, legacyOptionSelections } from '../core/legacyIds'
-import { buildUnit, type RosterPick, type VsPick } from '../core/roster'
+import type { buildUnit, RosterPick, VsPick } from '../core/roster'
+import { builtPickSelections } from '../core/rosterSelections'
 import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
-import type { LoadedCatalogue } from './catalogueIndex'
+import type { VsLoaded } from './vsLoaded'
 import type { calculateRosterPrice } from './pricing'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
-import { ARTICLE, vsKnownWargear, vsSpelling } from './wargearSpellings'
+import { ARTICLE, vsKnownWargear, vsSpelling, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 
-/** The frozen per-choice map and the allegiance each datasheet implies (`units.json`), which turn a BSData pick into VS Data's. */
-export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>> }
+/**
+ * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
+ * (`entry-names.json`), which turn a BSData pick, or a list spelled in BSData's names, into VS Data's.
+ */
+export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>>; models: ReadonlySet<string> }
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
@@ -27,7 +31,7 @@ const knownOf = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>
  * for a catalogue pick, without its allegiance: what stays the same when a unit moves onto VS Data.
  */
 export function vsSpelledWargear(
-  loaded: LoadedCatalogue,
+  loaded: VsLoaded,
   catalogueId: string,
   unit: PricedUnit,
   pick: RosterPick,
@@ -51,7 +55,28 @@ export function vsSpelledWargear(
     const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
+  if (!pick.vs) {
+    withoutCarried(wargear, known)
+    if (id) withoutBsdataExtras(wargear, id, unit.size.models, pricedModelCount(unit))
+  }
   return [...wargear].map(([key, count]) => `${count}x ${key}`).toSorted()
+}
+
+/** How many models of a `same` name the priced unit fields, a model a choice adds by that option's name. */
+export function pricedModelCount(unit: PricedUnit) {
+  return (name: string) =>
+    unit.models.reduce(
+      (total, kind) =>
+        total +
+        kind.members.reduce((n, member) => {
+          const option = member.choiceKey
+            ? unit.choices.find((choice) => choice.key === member.choiceKey)?.options.find((held) => held.id === member.id)
+            : undefined
+          if (same(option?.name ?? kind.name) !== name) return n
+          return n + (member.choiceKey ? (option?.count ?? 0) : member.baseCount)
+        }, 0),
+      0,
+    )
 }
 
 /** How many models of each kind the priced unit fields, by `same` name. */
@@ -69,12 +94,26 @@ function kindsOf(unit: PricedUnit) {
   return kinds
 }
 
-/** VS Data's model counts for a unit of `total` models: by name where they tell, else its fixed models and its one variable model. */
-export function vsModels(definitions: VsDataDefinitions, unit: string, named: ReadonlyMap<string, number>, total: number) {
+/**
+ * VS Data's model counts for a unit of `total` models: by name where they tell, counting `placed` (VS Data model → count,
+ * which `placeModelKinds` reads through `models.json`), else its fixed models and its one variable model.
+ */
+export function vsModels(
+  definitions: VsDataDefinitions,
+  unit: string,
+  named: ReadonlyMap<string, number>,
+  total: number,
+  placed: ReadonlyMap<string, number> = new Map(),
+) {
   const models = definitions.modelsOf(unit)
   const byName = new Map(models.map((model) => [same(model.name), model]))
   const counts: Record<string, number> = Object.fromEntries(models.map((model) => [model.id, 0]))
   let matched = 0
+  for (const [id, count] of placed) {
+    if (!(id in counts)) return null
+    counts[id]! += count
+    matched += count
+  }
   for (const [name, count] of named) {
     const model = byName.get(name)
     if (!model) continue
@@ -89,6 +128,24 @@ export function vsModels(definitions: VsDataDefinitions, unit: string, named: Re
   return Object.fromEntries(bounds.map((model) => [model.id, model === variable[0] ? total - fixed : model.min]))
 }
 
+/**
+ * A catalogue unit's model kinds (catalogue model ID → name and count) split for `vsModels`: those `models.json` places on
+ * a VS Data model, by that model, and every other by its name.
+ */
+export function placeModelKinds(
+  kinds: ReadonlyMap<string, { name: string; count: number }>,
+  frozen: Readonly<Record<string, string>> = {},
+) {
+  const named = new Map<string, number>()
+  const placed = new Map<string, number>()
+  for (const [id, { name, count }] of kinds) {
+    const model = frozen[id]
+    if (model) placed.set(model, (placed.get(model) ?? 0) + count)
+    else named.set(same(name), (named.get(same(name)) ?? 0) + count)
+  }
+  return { named, placed }
+}
+
 /** The model that holds a VS pick's Warlord: the unit's Character model, else its one model of a kind, as VS Data's checker reads it. */
 function vsWarlordModel(definitions: VsDataDefinitions, unit: string) {
   const kinds = definitions.modelsOf(unit)
@@ -100,18 +157,22 @@ function vsWarlordModel(definitions: VsDataDefinitions, unit: string) {
 }
 
 /** The Warlord model of a VS pick of `entryId` in a list of `catalogueId`. */
-export function vsWarlordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const unit = vsUnitIdOf(loaded, catalogueId, entryId)
   return definitions && unit ? vsWarlordModel(definitions, unit) : undefined
 }
+
+/** A datasheet's first fielding as the catalogue builds it, which a BSData pick's choices are read against. */
+export type FirstFielding = (entryId: string) => ReturnType<typeof buildUnit>
 
 /**
  * A catalogue pick of a datasheet the builder adds by VS Data, read through the frozen maps, with the catalogue choices
  * that arm its tree less its Enhancement, which `vs` holds; undefined where the maps can't read it.
  */
 function translated<T extends RosterPick>(
-  loaded: LoadedCatalogue,
+  loaded: VsLoaded,
+  firstFielding: FirstFielding,
   definitions: VsDataDefinitions,
   maps: ImportVsMaps,
   list: List,
@@ -121,14 +182,16 @@ function translated<T extends RosterPick>(
   const id = vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
   const entry = id && isVsNative(loaded, id) ? inBook(maps.options, list.catalogueId, pick.entryId) : undefined
   if (!id || !entry || entry.unit !== id) return undefined
-  const first = buildUnit(pick.entryId, loaded.index)
+  const first = firstFielding(pick.entryId)
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
   const choices = pick.choices && Object.fromEntries(Object.entries(pick.choices).filter(([key]) => !special.has(key)))
+  // A group saved fuller than the build fields, as one a specialist since joined, is read as the build fields it.
   const read = legacyOptionSelections(
     entry,
-    { ...pick, choices },
+    builtPickSelections({ ...pick, choices }, unit),
     (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
+    unit.choices,
   )
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return undefined
@@ -168,7 +231,7 @@ function translated<T extends RosterPick>(
   return { ...rest, ...(choices && Object.keys(choices).length ? { choices } : {}), vs } as T
 }
 
-const facts = (loaded: LoadedCatalogue, list: List, unit: PricedUnit | undefined, pick: RosterPick, allegiance: string | undefined) =>
+const facts = (loaded: VsLoaded, list: List, unit: PricedUnit | undefined, pick: RosterPick, allegiance: string | undefined) =>
   unit &&
   JSON.stringify([
     unit.points,
@@ -180,23 +243,26 @@ const facts = (loaded: LoadedCatalogue, list: List, unit: PricedUnit | undefined
 /**
  * An import's picks as the builder would add them: each of a datasheet it adds by VS Data (`isVsNative`) in the list's
  * rules version as a VS pick, read through the frozen per-choice map, where VS Data's checker accepts it and it prices
- * to the same points, models, Enhancement and wargear as the catalogue pick; any other stays as the catalogue reads it.
- * The picks themselves come back where none comes in as a VS pick.
+ * to the same points, models, Enhancement and wargear as the catalogue pick; any other, and any whose printed size the
+ * datasheet no longer fields (`keptSizes`, by pick), stays as the catalogue reads it. The picks themselves come back
+ * where none comes in as a VS pick.
  */
 export function withImportedVsPicks<T extends RosterPick>(
   picks: (T & { vs?: VsPick })[],
   list: List,
-  loaded: LoadedCatalogue,
+  loaded: VsLoaded,
+  firstFielding: FirstFielding,
   maps: ImportVsMaps,
   priced: Price,
   price: (units: readonly RosterPick[]) => Price | null,
+  keptSizes: ReadonlySet<number> = new Set(),
 ): (T & { vs?: VsPick })[] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return picks
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   let next: (T & { vs?: VsPick })[] = picks.map((pick, key) => {
     const unit = built.get(key)
-    return (!pick.vs && unit && translated(loaded, definitions, maps, list, pick, unit)) || pick
+    return (!pick.vs && unit && !keptSizes.has(key) && translated(loaded, firstFielding, definitions, maps, list, pick, unit)) || pick
   })
   // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it was read with.
   for (let round = 0; round < 3; round++) {

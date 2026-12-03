@@ -1,6 +1,6 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
-import type { TextFacts, VsRecordFacts } from '../core/textFacts'
+import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import type { BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
@@ -46,9 +46,13 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   for (const [key, held] of Object.entries(facts ?? {})) {
     if (!key.startsWith('ability:')) continue
     const removed = held.keywordRemovals ?? []
-    const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) =>
-      'written' in grant ? [{ keyword: grant.written, recipient: grant.recipient }] : [],
-    )
+    // A keyword given only under one of the rule's options is no keyword the rule always gives.
+    const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) => {
+      if (!('written' in grant) || grant.option) return []
+      return [
+        { keyword: grant.written, recipient: grant.recipient, ...(grant.keyword && grantedOutright(grant) ? { held: true as const } : {}) },
+      ]
+    })
     if (removed.length || granted.length) changes.set(key.slice('ability:'.length), { removed, granted })
   }
   return changes
@@ -443,7 +447,7 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
   }
   // A list of IDs, each named apart, since a name may hold a comma itself (Pulsa Rokkit (Once per battle, per unit)).
   const names = (ids: string) => ids.split(', ').map(named)
-  const ids = (kind: string) => `((?:${kind}:[\\w.-]+, )*${kind}:[\\w.-]+)`
+  const ids = (kind: string, suffix = '') => `((?:${kind}:[\\w.-]+(?:${suffix})?, )*${kind}:[\\w.-]+(?:${suffix})?)`
   switch (problem.code) {
     case 'model-count':
       return words(/^(.+) needs (\d+)-(\d+) models, has (-?\d+)$/, (model, min, max, has) => {
@@ -482,10 +486,17 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
         problem.message,
       )
     case 'option-group-count':
-      return words(
-        new RegExp(`^${ids('roster-option')} together take (at most|at least) (\\d+), have (\\d+)$`),
-        (options, side, n, has) => `takes ${side} ${n} from ${joined(names(options), 'and')} together, has ${has}`,
-        problem.message,
+      return (
+        words(
+          new RegExp(`^${ids('wargear', ' \\(counts as \\d+\\)')} together take (at most|at least) (\\d+), have (\\d+)$`),
+          (wargear, side, n, has) => `takes ${side} ${n} ${joined(names(wargear), 'or')}, has ${has}`,
+          problem.message,
+        ) ??
+        words(
+          new RegExp(`^${ids('roster-option')} together take (at most|at least) (\\d+), have (\\d+)$`),
+          (options, side, n, has) => `takes ${side} ${n} from ${joined(names(options), 'and')} together, has ${has}`,
+          problem.message,
+        )
       )
     // IDs the unit's datasheet no longer holds, as a saved choice the builder can no longer offer.
     case 'missing-definition':

@@ -18,7 +18,7 @@ import {
   textRosterLines,
 } from '../core/battlebaseRoster'
 import { rosterSnapshot } from '../core/rosterSnapshot'
-import { unitBattleDetailsIn } from '../shared/catalogue'
+import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { gameReferencesFor } from '../shared/gameReferences'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { BattleFaction } from '../shared/battleSummary'

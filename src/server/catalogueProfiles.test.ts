@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { contextualAbilityNamesIn, datasheetIn, datasheetViewsIn } from '../shared/catalogue'
 import { bookOf, bookWithFacts, fixtureToken, profileOperationCases } from './catalogue.fixtures'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { primaryUnitProfile } from '../client/datasheet'
 import { defaultSelection } from '../core/expand'
 import { combatTarget } from '../core/combatProfiles'
 
@@ -395,6 +397,28 @@ describe('the profile modifiers on a datasheet', () => {
       ],
     })
     expect(datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }] })?.profiles[0]?.name).toBe('Blade — Masterwork (Cold Fervour)')
+  })
+
+  it('leaves out an annotation naming one of the unit’s models, as the Tempestor Prime ability’s, which reads as the bearer', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Command Squad',
+          type: 'unit',
+          profiles: [
+            { id: 'prime', name: 'Tempestor Prime', typeName: 'Unit', characteristics: [{ name: 'M', $text: '6"' }] },
+            { id: 'gun', name: 'Plasma gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '7' }] },
+          ],
+          modifiers: [
+            { type: 'append', field: 'annotation', value: 'Tempestor Prime', join: ', ', affects: 'profiles.Ranged Weapons' },
+            { type: 'append', field: 'annotation', value: 'Cold Fervour', join: ', ', affects: 'profiles.Ranged Weapons' },
+          ],
+        },
+      ],
+    })
+    const sheet = datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }] })
+    expect(sheet?.profiles.find((profile) => profile.id === 'gun')?.name).toBe('Plasma gun (Cold Fervour)')
   })
 
   it('applies modifiers declared directly on a profile', () => {
@@ -1103,6 +1127,64 @@ describe('the profile modifiers on a datasheet', () => {
         expect.objectContaining({ name: 'Feel No Pain 4+' }),
       )
     })
+  })
+
+  it('marks a Feel No Pain a joined model gives only under one of its rule’s options as not always held', () => {
+    const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
+    const book = bookWithFacts(
+      {
+        categoryEntries: [{ id: 'officer', name: 'Officer' }],
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [{ id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+          {
+            id: 'command',
+            name: 'Command Squad',
+            type: 'unit',
+            categoryLinks: [{ id: 'command-officer', targetId: 'officer', name: 'Officer' }],
+          },
+        ],
+      },
+      {
+        [text]: {
+          grants: {
+            abilities: [{ ability: 'Feel No Pain 4+', to: 'models', models: 'OFFICER', option: 'Shield Wall', conditional: true }],
+          },
+        },
+      },
+    )
+    const selections = [{ id: 'command' }, { id: 'protector' }]
+    expect(datasheetIn(book, 'cat', 'command', { selections, unitSelectionIndex: 0, companions: [1] })?.abilities).toContainEqual(
+      expect.objectContaining({ name: 'Feel No Pain 4+*', condition: 'while Shield Wall is chosen' }),
+    )
+  })
+
+  it('marks a Feel No Pain a model gives itself only under one of its rule’s options as not always held', () => {
+    const text = 'Pick Shield Wall: this model has the Feel No Pain 5+ ability'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [{ id: 'stances', name: 'Stances', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] }],
+          },
+        ],
+      },
+      {
+        [text]: {
+          grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'bearer', named: true, option: 'Shield Wall', conditional: true }] },
+        },
+      },
+    )
+    expect(datasheetIn(book, 'cat', 'protector', { selections: [{ id: 'protector' }], unitSelectionIndex: 0 })?.abilities).toContainEqual(
+      expect.objectContaining({ name: 'Feel No Pain 5+*', condition: 'while Shield Wall is chosen' }),
+    )
   })
 
   it('grants Stealth from a companion whose own unit has Stealth', () => {
@@ -2246,6 +2328,31 @@ describe('the profile modifiers on a datasheet', () => {
     expect([saveOf(), saveOf({ selections: [{ id: 'tycho' }], unitSelectionIndex: 0 })]).toEqual(['4+', '4+'])
   })
 
+  it('puts an invulnerable save given as an ability before the base size, where the catalogue holds the column', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'tycho',
+          name: 'Captain Tycho',
+          type: 'model',
+          profiles: [
+            {
+              id: 'tycho-profile',
+              name: 'Captain Tycho',
+              typeName: 'Unit',
+              characteristics: [
+                { name: 'Sv', $text: '2+' },
+                { name: 'Base', $text: '40mm' },
+              ],
+            },
+            { id: 'tycho-save', name: 'Invulnerable Save', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: '4+' }] },
+          ],
+        },
+      ],
+    })
+    expect(datasheetIn(book, 'cat', 'tycho')?.profiles[0]?.values.map((value) => value.name)).toEqual(['Sv', 'InSv', 'Base'])
+  })
+
   it('gives a model’s own invulnerable save to that model alone, on its datasheet as in a roster', () => {
     const model = (id: string, save?: string) => ({
       id,
@@ -2312,5 +2419,34 @@ describe('the profile modifiers on a datasheet', () => {
     expect(datasheetIn(book, 'cat', 'captain', { selections: [{ id: 'captain' }], unitSelectionIndex: 0 })?.profiles[0]?.values).toEqual([
       { name: 'InSv', value: '4+' },
     ])
+  })
+})
+
+describe('the summary line of a unit in its loadout', () => {
+  const model = (id: string, name: string, count: number, wounds: string) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' }],
+    profiles: [{ id: `${id}-line`, name, typeName: 'Unit', characteristics: [{ name: 'W', typeId: 'w', $text: wounds }] }],
+  })
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'unit',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [model('bearer', 'Trooper w/ Shield', 1, '4'), model('trooper', 'Trooper', 4, '3')],
+      },
+    ],
+  })
+
+  it('is the line most of the unit’s models hold, read with the carriers the loadout reads', () => {
+    const sheets = rosterLoadoutDatasheets(
+      book,
+      { catalogueId: 'cat', entryId: 'unit', detachmentIds: [], picks: [{ entryId: 'unit' }], pickIndex: 0 },
+      null,
+    )
+    expect(primaryUnitProfile(sheets.selected!, sheets.carriers)?.name).toBe('Trooper')
   })
 })

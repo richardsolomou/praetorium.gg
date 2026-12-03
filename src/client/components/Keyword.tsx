@@ -88,7 +88,7 @@ function KeywordRuleSummary({ rule, className }: { rule: KeywordRule; className:
   // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words.
   const keyword = useKeywordSummary(rule.name)
   const asked = keyword === null
-  const own = useDatasheetAbilitySummary(asked ? rule.description : '', asked && rule.description ? rule.name : undefined)
+  const own = useDatasheetAbilitySummary(asked && rule.description ? rule.name : undefined)
   const named = useAbilitySummary(asked && own === null ? { name: rule.name } : null)
   if (keyword === undefined || own === undefined || named === undefined) return <RuleSummarySkeleton className={className} />
   const shown = keyword ?? own ?? named

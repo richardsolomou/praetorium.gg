@@ -25,10 +25,14 @@ permissions:
 # `just check` runs these lanes in sequence locally; CI runs them side by side so the fast ones answer first.
 # Each lane's steps live in its own `ci-<lane>.yml`, and main requires its checks as `<lane> / <job>`. A lane always
 # runs and skips its own jobs for a change without runtime code, because a skipped check passes and a missing one blocks.
-# A draft PR runs only the quick lanes (static, unit, build); marking it ready for review starts a run with every lane.
+# A draft PR runs only the quick lanes (static, unit, build), read from the PR when the run starts (`changes`); marking it
+# ready for review starts a run with every lane.
 jobs:
   changes:
     uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      contents: read
+      pull-requests: read
 
   static-lane:
     needs: changes
@@ -48,7 +52,7 @@ jobs:
     needs: changes
     uses: ./.github/workflows/ci-integration.yml
     with:
-      runtime: ${{ needs.changes.outputs.runtime == 'true' && !github.event.pull_request.draft }}
+      runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
     secrets: inherit
 
   build-lane:
@@ -61,7 +65,7 @@ jobs:
 
   browser-build:
     needs: changes
-    if: needs.changes.outputs.runtime == 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     uses: ./.github/workflows/ci-browser-build.yml
     with:
       e2e-runners: ${{ inputs.e2e-runners }}
@@ -81,12 +85,12 @@ jobs:
     needs: changes
     uses: ./.github/workflows/ci-points.yml
     with:
-      runtime: ${{ needs.changes.outputs.runtime == 'true' && !github.event.pull_request.draft }}
+      runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
     secrets: inherit
 
   coverage-lane:
     needs: changes
-    if: needs.changes.outputs.runtime == 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     uses: ./.github/workflows/ci-coverage.yml
     secrets: inherit
 
@@ -98,7 +102,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require a PR that is ready for review
-        if: github.event.pull_request.draft
+        if: needs.changes.outputs.draft == 'true'
         run: |
           echo '::error::A draft runs only the quick checks. Mark the PR ready for review to run the browser tests, integration, points and coverage.'
           exit 1

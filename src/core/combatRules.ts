@@ -1,5 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
+import { plainQuotes } from './text'
 import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import {
@@ -45,6 +46,8 @@ export type CombatRule = {
   reading?: CombatReading
   /** The ability profile of the wargear whose holders the rule's bearer-only effects reach. */
   heldBy?: string
+  /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
+  vsDataId?: string
 }
 /**
  * What a rule's words decide in combat for one placement: the compiled choices, or the choices
@@ -159,6 +162,8 @@ export type CombatRuleChoice = {
   armyWide?: true
   /** The keyword the units a player selects gain, as Halo Override: only they have an army-wide option picked for it. */
   selected?: string
+  /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
+  units?: { keywords: string[]; excludedKeywords?: string[] }
 }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
@@ -169,9 +174,15 @@ export type ActiveCombatRule = {
   effects: CombatRuleEffect[]
 }
 
-/** Whether the catalogue already counts this rule in a characteristic, under its own name or one it credits the rule to. */
-export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) =>
-  Boolean(modifiers?.some((source) => source === rule.name || rule.appliedAs?.includes(source)))
+/**
+ * Whether the catalogue already counts this rule in a characteristic, under its own name or one it credits the rule to,
+ * however either spells its case or quotes, as a Storm Shield the catalogue credits as "Storm shield".
+ */
+export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) => {
+  const names = new Set([rule.name, ...(rule.appliedAs ?? [])].map(creditKey))
+  return Boolean(modifiers?.some((source) => names.has(creditKey(source))))
+}
+const creditKey = (name: string) => plainQuotes(name).toLowerCase()
 
 export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}`
 
@@ -982,7 +993,15 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .filter((effect) => effect.role === 'attacker' && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords))
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
-export function combatRuleMortals(
+export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSources>) {
+  return combatRuleMortalSources(...args).map(({ ability }) => ability)
+}
+
+/**
+ * Each separate mortal wound ability the rules give an attack. A per-model one also names its pool: the rule, the weapon
+ * it needs and its terms, which another member of an attached unit shares when it rolls the same effect.
+ */
+export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
@@ -1002,9 +1021,19 @@ export function combatRuleMortals(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [{ ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
+      const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
+      return [{ pool: mortals.perModel ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
     }),
   )
+}
+
+/** The rule, the weapon it needs as weapon matching reads it, and the terms of a per-model mortal wound effect. */
+function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
+  const { timing, limit, psychic, sacrifice } = mortals
+  const outcomes = mortals.outcomes
+    .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
+    .toSorted(([left], [right]) => left! - right!)
+  return `${rule}\0${JSON.stringify({ weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }

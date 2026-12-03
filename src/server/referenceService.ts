@@ -196,7 +196,7 @@ export function referenceFaction(corpus: ReferenceCorpus, faction: string) {
  * chapter. Every rules version keeps its own copy under the same id: a versioned faction takes its
  * version's, and a current faction takes the codex's current one, which may itself be versioned.
  */
-function referenceDetachment(
+export function referenceDetachment(
   corpus: ReferenceCorpus,
   loaded: LoadedCatalogue,
   factionId: string,

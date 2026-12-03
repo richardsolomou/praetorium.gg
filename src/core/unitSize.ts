@@ -9,6 +9,7 @@
  */
 
 import { type CatalogueIndex, resolve } from './catalogue'
+import { remember } from './collections'
 import { childrenOf, maximumCount, replacesSquadmate, requiredCount, UNBOUNDED } from './definitions'
 import type { Selection } from './evaluate'
 
@@ -17,12 +18,20 @@ export type UnitSize = { min: number; max: number; models: number; path: string[
 /** A group whose size the data lets the player change, and the selection to change. */
 type BoundedGroup = { min: number; max: number; total: number; adjust: string[] }
 
+const surveys = new WeakMap<CatalogueIndex, WeakMap<Selection, ReturnType<typeof survey>>>()
+const surveyed = (selection: Selection, index: CatalogueIndex) =>
+  remember(
+    remember(surveys, index, () => new WeakMap()),
+    selection,
+    () => survey(selection, index, []),
+  )
+
 /** Every group in this selection whose size can vary, for a caller scaling all of them at once. */
-export const boundedGroups = (selection: Selection, index: CatalogueIndex): BoundedGroup[] => survey(selection, index, []).groups
+export const boundedGroups = (selection: Selection, index: CatalogueIndex): readonly BoundedGroup[] => surveyed(selection, index).groups
 
 /** How many models an already-built or imported selection actually contains. */
 export function modelCountOf(selection: Selection, index: CatalogueIndex): number {
-  const counted = survey(selection, index, [])
+  const counted = surveyed(selection, index)
   return counted.models + counted.groups.reduce((total, group) => total + group.total, 0)
 }
 
@@ -44,7 +53,7 @@ export function modelCountChoices({ min, max, options }: { min: number; max: num
 }
 
 export function sizeOf(base: Selection, index: CatalogueIndex): UnitSize {
-  const { models, groups } = survey(base, index, [])
+  const { models, groups } = surveyed(base, index)
   const total = models + groups.reduce((sum, group) => sum + group.total, 0)
   // A character or a vehicle is one model and has no model children: the entry
   // itself is the body, so a unit with nothing beneath it still fields one.
@@ -60,7 +69,7 @@ export function sizeOf(base: Selection, index: CatalogueIndex): UnitSize {
   const sized = [flexible, ...companionGroups(groups, flexible)]
   const sum = (field: 'min' | 'max' | 'total') => sized.reduce((counted, group) => counted + group[field], 0)
   const others = total - sum('total')
-  return { min: others + sum('min'), max: others + sum('max'), models: total, path: flexible.adjust }
+  return { min: others + sum('min'), max: others + sum('max'), models: total, path: [...flexible.adjust] }
 }
 
 /**

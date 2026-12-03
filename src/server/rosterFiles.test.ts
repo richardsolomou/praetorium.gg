@@ -1,8 +1,10 @@
-import type { RosterPick } from '../core/roster'
+import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
+import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
+import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
 import {
   exportRosterFile,
@@ -13,6 +15,7 @@ import {
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
+  importReachOf,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -1686,7 +1689,7 @@ Exported with BattleBase, Data Version: v20260812`,
   it('knows wargear the faction has by the name BSData gave it, frozen, over the catalogue’s', () => {
     const names = { ...NO_IMPORT_NAMES, entryNames: new Map([['hull-lascannon', ['Hull lascannon']]]) }
 
-    expect(unplacedChoiceReason('Hull lascannon', { loaded, catalogueId: 'necrons', detachmentIds: [], names })).toBe(
+    expect(unplacedChoiceReason('Hull lascannon', { reach: importReachOf(loaded), catalogueId: 'necrons', detachmentIds: [], names })).toBe(
       'this datasheet does not offer it',
     )
   })
@@ -2022,9 +2025,9 @@ Exported with BattleBase, Data Version: v20260812`
         },
       },
     ]
-    expect(unmatchedDetachmentReason('Pantheon of Doom', 'mfm-1-6~necrons', loaded, NO_IMPORT_NAMES, removedNamesOf(history))).toBe(
-      'removed in the 30 Sept 2026 data update',
-    )
+    expect(
+      unmatchedDetachmentReason('Pantheon of Doom', 'mfm-1-6~necrons', importReachOf(loaded), NO_IMPORT_NAMES, removedNamesOf(history)),
+    ).toBe('removed in the 30 Sept 2026 data update')
   })
 
   it('separates an attachment target this list holds from one it does not', () => {
@@ -2318,6 +2321,11 @@ describe('Praetorium roster import', () => {
   it('refuses oversized entry sets before building or saving them', () => {
     const text = setup + 'Tomb Blades (70 Points)\n'.repeat(101) + footer
     expect(() => importRosterFile({ file: text }, loaded)).toThrow('at most 100 entries')
+  })
+
+  it('imports a list of exactly the largest entry set it accepts', () => {
+    const text = setup + 'Tomb Blades (70 Points)\n'.repeat(100) + footer
+    expect(importRosterFile({ file: text }, loaded).units).toHaveLength(100)
   })
 
   it('refuses oversized text before attempting format recognition', () => {
@@ -2856,6 +2864,40 @@ Created with newrecruit.eu v35.79`,
   })
 })
 
+describe('the tool an imported text names', () => {
+  it('reads a New Recruit Markdown export as New Recruit', () => {
+    const file = `Xenos - Necrons - Lord - [70 pts]
+
+# ++ Army Roster ++ [70 pts, 1 Detachment Points]
+## Configuration
+Battle Size: Strike Force (2000 Point limit)
+Detachment [1 Detachment Points]: Pantheon of Woe [1 Detachment Points]
+
+## Battleline [70 pts]
+Immortals [70 pts]
+• 5x Immortal: Tesla carbine`
+    expect(importRosterFile({ file }, loaded)).toMatchObject({ format: 'newrecruit', source: 'newrecruit' })
+  })
+
+  it('names text no importer reads as unsupported and imports nothing from it', () => {
+    expect(importRosterFile({ file: 'Shopping list\nmilk\neggs' }, loaded)).toEqual({
+      name: 'Imported list',
+      catalogueId: null,
+      catalogueName: null,
+      detachmentIds: [],
+      units: [],
+      // The import screen shows its unsupported-export help for an error that includes this reason.
+      unknown: [{ name: 'the pasted text', reason: 'it is not a supported army-text export' }],
+      unplaced: [],
+      source: null,
+      format: null,
+      reportedPoints: null,
+      currentPoints: null,
+      sourceUnitCount: 0,
+    })
+  })
+})
+
 describe('readable roster export', () => {
   const data = {
     catalogueId: 'necrons',
@@ -2889,6 +2931,29 @@ describe('readable roster export', () => {
   })
   it('counts a saved option the text leaves out', () => {
     expect(exportOf({ units: [{ entryId: 'immortals', models: 6, choices: { retired: 'option' } }] }).omittedSelectionCount).toBe(1)
+  })
+  it('counts an entry the rules version cannot price as a left-out unit, not a left-out option', () => {
+    expect(exportOf({ units: [...data.units, { entryId: 'retired-unit' }] })).toMatchObject({
+      omittedUnitCount: 1,
+      omittedSelectionCount: 0,
+    })
+  })
+  it('writes a well-formed roster file for Tabletop Simulator with a selection for each unit', () => {
+    const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
+      'Disruption',
+    ])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      format: structuredRosterFile(file.text),
+      error: roster.querySelector('parsererror')?.textContent ?? null,
+      units: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ format: 'ros', error: null, units: data.units.map((unit) => unit.entryId), leftOutOfFile: [] })
+  })
+  it('exports under rules a download from an earlier release saved without the official app’s names', () => {
+    const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
+    const earlier = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'], rules)
+    expect(earlier.text).toBe(exported.text)
   })
   const { source: _source, format: _format, ...readable } = importRosterFile({ file: exported.text }, loaded)
   it('round-trips every supported field', () => {
@@ -3392,6 +3457,7 @@ Created with WarOrgan ()`,
     necrons,
   )
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, undefined])
+  expect([imported.format, imported.source]).toEqual(['warorgan', 'roster-file'])
 })
 
 describe('a Warlord a list leaves unnamed', () => {
@@ -3445,5 +3511,14 @@ describe('groupHosts', () => {
     const units = [{ toggles: { crown: 0 }, vs: { models: {}, options: {} } }]
     assumeWarlord(units, undefined, () => 'captain')
     expect(units[0]!.vs).toEqual({ models: {}, options: {}, warlord: 'captain' })
+  })
+
+  it('crowns a VS pick read without a catalogue tree on the model its Character is', () => {
+    const units: { toggles?: Record<string, number>; vs: VsPick }[] = [
+      { vs: { models: {}, options: {} } },
+      { vs: { models: {}, options: {} } },
+    ]
+    assumeWarlord(units, undefined, (pick) => (pick === units[1] ? 'captain' : undefined))
+    expect(units.map((unit) => unit.vs.warlord)).toEqual([undefined, 'captain'])
   })
 })

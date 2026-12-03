@@ -1,0 +1,442 @@
+[
+  {
+    "joiner": "Belial",
+    "host": "Terminator Assault Squad",
+    "ruling": "Belial to Terminator Assault Squad"
+  },
+  {
+    "joiner": "Ancient on Bike [Legends]",
+    "host": "Ravenwing Black Knights",
+    "ruling": "bikers to Ravenwing Black Knights"
+  },
+  {
+    "joiner": "Apothecary on Bike [Legends]",
+    "host": "Ravenwing Black Knights",
+    "ruling": "bikers to Ravenwing Black Knights"
+  },
+  {
+    "joiner": "Company Champion on Bike [Legends]",
+    "host": "Ravenwing Black Knights",
+    "ruling": "bikers to Ravenwing Black Knights"
+  },
+  {
+    "joiner": "Librarian on Bike [Legends]",
+    "host": "Ravenwing Black Knights",
+    "ruling": "bikers to Ravenwing Black Knights"
+  },
+  {
+    "joiner": "Techmarine on Bike [Legends]",
+    "host": "Ravenwing Black Knights",
+    "ruling": "bikers to Ravenwing Black Knights"
+  },
+  {
+    "joiner": "Captain in Phobos Armour",
+    "host": "Wolf Scouts [Legends]",
+    "ruling": "Captain in Phobos to Wolf Scouts"
+  },
+  {
+    "joiner": "Champion of the Chapter [Crucible]",
+    "host": "Chaplain Grimaldus",
+    "ruling": "Crucible to Chaplain Grimaldus"
+  },
+  {
+    "joiner": "Librarius Adept [Crucible]",
+    "host": "Chaplain Grimaldus",
+    "ruling": "Crucible to Chaplain Grimaldus"
+  },
+  {
+    "joiner": "Inquisitor Eisenhorn [Legends]",
+    "host": "Deathwatch Terminator Squad",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor Eisenhorn [Legends]",
+    "host": "Fortis Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor Eisenhorn [Legends]",
+    "host": "Indomitor Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor Eisenhorn [Legends]",
+    "host": "Spectrus Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor in Terminator Armour [Legends]",
+    "host": "Deathwatch Terminator Squad",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor in Terminator Armour [Legends]",
+    "host": "Fortis Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor in Terminator Armour [Legends]",
+    "host": "Indomitor Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Inquisitor in Terminator Armour [Legends]",
+    "host": "Spectrus Kill Team",
+    "ruling": "Deathwatch leaders to codex Deathwatch hosts"
+  },
+  {
+    "joiner": "Deathwing Strikemaster [Legends]",
+    "host": "Deathwing Knights",
+    "ruling": "Deathwing Strikemaster to Deathwing Knights"
+  },
+  {
+    "joiner": "Deffkilla Wartrike",
+    "host": "Warbuggies",
+    "ruling": "Deffkilla Wartrike to Warbuggies"
+  },
+  {
+    "joiner": "Eldrad Ulthran",
+    "host": "Warlock Conclave",
+    "ruling": "Eldrad/Farseer to Warlock Conclave"
+  },
+  {
+    "joiner": "Farseer",
+    "host": "Warlock Conclave",
+    "ruling": "Eldrad/Farseer to Warlock Conclave"
+  },
+  {
+    "joiner": "Ferren Areios [Legends]",
+    "host": "Deathwatch Veterans",
+    "ruling": "Ferren/PCC to ICC and Deathwatch Veterans"
+  },
+  {
+    "joiner": "Ferren Areios [Legends]",
+    "host": "Inner Circle Companions",
+    "ruling": "Ferren/PCC to ICC and Deathwatch Veterans"
+  },
+  {
+    "joiner": "Primaris Company Champion [Legends]",
+    "host": "Deathwatch Veterans",
+    "ruling": "Ferren/PCC to ICC and Deathwatch Veterans"
+  },
+  {
+    "joiner": "Primaris Company Champion [Legends]",
+    "host": "Inner Circle Companions",
+    "ruling": "Ferren/PCC to ICC and Deathwatch Veterans"
+  },
+  {
+    "joiner": "Ancient",
+    "host": "Assault Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Ancient in Terminator Armour",
+    "host": "Deathwing Command Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Ancient in Terminator Armour",
+    "host": "Relic Terminator Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Apothecary",
+    "host": "Assault Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Captain Titus",
+    "host": "Command Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Lieutenant",
+    "host": "Assault Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Lieutenant",
+    "host": "Command Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Primaris Company Champion [Legends]",
+    "host": "Assault Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Wardens of Ultramar",
+    "host": "Assault Squad [Legends]",
+    "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Kaius Konorius",
+    "host": "Desolation Squad",
+    "ruling": "Kaius Konorius to Primaris squads"
+  },
+  {
+    "joiner": "Kaius Konorius",
+    "host": "Infernus Squad",
+    "ruling": "Kaius Konorius to Primaris squads"
+  },
+  {
+    "joiner": "Kaius Konorius",
+    "host": "Intercessor Squad",
+    "ruling": "Kaius Konorius to Primaris squads"
+  },
+  {
+    "joiner": "Krom Dragongaze [Legends]",
+    "host": "Wolf Guard Headtakers",
+    "ruling": "Krom to Wolf Guard"
+  },
+  {
+    "joiner": "Krom Dragongaze [Legends]",
+    "host": "Wolf Guard Terminators",
+    "ruling": "Krom to Wolf Guard"
+  },
+  {
+    "joiner": "Ancient",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Ancient in Terminator Armour",
+    "host": "Deathwatch Terminator Squad [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Apothecary",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Apothecary Biologis",
+    "host": "Indomitor Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Captain",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Captain in Gravis Armour",
+    "host": "Indomitor Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Captain in Phobos Armour",
+    "host": "Spectrus Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Captain in Terminator Armour",
+    "host": "Deathwatch Terminator Squad [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Chaplain",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Chaplain in Terminator Armour",
+    "host": "Deathwatch Terminator Squad [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Judiciar",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Librarian",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Librarian in Phobos Armour",
+    "host": "Spectrus Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Librarian in Terminator Armour",
+    "host": "Deathwatch Terminator Squad [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Lieutenant",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Lieutenant in Phobos Armour",
+    "host": "Spectrus Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Techmarine",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Watch Captain Artemis",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Watch Master",
+    "host": "Fortis Kill Team [Legends]",
+    "ruling": "Legends stand-in copies"
+  },
+  {
+    "joiner": "Captain Titus",
+    "host": "Company Heroes",
+    "ruling": "Titus to Ultramarines hosts"
+  },
+  {
+    "joiner": "Captain Titus",
+    "host": "Victrix Honour Guard",
+    "ruling": "Titus to Ultramarines hosts"
+  },
+  {
+    "joiner": "Captain Titus",
+    "host": "Wardens of Ultramar",
+    "ruling": "Titus to Ultramarines hosts"
+  },
+  {
+    "joiner": "Apothecary",
+    "host": "Vanguard Veteran Squad [Legends]",
+    "ruling": "Vanguard Veteran Squad [Legends]"
+  },
+  {
+    "joiner": "Ferren Areios [Legends]",
+    "host": "Vanguard Veteran Squad [Legends]",
+    "ruling": "Vanguard Veteran Squad [Legends]"
+  },
+  {
+    "joiner": "Primaris Company Champion [Legends]",
+    "host": "Vanguard Veteran Squad [Legends]",
+    "ruling": "Vanguard Veteran Squad [Legends]"
+  },
+  {
+    "joiner": "Techmarine",
+    "host": "Vanguard Veteran Squad [Legends]",
+    "ruling": "Vanguard Veteran Squad [Legends]"
+  },
+  {
+    "joiner": "Adrax Agatone",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Ancient",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Apothecary",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Captain",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Captain Titus",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Chaplain",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Chaplain Cassius [Legends]",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Chief Librarian Tigurius",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Ferren Areios [Legends]",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Imperial Space Marine [Legends]",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Judiciar",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Kor'sarro Khan",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Librarian",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Lieutenant",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Marneus Calgar in Armour of Antilochus",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Primaris Company Champion [Legends]",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Techmarine",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Uriel Ventris",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Vulkan He'stan",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Wardens of Ultramar",
+    "host": "Vanguard Veteran Squad with Jump Packs",
+    "ruling": "Vanguard Veteran Squad with Jump Packs"
+  },
+  {
+    "joiner": "Vulkan He'stan",
+    "host": "Eradicator Squad with Heavy Bolters",
+    "ruling": "Vulkan to Eradicators with Heavy Bolters"
+  },
+  {
+    "joiner": "Wolf Guard Pack Leader [Legends]",
+    "host": "Wolf Guard Headtakers",
+    "ruling": "Wolf Guard Pack Leaders to Headtakers"
+  },
+  {
+    "joiner": "Wolf Guard Pack Leader in Terminator Armour [Legends]",
+    "host": "Wolf Guard Headtakers",
+    "ruling": "Wolf Guard Pack Leaders to Headtakers"
+  }
+]

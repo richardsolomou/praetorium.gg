@@ -1,8 +1,10 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
+import { attemptLocalSync, hasLocalChanges, hasSyncableChanges } from '../offline/localRuntime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
+import { assessmentRequest, type AssessmentTarget } from '../../contracts/rosterAssessment'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import type { TournamentDiscoveryCursor, TournamentDiscoveryFilter } from '../../core/tournamentDiscovery'
@@ -34,10 +36,11 @@ import {
   homeRosters,
   loadoutDatasheets,
   priceRoster,
-  rosterGrades,
+  readRosterAssessment,
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
+  rosterVariantComparison,
   rosterLoans,
   rostersLentToMe,
   savedRosterLoadoutDatasheets,
@@ -48,6 +51,7 @@ import {
   unitLoadouts,
   units,
 } from '../functions'
+import { isOffline } from '../offline/reads'
 import { inFamilies, savedRosterFamilies } from '../productSignals'
 import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
@@ -67,6 +71,7 @@ import {
   homeRostersKey,
   rosterAccessKey,
   rosterBootstrapKey,
+  rosterVariantComparisonKey,
   savedRosterPageKey,
   savedRosterSummariesKey,
   sharedRosterKey,
@@ -130,8 +135,9 @@ export const trendingRostersQuery = (filters: TrendingFilters) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** Where the top-four lists come from: placings at tournaments outside Praetorium. */
-export const TOP_FOUR_SOURCES = [
+/** Where published tournament lists come from. */
+export const TOURNAMENT_LIST_SOURCES = [
+  { name: 'Listhammer', url: 'https://listhammer.info/' },
   { name: '40k Stats', url: 'https://40kstats.tabletopbattles.com/#t4' },
   { name: 'Mini Headquarters', url: 'https://miniheadquarters.com/tournaments/individual/' },
 ] as const
@@ -407,27 +413,6 @@ export const setupPriceQuery = (
     setup.fielded,
   )
 
-/** The roster grades for the picks on screen, which only the server can calculate, so it asks only while they are open. */
-export const rosterGradesQuery = (setup: Parameters<typeof setupPriceQuery>[0], picked: readonly RosterPick[], open: boolean) => {
-  const data = {
-    catalogueId: setup.catalogueId,
-    detachmentIds: [...setup.detachmentIds],
-    disposition: setup.disposition,
-    borrowedDetachmentId: setup.borrowedDetachmentId ?? null,
-    limit: setup.limit,
-    units: [...picked],
-    waivedRules: [...(setup.waivedRules ?? [])],
-    optionalRules: [...(setup.optionalRules ?? [])],
-  }
-  return queryOptions({
-    queryKey: ['roster-grades', ...rosterPriceKey(data).slice(1)],
-    queryFn: ({ signal }) => rosterGrades({ data, signal }),
-    enabled: open && Boolean(setup.catalogueId) && picked.length > 0,
-    staleTime: SSR_STALE_TIME,
-    placeholderData: keepPreviousData,
-  })
-}
-
 /** What a battle freezes of each datasheet in a list, for judging embarks as setup will. */
 export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly string[]) => {
   const data = { catalogueId, entryIds: [...new Set(entryIds)].toSorted() }
@@ -436,6 +421,27 @@ export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly s
     queryFn: ({ signal }) => unitBattleDetails({ data, signal }),
     enabled: Boolean(catalogueId) && data.entryIds.length > 0,
     staleTime: referenceStaleTime,
+  })
+}
+
+export const rosterAssessmentQuery = (source: AssessmentTarget, client: QueryClient, ready: boolean) => {
+  const queryKey = ['roster-assessment', 2, source.source, source.id]
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const resource = source.source === 'public' ? `roster:${source.id}` : null
+      if (resource && (await hasSyncableChanges(resource))) await attemptLocalSync()
+      const status = await readRosterAssessment({ data: await assessmentRequest(source), signal })
+      if (status?.current || (status && 'disabled' in status && status.disabled)) return status
+      const previous = client.getQueryData<typeof status>(queryKey)
+      if (!status && resource && (await hasLocalChanges(resource))) {
+        return { review: previous?.review ?? null, current: false, waitingForSave: true, quotaSpent: false }
+      }
+      return status && { ...status, review: previous?.review ?? null }
+    },
+    enabled: ready,
+    staleTime: 0,
+    gcTime: 60 * 60_000,
   })
 }
 
@@ -510,6 +516,19 @@ export const rosterLoansQuery = (id: string) =>
 /** Rosters friends have lent the signed-in player. */
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
+
+/** The player's own variant group of a roster, up to the lists compared, priced and with each list's units by datasheet. */
+export const rosterVariantComparisonQuery = (id: string, against: string) =>
+  queryOptions({
+    queryKey: rosterVariantComparisonKey(id, against),
+    queryFn: ({ signal }) => rosterVariantComparison({ data: { id, against }, signal }),
+    staleTime: SSR_STALE_TIME,
+    // Offline, a held comparison stays as it is rather than trying a read that can't reach the server.
+    refetchOnWindowFocus: () => !isOffline(),
+    refetchOnMount: () => !isOffline(),
+    // The app's queries run whatever the connection, which leaves reconnecting to them; this one reads again when it returns.
+    refetchOnReconnect: true,
+  })
 
 export const rosterAccessQuery = (id: string) =>
   queryOptions({

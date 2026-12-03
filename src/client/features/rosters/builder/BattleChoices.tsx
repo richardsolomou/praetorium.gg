@@ -8,7 +8,6 @@ import { combatTextKey } from '../../../../core/combatRuleCompiler'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
-import { readableRules } from '../../simulator/readableRules'
 import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
 import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
@@ -70,10 +69,7 @@ export function useBattleChoices({
   const enabled = scope !== undefined
   const stored = useBattleChoicePicks(scope)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, fielded })
-  const choices = useMemo(
-    () => (enabled && data ? battleChoices(readableRules(data.rules), data.battleChoiceAllowances) : []),
-    [enabled, data],
-  )
+  const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
   const lineUp = picks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name))

@@ -91,6 +91,29 @@ describe('primary unit profile', () => {
     ).toBe(champion)
   })
 
+  it('keeps the datasheet’s own line when some models stand on no line it prints', () => {
+    const farstalkers = profile('farstalkers', 'Farstalkers & Kill-broker')
+
+    expect(
+      primaryUnitProfile({ name: 'Kroot Farstalkers', profiles: [farstalkers, profile('hounds', 'Kroot Hounds')] }, [
+        { name: 'Kroot Farstalker', models: 10, weapons: [] },
+        { name: 'Kroot Hound', models: 2, weapons: [], modelProfileIds: ['hounds'] },
+      ]),
+    ).toBe(farstalkers)
+  })
+
+  it('leaves a unit-wide carrier out of the count, as VS Data gives it a model', () => {
+    const troopers = profile('troopers', 'Trooper')
+
+    expect(
+      primaryUnitProfile({ name: 'Squad', profiles: [profile('bearer', 'Trooper w/ Shield'), troopers] }, [
+        { name: 'Trooper w/ Shield', models: 1, weapons: [], modelProfileIds: ['bearer'] },
+        { name: 'Trooper', models: 4, weapons: [], modelProfileIds: ['troopers'] },
+        { name: 'Squad', models: 1, weapons: [], unitWide: true },
+      ]),
+    ).toBe(troopers)
+  })
+
   it('uses the canonical profile kind instead of inferring behavior from its label', () => {
     const commander = { ...profile('commander', 'Commander', 'Orders'), kind: 'unit' as const }
 

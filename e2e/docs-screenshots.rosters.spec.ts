@@ -1,6 +1,5 @@
 import { expect, test } from './test'
-import { addUnit, chooseRosterAction, seededRoster, openImport, openLibraryShare, renameRoster, retryUntilVisible, signUp } from './account'
-import { bloodAngelsOfficial } from '../src/core/rosterText.bloodAngels.fixture'
+import { addUnit, seededRoster, openLibraryShare, retryUntilVisible, signUp } from './account'
 import { capture, docsScreenshots } from './docsScreenshots'
 
 docsScreenshots()
@@ -32,24 +31,6 @@ test('roster library screenshots', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 })
   await capture('simulate-from-roster', loadout, loadout.getByRole('button', { name: 'Simulate combat' }).first())
   await page.setViewportSize({ width: 1280, height: 900 })
-
-  // A whole tournament-sized list, so the grades read like a real army's rather than a sketch's.
-  const pasted = await openImport(page)
-  await pasted.getByLabel('Roster text').fill(bloodAngelsOfficial)
-  await pasted.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
-  await pasted
-    .getByRole('button', { name: /^Import (roster|anyway)$/ })
-    .first()
-    .click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
-  await renameRoster(page, 'Blood Angels strike force')
-  await chooseRosterAction(page, 'Grade this roster')
-  const grades = page.getByRole('dialog', { name: 'Roster grades', exact: true })
-  await expect(grades.getByRole('status', { name: 'Grading this roster' })).toBeHidden({ timeout: 60_000 })
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await capture('roster-grades', grades)
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await page.keyboard.press('Escape')
 
   await page.goto('/rosters')
   const share = await openLibraryShare(page, 'Gladius strike force')

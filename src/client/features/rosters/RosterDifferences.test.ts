@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { dispositionTone } from '../../components/rosterSetup'
-import { RosterDifferenceChips } from './RosterDifferences'
+import { RosterDifferenceChips, RosterDifferenceLine } from './RosterDifferences'
 
 const none: NamedRosterDifferences = {
   baseId: 'base',
@@ -72,5 +72,19 @@ describe('the chips naming what a variant changes', () => {
 
   it('says a variant with no changes has none', () => {
     expect(markup({})).toContain('No changes')
+  })
+})
+
+describe('the line naming what a variant changes', () => {
+  // What assistive technology reads, which names every part.
+  const line = (differences: Partial<NamedRosterDifferences>) =>
+    /<span class="sr-only">([^<]*)<\/span>/.exec(
+      renderToStaticMarkup(createElement(RosterDifferenceLine, { differences: { ...none, ...differences }, setup })),
+    )?.[1]
+
+  it('names the units added, removed and changed, a changed one by name', () => {
+    expect(line({ added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 })).toBe(
+      '+ Broodlord · − Tyrannofex · Hormagaunts changed',
+    )
   })
 })

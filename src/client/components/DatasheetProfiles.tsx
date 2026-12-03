@@ -4,6 +4,7 @@ import type { Datasheet } from '../../contracts/catalogue'
 import { HoverTooltip } from './HoverTooltip'
 import { KeywordList } from './Keyword'
 import { addedKeywords, weaponProfileGroupName, weaponProfileGroups, weaponProfileMode } from '../datasheet'
+import { wargearKey } from '../../core/wargearNames'
 
 type Profile = Datasheet['profiles'][number]
 
@@ -52,19 +53,26 @@ export function WeaponSummary({
   weapons,
   rules,
   mark,
+  label = false,
 }: {
   title: string
   weapons: Profile[]
   rules: Datasheet['keywordRules']
   mark?: WeaponMark
+  /** Titled with a small label, as Ranged or Melee under a heading of its own, rather than as a heading. */
+  label?: boolean
 }) {
   const count = weaponProfileGroups(weapons).reduce((total, profiles) => total + carried(profiles[0]!, mark?.(profiles)), 0)
   return (
     <section>
-      <h2 className="rubric flex items-baseline justify-between">
-        <span>{title}</span>
-        <span className="readout text-faint">{count}</span>
-      </h2>
+      {label ? (
+        <p className="eyebrow text-faint">{title}</p>
+      ) : (
+        <h2 className="rubric flex items-baseline justify-between">
+          <span>{title}</span>
+          <span className="readout text-faint">{count}</span>
+        </h2>
+      )}
       <div className="mt-2 border-t border-edge">
         <WeaponProfiles weapons={weapons} rules={rules} mark={mark} />
       </div>
@@ -87,16 +95,20 @@ export function WeaponProfiles({
   embedded?: boolean
   mark?: WeaponMark
 }) {
-  return weaponProfileGroups(weapons).map((profiles) => {
+  const groups = weaponProfileGroups(weapons)
+  const names = groups.map((profiles) => wargearKey(weaponProfileGroupName(profiles)))
+  return groups.map((profiles, at) => {
     const first = profiles[0]!
     const state = mark?.(profiles)
+    // A weapon with ranged and melee profiles, as a Staff of light, lists both lines under its one name; its Range and BS or WS tell them apart.
+    const dual = groups.some((other, index) => index !== at && names[index] === names[at] && other[0]!.type !== first.type)
     if (profiles.length === 1) {
       return (
         <WeaponProfile
           key={first.id}
           weapon={first}
           rules={rules}
-          showName={showName}
+          showName={showName && !dual}
           showCount={showCount}
           embedded={embedded}
           state={state}

@@ -11,9 +11,12 @@ import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedComba
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
-import { datasheetIn, datasheetAbilitiesIn } from './catalogue'
-import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import type { RosterPick } from '../core/roster'
+import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
+import { detachmentRulesRead } from './detachmentRulesRead'
+import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { normalizedName, normalizedNameVariants } from '../core/name'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
@@ -23,6 +26,7 @@ import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContex
 import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
+import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
@@ -55,11 +59,24 @@ export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof roste
   const combatant = rosterCombatant(loaded, ...rest)
   return (
     combatant && {
-      ...combatant,
+      ...readableCombatant(combatant),
       weaponAbilityRules: remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS)),
       battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
     }
   )
+}
+
+/**
+ * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
+ * its reading is recorded, never a guessed one.
+ */
+export function readableCombatant<T extends { rules: CombatRule[]; companions: { rules: CombatRule[] }[] }>(combatant: T): T {
+  const readable = (rules: CombatRule[]) => rules.filter((rule) => rule.reading || !hasTextTokens(rule.description))
+  return {
+    ...combatant,
+    rules: readable(combatant.rules),
+    companions: combatant.companions.map((member) => ({ ...member, rules: readable(member.rules) })),
+  }
 }
 
 /**
@@ -85,6 +102,53 @@ function battleChoiceAllowancesFor(
 }
 
 /**
+ * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
+ * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
+ * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ */
+export function withEnhancementWeapons(
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  pick: RosterPick,
+  sheet: Datasheet,
+  catalogue: readonly CombatCarrier[],
+  armed: { sheet: Datasheet; carriers: CombatCarrier[] },
+): { sheet: Datasheet; carriers: CombatCarrier[] } {
+  const enhancement = pick.vs?.enhancement
+  if (!enhancement) return armed
+  // The map files an Enhancement under every rules version's option ID; only this catalogue's resolve to a definition.
+  const granted = new Set(
+    Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) => {
+      const definition = id === enhancement ? loaded.index.definitions.get(key.slice(key.indexOf('/') + 1)) : undefined
+      return definition ? weaponProfiles(definition, loaded.index).map((profile) => profile.id) : []
+    }),
+  )
+  // The bearer is VS Data's model of the catalogue carrier's name, else the unit's first model.
+  const first = armed.carriers.findIndex((carrier) => !carrier.unitWide)
+  const bearerOf = (model: string) => {
+    const named = armed.carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
+    return named < 0 ? first : named
+  }
+  // VS Data may spell a weapon it arms the bearer with otherwise, as Thief of Secrets for BSData's The Thief of Secrets.
+  const holds = (at: number, name: string) => {
+    const held = new Set(armed.carriers[at]?.weapons.map((weapon) => vsWeaponKey(weapon.name)))
+    return held.has(vsSpelledKey(name, held))
+  }
+  const given = catalogue.flatMap((carrier) => {
+    const at = bearerOf(normalizedName(carrier.name))
+    return carrier.weapons
+      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
+      .map((weapon) => ({ at, weapon }))
+  })
+  if (!given.length) return armed
+  const carriers = armed.carriers.map((carrier, at) => {
+    const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
+    return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
+  })
+  const profiles = sheet.profiles.filter((profile) => given.some(({ weapon }) => weapon.profileIds?.includes(profile.id)))
+  return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), ...profiles], carriers), carriers }
+}
+
+/**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
  * datasheet counts each weapon from the carriers VS Data fields.
@@ -92,23 +156,37 @@ function battleChoiceAllowancesFor(
 function vsFielding(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  entryId: string,
+  pick: RosterPick,
   sheet: Datasheet | null,
   carriers: CombatCarrier[] | undefined,
   catalogue: () => CombatCarrier[],
 ) {
   if (!sheet || !carriers) return { sheet, carriers }
+  const { entryId } = pick
+  const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
-  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogue())
+  const catalogueCarriers = catalogue()
+  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
   const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
-  if (vs)
-    return {
-      sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-      carriers: vs.carriers,
-    }
-  return { sheet: fielded, carriers: firing }
+  const armed = withEnhancementWeapons(
+    loaded,
+    pick,
+    sheet,
+    catalogueCarriers,
+    vs
+      ? {
+          sheet: loadoutSheet(
+            { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) },
+            vs.weapons,
+            vs.carriers,
+          ),
+          carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
+        }
+      : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
+  )
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
 }
 
 /**
@@ -187,7 +265,7 @@ export function rosterCombatant(
   const fielded = vsFielding(
     loaded,
     data.catalogueId,
-    selectedPick.entryId,
+    selectedPick,
     datasheetIn(loaded, data.catalogueId, selectedPick.entryId, context),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
@@ -224,7 +302,7 @@ export function rosterCombatant(
       const member = vsFielding(
         loaded,
         data.catalogueId,
-        pick.entryId,
+        pick,
         datasheetIn(loaded, data.catalogueId, pick.entryId, memberContext),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
@@ -238,7 +316,11 @@ export function rosterCombatant(
         {
           pickIndex,
           models: unit.models,
-          selected: { ...selected, profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) },
+          selected: {
+            ...selected,
+            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
+            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
+          },
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
         },
@@ -439,6 +521,7 @@ function rosterCombatRules(
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
+              !grant.option &&
               /^Feel No Pain [2-6]\+$/i.test(
                 grant.recipient === 'models' ? grant.name : grant.recipient === 'leader' ? titleCaseAbility(grant.written) : '',
               ),
@@ -508,11 +591,35 @@ function rosterCombatRules(
       )
     }
     for (const option of options) {
+      // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
+      const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
+      const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
+      const { read, unread } = detachmentRulesRead(cards, vsDetachmentRules(loaded, option.id) ?? [])
+      // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
+      // has one; one no card names or grants shows VS Data's summary by its own id.
+      for (const { rule, card } of read) {
+        const name = card?.name ?? rule.name
+        const vsDataId = card?.vsDataId ?? (card?.description ? undefined : rule.id)
+        add(
+          {
+            id: `detachment:${option.id}:${name}`,
+            name,
+            source: option.name,
+            description: card?.description ?? '',
+            scope: 'detachment',
+            appliedAs,
+            ...(vsDataId ? { vsDataId } : {}),
+          },
+          { origin: 'listed' },
+          undefined,
+          rule.facts ?? undefined,
+        )
+      }
       // A card's words are withheld as tokens; where a rules version records nothing for them, the catalogue's own copy of
       // the same rule, where it has one, records what they decide.
       let copies: NonNullable<ReturnType<typeof detachmentCatalogueDetail>>['rules'] | undefined
       const catalogued = () => (copies ??= detachmentCatalogueDetail(loaded, data.catalogueId, option.id, [])?.rules ?? [])
-      for (const rule of detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []) {
+      for (const rule of unread) {
         const unrecorded = rule.description && hasTextTokens(rule.description) && recordedCombat(rule.description) === undefined
         const judgeable = unrecorded
           ? catalogued().find(
@@ -531,8 +638,8 @@ function rosterCombatRules(
               source: option.name,
               description,
               scope: 'detachment',
-              // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
-              appliedAs: [option.name, ...detachmentEnhancementNames(loaded, option.name)],
+              appliedAs,
+              ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
             },
             { origin: 'listed' },
           )

@@ -4,7 +4,8 @@ import { z } from 'zod'
 export type Facet = { in: string[]; out: string[]; all?: boolean }
 
 const MAX_FACET_VALUES = 40
-const facetValue = z.string().min(1).max(128)
+// A Unit filter value can name a unit's whole loadout.
+const facetValue = z.string().min(1).max(400)
 
 /** A bare value is what clients from before multiple choices send. */
 export const facetSchema = z

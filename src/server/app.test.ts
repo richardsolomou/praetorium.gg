@@ -96,17 +96,31 @@ it('prepares the reference after the editions load and before answering startup 
   expect(stepsAtPrepare).toBe(1_000)
 })
 
-it('starts the slow cold reads once every edition is loaded, without holding readiness for them', async () => {
+it('starts the slow cold reads once every edition is loaded', async () => {
   const loaded = construction(1_000)
   let stepsAtStart = 0
+  await warm(
+    { ...projections(), construction: (scope) => (scope === 'editions-loaded' ? loaded : construction(0)).steps() },
+    true,
+    async () => {
+      stepsAtStart = loaded.progress.steps
+    },
+  )
+  expect(stepsAtStart).toBe(1_000)
+})
+
+it('holds startup readiness until the slow cold reads finish', async () => {
   let finish = () => {}
   const read = new Promise<void>((resolve) => (finish = resolve))
-  await warm({ ...projections(), construction: (scope) => (scope === 'editions-loaded' ? loaded : construction(0)).steps() }, true, () => {
-    stepsAtStart = loaded.progress.steps
-    return read
+  let answered = false
+  const ready = warm({ ...projections(), construction: construction(0).steps }, true, () => read).then(() => {
+    answered = true
   })
+  await turns(50)
+  const beforeReads = answered
   finish()
-  expect(stepsAtStart).toBe(1_000)
+  await ready
+  expect({ beforeReads, answered }).toEqual({ beforeReads: false, answered: true })
 })
 
 it('leaves pricing the other editions until the reference is prepared', async () => {

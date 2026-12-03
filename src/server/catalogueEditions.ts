@@ -26,6 +26,7 @@ import type { CatalogueRuntime, RuntimeStartup } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
+import { vsShellDecisions } from '../shared/vsDataShell'
 
 /** `editions-loaded` reads the other editions without pricing them. */
 export type ConstructionScope = 'serving' | 'others' | 'editions-loaded'
@@ -64,6 +65,8 @@ export function catalogueEditionLoaders(
         const target = editionDirectory(directory, configuration)
         const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
         if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
+        // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here.
+        yield* vsShellDecisions(catalogue)
         const rules = yield* loadRulesSteps(target, {
           battlemasterDirectory: path.join(directory, 'battlemaster'),
           iconDirectory: path.join(directory, 'icons'),
