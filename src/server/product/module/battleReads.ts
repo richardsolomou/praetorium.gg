@@ -21,7 +21,7 @@ import {
   hiddenListGames,
   practiceOpponents,
 } from '../../../db/schema'
-import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   acceptedFriendIds,
   battleInviteIn,
@@ -255,7 +255,7 @@ export async function battleCards(ctx: Context, battleIds: readonly string[]) {
   return cards
 }
 
-export const battleForOperator = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+export const battleForOperator = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   return await battleData(tx, battleId)
 })
 
@@ -330,7 +330,7 @@ export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.stri
 })
 
 /** The unconfirmed scoring answers in a battle, one draft per side's prompt, with when each was last written. */
-export const scoringDrafts = procedure({ battleId: t.string() }, async (tx, { battleId }) =>
+export const scoringDrafts = readProcedure({ battleId: t.string() }, async (tx, { battleId }) =>
   (await tx.db.scoringDrafts.battleId.filter(battleId)).flatMap((row) => {
     const draft = scoringDraftSchema.safeParse(JSON.parse(row.body))
     return draft.success ? [{ ...draft.data, updatedAt: safeNumber(row.updatedAt) }] : []
@@ -338,7 +338,7 @@ export const scoringDrafts = procedure({ battleId: t.string() }, async (tx, { ba
 )
 
 /** Whether a battle is a draft, and the link and invitations that fill it. */
-export const battleDraftState = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+export const battleDraftState = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   const invite = await tx.db.battleInvites.battleId.find(battleId)
   return {
     draft: Boolean(await tx.db.battleDrafts.battleId.find(battleId)),
@@ -347,13 +347,13 @@ export const battleDraftState = procedure({ battleId: t.string() }, async (tx, {
 })
 
 /** The battle a link joins, as a seated player reads it, or null once the link is retired. */
-export const battleByInvite = procedure({ invite: t.string() }, async (tx, { invite }) => {
+export const battleByInvite = readProcedure({ invite: t.string() }, async (tx, { invite }) => {
   const row = await tx.db.battleInvites.invite.find(invite)
   return row && (await tx.db.battles.id.find(row.battleId)) ? await battleData(tx, row.battleId) : null
 })
 
 /** The drafts a player sits in, most recently changed first, as a list reads them. */
-export const draftsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const draftsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const rows = await tx.sql
     .select({ battleId: battleSummaries.battleId })
     .from(battleSummaries)
@@ -382,7 +382,7 @@ export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before })
   return swept
 })
 
-export const battleByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+export const battleByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const battle = await tx.db.battles.token.find(token)
   return battle ? await battleData(tx, battle.id) : null
 })
@@ -404,7 +404,7 @@ export const battleFeedQuery = z.strictObject({
   limit: z.number().int().min(1).max(500),
 })
 
-export const battleFeed = procedure({ payload: t.string() }, async (tx, { payload }) => {
+export const battleFeed = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 2_000) throw new SenderError('Invalid battle feed')
   const input = decodePayload(battleFeedQuery, payload, 'Invalid battle feed')
   if (
@@ -558,7 +558,7 @@ export const battleChanges = procedure({ after: t.u64() }, async (tx, { after })
 })
 
 /** The battles still held among these ids. */
-export const battlesForOperator = procedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
+export const battlesForOperator = readProcedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
   if (battleIds.length > 500) throw new SenderError('Too many battles')
   const held = []
   for (const battleId of battleIds) if (await tx.db.battles.id.find(battleId)) held.push(await battleData(tx, battleId))
@@ -845,7 +845,7 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
 })
 
 /** Stored results that finished after the one named, oldest first, a page at a time; an empty id starts at `afterAt` itself. */
-export const battleResultsAfter = procedure({ afterAt: t.u64(), afterId: t.string(), limit: t.u32() }, async (tx, input) => {
+export const battleResultsAfter = readProcedure({ afterAt: t.u64(), afterId: t.string(), limit: t.u32() }, async (tx, input) => {
   const after = { finishedAt: input.afterAt, battleId: input.afterId }
   const rows = (await finishedSince(tx, tx.db.battleResults.finishedDay, () => tx.db.battleResults.iter(), input.afterAt))
     .filter((row) => laterStep(row, after))
@@ -855,7 +855,7 @@ export const battleResultsAfter = procedure({ afterAt: t.u64(), afterId: t.strin
 })
 
 /** Each of these players' latest step in each table before `from`, which a replay from there starts them on. */
-export const ratingsBefore = procedure({ from: t.u64(), playerIds: t.array(t.string()) }, async (tx, input) => {
+export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t.string()) }, async (tx, input) => {
   if (input.playerIds.length > 500) throw new SenderError('Too many players')
   const latest = new Map<string, RatingStep>()
   for (const playerId of input.playerIds)
@@ -966,7 +966,7 @@ export const standingRow = (
 })
 
 /** Every table's players who played since `activeSince`, best first, the first `limit` of each, and how many seats each table has rated. */
-export const leaderboard = procedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
+export const leaderboard = readProcedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
   const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
   const now = safeNumber(nowMs(tx))
   for (const row of await tx.db.standings.iter()) {
@@ -981,7 +981,7 @@ export const leaderboard = procedure({ activeSince: t.u64(), limit: t.u32() }, a
 })
 
 /** Where one player sits in each table they are ranked in and played in since `activeSince`, and their overall rating after each counted battle. */
-export const playerStandings = procedure(
+export const playerStandings = readProcedure(
   { userId: t.string(), activeSince: t.u64() },
   async (tx, input) => await playerStandingsFor(tx, input),
 )
@@ -1009,7 +1009,7 @@ export async function playerStandingsFor(tx: Context, input: { userId: string; a
 }
 
 /** How far each of these battles moved each seat's overall rating, for the battles the leaderboard counts. */
-export const ratingChanges = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => await ratingChangesFor(tx, tokens))
+export const ratingChanges = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => await ratingChangesFor(tx, tokens))
 
 export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   if (tokens.length > 500) throw new SenderError('Too many battles')
@@ -1023,7 +1023,7 @@ export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
 }
 
 /** The stored results of every finished battle this player sits in. */
-export const battleResultsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const battleResultsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const results = []
   for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
     const row = await tx.db.battleResults.battleId.find(seat.battleId)
@@ -1033,7 +1033,7 @@ export const battleResultsByUser = procedure({ userId: t.string() }, async (tx, 
 })
 
 /** A player's stored medals, and whether a write since their last check could have changed them. */
-export const achievementStatus = procedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
+export const achievementStatus = readProcedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
 
 export async function achievementStatusFor(tx: Context, userId: string) {
   const check = await tx.db.achievementChecks.userId.find(userId)

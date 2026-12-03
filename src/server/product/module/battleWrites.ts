@@ -25,7 +25,7 @@ import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS } from '../../../core/collection'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
-import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   battleData,
@@ -117,7 +117,7 @@ export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
 }
 
 /** Public groups and every group a player owns, belongs to, or has asked to join, their own first. */
-export const groupsVisibleTo = procedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
+export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
   const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
   const groups = []
@@ -143,7 +143,7 @@ export const groupsVisibleTo = procedure({ userId: t.string(), limit: t.u32() },
 })
 
 /** The group a battle counts for, and the groups it could, for its setup. */
-export const battleGroups = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
   const summary = (group: RowOf<typeof schema.groups>) => ({
     id: group.id,

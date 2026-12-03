@@ -31,7 +31,7 @@ import {
 } from '../../../core/reminders'
 import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
-import { SenderError, t, type Context, procedure } from '../runtime'
+import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
   addFavouriteDetachmentIn,
@@ -66,7 +66,7 @@ import {
   type GroupRow,
 } from '.'
 
-export const favouriteFactionsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const favouriteFactionsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.favouriteFactions.userId.filter(userId)).map(({ userId: ownerId, catalogueId, at }) => ({
     userId: ownerId,
     catalogueId,
@@ -91,7 +91,7 @@ export const removeFavouriteDatasheet = procedure({ userId: t.string(), entryId:
   await removeFavouriteDatasheetIn(ctx, [input.userId, input.entryId])
 })
 
-export const recentMatchupsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const recentMatchupsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await recentMatchupsOf(tx, userId)).map(({ shared, attacker, defender, at }) => ({ shared, attacker, defender, at }))
 })
 
@@ -106,7 +106,7 @@ export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string()
   await forgetMatchupIn(ctx, [input.userId, input.pairing])
 })
 
-export const abilityRemindersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const abilityRemindersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.abilityReminders.userId.filter(userId))
     .toSorted((left, right) => left.key.localeCompare(right.key))
     .map((row) => JSON.parse(row.reminder) as unknown)
@@ -194,7 +194,7 @@ export const removeFavouriteFaction = procedure({ userId: t.string(), catalogueI
   await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId])
 })
 
-export const unitLoadoutsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const unitLoadoutsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.unitLoadouts.userId.filter(userId))
     .toSorted((left, right) => Number(right.createdAt - left.createdAt) || left.id.localeCompare(right.id))
     .map(({ id, name, catalogueId, pick, joined, createdAt }) => ({
@@ -248,7 +248,7 @@ export const deleteUnitLoadout = procedure({ id: t.string(), userId: t.string() 
   return true
 })
 
-export const favouriteDetachmentsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const favouriteDetachmentsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.favouriteDetachments.userId.filter(userId)).map(({ userId: ownerId, catalogueId, detachmentId, at }) => ({
     userId: ownerId,
     catalogueId,
@@ -271,7 +271,7 @@ export const removeFavouriteDetachment = procedure(
   },
 )
 
-export const pushEnabled = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const pushEnabled = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.pushPreferences.userId.find(userId))?.enabled ?? DEFAULT_PUSH_NOTIFICATIONS
 })
 
@@ -279,12 +279,12 @@ export const setPushEnabled = procedure({ userId: t.string(), enabled: t.bool(),
   setPushEnabledIn(tx, [input.userId, input.enabled, input.now]),
 )
 
-export const playerDefaults = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const playerDefaults = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const row = await tx.db.playerDefaults.userId.find(userId)
   return row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS
 })
 
-export const rosterFoldersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const stored = await tx.db.rosterFolders.userId.find(userId)
   return stored ? (JSON.parse(stored.folders) as unknown) : NO_ROSTER_FOLDERS
 })
@@ -298,7 +298,7 @@ export const setPlayerDefaults = procedure(
   (tx, input) => setPlayerDefaultsIn(tx, [input.userId, input.rosterVisibility, input.battleSize, input.now]),
 )
 
-export const listFilterPreferences = procedure({ userId: t.string() }, async (tx, { userId }) =>
+export const listFilterPreferences = readProcedure({ userId: t.string() }, async (tx, { userId }) =>
   Object.fromEntries((await tx.db.listFilterPreferences.userId.filter(userId)).map((row) => [row.scope, JSON.parse(row.preferences)])),
 )
 
@@ -320,7 +320,7 @@ export const setListFilterPreferences = procedure(
   },
 )
 
-export const battleChoices = procedure({ userId: t.string(), scope: t.string() }, async (tx, input) => {
+export const battleChoices = readProcedure({ userId: t.string(), scope: t.string() }, async (tx, input) => {
   const row = await tx.db.battleChoices.key.find(JSON.stringify([input.userId, input.scope]))
   return row ? (JSON.parse(row.picks) as unknown) : null
 })
@@ -386,7 +386,7 @@ export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async
   }
 })
 
-export const pushTargets = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
   if (userIds.length > 100) throw new SenderError('Too many notification recipients')
   const targets: { userId: string; token: string }[] = []
   for (const userId of new Set(userIds)) {
@@ -400,7 +400,7 @@ export const pushTargets = procedure({ userIds: t.array(t.string()) }, async (tx
  * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
  * turned notifications off, and are not a practice opponent.
  */
-export const pushRosters = procedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
+export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
   if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
   const userIds: string[] = []
   for (const userId of new Set((await tx.db.pushTokens.iter()).map((device) => device.userId))) {
@@ -499,7 +499,7 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
 })
 
 /** What moving a list from a retired rules version changed, for its owner alone. */
-export const rosterConversionFor = procedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {
+export const rosterConversionFor = readProcedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {
   const row = await tx.db.rosterConversions.rosterId.find(input.rosterId)
   if (!row || row.userId !== input.userId) return null
   const { rosterId: _rosterId, userId: _userId, repick, points, carried, ...record } = row
@@ -550,7 +550,7 @@ export const deleteWebPushSubscriptions = procedure({ endpoints: t.array(t.strin
   for (const endpoint of new Set(endpoints)) await ctx.db.webPushSubscriptions.endpoint.delete(endpoint)
 })
 
-export const webPushTargets = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+export const webPushTargets = readProcedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
   if (userIds.length > 100) throw new SenderError('Too many notification recipients')
   const targets: { userId: string; endpoint: string; p256dh: string; auth: string }[] = []
   for (const userId of new Set(userIds)) {
@@ -727,7 +727,7 @@ export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.st
   return moved
 })
 
-export const sealedEventNames = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
+export const sealedEventNames = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
   if (tokens.length > 100) throw new SenderError('Too many sealed event names')
   const names: [string, string][] = []
   for (const token of new Set(tokens)) {
@@ -737,7 +737,7 @@ export const sealedEventNames = procedure({ tokens: t.array(t.string()) }, async
   return names
 })
 
-export const groupNames = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
+export const groupNames = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
   if (tokens.length > 100) throw new SenderError('Too many group names')
   const names: [string, string][] = []
   for (const token of new Set(tokens)) {
@@ -747,7 +747,7 @@ export const groupNames = procedure({ tokens: t.array(t.string()) }, async (tx, 
   return names
 })
 
-export const operatorHealth = procedure({}, () => Promise.resolve(true))
+export const operatorHealth = readProcedure({}, () => Promise.resolve(true))
 
 export async function sealedEventEntriesFor(ctx: Context, eventId: string) {
   return (await ctx.db.sealedEventEntries.eventId.filter(eventId)).sort(byJoined)

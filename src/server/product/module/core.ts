@@ -11,7 +11,7 @@ import { sealedEventTitle, type SealedEventAdmission } from '../../../core/seale
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
 import type * as schema from '../../../db/schema'
-import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   battleInvitees,
   battleState,
@@ -131,7 +131,7 @@ export const expireRosterEngagement = procedure({}, async (ctx) => {
   if (expired.length) await touchPublic(ctx, 'discover-activity')
 })
 
-export const rosterEngagementCounts = procedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
+export const rosterEngagementCounts = readProcedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
   if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
     throw new SenderError('Invalid roster engagement keys')
   const cutoff = nowMs(tx) - engagementWindow
@@ -149,7 +149,7 @@ export const rosterEngagementCounts = procedure({ keys: t.array(t.string()) }, a
   return counts
 })
 
-export const rankedRosterActivity = procedure({ before: t.string() }, async (tx, { before }) => {
+export const rankedRosterActivity = readProcedure({ before: t.string() }, async (tx, { before }) => {
   const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
   const at = nowMs(tx)
   const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)

@@ -27,7 +27,7 @@ import type { SyncProductActionName } from '../../../core/syncProductActions'
 import type { TableShape } from '../../../core/tableShape'
 import { teamDispositionChoices } from '../../../core/teamDisposition'
 import type * as schema from '../../../db/schema'
-import { type Context, type RowOf, SenderError, t, procedure } from '../runtime'
+import { type Context, type RowOf, SenderError, t, procedure, readProcedure } from '../runtime'
 import { productSyncRefusal } from '../syncOutcome'
 import {
   acceptFriendIn,
@@ -1369,7 +1369,7 @@ export const syncProductInput = z.object({
 })
 export const SYNC_RETENTION_MS = 90 * 24 * 60 * 60 * 1_000
 
-export const syncReceipt = procedure({ id: t.string(), owner: t.string(), fingerprint: t.string() }, async (tx, input) => {
+export const syncReceipt = readProcedure({ id: t.string(), owner: t.string(), fingerprint: t.string() }, async (tx, input) => {
   const receipt = await tx.db.syncReceipts.id.find(input.id)
   if (!receipt) return null
   if (receipt.owner !== input.owner || receipt.fingerprint !== input.fingerprint) throw new SenderError('Operation ID reused')

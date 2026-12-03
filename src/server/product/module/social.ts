@@ -9,7 +9,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES } from '../../../core/importSources'
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
-import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   acceptFriendInviteIn,
@@ -181,7 +181,7 @@ export const replaceGuestInvite = procedure({ battleId: t.string(), seatId: t.st
   return input.invite
 })
 
-export const guestSeatByInvite = procedure({ invite: t.string() }, async (tx, { invite }) => {
+export const guestSeatByInvite = readProcedure({ invite: t.string() }, async (tx, { invite }) => {
   const row = await tx.db.guestSeats.invite.find(invite)
   const battle = row && (await tx.db.battles.id.find(row.battleId))
   if (!row || !battle) return null
@@ -208,7 +208,7 @@ export const joinGuestSeat = procedure({ invite: t.string(), deviceHash: t.strin
   return { battleId: battle.id, token: battle.token, seatId: row.seatId }
 })
 
-export const guestDevice = procedure({ seatId: t.string() }, async (tx, { seatId }) => {
+export const guestDevice = readProcedure({ seatId: t.string() }, async (tx, { seatId }) => {
   const row = await tx.db.guestSeats.seatId.find(seatId)
   const battle = row && (await tx.db.battles.id.find(row.battleId))
   if (!row?.deviceHash || row.joinedAt === undefined || !battle) return null
@@ -293,14 +293,14 @@ export async function friendshipBetween(ctx: Context, leftId: string, rightId: s
   )
 }
 
-export const friendshipsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const friendshipsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   const rows = [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))]
   if (rows.length > 1_000) throw new SenderError('Too many friendships')
   return rows.map(({ requesterId, addresseeId, acceptedAt }) => ({ requesterId, addresseeId, acceptedAt: acceptedAt ?? null }))
 })
 
-export const productStats = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+export const productStats = readProcedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
   if (userIds.length > 100 || userIds.some((id) => !validId(id))) throw new SenderError('Invalid product stats query')
   const stats = []
   for (const userId of new Set(userIds)) {
@@ -388,14 +388,14 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
 })
 
 /** The accounts on other trackers a player proved are theirs. */
-export const externalAccountsByUser = procedure({ userId: t.string() }, async (tx, { userId }) =>
+export const externalAccountsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) =>
   (await tx.db.externalAccounts.userId.filter(userId)).map((row) => {
     const [source, playerId] = JSON.parse(row.key) as [string, string]
     return { source, playerId, name: row.name }
   }),
 )
 
-export const practiceOpponentIds = procedure({}, async (tx, _input) => {
+export const practiceOpponentIds = readProcedure({}, async (tx, _input) => {
   const ids = (await tx.db.practiceOpponents.iter()).map((row) => row.userId)
   if (ids.length > PRACTICE_OPPONENTS_MAX) throw new SenderError('Too many practice opponents')
   return ids.sort()
@@ -427,11 +427,11 @@ export const removeFriend = procedure({ leftId: t.string(), rightId: t.string() 
   removeFriendIn(tx, [input.leftId, input.rightId]),
 )
 
-export const friendInviteByInviter = procedure({ inviterId: t.string() }, async (tx, { inviterId }) => {
+export const friendInviteByInviter = readProcedure({ inviterId: t.string() }, async (tx, { inviterId }) => {
   return (await tx.db.friendInvites.inviterId.find(inviterId))?.token
 })
 
-export const friendInviteByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+export const friendInviteByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const invite = await tx.db.friendInvites.token.find(token)
   return invite ? { token: invite.token, inviterId: invite.inviterId } : null
 })
@@ -442,7 +442,7 @@ export const replaceFriendInvite = procedure({ inviterId: t.string(), token: t.s
 
 export const cancelFriendInvite = procedure({ inviterId: t.string() }, (tx, { inviterId }) => cancelFriendInviteIn(tx, [inviterId]))
 
-export const calendarFeedByUser = procedure(
+export const calendarFeedByUser = readProcedure(
   { userId: t.string() },
   async (tx, { userId }) => (await tx.db.calendarFeeds.userId.find(userId))?.token,
 )
@@ -464,7 +464,7 @@ export const removeCalendarFeed = procedure({ userId: t.string() }, async (tx, {
  * play day and roster deadline of each tournament they run or entered and still play in. Only these dates and the names
  * the player already sees leave the module, never another player's entry or availability.
  */
-export const calendarFeed = procedure({ token: t.string() }, async (tx, { token }) => {
+export const calendarFeed = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid calendar feed')
   const feed = await tx.db.calendarFeeds.token.find(token)
   if (!feed) return null
@@ -500,7 +500,7 @@ export const acceptFriendInvite = procedure({ token: t.string(), recipientId: t.
   acceptFriendInviteIn(tx, [input.token, input.recipientId, input.now]),
 )
 
-export const shareBattle = procedure({ userId: t.string(), otherId: t.string() }, async (tx, input) => {
+export const shareBattle = readProcedure({ userId: t.string(), otherId: t.string() }, async (tx, input) => {
   for (const seat of await tx.db.battleUsers.userId.filter(input.userId)) {
     if (await tx.db.battleUsers.key.find(JSON.stringify([seat.battleId, input.otherId]))) return true
   }
@@ -534,7 +534,7 @@ export async function onboardingData(ctx: Context, userId: string) {
   }
 }
 
-export const onboardingByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const onboardingByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return await onboardingData(tx, userId)
 })
 

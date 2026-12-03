@@ -177,24 +177,26 @@ function errorCode(error: unknown): string | undefined {
   return undefined
 }
 
+// A read sees one consistent snapshot without the predicate locks serializable takes, so it never waits on or aborts a
+// write; Postgres refuses any write it attempts.
+const READ = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const
+const WRITE = { isolationLevel: 'serializable' } as const
+
 /**
- * Runs `run` as one serializable transaction, retried on conflict, so each procedure behaves as if it ran alone while
- * unrelated calls run side by side. `run` may run more than once and must do nothing outside it.
+ * Runs `run` as one transaction, retried on conflict, so each procedure behaves as if it ran alone while unrelated
+ * calls run side by side. `run` may run more than once and must do nothing outside it.
  */
-export async function inTransaction<T>(database: AppDatabase, run: (tx: Context) => Promise<T>) {
+export async function inTransaction<T>(database: AppDatabase, run: (tx: Context) => Promise<T>, mode: typeof READ | typeof WRITE = WRITE) {
   for (let attempt = 1; ; attempt++) {
     const signals = emptySignals()
     try {
-      const value = await database.transaction(
-        async (sql) => {
-          const beforeCommit = new Map<string, () => Promise<void>>()
-          const timestamp = { microsSinceUnixEpoch: BigInt(Date.now()) * 1000n }
-          const result = await run({ db: tableDatabase(sql), timestamp, signals, sql, beforeCommit })
-          for (const finish of beforeCommit.values()) await finish()
-          return result
-        },
-        { isolationLevel: 'serializable' },
-      )
+      const value = await database.transaction(async (sql) => {
+        const beforeCommit = new Map<string, () => Promise<void>>()
+        const timestamp = { microsSinceUnixEpoch: BigInt(Date.now()) * 1000n }
+        const result = await run({ db: tableDatabase(sql), timestamp, signals, sql, beforeCommit })
+        for (const finish of beforeCommit.values()) await finish()
+        return result
+      }, mode)
       return { value, signals }
     } catch (error) {
       if (attempt >= ATTEMPTS || !RETRIED.has(errorCode(error) ?? '')) throw error
@@ -237,6 +239,11 @@ export type Procedure = { spec: Spec; run(database: AppDatabase, input: never): 
 /** A product call: `run` reads and writes through one transaction and returns what the caller reads. */
 export function procedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
   return { spec, run: (database, input: Input<S>) => inTransaction(database, async (tx) => run(tx, input)) }
+}
+
+/** A product call that only reads, run read-only on one snapshot. */
+export function readProcedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
+  return { spec, run: (database, input: Input<S>) => inTransaction(database, async (tx) => run(tx, input), READ) }
 }
 
 export function isProcedure(value: unknown): value is Procedure {

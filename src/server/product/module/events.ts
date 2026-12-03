@@ -43,7 +43,7 @@ import {
   leagueFixtureUnfinished,
 } from '../../../core/groupLeague'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
-import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   acceptedFriendIds,
@@ -250,7 +250,7 @@ export async function pairingView(ctx: Context, pairing: RowOf<typeof schema.rou
   }
 }
 
-export const sealedEventByToken = procedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
+export const sealedEventByToken = readProcedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
   if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
   const host = await namedHost(tx, token, eventToken)
   return host ? await eventRecord(tx, host) : null
@@ -260,7 +260,7 @@ export const sealedEventByToken = procedure({ token: t.string(), eventToken: t.s
  * Where an old link lands: the event its `?event=` names, a tournament, a group (once a league), or a hidden-list game by its
  * event's token, in that order.
  */
-export const sealedEventAddress = procedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
+export const sealedEventAddress = readProcedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
   if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
   const address = (host: EventHost | undefined) =>
     host?.kind === 'tournament'
@@ -330,7 +330,7 @@ export const allFinished = (finishes: readonly (number | null)[]) =>
   finishes.length && finishes.every((at) => at !== null) ? Math.max(...(finishes as number[])) : null
 
 /** Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. */
-export const achievementFactsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const achievementFactsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   const recruits = []
   for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
@@ -450,7 +450,7 @@ export const achievementFactsByUser = procedure({ userId: t.string() }, async (t
 })
 
 /** Public tournaments and every event of a player's own, their own first, then newest. */
-export const sealedEventsVisibleTo = procedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
+export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
   const personal = userId ? await personalEventIds(tx, userId) : new Set<string>()
   const hosts: EventHost[] = []
@@ -484,7 +484,7 @@ export const sealedEventsVisibleTo = procedure({ userId: t.string(), limit: t.u3
 })
 
 /** The saved list behind each of a player's own sealed entries, by its event and by the host its battles name. */
-export const sealedEntrySources = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const sealedEntrySources = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid sealed entries')
   const sources = []
   for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
@@ -495,7 +495,7 @@ export const sealedEntrySources = procedure({ userId: t.string() }, async (tx, {
   return sources
 })
 
-export const outdatedSealedEventEntriesForRoster = procedure(
+export const outdatedSealedEventEntriesForRoster = readProcedure(
   { userId: t.string(), rosterId: t.string() },
   async (tx, { userId, rosterId }) => {
     if (!validId(userId) || !validId(rosterId)) throw new SenderError('Invalid roster lookup')
@@ -541,7 +541,7 @@ export async function listsEvent(ctx: Context, host: EventHost, readerId: string
 }
 
 /** Friends' sealed lists from revealed events the viewer can list and that are still on, newest reveal first. */
-export const friendSealedEventRosters = procedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
+export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
   if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
   const personal = await personalEventIds(tx, viewerId)
   const on = new Map<string, boolean>()
@@ -574,7 +574,7 @@ export const friendSealedEventRosters = procedure({ viewerId: t.string() }, asyn
   return rosters.slice(0, 50)
 })
 
-export const sealedEventBattleCandidates = procedure(
+export const sealedEventBattleCandidates = readProcedure(
   { userId: t.string(), participantIds: t.array(t.string()) },
   async (tx, { userId, participantIds }) => {
     if (
@@ -603,7 +603,7 @@ export const sealedEventBattleCandidates = procedure(
   },
 )
 
-export const sealedEventRosters = procedure(
+export const sealedEventRosters = readProcedure(
   { token: t.string(), userId: t.string(), eventToken: t.string(), readerId: t.string() },
   async (tx, { token, userId, eventToken, readerId }) => {
     const host = await namedHost(tx, token, eventToken)
@@ -642,7 +642,7 @@ export async function sealedEventRosterSharingState(tx: Context, event: SealedEv
   }
 }
 
-export const sealedEventRosterSharing = procedure(
+export const sealedEventRosterSharing = readProcedure(
   { token: t.string(), eventToken: t.string(), userId: t.string() },
   async (tx, { token, eventToken, userId }) => {
     const event = (await namedHost(tx, token, eventToken))?.event
@@ -1295,7 +1295,7 @@ export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => 
   return reminders
 })
 
-export const groupByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+export const groupByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
   const group = await tx.db.groups.token.find(token)
   if (!group) return null

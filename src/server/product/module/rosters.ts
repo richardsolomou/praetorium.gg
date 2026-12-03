@@ -10,7 +10,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import type * as schema from '../../../db/schema'
-import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   ROSTER_LOANS_PER_ROSTER,
   acceptedFriendIds,
@@ -40,12 +40,12 @@ import {
   validId,
 } from '.'
 
-export const rosterById = procedure({ id: t.string() }, async (tx, { id }) => {
+export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) => {
   if (!validId(id)) throw new SenderError('Invalid roster ID')
   return await tx.db.rosters.id.find(id)
 })
 
-export const rostersByUser = procedure(
+export const rostersByUser = readProcedure(
   { userId: t.string(), publicOnly: t.bool(), limit: t.u32() },
   async (tx, { userId, publicOnly, limit }) => {
     if (!validId(userId) || limit < 1 || limit > 1_000) throw new SenderError('Invalid roster query')
@@ -57,7 +57,7 @@ export const rostersByUser = procedure(
   },
 )
 
-export const discoverRosters = procedure({ payload: t.string() }, async (tx, { payload }) => {
+export const discoverRosters = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId } = query
@@ -96,7 +96,7 @@ export function rosterSummary(row: StoredRoster) {
   }
 }
 
-export const rosterSummariesByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid roster query')
   const rows = await tx.db.rosters.userId.filter(userId)
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
@@ -104,7 +104,7 @@ export const rosterSummariesByUser = procedure({ userId: t.string() }, async (tx
   return rows.map(rosterSummary)
 })
 
-export const rosterGroupByUser = procedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
+export const rosterGroupByUser = readProcedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
   if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
   const rows = await tx.db.rosters.userId.filter(userId)
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
@@ -114,7 +114,7 @@ export const rosterGroupByUser = procedure({ userId: t.string(), baseRosterId: t
   ).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
 })
 
-export const rostersByIds = procedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
+export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
   if (
     !validId(userId) ||
     !ids.length ||
@@ -131,7 +131,7 @@ export const rostersByIds = procedure({ userId: t.string(), ids: t.array(t.strin
   return rows
 })
 
-export const homeRostersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid roster query')
   const rows: StoredRoster[] = []
   let scanned = 0
@@ -459,7 +459,7 @@ export const endRosterLoan = procedure(
   },
 )
 
-export const rosterLoansByRoster = procedure({ rosterId: t.string(), ownerId: t.string() }, async (tx, input) => {
+export const rosterLoansByRoster = readProcedure({ rosterId: t.string(), ownerId: t.string() }, async (tx, input) => {
   if (!(await ownedRoster(tx, input.rosterId, input.ownerId))) return []
   const loans: { borrowerId: string; lentAt: number }[] = []
   for (const loan of await tx.db.rosterLoans.rosterId.filter(input.rosterId))
@@ -468,14 +468,14 @@ export const rosterLoansByRoster = procedure({ rosterId: t.string(), ownerId: t.
 })
 
 /** A roster its owner may field, or a friend may field through an active loan. */
-export const usableRoster = procedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+export const usableRoster = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const row = await tx.db.rosters.id.find(id)
   if (!row || !userId) return null
   if (row.userId === userId) return { roster: row, lentBy: null }
   return (await activeLoan(tx, id, userId)) ? { roster: row, lentBy: row.userId } : null
 })
 
-export const rostersLentTo = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const rostersLentTo = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid roster query')
   const loans = await tx.db.rosterLoans.borrowerId.filter(userId)
   if (loans.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
@@ -505,7 +505,7 @@ export const collectionByUser = procedure({ userId: t.string() }, async (tx, { u
   return entries
 })
 
-export const collectionWishesByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+export const collectionWishesByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return await collectionWishes(tx, userId)
 })
 
@@ -679,13 +679,13 @@ export const removeCollectionPhoto = procedure({ userId: t.string(), photoId: t.
 })
 
 /** The photo's owner while it may be shown to `viewerId`. */
-export const collectionPhoto = procedure({ photoId: t.string(), viewerId: t.option(t.string()) }, async (tx, { photoId, viewerId }) => {
+export const collectionPhoto = readProcedure({ photoId: t.string(), viewerId: t.option(t.string()) }, async (tx, { photoId, viewerId }) => {
   const row = await tx.db.collectionPhotos.photoId.find(photoId)
   return row && photoShown(row, viewerId) ? { userId: row.userId, entryId: row.entryId } : null
 })
 
 /** The photo's owner whatever its visibility, for an administrator reviewing it. */
-export const collectionPhotoForAdmin = procedure({ photoId: t.string() }, async (tx, { photoId }) => {
+export const collectionPhotoForAdmin = readProcedure({ photoId: t.string() }, async (tx, { photoId }) => {
   const row = await tx.db.collectionPhotos.photoId.find(photoId)
   return row ? { userId: row.userId, entryId: row.entryId } : null
 })
@@ -696,7 +696,7 @@ export function photoShown(row: { userId: string; review?: string }, viewerId: s
 }
 
 /** The photos of a datasheet its viewer may see, in gallery order. */
-export const datasheetPhotos = procedure(
+export const datasheetPhotos = readProcedure(
   { entryId: t.string(), viewerId: t.option(t.string()), limit: t.u32() },
   async (tx, { entryId, viewerId, limit }) => {
     const visible = (await tx.db.collectionPhotos.entryId.filter(entryId)).filter((row) => photoShown(row, viewerId))
@@ -753,7 +753,7 @@ export const keepCollectionPhoto = procedure({ photoId: t.string() }, async (ctx
 })
 
 /** Reported photos awaiting an administrator's decision, oldest first, and whether each is still shown. */
-export const heldCollectionPhotos = procedure({ limit: t.u32() }, async (tx, { limit }) => {
+export const heldCollectionPhotos = readProcedure({ limit: t.u32() }, async (tx, { limit }) => {
   const held = []
   for (const row of await tx.db.collectionPhotos.iter()) if (awaitsReview(row)) held.push(row)
   return held
@@ -768,7 +768,7 @@ export const adminCollectionPhotosQuery = z.strictObject({
 })
 
 /** Photos awaiting no review, newest first, a page at a time for administrators, with whether others can see each and its likes. */
-export const adminCollectionPhotos = procedure({ payload: t.string() }, async (tx, { payload }) => {
+export const adminCollectionPhotos = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_000) throw new SenderError('Invalid photo list')
   const input = decodePayload(adminCollectionPhotosQuery, payload, 'Invalid photo list')
   const rows = []
@@ -815,7 +815,7 @@ export const removeCollectionPhotoById = procedure({ photoId: t.string() }, asyn
   await touchCollection(ctx, photo.userId)
 })
 
-export const collectionPhotoIds = procedure({ after: t.option(t.string()), limit: t.u32() }, async (tx, { after, limit }) => {
+export const collectionPhotoIds = readProcedure({ after: t.option(t.string()), limit: t.u32() }, async (tx, { after, limit }) => {
   return (await tx.db.collectionPhotos.iter())
     .map((photo) => photo.photoId)
     .filter((photoId) => after === undefined || photoId > after)
@@ -823,7 +823,7 @@ export const collectionPhotoIds = procedure({ after: t.option(t.string()), limit
     .slice(0, Math.min(limit, 100))
 })
 
-export const collectionPhotoDeletions = procedure({ limit: t.u32() }, async (tx, { limit }) => {
+export const collectionPhotoDeletions = readProcedure({ limit: t.u32() }, async (tx, { limit }) => {
   const ids: string[] = []
   for (const row of await tx.db.collectionPhotoDeletions.iter()) {
     if (ids.length >= Math.min(limit, 1_000)) break
