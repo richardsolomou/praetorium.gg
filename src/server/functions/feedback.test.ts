@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { importReportSchema, type ImportReportInput } from '../../contracts/feedback'
 import { sendImportReport, supportIdentity } from './feedback'
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
-  captureException: vi.fn(),
+  context: undefined as { distinctId?: string; sessionId?: string } | undefined,
+  /** What PostHog's capture endpoint answers. */
+  ingestion: 200,
   admins: vi.fn(),
   email: true,
   originAllowed: true,
@@ -30,7 +32,7 @@ vi.mock('../app', () => ({
   app: () => ({
     email: mocks.email ? { send: mocks.send } : undefined,
     repository: { admins: mocks.admins },
-    telemetry: { posthog: { captureExceptionImmediate: mocks.captureException } },
+    telemetry: { posthog: { getContext: () => mocks.context } },
   }),
 }))
 vi.mock('../playerSession', () => ({
@@ -38,6 +40,7 @@ vi.mock('../playerSession', () => ({
   forSignedIn: async (signedOut: unknown, work: (userId: string) => unknown) => (mocks.userId ? work(mocks.userId) : signedOut),
 }))
 vi.mock('../feedbackScreenshots', () => ({ storeFeedbackScreenshot: vi.fn() }))
+vi.mock('../../adapters/posthog', async (original) => ({ ...(await original<object>()), reportsToTelemetry: true }))
 
 const send = sendImportReport as unknown as (input: { data: ImportReportInput }) => Promise<null>
 const input: ImportReportInput = {
@@ -47,10 +50,14 @@ const input: ImportReportInput = {
   reason: 'review_required',
   entries: ['Gretchin', 'Boyz: Big shoota'],
 }
+type Captured = { api_key: string; event: string; distinct_id: string; properties: Record<string, unknown> }
+let ingested: Captured[] = []
+/** The exceptions PostHog's capture endpoint accepted. */
 const captured = () =>
-  mocks.captureException.mock.calls.map(([error, { distinctId, properties }]) => ({
-    message: (error as Error).message,
-    distinctId,
+  ingested.map(({ distinct_id, properties }) => ({
+    name: (properties.$exception_list as { type: string; value: string }[])[0],
+    distinctId: distinct_id,
+    person: properties.$process_person_profile !== false,
     fingerprint: properties.$exception_fingerprint,
     report: properties.import_report,
     session: properties.$session_id,
@@ -63,6 +70,17 @@ beforeEach(() => {
   mocks.originAllowed = true
   mocks.userId = null
   mocks.sender = null
+  mocks.context = undefined
+  mocks.ingestion = 200
+  ingested = []
+  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
+  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
+  vi.stubGlobal('fetch', async (url: URL, init: { body: string }) => {
+    if (url.href !== 'https://us.i.posthog.com/i/v0/e/') return new Response(null, { status: 404 })
+    if (mocks.ingestion !== 200) return new Response(null, { status: mocks.ingestion })
+    ingested.push(JSON.parse(init.body) as Captured)
+    return Response.json({ status: 1 })
+  })
   delete process.env.POSTHOG_SUPPORT_IDENTITY_SECRET
   // Each test gets its own address, so the per-address limit starts empty.
   mocks.address = `203.0.113.${++address}`
@@ -71,7 +89,11 @@ beforeEach(() => {
     { id: 'admin-2', email: 'two@example.com' },
   ])
   mocks.send.mockResolvedValue(undefined)
-  mocks.captureException.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe('sendImportReport', () => {
@@ -79,8 +101,9 @@ describe('sendImportReport', () => {
     await send({ data: input })
     expect(captured()).toEqual([
       {
-        message: 'Automatic report: roster import needed review from pasted text.',
-        distinctId: undefined,
+        name: expect.objectContaining({ type: 'ImportReport', value: 'Automatic report: roster import needed review from pasted text.' }),
+        distinctId: expect.any(String),
+        person: false,
         fingerprint: expect.any(String),
         report: input.message,
         session: 'session-1',
@@ -92,10 +115,15 @@ describe('sendImportReport', () => {
     ])
   })
 
-  it('ties a signed-in report to the account', async () => {
+  it('ties a signed-in report to the account, and a guest one to the person the request context proves', async () => {
+    mocks.context = { distinctId: '01938f2e-7c4a-7b3d-9e1f-2a3b4c5d6e7f' }
+    await send({ data: input })
     mocks.sender = { id: 'user-1', name: 'Ada', email: 'ada@example.com' }
     await send({ data: input })
-    expect(captured()[0]!.distinctId).toBe('user-1')
+    expect(captured().map(({ distinctId, person }) => [distinctId, person])).toEqual([
+      ['01938f2e-7c4a-7b3d-9e1f-2a3b4c5d6e7f', true],
+      ['user-1', true],
+    ])
   })
 
   it('groups reports of the same gap into one issue, in any order', async () => {
@@ -110,24 +138,37 @@ describe('sendImportReport', () => {
 
   it('keeps every report past the email limit but emails only the first five a minute', async () => {
     for (let attempt = 0; attempt < 6; attempt++) await send({ data: input })
-    expect([mocks.captureException.mock.calls.length, mocks.send.mock.calls.length]).toEqual([6, 10])
+    expect([captured().length, mocks.send.mock.calls.length]).toEqual([6, 10])
+  })
+
+  it('emails a report PostHog refused even past the email limit, so it still reaches someone', async () => {
+    for (let attempt = 0; attempt < 5; attempt++) await send({ data: input })
+    mocks.ingestion = 503
+    await send({ data: input })
+    expect([captured().length, mocks.send.mock.calls.length]).toEqual([5, 12])
+  })
+
+  it('fails a report PostHog refused where this instance sends no email', async () => {
+    mocks.email = false
+    mocks.ingestion = 400
+    await expect(send({ data: input })).rejects.toThrow('neither kept in error tracking nor emailed')
   })
 
   it('refuses a thirty-first report from one address within a minute', async () => {
     for (let attempt = 0; attempt < 30; attempt++) await send({ data: input })
     await expect(send({ data: input })).rejects.toHaveProperty('status', 429)
-    expect(mocks.captureException).toHaveBeenCalledTimes(30)
+    expect(captured()).toHaveLength(30)
   })
 
   it('keeps nothing for a request from another origin', async () => {
     mocks.originAllowed = false
     await send({ data: input }).catch(() => null)
-    expect([mocks.captureException.mock.calls.length, mocks.send.mock.calls.length]).toEqual([0, 0])
+    expect([captured().length, mocks.send.mock.calls.length]).toEqual([0, 0])
   })
 
   it('still keeps the report where this instance sends no email', async () => {
     mocks.email = false
-    expect([await send({ data: input }), mocks.captureException.mock.calls.length, mocks.admins.mock.calls.length]).toEqual([null, 1, 0])
+    expect([await send({ data: input }), captured().length, mocks.admins.mock.calls.length]).toEqual([null, 1, 0])
   })
 
   it('reports a failed delivery to the caller, which the server logs', async () => {

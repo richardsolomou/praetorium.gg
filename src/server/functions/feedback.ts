@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
+import { version } from '../../../package.json'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
+import { captureAccepted, reportsToTelemetry } from '../../adapters/posthog'
 import { supportIdentityHash } from '../../adapters/posthogSupport'
 import { feedbackScreenshotSchema, importReportSchema, type ImportReportInput } from '../../contracts/feedback'
 import { app } from '../app'
@@ -25,15 +27,6 @@ export const uploadFeedbackScreenshot = createServerFn({ method: 'POST' })
     }),
   )
 
-/** An automatic import report as error tracking shows it: named after its first line, with no server stack. */
-class ImportReport extends Error {
-  override name = 'ImportReport'
-  constructor(report: string) {
-    super(report.split('\n')[0])
-    this.stack = `${this.name}: ${this.message}`
-  }
-}
-
 /** One issue per gap: the same reason and the same unmatched entries, whatever the order or the rest of the input. */
 const reportFingerprint = ({ reason, entries }: ImportReportInput) =>
   createHash('sha256')
@@ -41,8 +34,39 @@ const reportFingerprint = ({ reason, entries }: ImportReportInput) =>
     .digest('hex')
 
 /**
+ * Keeps the report in error tracking as an `ImportReport` exception named after its first line; false when PostHog
+ * refused it or could not be reached, which the server log records.
+ */
+async function keptInErrorTracking(data: ImportReportInput, distinctId: string | undefined, sessionId: string | undefined) {
+  try {
+    await captureAccepted({
+      event: '$exception',
+      distinctId,
+      properties: {
+        $exception_list: [
+          { type: 'ImportReport', value: data.message.split('\n')[0], mechanism: { type: 'generic', handled: true, synthetic: false } },
+        ],
+        $exception_level: 'warning',
+        $exception_fingerprint: reportFingerprint(data),
+        $current_url: data.pageUrl,
+        ...(sessionId ? { $session_id: sessionId } : {}),
+        app_version: version,
+        import_reason: data.reason,
+        import_entries: data.entries,
+        import_report: data.message,
+      },
+    })
+    return true
+  } catch (error) {
+    console.error({ event: 'import_report_not_kept', reason: data.reason, error })
+    return false
+  }
+}
+
+/**
  * Keeps every automatic import report in PostHog error tracking, tied to the player, then emails it to every
- * administrator while the sender is under the email limit.
+ * administrator while the sender is under the email limit. A report PostHog did not keep is emailed past the limit, so
+ * it always reaches someone or the request fails.
  */
 export const sendImportReport = createServerFn({ method: 'POST' })
   .validator(importReportSchema)
@@ -53,21 +77,16 @@ export const sendImportReport = createServerFn({ method: 'POST' })
       if (limited) throw limited
       const sender = await currentUser()
       // A guest's report goes to the person the request context proves, never to an id the request body claims.
-      // Sent before answering, so a report past the email limit is in PostHog, or the caller hears it is not.
-      await app().telemetry.posthog.captureExceptionImmediate(new ImportReport(data.message), {
-        ...(sender ? { distinctId: sender.id } : {}),
-        level: 'warning',
-        properties: {
-          $exception_fingerprint: reportFingerprint(data),
-          $current_url: data.pageUrl,
-          ...(data.sessionId ? { $session_id: data.sessionId } : {}),
-          import_reason: data.reason,
-          import_entries: data.entries,
-          import_report: data.message,
-        },
-      })
+      const context = app().telemetry.posthog.getContext()
+      const kept = reportsToTelemetry
+        ? await keptInErrorTracking(data, sender?.id ?? context?.distinctId, data.sessionId ?? context?.sessionId)
+        : undefined
       const delivery = app().email
-      if (!delivery || emailRateLimit(request)) return null
+      if (!delivery) {
+        if (kept === false) throw new Error('The import report was neither kept in error tracking nor emailed')
+        return null
+      }
+      if (kept !== false && emailRateLimit(request)) return null
       const admins = await app().repository.admins()
       const email = feedbackEmail(data, sender)
       await Promise.all(admins.map(({ id, email: to }) => delivery.send({ to, distinctId: id, ...email })))
