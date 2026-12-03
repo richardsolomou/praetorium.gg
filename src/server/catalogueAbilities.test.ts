@@ -1256,7 +1256,14 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
-              'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [5] }),
+              // A Guard sworn to Khorne is a CHARACTER, as an allegiance makes a unit one.
+              'host.guard': record('Guard', {
+                faction: 'host',
+                keywords: [],
+                sizes: [5],
+                conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.khorne' } }],
+                allegiances: [{ choices: ['host.khorne'] }],
+              }),
               'host.mob': record('Mob', { faction: 'host', keywords: [], sizes: [5] }),
               'host.herald': record('Herald', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [blessed] }),
               'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision, oath] }),
@@ -1724,6 +1731,16 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       keywordsOf(led, 0, 'guard', 'Guard rifle')?.includes('Precision'),
       keywordsOf(led, 1, 'chief', 'Chief sword')?.includes('Precision') ?? false,
     ]).toEqual([true, false, false])
+  })
+
+  it('answers whether every model holds a keyword by the keywords an allegiance gives a unit', () => {
+    const sworn: List = { ...led, picks: [{ ...led.picks[0]!, vs: { ...led.picks[0]!.vs!, allegiance: 'host.khorne' } }, led.picks[1]!] }
+    expect(
+      datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...sworn, pickIndex: 0 }))
+        ?.profiles.find((profile) => profile.name === 'Guard rifle')
+        ?.values.find((value) => value.name === 'Keywords')
+        ?.value?.includes('Precision'),
+    ).toBe(true)
   })
 
   it('gives a unit the save a leader the catalogue builds brings it', () => {

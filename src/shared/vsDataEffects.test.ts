@@ -513,10 +513,12 @@ it('keeps a save limited to some targets, models or weapons as a rule, not as ev
     { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, targetKeywords: ['MONSTER'] },
     { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, modelKeywords: ['CHARACTER'] },
     { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weapon: 'lance' },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weaponHas: 'PSYCHIC' },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weaponLacks: 'PSYCHIC' },
   ]
   expect(
     limited.map((effect) => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 })).statChanges),
-  ).toEqual([undefined, undefined, undefined])
+  ).toEqual([undefined, undefined, undefined, undefined, undefined])
 })
 
 it('keeps a question about every model apart from one about any model', () => {

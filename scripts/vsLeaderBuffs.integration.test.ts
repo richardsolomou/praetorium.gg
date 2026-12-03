@@ -3,9 +3,11 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { activeCombatRules, combatRuleKey, combatRuleProfiles } from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
+import type { Datasheet } from '../src/contracts/catalogue'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -22,7 +24,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
   })
 
   /** A unit led by a character, both in the first Detachment of the book printing both, each as VS Data first fields it. */
-  const led = (book: RegExp, unit: string, leader: string, { leaderAsCatalogue = false } = {}) => {
+  const led = (book: RegExp, unit: string, leader: string, { leaderAsCatalogue = false, unitAsCatalogue = false } = {}) => {
     const entryOf = (catalogueId: string, name: string) =>
       [...loaded.index.datasheets.get(catalogueId)!].find((entryId) => loaded.index.definitions.get(entryId)?.name === name)
     const catalogueId = [...loaded.index.datasheets.keys()].find(
@@ -33,12 +35,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       const entryId = entryOf(catalogueId, name)!
       return vs ? { entryId, vs: vsFirstPickOf(loaded, list, entryId)! } : { entryId }
     }
-    return { ...list, picks: [pick(unit, true), { ...pick(leader, !leaderAsCatalogue), attachedTo: 0 }] }
+    return { ...list, picks: [pick(unit, !unitAsCatalogue), { ...pick(leader, !leaderAsCatalogue), attachedTo: 0 }] }
   }
+
+  const combatantOf = (list: ReturnType<typeof led>) =>
+    rosterCombatant(loaded, rules, { ...list, pickIndex: 0 }, undefined, { attachmentChoices: false })!
 
   /** The values a weapon of the led unit attacks with in the simulator, with the leader's rule of this name on or off. */
   const attacking = (list: ReturnType<typeof led>, rule: string, weapon: string, on: boolean) => {
-    const combatant = rosterCombatant(loaded, rules, { ...list, pickIndex: 0 }, undefined, { attachmentChoices: false })!
+    const combatant = combatantOf(list)
     const choices = Object.fromEntries(
       combatant.rules.filter((each) => each.name === rule).map((each) => [combatRuleKey(each), on ? 1 : 0]),
     )
@@ -72,5 +77,72 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
       rosterDatasheetContext(loaded, { ...azrael, pickIndex: 0 }),
     )
     expect(sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'InSv')?.value).toBe('4+')
+  })
+
+  /** The values a weapon of the led unit shows on its datasheet. */
+  const shown = (list: ReturnType<typeof led>, weapon: string) => {
+    const sheet = datasheetIn(loaded, list.catalogueId, list.picks[0]!.entryId, rosterDatasheetContext(loaded, { ...list, pickIndex: 0 }))
+    const values = sheet?.profiles.find((profile) => profile.name === weapon)?.values ?? []
+    return Object.fromEntries(values.map(({ name, value }) => [name, value]))
+  }
+
+  it('gives a VS unit the weapon ability of the VS leader whose rule names that leader, in the simulator and its grade', () => {
+    const aestred = led(/Adepta Sororitas/, 'Celestian Sacresants', 'Aestred Thurga and Agathae Dolan')
+    const rule = "Auto-Tapestry of the Emperor's Judgement"
+    expect([
+      attacking(aestred, rule, 'Hallowed mace', true).Keywords?.includes('Devastating Wounds'),
+      attacking(aestred, rule, 'Hallowed mace', false).Keywords?.includes('Devastating Wounds') ?? false,
+      defaultSnapshot(combatantOf(aestred)).rules.some((active) => active.name === rule),
+    ]).toEqual([true, false, true])
+  })
+
+  it('gives a VS unit the save of the VS leader whose rule asks for its Cult Demagogue, in the simulator and its grade', () => {
+    const commune = led(/Chaos Space Marines$/, 'Cultist Mob', 'Dark Commune')
+    const saves = (choices: Record<string, number>) =>
+      activeCombatRules(combatantOf(commune).rules, choices).flatMap(({ name, effects }) =>
+        name === 'Faithful Flock' ? effects.flatMap((effect) => effect.invulnerable ?? []) : [],
+      )
+    const flock = combatantOf(commune).rules.filter((each) => each.name === 'Faithful Flock')
+    expect([
+      saves({}),
+      saves(Object.fromEntries(flock.map((each) => [combatRuleKey(each), 0]))),
+      defaultSnapshot(combatantOf(commune)).rules.some((active) => active.name === 'Faithful Flock'),
+    ]).toEqual([[5], [], true])
+  })
+
+  // A pair one of whose members the catalogue builds reads as it always has: its sheet shows the leader's Attacks and
+  // Strength, and the simulator adds the leader's rule to them again while it is on.
+  it.each([
+    ['the unit', { unitAsCatalogue: true }],
+    ['the leader', { leaderAsCatalogue: true }],
+  ])('reads a pair whose %s the catalogue builds as before, in its sheet and the simulator', (_, as) => {
+    const helbrecht = led(/Black Templars/, 'Sword Brethren Squad', 'High Marshal Helbrecht', as)
+    const sheet = shown(helbrecht, 'Chainsword')
+    const on = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', true)
+    const off = attacking(helbrecht, 'Crusade of Wrath', 'Chainsword', false)
+    expect([sheet.A, sheet.S, on.A, on.S]).toEqual([off.A, off.S, String(Number(off.A) + 1), String(Number(off.S) + 1)])
+  })
+
+  it.each([
+    ['the unit', { unitAsCatalogue: true }],
+    ['the leader', { leaderAsCatalogue: true }],
+  ])('gives a pair whose %s the catalogue builds the leader’s save on its sheet and in the simulator, as before', (_, as) => {
+    const azrael = led(/Dark Angels/, 'Inner Circle Companions', 'Azrael', as)
+    const unitSave = (sheet: Datasheet | null | undefined) =>
+      sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'InSv')?.value
+    const combatant = combatantOf(azrael)
+    const helm = combatant.rules.filter((each) => each.name === 'The Lion Helm')
+    const defending = (on: boolean) =>
+      activeCombatRules(combatant.rules, Object.fromEntries(helm.map((each) => [combatRuleKey(each), on ? 1 : 0]))).some(
+        (active) => active.name === 'The Lion Helm',
+      )
+    expect([
+      unitSave(
+        datasheetIn(loaded, azrael.catalogueId, azrael.picks[0]!.entryId, rosterDatasheetContext(loaded, { ...azrael, pickIndex: 0 })),
+      ),
+      unitSave(combatant.selected),
+      defending(true),
+      defending(false),
+    ]).toEqual(['4+', '4+', true, false])
   })
 })
