@@ -1,0 +1,76 @@
+import { expect, it } from 'vitest'
+import { listedDatasheets } from '../shared/cataloguePicker'
+import { calculateRosterPrice } from '../shared/pricing'
+import type { LoadedRules } from '../shared/rules'
+import { vsRosterData } from '../shared/vsDataLegality'
+import type { PriceInput } from '../contracts/schemas'
+import { points, shelfOf } from './catalogue.fixtures'
+
+// Real IDs, since the rules version's list of units no list may take is the shipped one.
+const SKYCLAWS = 'space-wolves.skyclaws'
+const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true })
+const vsRoster = {
+  ...vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { 'space-wolves': record('Space Wolves', {}) },
+        unit: { [SKYCLAWS]: legends('Skyclaws'), [GRENADIERS]: legends('Death Korps Grenadier Squad') },
+        model: {
+          [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5 }),
+          [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5 }),
+        },
+      },
+    },
+    { books: { cat: 'space-wolves' }, detachments: {}, units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS }, enhancements: {} },
+    null,
+    (id) => ({ skyclaws: 'Skyclaws [Legends]', grenadiers: 'Death Korps Grenadier Squad [Legends]' })[id],
+  ),
+  rulesVersion: 'mfm-1-6',
+}
+const loaded = {
+  ...shelfOf({
+    selectionEntries: [
+      { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
+      { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
+    ],
+  }),
+  vsRoster,
+}
+const listed = listedDatasheets(loaded, 'cat', { nonMatchedPlay: true }).map(({ id }) => id)
+
+it('leaves a datasheet whose unit the rules version offers no list out of the picker', () => {
+  expect(listed).not.toContain('skyclaws')
+})
+
+it('still offers a Legends datasheet the rules version offers', () => {
+  expect(listed).toContain('grenadiers')
+})
+
+const saved: PriceInput = {
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2_000,
+  units: [{ entryId: 'skyclaws', models: 5, choices: { wargear: 'claws' } }],
+}
+const rules = { factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() } as Partial<LoadedRules> as LoadedRules
+
+it('reads a saved pick of such a datasheet as no longer available', () => {
+  expect(calculateRosterPrice(saved, loaded, rules)?.errors).toContainEqual({
+    entryId: 'skyclaws',
+    entryName: 'skyclaws',
+    message: 'this saved datasheet is no longer available; choose a current unit',
+  })
+})
+
+it('keeps the saved pick of such a datasheet as it was stored', () => {
+  const stored = structuredClone(saved)
+  calculateRosterPrice(stored, loaded, rules)
+  expect(JSON.stringify(stored)).toBe(JSON.stringify(saved))
+})
