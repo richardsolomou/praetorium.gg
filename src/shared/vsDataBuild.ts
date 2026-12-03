@@ -276,34 +276,29 @@ export function vsPickKeywordsFor(
 }
 
 /**
- * The keywords a VS unit is shelved by, given its own keywords in the list: those, then EPIC HERO where any of its models
- * has it, else CHARACTER where any has, then its first model's other keywords, so a squad an officer leads is a
- * Character's and a pack whose first model is a beast is Beasts. VS Data has no field saying which role a unit is
- * shelved under; this rule differs from the catalogue's shelves on nine datasheets (#2760).
+ * What each VS pick in a list is shelved by: the release that built it, its unit there, and its own keywords in the
+ * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there.
  */
-export function vsShelfKeywords(definitions: VsDataDefinitions, unitId: string, own: readonly string[]): string[] {
-  const models = definitions.modelsOf(unitId)
-  const anyHas = (keyword: string) => models.some((model) => model.data.keywords?.includes(keyword))
-  const role = ['EPIC HERO', 'CHARACTER'].find(anyHas)
-  const first = (models[0]?.data.keywords ?? []).filter((keyword) => keyword !== 'EPIC HERO' && keyword !== 'CHARACTER')
-  return [...new Set([...own, ...(role ? [role] : []), ...first])]
-}
-
-/** The keywords each VS pick in a list is shelved by (`vsShelfKeywords`), reusing the VS Data roster. */
-export function vsPickShelfKeywordsFor(
+export function vsPickShelfReadFor(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-): (position: number) => string[] | null {
-  let definitions: VsDataDefinitions | null | undefined
-  let roster: VsRoster | undefined
+): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
+  const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
   return (position) => {
     const built = units[position]?.vs
     if (!built) return null
-    definitions ??= vsDefinitionsOf(loaded)
-    if (!definitions?.get('unit', built.unit.unit)) return null
-    roster ??= vsRosterOf(loaded, definitions, list, units).roster
-    return vsShelfKeywords(definitions, built.unit.unit, keywordsOf(definitions, roster, built.unit)).map(keywordName)
+    const version = built.rulesVersion ?? ''
+    if (!rosters.has(version)) {
+      const release = (built.rulesVersion && savedVersionOf(loaded, built.rulesVersion)) || loaded
+      const definitions = vsDefinitionsOf(release)
+      // A pick read in another release is a roster of that release's picks alone, as `vsPickPrices` prices it.
+      const own = units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
+      rosters.set(version, definitions ? { definitions, roster: vsRosterOf(release, definitions, list, own).roster } : null)
+    }
+    const read = rosters.get(version)
+    if (!read?.definitions.get('unit', built.unit.unit)) return null
+    return { definitions: read.definitions, unit: built.unit.unit, keywords: keywordsOf(read.definitions, read.roster, built.unit) }
   }
 }
 

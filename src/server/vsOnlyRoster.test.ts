@@ -100,3 +100,28 @@ describe('a list of VS picks with no BSData definitions', () => {
     expect(incursion.problems).toContain('Captain in Gravis Armour: a roster takes at most 2 enhancements')
   })
 })
+
+describe('a VS pick kept in the release it was saved in', () => {
+  // An earlier release fielded the squad with a Veteran Intercessor the current one no longer has, a CHARACTER model.
+  const veteran = `${intercessorSquad.unit}.veteran-intercessor`
+  const earlier = vsOnlyLoaded({
+    definitions: {
+      model: {
+        [veteran]: record('Veteran Intercessor', { unit: intercessorSquad.unit, min: 0, max: 4, wargear: {}, keywords: ['CHARACTER'] }),
+      },
+    },
+  })
+  const current = vsOnlyCatalogue()
+  const kept = { ...current, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+
+  it('is shelved by that release, where its models make it a Character’s, not by the current one’s Battleline', () => {
+    const pick: RosterPick = {
+      entryId: intercessorSquad.entryId,
+      rulesVersion: 'earlier',
+      vs: { models: { [intercessorSquad.sergeant]: 1, [veteran]: 4 }, options: {} },
+    }
+    const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+    const { units } = calculateRosterPrice({ ...list, units: [pick] }, kept, null)!
+    expect(units.map((unit) => [unit.name, unit.group])).toEqual([['Intercessor Squad', 'character']])
+  })
+})
