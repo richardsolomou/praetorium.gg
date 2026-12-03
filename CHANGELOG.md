@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.21 (2026-12-03)
+
+### Patch Changes
+
+- f27f301: [reference] Weapon and model profiles a datasheet names differently from VS Data, such as The Executioner's Axe, a Knight's Icarus autocannons or a Chainfist's Hunter mode, now show VS Data's characteristics like the rest of their datasheet.
+
 ## 0.291.20 (2026-12-03)
 
 ### Patch Changes
