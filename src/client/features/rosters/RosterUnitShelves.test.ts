@@ -21,3 +21,7 @@ it('gives a priced unit after it the card of its own pick', () => {
 it('draws no card for a pick the price has not answered yet', () => {
   expect(rosterCards(undefined, units, picks, null)).toHaveLength(1)
 })
+
+it('marks the card of a saved unit the price could not build as unavailable', () => {
+  expect(rosterCards(undefined, units, picks, errors)[0]?.unavailable).toBe(true)
+})
