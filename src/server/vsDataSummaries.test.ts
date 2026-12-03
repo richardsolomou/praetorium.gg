@@ -40,7 +40,7 @@ const codex = {
     catalogueIds: ['1f19-6509-d906-ca10'],
     releases: [{ at: 1, status: 'retired' }],
   },
-  sources: { datacards: catalogueSources.datacards },
+  sources: { datacards: { ...catalogueSources.datacards, revision: '0'.repeat(40) } },
   overlays: [],
 }
 const folded = 'mfm-1-6'
