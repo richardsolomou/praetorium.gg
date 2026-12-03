@@ -1,6 +1,8 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
+import { combatKeyword } from '../core/combatKeywords'
+import { splitWeaponKeywords } from '../core/ruleReference'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
 import { datasheetOf, idsIn, inBook } from './vsDataPoints'
@@ -233,8 +235,11 @@ export function vsProfilesIndex(
     const definition = definitions.get('unit', unit)
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
+    // A Legends datasheet reads its own Legends unit's lines alone, never a current unit's VS Data names alike, as the
+    // current Captain on Bike's for its Legends namesake.
+    const own = kind !== 'legends' || Boolean(definition?.data.legends)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
+      definition && name && own && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
@@ -295,6 +300,25 @@ function candidateOf(
 
 const STAT_PROFILES = new Set(['Unit', 'Ranged Weapons', 'Melee Weapons'])
 const SKILLS = new Set<string>(['ballistic-skill', 'weapon-skill'])
+
+const numbered = (value: string) => Number.isFinite(Number.parseInt(value, 10))
+const DICE = /^(?:\d*D\d+(?:\+\d+)?|\d+)$/i
+/**
+ * Whether the battle readers can take every value a VS Data line gives a profile, else it keeps the catalogue's line
+ * whole: a value the catalogue prints as a number stays one (an Attacks or Damage roll may be dice), so a dash never
+ * reads as a Move of 0", and each weapon ability parses as a combat keyword or is one the catalogue prints too.
+ */
+function readable(profile: PrintedProfile, values: VsStatValues) {
+  return (Object.entries(values) as [DatasheetCharacteristicKind, string][]).every(([kind, value]) => {
+    const printed = profile.values[kind]
+    if (kind === 'keywords') {
+      const own = new Set(splitWeaponKeywords(printed ?? '').map((keyword) => keyword.toLowerCase()))
+      return splitWeaponKeywords(value).every((keyword) => combatKeyword(keyword) !== null || own.has(keyword.toLowerCase()))
+    }
+    if (printed === undefined || !numbered(printed)) return true
+    return kind === 'attacks' || kind === 'damage' ? DICE.test(value.replaceAll(' ', '')) || numbered(value) : numbered(value)
+  })
+}
 
 /** A value as a datasheet means it: case and the order of weapon keywords do not matter, and N/A reads as a dash. */
 export const comparableValue = (text: string) =>
@@ -386,7 +410,7 @@ export function vsStatLinesOf(
   const printed = (at: number, line: { values: VsStatValues }) =>
     JSON.stringify(Object.keys(line.values).map((kind) => profiles[at]!.values[kind as DatasheetCharacteristicKind] ?? null))
   const values = found.map((line, at) => {
-    if (!line) return null
+    if (!line || !readable(profiles[at]!, line.values)) return null
     const sharing = found.flatMap((other, step) => (other === line ? [step] : []))
     return sharing.every((step) => printed(step, line) === printed(at, line)) ? line.values : null
   })
