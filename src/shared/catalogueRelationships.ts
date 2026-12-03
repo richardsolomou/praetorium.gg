@@ -18,19 +18,17 @@ export function relationshipFor(
   name: string,
   kind?: DatasheetRelationship['kind'],
   knownEntryId?: string,
-): DatasheetRelationship | null {
-  const named = knownEntryId
+): DatasheetRelationship {
+  const matches = knownEntryId
     ? [knownEntryId]
     : [...datasheetsOf(loaded.index, catalogueId)].filter((entryId) => {
         const entry = loaded.index.definitions.get(entryId)
-        return entry && sameText(nameOf(entry, loaded.index.definitions), name)
+        return (
+          entry &&
+          isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, true) &&
+          sameText(nameOf(entry, loaded.index.definitions), name)
+        )
       })
-  const matches = knownEntryId
-    ? named
-    : named.filter((entryId) => isOfferedDatasheetIn(loaded, catalogueId, entryId, loaded.index.definitions.get(entryId)!, true))
-  // A name only datasheets no list may take answer to is left out, rather than named without a page; one no datasheet
-  // answers to is still named.
-  if (named.length && !matches.length) return null
   const resolved = matches.length === 1 ? matches[0]! : null
   const entry = resolved ? loaded.index.definitions.get(resolved) : undefined
   return {
