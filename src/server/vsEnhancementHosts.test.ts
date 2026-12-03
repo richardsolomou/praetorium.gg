@@ -27,7 +27,13 @@ const entries = {
   legionaries: ['host.legionaries', 'Legionaries'],
   chosen: ['host.chosen', 'Chosen'],
 } as const
-const keywords: Partial<Record<keyof typeof entries, string[]>> = { master: ['KHORNE'], legionaries: ['NURGLE'], chosen: ['KHORNE'] }
+const keywords: Partial<Record<keyof typeof entries, string[]>> = {
+  warboss: ['CHARACTER', 'WARBOSS'],
+  technomancer: ['CHARACTER', 'CRYPTEK'],
+  master: ['KHORNE'],
+  legionaries: ['NURGLE'],
+  chosen: ['KHORNE'],
+}
 const vsRoster = {
   ...vsRosterData(
     {
@@ -37,10 +43,21 @@ const vsRoster = {
       points: [],
       definitions: {
         faction: { host: record('Host', {}) },
-        // A VS pick keeps only an Enhancement the release defines (`vsPickIn`).
+        // A VS pick keeps only an Enhancement the release defines (`vsPickIn`), and a list checks who may take it: each
+        // eligibility is its v0.18.29 record's, with its unit ID moved into this fixture's faction.
         enhancement: {
-          'host.wreckas.kaptins-hat': record("Kaptin's Hat", { detachment: 'host.wreckas' }),
-          'host.cursed-legion.murdermind': record('Murdermind', { detachment: 'host.cursed-legion' }),
+          'host.wreckas.kaptins-hat': record("Kaptin's Hat", {
+            detachment: 'host.wreckas',
+            type: 'model',
+            eligibility: {
+              anyOf: [{ keywords: ['BIG MEK', 'INFANTRY'] }, { keywords: ['INFANTRY', 'WARBOSS'] }, { unit: { id: 'host.big-mek' } }],
+            },
+          }),
+          'host.cursed-legion.murdermind': record('Murdermind', {
+            detachment: 'host.cursed-legion',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CRYPTEK'] }] },
+          }),
         },
         unit: Object.fromEntries(
           Object.entries(entries).map(([key, [id, name]]) => [
@@ -103,7 +120,8 @@ const refusals = (units: RosterPick[], detachmentIds: string[] = []) =>
     )?.errors ?? []
   )
     .map((error) => error.message)
-    .filter((message) => message.startsWith('cannot'))
+    // A host refused, and a bearer its Enhancement's eligibility refuses ("Warboss cannot take Kaptin's Hat").
+    .filter((message) => /\bcannot\b/.test(message))
 
 describe('the hosts a held VS Data rule adds, as a list checks them', () => {
   it("lets a Warboss with Kaptin's Hat lead Flash Gitz, and not without it", () => {
