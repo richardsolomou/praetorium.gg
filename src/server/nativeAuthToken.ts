@@ -20,6 +20,8 @@ const PROVIDER_MINUTES = 10
 const ANSWER_MINUTES = 2
 /** How long a repeated callback waits for the first one, still asking the provider, to leave its answer. */
 const ANSWER_WAIT_MS = 5000
+/** How long an 'answering' marker outlives a callback that died before clearing it. */
+const MARKER_SECONDS = 30
 const ANSWER_POLL_MS = 250
 const exchangeBody = z.object({
   id: z.string().min(32).max(128),
@@ -123,39 +125,36 @@ async function keptAnswer(context: GenericEndpointContext, key: string) {
 /** Waits while the callback that holds the marker is still asking the provider, and ends once it clears it. */
 async function awaitAnswer(context: GenericEndpointContext, key: string) {
   const deadline = Date.now() + ANSWER_WAIT_MS
-  let answer = await keptAnswer(context, key)
-  while (!answer && Date.now() < deadline && (await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key)))) {
+  for (;;) {
+    const answer = await keptAnswer(context, key)
+    if (answer || Date.now() >= deadline) return answer
+    const marker = await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key))
+    // The answer is kept before the marker is cleared, so one more read after the marker is gone cannot miss it.
+    if (!marker || marker.expiresAt <= new Date()) return keptAnswer(context, key)
     await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS))
-    answer = await keptAnswer(context, key)
   }
-  return answer
 }
 
-/**
- * The answer kept for a callback whose state is gone, or null for one the site started or nobody did. A repeat that
- * arrives while the first callback is still asking the provider waits a few seconds for its answer.
- */
-async function repeatedAnswer(context: GenericEndpointContext, state: string, key: string | null, options: Options) {
+/** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
+async function repeatedAnswer(context: GenericEndpointContext, key: string | null, options: Options) {
   let answer: string | null = null
   if (key) {
     const wait = waits.get(key) ?? awaitAnswer(context, key).finally(() => waits.delete(key))
     waits.set(key, wait)
     answer = await wait
   }
-  if (answer || !(await context.context.internalAdapter.findVerificationValue(getAuthStateVerificationIdentifier(state)))) {
-    try {
-      await options.stateMissing?.(Boolean(answer))
-    } catch (error) {
-      context.context.logger.error('Native callback analytics capture failed', error)
-    }
+  try {
+    await options.stateMissing?.(Boolean(answer))
+  } catch (error) {
+    context.context.logger.error('Native callback analytics capture failed', error)
   }
   return answer
 }
 
 /**
  * The provider's answer to what the shell started, or the answer it was already given when the browser repeats the
- * callback, or null for a callback the shell did not start. A sign-in gets its session and a link its proof, each stored
- * for the shell to collect; this browser is given neither.
+ * callback, or null for a callback the site started or nobody did. A sign-in gets its session and a link its proof,
+ * each stored for the shell to collect; this browser is given neither.
  *
  * The answer is kept for a short while, so a browser that sends the same callback again, as an Android system browser
  * can, is sent to the same page instead of failing on the state the first one consumed. It carries the exchange token,
@@ -166,8 +165,12 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
   const key = answerKey(state, context.query?.code)
   // A read first, so only a callback the shell started marks itself, and it does so before the state is gone: a repeat
   // that finds no state then always finds the marker or the answer.
-  if (!(await internal.findVerificationValue(startedIdentifier(state)))) return repeatedAnswer(context, state, key, options)
-  const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
+  const pending = await internal.findVerificationValue(startedIdentifier(state))
+  if (!pending || pending.expiresAt <= new Date()) {
+    // The site's own sign-ins go straight on to Better Auth, which checks their state and cookie itself.
+    if (await internal.findVerificationValue(getAuthStateVerificationIdentifier(state))) return null
+    return repeatedAnswer(context, key, options)
+  }
   // Keeping the answer only serves a repeat, so a failure to keep it never fails this callback.
   const keep = async (work: () => Promise<unknown>) => {
     try {
@@ -176,20 +179,18 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
       context.context.logger.error('Native provider answer could not be kept', error)
     }
   }
-  if (key) await keep(() => internal.createVerificationValue({ identifier: answeringIdentifier(key), value: '{}', expiresAt }))
-  const stored = await internal.consumeVerificationValue(startedIdentifier(state))
-  const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-  // The copy that consumed the state answers it and clears the marker; a copy that lost the race waits for that answer.
-  const cleared = async () => {
-    if (key) await keep(() => internal.deleteVerificationByIdentifier(answeringIdentifier(key)))
-  }
-  if (!started) {
-    if (stored) await cleared()
-    return repeatedAnswer(context, state, key, options)
+  if (key) {
+    const expiresAt = new Date(Date.now() + MARKER_SECONDS * 1000)
+    await keep(() => internal.createVerificationValue({ identifier: answeringIdentifier(key), value: '{}', expiresAt }))
   }
   try {
+    const stored = await internal.consumeVerificationValue(startedIdentifier(state))
+    const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
+    // Another copy of this callback consumed the state first; it keeps its answer before it clears the marker.
+    if (!started) return await repeatedAnswer(context, key, options)
     const answer = await answerStarted(context, started, options)
     if (key) {
+      const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
       await keep(async () => {
         const value = await symmetricEncrypt({ key: context.context.secret, data: answer })
         await internal.createVerificationValue({ identifier: answeredIdentifier(key), value, expiresAt })
@@ -197,7 +198,9 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
     }
     return answer
   } finally {
-    await cleared()
+    // Each copy clears the marker once its own part is over: the first after keeping its answer, a later one after its
+    // wait, which ends only on the answer, the marker gone, or the wait running out.
+    if (key) await keep(() => internal.deleteVerificationByIdentifier(answeringIdentifier(key)))
   }
 }
 
