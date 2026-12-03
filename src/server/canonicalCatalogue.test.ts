@@ -854,3 +854,22 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
     ],
   })
 })
+
+// Until the display names settle (P12b), a name VS Data spells in other letter case only, as "KEYWORDS", keeps the card's.
+it('keeps a card’s name where VS Data’s differs only by letter case', () => {
+  const detail = {
+    rules: [{ name: 'Keywords', description: 'card words', vsDataId: 'sm.gladius.keywords' }],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
+  const record = {
+    optionId: 'gladius',
+    vsDataId: 'sm.gladius',
+    name: 'Gladius Task Force',
+    rules: [{ id: 'sm.gladius.keywords', name: 'KEYWORDS' }],
+    enhancements: [],
+    stratagems: [],
+  }
+  expect(withVsDetachmentRecord(detail, record).rules.map((rule) => rule.name)).toEqual(['Keywords'])
+})
