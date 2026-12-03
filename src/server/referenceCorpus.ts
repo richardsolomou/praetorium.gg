@@ -2,11 +2,12 @@ import { stratagemWindowsLabel } from '../core/reminders'
 import { costConditions } from '../core/datasheet'
 import { hash } from 'node:crypto'
 import { currentMissionId } from '../core/legacyIds'
+import { currentRulePage } from '../core/legacyRuleIds'
 import { awardsOnce } from '../core/scoring'
 import { hasTextTokens, textPointersIn, type TextLocations } from '../core/sourceText'
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
 import { DISPOSITION_PACK_SECTION, type ReferenceDocument, type ReferenceSection } from '../contracts/reference'
-import type { RuleEntry } from '../contracts/rules'
+import type { RuleEntry, RuleSummaryProvenance } from '../contracts/rules'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { routeSlug } from '../core/slug'
 import { byId, remember } from '../core/collections'
@@ -49,10 +50,24 @@ export type ReferenceSources = {
   summaries?: VsDataSummaries | null
 }
 
-/** A reference document by its id, or by the id it had when it named a mission, deployment or layout by its Game Datacards ID. */
+/**
+ * A reference document by its id, or by the id it had when it named a mission, deployment or layout by its Game Datacards
+ * ID, or a rule's document by the Game Datacards id that document had, so every surface answers an old id alike.
+ */
 export function referenceDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
   const at = id.lastIndexOf(':')
-  return corpus.byId.get(id) ?? corpus.byId.get(`${id.slice(0, at + 1)}${currentMissionId(id.slice(at + 1))}`)
+  return (
+    corpus.byId.get(id) ?? corpus.byId.get(`${id.slice(0, at + 1)}${currentMissionId(id.slice(at + 1))}`) ?? formerRuleDocument(corpus, id)
+  )
+}
+
+/** A `rule:` id naming its document by the Game Datacards id it had (`rule-pages.json`), by the document's slug now. */
+function formerRuleDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
+  const [kind, document, ...anchor] = id.split(':')
+  if (kind !== 'rule' || !document || !anchor.length) return undefined
+  // Only a legacy document's mapping names a document; a section's (`document/section`) or an unmapped id names none.
+  const slug = currentRulePage(document)
+  return slug === document || slug.includes('/') ? undefined : corpus.byId.get(`rule:${slug}:${anchor.join(':')}`)
 }
 
 export type ReferenceCorpus = {
@@ -502,7 +517,16 @@ function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['
   if (!own) return parts
   if (!parts) return own
   const blocks = [...ruleSummaryBlocks(own), ...ruleSummaryBlocks(parts)]
-  return { blocks, questions: [...own.questions, ...parts.questions], unsummarized: parts.unsummarized }
+  const { source, citations, provisional } = own
+  return {
+    blocks,
+    questions: [...own.questions, ...parts.questions],
+    unsummarized: parts.unsummarized,
+    ...(source ? { source } : {}),
+    ...(citations?.length ? { citations } : {}),
+    ...(provisional ? { provisional } : {}),
+    ...(parts.grouped ? { grouped: parts.grouped } : {}),
+  }
 }
 
 const selectionTracking: Record<MissionSelectionKind, string> = {
@@ -587,14 +611,23 @@ const section = (
 type Summaries = RuleSummary & { unsummarized?: (string | null | undefined)[] }
 
 /** Several rules' summaries as one, each under its name, for a section that lists them. */
-function summariesUnder(named: readonly { name: string; summary: RuleSummary | null; text?: string | null }[]): Summaries | null {
+export function summariesUnder(named: readonly { name: string; summary: RuleSummary | null; text?: string | null }[]): Summaries | null {
   const found = named.filter((entry): entry is { name: string; summary: RuleSummary } => Boolean(entry.summary))
   if (!found.length) return null
+  // Each grouped rule keeps what its own summary was checked against, by its name, as one summary's would.
+  const grouped = found.flatMap(({ name, summary }) => [...provenanceOf(name, summary), ...(summary.grouped ?? [])])
   return {
     blocks: found.flatMap(({ name, summary }) => [{ paragraph: [{ text: name, bold: true as const }] }, ...ruleSummaryBlocks(summary)]),
     questions: found.flatMap(({ summary }) => summary.questions),
     unsummarized: named.filter((entry) => !entry.summary).map((entry) => entry.text),
+    ...(grouped.length ? { grouped } : {}),
   }
+}
+
+/** What one rule's summary was checked against, by the rule's name, where it says anything. */
+function provenanceOf(name: string, { source, citations, provisional }: RuleSummary): RuleSummaryProvenance[] {
+  if (!source && !citations?.length && !provisional) return []
+  return [{ name, ...(source ? { source } : {}), ...(citations?.length ? { citations } : {}), ...(provisional ? { provisional } : {}) }]
 }
 
 const present = (sections: (ReferenceSection | null)[]) => sections.filter((entry): entry is ReferenceSection => Boolean(entry))
@@ -829,6 +862,21 @@ function ruleDocument(
   }
 }
 
+/**
+ * What a summary was checked against, for an agent reading Markdown: the official source, or that it has none yet; and
+ * for a summary grouping several rules, each one's, by its name.
+ */
+function summaryProvenance(summary: NonNullable<ReferenceSection['ruleSummary']>) {
+  const line = ({ source, provisional }: Pick<typeof summary, 'source' | 'provisional'>, name?: string) => {
+    const of = name ? ` (${name})` : ''
+    if (provisional) return `Provisional${of}: VS Data has not checked this summary against an official source yet.`
+    if (!source) return null
+    return `Checked against${of}: ${source.title}${source.page ? `, page ${source.page}` : ''}${source.url ? ` (${source.url})` : ''}`
+  }
+  const lines = [line(summary), ...(summary.grouped ?? []).map((grouped) => line(grouped, grouped.name))].filter(Boolean)
+  return lines.length ? lines.join('\n') : null
+}
+
 export function referenceDocumentMarkdown(document: ReferenceDocument): string {
   const context = [document.faction, document.kind].filter(Boolean).join(' · ')
   const sections = document.sections
@@ -837,6 +885,7 @@ export function referenceDocumentMarkdown(document: ReferenceDocument): string {
       const body = [
         entry.text,
         entry.ruleSummary ? `Summary in Praetorium’s own words:\n\n${entry.ruleSummary.text}` : null,
+        entry.ruleSummary ? summaryProvenance(entry.ruleSummary) : null,
         upstream.length ? `Rules text upstream:\n${upstream.join('\n')}` : null,
       ]
       return `## ${entry.title}\n\n${body.filter(Boolean).join('\n\n')}`
