@@ -7,6 +7,7 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { VsLoaded } from './vsLoaded'
 import { type ImportVsMaps, vsModels, vsWarlordOf } from './importedVsPicks'
+import { carrierGuess } from './carrierGuess'
 import type { UnplacedChoice } from './importMismatch'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
@@ -122,7 +123,8 @@ function mappedSelections(entry: LegacyOptions[string], entryNames: BsDataNames[
 /**
  * The one fewest set of selections giving a unit `delta` from its defaults that VS Data's checker accepts, or where none
  * is accepted, the one set a size larger; a tie goes to the set placing each piece on the model the list prints it under
- * (`under`). Undefined where none is accepted, a tie stays or the search was cut short.
+ * (`under`), and then to a reviewed unit's guessed carrier for an item printed under no model, with the guess. Undefined
+ * where none is accepted, a tie stays or the search was cut short.
  */
 function fewestSelections(
   definitions: VsDataDefinitions,
@@ -158,7 +160,11 @@ function fewestSelections(
     // A capped search may have left out an answer as good as the ones it kept.
     if (cut) return undefined
     const kept = accepted.size > 1 ? [...accepted.values()].filter(placed) : [...accepted.values()]
-    return kept.length > 1 ? alikeFirst(definitions, read.unit, read.models, defaults, kept) : kept[0]
+    if (kept.length < 2) return kept[0] && { selections: kept[0] }
+    const alike = alikeFirst(definitions, read.unit, read.models, defaults, kept)
+    if (alike) return { selections: alike }
+    const each = kept.map((selections) => vsByKind(definitions, read.unit, read.models, joined(defaults, selections)))
+    return carrierGuess(definitions, read.unit, read.models, kept, each, under)
   }
   return undefined
 }
@@ -350,7 +356,8 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   // A model printed by its loadout states that wargear only through the map, so only the map reads it.
   if (mapListed && !byMap) return undefined
   if (byMap) allegiance ??= byMap.allegiance
-  const chosen = byMap?.selections ?? fewestSelections(definitions, read, defaults, delta, moves, valid, under)
+  const fewest = byMap ? undefined : fewestSelections(definitions, read, defaults, delta, moves, valid, under)
+  const chosen = byMap?.selections ?? fewest?.selections
   if (!chosen) return undefined
 
   const options: VsPick['options'] = {}
@@ -367,6 +374,7 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
     ...(enhancement ? { enhancement } : {}),
     ...(allegiance ? { allegiance } : {}),
     ...(warlordModel ? { warlord: warlordModel } : {}),
+    ...(fewest?.guessed ? { carrierGuessed: fewest.guessed } : {}),
   }
   // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments.
   const faction = loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? ''
