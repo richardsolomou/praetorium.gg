@@ -149,6 +149,26 @@ it('counts each weapon a bundle holds, as a tank with a flamer and a pair of fla
   expect(viewedWeapons(unit, profiles, profiles).ranged.map((profile) => profile.count)).toEqual([3])
 })
 
+it('leaves out a default its card replaced though the equipped profiles still hold it', () => {
+  // A VS pick whose choices can't arm its catalogue tree equips the tree's default loadout.
+  const tempestor: LoadoutModel = {
+    name: 'Tempestor Aquilon',
+    fixed: [{ name: 'Sentry flamer', count: 0 }],
+    members: [{ id: 'tempestor', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'sentry', optionId: 'volley-gun', name: 'Sentry hot‐shot volley gun' }],
+  }
+  const unit = {
+    models: [tempestor],
+    choices: [{ ...choice([option('volley-gun', 1, 1)], 1, true), key: 'sentry' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const flamer = weapon('Sentry flamer', 'Ranged Weapons')
+
+  expect(
+    viewedWeapons(unit, [flamer, weapon('Sentry hot-shot volley gun', 'Ranged Weapons')], [flamer]).ranged.map(({ name }) => name),
+  ).toEqual(['Sentry hot-shot volley gun'])
+})
+
 describe('a choice labelled with its place on the model', () => {
   const read = (picked: VsRosterUnit, models: number) => {
     const unit = {
