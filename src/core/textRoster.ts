@@ -12,8 +12,11 @@ export type TextRoster = {
   defaultLoadouts?: boolean
   /** The official app's data version the export was made from, as its footer's "Data Version: v995". */
   dataVersion?: number
-  /** Whose names the list spells its wargear in: the official app's, as a list dated by its data version or Praetorium's does, else unknown. */
-  spelling?: 'app'
+  /**
+   * Whose names the list spells its wargear in: the official app's, as a list dated by its data version or Praetorium's
+   * does; BSData's, as NewRecruit's does; else unknown.
+   */
+  spelling?: 'app' | 'newrecruit'
   unread?: string[]
   units: TextRosterUnit[]
 }
@@ -25,6 +28,8 @@ export type TextRosterUnit = {
   leading: string | null
   leader?: string | null
   models?: number | null
+  /** The points the list prints for the unit. */
+  points?: number
   /** The list prints no size, which means the datasheet's own rather than one read from its wargear. */
   defaultSize?: boolean
   entry?: number
