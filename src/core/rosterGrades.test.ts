@@ -98,7 +98,7 @@ describe('rosterGrades', () => {
       { entry: 1, name: 'Immortals' },
       { entry: 2, name: 'Reanimator' },
     ]
-    expect(rosterGrades([graded], 2000, 'no-such-faction', null, priced).notGraded).toEqual([{ entry: 2, name: 'Reanimator' }])
+    expect(rosterGrades([graded], 2000, 'no-such-faction', { entries: priced }).notGraded).toEqual([{ entry: 2, name: 'Reanimator' }])
   })
 
   it('does not treat conditional movement as guaranteed charge reach', () => {
@@ -262,4 +262,44 @@ describe('placement', () => {
         { measures: { vehicle: spread(1, 3) } },
       ).measures.vehicle,
     ).toBeCloseTo(40))
+})
+
+describe('what each unit is credited with', () => {
+  const jobs = (overrides: Partial<GradedUnit>) => grade([unit(overrides)], 2000).units[0]!.jobs
+
+  it('credits a unit that takes a fifth of a target with helping against it, short of the half that names it', () =>
+    expect(
+      jobs({ objectiveControl: 2, move: 5, removes: { horde: 0.42, elite: 0.19, vehicle: 0.6, heavyVehicle: 0.2, monster: 0 } }),
+    ).toEqual(['Kill vehicles', 'Helps with 20 Termagants', 'Helps with a Leman Russ Battle Tank']))
+
+  it('credits deep strike, infiltrating and scouting as deployment jobs', () =>
+    expect(jobs({ deepStrike: true, infiltrators: true, scouts: 6, removes: {} })).toEqual(
+      expect.arrayContaining(['Deep strike', 'Infiltrate', 'Scout 6″']),
+    ))
+
+  it('credits a unit more likely than not to charge across the gap by round two', () => {
+    expect(jobs({ move: 12, removes: {} })).toContain('Charge by round two')
+    expect(jobs({ move: 5, removes: {} })).not.toContain('Charge by round two')
+  })
+
+  it('gives each unit its share of each target, to two places', () =>
+    expect(grade([unit({ removes: { horde: 0.41666, elite: null } })], 2000).units[0]!.shares).toEqual({ horde: 0.42, elite: null }))
+
+  it('gives its damage against each target and the volleys it takes to remove, per 100 points', () =>
+    expect(grade([unit({ points: 80, removes: { vehicle: 0.44 }, volleyLoss: 0.5 })], 2000).units[0]!.per100Points).toEqual({
+      removes: { vehicle: 0.55 },
+      volleysToRemove: 2.5,
+    }))
+
+  it("gives the share of a unit's wounds a volley takes with and without each unit attached to it", () =>
+    expect(
+      grade([unit({ volleyLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, volleyLoss: 0.3 }] })], 2000).units[0]!
+        .attached,
+    ).toEqual([{ name: 'Overlord', targets: [], volley: { with: 0.2, without: 0.3 } }]))
+
+  it('shows the disposition the list was built for and says mission fit is not scored', () =>
+    expect(rosterGrades([unit()], 2000, 'no-such-faction', { disposition: 'Purge the Foe' }).disposition).toEqual({
+      name: 'Purge the Foe',
+      missionFit: 'not scored',
+    }))
 })
