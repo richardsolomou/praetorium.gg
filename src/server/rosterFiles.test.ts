@@ -3400,7 +3400,7 @@ Exported with BattleBase`,
   })
 })
 
-it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no Burna the list does not print', () => {
+it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no special weapon the list does not print', () => {
   // The datasheet fields 18 Boys and 2 Nobs at 20 models, as BSData's does, so the 19th Boy's choppa and slugga are left
   // over, and every special weapon Boy also carries both.
   const one = (id: string, name: string) => ({
@@ -3495,7 +3495,8 @@ it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no Burna the list does no
 Created with newrecruit.eu v36.47`
   const [pick] = importRosterFile({ file }, orks).units
   const built = buildUnit(pick!.entryId, orks.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
-  expect(wargearOf(built.selection, orks.index).map((piece) => piece.name)).not.toContain('Burna')
+  const special = new Set(['Big shoota', 'Rokkit launcha', 'Burna'])
+  expect(wargearOf(built.selection, orks.index).filter((piece) => special.has(piece.name))).toEqual([])
 })
 
 it('attaches a group listed without its bodyguard to the one unit its others can join', () => {
