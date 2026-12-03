@@ -288,7 +288,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
 
 /**
  * The places of the weapons a model on a card of its own starts with, as its card shows them. A stack standing in a box
- * none of whose choices is taken is in the place of each open choice there whose one answer replaces all of it, and only
+ * none of whose choices is taken, and that no answer taken elsewhere also replaced, is in the place of each open choice there whose one answer replaces all of it, and only
  * where every such choice has a label. A copy outside any box, or a stack no one answer can replace, as a Malcador's
  * seven heavy bolters, has none.
  */
@@ -305,6 +305,9 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
       )
       .map((name) => wargearKey(name)),
   )
+  const replacedByTaken = choices
+    .filter((choice) => choice.options.some((option) => option.count > 0))
+    .flatMap((choice) => (choice.replaces ?? []).map((gone) => gone.name))
   // `null` marks a weapon a stack of which has no place.
   const places = new Map<string, string[] | null>()
   for (const entry of card) {
@@ -320,8 +323,11 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
           const gone = choice.replaces?.find((one) => sameWargear(one.name, piece))
           return gone && standing.count <= (pieces.length > 1 ? 1 : gone.count)
         })
-      // A box where any answer is taken places nothing it holds: pressing another of its choices may put that answer back.
-      const taken = entry.box.groups.some(({ choice }) => choice.options.some((option) => option.count > 0))
+      // A box where any answer is taken places nothing it holds, nor does any box for a weapon a taken answer elsewhere also
+      // replaced: pressing its choice may first put that answer back.
+      const taken =
+        entry.box.groups.some(({ choice }) => choice.options.some((option) => option.count > 0)) ||
+        pieces.some((piece) => replacedByTaken.some((name) => sameWargear(name, piece)))
       const placing = taken ? [] : entry.box.groups.filter(covers)
       const named =
         placing.length && placing.every(({ choice }) => choice.slotLabel) ? placing.map(({ choice }) => choice.slotLabel!) : null

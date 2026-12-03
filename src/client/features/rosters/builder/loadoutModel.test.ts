@@ -389,6 +389,43 @@ describe('a choice labelled with its place on the model', () => {
     ).toBeUndefined()
   })
 
+  it('says no place before a default weapon a swap taken in another box also replaced', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(hull, 1)
+    // The taken hull swap replaced a cannon and the rifle together; a turret swap for the other cannon is untaken.
+    const turret = {
+      ...unit.choices.find((one) => one.key === 'host.tank.hull')!,
+      key: 'host.tank.turret',
+      slotLabel: 'Turret',
+      chosen: '',
+      options: unit.choices.find((one) => one.key === 'host.tank.hull')!.options.map((offered) => ({ ...offered, count: 0 })),
+    }
+    const choices = [
+      ...unit.choices.map((one) =>
+        one.key === 'host.tank.hull'
+          ? {
+              ...one,
+              replaces: [
+                { name: 'Cannon', count: 1, points: 0 },
+                { name: 'Rifle', count: 1, points: 0 },
+              ],
+            }
+          : one,
+      ),
+      turret,
+    ]
+    const models = unit.models.map((model) => ({
+      ...model,
+      fixed: [
+        { name: 'Cannon', count: 1 },
+        { name: 'Rifle', count: 0 },
+      ],
+      rows: [...model.rows, ...turret.options.map((offered) => ({ name: offered.name, choiceKey: turret.key, optionId: offered.id }))],
+    }))
+
+    expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon', 'Flamer')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
