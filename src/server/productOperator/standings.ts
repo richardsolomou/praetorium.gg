@@ -52,7 +52,7 @@ export function withStandings<B extends ProductBase>(Base: B) {
     }
 
     async saveRatingSteps(input: { holder: string; from: number; first: boolean; steps: StandingStep[] }) {
-      return this.reply('save_rating_steps', [JSON.stringify(input)], z.literal(true))
+      return this.read('save_rating_steps', [JSON.stringify(input)], z.literal(true))
     }
 
     async finishStandingsRefresh(input: {
@@ -66,7 +66,7 @@ export function withStandings<B extends ProductBase>(Base: B) {
       changed: boolean
     }) {
       const { holder, cursor, seen, results, ratings, replayed, replays, changed } = input
-      return this.reply('finish_standings_refresh', [holder, cursor, seen, results, ratings, replayed, replays, changed], z.string())
+      return this.read('finish_standings_refresh', [holder, cursor, seen, results, ratings, replayed, replays, changed], z.string())
     }
 
     async leaderboard(activeSince: number, limit: number) {

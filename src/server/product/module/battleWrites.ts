@@ -25,7 +25,7 @@ import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS } from '../../../core/collection'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
-import { operatorTx, SenderError, spacetime, t, type Context, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   battleData,
@@ -117,56 +117,52 @@ export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
 }
 
 /** Public groups and every group a player owns, belongs to, or has asked to join, their own first. */
-export const groupsVisibleTo = spacetime.procedure({ userId: t.string(), limit: t.u32() }, t.string(), (ctx, { userId, limit }) =>
-  operatorTx(ctx, async (tx) => {
-    if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
-    const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
-    const groups = []
-    let scanned = 0
-    for (const group of await tx.db.groups.iter()) {
-      if (++scanned > 100_000) throw new SenderError('Group list is too large')
-      if (group.visibility === 'public' || own.has(group.id)) groups.push(group)
-    }
-    groups.sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)) || Number(b.createdAt - a.createdAt))
-    const listed = []
-    for (const group of groups.slice(0, limit)) {
-      const members = await groupMemberRows(tx, group)
-      const ownMember = own.get(group.id)
-      listed.push({
-        group,
-        adminIds: members.filter((member) => member.role === 'admin').map((member) => member.userId),
-        memberCount: members.filter((member) => member.status === 'accepted').length,
-        ...(await groupActivity(tx, group.id)),
-        ownMember: ownMember ? { status: ownMember.status, role: ownMember.role } : null,
-      })
-    }
-    return productJson(listed)
-  }),
-)
+export const groupsVisibleTo = procedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
+  if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
+  const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
+  const groups = []
+  let scanned = 0
+  for (const group of await tx.db.groups.iter()) {
+    if (++scanned > 100_000) throw new SenderError('Group list is too large')
+    if (group.visibility === 'public' || own.has(group.id)) groups.push(group)
+  }
+  groups.sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)) || Number(b.createdAt - a.createdAt))
+  const listed = []
+  for (const group of groups.slice(0, limit)) {
+    const members = await groupMemberRows(tx, group)
+    const ownMember = own.get(group.id)
+    listed.push({
+      group,
+      adminIds: members.filter((member) => member.role === 'admin').map((member) => member.userId),
+      memberCount: members.filter((member) => member.status === 'accepted').length,
+      ...(await groupActivity(tx, group.id)),
+      ownMember: ownMember ? { status: ownMember.status, role: ownMember.role } : null,
+    })
+  }
+  return listed
+})
 
 /** The group a battle counts for, and the groups it could, for its setup. */
-export const battleGroups = spacetime.procedure({ battleId: t.string() }, t.string(), (ctx, { battleId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
-    const summary = (group: RowOf<typeof schema.groups>) => ({
-      id: group.id,
-      token: group.token,
-      name: group.name,
-      visibility: group.visibility,
-    })
-    const currentId = (await tx.db.groupBattles.battleId.find(battleId))?.groupId
-    const current = currentId ? await tx.db.groups.id.find(currentId) : undefined
-    const options = []
-    for (const groupId of await battleGroupIds(tx, (await battleData(tx, battleId)).seats)) {
-      const group = await tx.db.groups.id.find(groupId)
-      if (group) options.push(summary(group))
-    }
-    return productJson({
-      current: current ? summary(current) : null,
-      options,
-    })
-  }),
-)
+export const battleGroups = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+  if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
+  const summary = (group: RowOf<typeof schema.groups>) => ({
+    id: group.id,
+    token: group.token,
+    name: group.name,
+    visibility: group.visibility,
+  })
+  const currentId = (await tx.db.groupBattles.battleId.find(battleId))?.groupId
+  const current = currentId ? await tx.db.groups.id.find(currentId) : undefined
+  const options = []
+  for (const groupId of await battleGroupIds(tx, (await battleData(tx, battleId)).seats)) {
+    const group = await tx.db.groups.id.find(groupId)
+    if (group) options.push(summary(group))
+  }
+  return {
+    current: current ? summary(current) : null,
+    options,
+  }
+})
 
 /** Saved actions replay through the same functions as live calls, so arguments arrive untyped. */
 export const textArg = z.string().max(2_000_000)
@@ -236,7 +232,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
     if (allyIds.length || opponentIds.length || guestNames.length || imported || battle.fixtureKey !== undefined)
       throw new SenderError('Invalid battle seats')
     const untouched = await untouchedDraft(tx, userId, initialCommands)
-    if (untouched) return productJson(await battleData(tx, untouched))
+    if (untouched) return await battleData(tx, untouched)
   }
   const seats: BattleSeat[] = [
     { id: userId, side: 0 },
@@ -276,7 +272,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
     // An opponent who proved the source account is theirs plays their own seat from the start.
     const linked = (await tx.db.externalAccounts.key.find(opponent!))?.userId
     if (linked && linked !== userId) await seatExternalPlayer(tx, opponent!, linked, id)
-    return productJson(await battleData(tx, id))
+    return await battleData(tx, id)
   }
   const opened = battle.fixtureKey === undefined ? undefined : await openFixture(tx, battle.fixtureKey, battle)
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
@@ -305,7 +301,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
     await fixClock(tx, id, league.clockLimitMinutes ?? null, userId)
     await touchGroup(tx, league.groupId)
   }
-  return productJson(await battleData(tx, id))
+  return await battleData(tx, id)
 }
 
 export async function removeBattleIn(tx: Context, args: unknown[]) {
@@ -374,16 +370,16 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   const [payload] = z.tuple([textArg]).parse(args)
   const input = decodePayload(seatPlayer, payload, 'Invalid seat')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-  if (!(await tx.db.battles.id.find(input.battleId))) return productJson('missing')
+  if (!(await tx.db.battles.id.find(input.battleId))) return 'missing'
   if (input.by === input.userId) {
     const invite = await tx.db.battleInvites.battleId.find(input.battleId)
-    if (!invite || invite.invite !== input.invite) return productJson('missing')
+    if (!invite || invite.invite !== input.invite) return 'missing'
   } else if ((await battleOpener(tx, input.battleId)) !== input.by || !(await tx.db.practiceOpponents.userId.find(input.userId)))
-    return productJson('not-yours')
+    return 'not-yours'
   const { seats, state } = await battleState(tx, input.battleId)
-  if (seats.some((seat) => seat.id === input.userId)) return productJson('seated')
-  if (state.status !== 'setup') return productJson('started')
-  if (!openPlaces(state)[input.side]) return productJson('full')
+  if (seats.some((seat) => seat.id === input.userId)) return 'seated'
+  if (state.status !== 'setup') return 'started'
+  if (!openPlaces(state)[input.side]) return 'full'
   await tx.db.battleUsers.insert({
     key: JSON.stringify([input.battleId, input.userId]),
     battleId: input.battleId,
@@ -400,7 +396,7 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   await resolveBattleNotices(tx, input.battleId, [input.userId])
   await touchBattle(tx, input.battleId)
   await settleDraft(tx, input.battleId)
-  return productJson('joined')
+  return 'joined'
 }
 
 /**
@@ -430,14 +426,13 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
 /** The battle's link, made the first time a seated player shares it, with any friend they invite through it. */
 export async function battleInviteIn(tx: Context, args: unknown[]) {
   const [battleId, by, invite, inviteeId] = z.tuple([textArg, textArg, textArg, textArg.optional()]).parse(args)
-  if (!(await seatedAccount(tx, battleId, by)) || !validId(invite) || (inviteeId !== undefined && !validId(inviteeId)))
-    return productJson(null)
+  if (!(await seatedAccount(tx, battleId, by)) || !validId(invite) || (inviteeId !== undefined && !validId(inviteeId))) return null
   const current = await tx.db.battleInvites.battleId.find(battleId)
   const invitedIds = [...new Set([...(current?.invitedIds ?? []), ...(inviteeId ? [inviteeId] : [])])].slice(-8)
   if (current) await tx.db.battleInvites.battleId.update({ ...current, invitedIds })
   else await tx.db.battleInvites.insert({ battleId, invite, invitedIds })
   await touchBattleSeats(tx, battleId)
-  return productJson({ invite: current?.invite ?? invite, invitedIds })
+  return { invite: current?.invite ?? invite, invitedIds }
 }
 
 /** Retires a battle's link and its invitations, so nobody else can join through them. */
@@ -524,10 +519,10 @@ export async function cancelFriendInviteIn(tx: Context, args: unknown[]) {
 export async function acceptFriendInviteIn(tx: Context, args: unknown[]) {
   const [token, recipientId, now] = z.tuple([textArg, textArg, timestampArg]).parse(args)
   const invite = await tx.db.friendInvites.token.find(token)
-  if (!invite) return productJson('missing')
-  if (invite.inviterId === recipientId) return productJson('self')
+  if (!invite) return 'missing'
+  if (invite.inviterId === recipientId) return 'self'
   const relationship = await friendshipBetween(tx, invite.inviterId, recipientId)
-  if (relationship?.acceptedAt !== undefined) return productJson('already-friends')
+  if (relationship?.acceptedAt !== undefined) return 'already-friends'
   if (relationship) await tx.db.friendships.key.update({ ...relationship, acceptedAt: now })
   else {
     await tx.db.friendships.insert({
@@ -543,7 +538,7 @@ export async function acceptFriendInviteIn(tx: Context, args: unknown[]) {
   await resolveFriendRequests(tx, invite.inviterId, recipientId)
   await touchProduct(tx, invite.inviterId, 'invites')
   await touchPublic(tx, 'invites')
-  return productJson({ inviterId: invite.inviterId })
+  return { inviterId: invite.inviterId }
 }
 
 export async function updateOnboardingIn(tx: Context, args: unknown[]) {
@@ -569,7 +564,7 @@ export async function updateOnboardingIn(tx: Context, args: unknown[]) {
     } else throw new SenderError('Invalid onboarding operation')
   }
   await touchProduct(tx, userId, 'onboarding')
-  return productJson(await onboardingData(tx, userId))
+  return await onboardingData(tx, userId)
 }
 
 export async function migrateCollectionHeart(
@@ -747,7 +742,7 @@ export async function saveRosterFolders(tx: Context, userId: string, folders: Ro
   if (await tx.db.rosterFolders.userId.find(userId)) await tx.db.rosterFolders.userId.update(row)
   else await tx.db.rosterFolders.insert(row)
   await touchProduct(tx, userId, 'settings')
-  return row.folders
+  return folders
 }
 
 /** Applies one folder change to what is saved now, so a change queued offline never replaces another device's folders. */
@@ -781,5 +776,5 @@ export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {
   if (await tx.db.playerDefaults.userId.find(userId)) await tx.db.playerDefaults.userId.update(row)
   else await tx.db.playerDefaults.insert(row)
   await touchProduct(tx, userId, 'settings')
-  return productJson({ rosterVisibility: row.rosterVisibility, battleSize: row.battleSize })
+  return { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize }
 }

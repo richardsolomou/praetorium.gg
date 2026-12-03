@@ -320,8 +320,7 @@ export async function sendRosterConversions(database: AppDatabase, conversions: 
   for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
     const rows = rosterConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
     // A one-off operator run: open tabs pick the converted lists up on their next read rather than live.
-    const response = await callProduct(database, () => {}, 'convert_retired_rosters', [JSON.stringify(rows)])
-    const sent = sentSchema.parse(JSON.parse(z.string().parse(await response.json())))
+    const sent = sentSchema.parse(await callProduct(database, () => {}, 'convert_retired_rosters', [JSON.stringify(rows)]))
     totals.converted += sent.converted
     totals.skipped += sent.skipped
   }

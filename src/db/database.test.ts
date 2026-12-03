@@ -1,6 +1,6 @@
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import { readFile } from 'node:fs/promises'
-import { afterAll, expect, it, vi } from 'vitest'
+import { afterAll, expect, it } from 'vitest'
 import { connect, databaseUrl } from './database'
 import * as authSchema from './authSchema'
 import * as oauthSchema from './oauthSchema'
@@ -40,12 +40,6 @@ it('parses bigint columns as numbers', () => {
 
 it('parses numeric columns as numbers', () => {
   expect(options.parsers[1700]?.('1.5')).toBe(1.5)
-})
-
-it('keeps server notices out of the log', () => {
-  const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
-  options.onnotice({ severity: 'NOTICE', message: 'schema "drizzle" already exists, skipping' })
-  expect(log).not.toHaveBeenCalled()
 })
 
 it('has a migration for every schema change', async () => {

@@ -26,7 +26,7 @@ function runOverSsh(host: string, webService: string, script: string) {
 /** Reads every saved roster in the production web container, through its own `DATABASE_URL`. */
 export const productionRosterReader = String.raw`
 const env = process.env;
-const sql = require('postgres')(env.DATABASE_URL, { max: 1, onnotice: () => {} });
+const sql = require('postgres').default(env.DATABASE_URL, { max: 1, onnotice: false });
 (async () => {
   const rows = await sql.unsafe('SELECT * FROM rosters ORDER BY user_id, created_at DESC LIMIT 10001');
   if (rows.length > 10000) throw new Error('Production roster count exceeds export limit');
@@ -80,7 +80,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const env = process.env;
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const sql = require('postgres')(env.DATABASE_URL, { max: 1, onnotice: () => {} });
+const sql = require('postgres').default(env.DATABASE_URL, { max: 1, onnotice: false });
 const canonical = value => JSON.stringify(value, (key, held) =>
   held && typeof held === 'object' && !Array.isArray(held) ? Object.fromEntries(Object.entries(held).sort(([one], [other]) => one < other ? -1 : 1)) : held);
 const same = (one, other) => canonical(one) === canonical(other);

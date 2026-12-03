@@ -31,7 +31,7 @@ import {
 } from '../../../core/reminders'
 import { isGuestSeat } from '../../../core/newBattle'
 import { UNIT_LOADOUTS_MAX, unitLoadoutNameSchema, unitLoadoutSchema } from '../../../core/unitLoadouts'
-import { operatorTx, SenderError, spacetime, t, type Context } from '../runtime'
+import { SenderError, t, type Context, procedure } from '../runtime'
 import {
   addFavouriteDatasheetIn,
   addFavouriteDetachmentIn,
@@ -49,7 +49,6 @@ import {
   namedHost,
   nextVersion,
   nowMs,
-  productJson,
   recentMatchupsOf,
   recheckAchievements,
   rememberMatchupIn,
@@ -67,81 +66,65 @@ import {
   type GroupRow,
 } from '.'
 
-export const favouriteFactionsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(
-      (await tx.db.favouriteFactions.userId.filter(userId)).map(({ userId: ownerId, catalogueId, at }) => ({
-        userId: ownerId,
-        catalogueId,
-        at,
-      })),
-    )
-  }),
-)
+export const favouriteFactionsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.favouriteFactions.userId.filter(userId)).map(({ userId: ownerId, catalogueId, at }) => ({
+    userId: ownerId,
+    catalogueId,
+    at,
+  }))
+})
 
-export const favouriteDatasheetsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    await moveHeartsToFavourites(tx, userId)
-    return productJson(
-      (await tx.db.favouriteDatasheets.userId.filter(userId)).map(({ userId: ownerId, entryId, at }) => ({
-        userId: ownerId,
-        entryId,
-        at,
-      })),
-    )
-  }),
-)
+export const favouriteDatasheetsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  await moveHeartsToFavourites(tx, userId)
+  return (await tx.db.favouriteDatasheets.userId.filter(userId)).map(({ userId: ownerId, entryId, at }) => ({
+    userId: ownerId,
+    entryId,
+    at,
+  }))
+})
 
-export const addFavouriteDatasheet = spacetime.reducer({ userId: t.string(), entryId: t.string(), at: t.u64() }, async (ctx, input) => {
+export const addFavouriteDatasheet = procedure({ userId: t.string(), entryId: t.string(), at: t.u64() }, async (ctx, input) => {
   await addFavouriteDatasheetIn(ctx, [input.userId, input.entryId, input.at])
 })
 
-export const removeFavouriteDatasheet = spacetime.reducer({ userId: t.string(), entryId: t.string() }, async (ctx, input) => {
+export const removeFavouriteDatasheet = procedure({ userId: t.string(), entryId: t.string() }, async (ctx, input) => {
   await removeFavouriteDatasheetIn(ctx, [input.userId, input.entryId])
 })
 
-export const recentMatchupsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(
-      (await recentMatchupsOf(tx, userId)).map(({ shared, attacker, defender, at }) => ({ shared, attacker, defender, at })),
-    )
-  }),
-)
+export const recentMatchupsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await recentMatchupsOf(tx, userId)).map(({ shared, attacker, defender, at }) => ({ shared, attacker, defender, at }))
+})
 
-export const rememberMatchup = spacetime.reducer(
+export const rememberMatchup = procedure(
   { userId: t.string(), pairing: t.string(), shared: t.string(), attacker: t.string(), defender: t.string(), at: t.u64() },
   async (ctx, input) => {
     await rememberMatchupIn(ctx, [input.userId, input.pairing, input.shared, input.attacker, input.defender, input.at])
   },
 )
 
-export const forgetMatchup = spacetime.reducer({ userId: t.string(), pairing: t.string() }, async (ctx, input) => {
+export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, async (ctx, input) => {
   await forgetMatchupIn(ctx, [input.userId, input.pairing])
 })
 
-export const abilityRemindersByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(
-      (await tx.db.abilityReminders.userId.filter(userId))
-        .toSorted((left, right) => left.key.localeCompare(right.key))
-        .map((row) => JSON.parse(row.reminder) as unknown),
-    )
-  }),
-)
+export const abilityRemindersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.abilityReminders.userId.filter(userId))
+    .toSorted((left, right) => left.key.localeCompare(right.key))
+    .map((row) => JSON.parse(row.reminder) as unknown)
+})
 
 /** `full` changes nothing; replacing an alert the player already has never counts against the limit. */
-export const saveAbilityReminder = spacetime.procedure({ userId: t.string(), payload: t.string(), at: t.u64() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, (tx) => saveAbilityReminderIn(tx, [input.userId, input.payload, input.at])),
+export const saveAbilityReminder = procedure({ userId: t.string(), payload: t.string(), at: t.u64() }, (tx, input) =>
+  saveAbilityReminderIn(tx, [input.userId, input.payload, input.at]),
 )
 
-export const deleteAbilityReminder = spacetime.reducer({ userId: t.string(), key: t.string() }, async (ctx, input) => {
+export const deleteAbilityReminder = procedure({ userId: t.string(), key: t.string() }, async (ctx, input) => {
   await deleteAbilityReminderIn(ctx, [input.userId, input.key])
 })
 
 export async function saveAbilityReminderIn(tx: Context, args: unknown[]) {
   const [userId, payload, at] = z.tuple([idInput, z.string().max(20_000), timestampArg]).parse(args)
   const reminder = decodePayload(abilityReminderSchema.strict(), payload, 'Invalid reminder')
-  return productJson((await writeAbilityReminder(tx, userId, reminder, at)) ? 'saved' : 'full')
+  return (await writeAbilityReminder(tx, userId, reminder, at)) ? 'saved' : 'full'
 }
 
 export async function deleteAbilityReminderIn(tx: Context, args: unknown[]) {
@@ -203,187 +186,158 @@ export async function adoptRosterReminders(
   return JSON.stringify(left.length ? { ...rest, reminders: left } : rest)
 }
 
-export const addFavouriteFaction = spacetime.reducer({ userId: t.string(), catalogueId: t.string(), at: t.u64() }, async (ctx, input) => {
+export const addFavouriteFaction = procedure({ userId: t.string(), catalogueId: t.string(), at: t.u64() }, async (ctx, input) => {
   await addFavouriteFactionIn(ctx, [input.userId, input.catalogueId, input.at])
 })
 
-export const removeFavouriteFaction = spacetime.reducer({ userId: t.string(), catalogueId: t.string() }, async (ctx, input) => {
+export const removeFavouriteFaction = procedure({ userId: t.string(), catalogueId: t.string() }, async (ctx, input) => {
   await removeFavouriteFactionIn(ctx, [input.userId, input.catalogueId])
 })
 
-export const unitLoadoutsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(
-      (await tx.db.unitLoadouts.userId.filter(userId))
-        .toSorted((left, right) => Number(right.createdAt - left.createdAt) || left.id.localeCompare(right.id))
-        .map(({ id, name, catalogueId, pick, joined, createdAt }) => ({
-          id,
-          name,
-          catalogueId,
-          pick: JSON.parse(pick) as unknown,
-          ...(joined ? { joined: JSON.parse(joined) as unknown } : {}),
-          createdAt,
-        })),
-    )
-  }),
-)
+export const unitLoadoutsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.unitLoadouts.userId.filter(userId))
+    .toSorted((left, right) => Number(right.createdAt - left.createdAt) || left.id.localeCompare(right.id))
+    .map(({ id, name, catalogueId, pick, joined, createdAt }) => ({
+      id,
+      name,
+      catalogueId,
+      pick: JSON.parse(pick) as unknown,
+      ...(joined ? { joined: JSON.parse(joined) as unknown } : {}),
+      createdAt,
+    }))
+})
 
 /** `saved` also answers a retried save; `full` and `refused` change nothing. */
-export const saveUnitLoadout = spacetime.procedure(
+export const saveUnitLoadout = procedure(
   { id: t.string(), userId: t.string(), payload: t.string(), at: t.u64() },
-  t.string(),
-  (ctx, { id, userId, payload, at }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(id) || !validId(userId)) throw new SenderError('Invalid loadout')
-      const loadout = decodePayload(unitLoadoutSchema.strict(), payload, 'Invalid loadout')
-      const current = await tx.db.unitLoadouts.id.find(id)
-      if (current) return current.userId === userId ? 'saved' : 'refused'
-      if ((await tx.db.unitLoadouts.userId.filter(userId)).length >= UNIT_LOADOUTS_MAX) return 'full'
-      await tx.db.unitLoadouts.insert({
-        id,
-        userId,
-        name: loadout.name,
-        catalogueId: loadout.catalogueId,
-        pick: JSON.stringify(loadout.pick),
-        createdAt: at,
-        joined: loadout.joined && JSON.stringify(loadout.joined),
-      })
-      await touchProduct(tx, userId, 'rosters')
-      return 'saved'
-    }),
+  async (tx, { id, userId, payload, at }) => {
+    if (!validId(id) || !validId(userId)) throw new SenderError('Invalid loadout')
+    const loadout = decodePayload(unitLoadoutSchema.strict(), payload, 'Invalid loadout')
+    const current = await tx.db.unitLoadouts.id.find(id)
+    if (current) return current.userId === userId ? 'saved' : 'refused'
+    if ((await tx.db.unitLoadouts.userId.filter(userId)).length >= UNIT_LOADOUTS_MAX) return 'full'
+    await tx.db.unitLoadouts.insert({
+      id,
+      userId,
+      name: loadout.name,
+      catalogueId: loadout.catalogueId,
+      pick: JSON.stringify(loadout.pick),
+      createdAt: at,
+      joined: loadout.joined && JSON.stringify(loadout.joined),
+    })
+    await touchProduct(tx, userId, 'rosters')
+    return 'saved'
+  },
 )
 
 /** Only the name changes, so rosters and searches keep finding the same loadout. */
-export const renameUnitLoadout = spacetime.procedure({ id: t.string(), userId: t.string(), name: t.string() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const name = unitLoadoutNameSchema.safeParse(input.name)
-    if (!name.success) throw new SenderError('Invalid loadout')
-    const current = await tx.db.unitLoadouts.id.find(input.id)
-    if (current?.userId !== input.userId) return false
-    await tx.db.unitLoadouts.id.update({ ...current, name: name.data })
-    await touchProduct(tx, input.userId, 'rosters')
-    return true
-  }),
-)
+export const renameUnitLoadout = procedure({ id: t.string(), userId: t.string(), name: t.string() }, async (tx, input) => {
+  const name = unitLoadoutNameSchema.safeParse(input.name)
+  if (!name.success) throw new SenderError('Invalid loadout')
+  const current = await tx.db.unitLoadouts.id.find(input.id)
+  if (current?.userId !== input.userId) return false
+  await tx.db.unitLoadouts.id.update({ ...current, name: name.data })
+  await touchProduct(tx, input.userId, 'rosters')
+  return true
+})
 
-export const deleteUnitLoadout = spacetime.procedure({ id: t.string(), userId: t.string() }, t.bool(), (ctx, { id, userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if ((await tx.db.unitLoadouts.id.find(id))?.userId !== userId) return false
-    await tx.db.unitLoadouts.id.delete(id)
-    await touchProduct(tx, userId, 'rosters')
-    return true
-  }),
-)
+export const deleteUnitLoadout = procedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+  if ((await tx.db.unitLoadouts.id.find(id))?.userId !== userId) return false
+  await tx.db.unitLoadouts.id.delete(id)
+  await touchProduct(tx, userId, 'rosters')
+  return true
+})
 
-export const favouriteDetachmentsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(
-      (await tx.db.favouriteDetachments.userId.filter(userId)).map(({ userId: ownerId, catalogueId, detachmentId, at }) => ({
-        userId: ownerId,
-        catalogueId,
-        detachmentId,
-        at,
-      })),
-    )
-  }),
-)
+export const favouriteDetachmentsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.favouriteDetachments.userId.filter(userId)).map(({ userId: ownerId, catalogueId, detachmentId, at }) => ({
+    userId: ownerId,
+    catalogueId,
+    detachmentId,
+    at,
+  }))
+})
 
-export const addFavouriteDetachment = spacetime.reducer(
+export const addFavouriteDetachment = procedure(
   { userId: t.string(), catalogueId: t.string(), detachmentId: t.string(), at: t.u64() },
   async (ctx, input) => {
     await addFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId, input.at])
   },
 )
 
-export const removeFavouriteDetachment = spacetime.reducer(
+export const removeFavouriteDetachment = procedure(
   { userId: t.string(), catalogueId: t.string(), detachmentId: t.string() },
   async (ctx, input) => {
     await removeFavouriteDetachmentIn(ctx, [input.userId, input.catalogueId, input.detachmentId])
   },
 )
 
-export const pushEnabled = spacetime.procedure({ userId: t.string() }, t.bool(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return (await tx.db.pushPreferences.userId.find(userId))?.enabled ?? DEFAULT_PUSH_NOTIFICATIONS
-  }),
+export const pushEnabled = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return (await tx.db.pushPreferences.userId.find(userId))?.enabled ?? DEFAULT_PUSH_NOTIFICATIONS
+})
+
+export const setPushEnabled = procedure({ userId: t.string(), enabled: t.bool(), now: t.u64() }, (tx, input) =>
+  setPushEnabledIn(tx, [input.userId, input.enabled, input.now]),
 )
 
-export const setPushEnabled = spacetime.procedure({ userId: t.string(), enabled: t.bool(), now: t.u64() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, (tx) => setPushEnabledIn(tx, [input.userId, input.enabled, input.now])),
+export const playerDefaults = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  const row = await tx.db.playerDefaults.userId.find(userId)
+  return row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS
+})
+
+export const rosterFoldersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  const stored = await tx.db.rosterFolders.userId.find(userId)
+  return stored ? (JSON.parse(stored.folders) as unknown) : NO_ROSTER_FOLDERS
+})
+
+export const changeRosterFolders = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
+  changeRosterFoldersIn(tx, [input.userId, input.change, input.now]),
 )
 
-export const playerDefaults = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.playerDefaults.userId.find(userId)
-    return productJson(row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS)
-  }),
-)
-
-export const rosterFoldersByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => (await tx.db.rosterFolders.userId.find(userId))?.folders ?? productJson(NO_ROSTER_FOLDERS)),
-)
-
-export const changeRosterFolders = spacetime.procedure({ userId: t.string(), change: t.string(), now: t.u64() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, (tx) => changeRosterFoldersIn(tx, [input.userId, input.change, input.now])),
-)
-
-export const setPlayerDefaults = spacetime.procedure(
+export const setPlayerDefaults = procedure(
   { userId: t.string(), rosterVisibility: t.string(), battleSize: t.u32(), now: t.u64() },
-  t.string(),
-  (ctx, input) => operatorTx(ctx, (tx) => setPlayerDefaultsIn(tx, [input.userId, input.rosterVisibility, input.battleSize, input.now])),
+  (tx, input) => setPlayerDefaultsIn(tx, [input.userId, input.rosterVisibility, input.battleSize, input.now]),
 )
 
-export const listFilterPreferences = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) =>
-    productJson(
-      Object.fromEntries((await tx.db.listFilterPreferences.userId.filter(userId)).map((row) => [row.scope, JSON.parse(row.preferences)])),
-    ),
-  ),
+export const listFilterPreferences = procedure({ userId: t.string() }, async (tx, { userId }) =>
+  Object.fromEntries((await tx.db.listFilterPreferences.userId.filter(userId)).map((row) => [row.scope, JSON.parse(row.preferences)])),
 )
 
-export const setListFilterPreferences = spacetime.procedure(
+export const setListFilterPreferences = procedure(
   { userId: t.string(), scope: t.string(), preferences: t.string(), now: t.u64() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (
-        !validId(input.userId) ||
-        !(LIST_FILTER_SCOPES as readonly string[]).includes(input.scope) ||
-        input.preferences.length > LIST_PREFERENCES_MAX_LENGTH
-      )
-        throw new SenderError('Invalid list preferences')
-      const preferences = JSON.stringify(decodePayload(listPreferencesSchema, input.preferences, 'Invalid list preferences'))
-      const id = `${input.userId}:${input.scope}`
-      const row = { id, userId: input.userId, scope: input.scope, preferences, at: input.now }
-      if (await tx.db.listFilterPreferences.id.find(id)) await tx.db.listFilterPreferences.id.update(row)
-      else await tx.db.listFilterPreferences.insert(row)
-      return productJson(true)
-    }),
-)
-
-export const battleChoices = spacetime.procedure({ userId: t.string(), scope: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.battleChoices.key.find(JSON.stringify([input.userId, input.scope]))
-    return productJson(row ? (JSON.parse(row.picks) as unknown) : null)
-  }),
-)
-
-export const setBattleChoices = spacetime.reducer(
-  { userId: t.string(), scope: t.string(), picks: t.string(), at: t.u64() },
-  async (ctx, input) => {
-    const [userId, scope, at] = z.tuple([idInput, battleChoiceScopeSchema, timestampArg]).parse([input.userId, input.scope, input.at])
-    if (input.picks.length > BATTLE_CHOICE_PICKS_MAX_LENGTH) throw new SenderError('Invalid battle choices')
-    const picks = JSON.stringify(decodePayload(battleChoicePicksSchema, input.picks, 'Invalid battle choices'))
-    const key = JSON.stringify([userId, scope])
-    const row = { key, userId, scope, picks, at }
-    if (await ctx.db.battleChoices.key.find(key)) await ctx.db.battleChoices.key.update(row)
-    else await ctx.db.battleChoices.insert(row)
-    const kept = (await ctx.db.battleChoices.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
-    for (const old of kept.slice(BATTLE_CHOICE_SCOPE_LIMIT)) await ctx.db.battleChoices.key.delete(old.key)
+  async (tx, input) => {
+    if (
+      !validId(input.userId) ||
+      !(LIST_FILTER_SCOPES as readonly string[]).includes(input.scope) ||
+      input.preferences.length > LIST_PREFERENCES_MAX_LENGTH
+    )
+      throw new SenderError('Invalid list preferences')
+    const preferences = JSON.stringify(decodePayload(listPreferencesSchema, input.preferences, 'Invalid list preferences'))
+    const id = `${input.userId}:${input.scope}`
+    const row = { id, userId: input.userId, scope: input.scope, preferences, at: input.now }
+    if (await tx.db.listFilterPreferences.id.find(id)) await tx.db.listFilterPreferences.id.update(row)
+    else await tx.db.listFilterPreferences.insert(row)
+    return true
   },
 )
 
-export const registerPushToken = spacetime.reducer(
+export const battleChoices = procedure({ userId: t.string(), scope: t.string() }, async (tx, input) => {
+  const row = await tx.db.battleChoices.key.find(JSON.stringify([input.userId, input.scope]))
+  return row ? (JSON.parse(row.picks) as unknown) : null
+})
+
+export const setBattleChoices = procedure({ userId: t.string(), scope: t.string(), picks: t.string(), at: t.u64() }, async (ctx, input) => {
+  const [userId, scope, at] = z.tuple([idInput, battleChoiceScopeSchema, timestampArg]).parse([input.userId, input.scope, input.at])
+  if (input.picks.length > BATTLE_CHOICE_PICKS_MAX_LENGTH) throw new SenderError('Invalid battle choices')
+  const picks = JSON.stringify(decodePayload(battleChoicePicksSchema, input.picks, 'Invalid battle choices'))
+  const key = JSON.stringify([userId, scope])
+  const row = { key, userId, scope, picks, at }
+  if (await ctx.db.battleChoices.key.find(key)) await ctx.db.battleChoices.key.update(row)
+  else await ctx.db.battleChoices.insert(row)
+  const kept = (await ctx.db.battleChoices.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
+  for (const old of kept.slice(BATTLE_CHOICE_SCOPE_LIMIT)) await ctx.db.battleChoices.key.delete(old.key)
+})
+
+export const registerPushToken = procedure(
   { userId: t.string(), token: t.string(), platform: t.string(), now: t.u64() },
   async (ctx, input) => {
     if (
@@ -415,14 +369,14 @@ export const registerPushToken = spacetime.reducer(
   },
 )
 
-export const unregisterPushToken = spacetime.reducer({ userId: t.string(), token: t.string() }, async (ctx, input) => {
+export const unregisterPushToken = procedure({ userId: t.string(), token: t.string() }, async (ctx, input) => {
   const row = await ctx.db.pushTokens.token.find(input.token)
   if (row?.userId !== input.userId) return
   await ctx.db.pushTokens.token.delete(input.token)
   await recheckAchievements(ctx, input.userId, true)
 })
 
-export const deletePushTokens = spacetime.reducer({ tokens: t.array(t.string()) }, async (ctx, { tokens }) => {
+export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async (ctx, { tokens }) => {
   if (tokens.length > 1_000) throw new SenderError('Too many push devices')
   for (const token of new Set(tokens)) {
     const row = await ctx.db.pushTokens.token.find(token)
@@ -432,39 +386,35 @@ export const deletePushTokens = spacetime.reducer({ tokens: t.array(t.string()) 
   }
 })
 
-export const pushTargets = spacetime.procedure({ userIds: t.array(t.string()) }, t.string(), (ctx, { userIds }) =>
-  operatorTx(ctx, async (tx) => {
-    if (userIds.length > 100) throw new SenderError('Too many notification recipients')
-    const targets: { userId: string; token: string }[] = []
-    for (const userId of new Set(userIds)) {
-      if (await tx.db.practiceOpponents.userId.find(userId)) continue
-      for (const device of await tx.db.pushTokens.userId.filter(userId)) targets.push({ userId, token: device.token })
-    }
-    return productJson(targets)
-  }),
-)
+export const pushTargets = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+  if (userIds.length > 100) throw new SenderError('Too many notification recipients')
+  const targets: { userId: string; token: string }[] = []
+  for (const userId of new Set(userIds)) {
+    if (await tx.db.practiceOpponents.userId.find(userId)) continue
+    for (const device of await tx.db.pushTokens.userId.filter(userId)) targets.push({ userId, token: device.token })
+  }
+  return targets
+})
 
 /**
  * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
  * turned notifications off, and are not a practice opponent.
  */
-export const pushRosters = spacetime.procedure({ after: t.string(), limit: t.u32() }, t.string(), (ctx, { after, limit }) =>
-  operatorTx(ctx, async (tx) => {
-    if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
-    const userIds: string[] = []
-    for (const userId of new Set((await tx.db.pushTokens.iter()).map((device) => device.userId))) {
-      if (!(userId > after)) continue
-      if (await tx.db.practiceOpponents.userId.find(userId)) continue
-      if (!((await tx.db.pushPreferences.userId.find(userId))?.enabled ?? DEFAULT_PUSH_NOTIFICATIONS)) continue
-      userIds.push(userId)
-    }
-    userIds.sort()
-    const page = userIds.slice(0, limit)
-    const rosters = []
-    for (const userId of page) rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
-    return productJson({ rosters, next: userIds.length > limit ? page.at(-1)! : null })
-  }),
-)
+export const pushRosters = procedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
+  if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
+  const userIds: string[] = []
+  for (const userId of new Set((await tx.db.pushTokens.iter()).map((device) => device.userId))) {
+    if (!(userId > after)) continue
+    if (await tx.db.practiceOpponents.userId.find(userId)) continue
+    if (!((await tx.db.pushPreferences.userId.find(userId))?.enabled ?? DEFAULT_PUSH_NOTIFICATIONS)) continue
+    userIds.push(userId)
+  }
+  userIds.sort()
+  const page = userIds.slice(0, limit)
+  const rosters = []
+  for (const userId of page) rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
+  return { rosters, next: userIds.length > limit ? page.at(-1)! : null }
+})
 
 /** Whether `revision` is the newest that priced lists, recording it as such when it has never priced any. */
 export async function newestPointsRevision(ctx: Context, revision: string) {
@@ -484,26 +434,24 @@ export async function newestPointsRevision(ctx: Context, revision: string) {
  * same update is compared, and its notice sent, at most once. A revision a newer one has replaced, as after a rollback
  * or on a server a deploy is retiring, changes nothing, so its players never hear the update reversed and then again.
  */
-export const replaceRosterPointsMarks = spacetime.procedure({ revision: t.string(), marks: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')
-    const marks = decodePayload(rosterPointsMarksSchema, input.marks, 'Invalid points marks')
-    if (!(await newestPointsRevision(tx, input.revision))) return productJson([])
-    const previous = []
-    for (const mark of marks) {
-      const roster = await tx.db.rosters.id.find(mark.rosterId)
-      // A list archived or edited since the run read it is left for the next run, which reads it as it is now.
-      if (roster?.userId !== mark.userId || roster.updatedAt !== BigInt(mark.updatedAt)) continue
-      const current = await tx.db.rosterPointsMarks.rosterId.find(mark.rosterId)
-      const row = { ...mark, revision: input.revision, updatedAt: BigInt(mark.updatedAt) }
-      if (current) {
-        previous.push(current)
-        await tx.db.rosterPointsMarks.rosterId.update(row)
-      } else await tx.db.rosterPointsMarks.insert(row)
-    }
-    return productJson(previous)
-  }),
-)
+export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks: t.string() }, async (tx, input) => {
+  if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')
+  const marks = decodePayload(rosterPointsMarksSchema, input.marks, 'Invalid points marks')
+  if (!(await newestPointsRevision(tx, input.revision))) return []
+  const previous = []
+  for (const mark of marks) {
+    const roster = await tx.db.rosters.id.find(mark.rosterId)
+    // A list archived or edited since the run read it is left for the next run, which reads it as it is now.
+    if (roster?.userId !== mark.userId || roster.updatedAt !== BigInt(mark.updatedAt)) continue
+    const current = await tx.db.rosterPointsMarks.rosterId.find(mark.rosterId)
+    const row = { ...mark, revision: input.revision, updatedAt: BigInt(mark.updatedAt) }
+    if (current) {
+      previous.push(current)
+      await tx.db.rosterPointsMarks.rosterId.update(row)
+    } else await tx.db.rosterPointsMarks.insert(row)
+  }
+  return previous
+})
 
 /**
  * Writes lists a script moved from a retired rules version to the current one, each with what its notice names. A list
@@ -511,60 +459,56 @@ export const replaceRosterPointsMarks = spacetime.procedure({ revision: t.string
  * converted before, whose notice keeps what its first move changed; a batch commits as one transaction, so one sent again
  * changes nothing.
  */
-export const convertRetiredRosters = spacetime.procedure({ rows: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const rows = decodePayload(rosterConversionsSchema, input.rows, 'Invalid roster conversions')
-    let converted = 0
-    for (const row of rows) {
-      const current = await tx.db.rosters.id.find(row.rosterId)
-      if (current?.userId !== row.userId || current.updatedAt !== BigInt(row.updatedAt)) continue
-      if (await tx.db.rosterConversions.rosterId.find(row.rosterId)) continue
-      const now = nowMs(tx)
-      // A new version also stops the save date reading the plain book ID as the retired rules it was saved under.
-      await tx.db.rosters.id.update({
-        ...current,
-        catalogueId: row.catalogueId,
-        detachmentId: JSON.stringify(row.detachmentIds),
-        borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
-        disposition: row.disposition ?? undefined,
-        picks: row.picks,
-        updatedAt: nextVersion(current, now),
-      })
-      const { record } = row
-      await tx.db.rosterConversions.insert({
-        rosterId: row.rosterId,
-        userId: row.userId,
-        convertedAt: now,
-        pointsBefore: record.pointsBefore,
-        pointsAfter: record.pointsAfter,
-        dispositionBefore: record.dispositionBefore ?? undefined,
-        dispositionAfter: record.dispositionAfter ?? undefined,
-        repick: JSON.stringify(record.repick),
-        points: JSON.stringify(record.points),
-        carried: JSON.stringify(record.carried),
-      })
-      await touchProduct(tx, row.userId, 'rosters')
-      await touchBorrowers(tx, row.rosterId)
-      if (current.visibility !== 'private') await touchPublic(tx, 'rosters')
-      converted++
-    }
-    return productJson({ converted, skipped: rows.length - converted })
-  }),
-)
+export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(rosterConversionsSchema, input.rows, 'Invalid roster conversions')
+  let converted = 0
+  for (const row of rows) {
+    const current = await tx.db.rosters.id.find(row.rosterId)
+    if (current?.userId !== row.userId || current.updatedAt !== BigInt(row.updatedAt)) continue
+    if (await tx.db.rosterConversions.rosterId.find(row.rosterId)) continue
+    const now = nowMs(tx)
+    // A new version also stops the save date reading the plain book ID as the retired rules it was saved under.
+    await tx.db.rosters.id.update({
+      ...current,
+      catalogueId: row.catalogueId,
+      detachmentId: JSON.stringify(row.detachmentIds),
+      borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
+      disposition: row.disposition ?? undefined,
+      picks: row.picks,
+      updatedAt: nextVersion(current, now),
+    })
+    const { record } = row
+    await tx.db.rosterConversions.insert({
+      rosterId: row.rosterId,
+      userId: row.userId,
+      convertedAt: now,
+      pointsBefore: record.pointsBefore,
+      pointsAfter: record.pointsAfter,
+      dispositionBefore: record.dispositionBefore ?? undefined,
+      dispositionAfter: record.dispositionAfter ?? undefined,
+      repick: JSON.stringify(record.repick),
+      points: JSON.stringify(record.points),
+      carried: JSON.stringify(record.carried),
+    })
+    await touchProduct(tx, row.userId, 'rosters')
+    await touchBorrowers(tx, row.rosterId)
+    if (current.visibility !== 'private') await touchPublic(tx, 'rosters')
+    converted++
+  }
+  return { converted, skipped: rows.length - converted }
+})
 
 /** What moving a list from a retired rules version changed, for its owner alone. */
-export const rosterConversionFor = spacetime.procedure({ rosterId: t.string(), userId: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.rosterConversions.rosterId.find(input.rosterId)
-    if (!row || row.userId !== input.userId) return productJson(null)
-    const { rosterId: _rosterId, userId: _userId, repick, points, carried, ...record } = row
-    const parsed = { repick: JSON.parse(repick) as unknown, points: JSON.parse(points) as unknown, carried: JSON.parse(carried) as unknown }
-    return productJson({ ...record, ...parsed })
-  }),
-)
+export const rosterConversionFor = procedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {
+  const row = await tx.db.rosterConversions.rosterId.find(input.rosterId)
+  if (!row || row.userId !== input.userId) return null
+  const { rosterId: _rosterId, userId: _userId, repick, points, carried, ...record } = row
+  const parsed = { repick: JSON.parse(repick) as unknown, points: JSON.parse(points) as unknown, carried: JSON.parse(carried) as unknown }
+  return { ...record, ...parsed }
+})
 
 /** A browser subscription; its endpoint was checked against the browser push services before it got here. */
-export const registerWebPushSubscription = spacetime.reducer(
+export const registerWebPushSubscription = procedure(
   { userId: t.string(), endpoint: t.string(), p256dh: t.string(), auth: t.string(), now: t.u64() },
   async (ctx, input) => {
     if (
@@ -596,28 +540,26 @@ export const registerWebPushSubscription = spacetime.reducer(
   },
 )
 
-export const unregisterWebPushSubscription = spacetime.reducer({ userId: t.string(), endpoint: t.string() }, async (ctx, input) => {
+export const unregisterWebPushSubscription = procedure({ userId: t.string(), endpoint: t.string() }, async (ctx, input) => {
   if ((await ctx.db.webPushSubscriptions.endpoint.find(input.endpoint))?.userId === input.userId)
     await ctx.db.webPushSubscriptions.endpoint.delete(input.endpoint)
 })
 
-export const deleteWebPushSubscriptions = spacetime.reducer({ endpoints: t.array(t.string()) }, async (ctx, { endpoints }) => {
+export const deleteWebPushSubscriptions = procedure({ endpoints: t.array(t.string()) }, async (ctx, { endpoints }) => {
   if (endpoints.length > 1_000) throw new SenderError('Too many web push subscriptions')
   for (const endpoint of new Set(endpoints)) await ctx.db.webPushSubscriptions.endpoint.delete(endpoint)
 })
 
-export const webPushTargets = spacetime.procedure({ userIds: t.array(t.string()) }, t.string(), (ctx, { userIds }) =>
-  operatorTx(ctx, async (tx) => {
-    if (userIds.length > 100) throw new SenderError('Too many notification recipients')
-    const targets: { userId: string; endpoint: string; p256dh: string; auth: string }[] = []
-    for (const userId of new Set(userIds)) {
-      if (await tx.db.practiceOpponents.userId.find(userId)) continue
-      for (const browser of await tx.db.webPushSubscriptions.userId.filter(userId))
-        targets.push({ userId, endpoint: browser.endpoint, p256dh: browser.p256dh, auth: browser.auth })
-    }
-    return productJson(targets)
-  }),
-)
+export const webPushTargets = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+  if (userIds.length > 100) throw new SenderError('Too many notification recipients')
+  const targets: { userId: string; endpoint: string; p256dh: string; auth: string }[] = []
+  for (const userId of new Set(userIds)) {
+    if (await tx.db.practiceOpponents.userId.find(userId)) continue
+    for (const browser of await tx.db.webPushSubscriptions.userId.filter(userId))
+      targets.push({ userId, endpoint: browser.endpoint, p256dh: browser.p256dh, auth: browser.auth })
+  }
+  return targets
+})
 
 /** Rows one write may add: a reveal tells every entrant of a large tournament at once. */
 export const NOTICE_ROWS_PER_WRITE = 1_000
@@ -653,31 +595,29 @@ export async function pruneNotices(ctx: Context, userId: string, now: bigint) {
 }
 
 /** Keeps each notice for its recipients, who see it on every device they sign in on; answers each notice's stored id by recipient. */
-export const storeNotices = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(noticeWrite, payload, 'Invalid notices')
-    const now = BigInt(input.now)
-    const recipients = new Set<string>()
-    let rows = 0
-    const ids: Record<string, string>[] = []
-    for (const { recipientIds, ...notice } of input.notices) {
-      const stored = JSON.stringify(notice)
-      const byRecipient: Record<string, string> = {}
-      for (const userId of noticeRecipients({ ...notice, recipientIds })) {
-        if (isGuestSeat(userId) || (await tx.db.practiceOpponents.userId.find(userId))) continue
-        if (++rows > NOTICE_ROWS_PER_WRITE) throw new SenderError('Too many notices')
-        byRecipient[userId] = String((await tx.db.notices.insert({ id: 0n, userId, notice: stored, at: now, readAt: undefined })).id)
-        recipients.add(userId)
-      }
-      ids.push(byRecipient)
+export const storeNotices = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(noticeWrite, payload, 'Invalid notices')
+  const now = BigInt(input.now)
+  const recipients = new Set<string>()
+  let rows = 0
+  const ids: Record<string, string>[] = []
+  for (const { recipientIds, ...notice } of input.notices) {
+    const stored = JSON.stringify(notice)
+    const byRecipient: Record<string, string> = {}
+    for (const userId of noticeRecipients({ ...notice, recipientIds })) {
+      if (isGuestSeat(userId) || (await tx.db.practiceOpponents.userId.find(userId))) continue
+      if (++rows > NOTICE_ROWS_PER_WRITE) throw new SenderError('Too many notices')
+      byRecipient[userId] = String((await tx.db.notices.insert({ id: 0n, userId, notice: stored, at: now, readAt: undefined })).id)
+      recipients.add(userId)
     }
-    for (const userId of recipients) {
-      await pruneNotices(tx, userId, now)
-      await touchProduct(tx, userId, 'notifications')
-    }
-    return productJson(ids)
-  }),
-)
+    ids.push(byRecipient)
+  }
+  for (const userId of recipients) {
+    await pruneNotices(tx, userId, now)
+    await touchProduct(tx, userId, 'notifications')
+  }
+  return ids
+})
 
 /** Whether the battle, sealed event or group a notice is about still exists. */
 export async function noticeSubjectExists(ctx: Context, notice: NoticeSubject) {
@@ -688,17 +628,15 @@ export async function noticeSubjectExists(ctx: Context, notice: NoticeSubject) {
 }
 
 /** A player's notices, newest first, without those whose subject has gone; reading also drops the expired ones. */
-export const noticesByUser = spacetime.procedure({ userId: t.string(), now: t.u64() }, t.string(), (ctx, { userId, now }) =>
-  operatorTx(ctx, async (tx) => {
-    await pruneNotices(tx, userId, now)
-    const notices = []
-    for (const row of (await tx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)) {
-      const notice = JSON.parse(row.notice) as NoticeSubject
-      if (await noticeSubjectExists(tx, notice)) notices.push({ ...notice, id: String(row.id), at: row.at, readAt: row.readAt })
-    }
-    return productJson(notices)
-  }),
-)
+export const noticesByUser = procedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
+  await pruneNotices(tx, userId, now)
+  const notices = []
+  for (const row of (await tx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)) {
+    const notice = JSON.parse(row.notice) as NoticeSubject
+    if (await noticeSubjectExists(tx, notice)) notices.push({ ...notice, id: String(row.id), at: row.at, readAt: row.readAt })
+  }
+  return notices
+})
 
 /** Marks read each of these players' unread notices that match, on every device: doing what a notice asks answers it. */
 export async function resolveNotices(
@@ -775,47 +713,41 @@ export const SEAL_NOTICE_KINDS = new Set<StoredNotice['kind']>([
   'sealed-event-roster-reminder',
 ])
 
-export const markNoticesRead = spacetime.procedure({ userId: t.string(), ids: t.array(t.string()), now: t.u64() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    if (input.ids.length > NOTICES_PER_USER) throw new SenderError('Too many notices')
-    let moved = false
-    for (const id of input.ids) {
-      if (!NOTICE_ID.test(id)) continue
-      const row = await tx.db.notices.id.find(BigInt(id))
-      if (row?.userId !== input.userId || row.readAt !== undefined) continue
-      await tx.db.notices.id.update({ ...row, readAt: input.now })
-      moved = true
-    }
-    if (moved) await touchProduct(tx, input.userId, 'notifications')
-    return moved
-  }),
-)
+export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.string()), now: t.u64() }, async (tx, input) => {
+  if (input.ids.length > NOTICES_PER_USER) throw new SenderError('Too many notices')
+  let moved = false
+  for (const id of input.ids) {
+    if (!NOTICE_ID.test(id)) continue
+    const row = await tx.db.notices.id.find(BigInt(id))
+    if (row?.userId !== input.userId || row.readAt !== undefined) continue
+    await tx.db.notices.id.update({ ...row, readAt: input.now })
+    moved = true
+  }
+  if (moved) await touchProduct(tx, input.userId, 'notifications')
+  return moved
+})
 
-export const sealedEventNames = spacetime.procedure({ tokens: t.array(t.string()) }, t.string(), (ctx, { tokens }) =>
-  operatorTx(ctx, async (tx) => {
-    if (tokens.length > 100) throw new SenderError('Too many sealed event names')
-    const names: [string, string][] = []
-    for (const token of new Set(tokens)) {
-      const host = await eventHost(tx, token)
-      if (host) names.push([token, eventTitle(host)])
-    }
-    return productJson(names)
-  }),
-)
+export const sealedEventNames = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
+  if (tokens.length > 100) throw new SenderError('Too many sealed event names')
+  const names: [string, string][] = []
+  for (const token of new Set(tokens)) {
+    const host = await eventHost(tx, token)
+    if (host) names.push([token, eventTitle(host)])
+  }
+  return names
+})
 
-export const groupNames = spacetime.procedure({ tokens: t.array(t.string()) }, t.string(), (ctx, { tokens }) =>
-  operatorTx(ctx, async (tx) => {
-    if (tokens.length > 100) throw new SenderError('Too many group names')
-    const names: [string, string][] = []
-    for (const token of new Set(tokens)) {
-      const group = await tx.db.groups.token.find(token)
-      if (group) names.push([group.token, group.name])
-    }
-    return productJson(names)
-  }),
-)
+export const groupNames = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
+  if (tokens.length > 100) throw new SenderError('Too many group names')
+  const names: [string, string][] = []
+  for (const token of new Set(tokens)) {
+    const group = await tx.db.groups.token.find(token)
+    if (group) names.push([group.token, group.name])
+  }
+  return names
+})
 
-export const operatorHealth = spacetime.procedure({}, t.bool(), (ctx) => operatorTx(ctx, () => Promise.resolve(true)))
+export const operatorHealth = procedure({}, () => Promise.resolve(true))
 
 export async function sealedEventEntriesFor(ctx: Context, eventId: string) {
   return (await ctx.db.sealedEventEntries.eventId.filter(eventId)).sort(byJoined)

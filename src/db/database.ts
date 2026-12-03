@@ -24,7 +24,7 @@ export function connect(url: string) {
     // second of commits in a server crash, never corrupting anything, and saves a disk flush on every write.
     connection: { jit: 'off', synchronous_commit: 'off' },
     // Migrations raise notices such as "schema already exists, skipping" on every start.
-    onnotice: () => undefined,
+    onnotice: false,
     // Postgres.js returns int8 and numeric as strings, which compare and add wrongly as numbers; values past 2^53 lose precision.
     types: {
       bigint: { to: 20, from: [20], serialize: (value: number) => String(value), parse: Number },

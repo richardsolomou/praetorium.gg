@@ -70,15 +70,15 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async saveUnitLoadout(id: string, userId: string, loadout: UnitLoadout, now: number) {
-      return this.reply('save_unit_loadout', [id, userId, JSON.stringify(loadout), now], z.enum(['saved', 'full', 'refused']))
+      return this.read('save_unit_loadout', [id, userId, JSON.stringify(loadout), now], z.enum(['saved', 'full', 'refused']))
     }
 
     async renameUnitLoadout(id: string, userId: string, name: string) {
-      return this.reply('rename_unit_loadout', [id, userId, name], z.boolean())
+      return this.read('rename_unit_loadout', [id, userId, name], z.boolean())
     }
 
     async deleteUnitLoadout(id: string, userId: string) {
-      return this.reply('delete_unit_loadout', [id, userId], z.boolean())
+      return this.read('delete_unit_loadout', [id, userId], z.boolean())
     }
 
     async recentMatchupsByUser(userId: string) {
@@ -146,7 +146,7 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async removeCalendarFeed(userId: string) {
-      return this.reply('remove_calendar_feed', [userId], z.boolean())
+      return this.read('remove_calendar_feed', [userId], z.boolean())
     }
 
     async calendarFeed(token: string) {

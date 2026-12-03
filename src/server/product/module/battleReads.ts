@@ -21,7 +21,7 @@ import {
   hiddenListGames,
   practiceOpponents,
 } from '../../../db/schema'
-import { SenderError, operatorTx, spacetime, t, type Context, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
 import {
   acceptedFriendIds,
   battleInviteIn,
@@ -35,7 +35,6 @@ import {
   MAX_ID_LENGTH,
   namedHost,
   pageCursorInput,
-  productJson,
   removeBattlePlayerIn,
   safeNumber,
   seatPlayerIn,
@@ -256,11 +255,9 @@ export async function battleCards(ctx: Context, battleIds: readonly string[]) {
   return cards
 }
 
-export const battleForOperator = spacetime.procedure({ battleId: t.string() }, t.string(), async (ctx, { battleId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(await battleData(tx, battleId))
-  }),
-)
+export const battleForOperator = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+  return await battleData(tx, battleId)
+})
 
 export const newBattle = z.strictObject({
   id: idInput,
@@ -290,29 +287,20 @@ export const newBattle = z.strictObject({
     .optional(),
 })
 
-export const createBattle = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) =>
-  operatorTx(ctx, (tx) => createBattleIn(tx, [payload])),
+export const createBattle = procedure({ payload: t.string() }, (tx, { payload }) => createBattleIn(tx, [payload]))
+
+export const seatBattlePlayer = procedure({ payload: t.string() }, (tx, { payload }) => seatPlayerIn(tx, [payload]))
+
+export const removeBattlePlayer = procedure({ battleId: t.string(), by: t.string(), userId: t.string() }, (tx, input) =>
+  removeBattlePlayerIn(tx, [input.battleId, input.by, input.userId]),
 )
 
-export const seatBattlePlayer = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) =>
-  operatorTx(ctx, (tx) => seatPlayerIn(tx, [payload])),
+export const battleInvite = procedure({ battleId: t.string(), by: t.string(), invite: t.string(), inviteeId: t.string() }, (tx, input) =>
+  battleInviteIn(tx, [input.battleId, input.by, input.invite, input.inviteeId || undefined]),
 )
 
-export const removeBattlePlayer = spacetime.procedure(
-  { battleId: t.string(), by: t.string(), userId: t.string() },
-  t.bool(),
-  async (ctx, input) => operatorTx(ctx, (tx) => removeBattlePlayerIn(tx, [input.battleId, input.by, input.userId])),
-)
-
-export const battleInvite = spacetime.procedure(
-  { battleId: t.string(), by: t.string(), invite: t.string(), inviteeId: t.string() },
-  t.string(),
-  // An empty invitee shares the link without inviting anyone through it.
-  async (ctx, input) => operatorTx(ctx, (tx) => battleInviteIn(tx, [input.battleId, input.by, input.invite, input.inviteeId || undefined])),
-)
-
-export const stopBattleInvite = spacetime.procedure({ battleId: t.string(), by: t.string() }, t.bool(), async (ctx, input) =>
-  operatorTx(ctx, (tx) => stopBattleInviteIn(tx, [input.battleId, input.by])),
+export const stopBattleInvite = procedure({ battleId: t.string(), by: t.string() }, (tx, input) =>
+  stopBattleInviteIn(tx, [input.battleId, input.by]),
 )
 
 /**
@@ -320,105 +308,84 @@ export const stopBattleInvite = spacetime.procedure({ battleId: t.string(), by: 
  * last. Answers written for a moment the battle has already left, such as ones a device kept while offline after the
  * scoring landed, answer `stale` and leave the stored draft alone.
  */
-export const saveScoringDraft = spacetime.procedure(
-  { battleId: t.string(), userId: t.string(), body: t.string() },
-  t.string(),
-  async (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (input.body.length > 16_000) throw new SenderError('Scoring draft is too large')
-      const draft = decodePayload(scoringDraftSchema, input.body, 'Invalid scoring draft')
-      if (!(await tx.db.battleUsers.key.find(JSON.stringify([input.battleId, input.userId])))) throw new SenderError('Battle unavailable')
-      const { state } = await battleState(tx, input.battleId)
-      if (!state.players.some((player) => player.id === draft.playerId)) throw new SenderError('Battle unavailable')
-      if (scoringMoment(state) !== draft.moment) return productJson({ outcome: 'stale' })
-      const key = JSON.stringify([input.battleId, draft.playerId])
-      const row = {
-        key,
-        battleId: input.battleId,
-        playerId: draft.playerId,
-        body: JSON.stringify(draft),
-        updatedAt: tx.timestamp.microsSinceUnixEpoch,
-      }
-      if (await tx.db.scoringDrafts.key.find(key)) await tx.db.scoringDrafts.key.update(row)
-      else await tx.db.scoringDrafts.insert(row)
-      signalBattle(tx, input.battleId, 'drafts')
-      return productJson({ outcome: 'saved', updatedAt: safeNumber(row.updatedAt) })
-    }),
-)
+export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.string(), body: t.string() }, async (tx, input) => {
+  if (input.body.length > 16_000) throw new SenderError('Scoring draft is too large')
+  const draft = decodePayload(scoringDraftSchema, input.body, 'Invalid scoring draft')
+  if (!(await tx.db.battleUsers.key.find(JSON.stringify([input.battleId, input.userId])))) throw new SenderError('Battle unavailable')
+  const { state } = await battleState(tx, input.battleId)
+  if (!state.players.some((player) => player.id === draft.playerId)) throw new SenderError('Battle unavailable')
+  if (scoringMoment(state) !== draft.moment) return { outcome: 'stale' }
+  const key = JSON.stringify([input.battleId, draft.playerId])
+  const row = {
+    key,
+    battleId: input.battleId,
+    playerId: draft.playerId,
+    body: JSON.stringify(draft),
+    updatedAt: tx.timestamp.microsSinceUnixEpoch,
+  }
+  if (await tx.db.scoringDrafts.key.find(key)) await tx.db.scoringDrafts.key.update(row)
+  else await tx.db.scoringDrafts.insert(row)
+  signalBattle(tx, input.battleId, 'drafts')
+  return { outcome: 'saved', updatedAt: safeNumber(row.updatedAt) }
+})
 
 /** The unconfirmed scoring answers in a battle, one draft per side's prompt, with when each was last written. */
-export const scoringDrafts = spacetime.procedure({ battleId: t.string() }, t.string(), async (ctx, { battleId }) =>
-  operatorTx(ctx, async (tx) =>
-    productJson(
-      (await tx.db.scoringDrafts.battleId.filter(battleId)).flatMap((row) => {
-        const draft = scoringDraftSchema.safeParse(JSON.parse(row.body))
-        return draft.success ? [{ ...draft.data, updatedAt: safeNumber(row.updatedAt) }] : []
-      }),
-    ),
-  ),
+export const scoringDrafts = procedure({ battleId: t.string() }, async (tx, { battleId }) =>
+  (await tx.db.scoringDrafts.battleId.filter(battleId)).flatMap((row) => {
+    const draft = scoringDraftSchema.safeParse(JSON.parse(row.body))
+    return draft.success ? [{ ...draft.data, updatedAt: safeNumber(row.updatedAt) }] : []
+  }),
 )
 
 /** Whether a battle is a draft, and the link and invitations that fill it. */
-export const battleDraftState = spacetime.procedure({ battleId: t.string() }, t.string(), async (ctx, { battleId }) =>
-  operatorTx(ctx, async (tx) => {
-    const invite = await tx.db.battleInvites.battleId.find(battleId)
-    return productJson({
-      draft: Boolean(await tx.db.battleDrafts.battleId.find(battleId)),
-      invite: invite ? { invite: invite.invite, invitedIds: invite.invitedIds } : null,
-    })
-  }),
-)
+export const battleDraftState = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+  const invite = await tx.db.battleInvites.battleId.find(battleId)
+  return {
+    draft: Boolean(await tx.db.battleDrafts.battleId.find(battleId)),
+    invite: invite ? { invite: invite.invite, invitedIds: invite.invitedIds } : null,
+  }
+})
 
 /** The battle a link joins, as a seated player reads it, or null once the link is retired. */
-export const battleByInvite = spacetime.procedure({ invite: t.string() }, t.string(), async (ctx, { invite }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.battleInvites.invite.find(invite)
-    return productJson(row && (await tx.db.battles.id.find(row.battleId)) ? await battleData(tx, row.battleId) : null)
-  }),
-)
+export const battleByInvite = procedure({ invite: t.string() }, async (tx, { invite }) => {
+  const row = await tx.db.battleInvites.invite.find(invite)
+  return row && (await tx.db.battles.id.find(row.battleId)) ? await battleData(tx, row.battleId) : null
+})
 
 /** The drafts a player sits in, most recently changed first, as a list reads them. */
-export const draftsByUser = spacetime.procedure({ userId: t.string() }, t.string(), async (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const rows = await tx.sql
-      .select({ battleId: battleSummaries.battleId })
-      .from(battleSummaries)
-      .innerJoin(battleDrafts, eq(battleDrafts.battleId, battleSummaries.battleId))
-      .innerJoin(battleUsers, and(eq(battleUsers.battleId, battleSummaries.battleId), eq(battleUsers.userId, userId)))
-      .orderBy(desc(battleSummaries.at), desc(battleSummaries.battleId))
-      .limit(10)
-    return productJson(
-      await battleCards(
-        tx,
-        rows.map((row) => row.battleId),
-      ),
-    )
-  }),
-)
+export const draftsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  const rows = await tx.sql
+    .select({ battleId: battleSummaries.battleId })
+    .from(battleSummaries)
+    .innerJoin(battleDrafts, eq(battleDrafts.battleId, battleSummaries.battleId))
+    .innerJoin(battleUsers, and(eq(battleUsers.battleId, battleSummaries.battleId), eq(battleUsers.userId, userId)))
+    .orderBy(desc(battleSummaries.at), desc(battleSummaries.battleId))
+    .limit(10)
+  return await battleCards(
+    tx,
+    rows.map((row) => row.battleId),
+  )
+})
 
 /** Deletes drafts nobody has changed since `before`, and says how many. */
-export const sweepDrafts = spacetime.procedure({ before: t.u64() }, t.u32(), async (ctx, { before }) =>
-  operatorTx(ctx, async (tx) => {
-    let swept = 0
-    for (const { battleId } of await tx.db.battleDrafts.iter()) {
-      const battle = await tx.db.battles.id.find(battleId)
-      // Someone joining is activity too, though it appends no command.
-      const joined = (await tx.db.battleUsers.battleId.filter(battleId)).some((seat) => seat.joinedAt >= before)
-      if (battle && (joined || (await lastActivity(tx, battleId)) >= before)) continue
-      if (battle) await deleteBattle(tx, battleId)
-      else await tx.db.battleDrafts.battleId.delete(battleId)
-      swept += 1
-    }
-    return swept
-  }),
-)
+export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before }) => {
+  let swept = 0
+  for (const { battleId } of await tx.db.battleDrafts.iter()) {
+    const battle = await tx.db.battles.id.find(battleId)
+    // Someone joining is activity too, though it appends no command.
+    const joined = (await tx.db.battleUsers.battleId.filter(battleId)).some((seat) => seat.joinedAt >= before)
+    if (battle && (joined || (await lastActivity(tx, battleId)) >= before)) continue
+    if (battle) await deleteBattle(tx, battleId)
+    else await tx.db.battleDrafts.battleId.delete(battleId)
+    swept += 1
+  }
+  return swept
+})
 
-export const battleByToken = spacetime.procedure({ token: t.string() }, t.string(), async (ctx, { token }) =>
-  operatorTx(ctx, async (tx) => {
-    const battle = await tx.db.battles.token.find(token)
-    return productJson(battle ? await battleData(tx, battle.id) : null)
-  }),
-)
+export const battleByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+  const battle = await tx.db.battles.token.find(token)
+  return battle ? await battleData(tx, battle.id) : null
+})
 
 /** How long a battle nobody has started stays in the public and friends feeds after its last command; its players and its event still list it. */
 export const UNSTARTED_FEED_MS = 48 * 60 * 60 * 1_000
@@ -437,134 +404,131 @@ export const battleFeedQuery = z.strictObject({
   limit: z.number().int().min(1).max(500),
 })
 
-export const battleFeed = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    if (payload.length > 2_000) throw new SenderError('Invalid battle feed')
-    const input = decodePayload(battleFeedQuery, payload, 'Invalid battle feed')
-    if (
-      ((input.scope === 'user' || input.scope === 'friends' || input.scope === 'profile') && !input.userId) ||
-      (input.scope === 'sealed-event' && (!input.hostToken || !input.eventToken)) ||
-      ((input.scope === 'group' || input.scope === 'group-league') && !input.groupToken)
-    ) {
-      throw new SenderError('Invalid battle feed scope')
-    }
+export const battleFeed = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  if (payload.length > 2_000) throw new SenderError('Invalid battle feed')
+  const input = decodePayload(battleFeedQuery, payload, 'Invalid battle feed')
+  if (
+    ((input.scope === 'user' || input.scope === 'friends' || input.scope === 'profile') && !input.userId) ||
+    (input.scope === 'sealed-event' && (!input.hostToken || !input.eventToken)) ||
+    ((input.scope === 'group' || input.scope === 'group-league') && !input.groupToken)
+  ) {
+    throw new SenderError('Invalid battle feed scope')
+  }
 
-    const event = input.scope === 'sealed-event' ? (await namedHost(tx, input.hostToken!, input.eventToken!))?.event : undefined
-    if (input.scope === 'sealed-event' && event?.revealedAt === undefined) return productJson({ battles: [], nextCursor: null })
-    const group = input.groupToken ? await tx.db.groups.token.find(input.groupToken) : undefined
-    if ((input.scope === 'group' || input.scope === 'group-league') && !group) return productJson({ battles: [], nextCursor: null })
-    const pastLeague =
-      input.scope === 'group-league' && input.eventToken ? await tx.db.pastGroupLeagues.id.find(input.eventToken) : undefined
-    const league =
-      input.scope === 'group-league'
-        ? input.eventToken
-          ? pastLeague?.groupId === group!.id
-            ? pastLeague
-            : undefined
-          : await tx.db.groupLeagues.groupId.find(group!.id)
-        : undefined
-    const friendIds = input.scope === 'friends' ? [...(await acceptedFriendIds(tx, input.userId!))] : []
-    if ((input.scope === 'group-league' && !league) || (input.scope === 'friends' && !friendIds.length))
-      return productJson({ battles: [], nextCursor: null })
+  const event = input.scope === 'sealed-event' ? (await namedHost(tx, input.hostToken!, input.eventToken!))?.event : undefined
+  if (input.scope === 'sealed-event' && event?.revealedAt === undefined) return { battles: [], nextCursor: null }
+  const group = input.groupToken ? await tx.db.groups.token.find(input.groupToken) : undefined
+  if ((input.scope === 'group' || input.scope === 'group-league') && !group) return { battles: [], nextCursor: null }
+  const pastLeague = input.scope === 'group-league' && input.eventToken ? await tx.db.pastGroupLeagues.id.find(input.eventToken) : undefined
+  const league =
+    input.scope === 'group-league'
+      ? input.eventToken
+        ? pastLeague?.groupId === group!.id
+          ? pastLeague
+          : undefined
+        : await tx.db.groupLeagues.groupId.find(group!.id)
+      : undefined
+  const friendIds = input.scope === 'friends' ? [...(await acceptedFriendIds(tx, input.userId!))] : []
+  if ((input.scope === 'group-league' && !league) || (input.scope === 'friends' && !friendIds.length))
+    return { battles: [], nextCursor: null }
 
-    const id = battleSummaries.battleId
-    const seatedIn = (users: SQL) => inArray(id, tx.sql.select({ id: battleUsers.battleId }).from(battleUsers).where(users))
-    const playedIn = (eventId: string) =>
-      inArray(id, tx.sql.select({ id: eventBattles.battleId }).from(eventBattles).where(eq(eventBattles.eventId, eventId)))
-    const seatedWhere = (condition: SQL) =>
-      exists(
-        tx.sql
-          .select({ one: sql`1` })
-          .from(battleUsers)
-          .where(and(eq(battleUsers.battleId, id), condition)),
-      )
-    const inScope = {
-      user: () => seatedIn(eq(battleUsers.userId, input.userId!)),
-      profile: () => seatedIn(eq(battleUsers.userId, input.userId!)),
-      friends: () => seatedIn(inArray(battleUsers.userId, friendIds)),
-      'sealed-event': () => playedIn(event!.id),
-      'group-league': () => playedIn(league!.id),
-      group: () =>
-        or(
-          inArray(id, tx.sql.select({ id: groupBattles.battleId }).from(groupBattles).where(eq(groupBattles.groupId, group!.id))),
-          inArray(
-            id,
-            tx.sql
-              .select({ id: eventBattles.battleId })
-              .from(eventBattles)
-              .innerJoin(hiddenListGames, eq(hiddenListGames.eventId, eventBattles.eventId))
-              .where(eq(hiddenListGames.groupId, group!.id)),
-          ),
-        ),
-      public: () => undefined,
-    }[input.scope]()
-    const feed = input.scope === 'public' || input.scope === 'friends'
-    const excluded = input.scope === 'public' ? input.viewerId : input.userId
-    const newest = input.order !== 'oldest'
-    const direction = newest ? desc : asc
-    const rows = await tx.sql
-      .select({ id })
-      .from(battleSummaries)
-      .where(
-        and(
-          inScope,
-          notExists(
-            tx.sql
-              .select({ one: sql`1` })
-              .from(battleDrafts)
-              .where(eq(battleDrafts.battleId, id)),
-          ),
-          input.scope === 'user' && input.withUserId ? seatedWhere(eq(battleUsers.userId, input.withUserId)) : undefined,
-          // Two anti-joins rather than one with an `or`, so each probes its own index.
-          feed && excluded
-            ? notExists(
-                tx.sql
-                  .select({ one: sql`1` })
-                  .from(battleUsers)
-                  .where(and(eq(battleUsers.battleId, id), eq(battleUsers.userId, excluded))),
-              )
-            : undefined,
-          feed
-            ? notExists(
-                tx.sql
-                  .select({ one: sql`1` })
-                  .from(battleUsers)
-                  .innerJoin(practiceOpponents, eq(practiceOpponents.userId, battleUsers.userId))
-                  .where(eq(battleUsers.battleId, id)),
-              )
-            : undefined,
-          feed
-            ? or(
-                gte(battleSummaries.at, nowMs(tx) - BigInt(UNSTARTED_FEED_MS)),
-                battleSummaries.begun,
-                exists(
-                  tx.sql
-                    .select({ one: sql`1` })
-                    .from(eventBattles)
-                    .where(eq(eventBattles.battleId, id)),
-                ),
-              )
-            : undefined,
-          input.before
-            ? newest
-              ? sql`(${battleSummaries.at}, ${id}) < (${input.before.at}, ${input.before.id})`
-              : sql`(${battleSummaries.at}, ${id}) > (${input.before.at}, ${input.before.id})`
-            : undefined,
-        ),
-      )
-      .orderBy(direction(battleSummaries.at), direction(id))
-      .limit(input.limit + 1)
-    const cards = await battleCards(
-      tx,
-      rows.slice(0, input.limit).map((row) => row.id),
+  const id = battleSummaries.battleId
+  const seatedIn = (users: SQL) => inArray(id, tx.sql.select({ id: battleUsers.battleId }).from(battleUsers).where(users))
+  const playedIn = (eventId: string) =>
+    inArray(id, tx.sql.select({ id: eventBattles.battleId }).from(eventBattles).where(eq(eventBattles.eventId, eventId)))
+  const seatedWhere = (condition: SQL) =>
+    exists(
+      tx.sql
+        .select({ one: sql`1` })
+        .from(battleUsers)
+        .where(and(eq(battleUsers.battleId, id), condition)),
     )
-    const last = cards.at(-1)
-    return productJson({
-      battles: cards,
-      nextCursor: rows.length > input.limit && last ? { at: last.at, id: last.battle.id } : null,
-    })
-  }),
-)
+  const inScope = {
+    user: () => seatedIn(eq(battleUsers.userId, input.userId!)),
+    profile: () => seatedIn(eq(battleUsers.userId, input.userId!)),
+    friends: () => seatedIn(inArray(battleUsers.userId, friendIds)),
+    'sealed-event': () => playedIn(event!.id),
+    'group-league': () => playedIn(league!.id),
+    group: () =>
+      or(
+        inArray(id, tx.sql.select({ id: groupBattles.battleId }).from(groupBattles).where(eq(groupBattles.groupId, group!.id))),
+        inArray(
+          id,
+          tx.sql
+            .select({ id: eventBattles.battleId })
+            .from(eventBattles)
+            .innerJoin(hiddenListGames, eq(hiddenListGames.eventId, eventBattles.eventId))
+            .where(eq(hiddenListGames.groupId, group!.id)),
+        ),
+      ),
+    public: () => undefined,
+  }[input.scope]()
+  const feed = input.scope === 'public' || input.scope === 'friends'
+  const excluded = input.scope === 'public' ? input.viewerId : input.userId
+  const newest = input.order !== 'oldest'
+  const direction = newest ? desc : asc
+  const rows = await tx.sql
+    .select({ id })
+    .from(battleSummaries)
+    .where(
+      and(
+        inScope,
+        notExists(
+          tx.sql
+            .select({ one: sql`1` })
+            .from(battleDrafts)
+            .where(eq(battleDrafts.battleId, id)),
+        ),
+        input.scope === 'user' && input.withUserId ? seatedWhere(eq(battleUsers.userId, input.withUserId)) : undefined,
+        // Two anti-joins rather than one with an `or`, so each probes its own index.
+        feed && excluded
+          ? notExists(
+              tx.sql
+                .select({ one: sql`1` })
+                .from(battleUsers)
+                .where(and(eq(battleUsers.battleId, id), eq(battleUsers.userId, excluded))),
+            )
+          : undefined,
+        feed
+          ? notExists(
+              tx.sql
+                .select({ one: sql`1` })
+                .from(battleUsers)
+                .innerJoin(practiceOpponents, eq(practiceOpponents.userId, battleUsers.userId))
+                .where(eq(battleUsers.battleId, id)),
+            )
+          : undefined,
+        feed
+          ? or(
+              gte(battleSummaries.at, nowMs(tx) - BigInt(UNSTARTED_FEED_MS)),
+              battleSummaries.begun,
+              exists(
+                tx.sql
+                  .select({ one: sql`1` })
+                  .from(eventBattles)
+                  .where(eq(eventBattles.battleId, id)),
+              ),
+            )
+          : undefined,
+        input.before
+          ? newest
+            ? sql`(${battleSummaries.at}, ${id}) < (${input.before.at}, ${input.before.id})`
+            : sql`(${battleSummaries.at}, ${id}) > (${input.before.at}, ${input.before.id})`
+          : undefined,
+      ),
+    )
+    .orderBy(direction(battleSummaries.at), direction(id))
+    .limit(input.limit + 1)
+  const cards = await battleCards(
+    tx,
+    rows.slice(0, input.limit).map((row) => row.id),
+  )
+  const last = cards.at(-1)
+  return {
+    battles: cards,
+    nextCursor: rows.length > input.limit && last ? { at: last.at, id: last.battle.id } : null,
+  }
+})
 
 /** The highest revision `battle_changes` holds, which every battle change moves. */
 async function battleChangesRevision(ctx: Context) {
@@ -577,47 +541,41 @@ async function battleChangesRevision(ctx: Context) {
  * revision read up to.
  * Read from zero, it first indexes the battles older than `battle_changes`.
  */
-export const battleChanges = spacetime.procedure({ after: t.u64() }, t.string(), async (ctx, { after }) =>
-  operatorTx(ctx, async (tx) => {
-    if (after === 0n)
-      for (const battle of await tx.db.battles.iter())
-        if (!(await tx.db.battleChanges.battleId.find(battle.id))) await touchBattle(tx, battle.id)
-    const battleIds: string[] = []
-    // A reader from zero holds nothing to evict, so it skips the markers deleted battles leave.
-    const revision = await battleChangesRevision(tx)
-    // A battle's row holds the revision it last changed at, so a short way behind reads each revision since; far behind, the whole table.
-    const rows: RowOf<typeof schema.battleChanges>[] = []
-    if (revision - after > BigInt(CHANGES_SCANNED_BY_REVISION))
-      rows.push(...(await tx.db.battleChanges.iter()).filter((row) => row.revision > after))
-    else for (let at = after + 1n; at <= revision; at++) rows.push(...(await tx.db.battleChanges.revision.filter(at)))
-    for (const row of rows) if (after > 0n || (await tx.db.battles.id.find(row.battleId))) battleIds.push(row.battleId)
-    return productJson({ cursor: revision, battleIds })
-  }),
-)
+export const battleChanges = procedure({ after: t.u64() }, async (tx, { after }) => {
+  if (after === 0n)
+    for (const battle of await tx.db.battles.iter())
+      if (!(await tx.db.battleChanges.battleId.find(battle.id))) await touchBattle(tx, battle.id)
+  const battleIds: string[] = []
+  // A reader from zero holds nothing to evict, so it skips the markers deleted battles leave.
+  const revision = await battleChangesRevision(tx)
+  // A battle's row holds the revision it last changed at, so a short way behind reads each revision since; far behind, the whole table.
+  const rows: RowOf<typeof schema.battleChanges>[] = []
+  if (revision - after > BigInt(CHANGES_SCANNED_BY_REVISION))
+    rows.push(...(await tx.db.battleChanges.iter()).filter((row) => row.revision > after))
+  else for (let at = after + 1n; at <= revision; at++) rows.push(...(await tx.db.battleChanges.revision.filter(at)))
+  for (const row of rows) if (after > 0n || (await tx.db.battles.id.find(row.battleId))) battleIds.push(row.battleId)
+  return { cursor: revision, battleIds }
+})
 
 /** The battles still held among these ids. */
-export const battlesForOperator = spacetime.procedure({ battleIds: t.array(t.string()) }, t.string(), async (ctx, { battleIds }) =>
-  operatorTx(ctx, async (tx) => {
-    if (battleIds.length > 500) throw new SenderError('Too many battles')
-    const held = []
-    for (const battleId of battleIds) if (await tx.db.battles.id.find(battleId)) held.push(await battleData(tx, battleId))
-    return productJson(held)
-  }),
-)
+export const battlesForOperator = procedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
+  if (battleIds.length > 500) throw new SenderError('Too many battles')
+  const held = []
+  for (const battleId of battleIds) if (await tx.db.battles.id.find(battleId)) held.push(await battleData(tx, battleId))
+  return held
+})
 
 /** Refolds up to `limit` battles whose summary is missing or from another digest version, and says how many. */
-export const refreshBattleSummaries = spacetime.procedure({ limit: t.u32() }, t.u32(), async (ctx, { limit }) =>
-  operatorTx(ctx, async (tx) => {
-    const stale = await tx.sql
-      .select({ id: battles.id })
-      .from(battles)
-      .leftJoin(battleSummaries, eq(battleSummaries.battleId, battles.id))
-      .where(or(isNull(battleSummaries.battleId), ne(battleSummaries.version, BATTLE_DIGEST_VERSION)))
-      .limit(limit)
-    for (const { id } of stale) resummarize(tx, id)
-    return stale.length
-  }),
-)
+export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, { limit }) => {
+  const stale = await tx.sql
+    .select({ id: battles.id })
+    .from(battles)
+    .leftJoin(battleSummaries, eq(battleSummaries.battleId, battles.id))
+    .where(or(isNull(battleSummaries.battleId), ne(battleSummaries.version, BATTLE_DIGEST_VERSION)))
+    .limit(limit)
+  for (const { id } of stale) resummarize(tx, id)
+  return stale.length
+})
 
 export const STANDINGS = 'standings'
 export const ACHIEVEMENTS = 'achievements'
@@ -808,165 +766,149 @@ export function standingsAreFresh(
  * or one whose catalogue names armies differently from ratings written in the last few minutes reads what is stored
  * rather than undo the other's work.
  */
-export const claimStandingsRefresh = spacetime.procedure(
-  { holder: t.string(), results: t.string(), ratings: t.string() },
-  t.string(),
-  async (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      const state = await derivedState(tx, STANDINGS)
-      const standings = await standingsRevision(tx)
-      if (standingsAreFresh(state, standings, input)) return productJson({ state: 'fresh', standings })
-      const now = nowMs(tx)
-      const generation = (version: string) => Number(version.split(':')[0]) || 0
-      const armies = (version: string) => version.split(':')[1] ?? ''
-      const outdated =
-        generation(input.results) < generation(state.version) ||
-        generation(input.ratings) < generation(state.ratings) ||
-        // A server without a catalogue names no armies, which would drop every army's table.
-        (armies(input.ratings) === '' && armies(state.ratings) !== '') ||
-        (generation(input.ratings) === generation(state.ratings) &&
-          armies(input.ratings) !== armies(state.ratings) &&
-          armies(state.ratings) !== '' &&
-          state.versionsAt + VERSIONS_SETTLE_MS > now)
-      if ((state.holder !== input.holder && state.heldUntil > now) || outdated) return productJson({ state: 'busy', standings })
-      const claimed = { ...state, holder: input.holder, heldUntil: now + STANDINGS_HOLD_MS }
-      if (state.version !== input.results) {
-        claimed.cursor = 0n
-        // Read from zero, battle_changes leaves out deleted battles, so their results go here.
-        for (const row of await tx.db.battleResults.iter())
-          if (!(await tx.db.battles.id.find(row.battleId))) {
-            await tx.db.battleResults.battleId.delete(row.battleId)
-            if (claimed.ratingsFrom === undefined || row.finishedAt < claimed.ratingsFrom) claimed.ratingsFrom = row.finishedAt
-          }
+export const claimStandingsRefresh = procedure({ holder: t.string(), results: t.string(), ratings: t.string() }, async (tx, input) => {
+  const state = await derivedState(tx, STANDINGS)
+  const standings = await standingsRevision(tx)
+  if (standingsAreFresh(state, standings, input)) return { state: 'fresh', standings }
+  const now = nowMs(tx)
+  const generation = (version: string) => Number(version.split(':')[0]) || 0
+  const armies = (version: string) => version.split(':')[1] ?? ''
+  const outdated =
+    generation(input.results) < generation(state.version) ||
+    generation(input.ratings) < generation(state.ratings) ||
+    // A server without a catalogue names no armies, which would drop every army's table.
+    (armies(input.ratings) === '' && armies(state.ratings) !== '') ||
+    (generation(input.ratings) === generation(state.ratings) &&
+      armies(input.ratings) !== armies(state.ratings) &&
+      armies(state.ratings) !== '' &&
+      state.versionsAt + VERSIONS_SETTLE_MS > now)
+  if ((state.holder !== input.holder && state.heldUntil > now) || outdated) return { state: 'busy', standings }
+  const claimed = { ...state, holder: input.holder, heldUntil: now + STANDINGS_HOLD_MS }
+  if (state.version !== input.results) {
+    claimed.cursor = 0n
+    // Read from zero, battle_changes leaves out deleted battles, so their results go here.
+    for (const row of await tx.db.battleResults.iter())
+      if (!(await tx.db.battles.id.find(row.battleId))) {
+        await tx.db.battleResults.battleId.delete(row.battleId)
+        if (claimed.ratingsFrom === undefined || row.finishedAt < claimed.ratingsFrom) claimed.ratingsFrom = row.finishedAt
       }
-      if (state.ratings !== input.ratings) {
-        claimed.ratingsFrom = 0n
-        claimed.replays += 1n
-      }
-      await tx.db.derivedState.name.update(claimed)
-      return productJson({
-        state: 'claimed',
-        cursor: claimed.cursor,
-        ratingsFrom: claimed.ratingsFrom ?? null,
-        replays: claimed.replays,
-        standings,
-      })
-    }),
-)
+  }
+  if (state.ratings !== input.ratings) {
+    claimed.ratingsFrom = 0n
+    claimed.replays += 1n
+  }
+  await tx.db.derivedState.name.update(claimed)
+  return {
+    state: 'claimed',
+    cursor: claimed.cursor,
+    ratingsFrom: claimed.ratingsFrom ?? null,
+    replays: claimed.replays,
+    standings,
+  }
+})
 
 /**
  * Stores the results the refresh folded and drops those of battles no longer finished. Each result that changed moves
  * the replay point back to its finish and has everyone whose medals it can move checked again. Answers the replay point,
  * how often a replay was asked for, and whether any result changed.
  */
-export const saveBattleResults = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(resultWrite, payload, 'Invalid battle results')
-    await heldStandings(tx, input.holder)
-    let moved = false
-    const changed = async (
-      battleId: string,
-      before: { finishedAt: bigint; result: string } | null,
-      after: { finishedAt: bigint; result: string } | null,
-    ) => {
-      if (before?.result === after?.result && before?.finishedAt === after?.finishedAt) return
-      moved = true
-      for (const row of [before, after]) if (row) await replayRatingsFrom(tx, row.finishedAt)
-      const seats = [before, after].flatMap((row) => (row ? storedResult.parse(JSON.parse(row.result)).playerIds : []))
-      for (const userId of await battleAchievers(tx, battleId, seats)) await recheckAchievements(tx, userId, true)
-    }
-    for (const { battleId, finishedAt: at, result } of input.results) {
-      const before = (await tx.db.battleResults.battleId.find(battleId)) ?? null
-      const after = { battleId, finishedAt: BigInt(at), finishedDay: finishedDay(BigInt(at)), result }
-      if (before) await tx.db.battleResults.battleId.update(after)
-      else await tx.db.battleResults.insert(after)
-      await changed(battleId, before, after)
-    }
-    for (const battleId of input.removed) {
-      const before = await tx.db.battleResults.battleId.find(battleId)
-      if (!before) continue
-      await tx.db.battleResults.battleId.delete(battleId)
-      await changed(battleId, before, null)
-    }
-    const state = await derivedState(tx, STANDINGS)
-    return productJson({ ratingsFrom: state.ratingsFrom ?? null, replays: state.replays, changed: moved })
-  }),
-)
+export const saveBattleResults = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(resultWrite, payload, 'Invalid battle results')
+  await heldStandings(tx, input.holder)
+  let moved = false
+  const changed = async (
+    battleId: string,
+    before: { finishedAt: bigint; result: string } | null,
+    after: { finishedAt: bigint; result: string } | null,
+  ) => {
+    if (before?.result === after?.result && before?.finishedAt === after?.finishedAt) return
+    moved = true
+    for (const row of [before, after]) if (row) await replayRatingsFrom(tx, row.finishedAt)
+    const seats = [before, after].flatMap((row) => (row ? storedResult.parse(JSON.parse(row.result)).playerIds : []))
+    for (const userId of await battleAchievers(tx, battleId, seats)) await recheckAchievements(tx, userId, true)
+  }
+  for (const { battleId, finishedAt: at, result } of input.results) {
+    const before = (await tx.db.battleResults.battleId.find(battleId)) ?? null
+    const after = { battleId, finishedAt: BigInt(at), finishedDay: finishedDay(BigInt(at)), result }
+    if (before) await tx.db.battleResults.battleId.update(after)
+    else await tx.db.battleResults.insert(after)
+    await changed(battleId, before, after)
+  }
+  for (const battleId of input.removed) {
+    const before = await tx.db.battleResults.battleId.find(battleId)
+    if (!before) continue
+    await tx.db.battleResults.battleId.delete(battleId)
+    await changed(battleId, before, null)
+  }
+  const state = await derivedState(tx, STANDINGS)
+  return { ratingsFrom: state.ratingsFrom ?? null, replays: state.replays, changed: moved }
+})
 
 /** Stored results that finished after the one named, oldest first, a page at a time; an empty id starts at `afterAt` itself. */
-export const battleResultsAfter = spacetime.procedure(
-  { afterAt: t.u64(), afterId: t.string(), limit: t.u32() },
-  t.string(),
-  async (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      const after = { finishedAt: input.afterAt, battleId: input.afterId }
-      const rows = (await finishedSince(tx, tx.db.battleResults.finishedDay, () => tx.db.battleResults.iter(), input.afterAt))
-        .filter((row) => laterStep(row, after))
-        .sort((one, other) => (laterStep(one, other) ? 1 : -1))
-        .slice(0, Math.min(input.limit, 5_000))
-      return productJson(rows)
-    }),
-)
+export const battleResultsAfter = procedure({ afterAt: t.u64(), afterId: t.string(), limit: t.u32() }, async (tx, input) => {
+  const after = { finishedAt: input.afterAt, battleId: input.afterId }
+  const rows = (await finishedSince(tx, tx.db.battleResults.finishedDay, () => tx.db.battleResults.iter(), input.afterAt))
+    .filter((row) => laterStep(row, after))
+    .sort((one, other) => (laterStep(one, other) ? 1 : -1))
+    .slice(0, Math.min(input.limit, 5_000))
+  return rows
+})
 
 /** Each of these players' latest step in each table before `from`, which a replay from there starts them on. */
-export const ratingsBefore = spacetime.procedure({ from: t.u64(), playerIds: t.array(t.string()) }, t.string(), async (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    if (input.playerIds.length > 500) throw new SenderError('Too many players')
-    const latest = new Map<string, RatingStep>()
-    for (const playerId of input.playerIds)
-      for (const step of await tx.db.ratingSteps.playerId.filter(playerId)) {
-        if (step.finishedAt >= input.from) continue
-        const known = latest.get(step.holder)
-        if (!known || laterStep(step, known)) latest.set(step.holder, step)
-      }
-    return productJson([...latest.values()].map(standingOf))
-  }),
-)
+export const ratingsBefore = procedure({ from: t.u64(), playerIds: t.array(t.string()) }, async (tx, input) => {
+  if (input.playerIds.length > 500) throw new SenderError('Too many players')
+  const latest = new Map<string, RatingStep>()
+  for (const playerId of input.playerIds)
+    for (const step of await tx.db.ratingSteps.playerId.filter(playerId)) {
+      if (step.finishedAt >= input.from) continue
+      const known = latest.get(step.holder)
+      if (!known || laterStep(step, known)) latest.set(step.holder, step)
+    }
+  return [...latest.values()].map(standingOf)
+})
 
 /**
  * Writes replayed steps in the order their battles finished. The first write of a replay drops every step from `from` on,
  * and each write points the players it moves at their latest step.
  */
-export const saveRatingSteps = spacetime.procedure({ payload: t.string() }, t.bool(), async (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(stepWrite, payload, 'Invalid rating steps')
-    await heldStandings(tx, input.holder)
-    if (input.first) {
-      const holders = new Set<string>()
-      for (const step of await finishedSince(tx, tx.db.ratingSteps.finishedDay, () => tx.db.ratingSteps.iter(), BigInt(input.from))) {
-        await tx.db.ratingSteps.key.delete(step.key)
-        holders.add(step.holder)
-      }
-      for (const holder of holders) await settleStanding(tx, holder)
+export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(stepWrite, payload, 'Invalid rating steps')
+  await heldStandings(tx, input.holder)
+  if (input.first) {
+    const holders = new Set<string>()
+    for (const step of await finishedSince(tx, tx.db.ratingSteps.finishedDay, () => tx.db.ratingSteps.iter(), BigInt(input.from))) {
+      await tx.db.ratingSteps.key.delete(step.key)
+      holders.add(step.holder)
     }
-    for (const step of input.steps) {
-      const holder = JSON.stringify([step.table, step.playerId])
-      const at = BigInt(step.finishedAt)
-      const row = {
-        ...step,
-        key: JSON.stringify([step.table, step.playerId, step.battleId]),
-        holder,
-        finishedAt: at,
-        finishedDay: finishedDay(at),
-      }
-      await tx.db.ratingSteps.key.delete(row.key)
-      await tx.db.ratingSteps.insert(row)
-      const current = await tx.db.standings.holder.find(holder)
-      if (!current || !laterStep(current, row)) {
-        await tx.db.standings.holder.delete(holder)
-        await tx.db.standings.insert(standingOf(row))
-      }
+    for (const holder of holders) await settleStanding(tx, holder)
+  }
+  for (const step of input.steps) {
+    const holder = JSON.stringify([step.table, step.playerId])
+    const at = BigInt(step.finishedAt)
+    const row = {
+      ...step,
+      key: JSON.stringify([step.table, step.playerId, step.battleId]),
+      holder,
+      finishedAt: at,
+      finishedDay: finishedDay(at),
     }
-    return true
-  }),
-)
+    await tx.db.ratingSteps.key.delete(row.key)
+    await tx.db.ratingSteps.insert(row)
+    const current = await tx.db.standings.holder.find(holder)
+    if (!current || !laterStep(current, row)) {
+      await tx.db.standings.holder.delete(holder)
+      await tx.db.standings.insert(standingOf(row))
+    }
+  }
+  return true
+})
 
 /**
  * Records how far the refresh read, the standings revision it claimed at and its versions, then lets go of it. The replay
  * point clears only if nothing asked for another replay since the refresh last read it. A refresh that changed anything
  * raises the standings signal, so readers that found it busy, and their clients, read again.
  */
-export const finishStandingsRefresh = spacetime.procedure(
+export const finishStandingsRefresh = procedure(
   {
     holder: t.string(),
     cursor: t.u64(),
@@ -977,25 +919,23 @@ export const finishStandingsRefresh = spacetime.procedure(
     replays: t.u64(),
     changed: t.bool(),
   },
-  t.string(),
-  async (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      const state = await heldStandings(tx, input.holder)
-      const versioned = state.version !== input.results || state.ratings !== input.ratings
-      await tx.db.derivedState.name.update({
-        ...state,
-        cursor: input.cursor,
-        seen: input.seen,
-        version: input.results,
-        ratings: input.ratings,
-        versionsAt: versioned ? nowMs(tx) : state.versionsAt,
-        ratingsFrom: input.replayed && state.replays === input.replays ? undefined : state.ratingsFrom,
-        holder: '',
-        heldUntil: 0n,
-      })
-      if (input.replayed || input.changed) await touchPublic(tx, 'standings')
-      return (await standingsRevision(tx)).toString()
-    }),
+  async (tx, input) => {
+    const state = await heldStandings(tx, input.holder)
+    const versioned = state.version !== input.results || state.ratings !== input.ratings
+    await tx.db.derivedState.name.update({
+      ...state,
+      cursor: input.cursor,
+      seen: input.seen,
+      version: input.results,
+      ratings: input.ratings,
+      versionsAt: versioned ? nowMs(tx) : state.versionsAt,
+      ratingsFrom: input.replayed && state.replays === input.replays ? undefined : state.ratingsFrom,
+      holder: '',
+      heldUntil: 0n,
+    })
+    if (input.replayed || input.changed) await touchPublic(tx, 'standings')
+    return (await standingsRevision(tx)).toString()
+  },
 )
 
 /** A stored standing as a table lists it at `now`. */
@@ -1026,27 +966,24 @@ export const standingRow = (
 })
 
 /** Every table's players who played since `activeSince`, best first, the first `limit` of each, and how many seats each table has rated. */
-export const leaderboard = spacetime.procedure({ activeSince: t.u64(), limit: t.u32() }, t.string(), async (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
-    const now = safeNumber(nowMs(tx))
-    for (const row of await tx.db.standings.iter()) {
-      const held = tables.get(row.table) ?? { seats: 0, rows: [] }
-      tables.set(row.table, held)
-      held.seats += row.battles
-      if (row.finishedAt >= input.activeSince) held.rows.push(standingRow(row, now))
-    }
-    return productJson(
-      [...tables].flatMap(([name, { seats, rows }]) =>
-        rows.length ? [{ table: name, seats, players: rows.length, rows: rows.sort(compareStandings).slice(0, input.limit) }] : [],
-      ),
-    )
-  }),
-)
+export const leaderboard = procedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
+  const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
+  const now = safeNumber(nowMs(tx))
+  for (const row of await tx.db.standings.iter()) {
+    const held = tables.get(row.table) ?? { seats: 0, rows: [] }
+    tables.set(row.table, held)
+    held.seats += row.battles
+    if (row.finishedAt >= input.activeSince) held.rows.push(standingRow(row, now))
+  }
+  return [...tables].flatMap(([name, { seats, rows }]) =>
+    rows.length ? [{ table: name, seats, players: rows.length, rows: rows.sort(compareStandings).slice(0, input.limit) }] : [],
+  )
+})
 
 /** Where one player sits in each table they are ranked in and played in since `activeSince`, and their overall rating after each counted battle. */
-export const playerStandings = spacetime.procedure({ userId: t.string(), activeSince: t.u64() }, t.string(), async (ctx, input) =>
-  operatorTx(ctx, async (tx) => productJson(await playerStandingsFor(tx, input))),
+export const playerStandings = procedure(
+  { userId: t.string(), activeSince: t.u64() },
+  async (tx, input) => await playerStandingsFor(tx, input),
 )
 
 export async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
@@ -1072,9 +1009,7 @@ export async function playerStandingsFor(tx: Context, input: { userId: string; a
 }
 
 /** How far each of these battles moved each seat's overall rating, for the battles the leaderboard counts. */
-export const ratingChanges = spacetime.procedure({ tokens: t.array(t.string()) }, t.string(), async (ctx, { tokens }) =>
-  operatorTx(ctx, async (tx) => productJson(await ratingChangesFor(tx, tokens))),
-)
+export const ratingChanges = procedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => await ratingChangesFor(tx, tokens))
 
 export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   if (tokens.length > 500) throw new SenderError('Too many battles')
@@ -1088,21 +1023,17 @@ export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
 }
 
 /** The stored results of every finished battle this player sits in. */
-export const battleResultsByUser = spacetime.procedure({ userId: t.string() }, t.string(), async (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const results = []
-    for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
-      const row = await tx.db.battleResults.battleId.find(seat.battleId)
-      if (row) results.push(row)
-    }
-    return productJson(results)
-  }),
-)
+export const battleResultsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  const results = []
+  for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
+    const row = await tx.db.battleResults.battleId.find(seat.battleId)
+    if (row) results.push(row)
+  }
+  return results
+})
 
 /** A player's stored medals, and whether a write since their last check could have changed them. */
-export const achievementStatus = spacetime.procedure({ userId: t.string() }, t.string(), async (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => productJson(await achievementStatusFor(tx, userId))),
-)
+export const achievementStatus = procedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
 
 export async function achievementStatusFor(tx: Context, userId: string) {
   const check = await tx.db.achievementChecks.userId.find(userId)
@@ -1116,18 +1047,16 @@ export async function achievementStatusFor(tx: Context, userId: string) {
 }
 
 /** Reads a view with the freshness check in the same transaction; a miss leaves the refresh to the caller. */
-export const currentStandingsView = spacetime.procedure(
+export const currentStandingsView = procedure(
   { results: t.string(), ratings: t.string(), payload: t.string() },
-  t.string(),
-  async (ctx, { payload, ...versions }) =>
-    operatorTx(ctx, async (tx) => {
-      const view = decodePayload(standingsViewQuery, payload, 'Invalid standings view')
-      const state = await tx.db.derivedState.name.find(STANDINGS)
-      if (!state || !standingsAreFresh(state, await standingsRevision(tx), versions)) return productJson(null)
-      if (view.kind === 'achievements') return productJson(await achievementStatusFor(tx, view.userId))
-      if (view.kind === 'changes') return productJson(await ratingChangesFor(tx, view.tokens))
-      return productJson(await playerStandingsFor(tx, { userId: view.userId, activeSince: BigInt(view.activeSince) }))
-    }),
+  async (tx, { payload, ...versions }) => {
+    const view = decodePayload(standingsViewQuery, payload, 'Invalid standings view')
+    const state = await tx.db.derivedState.name.find(STANDINGS)
+    if (!state || !standingsAreFresh(state, await standingsRevision(tx), versions)) return null
+    if (view.kind === 'achievements') return await achievementStatusFor(tx, view.userId)
+    if (view.kind === 'changes') return await ratingChangesFor(tx, view.tokens)
+    return await playerStandingsFor(tx, { userId: view.userId, activeSince: BigInt(view.activeSince) })
+  },
 )
 
 export const achievementWrite = z.object({
@@ -1142,75 +1071,66 @@ export const achievementWrite = z.object({
  * against other medals than the ones every player was last checked against. A medal new to the player is unseen unless
  * the check is quiet, and one they no longer hold goes without a word.
  */
-export const saveAchievements = spacetime.procedure({ payload: t.string() }, t.bool(), async (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(achievementWrite, payload, 'Invalid achievements')
-    const check = await tx.db.achievementChecks.userId.find(input.userId)
-    if (!check || check.revision !== BigInt(input.revision) || (await derivedState(tx, ACHIEVEMENTS)).version !== input.definitions)
-      return false
-    const stored = new Map((await tx.db.earnedAchievements.userId.filter(input.userId)).map((row) => [row.achievementId, row]))
-    let moved = false
-    for (const { achievementId, earnedAt } of input.earned) {
-      const at = earnedAt === null ? undefined : BigInt(earnedAt)
-      const known = stored.get(achievementId)
-      stored.delete(achievementId)
-      if (known?.held && known.earnedAt === at) continue
-      if (known) await tx.db.earnedAchievements.key.update({ ...known, earnedAt: at, held: true })
-      else
-        await tx.db.earnedAchievements.insert({
-          key: JSON.stringify([input.userId, achievementId]),
-          userId: input.userId,
-          achievementId,
-          earnedAt: at,
-          held: true,
-          seen: check.quiet,
-        })
+export const saveAchievements = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(achievementWrite, payload, 'Invalid achievements')
+  const check = await tx.db.achievementChecks.userId.find(input.userId)
+  if (!check || check.revision !== BigInt(input.revision) || (await derivedState(tx, ACHIEVEMENTS)).version !== input.definitions)
+    return false
+  const stored = new Map((await tx.db.earnedAchievements.userId.filter(input.userId)).map((row) => [row.achievementId, row]))
+  let moved = false
+  for (const { achievementId, earnedAt } of input.earned) {
+    const at = earnedAt === null ? undefined : BigInt(earnedAt)
+    const known = stored.get(achievementId)
+    stored.delete(achievementId)
+    if (known?.held && known.earnedAt === at) continue
+    if (known) await tx.db.earnedAchievements.key.update({ ...known, earnedAt: at, held: true })
+    else
+      await tx.db.earnedAchievements.insert({
+        key: JSON.stringify([input.userId, achievementId]),
+        userId: input.userId,
+        achievementId,
+        earnedAt: at,
+        held: true,
+        seen: check.quiet,
+      })
+    moved = true
+  }
+  for (const row of stored.values())
+    if (row.held) {
+      await tx.db.earnedAchievements.key.update({ ...row, held: false })
       moved = true
     }
-    for (const row of stored.values())
-      if (row.held) {
-        await tx.db.earnedAchievements.key.update({ ...row, held: false })
-        moved = true
-      }
-    await tx.db.achievementChecks.userId.update({ ...check, checked: check.revision, quiet: false })
-    if (moved) await touchProduct(tx, input.userId, 'achievements')
-    return true
-  }),
-)
+  await tx.db.achievementChecks.userId.update({ ...check, checked: check.revision, quiet: false })
+  if (moved) await touchProduct(tx, input.userId, 'achievements')
+  return true
+})
 
-export const markAchievementsSeen = spacetime.procedure(
-  { userId: t.string(), achievementIds: t.array(t.string()) },
-  t.bool(),
-  async (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (input.achievementIds.length > 500) throw new SenderError('Too many achievements')
-      let moved = false
-      for (const achievementId of input.achievementIds) {
-        const row = await tx.db.earnedAchievements.key.find(JSON.stringify([input.userId, achievementId]))
-        if (!row?.held || row.seen) continue
-        await tx.db.earnedAchievements.key.update({ ...row, seen: true })
-        moved = true
-      }
-      if (moved) await touchProduct(tx, input.userId, 'achievements')
-      return moved
-    }),
-)
+export const markAchievementsSeen = procedure({ userId: t.string(), achievementIds: t.array(t.string()) }, async (tx, input) => {
+  if (input.achievementIds.length > 500) throw new SenderError('Too many achievements')
+  let moved = false
+  for (const achievementId of input.achievementIds) {
+    const row = await tx.db.earnedAchievements.key.find(JSON.stringify([input.userId, achievementId]))
+    if (!row?.held || row.seen) continue
+    await tx.db.earnedAchievements.key.update({ ...row, seen: true })
+    moved = true
+  }
+  if (moved) await touchProduct(tx, input.userId, 'achievements')
+  return moved
+})
 
 /**
  * Has every player checked again, quietly, when the medals on offer change, and answers whether they had. Every player
  * who has done anything has a revision row, so those are the players to check.
  */
-export const syncAchievementDefinitions = spacetime.procedure({ version: t.string() }, t.bool(), async (ctx, { version }) =>
-  operatorTx(ctx, async (tx) => {
-    const state = await derivedState(tx, ACHIEVEMENTS)
-    if (state.version === version) return false
-    const users = new Set((await tx.db.productRevisions.iter()).map((row) => row.userId))
-    for (const check of await tx.db.achievementChecks.iter()) users.add(check.userId)
-    for (const userId of users) {
-      await recheckAchievements(tx, userId)
-      await tx.db.achievementChecks.userId.update({ ...(await tx.db.achievementChecks.userId.find(userId))!, quiet: true })
-    }
-    await tx.db.derivedState.name.update({ ...state, version })
-    return true
-  }),
-)
+export const syncAchievementDefinitions = procedure({ version: t.string() }, async (tx, { version }) => {
+  const state = await derivedState(tx, ACHIEVEMENTS)
+  if (state.version === version) return false
+  const users = new Set((await tx.db.productRevisions.iter()).map((row) => row.userId))
+  for (const check of await tx.db.achievementChecks.iter()) users.add(check.userId)
+  for (const userId of users) {
+    await recheckAchievements(tx, userId)
+    await tx.db.achievementChecks.userId.update({ ...(await tx.db.achievementChecks.userId.find(userId))!, quiet: true })
+  }
+  await tx.db.derivedState.name.update({ ...state, version })
+  return true
+})

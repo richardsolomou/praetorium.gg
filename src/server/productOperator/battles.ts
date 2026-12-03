@@ -102,7 +102,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async removeBattlePlayer(battleId: string, by: string, userId: string) {
-      return this.reply('remove_battle_player', [battleId, by, userId], z.boolean())
+      return this.read('remove_battle_player', [battleId, by, userId], z.boolean())
     }
 
     async battleInvite(battleId: string, by: string, link: string, inviteeId?: string) {
@@ -110,7 +110,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async stopBattleInvite(battleId: string, by: string) {
-      return this.reply('stop_battle_invite', [battleId, by], z.boolean())
+      return this.read('stop_battle_invite', [battleId, by], z.boolean())
     }
 
     async battleDraftState(battleId: string) {
@@ -146,7 +146,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async sweepDrafts(before: number) {
-      return this.reply('sweep_drafts', [before], z.number().int().nonnegative())
+      return this.read('sweep_drafts', [before], z.number().int().nonnegative())
     }
 
     async claimImportedBattle(input: { source: ImportSource; sourceId: string; userId: string; playerId: string }) {
@@ -154,7 +154,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async linkExternalAccount(input: { source: ImportSource; playerId: string; userId: string; name: string }) {
-      return this.reply('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
+      return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
     }
 
     async externalAccountsByUser(userId: string) {
@@ -202,12 +202,12 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async deleteBattle(battleId: string, userId: string) {
-      return this.reply('remove_battle', [battleId, userId], z.boolean())
+      return this.read('remove_battle', [battleId, userId], z.boolean())
     }
 
     /** Any battle, whoever opened it; the creator check in `deleteBattle` is the player's rule, not an administrator's. */
     async deleteBattleForOperator(battleId: string) {
-      return this.reply('delete_battle_for_operator', [battleId], z.boolean())
+      return this.read('delete_battle_for_operator', [battleId], z.boolean())
     }
 
     async log(battleId: string) {

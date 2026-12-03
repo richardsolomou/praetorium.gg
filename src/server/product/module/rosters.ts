@@ -10,7 +10,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import type * as schema from '../../../db/schema'
-import { SenderError, operatorTx, spacetime, t, type Context, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
 import {
   ROSTER_LOANS_PER_ROSTER,
   acceptedFriendIds,
@@ -26,7 +26,6 @@ import {
   moveHeartsToFavourites,
   pageCursorInput,
   parseRoster,
-  productJson,
   recheckAchievements,
   removeFromCollectionIn,
   safeNumber,
@@ -41,41 +40,35 @@ import {
   validId,
 } from '.'
 
-export const rosterById = spacetime.procedure({ id: t.string() }, t.string(), (ctx, { id }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(id)) throw new SenderError('Invalid roster ID')
-    return productJson(await tx.db.rosters.id.find(id))
-  }),
-)
+export const rosterById = procedure({ id: t.string() }, async (tx, { id }) => {
+  if (!validId(id)) throw new SenderError('Invalid roster ID')
+  return await tx.db.rosters.id.find(id)
+})
 
-export const rostersByUser = spacetime.procedure(
+export const rostersByUser = procedure(
   { userId: t.string(), publicOnly: t.bool(), limit: t.u32() },
-  t.string(),
-  (ctx, { userId, publicOnly, limit }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(userId) || limit < 1 || limit > 1_000) throw new SenderError('Invalid roster query')
-      const rows = (await tx.db.rosters.userId.filter(userId))
-        .filter((row) => !publicOnly || row.visibility === 'public')
-        .sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
-      if (!publicOnly && rows.length > limit) throw new SenderError('Roster list exceeds the supported limit')
-      return productJson(rows.slice(0, limit))
-    }),
+  async (tx, { userId, publicOnly, limit }) => {
+    if (!validId(userId) || limit < 1 || limit > 1_000) throw new SenderError('Invalid roster query')
+    const rows = (await tx.db.rosters.userId.filter(userId))
+      .filter((row) => !publicOnly || row.visibility === 'public')
+      .sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
+    if (!publicOnly && rows.length > limit) throw new SenderError('Roster list exceeds the supported limit')
+    return rows.slice(0, limit)
+  },
 )
 
-export const discoverRosters = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
-    const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
-    const { audience, viewerId } = query
-    if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
-    const rows = (await tx.db.rosters.visibility.filter('public')).map((row) => ({
-      ...row,
-      createdAt: safeNumber(row.createdAt),
-      updatedAt: safeNumber(row.updatedAt),
-    }))
-    return productJson(discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined))
-  }),
-)
+export const discoverRosters = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
+  const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
+  const { audience, viewerId } = query
+  if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
+  const rows = (await tx.db.rosters.visibility.filter('public')).map((row) => ({
+    ...row,
+    createdAt: safeNumber(row.createdAt),
+    updatedAt: safeNumber(row.updatedAt),
+  }))
+  return discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
+})
 
 export function rosterSummary(row: StoredRoster) {
   const picks = JSON.parse(row.picks) as { attachedTo?: number }[]
@@ -103,73 +96,60 @@ export function rosterSummary(row: StoredRoster) {
   }
 }
 
-export const rosterSummariesByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid roster query')
-    const rows = await tx.db.rosters.userId.filter(userId)
-    if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-    rows.sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
-    return productJson(rows.map(rosterSummary))
-  }),
-)
+export const rosterSummariesByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid roster query')
+  const rows = await tx.db.rosters.userId.filter(userId)
+  if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
+  rows.sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
+  return rows.map(rosterSummary)
+})
 
-export const rosterGroupByUser = spacetime.procedure(
-  { userId: t.string(), baseRosterId: t.string() },
-  t.string(),
-  (ctx, { userId, baseRosterId }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
-      const rows = await tx.db.rosters.userId.filter(userId)
-      if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-      return productJson(
-        orderVariantGroup(
-          rows.filter((row) => (row.baseRosterId ?? row.id) === baseRosterId),
-          baseRosterId,
-        ).map(({ id, name, automaticName }) => ({ id, name, automaticName })),
-      )
-    }),
-)
+export const rosterGroupByUser = procedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
+  if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
+  const rows = await tx.db.rosters.userId.filter(userId)
+  if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
+  return orderVariantGroup(
+    rows.filter((row) => (row.baseRosterId ?? row.id) === baseRosterId),
+    baseRosterId,
+  ).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
+})
 
-export const rostersByIds = spacetime.procedure({ userId: t.string(), ids: t.array(t.string()) }, t.string(), (ctx, { userId, ids }) =>
-  operatorTx(ctx, async (tx) => {
-    if (
-      !validId(userId) ||
-      !ids.length ||
-      ids.length > ROSTER_LIBRARY_BATCH_SIZE ||
-      new Set(ids).size !== ids.length ||
-      ids.some((id) => !validId(id))
-    )
-      throw new SenderError('Invalid roster query')
-    const rows: StoredRoster[] = []
-    for (const id of ids) {
-      const row = await tx.db.rosters.id.find(id)
-      if (row?.userId === userId) rows.push(row)
-    }
-    return productJson(rows)
-  }),
-)
+export const rostersByIds = procedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
+  if (
+    !validId(userId) ||
+    !ids.length ||
+    ids.length > ROSTER_LIBRARY_BATCH_SIZE ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !validId(id))
+  )
+    throw new SenderError('Invalid roster query')
+  const rows: StoredRoster[] = []
+  for (const id of ids) {
+    const row = await tx.db.rosters.id.find(id)
+    if (row?.userId === userId) rows.push(row)
+  }
+  return rows
+})
 
-export const homeRostersByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid roster query')
-    const rows: StoredRoster[] = []
-    let scanned = 0
-    let count = 0
-    const compare = (left: (typeof rows)[number], right: (typeof rows)[number]) => {
-      if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? -1 : 1
-      return left.name.localeCompare(right.name) || left.id.localeCompare(right.id)
-    }
-    for (const row of await tx.db.rosters.userId.filter(userId)) {
-      if (++scanned > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-      if (row.archived) continue
-      count++
-      rows.push(row)
-      rows.sort(compare)
-      if (rows.length > 5) rows.pop()
-    }
-    return productJson({ count, rows })
-  }),
-)
+export const homeRostersByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid roster query')
+  const rows: StoredRoster[] = []
+  let scanned = 0
+  let count = 0
+  const compare = (left: (typeof rows)[number], right: (typeof rows)[number]) => {
+    if (left.updatedAt !== right.updatedAt) return left.updatedAt > right.updatedAt ? -1 : 1
+    return left.name.localeCompare(right.name) || left.id.localeCompare(right.id)
+  }
+  for (const row of await tx.db.rosters.userId.filter(userId)) {
+    if (++scanned > 1_000) throw new SenderError('Roster list exceeds the supported limit')
+    if (row.archived) continue
+    count++
+    rows.push(row)
+    rows.sort(compare)
+    if (rows.length > 5) rows.pop()
+  }
+  return { count, rows }
+})
 
 export type StoredRoster = RowOf<typeof schema.rosters>
 
@@ -286,15 +266,12 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   return 'inserted'
 }
 
-export const saveRoster = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) => {
+export const saveRoster = procedure({ payload: t.string() }, (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
-  const input = parseRoster(payload)
-  return operatorTx(ctx, async (tx) => {
-    return saveRosterIn(tx, input)
-  })
+  return saveRosterIn(tx, parseRoster(payload))
 })
 
-export const syncRoster = spacetime.procedure({ payload: t.string() }, t.string(), async (ctx, { payload }) => {
+export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_250_000) throw new SenderError('Roster is too large')
   const parsed = decodePayload(
     z.object({
@@ -308,87 +285,77 @@ export const syncRoster = spacetime.procedure({ payload: t.string() }, t.string(
     'Invalid roster',
   )
   const input = parseRoster(parsed.row)
-  return operatorTx(ctx, async (tx) => {
-    const current = await tx.db.rosters.id.find(input.id)
-    const receipt = await tx.db.rosterSync.id.find(input.id)
-    if ((current && current.userId !== input.userId) || (receipt && receipt.userId !== input.userId))
-      return productJson({ outcome: 'refused', cause: 'not-owned', message: 'You do not own this roster.' })
-    if (receipt?.operationId === parsed.operationId) {
-      if (receipt.fingerprint !== parsed.fingerprint) throw new SenderError('Operation ID reused for a different edit')
-      return productJson({ outcome: 'applied', version: safeNumber(receipt.version), deleted: receipt.deleted, lifecycle: null })
+  const current = await tx.db.rosters.id.find(input.id)
+  const receipt = await tx.db.rosterSync.id.find(input.id)
+  if ((current && current.userId !== input.userId) || (receipt && receipt.userId !== input.userId))
+    return { outcome: 'refused', cause: 'not-owned', message: 'You do not own this roster.' }
+  if (receipt?.operationId === parsed.operationId) {
+    if (receipt.fingerprint !== parsed.fingerprint) throw new SenderError('Operation ID reused for a different edit')
+    return { outcome: 'applied', version: safeNumber(receipt.version), deleted: receipt.deleted, lifecycle: null }
+  }
+  const refusal = parsed.deleted ? null : lockedEdit(current, input)
+  if (refusal) return { outcome: 'refused', cause: 'locked', message: refusal }
+  if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
+    return current
+      ? {
+          outcome: 'conflict',
+          cause: parsed.expectedVersion === null ? 'exists' : 'stale',
+          message: 'This roster changed on another device.',
+        }
+      : { outcome: 'conflict', cause: 'deleted', message: 'This roster was deleted on another device.' }
+  let lifecycle: 'created' | 'deleted' | null = null
+  if (parsed.deleted) {
+    if (current) {
+      await deleteRosterRow(tx, current)
+      lifecycle = 'deleted'
     }
-    const refusal = parsed.deleted ? null : lockedEdit(current, input)
-    if (refusal) return productJson({ outcome: 'refused', cause: 'locked', message: refusal })
-    if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
-      return productJson(
-        current
-          ? {
-              outcome: 'conflict',
-              cause: parsed.expectedVersion === null ? 'exists' : 'stale',
-              message: 'This roster changed on another device.',
-            }
-          : { outcome: 'conflict', cause: 'deleted', message: 'This roster was deleted on another device.' },
-      )
-    let lifecycle: 'created' | 'deleted' | null = null
-    if (parsed.deleted) {
-      if (current) {
-        await deleteRosterRow(tx, current)
-        lifecycle = 'deleted'
-      }
-    } else {
-      const saved = await saveRosterIn(tx, input)
-      if (saved === 'forbidden') return productJson({ outcome: 'refused', cause: 'not-owned', message: 'You do not own this roster.' })
-      if (saved === 'inserted') lifecycle = 'created'
-    }
-    const version = parsed.deleted ? BigInt(input.now) : (await tx.db.rosters.id.find(input.id))!.updatedAt
-    const next = {
-      id: input.id,
-      userId: input.userId,
-      operationId: parsed.operationId,
-      fingerprint: parsed.fingerprint,
-      version,
-      deleted: parsed.deleted,
-    }
-    if (receipt) await tx.db.rosterSync.id.update(next)
-    else await tx.db.rosterSync.insert(next)
-    return productJson({ outcome: 'applied', version: safeNumber(version), deleted: parsed.deleted, lifecycle })
-  })
+  } else {
+    const saved = await saveRosterIn(tx, input)
+    if (saved === 'forbidden') return { outcome: 'refused', cause: 'not-owned', message: 'You do not own this roster.' }
+    if (saved === 'inserted') lifecycle = 'created'
+  }
+  const version = parsed.deleted ? BigInt(input.now) : (await tx.db.rosters.id.find(input.id))!.updatedAt
+  const next = {
+    id: input.id,
+    userId: input.userId,
+    operationId: parsed.operationId,
+    fingerprint: parsed.fingerprint,
+    version,
+    deleted: parsed.deleted,
+  }
+  if (receipt) await tx.db.rosterSync.id.update(next)
+  else await tx.db.rosterSync.insert(next)
+  return { outcome: 'applied', version: safeNumber(version), deleted: parsed.deleted, lifecycle }
 })
 
-export const setRosterVisibility = spacetime.procedure(
+export const setRosterVisibility = procedure(
   { id: t.string(), userId: t.string(), visibility: t.string(), now: t.u64() },
-  t.bool(),
-  (ctx, { id, userId, visibility, now }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!(ROSTER_VISIBILITIES as readonly string[]).includes(visibility)) throw new SenderError('Invalid roster visibility')
-      return updateOwnedRoster(tx, id, userId, now, { visibility })
-    }),
+  async (tx, { id, userId, visibility, now }) => {
+    if (!(ROSTER_VISIBILITIES as readonly string[]).includes(visibility)) throw new SenderError('Invalid roster visibility')
+    return updateOwnedRoster(tx, id, userId, now, { visibility })
+  },
 )
 
-export const setRosterLocked = spacetime.procedure(
+export const setRosterLocked = procedure(
   { id: t.string(), userId: t.string(), locked: t.bool(), now: t.u64() },
-  t.bool(),
-  (ctx, { id, userId, locked, now }) => operatorTx(ctx, (tx) => updateOwnedRoster(tx, id, userId, now, { locked })),
+  (tx, { id, userId, locked, now }) => updateOwnedRoster(tx, id, userId, now, { locked }),
 )
 
-export const setRosterArchived = spacetime.procedure(
+export const setRosterArchived = procedure(
   { id: t.string(), userId: t.string(), archived: t.bool(), now: t.u64() },
-  t.bool(),
-  (ctx, { id, userId, archived, now }) => operatorTx(ctx, (tx) => updateOwnedRoster(tx, id, userId, now, { archived })),
+  (tx, { id, userId, archived, now }) => updateOwnedRoster(tx, id, userId, now, { archived }),
 )
 
 /** Records the owner's No thanks to making a roster public; it is not an edit, so the roster keeps its version. */
-export const declineRosterSharing = spacetime.procedure({ id: t.string(), userId: t.string() }, t.bool(), (ctx, { id, userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const current = await ownedRoster(tx, id, userId)
-    if (!current) return false
-    if (!current.sharingDeclined) {
-      await tx.db.rosters.id.update({ ...current, sharingDeclined: true })
-      await touchProduct(tx, userId, 'rosters')
-    }
-    return true
-  }),
-)
+export const declineRosterSharing = procedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+  const current = await ownedRoster(tx, id, userId)
+  if (!current) return false
+  if (!current.sharingDeclined) {
+    await tx.db.rosters.id.update({ ...current, sharingDeclined: true })
+    await touchProduct(tx, userId, 'rosters')
+  }
+  return true
+})
 
 /**
  * Stores the frozen translations the server serves a roster saved before them as its picks' own `vs`, before a write
@@ -396,235 +363,207 @@ export const declineRosterSharing = spacetime.procedure({ id: t.string(), userId
  * changes when the roster moved on since the server read it, a migration's rewrite of its picks included, which keeps
  * the version.
  */
-export const keepRosterTranslations = spacetime.procedure(
+export const keepRosterTranslations = procedure(
   { id: t.string(), userId: t.string(), picks: t.string(), read: t.string(), updatedAt: t.u64() },
-  t.bool(),
-  (ctx, { id, userId, picks, read, updatedAt }) =>
-    operatorTx(ctx, async (tx) => {
-      if (picks.length > 1_000_000) throw new SenderError('Roster is too large')
-      const current = await ownedRoster(tx, id, userId)
-      if (!current || current.updatedAt !== updatedAt || current.picks !== read) return false
-      await tx.db.rosters.id.update({ ...current, picks })
-      await touchProduct(tx, userId, 'rosters')
-      return true
-    }),
+  async (tx, { id, userId, picks, read, updatedAt }) => {
+    if (picks.length > 1_000_000) throw new SenderError('Roster is too large')
+    const current = await ownedRoster(tx, id, userId)
+    if (!current || current.updatedAt !== updatedAt || current.picks !== read) return false
+    await tx.db.rosters.id.update({ ...current, picks })
+    await touchProduct(tx, userId, 'rosters')
+    return true
+  },
 )
 
 /**
  * Takes a roster out of its variant group so it stands on its own. A base that leaves hands the group to its oldest
  * remaining member, which every other variant then points at, since the group is keyed by the base's id.
  */
-export const splitRosterVariant = spacetime.procedure(
-  { id: t.string(), userId: t.string(), now: t.u64() },
-  t.bool(),
-  (ctx, { id, userId, now }) =>
-    operatorTx(ctx, async (tx) => {
-      const roster = await ownedRoster(tx, id, userId)
-      if (!roster) return false
-      const group = roster.baseRosterId ?? roster.id
-      const others = orderVariantGroup(
-        (await tx.db.rosters.userId.filter(userId)).filter((row) => row.id !== id && (row.baseRosterId ?? row.id) === group),
-        group,
-      )
-      if (!others.length) return true
-      const moved = roster.baseRosterId ? [] : others.map((row, at) => ({ ...row, baseRosterId: at ? others[0]!.id : undefined }))
-      for (const row of [...moved, { ...roster, baseRosterId: undefined }])
-        await tx.db.rosters.id.update({ ...row, updatedAt: nextVersion((await tx.db.rosters.id.find(row.id)) ?? null, now) })
-      await keepVariantsFiled(tx, userId, group, roster.baseRosterId ? [id] : [others[0]!.id], now)
-      await touchProduct(tx, userId, 'rosters')
-      if ([roster, ...others].some((row) => row.visibility !== 'private')) await touchPublic(tx, 'rosters')
-      return true
-    }),
-)
+export const splitRosterVariant = procedure({ id: t.string(), userId: t.string(), now: t.u64() }, async (tx, { id, userId, now }) => {
+  const roster = await ownedRoster(tx, id, userId)
+  if (!roster) return false
+  const group = roster.baseRosterId ?? roster.id
+  const others = orderVariantGroup(
+    (await tx.db.rosters.userId.filter(userId)).filter((row) => row.id !== id && (row.baseRosterId ?? row.id) === group),
+    group,
+  )
+  if (!others.length) return true
+  const moved = roster.baseRosterId ? [] : others.map((row, at) => ({ ...row, baseRosterId: at ? others[0]!.id : undefined }))
+  for (const row of [...moved, { ...roster, baseRosterId: undefined }])
+    await tx.db.rosters.id.update({ ...row, updatedAt: nextVersion((await tx.db.rosters.id.find(row.id)) ?? null, now) })
+  await keepVariantsFiled(tx, userId, group, roster.baseRosterId ? [id] : [others[0]!.id], now)
+  await touchProduct(tx, userId, 'rosters')
+  if ([roster, ...others].some((row) => row.visibility !== 'private')) await touchPublic(tx, 'rosters')
+  return true
+})
 
 /**
  * Applies one library action to every roster in the batch, or to none when one is not the player's. Each roster goes
  * through the same write as its single action; the answer is each roster's new version.
  */
-export const changeRosters = spacetime.procedure(
+export const changeRosters = procedure(
   { ids: t.array(t.string()), userId: t.string(), action: t.string(), now: t.u64() },
-  t.string(),
-  (ctx, { ids, userId, action, now }) =>
-    operatorTx(ctx, async (tx) => {
-      const known = ROSTER_BATCH_ACTIONS.find((candidate) => candidate === action)
-      if (!known || !ids.length || ids.length > ROSTER_BATCH_MAX || new Set(ids).size !== ids.length || !ids.every(validId))
-        throw new SenderError('Invalid roster batch')
-      const rosters: StoredRoster[] = []
-      for (const id of ids) {
-        const roster = await ownedRoster(tx, id, userId)
-        if (roster) rosters.push(roster)
+  async (tx, { ids, userId, action, now }) => {
+    const known = ROSTER_BATCH_ACTIONS.find((candidate) => candidate === action)
+    if (!known || !ids.length || ids.length > ROSTER_BATCH_MAX || new Set(ids).size !== ids.length || !ids.every(validId))
+      throw new SenderError('Invalid roster batch')
+    const rosters: StoredRoster[] = []
+    for (const id of ids) {
+      const roster = await ownedRoster(tx, id, userId)
+      if (roster) rosters.push(roster)
+    }
+    if (rosters.length !== ids.length) return null
+    const changed: { id: string; updatedAt: bigint }[] = []
+    for (const roster of rosters) {
+      if (known === 'delete') {
+        await deleteRosterRow(tx, roster)
+        changed.push({ id: roster.id, updatedAt: nextVersion(roster, now) })
+        continue
       }
-      if (rosters.length !== ids.length) return productJson(null)
-      const changed: { id: string; updatedAt: bigint }[] = []
-      for (const roster of rosters) {
-        if (known === 'delete') {
-          await deleteRosterRow(tx, roster)
-          changed.push({ id: roster.id, updatedAt: nextVersion(roster, now) })
-          continue
-        }
-        await updateOwnedRoster(tx, roster.id, userId, now, ROSTER_BATCH_CHANGES[known])
-        changed.push({ id: roster.id, updatedAt: (await tx.db.rosters.id.find(roster.id))!.updatedAt })
-      }
-      return productJson(changed)
-    }),
+      await updateOwnedRoster(tx, roster.id, userId, now, ROSTER_BATCH_CHANGES[known])
+      changed.push({ id: roster.id, updatedAt: (await tx.db.rosters.id.find(roster.id))!.updatedAt })
+    }
+    return changed
+  },
 )
 
-export const deleteRoster = spacetime.reducer({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
+export const deleteRoster = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
   const current = await ownedRoster(ctx, id, userId)
   if (current) await deleteRosterRow(ctx, current)
 })
 
-export const lendRoster = spacetime.procedure(
+export const lendRoster = procedure(
   { rosterId: t.string(), ownerId: t.string(), borrowerId: t.string(), now: t.u64() },
-  t.string(),
-  (ctx, { rosterId, ownerId, borrowerId, now }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!(await ownedRoster(tx, rosterId, ownerId))) return 'forbidden'
-      if (!validId(borrowerId) || borrowerId === ownerId) return 'not-friends'
-      if ((await friendshipBetween(tx, ownerId, borrowerId))?.acceptedAt === undefined) return 'not-friends'
-      const key = JSON.stringify([rosterId, borrowerId])
-      if (await tx.db.rosterLoans.key.find(key)) return 'lent'
-      if ((await tx.db.rosterLoans.rosterId.filter(rosterId)).length >= ROSTER_LOANS_PER_ROSTER) return 'too-many'
-      await tx.db.rosterLoans.insert({ key, rosterId, ownerId, borrowerId, lentAt: now })
-      await touchProduct(tx, ownerId, 'rosters')
-      await touchProduct(tx, borrowerId, 'rosters')
-      return 'lent'
-    }),
+  async (tx, { rosterId, ownerId, borrowerId, now }) => {
+    if (!(await ownedRoster(tx, rosterId, ownerId))) return 'forbidden'
+    if (!validId(borrowerId) || borrowerId === ownerId) return 'not-friends'
+    if ((await friendshipBetween(tx, ownerId, borrowerId))?.acceptedAt === undefined) return 'not-friends'
+    const key = JSON.stringify([rosterId, borrowerId])
+    if (await tx.db.rosterLoans.key.find(key)) return 'lent'
+    if ((await tx.db.rosterLoans.rosterId.filter(rosterId)).length >= ROSTER_LOANS_PER_ROSTER) return 'too-many'
+    await tx.db.rosterLoans.insert({ key, rosterId, ownerId, borrowerId, lentAt: now })
+    await touchProduct(tx, ownerId, 'rosters')
+    await touchProduct(tx, borrowerId, 'rosters')
+    return 'lent'
+  },
 )
 
 /** The owner revokes a loan, or the borrower hands it back. */
-export const endRosterLoan = spacetime.procedure(
+export const endRosterLoan = procedure(
   { rosterId: t.string(), userId: t.string(), borrowerId: t.string() },
-  t.bool(),
-  (ctx, { rosterId, userId, borrowerId }) =>
-    operatorTx(ctx, async (tx) => {
-      const loan = await tx.db.rosterLoans.key.find(JSON.stringify([rosterId, borrowerId]))
-      if (!loan || (userId !== loan.ownerId && userId !== loan.borrowerId)) return false
-      await endLoan(tx, loan)
-      return true
-    }),
+  async (tx, { rosterId, userId, borrowerId }) => {
+    const loan = await tx.db.rosterLoans.key.find(JSON.stringify([rosterId, borrowerId]))
+    if (!loan || (userId !== loan.ownerId && userId !== loan.borrowerId)) return false
+    await endLoan(tx, loan)
+    return true
+  },
 )
 
-export const rosterLoansByRoster = spacetime.procedure({ rosterId: t.string(), ownerId: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    if (!(await ownedRoster(tx, input.rosterId, input.ownerId))) return productJson([])
-    const loans: { borrowerId: string; lentAt: number }[] = []
-    for (const loan of await tx.db.rosterLoans.rosterId.filter(input.rosterId))
-      if (await activeLoan(tx, loan.rosterId, loan.borrowerId)) loans.push({ borrowerId: loan.borrowerId, lentAt: safeNumber(loan.lentAt) })
-    return productJson(loans)
-  }),
-)
+export const rosterLoansByRoster = procedure({ rosterId: t.string(), ownerId: t.string() }, async (tx, input) => {
+  if (!(await ownedRoster(tx, input.rosterId, input.ownerId))) return []
+  const loans: { borrowerId: string; lentAt: number }[] = []
+  for (const loan of await tx.db.rosterLoans.rosterId.filter(input.rosterId))
+    if (await activeLoan(tx, loan.rosterId, loan.borrowerId)) loans.push({ borrowerId: loan.borrowerId, lentAt: safeNumber(loan.lentAt) })
+  return loans
+})
 
 /** A roster its owner may field, or a friend may field through an active loan. */
-export const usableRoster = spacetime.procedure({ id: t.string(), userId: t.string() }, t.string(), (ctx, { id, userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.rosters.id.find(id)
-    if (!row || !userId) return productJson(null)
-    if (row.userId === userId) return productJson({ roster: row, lentBy: null })
-    return productJson((await activeLoan(tx, id, userId)) ? { roster: row, lentBy: row.userId } : null)
-  }),
-)
+export const usableRoster = procedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
+  const row = await tx.db.rosters.id.find(id)
+  if (!row || !userId) return null
+  if (row.userId === userId) return { roster: row, lentBy: null }
+  return (await activeLoan(tx, id, userId)) ? { roster: row, lentBy: row.userId } : null
+})
 
-export const rostersLentTo = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid roster query')
-    const loans = await tx.db.rosterLoans.borrowerId.filter(userId)
-    if (loans.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-    const lent = []
-    for (const loan of loans) {
-      if (!(await activeLoan(tx, loan.rosterId, userId))) continue
-      const row = await tx.db.rosters.id.find(loan.rosterId)
-      if (row) lent.push({ ...rosterSummary(row), ownerId: row.userId, lentAt: safeNumber(loan.lentAt), picks: row.picks })
-    }
-    return productJson(lent.sort((left, right) => right.lentAt - left.lentAt || left.id.localeCompare(right.id)))
-  }),
-)
+export const rostersLentTo = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid roster query')
+  const loans = await tx.db.rosterLoans.borrowerId.filter(userId)
+  if (loans.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
+  const lent = []
+  for (const loan of loans) {
+    if (!(await activeLoan(tx, loan.rosterId, userId))) continue
+    const row = await tx.db.rosters.id.find(loan.rosterId)
+    if (row) lent.push({ ...rosterSummary(row), ownerId: row.userId, lentAt: safeNumber(loan.lentAt), picks: row.picks })
+  }
+  return lent.sort((left, right) => right.lentAt - left.lentAt || left.id.localeCompare(right.id))
+})
 
-export const collectionByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    await moveHeartsToFavourites(tx, userId)
-    const entries = []
-    for (const { key, userId: ownerId, entryId, at, models, built, painted, countsAs } of await tx.db.collection.userId.filter(userId))
-      entries.push({
-        userId: ownerId,
-        entryId,
-        at,
-        models,
-        built: built ?? 0,
-        painted: painted ?? 0,
-        countsAs: countsAs ?? [],
-        ...(await collectionPhotoField(tx, { key, entryId })),
-      })
-    return productJson(entries)
-  }),
-)
+export const collectionByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  await moveHeartsToFavourites(tx, userId)
+  const entries = []
+  for (const { key, userId: ownerId, entryId, at, models, built, painted, countsAs } of await tx.db.collection.userId.filter(userId))
+    entries.push({
+      userId: ownerId,
+      entryId,
+      at,
+      models,
+      built: built ?? 0,
+      painted: painted ?? 0,
+      countsAs: countsAs ?? [],
+      ...(await collectionPhotoField(tx, { key, entryId })),
+    })
+  return entries
+})
 
-export const collectionWishesByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(await collectionWishes(tx, userId))
-  }),
-)
+export const collectionWishesByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return await collectionWishes(tx, userId)
+})
 
 export async function collectionWishes(ctx: Context, userId: string) {
   return (await ctx.db.collectionWishes.userId.filter(userId)).map(({ entryId, wanted }) => ({ entryId, wanted }))
 }
 
-export const collectionProfile = spacetime.procedure(
-  { userId: t.string(), viewerId: t.option(t.string()) },
-  t.string(),
-  (ctx, { userId, viewerId }) =>
-    operatorTx(ctx, async (tx) => {
-      await moveHeartsToFavourites(tx, userId)
-      const entries = []
-      for (const row of await tx.db.collection.userId.filter(userId)) {
-        if (entries.length >= MAX_COLLECTION_DATASHEETS) throw new SenderError('Collection exceeds the supported limit')
-        entries.push({
-          entryId: row.entryId,
-          models: row.models,
-          built: row.built ?? 0,
-          painted: row.painted ?? 0,
-          ...(await collectionPhotoField(tx, row, viewerId === userId)),
-        })
-      }
-      return productJson({ entries, wishes: await collectionWishes(tx, userId) })
-    }),
-)
+export const collectionProfile = procedure({ userId: t.string(), viewerId: t.option(t.string()) }, async (tx, { userId, viewerId }) => {
+  await moveHeartsToFavourites(tx, userId)
+  const entries = []
+  for (const row of await tx.db.collection.userId.filter(userId)) {
+    if (entries.length >= MAX_COLLECTION_DATASHEETS) throw new SenderError('Collection exceeds the supported limit')
+    entries.push({
+      entryId: row.entryId,
+      models: row.models,
+      built: row.built ?? 0,
+      painted: row.painted ?? 0,
+      ...(await collectionPhotoField(tx, row, viewerId === userId)),
+    })
+  }
+  return { entries, wishes: await collectionWishes(tx, userId) }
+})
 
 export async function touchCollection(ctx: Context, userId: string) {
   await touchProduct(ctx, userId, 'collection')
   await touchPublic(ctx, 'collection')
 }
 
-export const addToCollection = spacetime.reducer({ userId: t.string(), entryId: t.string(), at: t.u64() }, async (ctx, input) => {
+export const addToCollection = procedure({ userId: t.string(), entryId: t.string(), at: t.u64() }, async (ctx, input) => {
   await addToCollectionIn(ctx, [input.userId, input.entryId, input.at])
 })
 
-export const removeFromCollection = spacetime.reducer({ userId: t.string(), entryId: t.string() }, async (ctx, input) => {
+export const removeFromCollection = procedure({ userId: t.string(), entryId: t.string() }, async (ctx, input) => {
   await removeFromCollectionIn(ctx, [input.userId, input.entryId])
 })
 
-export const setCollectionModels = spacetime.reducer(
+export const setCollectionModels = procedure(
   { userId: t.string(), entryId: t.string(), models: t.u32(), at: t.u64() },
   async (ctx, input) => {
     await setCollectionModelsIn(ctx, [input.userId, input.entryId, input.models, input.at])
   },
 )
 
-export const setCollectionProgress = spacetime.reducer(
+export const setCollectionProgress = procedure(
   { userId: t.string(), entryId: t.string(), built: t.u32(), painted: t.u32() },
   async (ctx, input) => {
     await setCollectionProgressIn(ctx, [input.userId, input.entryId, input.built, input.painted])
   },
 )
 
-export const setCollectionCountsAs = spacetime.reducer(
+export const setCollectionCountsAs = procedure(
   { userId: t.string(), entryId: t.string(), countsAs: t.array(t.string()) },
   async (ctx, input) => {
     await setCollectionCountsAsIn(ctx, [input.userId, input.entryId, input.countsAs])
   },
 )
 
-export const setCollectionWanted = spacetime.reducer(
+export const setCollectionWanted = procedure(
   { userId: t.string(), entryId: t.string(), wanted: t.u32(), at: t.u64() },
   async (ctx, input) => {
     await setCollectionWantedIn(ctx, [input.userId, input.entryId, input.wanted, input.at])
@@ -642,80 +581,73 @@ export const importedCollectionRow = z.object({
 })
 
 /** Adds what each row lists; saved counts change only when `replace` is set, and nothing is removed. */
-export const importCollection = spacetime.procedure(
-  { userId: t.string(), rows: t.string(), replace: t.bool(), at: t.u64() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(input.userId)) throw new SenderError('Invalid user ID')
-      const rows = decodePayload(z.array(importedCollectionRow).max(MAX_COLLECTION_DATASHEETS), input.rows, 'Invalid collection import')
-      if (new Set(rows.map((row) => row.entryId)).size !== rows.length) throw new SenderError('Each datasheet can appear once')
-      await moveHeartsToFavourites(tx, input.userId)
-      let owned = (await tx.db.collection.userId.filter(input.userId)).length
-      const result = { added: 0, replaced: 0, kept: 0 }
-      for (const row of rows) {
-        const key = JSON.stringify([input.userId, row.entryId])
-        if (row.models) {
-          const current = await tx.db.collection.key.find(key)
-          const progress = boundedProgress(row.models, row)
-          const links = countsAsList(row.entryId, row.countsAs ?? [])
-          const countsAs = links.length ? links : undefined
-          if (!current) {
-            if (++owned > MAX_COLLECTION_DATASHEETS)
-              throw new SenderError(`A collection holds up to ${MAX_COLLECTION_DATASHEETS} datasheets`)
-            await tx.db.collection.insert({
-              key,
-              userId: input.userId,
-              entryId: row.entryId,
-              at: input.at,
-              models: row.models,
-              ...progress,
-              countsAs,
-            })
-            result.added++
-          } else {
-            const relinked = links.length > 0 && JSON.stringify(links) !== JSON.stringify(current.countsAs ?? [])
-            if (
-              current.models !== row.models ||
-              (current.built ?? 0) !== progress.built ||
-              (current.painted ?? 0) !== progress.painted ||
-              (relinked && current.countsAs?.length)
-            ) {
-              if (input.replace) {
-                await tx.db.collection.key.update({ ...current, models: row.models, ...progress, countsAs: countsAs ?? current.countsAs })
-                result.replaced++
-              } else result.kept++
-            } else if (relinked) {
-              await tx.db.collection.key.update({ ...current, countsAs })
-              result.added++
-            }
-          }
-        }
-        if (row.wanted) {
-          const current = await tx.db.collectionWishes.key.find(key)
-          if (!current) {
-            await tx.db.collectionWishes.insert({ key, userId: input.userId, entryId: row.entryId, wanted: row.wanted, at: input.at })
-            result.added++
-          } else if (current.wanted !== row.wanted) {
-            if (input.replace) {
-              await tx.db.collectionWishes.key.update({ ...current, wanted: row.wanted })
-              result.replaced++
-            } else result.kept++
-          }
+export const importCollection = procedure({ userId: t.string(), rows: t.string(), replace: t.bool(), at: t.u64() }, async (tx, input) => {
+  if (!validId(input.userId)) throw new SenderError('Invalid user ID')
+  const rows = decodePayload(z.array(importedCollectionRow).max(MAX_COLLECTION_DATASHEETS), input.rows, 'Invalid collection import')
+  if (new Set(rows.map((row) => row.entryId)).size !== rows.length) throw new SenderError('Each datasheet can appear once')
+  await moveHeartsToFavourites(tx, input.userId)
+  let owned = (await tx.db.collection.userId.filter(input.userId)).length
+  const result = { added: 0, replaced: 0, kept: 0 }
+  for (const row of rows) {
+    const key = JSON.stringify([input.userId, row.entryId])
+    if (row.models) {
+      const current = await tx.db.collection.key.find(key)
+      const progress = boundedProgress(row.models, row)
+      const links = countsAsList(row.entryId, row.countsAs ?? [])
+      const countsAs = links.length ? links : undefined
+      if (!current) {
+        if (++owned > MAX_COLLECTION_DATASHEETS) throw new SenderError(`A collection holds up to ${MAX_COLLECTION_DATASHEETS} datasheets`)
+        await tx.db.collection.insert({
+          key,
+          userId: input.userId,
+          entryId: row.entryId,
+          at: input.at,
+          models: row.models,
+          ...progress,
+          countsAs,
+        })
+        result.added++
+      } else {
+        const relinked = links.length > 0 && JSON.stringify(links) !== JSON.stringify(current.countsAs ?? [])
+        if (
+          current.models !== row.models ||
+          (current.built ?? 0) !== progress.built ||
+          (current.painted ?? 0) !== progress.painted ||
+          (relinked && current.countsAs?.length)
+        ) {
+          if (input.replace) {
+            await tx.db.collection.key.update({ ...current, models: row.models, ...progress, countsAs: countsAs ?? current.countsAs })
+            result.replaced++
+          } else result.kept++
+        } else if (relinked) {
+          await tx.db.collection.key.update({ ...current, countsAs })
+          result.added++
         }
       }
-      if (result.added || result.replaced) await touchCollection(tx, input.userId)
-      return productJson(result)
-    }),
-)
+    }
+    if (row.wanted) {
+      const current = await tx.db.collectionWishes.key.find(key)
+      if (!current) {
+        await tx.db.collectionWishes.insert({ key, userId: input.userId, entryId: row.entryId, wanted: row.wanted, at: input.at })
+        result.added++
+      } else if (current.wanted !== row.wanted) {
+        if (input.replace) {
+          await tx.db.collectionWishes.key.update({ ...current, wanted: row.wanted })
+          result.replaced++
+        } else result.kept++
+      }
+    }
+  }
+  if (result.added || result.replaced) await touchCollection(tx, input.userId)
+  return result
+})
 
-export const setCollectionPhoto = spacetime.reducer(
-  { userId: t.string(), entryId: t.string(), photoId: t.string(), at: t.u64() },
-  (ctx, input) => addCollectionPhoto(ctx, { ...input, shows: input.entryId }),
+export const setCollectionPhoto = procedure({ userId: t.string(), entryId: t.string(), photoId: t.string(), at: t.u64() }, (ctx, input) =>
+  addCollectionPhoto(ctx, { ...input, shows: input.entryId }),
 )
 
 /** A photo kept with one collection row but filed under a datasheet its models also count as, so that datasheet's gallery shows it. */
-export const setCollectionPhotoAs = spacetime.reducer(
+export const setCollectionPhotoAs = procedure(
   { userId: t.string(), entryId: t.string(), shows: t.string(), photoId: t.string(), at: t.u64() },
   (ctx, input) => addCollectionPhoto(ctx, input),
 )
@@ -739,7 +671,7 @@ export async function addCollectionPhoto(
 }
 
 /** The owner's removal of one of their photos; another player's photo is left alone. */
-export const removeCollectionPhoto = spacetime.reducer({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
+export const removeCollectionPhoto = procedure({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (photo?.userId !== userId) return
   await dropCollectionPhoto(ctx, photo)
@@ -747,23 +679,16 @@ export const removeCollectionPhoto = spacetime.reducer({ userId: t.string(), pho
 })
 
 /** The photo's owner while it may be shown to `viewerId`. */
-export const collectionPhoto = spacetime.procedure(
-  { photoId: t.string(), viewerId: t.option(t.string()) },
-  t.string(),
-  (ctx, { photoId, viewerId }) =>
-    operatorTx(ctx, async (tx) => {
-      const row = await tx.db.collectionPhotos.photoId.find(photoId)
-      return productJson(row && photoShown(row, viewerId) ? { userId: row.userId, entryId: row.entryId } : null)
-    }),
-)
+export const collectionPhoto = procedure({ photoId: t.string(), viewerId: t.option(t.string()) }, async (tx, { photoId, viewerId }) => {
+  const row = await tx.db.collectionPhotos.photoId.find(photoId)
+  return row && photoShown(row, viewerId) ? { userId: row.userId, entryId: row.entryId } : null
+})
 
 /** The photo's owner whatever its visibility, for an administrator reviewing it. */
-export const collectionPhotoForAdmin = spacetime.procedure({ photoId: t.string() }, t.string(), (ctx, { photoId }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.collectionPhotos.photoId.find(photoId)
-    return productJson(row ? { userId: row.userId, entryId: row.entryId } : null)
-  }),
-)
+export const collectionPhotoForAdmin = procedure({ photoId: t.string() }, async (tx, { photoId }) => {
+  const row = await tx.db.collectionPhotos.photoId.find(photoId)
+  return row ? { userId: row.userId, entryId: row.entryId } : null
+})
 
 /** Always shown to its owner; to anyone else while no report holds it. */
 export function photoShown(row: { userId: string; review?: string }, viewerId: string | undefined) {
@@ -771,30 +696,28 @@ export function photoShown(row: { userId: string; review?: string }, viewerId: s
 }
 
 /** The photos of a datasheet its viewer may see, in gallery order. */
-export const datasheetPhotos = spacetime.procedure(
+export const datasheetPhotos = procedure(
   { entryId: t.string(), viewerId: t.option(t.string()), limit: t.u32() },
-  t.string(),
-  (ctx, { entryId, viewerId, limit }) =>
-    operatorTx(ctx, async (tx) => {
-      const visible = (await tx.db.collectionPhotos.entryId.filter(entryId)).filter((row) => photoShown(row, viewerId))
-      const photos = []
-      for (const { photoId, userId, at, likes } of rankCollectionPhotos(visible.map((row) => ({ ...row, likes: row.likes ?? 0 }))).slice(
-        0,
-        Math.min(limit, 100),
-      ))
-        photos.push({
-          photoId,
-          userId,
-          at,
-          likes,
-          liked: viewerId !== undefined && Boolean(await tx.db.collectionPhotoLikes.key.find(JSON.stringify([photoId, viewerId]))),
-        })
-      return productJson(photos)
-    }),
+  async (tx, { entryId, viewerId, limit }) => {
+    const visible = (await tx.db.collectionPhotos.entryId.filter(entryId)).filter((row) => photoShown(row, viewerId))
+    const photos = []
+    for (const { photoId, userId, at, likes } of rankCollectionPhotos(visible.map((row) => ({ ...row, likes: row.likes ?? 0 }))).slice(
+      0,
+      Math.min(limit, 100),
+    ))
+      photos.push({
+        photoId,
+        userId,
+        at,
+        likes,
+        liked: viewerId !== undefined && Boolean(await tx.db.collectionPhotoLikes.key.find(JSON.stringify([photoId, viewerId]))),
+      })
+    return photos
+  },
 )
 
 /** A reader's like of a photo they may see; liking twice, or taking back a like never given, changes nothing. */
-export const setCollectionPhotoLike = spacetime.reducer(
+export const setCollectionPhotoLike = procedure(
   { userId: t.string(), photoId: t.string(), liked: t.bool(), at: t.u64() },
   async (ctx, { userId, photoId, liked, at }) => {
     const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
@@ -805,7 +728,7 @@ export const setCollectionPhotoLike = spacetime.reducer(
 )
 
 /** A reader's report, which holds the photo for review; a photo an administrator kept stays shown and is flagged for another look. */
-export const reportCollectionPhoto = spacetime.reducer({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
+export const reportCollectionPhoto = procedure({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (!photo || !photoShown(photo, userId)) throw new SenderError('That photo is no longer shown')
   if (photo.userId === userId) throw new SenderError('You cannot report your own photo')
@@ -821,7 +744,7 @@ export const reportCollectionPhoto = spacetime.reducer({ userId: t.string(), pho
 })
 
 /** An administrator's decision to show a reported photo, after which a report only flags it. */
-export const keepCollectionPhoto = spacetime.reducer({ photoId: t.string() }, async (ctx, { photoId }) => {
+export const keepCollectionPhoto = procedure({ photoId: t.string() }, async (ctx, { photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (!photo || photo.review === 'kept') return
   await ctx.db.collectionPhotos.photoId.update({ ...photo, review: 'kept' })
@@ -830,18 +753,14 @@ export const keepCollectionPhoto = spacetime.reducer({ photoId: t.string() }, as
 })
 
 /** Reported photos awaiting an administrator's decision, oldest first, and whether each is still shown. */
-export const heldCollectionPhotos = spacetime.procedure({ limit: t.u32() }, t.string(), (ctx, { limit }) =>
-  operatorTx(ctx, async (tx) => {
-    const held = []
-    for (const row of await tx.db.collectionPhotos.iter()) if (awaitsReview(row)) held.push(row)
-    return productJson(
-      held
-        .sort((left, right) => Number(left.at - right.at) || left.photoId.localeCompare(right.photoId))
-        .slice(0, Math.min(limit, 100))
-        .map(({ photoId, userId, entryId, at, review }) => ({ photoId, userId, entryId, at, shown: review === 'flagged' })),
-    )
-  }),
-)
+export const heldCollectionPhotos = procedure({ limit: t.u32() }, async (tx, { limit }) => {
+  const held = []
+  for (const row of await tx.db.collectionPhotos.iter()) if (awaitsReview(row)) held.push(row)
+  return held
+    .sort((left, right) => Number(left.at - right.at) || left.photoId.localeCompare(right.photoId))
+    .slice(0, Math.min(limit, 100))
+    .map(({ photoId, userId, entryId, at, review }) => ({ photoId, userId, entryId, at, shown: review === 'flagged' }))
+})
 
 export const adminCollectionPhotosQuery = z.strictObject({
   before: pageCursorInput,
@@ -849,30 +768,28 @@ export const adminCollectionPhotosQuery = z.strictObject({
 })
 
 /** Photos awaiting no review, newest first, a page at a time for administrators, with whether others can see each and its likes. */
-export const adminCollectionPhotos = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    if (payload.length > 1_000) throw new SenderError('Invalid photo list')
-    const input = decodePayload(adminCollectionPhotosQuery, payload, 'Invalid photo list')
-    const rows = []
-    for (const row of await tx.db.collectionPhotos.iter()) {
-      if (awaitsReview(row)) continue
-      const at = safeNumber(row.at)
-      if (input.before && (at > input.before.at || (at === input.before.at && row.photoId >= input.before.id))) continue
-      rows.push({ row, at })
-    }
-    rows.sort((left, right) => right.at - left.at || right.row.photoId.localeCompare(left.row.photoId))
-    const photos = rows.slice(0, input.limit).map(({ row, at }) => ({
-      photoId: row.photoId,
-      userId: row.userId,
-      entryId: row.entryId,
-      at,
-      likes: row.likes ?? 0,
-      kept: row.review === 'kept',
-    }))
-    const last = photos.at(-1)
-    return productJson({ photos, nextCursor: rows.length > input.limit && last ? { at: last.at, id: last.photoId } : null })
-  }),
-)
+export const adminCollectionPhotos = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  if (payload.length > 1_000) throw new SenderError('Invalid photo list')
+  const input = decodePayload(adminCollectionPhotosQuery, payload, 'Invalid photo list')
+  const rows = []
+  for (const row of await tx.db.collectionPhotos.iter()) {
+    if (awaitsReview(row)) continue
+    const at = safeNumber(row.at)
+    if (input.before && (at > input.before.at || (at === input.before.at && row.photoId >= input.before.id))) continue
+    rows.push({ row, at })
+  }
+  rows.sort((left, right) => right.at - left.at || right.row.photoId.localeCompare(left.row.photoId))
+  const photos = rows.slice(0, input.limit).map(({ row, at }) => ({
+    photoId: row.photoId,
+    userId: row.userId,
+    entryId: row.entryId,
+    at,
+    likes: row.likes ?? 0,
+    kept: row.review === 'kept',
+  }))
+  const last = photos.at(-1)
+  return { photos, nextCursor: rows.length > input.limit && last ? { at: last.at, id: last.photoId } : null }
+})
 
 export function awaitsReview(row: { review?: string }) {
   return row.review === 'held' || row.review === 'flagged'
@@ -891,46 +808,37 @@ export async function setLike(ctx: Context, photoId: string, userId: string, lik
 }
 
 /** An administrator's removal, by the photo a reader reported. */
-export const removeCollectionPhotoById = spacetime.reducer({ photoId: t.string() }, async (ctx, { photoId }) => {
+export const removeCollectionPhotoById = procedure({ photoId: t.string() }, async (ctx, { photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (!photo) return
   await dropCollectionPhoto(ctx, photo)
   await touchCollection(ctx, photo.userId)
 })
 
-export const collectionPhotoIds = spacetime.procedure(
-  { after: t.option(t.string()), limit: t.u32() },
-  t.string(),
-  (ctx, { after, limit }) =>
-    operatorTx(ctx, async (tx) => {
-      return productJson(
-        (await tx.db.collectionPhotos.iter())
-          .map((photo) => photo.photoId)
-          .filter((photoId) => after === undefined || photoId > after)
-          .sort()
-          .slice(0, Math.min(limit, 100)),
-      )
-    }),
-)
+export const collectionPhotoIds = procedure({ after: t.option(t.string()), limit: t.u32() }, async (tx, { after, limit }) => {
+  return (await tx.db.collectionPhotos.iter())
+    .map((photo) => photo.photoId)
+    .filter((photoId) => after === undefined || photoId > after)
+    .sort()
+    .slice(0, Math.min(limit, 100))
+})
 
-export const collectionPhotoDeletions = spacetime.procedure({ limit: t.u32() }, t.string(), (ctx, { limit }) =>
-  operatorTx(ctx, async (tx) => {
-    const ids: string[] = []
-    for (const row of await tx.db.collectionPhotoDeletions.iter()) {
-      if (ids.length >= Math.min(limit, 1_000)) break
-      ids.push(row.photoId)
-    }
-    return productJson(ids)
-  }),
-)
+export const collectionPhotoDeletions = procedure({ limit: t.u32() }, async (tx, { limit }) => {
+  const ids: string[] = []
+  for (const row of await tx.db.collectionPhotoDeletions.iter()) {
+    if (ids.length >= Math.min(limit, 1_000)) break
+    ids.push(row.photoId)
+  }
+  return ids
+})
 
-export const queueCollectionPhotoDeletion = spacetime.reducer({ photoId: t.string() }, async (ctx, { photoId }) => {
+export const queueCollectionPhotoDeletion = procedure({ photoId: t.string() }, async (ctx, { photoId }) => {
   z.uuid().parse(photoId)
   if (!(await ctx.db.collectionPhotos.photoId.find(photoId)) && !(await ctx.db.collectionPhotoDeletions.photoId.find(photoId)))
     await ctx.db.collectionPhotoDeletions.insert({ photoId })
 })
 
-export const clearCollectionPhotoDeletions = spacetime.reducer({ photoIds: t.array(t.string()) }, async (ctx, { photoIds }) => {
+export const clearCollectionPhotoDeletions = procedure({ photoIds: t.array(t.string()) }, async (ctx, { photoIds }) => {
   for (const photoId of photoIds.slice(0, 1_000)) await ctx.db.collectionPhotoDeletions.photoId.delete(photoId)
 })
 

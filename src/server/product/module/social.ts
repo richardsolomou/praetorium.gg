@@ -9,7 +9,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES } from '../../../core/importSources'
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
-import { operatorTx, SenderError, spacetime, t, type Context, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   acceptFriendInviteIn,
@@ -46,106 +46,101 @@ import {
   type StoredRoster,
 } from '.'
 
-export const removeBattle = spacetime.procedure({ battleId: t.string(), userId: t.string() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, (tx) => removeBattleIn(tx, [input.battleId, input.userId])),
+export const removeBattle = procedure({ battleId: t.string(), userId: t.string() }, (tx, input) =>
+  removeBattleIn(tx, [input.battleId, input.userId]),
 )
 
-export const deleteBattleForOperator = spacetime.procedure({ battleId: t.string() }, t.bool(), (ctx, { battleId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!(await tx.db.battles.id.find(battleId))) return false
-    await deleteBattle(tx, battleId)
-    return true
-  }),
-)
+export const deleteBattleForOperator = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+  if (!(await tx.db.battles.id.find(battleId))) return false
+  await deleteBattle(tx, battleId)
+  return true
+})
 
-export const submitBattle = spacetime.procedure(
+export const submitBattle = procedure(
   { battleId: t.string(), userId: t.string(), expectedSeq: t.u32(), body: t.string(), now: t.u64(), externalRefusal: t.string() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (input.body.length > 1_000_000) throw new SenderError('Battle command is too large')
-      const raw = decodePayload(z.looseObject({ $sync: battleSyncSchema.optional() }), input.body, 'Invalid battle command')
-      const sync = raw.$sync
-      const parsed = commandSchema.safeParse(raw)
-      if (!parsed.success) throw new SenderError('Invalid battle command')
-      const { seats, log, state } = await battleState(tx, input.battleId)
-      const appliedReport = sync?.reportApplied ? { applied: false } : {}
-      if (sync) {
-        const previous = log.find((entry) => entry.operationId === sync.operationId)
-        if (previous) {
-          const stored = (await tx.db.commands.key.find(JSON.stringify([input.battleId, previous.seq])))!
-          const metadata = (JSON.parse(stored.body) as { $sync: BattleSync }).$sync
-          if (previous.by !== input.userId || metadata.fingerprint !== sync.fingerprint)
-            throw new SenderError('Operation ID reused for a different action')
-          return productJson({ result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport })
-        }
+  async (tx, input) => {
+    if (input.body.length > 1_000_000) throw new SenderError('Battle command is too large')
+    const raw = decodePayload(z.looseObject({ $sync: battleSyncSchema.optional() }), input.body, 'Invalid battle command')
+    const sync = raw.$sync
+    const parsed = commandSchema.safeParse(raw)
+    if (!parsed.success) throw new SenderError('Invalid battle command')
+    const { seats, log, state } = await battleState(tx, input.battleId)
+    const appliedReport = sync?.reportApplied ? { applied: false } : {}
+    if (sync) {
+      const previous = log.find((entry) => entry.operationId === sync.operationId)
+      if (previous) {
+        const stored = (await tx.db.commands.key.find(JSON.stringify([input.battleId, previous.seq])))!
+        const metadata = (JSON.parse(stored.body) as { $sync: BattleSync }).$sync
+        if (previous.by !== input.userId || metadata.fingerprint !== sync.fingerprint)
+          throw new SenderError('Operation ID reused for a different action')
+        return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
-      if (input.expectedSeq !== state.seq) return productJson({ result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport })
-      // Only reopening a finished result, directly or by undoing its end, depends on who runs a Swiss table.
-      const swiss =
-        parsed.data.kind === 'report-result' ||
-        (state.status === 'finished' && (parsed.data.kind === 'reopen-battle' || parsed.data.kind === 'undo'))
-          ? await swissTable(tx, input.battleId)
-          : null
-      const isOrganizer = Boolean(swiss?.organizerIds.includes(input.userId))
-      const refusal =
-        validate(state, input.userId, parsed.data, isOrganizer) ??
-        (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
-          ? GROUP_MEMBERS_ONLY
-          : null) ??
-        (swiss && swissResultLocked({ ...swiss, isOrganizer }) ? SWISS_RESULT_LOCKED : null)
-      if (refusal) return productJson({ result: { outcome: 'refused', reason: refusal }, log, ...appliedReport })
-      if (input.externalRefusal) {
-        if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
-        return productJson({ result: { outcome: 'refused', reason: input.externalRefusal }, log, ...appliedReport })
-      }
-      const seq = state.seq + 1
-      const at = sync ? BigInt(Math.max(log.at(-1)?.at ?? 0, Math.min(sync.at, safeNumber(input.now)))) : input.now
-      await tx.db.commands.insert({
-        key: JSON.stringify([input.battleId, seq]),
-        battleId: input.battleId,
-        seq,
-        userId: input.userId,
-        at,
-        body: JSON.stringify({ ...parsed.data, ...(sync ? { $sync: sync } : {}) }),
-      })
-      tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('log'))
-      for (const seat of seats) await touchProduct(tx, seat.id, 'battles')
-      await touchBattle(tx, input.battleId)
-      // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
-      const wasFinished = state.status === 'finished'
-      if (!wasFinished && parsed.data.kind !== 'undo')
-        applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: parsed.data })
-      if (wasFinished || parsed.data.kind === 'undo' || state.status === 'finished') await touchPublic(tx, 'standings')
-      if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)
-      if (await hasScoringDrafts(tx, input.battleId)) {
-        const folded = wasFinished || parsed.data.kind === 'undo' ? (await battleState(tx, input.battleId)).state : state
-        // Scoring that lands, even at the same moment, answers the prompt the drafts were for; a missed score recorded
-        // for an earlier moment does not.
-        const command = parsed.data
-        const answered =
-          command.kind === 'acknowledge-scoring' ||
-          command.kind === 'settle-opponent-turn' ||
-          (command.kind === 'score-settlement' && !command.missed)
-        await dropScoringDrafts(tx, input.battleId, answered ? null : scoringMoment(folded))
-      }
-      const listed = await settleDraft(tx, input.battleId)
-      return productJson({
-        result: { outcome: 'appended', seq },
-        ...(listed ? { listed: true } : {}),
-        ...(sync?.reportApplied ? { applied: true } : {}),
-        log: [
-          ...log,
-          {
-            seq,
-            by: input.userId,
-            at: safeNumber(at),
-            command: parsed.data,
-            ...(sync ? { operationId: sync.operationId } : {}),
-          },
-        ],
-      })
-    }),
+    }
+    if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport }
+    // Only reopening a finished result, directly or by undoing its end, depends on who runs a Swiss table.
+    const swiss =
+      parsed.data.kind === 'report-result' ||
+      (state.status === 'finished' && (parsed.data.kind === 'reopen-battle' || parsed.data.kind === 'undo'))
+        ? await swissTable(tx, input.battleId)
+        : null
+    const isOrganizer = Boolean(swiss?.organizerIds.includes(input.userId))
+    const refusal =
+      validate(state, input.userId, parsed.data, isOrganizer) ??
+      (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
+        ? GROUP_MEMBERS_ONLY
+        : null) ??
+      (swiss && swissResultLocked({ ...swiss, isOrganizer }) ? SWISS_RESULT_LOCKED : null)
+    if (refusal) return { result: { outcome: 'refused', reason: refusal }, log, ...appliedReport }
+    if (input.externalRefusal) {
+      if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
+      return { result: { outcome: 'refused', reason: input.externalRefusal }, log, ...appliedReport }
+    }
+    const seq = state.seq + 1
+    const at = sync ? BigInt(Math.max(log.at(-1)?.at ?? 0, Math.min(sync.at, safeNumber(input.now)))) : input.now
+    await tx.db.commands.insert({
+      key: JSON.stringify([input.battleId, seq]),
+      battleId: input.battleId,
+      seq,
+      userId: input.userId,
+      at,
+      body: JSON.stringify({ ...parsed.data, ...(sync ? { $sync: sync } : {}) }),
+    })
+    tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('log'))
+    for (const seat of seats) await touchProduct(tx, seat.id, 'battles')
+    await touchBattle(tx, input.battleId)
+    // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
+    const wasFinished = state.status === 'finished'
+    if (!wasFinished && parsed.data.kind !== 'undo') applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: parsed.data })
+    if (wasFinished || parsed.data.kind === 'undo' || state.status === 'finished') await touchPublic(tx, 'standings')
+    if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)
+    if (await hasScoringDrafts(tx, input.battleId)) {
+      const folded = wasFinished || parsed.data.kind === 'undo' ? (await battleState(tx, input.battleId)).state : state
+      // Scoring that lands, even at the same moment, answers the prompt the drafts were for; a missed score recorded
+      // for an earlier moment does not.
+      const command = parsed.data
+      const answered =
+        command.kind === 'acknowledge-scoring' ||
+        command.kind === 'settle-opponent-turn' ||
+        (command.kind === 'score-settlement' && !command.missed)
+      await dropScoringDrafts(tx, input.battleId, answered ? null : scoringMoment(folded))
+    }
+    const listed = await settleDraft(tx, input.battleId)
+    return {
+      result: { outcome: 'appended', seq },
+      ...(listed ? { listed: true } : {}),
+      ...(sync?.reportApplied ? { applied: true } : {}),
+      log: [
+        ...log,
+        {
+          seq,
+          by: input.userId,
+          at: safeNumber(at),
+          command: parsed.data,
+          ...(sync ? { operationId: sync.operationId } : {}),
+        },
+      ],
+    }
+  },
 )
 
 export async function guestSeatIn(ctx: Context, battleId: string, seatId: string) {
@@ -155,114 +150,99 @@ export async function guestSeatIn(ctx: Context, battleId: string, seatId: string
 }
 
 /** The link a host shares for a guest seat, made the first time it is asked for and kept until the host replaces it. */
-export const guestInvite = spacetime.procedure({ battleId: t.string(), seatId: t.string(), invite: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    await guestSeatIn(tx, input.battleId, input.seatId)
-    const current = await tx.db.guestSeats.seatId.find(input.seatId)
-    if (current) return productJson(current.invite)
-    if (!validId(input.invite)) throw new SenderError('Invalid invite')
-    await tx.db.guestSeats.insert({
-      seatId: input.seatId,
-      battleId: input.battleId,
-      invite: input.invite,
-      deviceHash: undefined,
-      joinedAt: undefined,
-    })
-    return productJson(input.invite)
-  }),
-)
+export const guestInvite = procedure({ battleId: t.string(), seatId: t.string(), invite: t.string() }, async (tx, input) => {
+  await guestSeatIn(tx, input.battleId, input.seatId)
+  const current = await tx.db.guestSeats.seatId.find(input.seatId)
+  if (current) return current.invite
+  if (!validId(input.invite)) throw new SenderError('Invalid invite')
+  await tx.db.guestSeats.insert({
+    seatId: input.seatId,
+    battleId: input.battleId,
+    invite: input.invite,
+    deviceHash: undefined,
+    joinedAt: undefined,
+  })
+  return input.invite
+})
 
 /** A new link that retires the old one and any device that joined through it, so the table plays the seat again. */
-export const replaceGuestInvite = spacetime.procedure(
-  { battleId: t.string(), seatId: t.string(), invite: t.string() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      await guestSeatIn(tx, input.battleId, input.seatId)
-      if (!validId(input.invite)) throw new SenderError('Invalid invite')
-      await tx.db.guestSeats.seatId.delete(input.seatId)
-      await tx.db.guestSeats.insert({
-        seatId: input.seatId,
-        battleId: input.battleId,
-        invite: input.invite,
-        deviceHash: undefined,
-        joinedAt: undefined,
-      })
-      await touchBattleSeats(tx, input.battleId)
-      return productJson(input.invite)
-    }),
-)
+export const replaceGuestInvite = procedure({ battleId: t.string(), seatId: t.string(), invite: t.string() }, async (tx, input) => {
+  await guestSeatIn(tx, input.battleId, input.seatId)
+  if (!validId(input.invite)) throw new SenderError('Invalid invite')
+  await tx.db.guestSeats.seatId.delete(input.seatId)
+  await tx.db.guestSeats.insert({
+    seatId: input.seatId,
+    battleId: input.battleId,
+    invite: input.invite,
+    deviceHash: undefined,
+    joinedAt: undefined,
+  })
+  await touchBattleSeats(tx, input.battleId)
+  return input.invite
+})
 
-export const guestSeatByInvite = spacetime.procedure({ invite: t.string() }, t.string(), (ctx, { invite }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.guestSeats.invite.find(invite)
-    const battle = row && (await tx.db.battles.id.find(row.battleId))
-    if (!row || !battle) return productJson(null)
-    const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
-    return productJson({
-      battleId: battle.id,
-      token: battle.token,
-      seatId: row.seatId,
-      guestName: seats.find((seat) => seat.userId === row.seatId)?.guestName ?? '',
-      hostId: seats.find((seat) => seat.side === 0 && seat.guestName === undefined)?.userId ?? null,
-      joined: row.deviceHash !== undefined,
-    })
-  }),
-)
+export const guestSeatByInvite = procedure({ invite: t.string() }, async (tx, { invite }) => {
+  const row = await tx.db.guestSeats.invite.find(invite)
+  const battle = row && (await tx.db.battles.id.find(row.battleId))
+  if (!row || !battle) return null
+  const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
+  return {
+    battleId: battle.id,
+    token: battle.token,
+    seatId: row.seatId,
+    guestName: seats.find((seat) => seat.userId === row.seatId)?.guestName ?? '',
+    hostId: seats.find((seat) => seat.side === 0 && seat.guestName === undefined)?.userId ?? null,
+    joined: row.deviceHash !== undefined,
+  }
+})
 
 /** The first device to open a link takes the seat; a second device finds it taken until the host shares a new link. */
-export const joinGuestSeat = spacetime.procedure({ invite: t.string(), deviceHash: t.string(), now: t.u64() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    if (!/^[0-9a-f]{64}$/.test(input.deviceHash)) throw new SenderError('Invalid guest device')
-    const row = await tx.db.guestSeats.invite.find(input.invite)
-    const battle = row && (await tx.db.battles.id.find(row.battleId))
-    if (!row || !battle) return productJson('missing')
-    if (row.deviceHash !== undefined) return productJson('taken')
-    await tx.db.guestSeats.seatId.update({ ...row, deviceHash: input.deviceHash, joinedAt: input.now })
-    await touchBattleSeats(tx, row.battleId)
-    return productJson({ battleId: battle.id, token: battle.token, seatId: row.seatId })
-  }),
-)
+export const joinGuestSeat = procedure({ invite: t.string(), deviceHash: t.string(), now: t.u64() }, async (tx, input) => {
+  if (!/^[0-9a-f]{64}$/.test(input.deviceHash)) throw new SenderError('Invalid guest device')
+  const row = await tx.db.guestSeats.invite.find(input.invite)
+  const battle = row && (await tx.db.battles.id.find(row.battleId))
+  if (!row || !battle) return 'missing'
+  if (row.deviceHash !== undefined) return 'taken'
+  await tx.db.guestSeats.seatId.update({ ...row, deviceHash: input.deviceHash, joinedAt: input.now })
+  await touchBattleSeats(tx, row.battleId)
+  return { battleId: battle.id, token: battle.token, seatId: row.seatId }
+})
 
-export const guestDevice = spacetime.procedure({ seatId: t.string() }, t.string(), (ctx, { seatId }) =>
-  operatorTx(ctx, async (tx) => {
-    const row = await tx.db.guestSeats.seatId.find(seatId)
-    const battle = row && (await tx.db.battles.id.find(row.battleId))
-    if (!row?.deviceHash || row.joinedAt === undefined || !battle) return productJson(null)
-    return productJson({ battleId: battle.id, token: battle.token, deviceHash: row.deviceHash, joinedAt: safeNumber(row.joinedAt) })
-  }),
-)
+export const guestDevice = procedure({ seatId: t.string() }, async (tx, { seatId }) => {
+  const row = await tx.db.guestSeats.seatId.find(seatId)
+  const battle = row && (await tx.db.battles.id.find(row.battleId))
+  if (!row?.deviceHash || row.joinedAt === undefined || !battle) return null
+  return { battleId: battle.id, token: battle.token, deviceHash: row.deviceHash, joinedAt: safeNumber(row.joinedAt) }
+})
 
 /**
  * Seats the account the guest signed up with in a finished battle's guest seat. The log keeps the seat it was written
  * with and `battleData` reads it as the account, so the battle folds as one between accounts. The device must still
  * hold the seat, so only the guest can claim it.
  */
-export const claimGuestSeat = spacetime.procedure(
+export const claimGuestSeat = procedure(
   { battleId: t.string(), seatId: t.string(), userId: t.string(), deviceHash: t.string(), now: t.u64() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(input.userId) || isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-      const seat = await guestSeatIn(tx, input.battleId, input.seatId)
-      const device = await tx.db.guestSeats.seatId.find(input.seatId)
-      if (
-        !device?.deviceHash ||
-        device.deviceHash !== input.deviceHash ||
-        device.joinedAt === undefined ||
-        !guestSessionCurrent(safeNumber(device.joinedAt), safeNumber(input.now))
-      )
-        return productJson('this device is not playing that seat')
-      const { seats, state } = await battleState(tx, input.battleId)
-      const refusal = guestClaimRefusal(
-        state,
-        seats.map((one) => one.id),
-        input.userId,
-      )
-      if (refusal) return productJson(refusal)
-      await claimSeat(tx, seat, input.userId, seats)
-      return productJson('claimed')
-    }),
+  async (tx, input) => {
+    if (!validId(input.userId) || isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
+    const seat = await guestSeatIn(tx, input.battleId, input.seatId)
+    const device = await tx.db.guestSeats.seatId.find(input.seatId)
+    if (
+      !device?.deviceHash ||
+      device.deviceHash !== input.deviceHash ||
+      device.joinedAt === undefined ||
+      !guestSessionCurrent(safeNumber(device.joinedAt), safeNumber(input.now))
+    )
+      return 'this device is not playing that seat'
+    const { seats, state } = await battleState(tx, input.battleId)
+    const refusal = guestClaimRefusal(
+      state,
+      seats.map((one) => one.id),
+      input.userId,
+    )
+    if (refusal) return refusal
+    await claimSeat(tx, seat, input.userId, seats)
+    return 'claimed'
+  },
 )
 
 /** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
@@ -313,40 +293,34 @@ export async function friendshipBetween(ctx: Context, leftId: string, rightId: s
   )
 }
 
-export const friendshipsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid user ID')
-    const rows = [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))]
-    if (rows.length > 1_000) throw new SenderError('Too many friendships')
-    return productJson(
-      rows.map(({ requesterId, addresseeId, acceptedAt }) => ({ requesterId, addresseeId, acceptedAt: acceptedAt ?? null })),
-    )
-  }),
-)
+export const friendshipsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid user ID')
+  const rows = [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))]
+  if (rows.length > 1_000) throw new SenderError('Too many friendships')
+  return rows.map(({ requesterId, addresseeId, acceptedAt }) => ({ requesterId, addresseeId, acceptedAt: acceptedAt ?? null }))
+})
 
-export const productStats = spacetime.procedure({ userIds: t.array(t.string()) }, t.string(), (ctx, { userIds }) =>
-  operatorTx(ctx, async (tx) => {
-    if (userIds.length > 100 || userIds.some((id) => !validId(id))) throw new SenderError('Invalid product stats query')
-    const stats = []
-    for (const userId of new Set(userIds)) {
-      let battleCount = 0
-      for (const seat of await tx.db.battleUsers.userId.filter(userId))
-        if (!(await tx.db.battleDrafts.battleId.find(seat.battleId))) battleCount++
-      stats.push({
-        userId,
-        rosterCount: (await tx.db.rosters.userId.filter(userId)).length,
-        battleCount,
-        tournamentCount: (await tx.db.tournaments.ownerId.filter(userId)).length,
-        friendCount: [
-          ...(await tx.db.friendships.requesterId.filter(userId)),
-          ...(await tx.db.friendships.addresseeId.filter(userId)),
-        ].filter((row) => row.acceptedAt !== undefined).length,
-        practiceOpponent: Boolean(await tx.db.practiceOpponents.userId.find(userId)),
-      })
-    }
-    return productJson(stats)
-  }),
-)
+export const productStats = procedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
+  if (userIds.length > 100 || userIds.some((id) => !validId(id))) throw new SenderError('Invalid product stats query')
+  const stats = []
+  for (const userId of new Set(userIds)) {
+    let battleCount = 0
+    for (const seat of await tx.db.battleUsers.userId.filter(userId))
+      if (!(await tx.db.battleDrafts.battleId.find(seat.battleId))) battleCount++
+    stats.push({
+      userId,
+      rosterCount: (await tx.db.rosters.userId.filter(userId)).length,
+      battleCount,
+      tournamentCount: (await tx.db.tournaments.ownerId.filter(userId)).length,
+      friendCount: [
+        ...(await tx.db.friendships.requesterId.filter(userId)),
+        ...(await tx.db.friendships.addresseeId.filter(userId)),
+      ].filter((row) => row.acceptedAt !== undefined).length,
+      practiceOpponent: Boolean(await tx.db.practiceOpponents.userId.find(userId)),
+    })
+  }
+  return stats
+})
 
 export const PRACTICE_OPPONENTS_MAX = 100
 
@@ -389,55 +363,45 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
  * player sat in: `absent` when nobody has copied it, `seated` when the account already sits there,
  * `unavailable` when that seat is taken, and `claimed` once the account sits there.
  */
-export const claimImportedBattle = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(claimImportedInput, payload, 'Invalid imported battle')
-    if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-    const row = await tx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
-    if (!row) return productJson('absent')
-    if (await tx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return productJson('seated')
-    const seated = await seatExternalPlayer(tx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
-    return productJson(seated ? 'claimed' : 'unavailable')
-  }),
-)
+export const claimImportedBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(claimImportedInput, payload, 'Invalid imported battle')
+  if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
+  const row = await tx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
+  if (!row) return 'absent'
+  if (await tx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
+  const seated = await seatExternalPlayer(tx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
+  return seated ? 'claimed' : 'unavailable'
+})
 
 /**
  * Records that an account on another tracker is this player's, once they proved it, and seats them
  * in every battle already copied from it where they sat as a guest. A later proof moves the
  * account to whoever gave it; battles the earlier owner was already seated in stay theirs.
  */
-export const linkExternalAccount = spacetime.procedure({ payload: t.string() }, t.u32(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
-    if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-    const key = externalPlayerKey(input.source, input.playerId)
-    await tx.db.externalAccounts.key.delete(key)
-    await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
-    return seatExternalPlayer(tx, key, input.userId)
-  }),
-)
+export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
+  if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
+  const key = externalPlayerKey(input.source, input.playerId)
+  await tx.db.externalAccounts.key.delete(key)
+  await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
+  return seatExternalPlayer(tx, key, input.userId)
+})
 
 /** The accounts on other trackers a player proved are theirs. */
-export const externalAccountsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) =>
-    productJson(
-      (await tx.db.externalAccounts.userId.filter(userId)).map((row) => {
-        const [source, playerId] = JSON.parse(row.key) as [string, string]
-        return { source, playerId, name: row.name }
-      }),
-    ),
-  ),
-)
-
-export const practiceOpponentIds = spacetime.procedure({}, t.string(), (ctx) =>
-  operatorTx(ctx, async (tx) => {
-    const ids = (await tx.db.practiceOpponents.iter()).map((row) => row.userId)
-    if (ids.length > PRACTICE_OPPONENTS_MAX) throw new SenderError('Too many practice opponents')
-    return productJson(ids.sort())
+export const externalAccountsByUser = procedure({ userId: t.string() }, async (tx, { userId }) =>
+  (await tx.db.externalAccounts.userId.filter(userId)).map((row) => {
+    const [source, playerId] = JSON.parse(row.key) as [string, string]
+    return { source, playerId, name: row.name }
   }),
 )
 
-export const registerPracticeOpponent = spacetime.reducer({ userId: t.string() }, async (ctx, { userId }) => {
+export const practiceOpponentIds = procedure({}, async (tx, _input) => {
+  const ids = (await tx.db.practiceOpponents.iter()).map((row) => row.userId)
+  if (ids.length > PRACTICE_OPPONENTS_MAX) throw new SenderError('Too many practice opponents')
+  return ids.sort()
+})
+
+export const registerPracticeOpponent = procedure({ userId: t.string() }, async (ctx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   if (await ctx.db.practiceOpponents.userId.find(userId)) return
   if ((await ctx.db.practiceOpponents.iter()).length >= PRACTICE_OPPONENTS_MAX) throw new SenderError('Too many practice opponents')
@@ -447,118 +411,101 @@ export const registerPracticeOpponent = spacetime.reducer({ userId: t.string() }
   touchAdmin(ctx)
 })
 
-export const requestFriend = spacetime.procedure(
-  { requesterId: t.string(), addresseeId: t.string(), now: t.u64() },
-  t.bool(),
-  (ctx, input) => operatorTx(ctx, (tx) => requestFriendIn(tx, [input.requesterId, input.addresseeId, input.now])),
+export const requestFriend = procedure({ requesterId: t.string(), addresseeId: t.string(), now: t.u64() }, (tx, input) =>
+  requestFriendIn(tx, [input.requesterId, input.addresseeId, input.now]),
 )
 
-export const acceptFriend = spacetime.procedure(
-  { requesterId: t.string(), addresseeId: t.string(), now: t.u64() },
-  t.bool(),
-  (ctx, input) => operatorTx(ctx, (tx) => acceptFriendIn(tx, [input.requesterId, input.addresseeId, input.now])),
+export const acceptFriend = procedure({ requesterId: t.string(), addresseeId: t.string(), now: t.u64() }, (tx, input) =>
+  acceptFriendIn(tx, [input.requesterId, input.addresseeId, input.now]),
 )
 
-export const rejectFriend = spacetime.procedure({ requesterId: t.string(), addresseeId: t.string() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, (tx) => rejectFriendIn(tx, [input.requesterId, input.addresseeId])),
+export const rejectFriend = procedure({ requesterId: t.string(), addresseeId: t.string() }, (tx, input) =>
+  rejectFriendIn(tx, [input.requesterId, input.addresseeId]),
 )
 
-export const removeFriend = spacetime.procedure({ leftId: t.string(), rightId: t.string() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, (tx) => removeFriendIn(tx, [input.leftId, input.rightId])),
+export const removeFriend = procedure({ leftId: t.string(), rightId: t.string() }, (tx, input) =>
+  removeFriendIn(tx, [input.leftId, input.rightId]),
 )
 
-export const friendInviteByInviter = spacetime.procedure({ inviterId: t.string() }, t.string(), (ctx, { inviterId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson((await tx.db.friendInvites.inviterId.find(inviterId))?.token)
-  }),
-)
+export const friendInviteByInviter = procedure({ inviterId: t.string() }, async (tx, { inviterId }) => {
+  return (await tx.db.friendInvites.inviterId.find(inviterId))?.token
+})
 
-export const friendInviteByToken = spacetime.procedure({ token: t.string() }, t.string(), (ctx, { token }) =>
-  operatorTx(ctx, async (tx) => {
-    const invite = await tx.db.friendInvites.token.find(token)
-    return productJson(invite ? { token: invite.token, inviterId: invite.inviterId } : null)
-  }),
-)
+export const friendInviteByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+  const invite = await tx.db.friendInvites.token.find(token)
+  return invite ? { token: invite.token, inviterId: invite.inviterId } : null
+})
 
-export const replaceFriendInvite = spacetime.reducer({ inviterId: t.string(), token: t.string(), now: t.u64() }, async (ctx, input) => {
+export const replaceFriendInvite = procedure({ inviterId: t.string(), token: t.string(), now: t.u64() }, async (ctx, input) => {
   await replaceFriendInviteIn(ctx, [input.inviterId, input.token, input.now])
 })
 
-export const cancelFriendInvite = spacetime.procedure({ inviterId: t.string() }, t.bool(), (ctx, { inviterId }) =>
-  operatorTx(ctx, (tx) => cancelFriendInviteIn(tx, [inviterId])),
+export const cancelFriendInvite = procedure({ inviterId: t.string() }, (tx, { inviterId }) => cancelFriendInviteIn(tx, [inviterId]))
+
+export const calendarFeedByUser = procedure(
+  { userId: t.string() },
+  async (tx, { userId }) => (await tx.db.calendarFeeds.userId.find(userId))?.token,
 )
 
-export const calendarFeedByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => productJson((await tx.db.calendarFeeds.userId.find(userId))?.token)),
-)
-
-export const replaceCalendarFeed = spacetime.reducer({ userId: t.string(), token: t.string(), now: t.u64() }, async (ctx, input) => {
+export const replaceCalendarFeed = procedure({ userId: t.string(), token: t.string(), now: t.u64() }, async (ctx, input) => {
   if (!validId(input.userId) || !validId(input.token)) throw new SenderError('Invalid calendar feed')
   const current = await ctx.db.calendarFeeds.userId.find(input.userId)
   if (current) await ctx.db.calendarFeeds.token.delete(current.token)
   await ctx.db.calendarFeeds.insert({ token: input.token, userId: input.userId, createdAt: input.now })
 })
 
-export const removeCalendarFeed = spacetime.procedure({ userId: t.string() }, t.bool(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    const current = await tx.db.calendarFeeds.userId.find(userId)
-    return current ? tx.db.calendarFeeds.token.delete(current.token) : false
-  }),
-)
+export const removeCalendarFeed = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  const current = await tx.db.calendarFeeds.userId.find(userId)
+  return current ? tx.db.calendarFeeds.token.delete(current.token) : false
+})
 
 /**
  * The dates a calendar feed lists for its player: each round deadline of a published league they still play in, and the
  * play day and roster deadline of each tournament they run or entered and still play in. Only these dates and the names
  * the player already sees leave the module, never another player's entry or availability.
  */
-export const calendarFeed = spacetime.procedure({ token: t.string() }, t.string(), (ctx, { token }) =>
-  operatorTx(ctx, async (tx) => {
-    if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid calendar feed')
-    const feed = await tx.db.calendarFeeds.token.find(token)
-    if (!feed) return productJson(null)
-    const { userId } = feed
-    const leagues = []
-    for (const player of await tx.db.groupLeaguePlayers.userId.filter(userId)) {
-      if (player.withdrawn) continue
-      const league = await tx.db.groupLeagues.id.find(player.leagueId)
-      if (league?.publishedAt === undefined) continue
-      const group = await tx.db.groups.id.find(league.groupId)
-      if (!group || (await tx.db.groupMembers.key.find(JSON.stringify([group.id, userId])))?.status !== 'accepted') continue
-      leagues.push({ groupToken: group.token, groupName: group.name, publishedAt: league.publishedAt, deadlines: leagueDeadlines(league) })
-    }
-    const tournamentIds = new Set<string>()
-    for (const row of await tx.db.tournaments.ownerId.filter(userId)) tournamentIds.add(row.id)
-    for (const row of await tx.db.tournamentAdmins.userId.filter(userId)) tournamentIds.add(row.tournamentId)
-    for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
-      if (entry.status !== 'accepted' || entry.droppedAt !== undefined) continue
-      const tournament = await tx.db.tournaments.eventId.find(entry.eventId)
-      if (tournament) tournamentIds.add(tournament.id)
-    }
-    const tournaments = []
-    for (const id of tournamentIds) {
-      const tournament = await tx.db.tournaments.id.find(id)
-      const event = tournament && (await tx.db.sealedEvents.id.find(tournament.eventId))
-      if (!event) continue
-      tournaments.push({ token: tournament.token, name: tournament.name, playsAt: event.playsAt ?? null, sealBy: event.sealBy ?? null })
-    }
-    return productJson({ leagues, tournaments })
-  }),
+export const calendarFeed = procedure({ token: t.string() }, async (tx, { token }) => {
+  if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid calendar feed')
+  const feed = await tx.db.calendarFeeds.token.find(token)
+  if (!feed) return null
+  const { userId } = feed
+  const leagues = []
+  for (const player of await tx.db.groupLeaguePlayers.userId.filter(userId)) {
+    if (player.withdrawn) continue
+    const league = await tx.db.groupLeagues.id.find(player.leagueId)
+    if (league?.publishedAt === undefined) continue
+    const group = await tx.db.groups.id.find(league.groupId)
+    if (!group || (await tx.db.groupMembers.key.find(JSON.stringify([group.id, userId])))?.status !== 'accepted') continue
+    leagues.push({ groupToken: group.token, groupName: group.name, publishedAt: league.publishedAt, deadlines: leagueDeadlines(league) })
+  }
+  const tournamentIds = new Set<string>()
+  for (const row of await tx.db.tournaments.ownerId.filter(userId)) tournamentIds.add(row.id)
+  for (const row of await tx.db.tournamentAdmins.userId.filter(userId)) tournamentIds.add(row.tournamentId)
+  for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
+    if (entry.status !== 'accepted' || entry.droppedAt !== undefined) continue
+    const tournament = await tx.db.tournaments.eventId.find(entry.eventId)
+    if (tournament) tournamentIds.add(tournament.id)
+  }
+  const tournaments = []
+  for (const id of tournamentIds) {
+    const tournament = await tx.db.tournaments.id.find(id)
+    const event = tournament && (await tx.db.sealedEvents.id.find(tournament.eventId))
+    if (!event) continue
+    tournaments.push({ token: tournament.token, name: tournament.name, playsAt: event.playsAt ?? null, sealBy: event.sealBy ?? null })
+  }
+  return { leagues, tournaments }
+})
+
+export const acceptFriendInvite = procedure({ token: t.string(), recipientId: t.string(), now: t.u64() }, (tx, input) =>
+  acceptFriendInviteIn(tx, [input.token, input.recipientId, input.now]),
 )
 
-export const acceptFriendInvite = spacetime.procedure(
-  { token: t.string(), recipientId: t.string(), now: t.u64() },
-  t.string(),
-  (ctx, input) => operatorTx(ctx, (tx) => acceptFriendInviteIn(tx, [input.token, input.recipientId, input.now])),
-)
-
-export const shareBattle = spacetime.procedure({ userId: t.string(), otherId: t.string() }, t.bool(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    for (const seat of await tx.db.battleUsers.userId.filter(input.userId)) {
-      if (await tx.db.battleUsers.key.find(JSON.stringify([seat.battleId, input.otherId]))) return true
-    }
-    return false
-  }),
-)
+export const shareBattle = procedure({ userId: t.string(), otherId: t.string() }, async (tx, input) => {
+  for (const seat of await tx.db.battleUsers.userId.filter(input.userId)) {
+    if (await tx.db.battleUsers.key.find(JSON.stringify([seat.battleId, input.otherId]))) return true
+  }
+  return false
+})
 
 export async function onboardingData(ctx: Context, userId: string) {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
@@ -587,16 +534,12 @@ export async function onboardingData(ctx: Context, userId: string) {
   }
 }
 
-export const onboardingByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    return productJson(await onboardingData(tx, userId))
-  }),
-)
+export const onboardingByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  return await onboardingData(tx, userId)
+})
 
-export const updateOnboarding = spacetime.procedure(
-  { userId: t.string(), operation: t.string(), task: t.string() },
-  t.string(),
-  (ctx, input) => operatorTx(ctx, (tx) => updateOnboardingIn(tx, [input.userId, input.operation, input.task])),
+export const updateOnboarding = procedure({ userId: t.string(), operation: t.string(), task: t.string() }, (tx, input) =>
+  updateOnboardingIn(tx, [input.userId, input.operation, input.task]),
 )
 
 export function safeNumber(value: bigint) {
@@ -626,27 +569,22 @@ export async function answeredInSealedEvent(tx: Context, roster: StoredRoster) {
  * Keeps on an army fielded on a retiring rules version what its battle reads of that version, before its catalogue
  * goes. Only `freezeBattleRules.ts` sends it, once per army, and an army already frozen keeps what it has.
  */
-export const freezeArmyRules = spacetime.procedure(
-  { battleId: t.string(), seq: t.u32(), frozenRules: t.string() },
-  t.string(),
-  (ctx, input) =>
-    operatorTx(ctx, async (tx) => {
-      const row = await tx.db.commands.key.find(JSON.stringify([input.battleId, input.seq]))
-      if (!row) throw new SenderError('No such battle command')
-      const body = JSON.parse(row.body) as { kind?: unknown; roster?: { frozenRules?: unknown } }
-      if (body.kind !== 'attach-roster' || !body.roster) throw new SenderError('Only a fielded army is frozen')
-      if (body.roster.frozenRules) return productJson({ changed: false })
-      const frozenRules = decodePayload(frozenArmyRulesSchema, input.frozenRules, 'Invalid frozen rules')
-      const frozen = { ...body, roster: { ...body.roster, frozenRules } }
-      // A stored command the schema refuses drops out of its battle's log, so one that would is never written.
-      if (!commandSchema.safeParse(frozen).success) throw new SenderError('Frozen army does not fit its battle')
-      await tx.db.commands.key.update({ ...row, body: JSON.stringify(frozen) })
-      tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('rules'))
-      await touchBattleSeats(tx, input.battleId)
-      await touchBattle(tx, input.battleId)
-      return productJson({ changed: true })
-    }),
-)
+export const freezeArmyRules = procedure({ battleId: t.string(), seq: t.u32(), frozenRules: t.string() }, async (tx, input) => {
+  const row = await tx.db.commands.key.find(JSON.stringify([input.battleId, input.seq]))
+  if (!row) throw new SenderError('No such battle command')
+  const body = JSON.parse(row.body) as { kind?: unknown; roster?: { frozenRules?: unknown } }
+  if (body.kind !== 'attach-roster' || !body.roster) throw new SenderError('Only a fielded army is frozen')
+  if (body.roster.frozenRules) return { changed: false }
+  const frozenRules = decodePayload(frozenArmyRulesSchema, input.frozenRules, 'Invalid frozen rules')
+  const frozen = { ...body, roster: { ...body.roster, frozenRules } }
+  // A stored command the schema refuses drops out of its battle's log, so one that would is never written.
+  if (!commandSchema.safeParse(frozen).success) throw new SenderError('Frozen army does not fit its battle')
+  await tx.db.commands.key.update({ ...row, body: JSON.stringify(frozen) })
+  tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('rules'))
+  await touchBattleSeats(tx, input.battleId)
+  await touchBattle(tx, input.battleId)
+  return { changed: true }
+})
 
 export const rosterInput = z
   .object({

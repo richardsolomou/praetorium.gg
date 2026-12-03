@@ -88,7 +88,7 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
     const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments)))
     const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])
-    if (!z.object({ changed: z.boolean() }).parse(JSON.parse(z.string().parse(await answer.json()))).changed) continue
+    if (!z.object({ changed: z.boolean() }).parse(answer).changed) continue
     count(edition, catalogueEditionId(built.catalogueId) ? 'frozen' : 'plainFrozen')
     totals.stratagems += frozen.stratagems.length
     totals.summarized += frozen.stratagems.filter((stratagem) => stratagem.vsDataId && lastingSummaries[stratagem.vsDataId]).length

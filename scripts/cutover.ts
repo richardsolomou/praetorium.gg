@@ -22,9 +22,11 @@ type Source = 'spacetime' | 'sqlite'
 /** A target column, typed by Postgres's `information_schema.columns.data_type`. */
 export type Column = { name: string; type: string }
 type Table = { name: string; columns: Column[] }
-type Value = string | number | boolean | Date | string[] | unknown | null
+type Value = unknown
 
 const EXPORT_TIMEOUT_MS = 600_000
+/** The module's battle caches, which `battle_summaries` replaces; the server folds every summary after it starts. */
+const DERIVED_TABLES = new Set(['battleActivity', 'battleDigests', 'battleFeedOrder', 'battleFeedState', 'battleFinishes', 'battleStarts'])
 
 /**
  * A source value as the Postgres column holds it. The export tags u64 as `{ $u64 }` and leaves absent options out;
@@ -39,7 +41,8 @@ export function toPostgres(value: unknown, type: string, source: Source): Value 
       return value
     case 'bigint':
       if (typeof value === 'object' && '$u64' in value && typeof value.$u64 === 'string') return value.$u64
-      if (Number.isSafeInteger(value) || typeof value === 'bigint') return String(value)
+      if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
+      if (typeof value === 'bigint') return value.toString()
       throw wrong()
     case 'integer':
     case 'smallint':
@@ -77,7 +80,7 @@ export function copyText(value: Value, type: string) {
   if (type === 'timestamp with time zone') return (value as Date).toISOString()
   if (type === 'jsonb') return escapeCopy(JSON.stringify(value))
   if (type === 'ARRAY') return escapeCopy(`{${(value as string[]).map((item) => `"${item.replace(/[\\"]/g, '\\$&')}"`).join(',')}}`)
-  return escapeCopy(String(value))
+  return escapeCopy(typeof value === 'string' ? value : JSON.stringify(value))
 }
 
 const sortedKeys = (_key: string, value: unknown) =>
@@ -90,7 +93,7 @@ function canonical(value: Value, type: string) {
   if (value === null) return null
   if (type === 'timestamp with time zone') return (value as Date).toISOString()
   if (type === 'jsonb') return JSON.stringify(value, sortedKeys)
-  if (type === 'bigint') return String(value)
+  if (type === 'bigint') return typeof value === 'string' ? value : JSON.stringify(value)
   return value
 }
 
@@ -175,8 +178,19 @@ async function exportProduct(file: string) {
 
 async function* exportedPages(file: string) {
   for await (const line of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) {
-    if (line) yield JSON.parse(line) as { table: string; rows: Record<string, unknown>[] }
+    if (!line) continue
+    const page = JSON.parse(line) as { table: string; rows: Record<string, unknown>[] }
+    if (!DERIVED_TABLES.has(page.table)) yield page
   }
+}
+
+/**
+ * A stored offline action's result, as JSON of what the action returned. The module stored most as JSON of the JSON
+ * text the action returned, which is unwrapped once.
+ */
+export function receiptResult(stored: string) {
+  const decoded: unknown = JSON.parse(stored)
+  return typeof decoded === 'string' ? decoded : stored
 }
 
 function productRow(table: string, row: Record<string, unknown>, fields: { field: string; column: Column }[]) {
@@ -184,9 +198,10 @@ function productRow(table: string, row: Record<string, unknown>, fields: { field
   if (unknown.length) throw new Error(`${table} has fields Postgres lacks: ${unknown.join(', ')}`)
   return fields.map(({ field, column }) => {
     try {
+      if (table === 'syncReceipts' && field === 'result') return receiptResult(row[field] as string)
       return toPostgres(row[field], column.type, 'spacetime')
     } catch (error) {
-      throw new Error(`${table}.${field}: ${(error as Error).message}`)
+      throw new Error(`${table}.${field}: ${(error as Error).message}`, { cause: error })
     }
   })
 }
@@ -212,7 +227,7 @@ function* sqliteRows(sqlite: DatabaseSync, table: Table) {
       try {
         return toPostgres(row[column.name], column.type, 'sqlite')
       } catch (error) {
-        throw new Error(`${table.name}.${column.name}: ${(error as Error).message}`)
+        throw new Error(`${table.name}.${column.name}: ${(error as Error).message}`, { cause: error })
       }
     })
   }
@@ -328,7 +343,7 @@ async function main() {
     throw new Error('Set AUTH_SQLITE_PATH, SPACETIME_URL, SPACETIME_DATABASE and SPACETIME_OPERATOR_TOKEN')
   }
   await timed('migrate', async () => (await openDatabase(url)).$client.end())
-  const sql = postgres(url, { max: 1, onnotice: () => undefined })
+  const sql = postgres(url, { max: 1, onnotice: false })
   const work = await mkdtemp(path.join(tmpdir(), 'cutover-'))
   try {
     const file = path.join(work, 'product.jsonl')

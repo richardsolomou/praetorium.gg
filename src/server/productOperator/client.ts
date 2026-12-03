@@ -17,36 +17,31 @@ export class ProductClient {
     this.publish = publish
   }
 
-  /** A procedure returns its result as a JSON string. */
   protected async read<S extends z.ZodType>(name: string, arguments_: unknown[], schema: S): Promise<z.output<S>> {
-    return schema.parse(JSON.parse(await this.reply(name, arguments_, z.string())))
+    return schema.parse(await this.call(name, arguments_))
   }
 
-  protected async reply<S extends z.ZodType>(reducer: string, arguments_: unknown[], schema: S): Promise<z.output<S>> {
-    return schema.parse(await (await this.call(reducer, arguments_)).json())
-  }
-
-  protected async call(reducer: string, arguments_: unknown[]): Promise<Response> {
+  protected async call(name: string, arguments_: unknown[]): Promise<unknown> {
     const context = offlineContext.getStore()
-    if (context && SYNC_PRODUCT_ACTIONS.has(reducer)) {
+    if (context && SYNC_PRODUCT_ACTIONS.has(name)) {
       if (context.wrote) throw new Error('A saved action must commit in one transaction.')
       context.wrote = true
-      const response = await this.call('sync_product', [
+      const synced = await this.call('sync_product', [
         JSON.stringify({
           id: context.id,
           owner: context.owner,
           fingerprint: context.fingerprint,
           createdAt: context.createdAt,
-          name: reducer,
+          name,
           args: arguments_,
           reportApplied: true,
         }),
       ])
-      const result = z.object({ result: z.string(), applied: z.boolean() }).parse(JSON.parse(z.string().parse(await response.json())))
-      context.applied = result.applied
-      return new Response(result.result, { headers: { 'content-type': 'application/json' } })
+      const { result, applied } = z.object({ result: z.unknown(), applied: z.boolean() }).parse(synced)
+      context.applied = applied
+      return result
     }
-    return withServerSpan(`product.${reducer}`, () => callProduct(this.database, this.publish, reducer, arguments_))
+    return withServerSpan(`product.${name}`, () => callProduct(this.database, this.publish, name, arguments_))
   }
 }
 

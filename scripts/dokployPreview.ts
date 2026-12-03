@@ -53,7 +53,7 @@ export function previewDatabaseStatements(number: string, password?: string) {
  * the staging server's owner credentials. Base64 keeps the program clear of the shell's quoting.
  */
 export function stagingDatabaseCommand(statements: readonly string[]) {
-  const program = `const sql = require('postgres')(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  const program = `const sql = require('postgres').default(process.env.DATABASE_URL, { max: 1, onnotice: false });
 (async () => { for (const statement of ${JSON.stringify(statements)}) await sql.unsafe(statement) })()
   .finally(() => sql.end({ timeout: 5 }))
   .catch((error) => { console.error(error.message); process.exitCode = 1 })`
@@ -77,8 +77,8 @@ async function runOnStagingDatabase(client: DokployClient, number: string, state
   })
   if (!schedule?.scheduleId) throw new Error('Dokploy did not create the preview database schedule')
   try {
-    const run = await client.api<{ status?: string }>('schedule.runManually', { body: { scheduleId: schedule.scheduleId } })
-    if (run?.status !== 'done') throw new Error('Staging Postgres refused the preview database change')
+    const ran = await client.api<{ status?: string }>('schedule.runManually', { body: { scheduleId: schedule.scheduleId } })
+    if (ran?.status !== 'done') throw new Error('Staging Postgres refused the preview database change')
   } finally {
     await client.api('schedule.delete', { body: { scheduleId: schedule.scheduleId } })
   }

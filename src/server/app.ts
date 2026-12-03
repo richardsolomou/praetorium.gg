@@ -407,6 +407,11 @@ export function app(): App {
     // The server entry migrates before the application starts, so the pool opens here without waiting.
     const database = connect(databaseUrl())
     const operator = new ProductOperator(database, realtimePublisher(process.env))
+    // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
+    // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
+    const summariesFolded = operator.refreshBattleSummaries().catch((error: unknown) => {
+      reportServerFailure({ event: 'battle_summary_refresh_failed', error })
+    })
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, (sponsors) =>
@@ -466,6 +471,7 @@ export function app(): App {
       health: async () => {
         try {
           await startup.ready()
+          await summariesFolded
           if (sync.state.status !== 'ready') throw new Error(`Catalogue ${sync.state.status}`)
           await operator.health()
         } catch (error) {
@@ -552,10 +558,6 @@ export function app(): App {
         reportServerFailure({ event: 'roster_engagement_expiry_failed', error })
       })
     setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
-    // Writes keep summaries current, so only a new digest version or imported battles leave any to refold.
-    void operator.refreshBattleSummaries().catch((error: unknown) => {
-      reportServerFailure({ event: 'battle_summary_refresh_failed', error })
-    })
     // The module records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
     const remindLeagueDeadlines = () =>

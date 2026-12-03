@@ -3,9 +3,6 @@ import { collectionProfileSchema } from '../../contracts/collection'
 import type { CollectionImportRow } from '../../core/collection'
 import { feedCursor, type ProductBase } from './client'
 
-/** A nullable procedure argument in the `{ some }` / `{ none }` shape the procedures decode. */
-const option = <T>(value: T | null) => (value === null ? { none: [] } : { some: value })
-
 const collectionRow = z.object({
   userId: z.string(),
   entryId: z.string(),
@@ -22,7 +19,7 @@ const photoOwner = z.object({ userId: z.string(), entryId: z.string() })
 export function withCollection<B extends ProductBase>(Base: B) {
   return class CollectionOperations extends Base {
     async collectionProfile(userId: string, viewerId: string | null) {
-      return this.read('collection_profile', [userId, option(viewerId)], collectionProfileSchema)
+      return this.read('collection_profile', [userId, viewerId], collectionProfileSchema)
     }
 
     async collectionByUser(userId: string) {
@@ -81,13 +78,13 @@ export function withCollection<B extends ProductBase>(Base: B) {
     }
 
     async collectionPhoto(photoId: string, viewerId: string | null) {
-      return this.read('collection_photo', [photoId, option(viewerId)], photoOwner.nullable())
+      return this.read('collection_photo', [photoId, viewerId], photoOwner.nullable())
     }
 
     async datasheetPhotos(entryId: string, viewerId: string | null, limit: number) {
       return this.read(
         'datasheet_photos',
-        [entryId, option(viewerId), limit],
+        [entryId, viewerId, limit],
         z
           .array(
             z.object({
@@ -159,7 +156,7 @@ export function withCollection<B extends ProductBase>(Base: B) {
     }
 
     async collectionPhotoIds(after: string | null, limit: number) {
-      return this.read('collection_photo_ids', [option(after), limit], z.array(z.uuid()).max(100))
+      return this.read('collection_photo_ids', [after, limit], z.array(z.uuid()).max(100))
     }
 
     async clearCollectionPhotoDeletions(photoIds: readonly string[]) {

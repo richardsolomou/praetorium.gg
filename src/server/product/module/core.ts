@@ -11,7 +11,7 @@ import { sealedEventTitle, type SealedEventAdmission } from '../../../core/seale
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
 import type * as schema from '../../../db/schema'
-import { operatorTx, SenderError, spacetime, t, type Context, type ProductScope, type PublicScope, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure } from '../runtime'
 import {
   battleInvitees,
   battleState,
@@ -28,7 +28,6 @@ import {
   pairingFinished,
   pairingView,
   practiceChanged,
-  productJson,
   recheckAchievements,
   resolveBattleNotices,
   resummarize,
@@ -105,7 +104,7 @@ export async function touchPublic(ctx: Context, scope: PublicScope) {
 export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
 export const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
 
-export const recordRosterEngagement = spacetime.reducer(
+export const recordRosterEngagement = procedure(
   { listKey: t.string(), reader: t.string(), list: t.string(), kept: t.bool() },
   async (ctx, { listKey, reader, list, kept }) => {
     if (!engagementKey.safeParse(listKey).success || !engagementKey.safeParse(reader).success || list.length > 400)
@@ -120,54 +119,48 @@ export const recordRosterEngagement = spacetime.reducer(
   },
 )
 
-export const deleteRosterEngagement = spacetime.reducer({ reader: t.string() }, async (ctx, { reader }) => {
+export const deleteRosterEngagement = procedure({ reader: t.string() }, async (ctx, { reader }) => {
   if (await ctx.db.rosterEngagement.reader.delete(reader)) await touchPublic(ctx, 'discover-activity')
 })
 
 /** Deletes engagement older than the window; the web server calls it hourly. */
-export const expireRosterEngagement = spacetime.reducer({}, async (ctx) => {
+export const expireRosterEngagement = procedure({}, async (ctx) => {
   const cutoff = nowMs(ctx) - engagementWindow
   const expired = (await ctx.db.rosterEngagement.iter()).filter((row) => row.at <= cutoff)
   for (const row of expired) await ctx.db.rosterEngagement.key.delete(row.key)
   if (expired.length) await touchPublic(ctx, 'discover-activity')
 })
 
-export const rosterEngagementCounts = spacetime.procedure({ keys: t.array(t.string()) }, t.string(), (ctx, { keys }) =>
-  operatorTx(ctx, async (tx) => {
-    if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
-      throw new SenderError('Invalid roster engagement keys')
-    const cutoff = nowMs(tx) - engagementWindow
-    const counts: ({ keeps: number; opens: number } | null)[] = []
-    for (const key of keys) {
-      let keeps = 0
-      let opens = 0
-      for (const row of await tx.db.rosterEngagement.listKey.filter(key)) {
-        if (row.at <= cutoff) continue
-        if (row.kept) keeps++
-        else opens++
-      }
-      counts.push(keeps || opens ? { keeps, opens } : null)
+export const rosterEngagementCounts = procedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
+  if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
+    throw new SenderError('Invalid roster engagement keys')
+  const cutoff = nowMs(tx) - engagementWindow
+  const counts: ({ keeps: number; opens: number } | null)[] = []
+  for (const key of keys) {
+    let keeps = 0
+    let opens = 0
+    for (const row of await tx.db.rosterEngagement.listKey.filter(key)) {
+      if (row.at <= cutoff) continue
+      if (row.kept) keeps++
+      else opens++
     }
-    return productJson(counts)
-  }),
-)
+    counts.push(keeps || opens ? { keeps, opens } : null)
+  }
+  return counts
+})
 
-export const rankedRosterActivity = spacetime.procedure({ before: t.string() }, t.string(), (ctx, { before }) =>
-  operatorTx(ctx, async (tx) => {
-    const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
-    const at = nowMs(tx)
-    const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
-    // The table holds little beyond the window, as expired rows are deleted hourly, so a scan costs about what a range would.
-    const since = BigInt(asOf) - engagementWindow
-    return productJson(
-      rankRosterEngagement(
-        (await tx.db.rosterEngagement.iter()).filter((row) => row.at > since),
-        asOf,
-        cursor,
-      ),
-    )
-  }),
-)
+export const rankedRosterActivity = procedure({ before: t.string() }, async (tx, { before }) => {
+  const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
+  const at = nowMs(tx)
+  const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
+  // The table holds little beyond the window, as expired rows are deleted hourly, so a scan costs about what a range would.
+  const since = BigInt(asOf) - engagementWindow
+  return rankRosterEngagement(
+    (await tx.db.rosterEngagement.iter()).filter((row) => row.at > since),
+    asOf,
+    cursor,
+  )
+})
 
 /** A battle's log or seats changed: its feeds refetch, and `battleChanges` hands it to the leaderboard again. */
 export async function touchBattle(ctx: Context, battleId: string) {
@@ -644,7 +637,7 @@ export async function leagueRecord(ctx: Context, group: GroupRow) {
   }
 }
 
-export const deleteUserData = spacetime.reducer({ userId: t.string() }, async (ctx, { userId }) => {
+export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   for (const row of await ctx.db.battleUsers.userId.filter(userId)) await deleteBattle(ctx, row.battleId)
   for (const row of await ctx.db.tournaments.ownerId.filter(userId)) {

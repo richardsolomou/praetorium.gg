@@ -191,7 +191,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async saveRoster(input: SaveRosterInput) {
-      const outcome = await this.reply(
+      const outcome = await this.read(
         'save_roster',
         [
           JSON.stringify({
@@ -207,28 +207,28 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async setRosterVisibility(id: string, userId: string, visibility: RosterVisibility, now: number) {
-      return this.reply('set_roster_visibility', [id, userId, visibility, now], z.boolean())
+      return this.read('set_roster_visibility', [id, userId, visibility, now], z.boolean())
     }
 
     async setRosterLocked(id: string, userId: string, locked: boolean, now: number) {
-      return this.reply('set_roster_locked', [id, userId, locked, now], z.boolean())
+      return this.read('set_roster_locked', [id, userId, locked, now], z.boolean())
     }
 
     async setRosterArchived(id: string, userId: string, archived: boolean, now: number) {
-      return this.reply('set_roster_archived', [id, userId, archived, now], z.boolean())
+      return this.read('set_roster_archived', [id, userId, archived, now], z.boolean())
     }
 
     /** Stores `picks` over the roster's picks while they are still `read` at version `updatedAt`; false when they moved on. */
     async keepRosterTranslations(id: string, userId: string, picks: readonly unknown[], read: { picks: string; updatedAt: number }) {
-      return this.reply('keep_roster_translations', [id, userId, JSON.stringify(picks), read.picks, read.updatedAt], z.boolean())
+      return this.read('keep_roster_translations', [id, userId, JSON.stringify(picks), read.picks, read.updatedAt], z.boolean())
     }
 
     async declineRosterSharing(id: string, userId: string) {
-      return this.reply('decline_roster_sharing', [id, userId], z.boolean())
+      return this.read('decline_roster_sharing', [id, userId], z.boolean())
     }
 
     async splitRosterVariant(id: string, userId: string, now: number) {
-      return this.reply('split_roster_variant', [id, userId, now], z.boolean())
+      return this.read('split_roster_variant', [id, userId, now], z.boolean())
     }
 
     /** Each roster's new version, or null when one is not the player's and none changed. */
@@ -245,11 +245,11 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async lendRoster(rosterId: string, ownerId: string, borrowerId: string, now: number) {
-      return this.reply('lend_roster', [rosterId, ownerId, borrowerId, now], z.enum(['lent', 'forbidden', 'not-friends', 'too-many']))
+      return this.read('lend_roster', [rosterId, ownerId, borrowerId, now], z.enum(['lent', 'forbidden', 'not-friends', 'too-many']))
     }
 
     async endRosterLoan(rosterId: string, userId: string, borrowerId: string) {
-      return this.reply('end_roster_loan', [rosterId, userId, borrowerId], z.boolean())
+      return this.read('end_roster_loan', [rosterId, userId, borrowerId], z.boolean())
     }
 
     async rosterLoansByRoster(rosterId: string, ownerId: string) {

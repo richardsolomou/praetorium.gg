@@ -27,7 +27,7 @@ import type { SyncProductActionName } from '../../../core/syncProductActions'
 import type { TableShape } from '../../../core/tableShape'
 import { teamDispositionChoices } from '../../../core/teamDisposition'
 import type * as schema from '../../../db/schema'
-import { type Context, operatorTx, type RowOf, SenderError, spacetime, t } from '../runtime'
+import { type Context, type RowOf, SenderError, t, procedure } from '../runtime'
 import { productSyncRefusal } from '../syncOutcome'
 import {
   acceptFriendIn,
@@ -171,12 +171,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       (input.teams !== null && (input.rounds === null || operation !== 'create')) ||
       sealedEventArmyPointsError(input.format ?? '1v1', input)
     )
-      return productJson('forbidden')
+      return 'forbidden'
     const createdAt = BigInt(input.now)
     if (operation === 'create') {
       const tournament = sealedEventCommandInput(sealedEventDetailsInput.extend({ id: idInput, token: idInput }), value)
-      if (!tournament.name.trim()) return productJson('forbidden')
-      if (!sealedEventPlacesSeat(input.format, tournament.playerLimit)) return productJson('too-small')
+      if (!tournament.name.trim()) return 'forbidden'
+      if (!sealedEventPlacesSeat(input.format, tournament.playerLimit)) return 'too-small'
       await tx.db.tournaments.insert({
         id: tournament.id,
         token: tournament.token,
@@ -192,8 +192,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     } else {
       const group = await tx.db.groups.token.find(sealedEventCommandInput(z.object({ groupToken: idInput }), value).groupToken)
       // A group's game is casual, so Swiss rounds are a tournament's alone.
-      if (!group || input.rounds !== null || !isGroupOrganizer(group, await groupMemberRows(tx, group), input.ownerId))
-        return productJson('forbidden')
+      if (!group || input.rounds !== null || !isGroupOrganizer(group, await groupMemberRows(tx, group), input.ownerId)) return 'forbidden'
       const { timeZone, league } = sealedEventCommandInput(
         z.object({
           timeZone: hiddenListGameTimeZoneSchema.default('UTC'),
@@ -213,7 +212,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           input.schedule.sealBy !== null ||
           (await tx.db.groupLeagues.groupId.find(group.id))
         )
-          return productJson('forbidden')
+          return 'forbidden'
         await tx.db.groupLeagues.insert({
           id: league.id,
           groupId: group.id,
@@ -263,7 +262,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     })
     if (input.ownerPlays) await insertSealedEventEntry(tx, input.eventId, input.ownerId, 'accepted', input.now)
     await touchEventById(tx, input.eventId)
-    return 'null'
+    return null
   }
   const base = sealedEventCommandInput(z.object({ token: idInput, eventToken: z.string().max(MAX_ID_LENGTH).default('') }), value)
   const host = await namedHost(tx, base.token, base.eventToken)
@@ -277,29 +276,29 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (!host) return productJson('missing')
-    if (await pastHiddenListGame(tx, host)) return productJson('past')
+    if (!host) return 'missing'
+    if (await pastHiddenListGame(tx, host)) return 'past'
     // A league's lists are joined by sealing one, which also enters the league.
-    if (host.kind === 'group' && host.game.leagueId !== undefined) return productJson('closed')
+    if (host.kind === 'group' && host.game.leagueId !== undefined) return 'closed'
     const { event } = host
     // Past the roster deadline a newcomer could never seal, so entry closes with it.
-    if (event.revealedAt !== undefined || (event.sealBy !== undefined && BigInt(input.now) > event.sealBy)) return productJson('closed')
+    if (event.revealedAt !== undefined || (event.sealBy !== undefined && BigInt(input.now) > event.sealBy)) return 'closed'
     const key = JSON.stringify([event.id, input.userId])
     const existing = await tx.db.sealedEventEntries.key.find(key)
-    if (existing && existing.status !== 'rejected') return productJson(existing.status)
-    if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, input.userId))) return productJson('members-only')
+    if (existing && existing.status !== 'rejected') return existing.status
+    if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, input.userId))) return 'members-only'
     const entries = (await sealedEventEntriesFor(tx, event.id)).filter((entry) => entry.status !== 'rejected')
     const accepted = entries.filter((entry) => entry.status === 'accepted').length
     const rules = hostEntryRules(host)
-    if (sealedEventRegistrationFull(rules, accepted, entries.length, input.memberLimit)) return productJson('full')
+    if (sealedEventRegistrationFull(rules, accepted, entries.length, input.memberLimit)) return 'full'
     const organizers = await hostOrganizerIds(tx, host)
     const status = rules.admission === 'automatic' || organizers.includes(input.userId) ? 'accepted' : 'pending'
     if (existing) await tx.db.sealedEventEntries.key.update({ ...existing, status, joinedAt: BigInt(input.now), squadId: undefined })
     else await insertSealedEventEntry(tx, event.id, input.userId, status, input.now)
     await touchEvent(tx, host)
-    return productJson(status === 'pending' ? { status, organizerIds: organizers } : status)
+    return status === 'pending' ? { status, organizerIds: organizers } : status
   }
-  if (!host) return productJson(operation === 'reveal' ? { outcome: 'not-ready' } : 'missing')
+  if (!host) return operation === 'reveal' ? { outcome: 'not-ready' } : 'missing'
   const { event } = host
   // `ownerId` names whoever acts: an organizer, or for sealing, revealing and battles, an entrant.
   const ownerId = sealedEventCommandInput(z.object({ ownerId: idInput }), value).ownerId
@@ -324,15 +323,14 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           'pick-squad',
         ].includes(operation) && !organizer
   )
-    return productJson('forbidden')
+    return 'forbidden'
 
-  if ((await pastHiddenListGame(tx, host)) && !['delete', 'share-roster', 'dismiss-roster-sharing'].includes(operation))
-    return productJson('past')
+  if ((await pastHiddenListGame(tx, host)) && !['delete', 'share-roster', 'dismiss-roster-sharing'].includes(operation)) return 'past'
   const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
-  if (leagueId !== undefined && !LEAGUE_GAME_OPERATIONS.has(operation)) return productJson('forbidden')
+  if (leagueId !== undefined && !LEAGUE_GAME_OPERATIONS.has(operation)) return 'forbidden'
 
   if (operation === 'set-admins') {
-    if (host.kind !== 'tournament') return productJson('forbidden')
+    if (host.kind !== 'tournament') return 'forbidden'
     const { tournament } = host
     const input = sealedEventCommandInput(
       z.object({ op: z.literal('set-admins'), userIds: z.array(idInput).max(SEALED_EVENT_ADMIN_MAX), now: sealedEventTimeInput }),
@@ -341,7 +339,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     const userIds = [...new Set(input.userIds)]
     for (const userId of userIds)
       if (userId === tournament.ownerId || (await friendshipBetween(tx, tournament.ownerId, userId))?.acceptedAt === undefined)
-        return productJson('not-friends')
+        return 'not-friends'
     const current = await tx.db.tournamentAdmins.tournamentId.filter(tournament.id)
     for (const row of current) if (!userIds.includes(row.userId)) await tx.db.tournamentAdmins.key.delete(row.key)
     for (const userId of userIds) {
@@ -355,7 +353,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     }
     await touchEvent(tx, host)
     for (const row of current) await touchProduct(tx, row.userId, 'sealed-events')
-    return productJson({ added: userIds.filter((userId) => !current.some((row) => row.userId === userId)) })
+    return { added: userIds.filter((userId) => !current.some((row) => row.userId === userId)) }
   }
 
   if (operation === 'update') {
@@ -373,14 +371,14 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       value,
     )
     const { details } = input
-    if (details && (host.kind === 'group' || !details.name.trim())) return productJson('forbidden')
+    if (details && (host.kind === 'group' || !details.name.trim())) return 'forbidden'
     if (
       leagueId !== undefined &&
       ((input.rule !== null && input.rule.format !== '1v1') ||
         (input.schedule && (input.schedule.playsAt !== null || input.schedule.sealBy !== null)) ||
         (input.clockLimitMinutes !== undefined && input.clockLimitMinutes !== null))
     )
-      return productJson('forbidden')
+      return 'forbidden'
     const entries = await sealedEventEntriesFor(tx, event.id)
     const accepted = entries.filter((entry) => entry.status === 'accepted').length
     const shapeChanged = input.rule !== null && (input.rule.format !== event.format || input.rule.rosterLimit !== event.rosterLimit)
@@ -411,21 +409,21 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       (rule.rounds === undefined || (rule.rounds ?? undefined) === event.rounds) &&
       (rule.pointsBudget === undefined || (rule.pointsBudget ?? undefined) === event.pointsBudget)
     if (rule) {
-      if (event.revealedAt !== undefined) return productJson('closed')
-      if (!openAfterSealing && entries.some((entry) => entry.rosterSnapshot !== undefined)) return productJson('sealed')
+      if (event.revealedAt !== undefined) return 'closed'
+      if (!openAfterSealing && entries.some((entry) => entry.rosterSnapshot !== undefined)) return 'sealed'
     }
     const format = (rule?.format ?? event.format ?? null) as TableShape | null
     const playerLimit = details ? details.playerLimit : hostEntryRules(host).playerLimit
     if ((rule || playerLimit !== hostEntryRules(host).playerLimit) && event.revealedAt === undefined) {
-      if (!sealedEventPlacesSeat(format, playerLimit)) return productJson('team-minimum')
-      if (playerLimit !== null && playerLimit < accepted) return productJson('below-accepted')
+      if (!sealedEventPlacesSeat(format, playerLimit)) return 'team-minimum'
+      if (playerLimit !== null && playerLimit < accepted) return 'below-accepted'
     }
     if (rule) {
       const rounds = rule.rounds === undefined ? event.rounds : (rule.rounds ?? undefined)
       // Swiss rounds pair duels, and a group's game never plays them.
-      if (rounds !== undefined && (host.kind === 'group' || rule.format !== '1v1')) return productJson('forbidden')
+      if (rounds !== undefined && (host.kind === 'group' || rule.format !== '1v1')) return 'forbidden'
       const nextTeams = rule.teams === undefined ? teams : rule.teams
-      if (nextTeams !== null && rounds === undefined) return productJson('forbidden')
+      if (nextTeams !== null && rounds === undefined) return 'forbidden'
       const points =
         rule.pointsBudget === undefined
           ? { budget: rule.format === '1v1' && rule.rosterLimit === event.rosterLimit ? event.pointsBudget : undefined }
@@ -435,7 +433,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       const soloPoints = rule.soloPoints === undefined ? (kept ? event.soloPoints : undefined) : (rule.soloPoints ?? undefined)
       const allyPoints = rule.allyPoints === undefined ? (kept ? event.allyPoints : undefined) : (rule.allyPoints ?? undefined)
       const sharedPoints = rule.sharedPoints === undefined ? (kept ? event.sharedPoints : undefined) : rule.sharedPoints || undefined
-      if (!points || sealedEventArmyPointsError(rule.format, { soloPoints, allyPoints, sharedPoints })) return productJson('forbidden')
+      if (!points || sealedEventArmyPointsError(rule.format, { soloPoints, allyPoints, sharedPoints })) return 'forbidden'
       const next = {
         ...event,
         format: rule.format,
@@ -449,7 +447,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         teamSize: nextTeams?.size,
         teamScoring: nextTeams?.scoring,
       }
-      if (!sealedListsFit(next, entries)) return productJson('misfit')
+      if (!sealedListsFit(next, entries)) return 'misfit'
       await tx.db.sealedEvents.id.update(next)
       // Sizes and pairs follow the format and points; what lists may waive leaves them standing.
       if (rule.format !== event.format || rule.rosterLimit !== event.rosterLimit) {
@@ -498,11 +496,11 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     }
     await resolveEntryRequests(tx, host, admitted)
     await touchEvent(tx, host)
-    return productJson({ admitted, ruleChanged: rule !== null })
+    return { admitted, ruleChanged: rule !== null }
   }
   if (operation === 'delete') {
     await deleteHost(tx, host)
-    return productJson('deleted')
+    return 'deleted'
   }
   if (operation === 'pair-round') {
     const input = sealedEventCommandInput(
@@ -513,13 +511,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt === undefined || event.rounds === undefined) return productJson('not-ready')
+    if (event.revealedAt === undefined || event.rounds === undefined) return 'not-ready'
     const pairings = await roundPairings(tx, event.id)
     const latest = await latestSwissRound(tx, event)
-    if (input.round !== latest + 1 || input.round > event.rounds) return productJson('stale')
-    for (const pairing of pairings) if (pairing.round === latest && !(await pairingFinished(tx, pairing))) return productJson('not-ready')
-    if (event.teamSize !== undefined && !(await squadRoundPaired(tx, { ...event, teamSize: event.teamSize }, latest)))
-      return productJson('not-ready')
+    if (input.round !== latest + 1 || input.round > event.rounds) return 'stale'
+    for (const pairing of pairings) if (pairing.round === latest && !(await pairingFinished(tx, pairing))) return 'not-ready'
+    if (event.teamSize !== undefined && !(await squadRoundPaired(tx, { ...event, teamSize: event.teamSize }, latest))) return 'not-ready'
     // Every entrant who sealed a list and hasn't dropped sits at exactly one table, and at most one sits the round out; at
     // a team tournament every team does.
     const players =
@@ -535,7 +532,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       seated.some((id) => !players.includes(id)) ||
       input.pairs.filter(([, b]) => b === null).length > 1
     )
-      return productJson('stale')
+      return 'stale'
     await tx.db.sealedEvents.id.update({ ...event, roundEndsAt: undefined })
     for (const [index, [aId, bId]] of input.pairs.entries()) {
       const seat = { key: JSON.stringify([event.id, input.round, index + 1]), eventId: event.id, round: input.round, table: index + 1 }
@@ -543,7 +540,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       else await tx.db.squadMatches.insert({ ...seat, aId, bId: bId ?? undefined })
     }
     await touchEvent(tx, host)
-    return productJson('paired')
+    return 'paired'
   }
   if (operation === 'set-squad') {
     const input = sealedEventCommandInput(
@@ -558,28 +555,28 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.teamSize === undefined) return productJson('forbidden')
-    if (event.revealedAt !== undefined) return productJson('closed')
+    if (event.teamSize === undefined) return 'forbidden'
+    if (event.revealedAt !== undefined) return 'closed'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, ownerId]))
-    if (entry?.status !== 'accepted') return productJson('forbidden')
+    if (entry?.status !== 'accepted') return 'forbidden'
     const members = await squadMembers(tx, event.id)
     const joining = input.squad && 'join' in input.squad ? await tx.db.eventSquads.id.find(input.squad.join) : undefined
     if (input.squad && 'join' in input.squad) {
-      if (joining?.eventId !== event.id) return productJson('missing')
-      if (entry.squadId === joining.id) return productJson('set')
-      if ((members.get(joining.id)?.length ?? 0) >= event.teamSize) return productJson('full')
+      if (joining?.eventId !== event.id) return 'missing'
+      if (entry.squadId === joining.id) return 'set'
+      if ((members.get(joining.id)?.length ?? 0) >= event.teamSize) return 'full'
     }
     const create = input.squad && 'create' in input.squad ? input.squad.create : null
     // Teams are told apart by name in every meeting and table, so two can't share one.
     const named = (name: string) => name.toLocaleLowerCase('en')
     if (create && (await tx.db.eventSquads.eventId.filter(event.id)).some((squad) => named(squad.name) === named(create.name)))
-      return productJson('taken')
+      return 'taken'
     const left = await leaveSquad(tx, entry)
     if (create) await tx.db.eventSquads.insert({ id: create.id, eventId: event.id, name: create.name, createdAt: BigInt(input.now) })
     const squadId = create?.id ?? joining?.id
     if (squadId) await tx.db.sealedEventEntries.key.update({ ...left, squadId })
     await touchEvent(tx, host)
-    return productJson('set')
+    return 'set'
   }
   if (operation === 'pick-squad') {
     const input = sealedEventCommandInput(
@@ -596,19 +593,19 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     )
     const match = await tx.db.squadMatches.key.find(JSON.stringify([event.id, input.round, input.table]))
     const own = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, ownerId]))
-    if (!match?.bId || event.teamSize === undefined) return productJson('missing')
+    if (!match?.bId || event.teamSize === undefined) return 'missing'
     const inMatch = (id: string | undefined) => id === match.aId || id === match.bId
     const squadId =
       own?.status === 'accepted' && inMatch(own.squadId) ? own.squadId : organizer && inMatch(input.squadId) ? input.squadId : undefined
-    if (squadId === undefined) return productJson('forbidden')
+    if (squadId === undefined) return 'forbidden'
     const side = squadId === match.aId ? 0 : 1
     const members = await squadMembers(tx, event.id)
     const teams = [members.get(match.aId) ?? [], members.get(match.bId) ?? []] as const
     const { revealed, chosen } = revealedSquadPicks({ ...match, bId: match.bId }, await squadPickRows(tx, event.id, match))
     const state = squadPairing(teams, revealed)
-    if (state.step?.index !== input.step) return productJson('stale')
+    if (state.step?.index !== input.step) return 'stale'
     const refusal = squadPickRefusal(state, side, input.userIds)
-    if (refusal) return productJson(refusal)
+    if (refusal) return refusal
     const row = {
       key: JSON.stringify([event.id, match.round, match.table, squadId, input.step]),
       eventId: event.id,
@@ -641,27 +638,27 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         }
     }
     await touchEvent(tx, host)
-    if (!other) return productJson('chosen')
+    if (!other) return 'chosen'
     // Both teams hear that the step is out, so whoever chose first need not keep watching the page.
-    return productJson({ outcome: seated ? 'seated' : 'revealed', recipientIds: [...teams[0], ...teams[1]] })
+    return { outcome: seated ? 'seated' : 'revealed', recipientIds: [...teams[0], ...teams[1]] }
   }
   if (operation === 'set-tiebreak') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('set-tiebreak'), scheduleFirst: z.boolean() }), value)
     // Changing the order once results exist could hand a place to whoever asked for it.
-    if (event.rounds === undefined || (await latestSwissRound(tx, event))) return productJson('closed')
+    if (event.rounds === undefined || (await latestSwissRound(tx, event))) return 'closed'
     await tx.db.sealedEvents.id.update({ ...event, scheduleFirst: input.scheduleFirst || undefined })
     await touchEvent(tx, host)
-    return productJson('set')
+    return 'set'
   }
   if (operation === 'set-round-timer') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('set-round-timer'), endsAt: sealedEventTimeInput.nullable() }), value)
-    if (event.rounds === undefined || event.revealedAt === undefined) return productJson('not-ready')
+    if (event.rounds === undefined || event.revealedAt === undefined) return 'not-ready'
     await tx.db.sealedEvents.id.update({
       ...event,
       roundEndsAt: input.endsAt === null ? undefined : BigInt(input.endsAt),
     })
     await touchEvent(tx, host)
-    return productJson('set')
+    return 'set'
   }
   if (operation === 'swap-seats') {
     const tableNumber = z.number().int().min(1).max(1024)
@@ -676,18 +673,18 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       value,
     )
     // A team tournament's tables come from its teams' pairing process, which nobody else overrides.
-    if (event.teamSize !== undefined) return productJson('forbidden')
+    if (event.teamSize !== undefined) return 'forbidden'
     const pairings = await roundPairings(tx, event.id)
     const latest = Math.max(0, ...pairings.map((pairing) => pairing.round))
     const current = pairings.filter((pairing) => pairing.round === latest)
     const [one, two] = input.players.map((id) => current.find((pairing) => pairing.aId === id || pairing.bId === id))
-    if (!one || !two || input.players[0] === input.players[1] || one === two) return productJson('stale')
+    if (!one || !two || input.players[0] === input.players[1] || one === two) return 'stale'
     if (
       input.expected &&
       (input.expected.round !== latest || input.expected.tables[0] !== one.table || input.expected.tables[1] !== two.table)
     )
-      return productJson('stale')
-    if (one.battleId !== undefined || two.battleId !== undefined) return productJson('started')
+      return 'stale'
+    if (one.battleId !== undefined || two.battleId !== undefined) return 'started'
     const swapped = (pairing: RowOf<typeof schema.roundPairings>, from: string, to: string) => ({
       ...pairing,
       aId: pairing.aId === from ? to : pairing.aId,
@@ -698,7 +695,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     // A table's layouts depend on its armies, so a new pair chooses again.
     for (const seat of [one, two]) await tx.db.eventBattlefields.key.delete(JSON.stringify([event.id, seat.round, seat.table]))
     await touchEvent(tx, host)
-    return productJson('swapped')
+    return 'swapped'
   }
   if (operation === 'set-battlefield') {
     const input = sealedEventCommandInput(
@@ -711,13 +708,13 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt === undefined) return productJson('not-ready')
+    if (event.revealedAt === undefined) return 'not-ready'
     const pairing =
       event.rounds === undefined
         ? undefined
         : (await roundPairings(tx, event.id)).find((row) => row.round === input.round && row.table === input.table)
     const hasTable = event.rounds === undefined ? input.round === 0 && input.table === 0 : pairing?.bId !== undefined
-    if (!hasTable) return productJson('stale')
+    if (!hasTable) return 'stale'
     if (
       input.expectedPlayers &&
       (!pairing?.bId ||
@@ -725,7 +722,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         !input.expectedPlayers.includes(pairing.aId) ||
         !input.expectedPlayers.includes(pairing.bId))
     )
-      return productJson('stale')
+      return 'stale'
     const battleIds =
       event.rounds === undefined
         ? (await tx.db.eventBattles.eventId.filter(event.id)).map(({ battleId }) => battleId)
@@ -736,7 +733,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     const battles: ({ battleId: string } & Awaited<ReturnType<typeof battleState>>)[] = []
     for (const battleId of battleIds) battles.push({ battleId, ...(await battleState(tx, battleId)) })
     // Clearing has no command to send a battle, so a table already sat down at keeps a battlefield.
-    if (battles.some(({ state }) => state.status !== 'setup' || !command)) return productJson('started')
+    if (battles.some(({ state }) => state.status !== 'setup' || !command)) return 'started'
     if (command) for (const battle of battles) await appendOrganizerCommand(tx, battle, ownerId, command)
     const key = JSON.stringify([event.id, input.round, input.table])
     const row = command && { key, eventId: event.id, round: input.round, table: input.table, ...input.battlefield! }
@@ -744,11 +741,11 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     else if (await tx.db.eventBattlefields.key.find(key)) await tx.db.eventBattlefields.key.update(row)
     else await tx.db.eventBattlefields.insert(row)
     await touchEvent(tx, host)
-    return productJson('set')
+    return 'set'
   }
   if (operation === 'share-roster' || operation === 'dismiss-roster-sharing') {
     const current = await sealedEventRosterSharingState(tx, event, ownerId)
-    if (!current) return productJson('unavailable')
+    if (!current) return 'unavailable'
     if (operation === 'share-roster') {
       const input = sealedEventCommandInput(
         z.object({
@@ -758,23 +755,23 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         }),
         value,
       )
-      if (current.state.submittedAt !== input.submittedAt || current.roster.id !== input.rosterId) return productJson('stale')
+      if (current.state.submittedAt !== input.submittedAt || current.roster.id !== input.rosterId) return 'stale'
       if (current.roster.visibility !== 'public')
         await updateOwnedRoster(tx, current.roster.id, ownerId, BigInt(input.now), { visibility: 'public' })
     } else if (!current.roster.sharingDeclined) await tx.db.rosters.id.update({ ...current.roster, sharingDeclined: true })
     await touchProduct(tx, ownerId, 'sealed-events', 'rosters')
-    return productJson((await sealedEventRosterSharingState(tx, event, ownerId))!.state)
+    return (await sealedEventRosterSharingState(tx, event, ownerId))!.state
   }
   if (operation === 'admit') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('admit'), userIds: z.array(idInput).max(128) }), value)
-    if (event.revealedAt !== undefined) return productJson('closed')
+    if (event.revealedAt !== undefined) return 'closed'
     const chosen = new Set(input.userIds)
     const admitted = await admitWaiting(tx, await sealedEventEntriesFor(tx, event.id), hostEntryRules(host).playerLimit, (entry) =>
       chosen.has(entry.userId),
     )
     if (admitted.length) await touchEvent(tx, host)
     await resolveEntryRequests(tx, host, admitted)
-    return productJson({ admitted })
+    return { admitted }
   }
   if (operation === 'add') {
     const input = sealedEventCommandInput(
@@ -786,7 +783,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt !== undefined) return productJson('closed')
+    if (event.revealedAt !== undefined) return 'closed'
     const userIds = [...new Set(input.userIds)]
     // A tournament seats the organizer's friends, as a battle does; a hidden-list game, the group's members.
     for (const userId of userIds)
@@ -795,7 +792,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           ? !(await isGroupMember(tx, host.group.id, userId))
           : userId === ownerId || (await friendshipBetween(tx, ownerId, userId))?.acceptedAt === undefined
       )
-        return productJson(host.kind === 'group' ? 'not-members' : 'not-friends')
+        return host.kind === 'group' ? 'not-members' : 'not-friends'
     const entries = await sealedEventEntriesFor(tx, event.id)
     const current = new Map(entries.map((entry) => [entry.userId, entry]))
     const added = userIds.filter((userId) => current.get(userId)?.status !== 'accepted')
@@ -803,7 +800,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     const returning = added.filter((userId) => current.get(userId)?.status === 'pending').length
     const active = entries.filter((entry) => entry.status !== 'rejected').length + added.length - returning
     const { playerLimit } = hostEntryRules(host)
-    if ((playerLimit !== null && accepted > playerLimit) || active > input.memberLimit) return productJson('full')
+    if ((playerLimit !== null && accepted > playerLimit) || active > input.memberLimit) return 'full'
     for (const userId of added) {
       const existing = current.get(userId)
       if (existing) await tx.db.sealedEventEntries.key.update({ ...existing, status: 'accepted', joinedAt: BigInt(input.now) })
@@ -811,7 +808,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     }
     if (added.length) await touchEvent(tx, host)
     await resolveEntryRequests(tx, host, added)
-    return productJson({ added })
+    return { added }
   }
   if (operation === 'moderate') {
     const input = sealedEventCommandInput(
@@ -823,15 +820,14 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt !== undefined) return productJson('closed')
+    if (event.revealedAt !== undefined) return 'closed'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
-    if (!entry) return productJson('missing')
+    if (!entry) return 'missing'
     const entries = await sealedEventEntriesFor(tx, event.id)
     if (input.status === 'accepted' && entry.status !== 'accepted') {
       const { playerLimit } = hostEntryRules(host)
-      if (playerLimit !== null && entries.filter((row) => row.status === 'accepted').length >= playerLimit) return productJson('full')
-      if (entry.status === 'rejected' && entries.filter((row) => row.status !== 'rejected').length >= input.memberLimit)
-        return productJson('full')
+      if (playerLimit !== null && entries.filter((row) => row.status === 'accepted').length >= playerLimit) return 'full'
+      if (entry.status === 'rejected' && entries.filter((row) => row.status !== 'rejected').length >= input.memberLimit) return 'full'
     }
     // Losing a member clears the partner's list, which the member read; a doubles partner also waits for a new size.
     const resealIds =
@@ -849,8 +845,8 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     else await tx.db.sealedEventEntries.key.update({ ...entry, status: input.status })
     await touchEvent(tx, host)
     await resolveEntryRequests(tx, host, [input.userId])
-    if (input.status === 'rejected') return productJson({ rejected: entry.status !== 'rejected', resealIds })
-    return productJson(entry.status !== 'accepted' ? 'admitted' : 'updated')
+    if (input.status === 'rejected') return { rejected: entry.status !== 'rejected', resealIds }
+    return entry.status !== 'accepted' ? 'admitted' : 'updated'
   }
   if (operation === 'assign-limit') {
     const input = sealedEventCommandInput(
@@ -861,12 +857,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt !== undefined) return productJson('closed')
-    if (event.format !== '2v1') return productJson('wrong-format')
+    if (event.revealedAt !== undefined) return 'closed'
+    if (event.format !== '2v1') return 'wrong-format'
     if (input.requiredLimit !== event.rosterLimit && input.requiredLimit !== alliedSealedEventRosterLimit(event.rosterLimit ?? 0))
-      return productJson('wrong-limit')
+      return 'wrong-limit'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
-    if (!entry || entry.status !== 'accepted') return productJson('missing')
+    if (!entry || entry.status !== 'accepted') return 'missing'
     const resealIds = entry.requiredLimit !== input.requiredLimit && entry.rosterSnapshot !== undefined ? [entry.userId] : []
     if (entry.requiredLimit !== input.requiredLimit) {
       // A new size takes the entrant out of any allied pair; the partner stays allied and waits for another.
@@ -879,7 +875,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       })
       await touchEvent(tx, host)
     }
-    return productJson({ resealIds })
+    return { resealIds }
   }
   if (operation === 'assign-team') {
     const input = sealedEventCommandInput(
@@ -890,15 +886,14 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt !== undefined) return productJson('closed')
-    if ((event.format !== '2v2' && event.format !== '2v1') || event.rosterLimit === undefined) return productJson('wrong-format')
+    if (event.revealedAt !== undefined) return 'closed'
+    if ((event.format !== '2v2' && event.format !== '2v1') || event.rosterLimit === undefined) return 'wrong-format'
     const userIds = [...new Set(input.userIds)]
     const entries = await sealedEventEntriesFor(tx, event.id)
     const targets = entries.filter((entry) => userIds.includes(entry.userId) && entry.status === 'accepted')
-    if (targets.length !== userIds.length) return productJson('missing')
+    if (targets.length !== userIds.length) return 'missing'
     const previousTeamId = targets[0]?.teamId
-    if (userIds.length === 2 && previousTeamId && targets.every((entry) => entry.teamId === previousTeamId))
-      return productJson({ resealIds: [] })
+    if (userIds.length === 2 && previousTeamId && targets.every((entry) => entry.teamId === previousTeamId)) return { resealIds: [] }
     const oldTeams = new Set(targets.map((entry) => entry.teamId).filter((id) => id !== undefined))
     const affected = entries.filter((entry) => userIds.includes(entry.userId) || (entry.teamId && oldTeams.has(entry.teamId)))
     await clearTeamPicks(tx, event.id, oldTeams)
@@ -921,7 +916,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }
       await touchEvent(tx, host)
       const resealIds = unsealed.filter((entry) => entry.rosterSnapshot !== undefined).map((entry) => entry.userId)
-      return productJson({ resealIds })
+      return { resealIds }
     }
     const resealIds = affected.filter((entry) => entry.rosterSnapshot !== undefined).map((entry) => entry.userId)
     for (const entry of affected)
@@ -940,7 +935,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           ...UNSEALED,
         })
     await touchEvent(tx, host)
-    return productJson({ resealIds })
+    return { resealIds }
   }
   if (operation === 'set-side') {
     const input = sealedEventCommandInput(
@@ -948,29 +943,29 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       value,
     )
     // A group's players take their own seats; a tournament's organizer sizes and pairs its entrants.
-    if (host.kind !== 'group') return productJson('forbidden')
-    if (event.revealedAt !== undefined || (event.sealBy !== undefined && BigInt(input.now) > event.sealBy)) return productJson('closed')
-    if (!(await isGroupMember(tx, host.group.id, ownerId))) return productJson('members-only')
+    if (host.kind !== 'group') return 'forbidden'
+    if (event.revealedAt !== undefined || (event.sealBy !== undefined && BigInt(input.now) > event.sealBy)) return 'closed'
+    if (!(await isGroupMember(tx, host.group.id, ownerId))) return 'members-only'
     const key = JSON.stringify([event.id, ownerId])
     const entry = await tx.db.sealedEventEntries.key.find(key)
     if (input.side === null) {
-      if (!entry) return productJson('updated')
+      if (!entry) return 'updated'
       await holdToSide(tx, event, entry)
       if (entry.teamId) await clearTeamPicks(tx, event.id, new Set([entry.teamId]))
       await tx.db.sealedEventEntries.key.delete(key)
       await touchEvent(tx, host)
-      return productJson('updated')
+      return 'updated'
     }
     const seat = hiddenListGameSeat(event.format, event.rosterLimit, input.side)
-    if (!seat) return productJson('wrong-format')
-    if (entry && entry.teamId === seat.teamId && entry.requiredLimit === seat.requiredLimit) return productJson('updated')
+    if (!seat) return 'wrong-format'
+    if (entry && entry.teamId === seat.teamId && entry.requiredLimit === seat.requiredLimit) return 'updated'
     const held = await heldSide(tx, event, ownerId, entry ?? undefined)
-    if (held !== undefined && held !== seat.teamId) return productJson('side-locked')
+    if (held !== undefined && held !== seat.teamId) return 'side-locked'
     const taken = (await sealedEventEntriesFor(tx, event.id)).filter(
       (row) =>
         row.userId !== ownerId && row.status === 'accepted' && row.teamId === seat.teamId && row.requiredLimit === seat.requiredLimit,
     ).length
-    if (taken >= seat.places) return productJson('full')
+    if (taken >= seat.places) return 'full'
     // Both sides' Force Disposition and Warlord picks were made for the old line-up, so each side chooses again.
     await clearTeamPicks(tx, event.id, new Set([entry?.teamId, seat.teamId].filter((id): id is string => id !== undefined)))
     if (!entry) await insertSealedEventEntry(tx, event.id, ownerId, 'accepted', input.now)
@@ -984,7 +979,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       ...UNSEALED,
     })
     await touchEvent(tx, host)
-    return productJson('updated')
+    return 'updated'
   }
   if (operation === 'submit') {
     const input = sealedEventCommandInput(
@@ -1015,10 +1010,10 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       entry.status !== 'accepted' ||
       (event.revealedAt !== undefined && (entry.rosterSnapshot !== undefined || entry.unsealedAt === undefined))
     )
-      return productJson({ outcome: 'missing' })
+      return { outcome: 'missing' }
     // The deadline closes sealing until the reveal.
     if (event.revealedAt === undefined && event.sealBy !== undefined && BigInt(input.now) > event.sealBy)
-      return productJson({ outcome: 'past-deadline' })
+      return { outcome: 'past-deadline' }
     const requiredLimit = requiredSealedEventRosterLimit(
       (event.format ?? null) as TableShape | null,
       event.rosterLimit ?? null,
@@ -1026,19 +1021,19 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       entry.teamId ?? null,
     )
     const team = event.format === '2v1' || event.format === '2v2'
-    if (team && requiredLimit === null) return productJson({ outcome: 'unassigned' })
-    if (!team && requiredLimit !== null && input.rosterLimit !== requiredLimit) return productJson({ outcome: 'wrong-limit' })
+    if (team && requiredLimit === null) return { outcome: 'unassigned' }
+    if (!team && requiredLimit !== null && input.rosterLimit !== requiredLimit) return { outcome: 'wrong-limit' }
     const submitted = rosterSnapshotOrNull(input.snapshot)
-    if (!submitted) return productJson({ outcome: 'missing' })
+    if (!submitted) return { outcome: 'missing' }
     const allowances = sealedEventAllowances(event)
     if (!sealedEventWarlordWaived(submitted, allowances) && !sealedEventWarlordValid(submitted))
-      return productJson({ outcome: 'invalid-warlords', format: event.format ?? null })
+      return { outcome: 'invalid-warlords', format: event.format ?? null }
     const refusal = sealedEventAllowanceRefusal(submitted, allowances)
-    if (refusal) return productJson({ outcome: 'disallowed', message: refusal })
+    if (refusal) return { outcome: 'disallowed', message: refusal }
     if (event.pointsBudget !== undefined && (submitted.built?.pointsBudget ?? submitted.built?.limit) !== event.pointsBudget)
-      return productJson({ outcome: 'wrong-budget', pointsBudget: event.pointsBudget })
+      return { outcome: 'wrong-budget', pointsBudget: event.pointsBudget }
     if (!team && submitted.built && !withinArmyPoints(submitted.built, pointsBudgetOf(submitted.built)))
-      return productJson({ outcome: 'over-points', points: pointsBudgetOf(submitted.built) })
+      return { outcome: 'over-points', points: pointsBudgetOf(submitted.built) }
     const teammate =
       entry.teamId === undefined
         ? undefined
@@ -1046,20 +1041,20 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
             (row) => row.userId !== input.userId && row.teamId === entry.teamId && row.status === 'accepted',
           )
     if (team) {
-      if (!submitted.built) return productJson({ outcome: 'wrong-limit' })
+      if (!submitted.built) return { outcome: 'wrong-limit' }
       const partner = rosterSnapshotOrNull(teammate?.rosterSnapshot)?.built ?? null
       const seat = teamSeatRefusal(event, entry, submitted.built, partner)
-      if (seat.refusal === 'wrong-limit') return productJson({ outcome: 'wrong-limit' })
-      if (seat.refusal === 'over-points') return productJson({ outcome: 'over-points', points: seat.points })
+      if (seat.refusal === 'wrong-limit') return { outcome: 'wrong-limit' }
+      if (seat.refusal === 'over-points') return { outcome: 'over-points', points: seat.points }
       // Allies bring lists saved to the same points total, so the first to seal sets it for the other, unless they share points.
       if (
         partner &&
         !sealedEventSharesPoints(eventPoints(event), { requiredLimit: entry.requiredLimit ?? null }) &&
         pointsBudgetOf(partner) !== pointsBudgetOf(submitted.built)
       )
-        return productJson({ outcome: 'ally-mismatch', pointsBudget: pointsBudgetOf(partner) })
+        return { outcome: 'ally-mismatch', pointsBudget: pointsBudgetOf(partner) }
     }
-    if (event.format === '2v2' && !teammate) return productJson({ outcome: 'unassigned' })
+    if (event.format === '2v2' && !teammate) return { outcome: 'unassigned' }
     // After reveal the pair's card is fixed, so a replacement list must leave it one the pair still offers.
     const pick =
       event.revealedAt !== undefined && entry.teamId
@@ -1068,7 +1063,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     if (pick) {
       const partner = rosterSnapshotOrNull(teammate?.rosterSnapshot)
       if (partner && !teamDispositionChoices([submitted, partner]).includes(pick.disposition))
-        return productJson({ outcome: 'disposition-dropped', disposition: pick.disposition })
+        return { outcome: 'disposition-dropped', disposition: pick.disposition }
     }
     const saved = await tx.db.rosters.id.find(input.rosterId)
     if (
@@ -1077,12 +1072,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       saved.updatedAt !== BigInt(input.rosterUpdatedAt) ||
       (requiredLimit !== null && saved.limit !== (team ? submitted.built?.limit : requiredLimit))
     )
-      return productJson({ outcome: 'missing' })
+      return { outcome: 'missing' }
     // Sealing a list for a league's draft is how a member joins it.
     if (leagueId !== undefined && event.revealedAt === undefined) {
       const key = leaguePlayerKey(leagueId, input.userId)
       if (!(await tx.db.groupLeaguePlayers.key.find(key))) {
-        if ((await leaguePlayers(tx, leagueId)).length >= GROUP_LEAGUE_PLAYERS_MAX) return productJson({ outcome: 'full' })
+        if ((await leaguePlayers(tx, leagueId)).length >= GROUP_LEAGUE_PLAYERS_MAX) return { outcome: 'full' }
         await tx.db.groupLeaguePlayers.insert({ key, leagueId, userId: input.userId, joinedAt: BigInt(input.now), withdrawn: false })
       }
     }
@@ -1100,7 +1095,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       [input.userId],
       async (notice) => SEAL_NOTICE_KINDS.has(notice.kind) && (await noticeAboutEvent(tx, notice, host)),
     )
-    return productJson({ outcome: 'sealed', format: event.format ?? null, requiredLimit })
+    return { outcome: 'sealed', format: event.format ?? null, requiredLimit }
   }
   if (operation === 'set-team-disposition' || operation === 'set-team-warlord') {
     const warlord = operation === 'set-team-warlord'
@@ -1110,33 +1105,33 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           z.object({ op: z.literal(operation), disposition: z.string().min(1).max(64), now: sealedEventTimeInput }),
           value,
         ).disposition
-    if (event.revealedAt !== undefined) return productJson({ outcome: 'closed' })
+    if (event.revealedAt !== undefined) return { outcome: 'closed' }
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, ownerId]))
-    if (!entry || entry.status !== 'accepted' || !entry.teamId) return productJson({ outcome: 'missing' })
+    if (!entry || entry.status !== 'accepted' || !entry.teamId) return { outcome: 'missing' }
     const team = (await eventTeams(tx, event.id, await sealedEventEntriesFor(tx, event.id))).find(
       (candidate) => candidate.id === entry.teamId,
     )
-    if (!team || !(warlord ? team.warlordChoices : team.choices).includes(choice)) return productJson({ outcome: 'not-offered' })
+    if (!team || !(warlord ? team.warlordChoices : team.choices).includes(choice)) return { outcome: 'not-offered' }
     if (warlord) await setTeamWarlord(tx, event.id, team.id, choice)
     else await setTeamPick(tx, event.id, team.id, choice)
     await touchEvent(tx, host)
-    return productJson({ outcome: 'chosen' })
+    return { outcome: 'chosen' }
   }
   if (operation === 'reveal') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('reveal'), now: sealedEventTimeInput }), value)
-    if (event.revealedAt !== undefined) return productJson({ outcome: 'not-ready' })
+    if (event.revealedAt !== undefined) return { outcome: 'not-ready' }
     const actor = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, ownerId]))
     if (!mayRevealSealedEvent(organizer, actor ? { status: actor.status as SealedEventEntryStatus } : null, host.kind === 'tournament'))
-      return productJson({ outcome: 'forbidden' })
+      return { outcome: 'forbidden' }
     const revealed = await revealSealedEvent(tx, event, input.now, ownerId)
     if (revealed.outcome === 'revealed') await touchEvent(tx, host)
-    return productJson(revealed)
+    return revealed
   }
   if (operation === 'unseal') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('unseal'), userId: idInput }), value)
-    if (event.revealedAt === undefined) return productJson('not-revealed')
+    if (event.revealedAt === undefined) return 'not-revealed'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
-    if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return productJson('missing')
+    if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return 'missing'
     await tx.db.sealedEventEntries.key.update({ ...entry, ...UNSEALED, unsealedAt: nowMs(tx) })
     // A table's layouts depend on its armies, so a table yet to sit down chooses again around the replacement.
     const tables =
@@ -1147,12 +1142,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           )
     for (const seat of tables) await tx.db.eventBattlefields.key.delete(JSON.stringify([event.id, seat.round, seat.table]))
     await touchEvent(tx, host)
-    return productJson('unsealed')
+    return 'unsealed'
   }
   if (operation === 'remind') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('remind'), now: sealedEventTimeInput }), value)
     const remindedAt = event.remindedAt === undefined ? null : safeNumber(event.remindedAt)
-    if (!mayRemindSealedEvent(remindedAt, input.now)) return productJson({ outcome: 'too-soon', remindedAt })
+    if (!mayRemindSealedEvent(remindedAt, input.now)) return { outcome: 'too-soon', remindedAt }
     const recipientIds = sealedEventReminderRecipients(
       {
         revealedAt: event.revealedAt === undefined ? null : safeNumber(event.revealedAt),
@@ -1165,25 +1160,25 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       })),
       input.now,
     ).filter((userId) => userId !== ownerId)
-    if (!recipientIds.length) return productJson({ outcome: 'nobody' })
+    if (!recipientIds.length) return { outcome: 'nobody' }
     await tx.db.sealedEvents.id.update({ ...event, remindedAt: BigInt(input.now) })
     await touchEvent(tx, host)
-    return productJson({ outcome: 'reminded', recipientIds })
+    return { outcome: 'reminded', recipientIds }
   }
   if (operation === 'check-in' || operation === 'drop-no-shows') {
-    if (event.revealedAt === undefined || event.rounds === undefined || (await latestSwissRound(tx, event))) return productJson('closed')
+    if (event.revealedAt === undefined || event.rounds === undefined || (await latestSwissRound(tx, event))) return 'closed'
     if (operation === 'check-in') {
       const input = sealedEventCommandInput(
         z.object({ op: z.literal('check-in'), userId: idInput, checkedIn: z.boolean(), now: sealedEventTimeInput }),
         value,
       )
-      if (input.userId !== ownerId && !organizer) return productJson('forbidden')
+      if (input.userId !== ownerId && !organizer) return 'forbidden'
       const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
-      if (!entry || entry.status !== 'accepted' || entry.droppedAt !== undefined) return productJson('missing')
+      if (!entry || entry.status !== 'accepted' || entry.droppedAt !== undefined) return 'missing'
       await tx.db.sealedEventEntries.key.update({ ...entry, checkedInAt: input.checkedIn ? BigInt(input.now) : undefined })
     } else {
       // A team plays with every player it formed with, so nobody drops out of one.
-      if (event.teamSize !== undefined) return productJson('closed')
+      if (event.teamSize !== undefined) return 'closed'
       const input = sealedEventCommandInput(
         z.object({
           op: z.literal('drop-no-shows'),
@@ -1202,20 +1197,20 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       const expected = input.expectedUserIds?.sort()
       if (expected) {
         const actual = noShows.map(({ userId }) => userId).sort()
-        if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) return productJson('stale')
+        if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) return 'stale'
       }
       for (const entry of noShows) await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now) })
     }
     await touchEvent(tx, host)
-    return productJson('ok')
+    return 'ok'
   }
   if (operation === 'drop') {
     const input = sealedEventCommandInput(z.object({ op: z.literal('drop'), userId: idInput, now: sealedEventTimeInput }), value)
     // An entrant withdraws only themselves; dropping anyone else takes an organizer.
-    if (input.userId !== ownerId && !organizer) return productJson('forbidden')
-    if (event.revealedAt === undefined || event.rounds === undefined || event.teamSize !== undefined) return productJson('closed')
+    if (input.userId !== ownerId && !organizer) return 'forbidden'
+    if (event.revealedAt === undefined || event.rounds === undefined || event.teamSize !== undefined) return 'closed'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
-    if (!entry || entry.status !== 'accepted' || entry.droppedAt !== undefined) return productJson('missing')
+    if (!entry || entry.status !== 'accepted' || entry.droppedAt !== undefined) return 'missing'
     await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now) })
     // A battle still going at their table stays, but no longer decides it: the opponent takes the table as a bye.
     for (const pairing of await roundPairings(tx, event.id))
@@ -1225,7 +1220,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           await tx.db.roundPairings.key.update({ ...pairing, battleId: undefined })
       }
     await touchEvent(tx, host)
-    return productJson('dropped')
+    return 'dropped'
   }
   if (operation === 'create-battle') {
     const input = sealedEventCommandInput(
@@ -1250,9 +1245,9 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       }),
       value,
     )
-    if (event.revealedAt === undefined) return productJson(false)
+    if (event.revealedAt === undefined) return false
     // A revealed game still lists a player who has since left the group, who no longer starts its battles.
-    if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, ownerId))) return productJson(false)
+    if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, ownerId))) return false
     // A league's sealed lists play only its fixtures, and each counts for its group as any fixture does.
     const counts = host.kind === 'group' && leagueId !== undefined ? { kind: 'set-battle-group' as const, groupId: host.group.id } : null
     const initialCommands = counts ? [counts, ...input.initialCommands] : input.initialCommands
@@ -1262,7 +1257,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         : input.fixtureKey === undefined
           ? null
           : await openFixture(tx, input.fixtureKey, { ...input, guestNames: [], initialCommands })
-    if (opened === null || (opened && opened.league.id !== leagueId)) return productJson(false)
+    if (opened === null || (opened && opened.league.id !== leagueId)) return false
     // A Swiss tournament plays only the tables its organizer paired, each once.
     const pairing = input.pairingKey ? await tx.db.roundPairings.key.find(input.pairingKey) : undefined
     if (event.rounds !== undefined) {
@@ -1279,10 +1274,10 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         input.opponentIds.length !== 1 ||
         input.allyIds.length
       )
-        return productJson(false)
+        return false
     }
     const seatIds = [input.userId, ...input.allyIds, ...input.opponentIds]
-    if (seatIds.length > 4 || new Set(seatIds).size !== seatIds.length) return productJson(false)
+    if (seatIds.length > 4 || new Set(seatIds).size !== seatIds.length) return false
     const entries = (await sealedEventEntriesFor(tx, event.id)).filter(
       (entry) =>
         entry.status === 'accepted' &&
@@ -1296,8 +1291,8 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           entry.userId !== input.expectedEntries[index]?.userId || entry.rosterSnapshot !== input.expectedEntries[index]?.snapshot,
       )
     )
-      return productJson(false)
-    if (seatIds.some((id) => !entries.some((entry) => entry.userId === id))) return productJson(false)
+      return false
+    if (seatIds.some((id) => !entries.some((entry) => entry.userId === id))) return false
     const seats = [
       { id: input.userId, side: 0 },
       ...input.allyIds.map((id) => ({ id, side: 0 })),
@@ -1322,7 +1317,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     }
     if (pairing && event.rounds !== undefined) await tx.db.roundPairings.key.update({ ...pairing, battleId: input.id })
     await touchEvent(tx, host)
-    return productJson(true)
+    return true
   }
   throw new SenderError('Unknown sealed event command')
 }
@@ -1374,47 +1369,42 @@ export const syncProductInput = z.object({
 })
 export const SYNC_RETENTION_MS = 90 * 24 * 60 * 60 * 1_000
 
-export const syncReceipt = spacetime.procedure({ id: t.string(), owner: t.string(), fingerprint: t.string() }, t.string(), (ctx, input) =>
-  operatorTx(ctx, async (tx) => {
-    const receipt = await tx.db.syncReceipts.id.find(input.id)
-    if (!receipt) return 'null'
-    if (receipt.owner !== input.owner || receipt.fingerprint !== input.fingerprint) throw new SenderError('Operation ID reused')
-    return productJson({ outcome: receipt.outcome, message: receipt.message })
-  }),
-)
+export const syncReceipt = procedure({ id: t.string(), owner: t.string(), fingerprint: t.string() }, async (tx, input) => {
+  const receipt = await tx.db.syncReceipts.id.find(input.id)
+  if (!receipt) return null
+  if (receipt.owner !== input.owner || receipt.fingerprint !== input.fingerprint) throw new SenderError('Operation ID reused')
+  return { outcome: receipt.outcome, message: receipt.message }
+})
 
-export const syncProduct = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, async (tx) => {
-    if (payload.length > 2_100_000) throw new SenderError('Saved action is too large')
-    const input = decodePayload(syncProductInput, payload, 'Invalid saved action')
-    const prior = await tx.db.syncReceipts.id.find(input.id)
-    if (prior) {
-      if (prior.owner !== input.owner || prior.fingerprint !== input.fingerprint) throw new SenderError('Operation ID reused')
-      return input.reportApplied ? productJson({ result: prior.result, applied: false }) : prior.result
-    }
-    const now = safeNumber(nowMs(tx))
-    if (input.createdAt < now - SYNC_RETENTION_MS || input.createdAt > now + 5 * 60_000)
-      throw new SenderError('Saved action expired; review it before sending it again')
-    const receipts = await tx.db.syncReceipts.owner.filter(input.owner)
-    for (const receipt of receipts) if (receipt.createdAt < BigInt(now - SYNC_RETENTION_MS)) await tx.db.syncReceipts.id.delete(receipt.id)
-    if (receipts.filter((receipt) => receipt.createdAt >= BigInt(now - SYNC_RETENTION_MS)).length >= 10_000)
-      throw new SenderError('Too many recent saved actions')
-    const actions = syncProductActions()
-    if (!Object.hasOwn(actions, input.name)) throw new SenderError('Unsupported saved action')
-    const action = actions[input.name as keyof typeof actions]
-    const result = await action(tx, input.args)
-    const decoded: unknown = typeof result === 'string' ? JSON.parse(result) : result
-    const refusal = productSyncRefusal(input.name, decoded)
-    const encoded = productJson(result)
-    await tx.db.syncReceipts.insert({
-      id: input.id,
-      owner: input.owner,
-      fingerprint: input.fingerprint,
-      createdAt: BigInt(now),
-      result: encoded,
-      outcome: refusal ? 'refused' : 'applied',
-      message: refusal ?? '',
-    })
-    return input.reportApplied ? productJson({ result: encoded, applied: !refusal }) : encoded
-  }),
-)
+export const syncProduct = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  if (payload.length > 2_100_000) throw new SenderError('Saved action is too large')
+  const input = decodePayload(syncProductInput, payload, 'Invalid saved action')
+  const prior = await tx.db.syncReceipts.id.find(input.id)
+  if (prior) {
+    if (prior.owner !== input.owner || prior.fingerprint !== input.fingerprint) throw new SenderError('Operation ID reused')
+    const result: unknown = JSON.parse(prior.result)
+    return input.reportApplied ? { result, applied: false } : result
+  }
+  const now = safeNumber(nowMs(tx))
+  if (input.createdAt < now - SYNC_RETENTION_MS || input.createdAt > now + 5 * 60_000)
+    throw new SenderError('Saved action expired; review it before sending it again')
+  const receipts = await tx.db.syncReceipts.owner.filter(input.owner)
+  for (const receipt of receipts) if (receipt.createdAt < BigInt(now - SYNC_RETENTION_MS)) await tx.db.syncReceipts.id.delete(receipt.id)
+  if (receipts.filter((receipt) => receipt.createdAt >= BigInt(now - SYNC_RETENTION_MS)).length >= 10_000)
+    throw new SenderError('Too many recent saved actions')
+  const actions = syncProductActions()
+  if (!Object.hasOwn(actions, input.name)) throw new SenderError('Unsupported saved action')
+  const action = actions[input.name as keyof typeof actions]
+  const result = await action(tx, input.args)
+  const refusal = productSyncRefusal(input.name, result)
+  await tx.db.syncReceipts.insert({
+    id: input.id,
+    owner: input.owner,
+    fingerprint: input.fingerprint,
+    createdAt: BigInt(now),
+    result: productJson(result),
+    outcome: refusal ? 'refused' : 'applied',
+    message: refusal ?? '',
+  })
+  return input.reportApplied ? { result, applied: !refusal } : result
+})

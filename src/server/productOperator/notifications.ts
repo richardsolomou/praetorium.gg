@@ -18,11 +18,11 @@ const storedNotice = noticeSubjectSchema.and(
 export function withNotifications<B extends ProductBase>(Base: B) {
   return class NotificationOperations extends Base {
     async pushEnabled(userId: string) {
-      return this.reply('push_enabled', [userId], z.boolean())
+      return this.read('push_enabled', [userId], z.boolean())
     }
 
     async setPushEnabled(userId: string, enabled: boolean, now: number) {
-      return this.reply('set_push_enabled', [userId, enabled, now], z.boolean())
+      return this.read('set_push_enabled', [userId, enabled, now], z.boolean())
     }
 
     async registerPushToken(input: { userId: string; token: string; platform: PushPlatform; now: number }) {
@@ -71,7 +71,7 @@ export function withNotifications<B extends ProductBase>(Base: B) {
     }
 
     async markNoticesRead(userId: string, ids: readonly string[], now: number) {
-      return this.reply('mark_notices_read', [userId, [...ids], now], z.boolean())
+      return this.read('mark_notices_read', [userId, [...ids], now], z.boolean())
     }
   }
 }

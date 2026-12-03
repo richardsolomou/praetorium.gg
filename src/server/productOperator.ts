@@ -15,7 +15,7 @@ export class ProductOperator extends withGroupsAndTournaments(
   withNotifications(withPreferences(withCollection(withRosters(withSocial(withAchievements(withStandings(withBattles(ProductClient)))))))),
 ) {
   async health() {
-    return this.reply('operator_health', [], z.literal(true))
+    return this.read('operator_health', [], z.literal(true))
   }
 
   async expireRosterEngagement() {
@@ -25,7 +25,7 @@ export class ProductOperator extends withGroupsAndTournaments(
   /** Refolds every battle summary that is missing or from another digest version, a batch per transaction. */
   async refreshBattleSummaries() {
     let refreshed
-    do refreshed = await this.reply('refresh_battle_summaries', [100], z.number().int().nonnegative())
+    do refreshed = await this.read('refresh_battle_summaries', [100], z.number().int().nonnegative())
     while (refreshed === 100)
   }
 

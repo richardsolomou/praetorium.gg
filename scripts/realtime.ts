@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 
 /** The one Centrifugo pin: local stacks, CI and the production service all run this image. */
-export const centrifugoImage = 'centrifugo/centrifugo:v6.9.6@sha256:3cfded0eb9216882dcb2a77256a89d185654b4e32294934f8de2935fff3c70ec'
+export const centrifugoImage = 'centrifugo/centrifugo:v6.10.3@sha256:33fdbbce7d195dde316cbde17bc1d2a17b9e345de82799d1ec3c2bb8916e3803'
 export const centrifugoPort = 8000
 
 // Every namespace keeps only its latest publication: a publication says what to refetch, so replaying the last one recovers

@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
 
-const POSTGRES_IMAGE = 'postgres:18.6-alpine'
+const POSTGRES_IMAGE = 'postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
 const execute = promisify(execFile)
 
 /** Labels every container and volume a stack starts, so teardown finds them by the directory that owns them. */

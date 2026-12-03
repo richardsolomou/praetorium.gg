@@ -14,15 +14,15 @@ export function withAchievements<B extends ProductBase>(Base: B) {
       definitions: string
       earned: { achievementId: string; earnedAt: number | null }[]
     }) {
-      return this.reply('save_achievements', [JSON.stringify(input)], z.boolean())
+      return this.read('save_achievements', [JSON.stringify(input)], z.boolean())
     }
 
     async markAchievementsSeen(userId: string, achievementIds: readonly string[]) {
-      return this.reply('mark_achievements_seen', [userId, [...achievementIds]], z.boolean())
+      return this.read('mark_achievements_seen', [userId, [...achievementIds]], z.boolean())
     }
 
     async syncAchievementDefinitions(version: string) {
-      return this.reply('sync_achievement_definitions', [version], z.boolean())
+      return this.read('sync_achievement_definitions', [version], z.boolean())
     }
 
     async achievementFacts(userId: string) {

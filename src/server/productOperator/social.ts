@@ -39,19 +39,19 @@ export function withSocial<B extends ProductBase>(Base: B) {
     }
 
     async requestFriend(requesterId: string, addresseeId: string, now: number) {
-      return this.reply('request_friend', [requesterId, addresseeId, now], z.boolean())
+      return this.read('request_friend', [requesterId, addresseeId, now], z.boolean())
     }
 
     async acceptFriend(requesterId: string, addresseeId: string, now: number) {
-      return this.reply('accept_friend', [requesterId, addresseeId, now], z.boolean())
+      return this.read('accept_friend', [requesterId, addresseeId, now], z.boolean())
     }
 
     async rejectFriend(requesterId: string, addresseeId: string) {
-      return this.reply('reject_friend', [requesterId, addresseeId], z.boolean())
+      return this.read('reject_friend', [requesterId, addresseeId], z.boolean())
     }
 
     async removeFriend(leftId: string, rightId: string) {
-      return this.reply('remove_friend', [leftId, rightId], z.boolean())
+      return this.read('remove_friend', [leftId, rightId], z.boolean())
     }
 
     async friendInviteByInviter(inviterId: string) {
@@ -67,7 +67,7 @@ export function withSocial<B extends ProductBase>(Base: B) {
     }
 
     async cancelFriendInvite(inviterId: string) {
-      return this.reply('cancel_friend_invite', [inviterId], z.boolean())
+      return this.read('cancel_friend_invite', [inviterId], z.boolean())
     }
 
     async acceptFriendInvite(token: string, recipientId: string, now: number) {
@@ -75,7 +75,7 @@ export function withSocial<B extends ProductBase>(Base: B) {
     }
 
     async shareBattle(userId: string, otherId: string) {
-      return this.reply('share_battle', [userId, otherId], z.boolean())
+      return this.read('share_battle', [userId, otherId], z.boolean())
     }
 
     async onboardingProgress(userId: string) {

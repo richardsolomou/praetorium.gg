@@ -3,9 +3,8 @@ import { PgTable } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../../db/database'
 import * as schema from '../../db/schema'
 
-// The product procedures were written against SpacetimeDB's table API (`tx.db.rosters.userId.filter(id)`), so this file
-// gives them the same API over Postgres, awaited: each index accessor is a column, `find` reads one row, `filter` all
-// matching rows, and optional columns read as `undefined` and `u64` columns as bigints, as they did in the module.
+// The product procedures read tables through `tx.db.<table>.<column>`: `find` reads one row, `filter` all matching rows,
+// and optional columns read as `undefined` and `bigint` columns as bigints.
 
 type Tables = { [K in keyof typeof schema as (typeof schema)[K] extends PgTable ? K : never]: (typeof schema)[K] }
 type Optional<T> = { [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K] }
@@ -53,7 +52,7 @@ function toDatabase(columns: Record<string, Column>, row: Record<string, unknown
   const values: Record<string, unknown> = {}
   for (const [key, column] of Object.entries(columns)) {
     const value = row[key]
-    // An auto-incremented column inserted as 0n takes the next value, as SpacetimeDB's `autoInc` does.
+    // An identity column inserted as 0n or left out takes the next value.
     if (inserting && column.generatedIdentity && (value === undefined || value === 0n)) continue
     if (value === undefined && inserting && column.hasDefault) continue
     values[key] = value === undefined ? null : value
@@ -167,11 +166,6 @@ export type Context = {
   beforeCommit: Map<string, () => Promise<void>>
 }
 
-export type ProcedureCtx = {
-  timestamp: Context['timestamp']
-  withTx<T>(run: (tx: Context) => Promise<T>): Promise<T>
-}
-
 // Postgres asks for a retry on serialization failure and deadlock; a unique violation between two serializable writers
 // is the same race seen from the index, and a genuine duplicate fails again on every attempt.
 const RETRIED = new Set(['40001', '40P01', '23505'])
@@ -184,8 +178,8 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * Runs `run` as one serializable transaction, retried on conflict, so procedures keep the one-at-a-time semantics they
- * had in SpacetimeDB while unrelated calls run side by side. `run` may run more than once and must do nothing outside it.
+ * Runs `run` as one serializable transaction, retried on conflict, so each procedure behaves as if it ran alone while
+ * unrelated calls run side by side. `run` may run more than once and must do nothing outside it.
  */
 export async function inTransaction<T>(database: AppDatabase, run: (tx: Context) => Promise<T>) {
   for (let attempt = 1; ; attempt++) {
@@ -230,61 +224,27 @@ export const t = {
       if (!Array.isArray(value)) throw new SenderError('Invalid array argument')
       return value.map((element) => item.decode(element))
     }),
-  /** SATS JSON: `{ some: value }` or `{ none: [] }`. */
+  /** A value, or null for none. */
   option: <T>(item: Decoder<T>) =>
-    decoder((value): T | undefined => {
-      if (value && typeof value === 'object' && 'some' in value) return item.decode(value.some)
-      if (value && typeof value === 'object' && 'none' in value) return undefined
-      throw new SenderError('Invalid option argument')
-    }),
+    decoder((value): T | undefined => (value === null || value === undefined ? undefined : item.decode(value))),
 }
 
 type Spec = Record<string, Decoder<unknown>>
 type Input<S extends Spec> = { [K in keyof S]: S[K] extends Decoder<infer T> ? T : never }
 
-export type Procedure = {
-  kind: 'procedure' | 'reducer'
-  spec: Spec
-  run(database: AppDatabase, input: never): Promise<{ value: unknown; signals: Signals }>
-}
+export type Procedure = { spec: Spec; run(database: AppDatabase, input: never): Promise<{ value: unknown; signals: Signals }> }
 
-/** The module's `spacetime.procedure` and `spacetime.reducer`, so the ported bodies keep their shape. */
-export const spacetime = {
-  procedure<S extends Spec, R>(spec: S, _result: Decoder<unknown>, run: (ctx: ProcedureCtx, input: Input<S>) => Promise<R>): Procedure {
-    return {
-      kind: 'procedure',
-      spec,
-      run: async (database, input: Input<S>) => {
-        let signals = emptySignals()
-        const ctx: ProcedureCtx = {
-          timestamp: { microsSinceUnixEpoch: BigInt(Date.now()) * 1000n },
-          withTx: async (body) => {
-            const done = await inTransaction(database, body)
-            signals = done.signals
-            return done.value
-          },
-        }
-        const value = await run(ctx, input)
-        return { value, signals }
-      },
-    }
-  },
-  reducer<S extends Spec>(spec: S, run: (ctx: Context, input: Input<S>) => Promise<void>): Procedure {
-    return { kind: 'reducer', spec, run: (database, input: Input<S>) => inTransaction(database, (tx) => run(tx, input)) }
-  },
+/** A product call: `run` reads and writes through one transaction and returns what the caller reads. */
+export function procedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
+  return { spec, run: (database, input: Input<S>) => inTransaction(database, async (tx) => run(tx, input)) }
 }
 
 export function isProcedure(value: unknown): value is Procedure {
-  return !!value && typeof value === 'object' && 'kind' in value && 'spec' in value && 'run' in value
+  return !!value && typeof value === 'object' && 'spec' in value && 'run' in value
 }
 
 export function decodeArguments(spec: Spec, positional: unknown) {
   const names = Object.keys(spec)
   if (!Array.isArray(positional) || positional.length !== names.length) throw new SenderError('Wrong number of arguments')
   return Object.fromEntries(names.map((name, index) => [name, spec[name]!.decode(positional[index])]))
-}
-
-/** The procedures run their callers' own transactions, so this one only names the shape they share. */
-export function operatorTx<T>(ctx: ProcedureCtx, run: (tx: Context) => Promise<T>) {
-  return ctx.withTx(run)
 }

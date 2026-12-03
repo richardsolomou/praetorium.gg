@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyText, toPostgres } from './cutover'
+import { copyText, receiptResult, toPostgres } from './cutover'
 
 describe('toPostgres', () => {
   it('keeps a tagged u64 past 2^53 exact', () => {
@@ -30,5 +30,15 @@ describe('copyText', () => {
 
   it('quotes array items that hold quotes and commas', () => {
     expect(copyText(['a,"b"'], 'ARRAY')).toBe('{"a,\\\\"b\\\\""}')
+  })
+})
+
+describe('receiptResult', () => {
+  it('unwraps a result the module stored as JSON of JSON text', () => {
+    expect(receiptResult(JSON.stringify(JSON.stringify({ outcome: 'applied' })))).toBe('{"outcome":"applied"}')
+  })
+
+  it('keeps a result stored once', () => {
+    expect(receiptResult('true')).toBe('true')
   })
 })

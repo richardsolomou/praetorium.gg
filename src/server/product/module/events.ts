@@ -43,7 +43,7 @@ import {
   leagueFixtureUnfinished,
 } from '../../../core/groupLeague'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
-import { SenderError, operatorTx, spacetime, t, type Context, type RowOf } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   acceptedFriendIds,
@@ -81,7 +81,6 @@ import {
   ownedRoster,
   pastHiddenListGame,
   playedPairs,
-  productJson,
   resolveGroupRequests,
   safeNumber,
   sealedEventCommandIn,
@@ -251,45 +250,35 @@ export async function pairingView(ctx: Context, pairing: RowOf<typeof schema.rou
   }
 }
 
-export const sealedEventByToken = spacetime.procedure(
-  { token: t.string(), eventToken: t.string() },
-  t.string(),
-  (ctx, { token, eventToken }) =>
-    operatorTx(ctx, async (tx) => {
-      if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
-      const host = await namedHost(tx, token, eventToken)
-      return productJson(host ? await eventRecord(tx, host) : null)
-    }),
-)
+export const sealedEventByToken = procedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
+  if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
+  const host = await namedHost(tx, token, eventToken)
+  return host ? await eventRecord(tx, host) : null
+})
 
 /**
  * Where an old link lands: the event its `?event=` names, a tournament, a group (once a league), or a hidden-list game by its
  * event's token, in that order.
  */
-export const sealedEventAddress = spacetime.procedure(
-  { token: t.string(), eventToken: t.string() },
-  t.string(),
-  (ctx, { token, eventToken }) =>
-    operatorTx(ctx, async (tx) => {
-      if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
-      const address = (host: EventHost | undefined) =>
-        host?.kind === 'tournament'
-          ? { kind: 'tournament', token: host.tournament.token }
-          : host?.game.leagueId !== undefined
-            ? { kind: 'league', groupToken: host.group.token }
-            : host
-              ? { kind: 'hidden-list-game', groupToken: host.group.token, token: host.event.token }
-              : null
-      const named = eventToken ? await tx.db.sealedEvents.token.find(eventToken) : undefined
-      if (named) return productJson(address(await hostOfEvent(tx, named)))
-      const tournament = await tx.db.tournaments.token.find(token)
-      if (tournament) return productJson({ kind: 'tournament', token })
-      const group = await tx.db.groups.token.find(token)
-      if (group) return productJson({ kind: 'group', groupToken: group.token })
-      const event = await tx.db.sealedEvents.token.find(token)
-      return productJson(event ? address(await hostOfEvent(tx, event)) : null)
-    }),
-)
+export const sealedEventAddress = procedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
+  if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
+  const address = (host: EventHost | undefined) =>
+    host?.kind === 'tournament'
+      ? { kind: 'tournament', token: host.tournament.token }
+      : host?.game.leagueId !== undefined
+        ? { kind: 'league', groupToken: host.group.token }
+        : host
+          ? { kind: 'hidden-list-game', groupToken: host.group.token, token: host.event.token }
+          : null
+  const named = eventToken ? await tx.db.sealedEvents.token.find(eventToken) : undefined
+  if (named) return address(await hostOfEvent(tx, named))
+  const tournament = await tx.db.tournaments.token.find(token)
+  if (tournament) return { kind: 'tournament', token }
+  const group = await tx.db.groups.token.find(token)
+  if (group) return { kind: 'group', groupToken: group.token }
+  const event = await tx.db.sealedEvents.token.find(token)
+  return event ? address(await hostOfEvent(tx, event)) : null
+})
 
 /** Tournaments a player owns, helps run or entered, and the hidden-list games they entered or whose group they help run. */
 export async function personalEventIds(ctx: Context, userId: string) {
@@ -341,217 +330,207 @@ export const allFinished = (finishes: readonly (number | null)[]) =>
   finishes.length && finishes.every((at) => at !== null) ? Math.max(...(finishes as number[])) : null
 
 /** Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. */
-export const achievementFactsByUser = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid user ID')
-    const recruits = []
-    for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
-      // A copied battle's seats are claimed by whoever links the source account, so nobody was recruited there.
-      if (seat.claimedSeat !== undefined || (await tx.db.battleImports.battleId.find(seat.battleId))) continue
-      const claimants = (await tx.db.battleUsers.battleId.filter(seat.battleId)).filter(
-        (other) => other.userId !== userId && other.claimedSeat !== undefined,
-      )
-      const battle = claimants.length ? await tx.db.battles.id.find(seat.battleId) : undefined
-      const at = battle ? await finishedAt(tx, seat.battleId) : null
-      if (!battle || at === null) continue
-      for (const other of claimants) recruits.push({ userId: other.userId, startedAt: safeNumber(battle.createdAt), at })
-    }
-    const tournaments = []
-    for (const eventId of await personalEventIds(tx, userId)) {
-      const event = await tx.db.sealedEvents.id.find(eventId)
-      const host = event && (await hostOfEvent(tx, event))
-      if (!event || host?.kind !== 'tournament' || !(await swissFinished(tx, event))) continue
-      const pairings = await roundPairings(tx, eventId)
-      const entries = (await sealedEventEntriesFor(tx, eventId)).filter((entry) => entry.status === 'accepted')
-      const own = entries.find((entry) => entry.userId === userId)
-      const ends: number[] = []
-      for (const pairing of pairings) if (pairing.battleId) ends.push((await finishedAt(tx, pairing.battleId)) ?? 0)
-      tournaments.push({
-        token: host.tournament.token,
-        eventToken: event.token,
-        entrants: entries.length,
-        finishedAt: Math.max(safeNumber(event.revealedAt ?? event.createdAt), ...ends),
-        organised: host.tournament.ownerId === userId || (await tournamentAdminIds(tx, host.tournament.id)).includes(userId),
-        played: own !== undefined && own.droppedAt === undefined,
-      })
-    }
-    const groups = []
-    for (const group of await tx.db.groups.ownerId.filter(userId)) {
-      const members = (await groupMembersOf(tx, group.id)).flatMap((row) => (row.status === 'accepted' ? [safeNumber(row.joinedAt)] : []))
-      const battles: number[] = []
-      for (const battleId of Array.from(await groupBattleIds(tx, group.id))) {
-        const at = await finishedAt(tx, battleId)
-        if (at !== null) battles.push(at)
-      }
-      groups.push({ members, battles })
-    }
-    const photos = []
-    for (const photo of (await tx.db.collectionPhotos.userId.filter(userId)).filter((row) => row.review !== 'held'))
-      photos.push({
-        at: safeNumber(photo.at),
-        likes: (await tx.db.collectionPhotoLikes.photoId.filter(photo.photoId)).flatMap((like) =>
-          like.userId === userId ? [] : [safeNumber(like.at)],
-        ),
-      })
-    const seats = (await tx.db.battleUsers.userId.filter(userId)).map((seat) => seat.battleId)
-    const finishedSeats = async (test: (battleId: string) => Promise<boolean>) => {
-      const finishes: number[] = []
-      for (const battleId of seats) {
-        const at = (await test(battleId)) ? await finishedAt(tx, battleId) : null
-        if (at !== null) finishes.push(at)
-      }
-      return finishes
-    }
-    const leagues = []
-    const leaguesRun = []
-    for (const member of await tx.db.groupMembers.userId.filter(userId)) {
-      const group = await tx.db.groups.id.find(member.groupId)
-      const league = group && (await tx.db.groupLeagues.groupId.find(group.id))
-      if (!group || league?.publishedAt === undefined || member.status !== 'accepted') continue
-      const player = await tx.db.groupLeaguePlayers.key.find(leaguePlayerKey(league.id, userId))
-      const played =
-        player &&
-        !player.withdrawn &&
-        allFinished(await leagueFinishes(tx, league.id, (pairing) => pairing.aId === userId || pairing.bId === userId))
-      if (played) leagues.push(played)
-      const ran =
-        isGroupOrganizer(group, await groupMemberRows(tx, group), userId) && allFinished(await leagueFinishes(tx, league.id, () => true))
-      if (ran) leaguesRun.push(ran)
-    }
-    const rosters = await tx.db.rosters.userId.filter(userId)
-    const collection = await tx.db.collection.userId.filter(userId)
-    const groupBattles = await finishedSeats((battleId) => isGroupBattle(tx, battleId))
-    const imports = await finishedSeats(async (battleId) => Boolean(await tx.db.battleImports.battleId.find(battleId)))
-    const loans: number[] = []
-    for (const roster of rosters) for (const loan of await tx.db.rosterLoans.rosterId.filter(roster.id)) loans.push(safeNumber(loan.lentAt))
-    const likesGiven: number[] = []
-    for (const like of await tx.db.collectionPhotoLikes.userId.filter(userId))
-      if ((await tx.db.collectionPhotos.photoId.find(like.photoId))?.userId !== userId) likesGiven.push(safeNumber(like.at))
-    return productJson({
-      recruits,
-      tournaments,
-      groups,
-      photos,
-      groupBattles,
-      imports,
-      leagues,
-      leaguesRun,
-      seals: (await tx.db.sealedEventEntries.userId.filter(userId)).flatMap((entry) =>
-        entry.submittedAt === undefined ? [] : [safeNumber(entry.submittedAt)],
-      ),
-      published: rosters.flatMap((roster) => (roster.visibility === 'public' ? [safeNumber(roster.createdAt)] : [])),
-      collected: collection.map((row) => safeNumber(row.at)),
-      painted: collection.reduce((sum, row) => sum + (row.painted ?? 0), 0),
-      wishes: (await tx.db.collectionWishes.userId.filter(userId)).map((row) => safeNumber(row.at)),
-      rosters: rosters.map((roster) => safeNumber(roster.createdAt)),
-      loans,
-      friends: [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))].flatMap(
-        (row) => (row.acceptedAt === undefined ? [] : [safeNumber(row.acceptedAt)]),
-      ),
-      likesGiven,
-      simulations: (await tx.db.recentMatchups.userId.filter(userId)).map((row) => safeNumber(row.at)),
-      reminders: (await tx.db.abilityReminders.userId.filter(userId)).map((row) => safeNumber(row.updatedAt)),
-      loadouts: (await tx.db.unitLoadouts.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
-      favourites: [
-        ...(await tx.db.favouriteFactions.userId.filter(userId)),
-        ...(await tx.db.favouriteDetachments.userId.filter(userId)),
-        ...(await tx.db.favouriteDatasheets.userId.filter(userId)),
-      ].map((row) => safeNumber(row.at)),
-      app: (await tx.db.pushTokens.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
+export const achievementFactsByUser = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid user ID')
+  const recruits = []
+  for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
+    // A copied battle's seats are claimed by whoever links the source account, so nobody was recruited there.
+    if (seat.claimedSeat !== undefined || (await tx.db.battleImports.battleId.find(seat.battleId))) continue
+    const claimants = (await tx.db.battleUsers.battleId.filter(seat.battleId)).filter(
+      (other) => other.userId !== userId && other.claimedSeat !== undefined,
+    )
+    const battle = claimants.length ? await tx.db.battles.id.find(seat.battleId) : undefined
+    const at = battle ? await finishedAt(tx, seat.battleId) : null
+    if (!battle || at === null) continue
+    for (const other of claimants) recruits.push({ userId: other.userId, startedAt: safeNumber(battle.createdAt), at })
+  }
+  const tournaments = []
+  for (const eventId of await personalEventIds(tx, userId)) {
+    const event = await tx.db.sealedEvents.id.find(eventId)
+    const host = event && (await hostOfEvent(tx, event))
+    if (!event || host?.kind !== 'tournament' || !(await swissFinished(tx, event))) continue
+    const pairings = await roundPairings(tx, eventId)
+    const entries = (await sealedEventEntriesFor(tx, eventId)).filter((entry) => entry.status === 'accepted')
+    const own = entries.find((entry) => entry.userId === userId)
+    const ends: number[] = []
+    for (const pairing of pairings) if (pairing.battleId) ends.push((await finishedAt(tx, pairing.battleId)) ?? 0)
+    tournaments.push({
+      token: host.tournament.token,
+      eventToken: event.token,
+      entrants: entries.length,
+      finishedAt: Math.max(safeNumber(event.revealedAt ?? event.createdAt), ...ends),
+      organised: host.tournament.ownerId === userId || (await tournamentAdminIds(tx, host.tournament.id)).includes(userId),
+      played: own !== undefined && own.droppedAt === undefined,
     })
-  }),
-)
+  }
+  const groups = []
+  for (const group of await tx.db.groups.ownerId.filter(userId)) {
+    const members = (await groupMembersOf(tx, group.id)).flatMap((row) => (row.status === 'accepted' ? [safeNumber(row.joinedAt)] : []))
+    const battles: number[] = []
+    for (const battleId of Array.from(await groupBattleIds(tx, group.id))) {
+      const at = await finishedAt(tx, battleId)
+      if (at !== null) battles.push(at)
+    }
+    groups.push({ members, battles })
+  }
+  const photos = []
+  for (const photo of (await tx.db.collectionPhotos.userId.filter(userId)).filter((row) => row.review !== 'held'))
+    photos.push({
+      at: safeNumber(photo.at),
+      likes: (await tx.db.collectionPhotoLikes.photoId.filter(photo.photoId)).flatMap((like) =>
+        like.userId === userId ? [] : [safeNumber(like.at)],
+      ),
+    })
+  const seats = (await tx.db.battleUsers.userId.filter(userId)).map((seat) => seat.battleId)
+  const finishedSeats = async (test: (battleId: string) => Promise<boolean>) => {
+    const finishes: number[] = []
+    for (const battleId of seats) {
+      const at = (await test(battleId)) ? await finishedAt(tx, battleId) : null
+      if (at !== null) finishes.push(at)
+    }
+    return finishes
+  }
+  const leagues = []
+  const leaguesRun = []
+  for (const member of await tx.db.groupMembers.userId.filter(userId)) {
+    const group = await tx.db.groups.id.find(member.groupId)
+    const league = group && (await tx.db.groupLeagues.groupId.find(group.id))
+    if (!group || league?.publishedAt === undefined || member.status !== 'accepted') continue
+    const player = await tx.db.groupLeaguePlayers.key.find(leaguePlayerKey(league.id, userId))
+    const played =
+      player &&
+      !player.withdrawn &&
+      allFinished(await leagueFinishes(tx, league.id, (pairing) => pairing.aId === userId || pairing.bId === userId))
+    if (played) leagues.push(played)
+    const ran =
+      isGroupOrganizer(group, await groupMemberRows(tx, group), userId) && allFinished(await leagueFinishes(tx, league.id, () => true))
+    if (ran) leaguesRun.push(ran)
+  }
+  const rosters = await tx.db.rosters.userId.filter(userId)
+  const collection = await tx.db.collection.userId.filter(userId)
+  const groupBattles = await finishedSeats((battleId) => isGroupBattle(tx, battleId))
+  const imports = await finishedSeats(async (battleId) => Boolean(await tx.db.battleImports.battleId.find(battleId)))
+  const loans: number[] = []
+  for (const roster of rosters) for (const loan of await tx.db.rosterLoans.rosterId.filter(roster.id)) loans.push(safeNumber(loan.lentAt))
+  const likesGiven: number[] = []
+  for (const like of await tx.db.collectionPhotoLikes.userId.filter(userId))
+    if ((await tx.db.collectionPhotos.photoId.find(like.photoId))?.userId !== userId) likesGiven.push(safeNumber(like.at))
+  return {
+    recruits,
+    tournaments,
+    groups,
+    photos,
+    groupBattles,
+    imports,
+    leagues,
+    leaguesRun,
+    seals: (await tx.db.sealedEventEntries.userId.filter(userId)).flatMap((entry) =>
+      entry.submittedAt === undefined ? [] : [safeNumber(entry.submittedAt)],
+    ),
+    published: rosters.flatMap((roster) => (roster.visibility === 'public' ? [safeNumber(roster.createdAt)] : [])),
+    collected: collection.map((row) => safeNumber(row.at)),
+    painted: collection.reduce((sum, row) => sum + (row.painted ?? 0), 0),
+    wishes: (await tx.db.collectionWishes.userId.filter(userId)).map((row) => safeNumber(row.at)),
+    rosters: rosters.map((roster) => safeNumber(roster.createdAt)),
+    loans,
+    friends: [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))].flatMap(
+      (row) => (row.acceptedAt === undefined ? [] : [safeNumber(row.acceptedAt)]),
+    ),
+    likesGiven,
+    simulations: (await tx.db.recentMatchups.userId.filter(userId)).map((row) => safeNumber(row.at)),
+    reminders: (await tx.db.abilityReminders.userId.filter(userId)).map((row) => safeNumber(row.updatedAt)),
+    loadouts: (await tx.db.unitLoadouts.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
+    favourites: [
+      ...(await tx.db.favouriteFactions.userId.filter(userId)),
+      ...(await tx.db.favouriteDetachments.userId.filter(userId)),
+      ...(await tx.db.favouriteDatasheets.userId.filter(userId)),
+    ].map((row) => safeNumber(row.at)),
+    app: (await tx.db.pushTokens.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
+  }
+})
 
 /** Public tournaments and every event of a player's own, their own first, then newest. */
-export const sealedEventsVisibleTo = spacetime.procedure({ userId: t.string(), limit: t.u32() }, t.string(), (ctx, { userId, limit }) =>
-  operatorTx(ctx, async (tx) => {
-    if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
-    const personal = userId ? await personalEventIds(tx, userId) : new Set<string>()
-    const hosts: EventHost[] = []
-    let scanned = 0
-    for (const tournament of await tx.db.tournaments.iter()) {
-      if (++scanned > 100_000) throw new SenderError('Sealed event list is too large')
-      if (tournament.visibility !== 'public' && !personal.has(tournament.eventId)) continue
-      const event = await tx.db.sealedEvents.id.find(tournament.eventId)
-      if (event) hosts.push({ kind: 'tournament', tournament, event })
-    }
-    for (const eventId of personal) {
-      const event = await tx.db.sealedEvents.id.find(eventId)
-      const host = event && (await hostOfEvent(tx, event))
-      if (host?.kind === 'group') hosts.push(host)
-    }
-    hosts.sort(
-      (a, b) => Number(personal.has(b.event.id)) - Number(personal.has(a.event.id)) || Number(b.event.createdAt - a.event.createdAt),
-    )
-    const listed = []
-    for (const host of hosts.slice(0, limit)) {
-      const entries = await sealedEventEntriesFor(tx, host.event.id)
-      listed.push({
-        ...(await hostFields(tx, host)),
-        personal: personal.has(host.event.id),
-        joined: entries.length,
-        accepted: entries.filter((entry) => entry.status === 'accepted').length,
-        occupied: entries.filter((entry) => entry.status !== 'rejected').length,
-        ownEntry: entries.find((entry) => entry.userId === userId) ?? null,
-        pastAt: host.kind === 'group' ? await gamePastAt(tx, host) : null,
-      })
-    }
-    return productJson(listed)
-  }),
-)
+export const sealedEventsVisibleTo = procedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
+  if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
+  const personal = userId ? await personalEventIds(tx, userId) : new Set<string>()
+  const hosts: EventHost[] = []
+  let scanned = 0
+  for (const tournament of await tx.db.tournaments.iter()) {
+    if (++scanned > 100_000) throw new SenderError('Sealed event list is too large')
+    if (tournament.visibility !== 'public' && !personal.has(tournament.eventId)) continue
+    const event = await tx.db.sealedEvents.id.find(tournament.eventId)
+    if (event) hosts.push({ kind: 'tournament', tournament, event })
+  }
+  for (const eventId of personal) {
+    const event = await tx.db.sealedEvents.id.find(eventId)
+    const host = event && (await hostOfEvent(tx, event))
+    if (host?.kind === 'group') hosts.push(host)
+  }
+  hosts.sort((a, b) => Number(personal.has(b.event.id)) - Number(personal.has(a.event.id)) || Number(b.event.createdAt - a.event.createdAt))
+  const listed = []
+  for (const host of hosts.slice(0, limit)) {
+    const entries = await sealedEventEntriesFor(tx, host.event.id)
+    listed.push({
+      ...(await hostFields(tx, host)),
+      personal: personal.has(host.event.id),
+      joined: entries.length,
+      accepted: entries.filter((entry) => entry.status === 'accepted').length,
+      occupied: entries.filter((entry) => entry.status !== 'rejected').length,
+      ownEntry: entries.find((entry) => entry.userId === userId) ?? null,
+      pastAt: host.kind === 'group' ? await gamePastAt(tx, host) : null,
+    })
+  }
+  return listed
+})
 
 /** The saved list behind each of a player's own sealed entries, by its event and by the host its battles name. */
-export const sealedEntrySources = spacetime.procedure({ userId: t.string() }, t.string(), (ctx, { userId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(userId)) throw new SenderError('Invalid sealed entries')
-    const sources = []
-    for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
-      const event = await tx.db.sealedEvents.id.find(entry.eventId)
-      const host = event && (await hostOfEvent(tx, event))
-      if (host && entry.rosterId) sources.push({ hostToken: hostToken(host), eventToken: host.event.token, rosterId: entry.rosterId })
-    }
-    return productJson(sources)
-  }),
-)
+export const sealedEntrySources = procedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid sealed entries')
+  const sources = []
+  for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
+    const event = await tx.db.sealedEvents.id.find(entry.eventId)
+    const host = event && (await hostOfEvent(tx, event))
+    if (host && entry.rosterId) sources.push({ hostToken: hostToken(host), eventToken: host.event.token, rosterId: entry.rosterId })
+  }
+  return sources
+})
 
-export const outdatedSealedEventEntriesForRoster = spacetime.procedure(
+export const outdatedSealedEventEntriesForRoster = procedure(
   { userId: t.string(), rosterId: t.string() },
-  t.string(),
-  (ctx, { userId, rosterId }) =>
-    operatorTx(ctx, async (tx) => {
-      if (!validId(userId) || !validId(rosterId)) throw new SenderError('Invalid roster lookup')
-      const saved = await ownedRoster(tx, rosterId, userId)
-      if (!saved) return productJson([])
-      const prep = saved.prep ? (JSON.parse(saved.prep) as { remindersEnabled?: boolean }) : null
-      const current = {
-        name: saved.name,
-        catalogueId: saved.catalogueId,
-        detachmentIds: detachmentIds(saved.detachmentId),
-        disposition: saved.disposition ?? null,
-        limit: saved.limit,
-        picks: rosterPickSchema.array().parse(JSON.parse(saved.picks)),
-        waivedRules: JSON.parse(saved.waivedRules) as FormatRuleId[],
-        remindersEnabled: prep?.remindersEnabled ?? true,
-      }
-      const matches = []
-      let scanned = 0
-      for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
-        if (++scanned > 1_000) throw new SenderError('Too many sealed event entries')
-        if (entry.rosterId !== rosterId || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) continue
-        const event = await tx.db.sealedEvents.id.find(entry.eventId)
-        if (!event || event.revealedAt !== undefined) continue
-        const sealed = rosterSnapshotOrNull(entry.rosterSnapshot)
-        if (sealed && matchesSealedRoster(current, sealed)) continue
-        const host = await hostOfEvent(tx, event)
-        if (host)
-          matches.push({
-            token: hostToken(host),
-            name: eventTitle(host),
-            group: host.kind === 'group' ? { token: host.group.token } : null,
-          })
-      }
-      return productJson(matches)
-    }),
+  async (tx, { userId, rosterId }) => {
+    if (!validId(userId) || !validId(rosterId)) throw new SenderError('Invalid roster lookup')
+    const saved = await ownedRoster(tx, rosterId, userId)
+    if (!saved) return []
+    const prep = saved.prep ? (JSON.parse(saved.prep) as { remindersEnabled?: boolean }) : null
+    const current = {
+      name: saved.name,
+      catalogueId: saved.catalogueId,
+      detachmentIds: detachmentIds(saved.detachmentId),
+      disposition: saved.disposition ?? null,
+      limit: saved.limit,
+      picks: rosterPickSchema.array().parse(JSON.parse(saved.picks)),
+      waivedRules: JSON.parse(saved.waivedRules) as FormatRuleId[],
+      remindersEnabled: prep?.remindersEnabled ?? true,
+    }
+    const matches = []
+    let scanned = 0
+    for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
+      if (++scanned > 1_000) throw new SenderError('Too many sealed event entries')
+      if (entry.rosterId !== rosterId || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) continue
+      const event = await tx.db.sealedEvents.id.find(entry.eventId)
+      if (!event || event.revealedAt !== undefined) continue
+      const sealed = rosterSnapshotOrNull(entry.rosterSnapshot)
+      if (sealed && matchesSealedRoster(current, sealed)) continue
+      const host = await hostOfEvent(tx, event)
+      if (host)
+        matches.push({
+          token: hostToken(host),
+          name: eventTitle(host),
+          group: host.kind === 'group' ? { token: host.group.token } : null,
+        })
+    }
+    return matches
+  },
 )
 
 /** Whether a reader may find an event in lists: a public tournament or group, or one of their own. */
@@ -562,85 +541,79 @@ export async function listsEvent(ctx: Context, host: EventHost, readerId: string
 }
 
 /** Friends' sealed lists from revealed events the viewer can list and that are still on, newest reveal first. */
-export const friendSealedEventRosters = spacetime.procedure({ viewerId: t.string() }, t.string(), (ctx, { viewerId }) =>
-  operatorTx(ctx, async (tx) => {
-    if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
-    const personal = await personalEventIds(tx, viewerId)
-    const on = new Map<string, boolean>()
-    const rosters = []
-    let scanned = 0
-    for (const friendId of await acceptedFriendIds(tx, viewerId)) {
-      for (const entry of await tx.db.sealedEventEntries.userId.filter(friendId)) {
-        if (++scanned > 10_000) throw new SenderError('Too many sealed event entries')
-        if (entry.status !== 'accepted' || entry.rosterSnapshot === undefined) continue
-        const event = await tx.db.sealedEvents.id.find(entry.eventId)
-        if (!event || event.revealedAt === undefined) continue
-        const host = await hostOfEvent(tx, event)
-        if (!host || !(await listsEvent(tx, host, viewerId, personal))) continue
-        if (!on.has(event.id)) on.set(event.id, await eventOn(tx, host))
-        if (!on.get(event.id)) continue
-        const catalogueId = rosterSnapshotOrNull(entry.rosterSnapshot)?.built?.catalogueId
-        if (!catalogueId) continue
-        rosters.push({
-          hostToken: hostToken(host),
-          hostName: eventTitle(host),
-          eventToken: event.token,
-          userId: friendId,
-          rosterName: entry.rosterName ?? '',
-          catalogueId,
-          revealedAt: event.revealedAt,
-        })
-      }
+export const friendSealedEventRosters = procedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
+  if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
+  const personal = await personalEventIds(tx, viewerId)
+  const on = new Map<string, boolean>()
+  const rosters = []
+  let scanned = 0
+  for (const friendId of await acceptedFriendIds(tx, viewerId)) {
+    for (const entry of await tx.db.sealedEventEntries.userId.filter(friendId)) {
+      if (++scanned > 10_000) throw new SenderError('Too many sealed event entries')
+      if (entry.status !== 'accepted' || entry.rosterSnapshot === undefined) continue
+      const event = await tx.db.sealedEvents.id.find(entry.eventId)
+      if (!event || event.revealedAt === undefined) continue
+      const host = await hostOfEvent(tx, event)
+      if (!host || !(await listsEvent(tx, host, viewerId, personal))) continue
+      if (!on.has(event.id)) on.set(event.id, await eventOn(tx, host))
+      if (!on.get(event.id)) continue
+      const catalogueId = rosterSnapshotOrNull(entry.rosterSnapshot)?.built?.catalogueId
+      if (!catalogueId) continue
+      rosters.push({
+        hostToken: hostToken(host),
+        hostName: eventTitle(host),
+        eventToken: event.token,
+        userId: friendId,
+        rosterName: entry.rosterName ?? '',
+        catalogueId,
+        revealedAt: event.revealedAt,
+      })
     }
-    rosters.sort((a, b) => Number(b.revealedAt - a.revealedAt))
-    return productJson(rosters.slice(0, 50))
-  }),
-)
+  }
+  rosters.sort((a, b) => Number(b.revealedAt - a.revealedAt))
+  return rosters.slice(0, 50)
+})
 
-export const sealedEventBattleCandidates = spacetime.procedure(
+export const sealedEventBattleCandidates = procedure(
   { userId: t.string(), participantIds: t.array(t.string()) },
-  t.string(),
-  (ctx, { userId, participantIds }) =>
-    operatorTx(ctx, async (tx) => {
-      if (
-        !validId(userId) ||
-        participantIds.length < 2 ||
-        participantIds.length > 4 ||
-        new Set(participantIds).size !== participantIds.length
+  async (tx, { userId, participantIds }) => {
+    if (
+      !validId(userId) ||
+      participantIds.length < 2 ||
+      participantIds.length > 4 ||
+      new Set(participantIds).size !== participantIds.length
+    )
+      throw new SenderError('Invalid sealed event participants')
+    const candidates = []
+    for (const own of await tx.db.sealedEventEntries.userId.filter(userId)) {
+      if (candidates.length >= 1_000) throw new SenderError('Too many sealed event candidates')
+      if (own.status !== 'accepted' || own.rosterSnapshot === undefined) continue
+      const event = await tx.db.sealedEvents.id.find(own.eventId)
+      if (!event || event.revealedAt === undefined) continue
+      const host = await hostOfEvent(tx, event)
+      if (!host || (await pastHiddenListGame(tx, host))) continue
+      const participants = (await sealedEventEntriesFor(tx, event.id)).filter(
+        (entry) => participantIds.includes(entry.userId) && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
       )
-        throw new SenderError('Invalid sealed event participants')
-      const candidates = []
-      for (const own of await tx.db.sealedEventEntries.userId.filter(userId)) {
-        if (candidates.length >= 1_000) throw new SenderError('Too many sealed event candidates')
-        if (own.status !== 'accepted' || own.rosterSnapshot === undefined) continue
-        const event = await tx.db.sealedEvents.id.find(own.eventId)
-        if (!event || event.revealedAt === undefined) continue
-        const host = await hostOfEvent(tx, event)
-        if (!host || (await pastHiddenListGame(tx, host))) continue
-        const participants = (await sealedEventEntriesFor(tx, event.id)).filter(
-          (entry) => participantIds.includes(entry.userId) && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
-        )
-        if (participants.length !== participantIds.length) continue
-        candidates.push({ token: hostToken(host), name: eventTitle(host), event, entries: participants })
-      }
-      candidates.sort((a, b) => Number(b.event.revealedAt! - a.event.revealedAt!))
-      return productJson(candidates.slice(0, 50))
-    }),
+      if (participants.length !== participantIds.length) continue
+      candidates.push({ token: hostToken(host), name: eventTitle(host), event, entries: participants })
+    }
+    candidates.sort((a, b) => Number(b.event.revealedAt! - a.event.revealedAt!))
+    return candidates.slice(0, 50)
+  },
 )
 
-export const sealedEventRosters = spacetime.procedure(
+export const sealedEventRosters = procedure(
   { token: t.string(), userId: t.string(), eventToken: t.string(), readerId: t.string() },
-  t.string(),
-  (ctx, { token, userId, eventToken, readerId }) =>
-    operatorTx(ctx, async (tx) => {
-      const host = await namedHost(tx, token, eventToken)
-      if (!host || (await privateReaders(tx, host))?.includes(readerId) === false) return 'null'
-      const { event } = host
-      const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, userId]))
-      if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return 'null'
-      const reader = readerId ? await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, readerId])) : undefined
-      return productJson({ event, entry, reader: reader ?? null })
-    }),
+  async (tx, { token, userId, eventToken, readerId }) => {
+    const host = await namedHost(tx, token, eventToken)
+    if (!host || (await privateReaders(tx, host))?.includes(readerId) === false) return null
+    const { event } = host
+    const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, userId]))
+    if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
+    const reader = readerId ? await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, readerId])) : undefined
+    return { event, entry, reader: reader ?? null }
+  },
 )
 
 export type SealedEventEntryRow = RowOf<typeof schema.sealedEventEntries>
@@ -669,14 +642,12 @@ export async function sealedEventRosterSharingState(tx: Context, event: SealedEv
   }
 }
 
-export const sealedEventRosterSharing = spacetime.procedure(
+export const sealedEventRosterSharing = procedure(
   { token: t.string(), eventToken: t.string(), userId: t.string() },
-  t.string(),
-  (ctx, { token, eventToken, userId }) =>
-    operatorTx(ctx, async (tx) => {
-      const event = (await namedHost(tx, token, eventToken))?.event
-      return productJson(event ? (await sealedEventRosterSharingState(tx, event, userId))?.state : null)
-    }),
+  async (tx, { token, eventToken, userId }) => {
+    const event = (await namedHost(tx, token, eventToken))?.event
+    return event ? (await sealedEventRosterSharingState(tx, event, userId))?.state : null
+  },
 )
 
 /** Accepts waiting requests in `sealedEventEntriesFor` order, oldest first, until the event's places run out, returning who got in. */
@@ -941,9 +912,7 @@ export async function clearTeamPicks(ctx: Context, eventId: string, teamIds?: Re
     if (!teamIds || teamIds.has(row.teamId)) await ctx.db.sealedEventTeamWarlords.key.delete(row.key)
 }
 
-export const sealedEventCommand = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, (tx) => sealedEventCommandIn(tx, [payload])),
-)
+export const sealedEventCommand = procedure({ payload: t.string() }, (tx, { payload }) => sealedEventCommandIn(tx, [payload]))
 
 export const groupDetailsInput = z.object({
   name: z.string().min(1).max(GROUP_NAME_MAX_LENGTH),
@@ -1043,58 +1012,57 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     })
     await insertGroupMember(tx, input.id, input.ownerId, 'accepted', input.now)
     await touchGroup(tx, input.id)
-    return productJson('created')
+    return 'created'
   }
   const group = await tx.db.groups.token.find(input.token)
-  if (!group) return productJson('missing')
+  if (!group) return 'missing'
   const members = await groupMemberRows(tx, group)
   const memberKey = (userId: string) => JSON.stringify([group.id, userId])
 
   if (input.op === 'join') {
     const existing = await tx.db.groupMembers.key.find(memberKey(input.userId))
-    if (existing) return productJson({ status: existing.status, organizerIds: [] })
-    if (members.length >= GROUP_MEMBER_MAX) return productJson('full')
+    if (existing) return { status: existing.status, organizerIds: [] }
+    if (members.length >= GROUP_MEMBER_MAX) return 'full'
     const status = group.admission === 'automatic' ? 'accepted' : 'pending'
     await insertGroupMember(tx, group.id, input.userId, status, input.now)
     await touchGroup(tx, group.id)
     const organizerIds =
       status === 'pending' ? members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId) : []
-    return productJson({ status, organizerIds })
+    return { status, organizerIds }
   }
   if (input.op === 'leave') {
-    if (input.userId === group.ownerId) return productJson('owner')
-    if (!(await tx.db.groupMembers.key.find(memberKey(input.userId)))) return productJson('missing')
+    if (input.userId === group.ownerId) return 'owner'
+    if (!(await tx.db.groupMembers.key.find(memberKey(input.userId)))) return 'missing'
     await touchGroup(tx, group.id)
     await tx.db.groupMembers.key.delete(memberKey(input.userId))
     await leaveLeague(tx, group.id, input.userId)
     await leaveHiddenListGames(tx, group, input.userId)
     await resolveGroupRequests(tx, group, [input.userId])
-    return productJson('left')
+    return 'left'
   }
   const league = await tx.db.groupLeagues.groupId.find(group.id)
   if (input.op === 'league-join') {
-    if (!league) return productJson('missing')
+    if (!league) return 'missing'
     // Players joining after publication sit this league out.
-    if (league.publishedAt !== undefined) return productJson('published')
-    if (!(await isGroupMember(tx, group.id, input.userId))) return productJson('forbidden')
+    if (league.publishedAt !== undefined) return 'published'
+    if (!(await isGroupMember(tx, group.id, input.userId))) return 'forbidden'
     // A league that seals lists takes its players in as they seal.
-    if (await leagueGameHost(tx, group, league.id)) return productJson('seal')
+    if (await leagueGameHost(tx, group, league.id)) return 'seal'
     const key = leaguePlayerKey(league.id, input.userId)
-    if (await tx.db.groupLeaguePlayers.key.find(key)) return productJson('joined')
-    if ((await leaguePlayers(tx, league.id)).length >= GROUP_LEAGUE_PLAYERS_MAX) return productJson('full')
+    if (await tx.db.groupLeaguePlayers.key.find(key)) return 'joined'
+    if ((await leaguePlayers(tx, league.id)).length >= GROUP_LEAGUE_PLAYERS_MAX) return 'full'
     await tx.db.groupLeaguePlayers.insert({ key, leagueId: league.id, userId: input.userId, joinedAt: BigInt(input.now), withdrawn: false })
     await touchGroup(tx, group.id)
-    return productJson('joined')
+    return 'joined'
   }
   if (input.op === 'league-leave') {
-    if (!(await leaveLeague(tx, group.id, input.userId))) return productJson('missing')
+    if (!(await leaveLeague(tx, group.id, input.userId))) return 'missing'
     await touchGroup(tx, group.id)
-    return productJson('left')
+    return 'left'
   }
 
   const owner = input.actorId === group.ownerId
-  if (!(input.op === 'delete' || input.op === 'set-admins' ? owner : isGroupOrganizer(group, members, input.actorId)))
-    return productJson('forbidden')
+  if (!(input.op === 'delete' || input.op === 'set-admins' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
 
   if (input.op === 'update') {
     await tx.db.groups.id.update({
@@ -1113,36 +1081,36 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     await touchGroup(tx, group.id)
     const admittedIds = admitted.map((member) => member.userId)
     await resolveGroupRequests(tx, group, admittedIds)
-    return productJson({ admitted: admittedIds })
+    return { admitted: admittedIds }
   }
   if (input.op === 'delete') {
     await deleteGroup(tx, group)
-    return productJson('deleted')
+    return 'deleted'
   }
   if (input.op === 'moderate') {
     const row = await tx.db.groupMembers.key.find(memberKey(input.userId))
-    if (!row || row.status !== 'pending') return productJson('missing')
+    if (!row || row.status !== 'pending') return 'missing'
     if (input.accept) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
     else await tx.db.groupMembers.key.delete(row.key)
     await touchGroup(tx, group.id)
     await touchProduct(tx, input.userId, 'groups')
     await resolveGroupRequests(tx, group, [input.userId])
-    return productJson(input.accept ? 'accepted' : 'rejected')
+    return input.accept ? 'accepted' : 'rejected'
   }
   if (input.op === 'remove') {
     const row = await tx.db.groupMembers.key.find(memberKey(input.userId))
-    if (!row) return productJson('missing')
+    if (!row) return 'missing'
     // Only the owner removes an admin, so admins cannot remove each other.
-    if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return productJson('forbidden')
+    if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return 'forbidden'
     await touchGroup(tx, group.id)
     await tx.db.groupMembers.key.delete(row.key)
     await leaveLeague(tx, group.id, input.userId)
     await leaveHiddenListGames(tx, group, input.userId)
-    return productJson('removed')
+    return 'removed'
   }
   if (input.op === 'league-draw') {
     // A published draw is fixed, so no fixture already played is ever drawn again.
-    if (league?.publishedAt !== undefined) return productJson('published')
+    if (league?.publishedAt !== undefined) return 'published'
     if (league) await tx.db.groupLeagues.id.update({ ...league, seed: input.seed })
     else
       await tx.db.groupLeagues.insert({
@@ -1156,16 +1124,15 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
         clockLimitMinutes: undefined,
       })
     await touchGroup(tx, group.id)
-    return productJson('drawn')
+    return 'drawn'
   }
   if (input.op === 'league-publish') {
-    if (!league) return productJson('missing')
-    if (league.publishedAt !== undefined) return productJson('published')
+    if (!league) return 'missing'
+    if (league.publishedAt !== undefined) return 'published'
     const players = (await leaguePlayers(tx, league.id)).map((row) => row.userId)
     // What is published is the draw the organizer reviewed, not one a later join or redraw changed.
-    if (input.seed !== league.seed || JSON.stringify(players.toSorted()) !== JSON.stringify(input.playerIds.toSorted()))
-      return productJson('stale')
-    if (players.length < GROUP_LEAGUE_PLAYERS_MIN) return productJson('too-few')
+    if (input.seed !== league.seed || JSON.stringify(players.toSorted()) !== JSON.stringify(input.playerIds.toSorted())) return 'stale'
+    if (players.length < GROUP_LEAGUE_PLAYERS_MIN) return 'too-few'
     // Publishing reveals a league's sealed lists, so every player must have one sealed and the reveal must hold.
     const game = await leagueGameHost(tx, group, league.id)
     if (game) {
@@ -1174,11 +1141,11 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
           entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
         ),
       )
-      if (players.some((userId) => !sealed.has(userId))) return productJson('unsealed')
+      if (players.some((userId) => !sealed.has(userId))) return 'unsealed'
       // Only the league's players are revealed: an entry left by a member who never got in, such as a refused seal, is dropped.
       for (const entry of await sealedEventEntriesFor(tx, game.event.id))
         if (!players.includes(entry.userId)) await tx.db.sealedEventEntries.key.delete(entry.key)
-      if ((await revealSealedEvent(tx, game.event, input.now, input.actorId)).outcome !== 'revealed') return productJson('unsealed')
+      if ((await revealSealedEvent(tx, game.event, input.now, input.actorId)).outcome !== 'revealed') return 'unsealed'
       await touchEvent(tx, game)
     }
     for (const [index, tables] of leagueDraw(players, league.seed).entries())
@@ -1194,45 +1161,45 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
         })
     await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now) })
     await touchGroup(tx, group.id)
-    return productJson('published')
+    return 'published'
   }
   if (input.op === 'league-deadline') {
-    if (league?.publishedAt === undefined) return productJson('missing')
+    if (league?.publishedAt === undefined) return 'missing'
     const rounds = Math.max(0, ...(await roundPairings(tx, league.id)).map((pairing) => pairing.round))
-    if (input.round > rounds) return productJson('missing')
+    if (input.round > rounds) return 'missing'
     const saved = leagueDeadlines(league)
     const deadlines = Array.from({ length: rounds }, (_, index) => saved[index] ?? null)
     deadlines[input.round - 1] = input.deadline
     await tx.db.groupLeagues.id.update({ ...league, deadlines: JSON.stringify(deadlines) })
     await touchGroup(tx, group.id)
-    return productJson('set')
+    return 'set'
   }
   if (input.op === 'league-clock') {
-    if (!league) return productJson('missing')
+    if (!league) return 'missing'
     await tx.db.groupLeagues.id.update({ ...league, clockLimitMinutes: input.minutes ?? undefined })
     await fixClocks(tx, league.id, input.minutes, input.actorId)
     await touchGroup(tx, group.id)
-    return productJson('set')
+    return 'set'
   }
   if (input.op === 'league-delete') {
-    if (!league) return productJson('missing')
+    if (!league) return 'missing'
     await endLeague(tx, league)
     await touchGroup(tx, group.id)
-    return productJson('deleted')
+    return 'deleted'
   }
   if (input.op === 'league-next') {
-    if (league?.publishedAt === undefined) return productJson('missing')
+    if (league?.publishedAt === undefined) return 'missing'
     const rows = await leaguePlayers(tx, league.id)
     const withdrawn = new Set(rows.filter((row) => row.withdrawn).map((row) => row.userId))
     // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
     for (const pairing of await roundPairings(tx, league.id))
       if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
-        return productJson('unfinished')
+        return 'unfinished'
     // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
     const players = []
     for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)
     const sealed = await leagueGameHost(tx, group, league.id)
-    if (sealed && (input.eventId === undefined || input.eventToken === undefined)) return productJson('missing')
+    if (sealed && (input.eventId === undefined || input.eventToken === undefined)) return 'missing'
     await endLeague(tx, league)
     await tx.db.groupLeagues.insert({
       id: input.leagueId,
@@ -1269,7 +1236,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
       for (const row of players)
         await tx.db.groupLeaguePlayers.insert({ ...row, key: leaguePlayerKey(input.leagueId, row.userId), leagueId: input.leagueId })
     await touchGroup(tx, group.id)
-    return productJson('drawn')
+    return 'drawn'
   }
   const userIds = new Set(input.userIds)
   if (
@@ -1277,7 +1244,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
       (userId) => userId === group.ownerId || !members.some((member) => member.userId === userId && member.status === 'accepted'),
     )
   )
-    return productJson('not-members')
+    return 'not-members'
   const added: string[] = []
   for (const member of members) {
     if (member.userId === group.ownerId) continue
@@ -1288,107 +1255,101 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     if (row) await tx.db.groupMembers.key.update({ ...row, role })
   }
   await touchGroup(tx, group.id)
-  return productJson({ added })
+  return { added }
 }
 
-export const groupCommand = spacetime.procedure({ payload: t.string() }, t.string(), (ctx, { payload }) =>
-  operatorTx(ctx, (tx) => groupCommandIn(tx, [payload])),
-)
+export const groupCommand = procedure({ payload: t.string() }, (tx, { payload }) => groupCommandIn(tx, [payload]))
 
 /**
  * Takes every league round whose deadline reminder is due and records it as sent in the same transaction, so a reminder
  * goes out once however many servers ask. Answers who to remind in each: both players of every game still open or being
  * played. A round with nobody left to remind is still recorded.
  */
-export const claimLeagueDeadlineReminders = spacetime.procedure({}, t.string(), (ctx) =>
-  operatorTx(ctx, async (tx) => {
-    const now = safeNumber(nowMs(tx))
-    const reminders: { groupToken: string; round: number; recipientIds: string[] }[] = []
-    for (const league of await tx.db.groupLeagues.iter()) {
-      if (league.publishedAt === undefined || league.deadlines === undefined) continue
-      const deadlines = leagueDeadlines(league)
-      const reminded = leagueRounds(league.remindedDeadlines)
-      const due = deadlines.map((deadline, index) => leagueDeadlineReminderDue(deadline, reminded[index] ?? null, now))
-      if (!due.includes(true)) continue
-      const group = await tx.db.groups.id.find(league.groupId)
-      if (!group) continue
-      const playing = new Set((await leaguePlayers(tx, league.id)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
-      const recipients = new Map<number, string[]>()
-      for (const fixture of await roundPairings(tx, league.id)) {
-        if (!due[fixture.round - 1]) continue
-        const battle =
-          fixture.battleId === undefined ? null : ({ status: (await pairingFinished(tx, fixture)) ? 'finished' : 'playing' } as const)
-        const status = leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId))
-        if (leagueFixtureUnfinished(status))
-          recipients.set(fixture.round, [...(recipients.get(fixture.round) ?? []), fixture.aId, fixture.bId!])
-      }
-      for (const [round, recipientIds] of recipients) reminders.push({ groupToken: group.token, round, recipientIds })
-      await tx.db.groupLeagues.id.update({
-        ...league,
-        remindedDeadlines: JSON.stringify(deadlines.map((deadline, index) => (due[index] ? deadline : (reminded[index] ?? null)))),
-      })
+export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => {
+  const now = safeNumber(nowMs(tx))
+  const reminders: { groupToken: string; round: number; recipientIds: string[] }[] = []
+  for (const league of await tx.db.groupLeagues.iter()) {
+    if (league.publishedAt === undefined || league.deadlines === undefined) continue
+    const deadlines = leagueDeadlines(league)
+    const reminded = leagueRounds(league.remindedDeadlines)
+    const due = deadlines.map((deadline, index) => leagueDeadlineReminderDue(deadline, reminded[index] ?? null, now))
+    if (!due.includes(true)) continue
+    const group = await tx.db.groups.id.find(league.groupId)
+    if (!group) continue
+    const playing = new Set((await leaguePlayers(tx, league.id)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
+    const recipients = new Map<number, string[]>()
+    for (const fixture of await roundPairings(tx, league.id)) {
+      if (!due[fixture.round - 1]) continue
+      const battle =
+        fixture.battleId === undefined ? null : ({ status: (await pairingFinished(tx, fixture)) ? 'finished' : 'playing' } as const)
+      const status = leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId))
+      if (leagueFixtureUnfinished(status))
+        recipients.set(fixture.round, [...(recipients.get(fixture.round) ?? []), fixture.aId, fixture.bId!])
     }
-    return productJson(reminders)
-  }),
-)
+    for (const [round, recipientIds] of recipients) reminders.push({ groupToken: group.token, round, recipientIds })
+    await tx.db.groupLeagues.id.update({
+      ...league,
+      remindedDeadlines: JSON.stringify(deadlines.map((deadline, index) => (due[index] ? deadline : (reminded[index] ?? null)))),
+    })
+  }
+  return reminders
+})
 
-export const groupByToken = spacetime.procedure({ token: t.string() }, t.string(), (ctx, { token }) =>
-  operatorTx(ctx, async (tx) => {
-    if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
-    const group = await tx.db.groups.token.find(token)
-    if (!group) return productJson(null)
-    const games = []
-    const hosts = await hiddenListGameHosts(tx, group)
-    const started = await tx.db.eventBattles.eventId.filterAny(hosts.map((host) => host.event.id))
-    const entries = (await tx.db.sealedEventEntries.eventId.filterAny(hosts.map((host) => host.event.id))).sort(byJoined)
-    for (const host of hosts) {
-      const { event } = host
-      const battleIds = started.flatMap((row) => (row.eventId === event.id ? [row.battleId] : []))
-      games.push({
-        token: event.token,
-        createdAt: event.createdAt,
-        pastAt: await gamePastAt(tx, host),
-        revealedAt: event.revealedAt ?? null,
-        playsAt: event.playsAt ?? null,
-        sealBy: event.sealBy ?? null,
-        format: event.format ?? null,
-        rosterLimit: event.rosterLimit ?? null,
-        pointsBudget: event.pointsBudget ?? null,
-        soloPoints: event.soloPoints ?? null,
-        allyPoints: event.allyPoints ?? null,
-        sharedPoints: event.sharedPoints ?? false,
-        players: entries
-          .filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
-          .map((entry) => ({
-            userId: entry.userId,
-            sealed: entry.rosterSnapshot !== undefined,
-            teamId: entry.teamId ?? null,
-            requiredLimit: entry.requiredLimit ?? null,
-          })),
-        played: await playedPairs(tx, battleIds),
-        battles: battleIds.length,
-        playing: await unfinishedPlayers(tx, battleIds),
-      })
-    }
-    const members = await groupMemberRows(tx, group)
-    const league = await leagueRecord(tx, group)
-    const battlesRevision = await groupBattlesRevision(tx, group.id)
-    const pastLeagues = []
-    for (const past of (await tx.db.pastGroupLeagues.groupId.filter(group.id)).sort((one, other) => Number(other.endedAt - one.endedAt))) {
-      const fixtures = []
-      for (const pairing of await roundPairings(tx, past.id)) fixtures.push(await pairingView(tx, pairing))
-      pastLeagues.push({
-        id: past.id,
-        publishedAt: past.publishedAt,
-        endedAt: past.endedAt,
-        players: JSON.parse(past.players) as { userId: string; withdrawn: boolean }[],
-        game: await leagueGameView(tx, group, past.id),
-        fixtures,
-      })
-    }
-    return productJson({ group, members, games, league, battlesRevision, pastLeagues })
-  }),
-)
+export const groupByToken = procedure({ token: t.string() }, async (tx, { token }) => {
+  if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
+  const group = await tx.db.groups.token.find(token)
+  if (!group) return null
+  const games = []
+  const hosts = await hiddenListGameHosts(tx, group)
+  const started = await tx.db.eventBattles.eventId.filterAny(hosts.map((host) => host.event.id))
+  const entries = (await tx.db.sealedEventEntries.eventId.filterAny(hosts.map((host) => host.event.id))).sort(byJoined)
+  for (const host of hosts) {
+    const { event } = host
+    const battleIds = started.flatMap((row) => (row.eventId === event.id ? [row.battleId] : []))
+    games.push({
+      token: event.token,
+      createdAt: event.createdAt,
+      pastAt: await gamePastAt(tx, host),
+      revealedAt: event.revealedAt ?? null,
+      playsAt: event.playsAt ?? null,
+      sealBy: event.sealBy ?? null,
+      format: event.format ?? null,
+      rosterLimit: event.rosterLimit ?? null,
+      pointsBudget: event.pointsBudget ?? null,
+      soloPoints: event.soloPoints ?? null,
+      allyPoints: event.allyPoints ?? null,
+      sharedPoints: event.sharedPoints ?? false,
+      players: entries
+        .filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
+        .map((entry) => ({
+          userId: entry.userId,
+          sealed: entry.rosterSnapshot !== undefined,
+          teamId: entry.teamId ?? null,
+          requiredLimit: entry.requiredLimit ?? null,
+        })),
+      played: await playedPairs(tx, battleIds),
+      battles: battleIds.length,
+      playing: await unfinishedPlayers(tx, battleIds),
+    })
+  }
+  const members = await groupMemberRows(tx, group)
+  const league = await leagueRecord(tx, group)
+  const battlesRevision = await groupBattlesRevision(tx, group.id)
+  const pastLeagues = []
+  for (const past of (await tx.db.pastGroupLeagues.groupId.filter(group.id)).sort((one, other) => Number(other.endedAt - one.endedAt))) {
+    const fixtures = []
+    for (const pairing of await roundPairings(tx, past.id)) fixtures.push(await pairingView(tx, pairing))
+    pastLeagues.push({
+      id: past.id,
+      publishedAt: past.publishedAt,
+      endedAt: past.endedAt,
+      players: JSON.parse(past.players) as { userId: string; withdrawn: boolean }[],
+      game: await leagueGameView(tx, group, past.id),
+      fixtures,
+    })
+  }
+  return { group, members, games, league, battlesRevision, pastLeagues }
+})
 
 /**
  * The side a player of a group's team game is held to: one they left, or the one they sit on, while an ally there had
