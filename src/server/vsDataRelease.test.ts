@@ -70,10 +70,11 @@ it('keeps the official source and citations each record names, and whether it is
   const kept = (JSON.parse(fs.readFileSync(file, 'utf8')) as { records: Record<string, unknown>[] }).records.map(
     ({ id, source, citations, provisional }) => ({ id, source, citations, provisional }),
   )
+  kept.sort((left, right) => String(left.id).localeCompare(String(right.id)))
   const citations = [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }]
   expect(kept).toEqual([
-    { id: 'necrons.test.phase-shift', source: { title: 'An app build' }, citations, provisional: undefined },
     { id: 'necrons.test.copied', source: { title: 'An app build' }, citations, provisional: true },
+    { id: 'necrons.test.phase-shift', source: { title: 'An app build' }, citations, provisional: undefined },
   ])
 })
 
