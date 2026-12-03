@@ -615,6 +615,14 @@ export function pickEditor(
         return value.trim() ? { ...rest, [field]: value } : rest
       }),
 
+    /** The player confirming the model a translation put an item on. */
+    keepCarrier: (index: number) =>
+      editAt(index, (pick) => {
+        if (!pick.vs?.carrierGuessed) return pick
+        const { carrierGuessed: _kept, ...vs } = pick.vs
+        return { ...pick, vs }
+      }),
+
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */
     resetUnavailable: (unavailable: readonly UnavailableSelection[]) =>
       setPicks((current) => current.map((pick, at) => withoutUnavailableSelections(pick, at, unavailable))),
