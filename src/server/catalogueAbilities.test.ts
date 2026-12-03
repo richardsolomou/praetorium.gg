@@ -1242,8 +1242,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
-              'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: {} }),
-              'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: {} }),
+              'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
+              'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: { 'host.chief.sword': 1 } }),
               'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
               'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
               'host.blade.blade': record('Blade', { unit: 'host.blade', min: 1, max: 1, wargear: { [vanes]: 1 } }),
@@ -1258,6 +1258,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               [icon]: record('Icon', { rules: [icon] }),
               [mistshield]: record('Mistshield', { rules: [mistshield] }),
               [field]: record('Force Field', { rules: [field] }),
+              'host.guard.rifle': record('Guard rifle', {}),
+              'host.chief.sword': record('Chief sword', {}),
               [vanes]: record('Shieldvanes', { rules: [vanes] }),
               [bladeVanes]: record('Shieldvanes', { rules: [bladeVanes] }),
             },
@@ -1298,7 +1300,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           enhancements: {},
         },
         null,
-        () => undefined,
+        // Every datasheet is VS Data's, so a pick of one builds as VS Data fields it.
+        () => 'Unit',
       ),
       facts: {
         // A save VS Data's combat reading gives the shield's bearer alone.
