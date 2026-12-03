@@ -323,7 +323,7 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
   const gauss = loadout.getByRole('listitem', { name: 'Gauss blaster', exact: true })
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /modified from 5 by Cursed Legion/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
 
   // Attached, the two are one unit: the ankh moves the models it has joined, and
   // leaves their weapons alone.
