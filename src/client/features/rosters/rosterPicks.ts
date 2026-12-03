@@ -72,3 +72,5 @@ const withPositions = (picks: readonly KeyedPick[]): RosterPick[] => {
 
 export const positionedPicks = (picks: readonly KeyedPick[]): RosterPick[] => normalisePicks(withPositions(picks))
 export const positionedAnnotatedPicks = (picks: readonly KeyedPick[]): RosterPick[] => annotatedPicks(withPositions(picks))
+
+export const unitsByPick = <T>(units: readonly T[], _picks: number): readonly (T | undefined)[] => units
