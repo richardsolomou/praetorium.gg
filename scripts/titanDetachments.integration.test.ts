@@ -47,7 +47,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
       unavailablePriceSelections(list, loaded),
       stamped.points,
       stamped.units[0]?.enhancements,
-    ]).toEqual([without.points, [], [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }], without.points, []])
+      // It says which Detachment the Enhancement needs, by the records' names, rather than to reselect it.
+      price.errors.filter((error) => error.entryId === reaver).map((error) => error.message),
+    ]).toEqual([
+      without.points,
+      [],
+      [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }],
+      without.points,
+      [],
+      ['Brazenmaw needs the Blood Legion Detachment'],
+    ])
   })
 
   // The Ultramarines' Gladius Task Force, another chapter's copy of it, which the frozen maps read as the same VS Data

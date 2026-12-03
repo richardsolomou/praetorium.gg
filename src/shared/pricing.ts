@@ -78,6 +78,7 @@ import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
+import { unboughtEnhancementNeeds } from './boughtEnhancements'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
@@ -514,7 +515,10 @@ function savedSelectionErrors(
 ): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
-  const unavailable = new Set(problems.map((problem) => problem.pickIndex))
+  // A choice dropped because the list doesn't buy its Detachment says which Detachment it needs, not to reselect it.
+  const needsByProblem = new Map(unboughtSelections(loaded, data).map(({ problem, needs }) => [problemKey(problem), needs]))
+  const needsOf = (problem: (typeof problems)[number]) => needsByProblem.get(problemKey(problem)) ?? null
+  const unavailable = new Set(problems.flatMap((problem) => (needsOf(problem) ? [] : [problem.pickIndex])))
   // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
   // picks it stands for, so a card and the setup review name every copy from its own pick.
   const missing = new Map<string, SavedChange & { picks: number[] }>()
@@ -533,16 +537,31 @@ function savedSelectionErrors(
       return [change]
     }
     // Errors are said once per datasheet, so each carries what every copy needs reset.
-    return unavailable.has(key)
-      ? [
-          {
-            entryId: saved.entryId,
-            entryName: unit.name,
-            message: 'a saved choice is no longer available; reselect this unit’s options',
-            unavailable: problems.filter((problem) => problem.entryId === saved.entryId),
-          },
-        ]
-      : []
+    const copies = problems.filter((problem) => problem.entryId === saved.entryId)
+    const needed = new Set(
+      problems.flatMap((problem) => {
+        const message = problem.pickIndex === key ? needsOf(problem) : null
+        return message ? [message] : []
+      }),
+    )
+    return [
+      ...(unavailable.has(key)
+        ? [
+            {
+              entryId: saved.entryId,
+              entryName: unit.name,
+              message: 'a saved choice is no longer available; reselect this unit’s options',
+              unavailable: copies.filter((problem) => !needsOf(problem)),
+            },
+          ]
+        : []),
+      ...[...needed].map((message) => ({
+        entryId: saved.entryId,
+        entryName: unit.name,
+        message,
+        unavailable: copies.filter((problem) => needsOf(problem) === message),
+      })),
+    ]
   })
 }
 
@@ -626,18 +645,7 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const vs = vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
-  // A pick built without an Enhancement its list doesn't buy (`withBoughtEnhancements`): a VS Data pick resets to the pick
-  // without it, and a catalogue pick drops that choice.
-  const unbought = data.units.flatMap((pick, pickIndex) => {
-    const built = withBoughtEnhancements(loaded, data, pick)
-    if (built === pick) return []
-    const vs =
-      pick.vs?.enhancement && !built.vs?.enhancement ? [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs: built.vs! }] : []
-    const choices = Object.entries(pick.choices ?? {}).flatMap(([key, optionId]) =>
-      built.choices?.[key] === optionId ? [] : [{ pickIndex, entryId: pick.entryId, kind: 'choice' as const, key, optionId }],
-    )
-    return [...vs, ...choices]
-  })
+  const unbought = unboughtSelections(loaded, data).map(({ problem }) => problem)
   return uniqueBy(
     [
       ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
@@ -647,8 +655,43 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
       ...lost,
       ...unbought,
     ],
-    (problem) => JSON.stringify([problem.pickIndex, problem.kind, 'key' in problem ? problem.key : null]),
+    problemKey,
   )
+}
+
+const problemKey = (problem: { pickIndex: number; kind: string; key?: string }) =>
+  JSON.stringify([problem.pickIndex, problem.kind, problem.key ?? null])
+
+/**
+ * Each Enhancement or Upgrade a pick is built without because its list doesn't buy its Detachment (`withBoughtEnhancements`),
+ * with what it needs in the records' words: a VS Data pick resets to the pick without it, and a catalogue pick drops that
+ * choice.
+ */
+function unboughtSelections(loaded: LoadedCatalogue, data: PriceInput) {
+  return data.units.flatMap((pick, pickIndex) => {
+    const built = withBoughtEnhancements(loaded, data, pick)
+    if (built === pick) return []
+    const vs =
+      pick.vs?.enhancement && !built.vs?.enhancement
+        ? [
+            {
+              problem: { pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs: built.vs! },
+              needs: unboughtEnhancementNeeds(loaded, pick),
+            },
+          ]
+        : []
+    const choices = Object.entries(pick.choices ?? {}).flatMap(([key, optionId]) =>
+      built.choices?.[key] === optionId
+        ? []
+        : [
+            {
+              problem: { pickIndex, entryId: pick.entryId, kind: 'choice' as const, key, optionId },
+              needs: unboughtEnhancementNeeds(loaded, pick, optionId),
+            },
+          ],
+    )
+    return [...vs, ...choices]
+  })
 }
 
 /**

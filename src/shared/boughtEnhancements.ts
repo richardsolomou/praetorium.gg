@@ -47,3 +47,35 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
     },
   }
 }
+
+/**
+ * What an Enhancement or Upgrade a list doesn't buy needs, in the records' names: a VS Data pick's own, or the one a
+ * catalogue choice's option is filed as (`optionId`). Null where the records name neither it nor its Detachment.
+ */
+export function unboughtEnhancementNeeds(
+  loaded: LoadedCatalogue,
+  pick: Pick<RosterPick, 'vs' | 'rulesVersion'>,
+  optionId?: string,
+): string | null {
+  const data = loaded.vsRoster
+  if (!data) return null
+  const needs = (name: string | undefined, detachments: readonly (string | undefined)[]) => {
+    const named = [...new Set(detachments.flatMap((detachment) => detachment ?? []))]
+    return name && named.length ? `${name} needs the ${named.join(' or ')} Detachment` : null
+  }
+  if (optionId === undefined) {
+    const id = pick.vs?.enhancement
+    for (const roster of [data, pick.rulesVersion ? loaded.vsRosterIn?.(pick.rulesVersion) : null]) {
+      const definitions = roster && vsRosterDefinitions(roster)
+      const record = id ? definitions?.get('enhancement', id) : undefined
+      if (record) return needs(record.name, [definitions!.get('detachment', record.data.detachment)?.name])
+    }
+    return null
+  }
+  const definitions = vsRosterDefinitions(data)
+  const filings = Object.entries(data.enhancements).filter(([key]) => key.slice(key.indexOf('/') + 1) === optionId)
+  return needs(
+    filings.map(([, id]) => (id ? definitions.get('enhancement', id)?.name : undefined)).find(Boolean),
+    filings.map(([key]) => definitions.get('detachment', key.slice(0, key.indexOf('/')))?.name),
+  )
+}
