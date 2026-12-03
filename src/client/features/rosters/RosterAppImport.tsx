@@ -77,15 +77,21 @@ export function RosterAppImport({
         complete: result.found ? result.rosters.filter((found) => matched(found) && complete(found.imported)).length : 0,
         unread: result.found ? result.rosters.filter((found) => found.kind === 'unread').length : 0,
       })
-      if (result.found)
-        setChosen(new Set(result.rosters.filter((found) => matched(found) && complete(found.imported)).map((found) => found.key)))
+      if (!result.found) return
+      setChosen(new Set(result.rosters.filter((found) => matched(found) && complete(found.imported)).map((found) => found.key)))
+      // Each New Recruit link is one the player chose, so a list it cannot import whole counts when found, reviewed or not.
+      if (app === 'newrecruit') result.rosters.forEach(countShortfall)
     },
   })
-  /** Lists already reported, so going back and forth between reviews files each one once. */
+  /** Lists already reported, so finding or reviewing one again counts it once. */
   const reported = useRef(new Set<string>())
-  const review = (key: string, imported: MatchedImport) => {
-    if (!complete(imported) && !reported.current.has(key)) {
-      reported.current.add(key)
+  const once = (key: string, report: () => void) => {
+    if (reported.current.has(key)) return
+    reported.current.add(key)
+    report()
+  }
+  const reportReview = (key: string, imported: MatchedImport) =>
+    once(key, () => {
       posthog.capture('roster_import_review_required', {
         source: app,
         missing_count: imported.unknown.length,
@@ -100,7 +106,29 @@ export function RosterAppImport({
           unplaced: imported.unplaced,
           input: `https://www.newrecruit.eu/app/list/${key}`,
         })
+    })
+  /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be. */
+  const countShortfall = (found: Found) => {
+    if (matched(found)) {
+      if (!complete(found.imported)) reportReview(found.key, found.imported)
+      return
     }
+    const reason = found.kind === 'unread' ? 'share_link' : 'catalogue_unmatched'
+    once(found.key, () => {
+      posthog.capture('roster_import_failed', { reason, source: app, input: 'text', format: 'newrecruit' })
+      // A link that opened no list leaves nothing to reproduce, as when pasted.
+      if (found.kind === 'read')
+        reportImportFailure({
+          reason: 'catalogue_unmatched',
+          inputKind: 'newrecruit-link',
+          unknown: found.imported.unknown,
+          unplaced: found.imported.unplaced,
+          input: `https://www.newrecruit.eu/app/list/${found.key}`,
+        })
+    })
+  }
+  const review = (key: string, imported: MatchedImport) => {
+    if (!complete(imported)) reportReview(key, imported)
     onReview(imported)
   }
   const restart = () => {
