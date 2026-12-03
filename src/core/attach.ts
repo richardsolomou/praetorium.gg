@@ -75,6 +75,8 @@ export type VsAttachment = {
   catalogueHosts?: true | string[]
   /** Hosts ruled from the datasheet that VS Data refuses even where `catalogueHosts` keeps the catalogue's others. */
   refused?: string[]
+  /** The catalogue's second-Leader raises naming it stay, as VS Data's record could not type who it leads beside. */
+  catalogueRaises?: true
 }
 
 /**
@@ -141,7 +143,8 @@ const attachmentCache = new WeakMap<
 >()
 const substitutionCache = new WeakMap<CatalogueIndex, ReadonlyMap<string, readonly string[]>>()
 const categoryTargetCache = new WeakMap<CatalogueIndex, readonly string[]>()
-const associationCandidateCache = new WeakMap<CatalogueIndex, readonly Definition[]>()
+const datasheetCache = new WeakMap<CatalogueIndex, readonly Definition[]>()
+const raiseHolderCache = new WeakMap<CatalogueIndex, ReadonlyMap<string, readonly Definition[]>>()
 const modelCategoryCache = new WeakMap<CatalogueIndex, WeakMap<Definition, ReadonlySet<string>>>()
 /** An association's targets by its answers about the unit's own selection, the only input that varies between calls. */
 const associationTargetCache = new WeakMap<CatalogueIndex, WeakMap<Association, Map<string, string[]>>>()
@@ -514,6 +517,13 @@ const datasheetNamesOf = (index: CatalogueIndex) =>
     return { exact, loose }
   })
 
+const datasheetsOf = (index: CatalogueIndex) =>
+  remember(datasheetCache, index, () =>
+    [...new Set([...index.datasheets.values()].flatMap((entries) => [...entries]))]
+      .map((id) => index.definitions.get(id))
+      .filter((candidate): candidate is Definition => Boolean(candidate)),
+  )
+
 function attachmentFromAssociations(definition: Definition, own: OwnSelections, index: CatalogueIndex): Attachment | null {
   const sources = definitionAndTarget(definition, index)
   const associations = sources.flatMap((source) =>
@@ -524,11 +534,7 @@ function attachmentFromAssociations(definition: Definition, own: OwnSelections, 
   )
   if (!associations.length) return null
 
-  const candidates = remember(associationCandidateCache, index, () =>
-    [...new Set([...index.datasheets.values()].flatMap((entries) => [...entries]))]
-      .map((id) => index.definitions.get(id))
-      .filter((candidate): candidate is Definition => Boolean(candidate)),
-  )
+  const candidates = datasheetsOf(index)
   const byAssociation = remember(associationTargetCache, index, () => new WeakMap())
   const found: Attachment[] = []
   for (const { association, kind } of associations) {
@@ -782,12 +788,8 @@ export function beforeHostChoices(attachment: Attachment): Attachment {
 }
 
 /**
- * Why a unit standing on its own is illegal, when the data insists it joins one.
- *
- * A minimum on `associations` is the catalogue saying this datasheet is never
- * fielded alone — a Judiciar has no Leader ability of its own and only exists
- * beside a Bodyguard unit. The constraint carries the sentence to say, so the
- * player is told which units will take it rather than that a number is short.
+ * Why a unit VS Data names no hosts for is illegal on its own, when the catalogue insists it joins one: a minimum on
+ * `associations`, whose constraint carries the sentence to say.
  */
 function attachmentRequirement(definition: Definition, index: CatalogueIndex): string | null {
   const sources = definitionAndTarget(definition, index)
@@ -827,7 +829,7 @@ export type AttachmentRefusal<T> =
 /** The attachment facts of a datasheet in a list, read once for both judging and the client. */
 export function attachmentPartyOf(definition: Definition, index: CatalogueIndex, selection?: Selection | OwnSelections) {
   const attachment = attachmentOf(definition, index, selection)
-  const limits = withVsCapacity(attachmentLimitsOf(definition, index), vsAttachmentOf(definition, index)?.capacity)
+  const limits = withVsCapacity(bodyguardLimitsOf(definition, index), vsAttachmentOf(definition, index)?.capacity)
   const models = selection && limits.growths ? ownOf(selection, index).models() : 0
   const grown = (kind: Attachment['kind']) =>
     limits[kind] +
@@ -843,7 +845,35 @@ export function attachmentPartyOf(definition: Definition, index: CatalogueIndex,
   }
 }
 
-/** The catalogue's limits with VS Data's capacity for the bodyguard laid over them, its raises from attached units kept. */
+/**
+ * A bodyguard's limits before its VS Data `capacity`: for a unit VS Data defines, the core one Leader and one Support
+ * unit, its joiners' `withAnotherLeader` making room for a second Leader, and the catalogue's raises only where a joiner
+ * they wait on has no VS Data record or one that could not type it; the catalogue's for any other unit.
+ */
+function bodyguardLimitsOf(definition: Definition, index: CatalogueIndex): AttachmentLimits {
+  const limits = attachmentLimitsOf(definition, index)
+  if (!vsHostsOf(index).has(normalizedName(nameOf(definition, index.definitions)))) return limits
+  const raises = (limits.raises ?? []).filter((raise) => raise.when.some((key) => !vsRaises(key, index)))
+  return { leader: 1, support: 1, categories: {}, ...(raises.length ? { raises } : {}) }
+}
+
+/** Whether VS Data's records say whom each joiner holding `key`, an attached unit a raise waits on, leads beside. */
+function vsRaises(key: string, index: CatalogueIndex): boolean {
+  const holders = remember(raiseHolderCache, index, () => {
+    const found = new Map<string, Definition[]>()
+    for (const datasheet of datasheetsOf(index))
+      for (const category of attachmentCategoriesOf(datasheet, index)) found.set(category, [...(found.get(category) ?? []), datasheet])
+    return found
+  }).get(key)
+  return Boolean(
+    holders?.every((holder) => {
+      const vsData = vsAttachmentOf(holder, index)
+      return Boolean(vsData?.named.length) && !vsData?.catalogueRaises
+    }),
+  )
+}
+
+/** The limits with VS Data's capacity for the bodyguard laid over them, their raises from attached units kept. */
 function withVsCapacity(limits: AttachmentLimits, capacity: VsCapacity | undefined): AttachmentLimits {
   if (!capacity) return limits
   const { leader = 1, support = 1, startingStrength, distinct, limits: keywordLimits = [] } = capacity
@@ -997,10 +1027,12 @@ export function attachmentErrors(
     if (unit.attachedTo === undefined) {
       // Core rules: each Support unit in a roster must be attached to a Bodyguard unit; a Leader may stand alone. A unit
       // that joins another as part of it and finds none to join takes no part in the battle, which leaves the list legal.
+      // A unit whose hosts VS Data names must be attached only as a Support unit.
       const required =
         definition &&
         !attachment?.joins &&
-        (attachmentRequirement(definition, index) ?? (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
+        ((vsAttachmentOf(definition, index)?.named.length ? null : attachmentRequirement(definition, index)) ??
+          (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
       if (required) error(required)
       return
     }

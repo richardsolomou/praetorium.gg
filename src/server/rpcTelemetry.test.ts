@@ -155,6 +155,16 @@ describe('reportServerFunctionFailure', () => {
     })
   })
 
+  it('names the error in the error log, so an alert says what broke', () => {
+    const log = vi.spyOn(telemetry, 'log')
+    reportServerFunctionFailure(telemetry, new TypeError('roster is undefined'), context)
+    expect(log).toHaveBeenCalledWith(
+      'error',
+      'server function failed',
+      expect.objectContaining({ error_type: 'TypeError', error_message: 'roster is undefined' }),
+    )
+  })
+
   it('keeps a telemetry failure from replacing the application failure', () => {
     spies.captureException.mockImplementation(() => {
       throw new Error('telemetry broken')

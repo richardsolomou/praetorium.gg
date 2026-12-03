@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.291.1 (2026-12-03)
+
+### Patch Changes
+
+- 239417a: [app] Grading a list again shows its grades at once, and the first grade after an update no longer waits several seconds.
+- ecd7ae0: [app] Grading a large army no longer pauses the site for everyone else while it runs.
+- c70c46e: [simulator] A matchup that was already simulated now shows its result at once after an update.
+
+## 0.291.0 (2026-12-03)
+
+### Minor Changes
+
+- a119747: [rosters] A wargear choice that fills a named place or role, such as a tank's sponsons, now says it beside the choice's heading, and a read loadout says it after each weapon taken there.
+
+## 0.290.10 (2026-12-03)
+
+### Patch Changes
+
+- 9d7aad8: [rosters] Guardian, Storm Guardian, Windrider, Corsair and Ynnari units no longer take a second Leader when a Warlock Conclave, Warlock Skyrunners, or Yvraine with the Visarch is attached to them.
+
 ## 0.290.9 (2026-12-03)
 
 ### Patch Changes

@@ -1467,6 +1467,83 @@ describe("VS Data's attachment rules", () => {
   })
 })
 
+describe('a bodyguard VS Data defines', () => {
+  const joiner = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    categoryLinks: [{ id: `${id}-link`, targetId: `${id}-category`, name }],
+  })
+  const raisedBy = (id: string, name: string, ...childIds: string[]) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    constraints: [{ id: `${id}-limit`, childName: 'Leader', field: 'associations', scope: 'self', type: 'max' as const, value: 1 }],
+    modifiers: [
+      {
+        field: `${id}-limit`,
+        type: 'set' as const,
+        value: 2,
+        conditions: childIds.map((childId) => ({ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 })),
+      },
+    ],
+  })
+  const leads = (...targets: string[]) => ({ kind: 'leader' as const, targets, named: targets })
+  const index = {
+    ...indexOf({
+      selectionEntries: [
+        joiner('farseer', 'Farseer'),
+        joiner('autarch', 'Autarch'),
+        joiner('conclave', 'Warlock Conclave'),
+        joiner('commissar', 'Death Rider Commissar'),
+        joiner('dreir', 'Lord Marshal Dreir'),
+        joiner('judiciar', 'Judiciar'),
+        raisedBy('guardians', 'Guardian Defenders', 'conclave-category'),
+        raisedBy('riders', 'Death Riders', 'commissar-category', 'dreir-category'),
+      ],
+    }),
+    attachments: {
+      farseer: leads('Guardian Defenders'),
+      autarch: leads('Guardian Defenders'),
+      conclave: { kind: 'support' as const, targets: ['Guardian Defenders'], named: ['Guardian Defenders'] },
+      commissar: { ...leads('Death Riders'), catalogueRaises: true as const },
+      dreir: leads('Death Riders'),
+      judiciar: leads('Guardian Defenders'),
+    },
+    attachmentHosts: ['Death Riders', 'Guardian Defenders'],
+  }
+  const messages = (units: { entryId: string; attachedTo?: number }[]) =>
+    attachmentErrors(units, index).map((error) => `${error.entryName}: ${error.message}`)
+
+  it('takes no second Leader that only the catalogue allows', () => {
+    expect(
+      messages([
+        { entryId: 'guardians' },
+        { entryId: 'farseer', attachedTo: 0 },
+        { entryId: 'autarch', attachedTo: 0 },
+        { entryId: 'conclave', attachedTo: 0 },
+      ]),
+    ).toEqual(['Autarch: cannot lead Guardian Defenders, which is already led by Farseer'])
+  })
+
+  it("keeps the catalogue's second Leader beside a joiner whose record could not type it", () => {
+    expect(messages([{ entryId: 'riders' }, { entryId: 'commissar', attachedTo: 0 }, { entryId: 'dreir', attachedTo: 0 }])).toEqual([])
+  })
+
+  it('lets a unit VS Data records as a Leader stand alone, whatever the catalogue requires', () => {
+    const required = {
+      ...index,
+      definitions: new Map(index.definitions).set('judiciar', {
+        ...index.definitions.get('judiciar')!,
+        constraints: [
+          { id: 'joined', type: 'min' as const, value: 1, field: 'associations', scope: 'self', message: '{this} must be attached.' },
+        ],
+      }),
+    }
+    expect(attachmentErrors([{ entryId: 'judiciar' }, { entryId: 'guardians' }], required)).toEqual([])
+  })
+})
+
 describe("an upgrade's VS Data attachment claim", () => {
   const mounted = (facts: TextFacts) => {
     const rule = textToken({ file: 'rules', transform: 'prose', hash: '0123456789abcdef' })

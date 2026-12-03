@@ -5,6 +5,7 @@ import path from 'node:path'
 import { setTimeout as yieldToEventLoop } from 'node:timers/promises'
 import { deploymentHost } from '../adapters/posthog'
 import { reportServerFailure, serverTelemetry } from './serverTelemetry'
+import { trackWork, workInFlight } from './workInFlight'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { loadRulesSteps } from './rules'
@@ -240,6 +241,11 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
+const warmGradeReferences = () =>
+  import('./rosterGrades')
+    .then((grades) => grades.warmGradeReferences())
+    .catch((error: unknown) => reportServerFailure({ event: 'grade_references_warm_failed', error }, 'warn'))
+
 // Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
@@ -279,15 +285,16 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
   }
 }
 
-async function inBackground(steps: Steps<void>, current: () => boolean) {
-  for (;;) {
-    await nextTurn()
-    if (!current()) return
-    const deadline = performance.now() + SLICE_MS
-    do if (steps.next().done) return
-    while (performance.now() < deadline)
-  }
-}
+const inBackground = (steps: Steps<void>, current: () => boolean) =>
+  trackWork('catalogue_build', async () => {
+    for (;;) {
+      await nextTurn()
+      if (!current()) return
+      const deadline = performance.now() + SLICE_MS
+      do if (steps.next().done) return
+      while (performance.now() < deadline)
+    }
+  })
 
 const hotReloadToken = {}
 
@@ -421,13 +428,16 @@ export function app(): App {
     const collectionPhotos = collectionPhotoStore(repository, () => privateObjects())
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
     const startup = readiness((untilBuilt) =>
-      warm(instance, untilBuilt, () => {
-        const { construction } = instance
-        return Promise.all([
-          Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
-          prepareRecentPickers(() => instance.construction === construction),
-        ])
-      }),
+      trackWork('catalogue_warm', () =>
+        warm(instance, untilBuilt, () => {
+          const { construction } = instance
+          return Promise.all([
+            Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
+            prepareRecentPickers(() => instance.construction === construction),
+            warmGradeReferences(),
+          ])
+        }),
+      ),
     )
     const loaded = catalogueLoaders(catalogueDataDirectory)
     const authOptions = {
@@ -567,10 +577,17 @@ export function app(): App {
     }
     setInterval(() => void maintainPhotos(), 10 * 60 * 1000).unref()
     if (process.env.NODE_ENV === 'production')
-      reportRuntimeMetrics((name, value, options) => telemetry.posthog.metrics.gauge(name, value, options), {
-        instance: os.hostname(),
-        host: deploymentHost() ?? 'unknown',
-      })
+      reportRuntimeMetrics(
+        (name, value, options) => telemetry.posthog.metrics.gauge(name, value, options),
+        { instance: os.hostname(), host: deploymentHost() ?? 'unknown' },
+        {
+          onStall: (stalledMs) =>
+            telemetry.log('warn', 'event loop stalled', {
+              stalled_ms: Math.round(stalledMs),
+              in_flight: workInFlight().join(', ') || 'none',
+            }),
+        },
+      )
     if (sync.state.status === 'ready') startup.warm()
     void startup.ready().then(remindLeagueDeadlines)
     void startup

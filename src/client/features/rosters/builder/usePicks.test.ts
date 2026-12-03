@@ -4,6 +4,7 @@ import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessag
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 import { withHeldVs } from '../../../../core/savedPicks'
+import { VS_ENHANCEMENT } from '../../../../core/unitChoices'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -685,6 +686,18 @@ describe('a VS Data pick', () => {
       const { edit, picks } = guessedEditor()
       edit.annotate(0, 'nickname', 'Gore Hounds')
       expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('keeps the guess when the player gives the unit an Enhancement', () => {
+      const { edit, picks } = guessedEditor([{ key: VS_ENHANCEMENT, options: [{ id: 'host.vanguard.banner', count: 0 }] }])
+      edit.choose(0, VS_ENHANCEMENT, 'host.vanguard.banner')
+      expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('drops the guess and keeps the loadout once the player keeps the item where it went', () => {
+      const { edit, picks } = guessedEditor()
+      edit.keepCarrier(0)
+      expect(picks()[0]?.vs).toEqual(squad)
     })
   })
 

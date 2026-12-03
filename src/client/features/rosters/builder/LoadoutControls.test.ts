@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
-import { OptionAbilities, SpecialChoice } from './LoadoutControls'
+import { EitherChoice, OptionAbilities, SpecialChoice, SpreadChoice } from './LoadoutControls'
 import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
@@ -72,3 +72,26 @@ it('gives a wargear rule no heading when it only repeats its option’s name, sp
       ),
     ),
   ).not.toContain('Pech'))
+
+it('says a unit-wide choice’s place before its name, picked or counted', () => {
+  const grapnels = {
+    key: 'grapnels',
+    name: 'Grapnel launchers',
+    chosen: '',
+    optional: true,
+    carried: false,
+    room: 1,
+    uniform: false,
+    owner: null,
+    slotLabel: 'Back',
+    options: [{ id: 'grapnel', name: 'Grapnel launcher', points: 0, count: 0, min: 0, max: 1 }],
+  }
+  const described = { weapons: [], abilities: [], rules: [] }
+  const text = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
+    renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, element)).replace(/<[^>]+>/g, '')
+
+  expect([
+    text(createElement(EitherChoice, { choice: grapnels, unitName: 'Reivers', editable: false, onChoose: () => {}, ...described })),
+    text(createElement(SpreadChoice, { choice: { ...grapnels, room: 5 }, editable: false, onSpread: () => {}, ...described })),
+  ]).toEqual([expect.stringContaining('Back · Grapnel launchers'), expect.stringContaining('Back · Grapnel launchers')])
+})

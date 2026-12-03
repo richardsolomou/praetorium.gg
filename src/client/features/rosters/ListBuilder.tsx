@@ -67,6 +67,7 @@ import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import { CompactLoadoutToggle } from './CompactLoadoutToggle'
@@ -513,6 +514,8 @@ export function ListBuilder({
       )
   const settledErrors = priced && !pricePending ? priced.errors : null
   const cards = useMemo(() => rosterCards(frozen, units, picks, settledErrors), [frozen, units, picks, settledErrors])
+  // By pick, as the cards are: after a pick the price could not build, each check stays on its own unit.
+  const checks = useMemo(() => carrierChecks(picks, pickUnits, editable), [picks, pickUnits, editable])
   const variantCompare = useVariantCompare({
     savedId,
     variants,
@@ -835,6 +838,10 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
+            carrierChecks={cards.flatMap((card) => {
+              const check = checks[card.index]
+              return check ? [{ unit: card.name, check }] : []
+            })}
           />
 
           {setupDialog}
@@ -906,6 +913,7 @@ export function ListBuilder({
             frozen={frozen}
             frozenEmbarks={frozenEmbarks}
             picks={picks}
+            checks={checks}
             units={units}
             catalogueId={catalogueId}
             factions={factionIndex?.factions}
@@ -1017,6 +1025,11 @@ export function ListBuilder({
                 </>
               ) : fieldedFallback ? (
                 <FieldedUnit unit={fieldedFallback} />
+              ) : building && selected !== null && checks[selected] ? (
+                <>
+                  <CarrierCheckStrip check={checks[selected]} onKeep={() => edit.keepCarrier(selected)} />
+                  {loadout}
+                </>
               ) : (
                 loadout
               )}
