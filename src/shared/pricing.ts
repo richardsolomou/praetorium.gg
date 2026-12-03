@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentErrors, attachmentPartyOf, inArmy } from '../core/attach'
+import { armyIds, attachmentErrors, attachmentPartyOf, carriedNamesOf, inArmy } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
@@ -1436,7 +1436,9 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords) }
+      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
+      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried) }
       return {
         key: unit.key,
         entryId: unit.entryId,
