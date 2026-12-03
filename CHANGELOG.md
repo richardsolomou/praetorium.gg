@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.3 (2026-12-03)
+
+### Patch Changes
+
+- a1c323b: [rosters] Black Templars Gladiator Valiants no longer charge for their two standard multi-meltas: 145 points, not 165.
+
 ## 0.290.2 (2026-12-02)
 
 ### Patch Changes
@@ -1675,99 +1681,3 @@
 ### Patch Changes
 
 - d805b90: [app] Linking a sign-in method by email now requires a verified email address from the provider.
-
-## 0.272.1 (2026-11-19)
-
-### Patch Changes
-
-- 37f57a2: [rosters] Lists exported from BattleBase with each unit's size after its name now import with every unit and attachment in place.
-- 37f57a2: [rosters] A pasted list cut down to its units now takes its detachment from a line naming it above them, and no longer reports dividing lines as unread.
-
-## 0.272.0 (2026-11-19)
-
-### Minor Changes
-
-- 5bd0cb6: [events] Swiss tournaments can be played by teams of 3 to 8: teams meet each round, choose who plays whom through secret defender and attacker picks revealed together, and rank on games won or victory points across their games.
-
-## 0.271.1 (2026-11-19)
-
-### Patch Changes
-
-- c99199c: [reference] Fulgrim's Daemon Primarch of Slaanesh abilities now sit under their own heading, named as the card prints it.
-- c99199c: [simulator] Fulgrim no longer has Beguiling Form, Daemonic Speed and Enthralling Hypnosis all at once.
-- c99199c: [reference] The Kill Rig's Warpath and Beastscent read "psychic level 1", as on the card.
-
-## 0.271.0 (2026-11-19)
-
-### Minor Changes
-
-- 99dfb86: [rosters] A roster can be read as a list, one line per unit with its model count, enhancements, transport and points, with Show as list in the roster's menu.
-
-### Patch Changes
-
-- 99dfb86: [rosters] A roster's Build and View switch and its menu now sit beside the roster's name, so the faction and detachment line keeps its full width on a phone.
-- 99dfb86: [rosters] The share dialog's link and copy button no longer run past the dialog on a phone.
-
-## 0.270.3 (2026-11-19)
-
-### Patch Changes
-
-- d229077: [reference] Cato Sicarius's datasheet and Victrix Honour Guard's page show that he can lead the unit as well as support it, depending on whether your army includes Marneus Calgar.
-
-## 0.270.2 (2026-11-19)
-
-### Patch Changes
-
-- 2077a51: [app] On a phone, roster and battle lists keep their filters behind one Filters button and show only those in use, so the list starts on the first screen.
-
-## 0.270.1 (2026-11-19)
-
-### Patch Changes
-
-- abdaea9: [rosters] A unit that takes a second Leader with a particular character, as Windriders do with Warlock Skyrunners and Ynnari units with both the Visarch and Yvraine, no longer reports the second Leader as illegal.
-
-## 0.270.0 (2026-11-19)
-
-### Minor Changes
-
-- 0077475: [rosters] Top-four tournament lists that a points or rules change has made illegal stay on the Tournament lists tab, marked, so you can still see what was winning before the change, and a Legality filter hides them.
-
-### Patch Changes
-
-- 0077475: [rosters] An imported list that names no Warlord makes its only possible Warlord the Warlord, and a tournament list picks the one that keeps it legal.
-- 0077475: [rosters] An imported Marneus Calgar comes in as the current datasheet, so he can lead Victrix Honour Guard and Terminator squads.
-- 0077475: [rosters] Cato Sicarius leads Victrix Honour Guard, beside a Support character, unless your army includes Marneus Calgar.
-- 0077475: [rosters] A Deathwatch Terminator Squad can field up to three heavy weapons, each with its own melee weapon, without being marked illegal.
-- 0077475: [rosters] The Biophagus, Clamavus, Locus and Nexos are Support characters, so they can join a unit beside its Leader.
-- 0077475: [rosters] Twenty Kroot Carnivores can take two different Leaders, as their datasheet allows.
-- 0077475: [rosters] Importing a list whose two detachments each offer an enhancement of the same name gives each character the one it took.
-- 0077475: [rosters] An imported Stealth Battlesuits squad keeps its one homing beacon and the weapons the list gives it.
-
-## 0.269.3 (2026-11-19)
-
-### Patch Changes
-
-- bfa6189: [battles] The empty Battles page no longer points you at practising on your own.
-- bfa6189: [battles] The home page offers New battle once you have a roster or a game.
-- bfa6189: [battles] The home page shows your record as the same facts your profile opens with.
-- bfa6189: [rosters] Your rosters stay in the same place on the home page, even before your first battle.
-- bfa6189: [battles] Get started on the home page says what tracking a game needs, and its Set up opens setup with your latest legal list already chosen.
-- bfa6189: [battles] After a battle against a friend, Play them again opens a new battle with them invited and your list already chosen.
-- bfa6189: [battles] A new battle's setup says your opponent joins from a link and that you can set it up before you meet.
-- bfa6189: [battles] Until everyone has joined with an army, setup steps you haven't reached show only their name and what they wait for.
-
-## 0.269.2 (2026-11-19)
-
-### Patch Changes
-
-- c7b57be: [events] A group's overview now opens with its league, marked in progress or forming, while one is on.
-- c7b57be: [events] A league's lists now show right under its table instead of below every round of fixtures.
-- c7b57be: [events] Start battle in Up next for you now starts a game in a league that seals lists, instead of failing.
-
-## 0.269.1 (2026-11-19)
-
-### Patch Changes
-
-- 766b2b1: [reference] Triumph of Saint Katherine's relics and the Librarians' psychic abilities now sit under their own headings instead of among the datasheet abilities.
-- 766b2b1: [reference] Belisarius Cawl, Thulia Ghuld and Chaplain Grimaldus now list the canticles, Icon of War abilities and Temple Relics they choose from, each under its own heading.
-- 766b2b1: [simulator] Abilities a character picks one of at a time, such as Saint Katherine's relics and Grimaldus's Temple Relics, are no longer all applied at once.
