@@ -345,11 +345,11 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
       const definition = index.definitions.get(datasheet)!
       const target = targetOf(definition, index.definitions)
       const name = nameOf(definition, index.definitions)
-      const found = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
+      const matched = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
       // A Legends or Crucible datasheet is never the current datasheet of its name, even where VS Data aliases it there.
       const unit =
-        found && (!/\[legends\]/i.test(name) || vs.legends.has(found)) && (!/\[crucible\]/i.test(name) || vs.crucible.has(found))
-          ? found
+        matched && (!/\[legends\]/i.test(name) || vs.legends.has(matched)) && (!/\[crucible\]/i.test(name) || vs.crucible.has(matched))
+          ? matched
           : undefined
       if (unit) {
         add('units', datasheet, unit)
@@ -370,7 +370,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           const impliedHere = impliedAllegiance(datasheet, scoped)
           if (impliedHere) allegiances.set(`${bookId}/${datasheet}`, impliedHere)
         }
-      } else missing.add(`${entry.edition.id} unit ${datasheet} ${name}${found ? ` (not ${found})` : ''}`)
+      } else missing.add(`${entry.edition.id} unit ${datasheet} ${name}${matched ? ` (not ${matched})` : ''}`)
     }
     // Only a book a list can be saved for in this rules version holds Detachments and Enhancements a list can name.
     if (!entry.base && !entry.edition.catalogueIds.includes(bookId)) continue

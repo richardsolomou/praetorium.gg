@@ -110,7 +110,10 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     const names: Record<string, string[] | undefined> = datasheetNames.names
     const wrong = Object.entries(units.ids).flatMap(([key, unit]) => {
       const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : base
-      const datasheet = key.slice(key.indexOf('~') + 1).split('/').at(-1)!
+      const datasheet = key
+        .slice(key.indexOf('~') + 1)
+        .split('/')
+        .at(-1)!
       const name = (names[key] ?? names[`${edition}~${datasheet}`] ?? names[datasheet] ?? []).join(' ')
       const definitions = definitionsOf(edition)
       const data = definitions.get('unit', definitions.current(unit) ?? unit)?.data
