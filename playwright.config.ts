@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import path from 'node:path'
-import { baseURL, catalogue, internalPort, port, readyPort, root, spacetimePort } from './e2e/stackEnv'
+import { baseURL, catalogue, centrifugoPort, internalPort, port, postgresPort, readyPort, root } from './e2e/stackEnv'
 
 delete process.env.NO_COLOR
 
@@ -9,7 +9,7 @@ export default defineConfig({
   // Docs screenshot specs overwrite committed images, so they are listed and run only when asked for.
   testIgnore: process.env.DOCS_SCREENSHOTS ? [] : ['docs-screenshots.*.spec.ts'],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? path.join('test-results', path.basename(root)),
-  // Each CI shard owns its local SQLite and SpacetimeDB data; scripts/e2eShard.ts assigns its tests.
+  // Each stack, and so each CI shard, owns its Postgres and Centrifugo containers; scripts/e2eShard.ts assigns a shard's tests.
   // Every test signs up its own players, so tests in one file can share a stack. Two workers is
   // what one stack sustains: at three, live-update tests start timing out locally.
   fullyParallel: true,
@@ -19,7 +19,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // A whole journey can pass 45 seconds on a loaded runner; this only stops a stuck test, and `expect.timeout` is the wait that matters.
   timeout: 120_000,
-  // Live updates include a SpacetimeDB subscription and a refetch.
+  // Live updates include a Centrifugo publication and a refetch.
   expect: { timeout: 15_000, toHaveScreenshot: { stylePath: path.join(import.meta.dirname, 'e2e/screenshot.css') } },
   // Screenshot baselines are the Linux CI runner's renders alone (`just e2e-screenshots`), so they carry
   // no project or platform suffix, and other platforms run the journeys without comparing pictures.
@@ -34,13 +34,14 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
-  // The runner starts Node with isolated local SQLite, object, and SpacetimeDB data.
+  // The runner starts Node with isolated local Postgres, Centrifugo, and object data.
   webServer: {
     command: 'pnpm exec tsx scripts/localDev.ts',
     env: {
       LOCAL_APP_PORT: String(port),
       LOCAL_INTERNAL_PORT: String(internalPort),
-      LOCAL_SPACETIME_PORT: String(spacetimePort),
+      LOCAL_POSTGRES_PORT: String(postgresPort),
+      LOCAL_CENTRIFUGO_PORT: String(centrifugoPort),
       LOCAL_READY_PORT: String(readyPort),
       LOCAL_PUBLIC_URL: baseURL,
       LOCAL_VITE_ORIGIN: '',

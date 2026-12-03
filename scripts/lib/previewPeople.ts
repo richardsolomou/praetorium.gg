@@ -1,34 +1,10 @@
-import { Faker, en, generateMersenne53Randomizer } from '@faker-js/faker'
-
-const SEED = 40_000
-// Faker's own generator, counted so a seed that starts over can rewind to where it began.
-const mersenne = generateMersenne53Randomizer()
-let drawn = 0
+import { Faker, en } from '@faker-js/faker'
 
 /**
  * Seeded, so every preview seed, browser test and docs screenshot meets the same people and scores; drawing from it in a
  * different order changes everything drawn after.
  */
-export const previewFaker = new Faker({
-  locale: [en],
-  seed: SEED,
-  randomizer: {
-    next: () => {
-      drawn++
-      return mersenne.next()
-    },
-    seed: (seed) => mersenne.seed(seed),
-  },
-})
-
-/** How many values `previewFaker` has drawn, for `rewindPreviewFaker`. */
-export const previewFakerDrawn = () => drawn
-
-/** Puts `previewFaker` back to where it stood after `count` draws, so what it draws next repeats. */
-export function rewindPreviewFaker(count: number) {
-  mersenne.seed(SEED)
-  for (drawn = 0; drawn < count; drawn++) mersenne.next()
-}
+export const previewFaker = new Faker({ locale: [en], seed: 40_000 })
 
 // Curated rather than faker's general word lists, which can pair into handles nobody would pick.
 const HANDLE_WORDS = ['Grim', 'Iron', 'Void', 'Crimson', 'Silent', 'Ashen', 'Gilded', 'Rusty', 'Salty', 'Lucky', 'Dice', 'Paint']

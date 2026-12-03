@@ -3,7 +3,7 @@ import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogu
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
-import { offeredDetachments, vsDataRefusedUnits } from '../shared/vsDataOffers'
+import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { points, shelfOf, system } from './catalogue.fixtures'
 
@@ -177,4 +177,13 @@ describe('the units a list with a Detachment may take under VS Data', () => {
       { entryId: 'mob', entryName: 'Mob', message: 'cannot be taken by this army' },
     ])
   })
+})
+
+it('marks a unit only VS Data defines as a Crucible copy where its record says so, as it marks a Legends one', () => {
+  const unit = (data: Record<string, unknown>) => ({ id: 'host.relic', name: 'Relic', data }) as unknown as Parameters<typeof vsUnitName>[0]
+  expect([vsUnitName(unit({ crucible: true })), vsUnitName(unit({ legends: true })), vsUnitName(unit({}))]).toEqual([
+    'Relic [Crucible]',
+    'Relic [Legends]',
+    'Relic',
+  ])
 })

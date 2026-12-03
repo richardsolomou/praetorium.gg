@@ -1,16 +1,22 @@
 import { expect, it, vi } from 'vitest'
-import { configureWebAssetRoute, ensureWebDomain, ensureWebHealthCheck, nodeEnvironment } from './configureDokployNode'
+import {
+  configureWebAssetRoute,
+  ensureCentrifugo,
+  ensureDatabaseBackup,
+  ensureWebDomain,
+  ensureWebHealthCheck,
+  nodeEnvironment,
+} from './configureDokployNode'
 import { dokployApi } from './lib/dokployWeb'
 
 const dokploy = (request: typeof fetch) => dokployApi('https://dokploy.example', 'test', 'environment', request)
 
 const environment = {
   AUTH_SECRET: 's'.repeat(64),
-  SPACETIME_URL: 'https://stdb-staging.praetorium.gg/',
-  SPACETIME_INTERNAL_HOST: 'praetoriumgg-spacetimedb-sjtfrn',
-  SPACETIME_OPERATOR_TOKEN: 'operator',
-  SPACETIME_ACCESS_CLIENT_ID: 'client-id',
-  SPACETIME_ACCESS_CLIENT_SECRET: 'client-secret',
+  DATABASE_URL: 'postgres://praetorium:password@praetoriumgg-postgres-staging-abc123:5432/praetorium',
+  REALTIME_SECRET: 'r'.repeat(64),
+  REALTIME_API_URL: 'http://praetoriumgg-centrifugo-staging-abc123:8000/api',
+  VALKEY_URL: 'redis://default:password@praetoriumgg-valkey-staging-abc123:6379',
   R2_ACCOUNT_ID: 'b'.repeat(32),
   R2_ACCESS_KEY_ID: 'r2-id',
   R2_SECRET_ACCESS_KEY: 'r2-secret',
@@ -54,13 +60,8 @@ it('stops configuration when Dokploy rejects the health check', async () => {
   expect(request).toHaveBeenCalledTimes(1)
 })
 
-it('pins the staging database and audience together', () => {
-  const config = nodeEnvironment(environment, 'staging')
-  expect(config).toContain('SPACETIME_URL=http://praetoriumgg-spacetimedb-sjtfrn:3000/\n')
-  expect(config).not.toContain('SPACETIME_ACCESS_CLIENT_SECRET=')
-  expect(config).toContain('SPACETIME_DATABASE=praetorium-staging\nSPACETIME_AUDIENCE=praetorium-staging\n')
-  expect(config).toContain('ASSETS_R2_ACCESS_KEY_ID=assets-id')
-  expect(config).not.toMatch(/^R2_ACCESS_KEY_ID=/m)
+it('keeps the private bucket key out of staging', () => {
+  expect(nodeEnvironment(environment, 'staging')).not.toMatch(/^R2_ACCESS_KEY_ID=/m)
 })
 
 it('keeps private backup credentials only in production', () => {
@@ -147,10 +148,96 @@ it('enables roster assessments only in production with both Workers AI credentia
   )
 })
 
-it('rejects an external SpacetimeDB host for the VM runtime', () => {
-  expect(() => nodeEnvironment({ ...environment, SPACETIME_INTERNAL_HOST: 'stdb-staging.praetorium.gg' }, 'staging')).toThrow(
-    'Invalid SpacetimeDB internal host',
+it('refuses a database URL that is not Postgres', () => {
+  expect(() => nodeEnvironment({ ...environment, DATABASE_URL: 'file:/data/auth.sqlite' }, 'staging')).toThrow(
+    'DATABASE_URL must be a Postgres URL',
   )
+})
+
+/** A Dokploy API that answers reads from `state` and records each mutation. */
+function recorded(state: Record<string, unknown>) {
+  const calls: { procedure: string; body: unknown }[] = []
+  const request: typeof fetch = async (url, options) => {
+    const procedure = new URL(url as string).pathname.replace('/api/', '')
+    if (options?.method !== 'POST') return Response.json(state[procedure] ?? null)
+    const body = JSON.parse(options.body as string)
+    calls.push({ procedure, body })
+    if (procedure === 'application.saveEnvironment') (state['application.one'] as { env: string }).env = body.env
+    if (procedure === 'application.saveDockerProvider') (state['application.one'] as { dockerImage: string }).dockerImage = body.dockerImage
+    return Response.json(true)
+  }
+  return { api: dokploy(request), calls }
+}
+
+const centrifugo = {
+  applicationId: 'centrifugo-id',
+  environmentId: 'environment',
+  name: 'centrifugo',
+  appName: 'praetoriumgg-centrifugo-abc123',
+}
+const connection = { host: 'praetorium.gg', path: '/connection', port: 8000, https: true }
+
+it('restarts Centrifugo when its secret changes', async () => {
+  const { api, calls } = recorded({
+    'application.one': { ...centrifugo, env: 'CENTRIFUGO_HTTP_API_KEY=old', dockerImage: null },
+    'domain.byApplicationId': [connection],
+  })
+  await ensureCentrifugo(api, 'centrifugo-id', 'environment', 'secret', 'praetorium.gg')
+  expect(calls.map((call) => call.procedure)).toContain('application.deploy')
+})
+
+it('leaves an unchanged Centrifugo running through a web deploy', async () => {
+  const state = { 'application.one': { ...centrifugo, env: null, dockerImage: null }, 'domain.byApplicationId': [connection] }
+  await ensureCentrifugo(recorded(state).api, 'centrifugo-id', 'environment', 'secret', 'praetorium.gg')
+  const { api, calls } = recorded(state)
+  expect(await ensureCentrifugo(api, 'centrifugo-id', 'environment', 'secret', 'praetorium.gg')).toBe(
+    'http://praetoriumgg-centrifugo-abc123:8000/api',
+  )
+  expect(calls).toEqual([])
+})
+
+it('routes /connection on the web host to Centrifugo', async () => {
+  const { api, calls } = recorded({ 'application.one': { ...centrifugo, env: null, dockerImage: null }, 'domain.byApplicationId': [] })
+  await ensureCentrifugo(api, 'centrifugo-id', 'environment', 'secret', 'praetorium.gg')
+  expect(calls.find((call) => call.procedure === 'domain.create')?.body).toMatchObject(connection)
+})
+
+const destinations = [{ destinationId: 'private', bucket: 'praetorium-private' }]
+
+it('creates the production database backup to the private bucket', async () => {
+  const { api, calls } = recorded({ 'destination.all': destinations, 'postgres.one': { postgresId: 'pg', backups: [] } })
+  await ensureDatabaseBackup(api, 'pg', 'praetorium')
+  expect(calls).toEqual([
+    {
+      procedure: 'backup.create',
+      body: {
+        schedule: '0 */6 * * *',
+        enabled: true,
+        database: 'praetorium',
+        prefix: 'backups',
+        customName: 'praetorium',
+        destinationId: 'private',
+        databaseType: 'postgres',
+        postgresId: 'pg',
+        backupType: 'database',
+      },
+    },
+  ])
+})
+
+it('refuses a backup that keeps only the latest dumps, which would prune the weekly recovery points', async () => {
+  const backup = {
+    schedule: '0 */6 * * *',
+    enabled: true,
+    database: 'praetorium',
+    prefix: 'backups',
+    customName: 'praetorium',
+    destinationId: 'private',
+    databaseType: 'postgres',
+    keepLatestCount: 5,
+  }
+  const { api } = recorded({ 'destination.all': destinations, 'postgres.one': { postgresId: 'pg', backups: [backup] } })
+  await expect(ensureDatabaseBackup(api, 'pg', 'praetorium')).rejects.toThrow('differs from the verified configuration')
 })
 
 it('keeps a multiline Apple key on one environment line', () => {

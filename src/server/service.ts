@@ -61,7 +61,7 @@ import { PreferencesService } from './services/preferencesService'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
-import type { BattleCard, BattleHistory, RepositoryPort } from './spacetimeRepository'
+import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
 
 /**
  * `mission` is the viewer's, for the screens that are about them. `missions` is every

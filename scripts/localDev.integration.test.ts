@@ -17,7 +17,7 @@ it('refuses an existing test directory and preserves its data even when startup 
     const result = await execute(process.execPath, ['scripts/localDev.ts'], {
       timeout: 2_000,
       killSignal: 'SIGTERM',
-      env: { ...process.env, LOCAL_TEST_MODE: 'true', LOCAL_DATA_DIR: directory, SPACETIME_BIN: '/usr/bin/false' },
+      env: { ...process.env, LOCAL_TEST_MODE: 'true', LOCAL_DATA_DIR: directory },
     }).catch((error: { stderr: string }) => error)
     expect([result.stderr.includes('Refusing to reset existing test data'), await readFile(sentinel, 'utf8')]).toEqual([
       true,

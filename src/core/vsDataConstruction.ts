@@ -110,6 +110,8 @@ export type UnitData = {
   perRoster?: number
   limits?: Limit[]
   legends?: true
+  /** A Crucible copy, which matched-play lists leave out as they do Legends. */
+  crucible?: true
   enhancements?: false
   allegiances?: AllegianceOffer[]
   wargear?: Counts

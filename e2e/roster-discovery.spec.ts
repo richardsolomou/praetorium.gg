@@ -178,8 +178,9 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   // A visitor, since a player's own rosters stay off the public list.
   const page = await (await browser.newContext({ viewport })).newPage()
   await page.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: prefix })}`)
-  await page.getByRole('button', { name: 'Sort: Recent activity' }).click()
-  await page.getByRole('menuitemradio', { name: 'Trending' }).click()
+  const trending = page.getByRole('menuitemradio', { name: 'Trending' })
+  await retryUntilVisible(trending, () => page.getByRole('button', { name: 'Sort: Recent activity' }).click())
+  await trending.click()
   await expect(page.getByRole('heading', { name: 'Trending', exact: true })).toBeVisible()
   const first = page.locator(`[data-discovered-roster="${prefix} 24"]`)
   const last = page.locator(`[data-discovered-roster="${prefix} 0"]`)

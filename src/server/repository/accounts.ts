@@ -1,7 +1,7 @@
 import { isAdminUserCountSort, type AdminUser, type AdminUserCountSort, type AdminUserPage, type AdminUsersRequest } from '../../admin'
 import { chunks } from '../../core/collections'
-import type { SqliteAccountRepository } from '../accountRepository'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { AccountRepository } from '../accountRepository'
+import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
 const ADMIN_USER_COUNT_FIELDS = {
@@ -11,7 +11,7 @@ const ADMIN_USER_COUNT_FIELDS = {
   sealedEvents: 'sealedEventCount',
 } as const satisfies Record<AdminUserCountSort, keyof AdminUser>
 
-type ProductStat = ReturnType<Awaited<ReturnType<SpacetimeOperator['productStats']>>['get']>
+type ProductStat = ReturnType<Awaited<ReturnType<ProductOperator['productStats']>>['get']>
 
 function productCounts(stat: ProductStat) {
   return {
@@ -24,19 +24,16 @@ function productCounts(stat: ProductStat) {
 
 function withProductStats<Row extends Omit<AdminUser, (typeof ADMIN_USER_COUNT_FIELDS)[AdminUserCountSort]>>(
   rows: Row[],
-  stats: Awaited<ReturnType<SpacetimeOperator['productStats']>>,
+  stats: Awaited<ReturnType<ProductOperator['productStats']>>,
 ) {
   return rows.map((row) => ({ ...row, ...productCounts(stats.get(row.id)) }))
 }
 
-/** Accounts from the auth database, with the product counts and practice opponents SpacetimeDB adds. */
+/** Accounts from the auth database, with the product counts and practice opponents the product store adds. */
 export function withAccounts<B extends RepositoryBase>(Base: B) {
-  return class AccountRepository extends forwarding([
-    'syncReceipt',
-    'linkExternalAccount',
-    'externalAccountsByUser',
-    'practiceOpponentIds',
-  ])(Base) {
+  return class AccountArea extends forwarding(['syncReceipt', 'linkExternalAccount', 'externalAccountsByUser', 'practiceOpponentIds'])(
+    Base,
+  ) {
     userById(id: string) {
       return this.accounts.userById(id)
     }
@@ -68,7 +65,7 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
       }
     }
 
-    unlinkAccount(...args: Parameters<SqliteAccountRepository['unlinkAccount']>) {
+    unlinkAccount(...args: Parameters<AccountRepository['unlinkAccount']>) {
       return this.accounts.unlinkAccount(...args)
     }
 
@@ -102,7 +99,7 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
         ...practiceIds,
         ...relationships.map((row) => (row.requesterId === userId ? row.addresseeId : row.requesterId)),
       ])
-      const found: Awaited<ReturnType<SqliteAccountRepository['searchPlayerRows']>> = []
+      const found: Awaited<ReturnType<AccountRepository['searchPlayerRows']>> = []
       let after: { name: string; id: string } | null = null
       for (let page = 0; page < 12 && found.length < 20; page++) {
         const rows = await this.accounts.searchPlayerRows(userId, query, after, 100)

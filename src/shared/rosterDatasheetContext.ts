@@ -4,7 +4,7 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
-import { buildPick } from './vsDataBuild'
+import { buildPick, vsListOf } from './vsDataBuild'
 
 /**
  * One pick built the way the roster around it builds it. A VS pick's tree here is the catalogue's build of it
@@ -78,11 +78,17 @@ export function rosterDatasheetContext(
   const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)
+  const vsList = vsListOf(loaded, data.catalogueId, data.detachmentIds)
   return {
     ...roster,
     vsAtSelection: Object.fromEntries(
       placed.flatMap((unit) => (roster.vsUnits[unit.pickIndex] ? [[unit.selectionIndex, roster.vsUnits[unit.pickIndex]!.unit]] : [])),
     ),
+    vsRoster: {
+      faction: vsList.faction ?? '',
+      detachments: vsList.detachments,
+      units: Object.values(roster.vsUnits).map((vs) => vs.unit),
+    },
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
   }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ALICE, NAMES, log, started } from '../core/battle.fixtures'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 for (const finished of [false, true]) {

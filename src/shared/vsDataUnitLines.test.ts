@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { unitComposition } from './vsDataUnitLines'
+import { loadoutLines, unitComposition } from './vsDataUnitLines'
 
 it('counts a unit’s models as a datasheet does', () => {
   const model = (name: string, min: number, max: number) => ({ name, min, max, wargear: [] })
@@ -56,4 +56,21 @@ it('writes each model’s name as VS Data does, beside its count', () => {
       ],
     }).map((line) => line.map((run) => run.text).join('')),
   ).toEqual(['4–9 × Deathwing Terminators', '1–3 × Gretchin', '1–2 × Beast of Nurgle', '4 × Ceramite Fists'])
+})
+
+it('says how many of a model line start with each choice where its models differ', () => {
+  expect(
+    loadoutLines({
+      models: [{ name: 'Gun Servitor', wargear: [['Servo-claw', 1]] }],
+      options: [
+        {
+          carrier: 'Gun Servitor',
+          defaults: [
+            ['Heavy arc rifle', 1],
+            ['Heavy bolter', 1],
+          ],
+        },
+      ],
+    }),
+  ).toEqual(['Gun Servitor: Servo-claw.', 'Of the Gun Servitor models, 1 starts with Heavy arc rifle and 1 with Heavy bolter.'])
 })

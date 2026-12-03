@@ -45,6 +45,28 @@ export type RuleSummaryParts = {
 export type RuleSummary = ({ blocks: RuleSummaryBlock[]; parts?: undefined } | { parts: RuleSummaryParts; blocks?: undefined }) & {
   /** Points the official text leaves open, which the summary reads one way. */
   questions: string[]
+  /** The official source the summary was checked against, where its record names one. */
+  source?: RuleSummarySource
+  /** The official publications the summary cites, as the app's data build or a faction pack. */
+  citations?: RuleSummaryCitation[]
+  /** A summary VS Data has written without an official source to check it against yet. */
+  provisional?: true
+  /** For several rules' summaries shown as one, what each was checked against, by its name. */
+  grouped?: RuleSummaryProvenance[]
+}
+/** What one rule's summary was checked against, by the rule's name, within a summary grouping several. */
+export type RuleSummaryProvenance = { name: string; source?: RuleSummarySource; citations?: RuleSummaryCitation[]; provisional?: true }
+/** An official source a summary was checked against: its title, and its page and address where it has them. */
+export type RuleSummarySource = { title: string; url?: string; page?: string }
+/** An official publication a summary cites: the app, by its version and data build, or a publisher's document. */
+export type RuleSummaryCitation = {
+  type: string
+  title: string
+  url?: string
+  page?: string
+  appVersion?: string
+  dataBuild?: number
+  releaseDate?: string
 }
 
 /**

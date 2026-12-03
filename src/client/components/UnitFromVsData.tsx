@@ -144,38 +144,6 @@ export function useVsDataSummaries(catalogueId: string, ids: readonly (string | 
 export const invulnerableSaveScope = (save: Pick<VsDataInvulnerableSave, 'against'>) =>
   save.against ? `Against ${save.against} attacks` : null
 
-/**
- * What each model carries before any option is taken, each line followed by how many of its models start with each
- * choice where they differ, as one of a Servitor Battleclade's two Gun Servitors starts with a heavy bolter.
- */
-export function unitLoadout(unit: VsDataUnit): Line[] {
-  const defaults = (carrier: string | undefined) =>
-    unit.options.flatMap((option) =>
-      option.carrier === carrier && option.defaults?.length
-        ? [
-            line(
-              `Of the ${carrier ?? 'unit'}${carrier ? ' models' : '’s models'}, `,
-              listed(
-                option.defaults.map(
-                  ([choice, count], at) => `${count} ${at ? 'with' : count === 1 ? 'starts with' : 'start with'} ${choice}`,
-                ),
-                'and',
-                option.defaults.some(([choice]) => choice.includes(' and ')) ? ';' : ',',
-              ),
-              '.',
-            ),
-          ]
-        : [],
-    )
-  return [
-    ...unit.models.flatMap((model) => [
-      ...(model.wargear.length ? [line(`${model.name}: `, listed(counted(model.wargear), 'and'), '.')] : []),
-      ...defaults(model.name),
-    ]),
-    ...defaults(undefined),
-  ]
-}
-
 /** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
 export function unitOption(option: VsDataUnit['options'][number]): RuleSummaryBlock[] {
   const who = option.carrier

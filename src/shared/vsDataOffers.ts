@@ -69,8 +69,9 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
   return { refused, allies, units, refusedDetachments }
 }
 
-/** A VS Data unit's name as a list shows it, a Warhammer Legends unit's marked as the catalogue marks one. */
-export const vsUnitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} [Legends]` : unit.name)
+/** A VS Data unit's name as a list shows it, a Warhammer Legends or Crucible unit's marked as the catalogue marks one. */
+export const vsUnitName = (unit: Definition<'unit'>) =>
+  unit.data.legends ? `${unit.name} [Legends]` : unit.data.crucible ? `${unit.name} [Crucible]` : unit.name
 
 /**
  * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, each by the `vs:`

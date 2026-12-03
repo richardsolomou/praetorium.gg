@@ -31,11 +31,17 @@ export type VsProfilesIndex = {
   /** Each datasheet's VS Data unit, keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
   units: Record<string, string | null>
   /**
-   * The datasheets, keyed as `units` is, whose lines stand only beside the profiles the catalogue prints, and only where
-   * they agree (`vsStatLinesOf`): Crucible datasheets, whose VS Data records do not yet always stand for what the
-   * catalogue prints.
+   * The datasheets, keyed as `units` is, whose lines stood only where they agreed with the catalogue's printed profiles
+   * (`vsStatLinesOf`), and which battles read only through them (`vsUnitOf`). No longer filled: a download saved before
+   * `battleFromDatasheet` still holds it, and reads as it did.
    */
   agreeing?: Record<string, true>
+  /**
+   * The datasheets, keyed as `units` is, whose lines battles and the simulator read only through the printed datasheet
+   * (`vsUnitOf`): Crucible datasheets, whose VS Data records can hold lines the datasheet does not print, as a
+   * specialism's. It is apart from `agreeing` so a datasheet can print VS Data's lines while battles keep to its own.
+   */
+  battleFromDatasheet?: Record<string, true>
   lines: Record<string, { models: string[]; unit: UnitLine[]; weapons: WeaponLine[] }>
   /** What each transport carries, from VS Data's records, by the BSData entry IDs saved lists hold. */
   transports?: Record<string, PrintedTransport>
@@ -140,9 +146,16 @@ const printedWeaponKey = (name: string) =>
   ).replace(/(hunter)+$/, 'hunter')
 
 /**
+ * VS Data units whose lines a datasheet never reads, for print or battle, in any book. VS Data collapses each god's
+ * weapons on these to the Slaanesh lines (one Infernal cannon, one Hellforged strike and sweep), where the catalogue
+ * prints the god's own by the unit's god choice. Held until upstream ties per-god wargear to that choice (Slice 1).
+ */
+const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
+
+/**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
  * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none, and so, like their
- * prices, do Warhammer Legends datasheets; a Crucible datasheet's stand only where they agree with it (`agreeing`).
+ * prices, do Warhammer Legends datasheets; battles read a Crucible datasheet's only through it (`battleFromDatasheet`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -215,30 +228,31 @@ export function vsProfilesIndex(
     }
   }
   const joined: VsProfilesIndex['units'] = {}
-  const agreeing: Record<string, true> = {}
+  const battleFromDatasheet: Record<string, true> = {}
   for (const [entryId, unit] of idsIn(units, edition)) {
     const definition = definitions.get('unit', unit)
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !definition.data.legends && kind !== 'legends'
+      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) && !definition.data.legends && kind !== 'legends'
         ? (lines[unit] ?? linesOf(unit))
         : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
-      if (kind) agreeing[entryId] = true
+      if (kind) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
-  return { units: joined, lines, ...(Object.keys(agreeing).length ? { agreeing } : {}) }
+  return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
 }
 
 /**
- * The VS Data unit a datasheet's stat lines may be read from without its printed profiles: none for one whose lines
- * stand only where they agree with those (`agreeing`), which only `vsStatLinesOf` reads.
+ * The VS Data unit a datasheet's stat lines may be read from without its printed profiles: none for one battles read only
+ * through those (`battleFromDatasheet`, or `agreeing` in a download saved before it), which only `vsStatLinesOf` reads.
  */
 export function vsUnitOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
-  return inBook(index?.agreeing, catalogueId, entryId) ? undefined : inBook(index?.units, catalogueId, entryId)
+  const throughDatasheet = index?.battleFromDatasheet ?? index?.agreeing
+  return inBook(throughDatasheet, catalogueId, entryId) ? undefined : inBook(index?.units, catalogueId, entryId)
 }
 
 const sameValues = (lines: readonly { values: VsStatValues }[]) =>
@@ -313,6 +327,45 @@ function agrees(profiles: readonly PrintedProfile[], found: readonly (VsStatValu
   })
 }
 
+/** The VS Data line each printed profile stands for (`candidateOf`), or null where VS Data prints no lines for the datasheet. */
+function linesFound(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  datasheetName: string,
+  profiles: readonly PrintedProfile[],
+) {
+  const unit = inBook(index?.units, catalogueId, entryId)
+  const lines = unit ? index?.lines[unit] : undefined
+  if (!lines) return null
+  const claimed = new Set(
+    profiles.flatMap((profile) =>
+      profile.type === 'Unit' ? lines.unit.filter((line) => line.models && same(line.name) === same(profile.name)) : [],
+    ),
+  )
+  return profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+}
+
+/**
+ * The VS Data line each printed Unit profile takes (`vsStatLinesOf`): the models it stands for, by ID, `'every'` for a
+ * line every model of the unit stands on, whether it prints an invulnerable save, and the values it prints, which the
+ * profile may not take where the catalogue prints its models apart; null for a profile that takes none.
+ */
+export function vsStatLineModelsOf(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  datasheetName: string,
+  profiles: readonly PrintedProfile[],
+): ({ models: readonly string[] | 'every' | null; saved: boolean; values: VsStatValues } | null)[] {
+  const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
+  return profiles.map((profile, at) => {
+    const line = profile.type === 'Unit' ? found?.[at] : null
+    if (!line || !('saves' in line)) return null
+    return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0, values: line.values }
+  })
+}
+
 /**
  * The VS Data stat line each of a datasheet's profiles stands for, or null where VS Data has none for its datasheet or
  * the profile names no single one: a model's by its name, else by the models the carrier rule reads it as
@@ -328,15 +381,8 @@ export function vsStatLinesOf(
   datasheetName: string,
   profiles: readonly PrintedProfile[],
 ): (VsStatValues | null)[] {
-  const unit = inBook(index?.units, catalogueId, entryId)
-  const lines = unit ? index?.lines[unit] : undefined
-  if (!lines) return profiles.map(() => null)
-  const claimed = new Set(
-    profiles.flatMap((profile) =>
-      profile.type === 'Unit' ? lines.unit.filter((line) => line.models && same(line.name) === same(profile.name)) : [],
-    ),
-  )
-  const found = profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+  const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
+  if (!found) return profiles.map(() => null)
   const printed = (at: number, line: { values: VsStatValues }) =>
     JSON.stringify(Object.keys(line.values).map((kind) => profiles[at]!.values[kind as DatasheetCharacteristicKind] ?? null))
   const values = found.map((line, at) => {
