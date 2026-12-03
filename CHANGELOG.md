@@ -1,5 +1,34 @@
 # praetorium
 
+## 0.291.16 (2026-12-03)
+
+### Patch Changes
+
+- e64f108: [battles] Threats now counts the range a rule always gives a unit's weapons, such as the Coldstar's 24-inch burst cannon in Experimental Prototype Cadre.
+- e64f108: [simulator] A leader's rule that names the leader, such as Aestred Thurga's Auto-Tapestry or the Dark Commune's Faithful Flock, now applies to the unit it leads in the simulator and its grade.
+- b476a7e: [rosters] A unit's datasheet in a list now shows the stat and weapon changes its abilities, wargear, Enhancement, allegiance and Detachment make as VS Data states them, such as Ignores Cover from an Icon of Flame.
+
+## 0.291.15 (2026-12-03)
+
+### Patch Changes
+
+- 6ca2707: [rosters] A new Cadian Recon Squad can take a weapons team alongside one long-las.
+- 06b6dff: [rosters] A unit's option prices in the builder now match the points it costs, so an option that costs nothing shows no points.
+
+## 0.291.14 (2026-12-03)
+
+### Patch Changes
+
+- ac878f3: [app] Dialogs share the page's background, and their pickers, link boxes and paste boxes look like every other field.
+
+## 0.291.13 (2026-12-03)
+
+### Patch Changes
+
+- d6b36fc: [rosters] A Crucible Leader whose wargear changes which units it can lead, such as a Champion of Titan in Terminator Armour, now joins only the units that wargear allows.
+- d6b36fc: [rosters] Some loadout choices now name the slot they fill, such as Hull weapon or Sponsons.
+- 1d7b0e4: [simulator] Tyranid Warriors can now use Alien Physiology and Parasitic Payload in the combat simulator.
+
 ## 0.291.12 (2026-12-03)
 
 ### Patch Changes

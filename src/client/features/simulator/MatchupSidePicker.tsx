@@ -194,7 +194,7 @@ export function MatchupSidePicker({
                 onChoose={rosterUnit(item.value)}
               />
             ) : (
-              <div className="flex h-8 min-w-0 flex-1 items-center rounded-lg border border-input px-2.5 text-sm">{label}</div>
+              <div className="flex h-8 min-w-0 flex-1 items-center rounded-lg border border-input bg-input/30 px-2.5 text-sm">{label}</div>
             )}
             <ControlTooltip label={`Remove ${item.label}`}>
               <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.label}`} onClick={() => onRemove(item.value)}>
