@@ -16,6 +16,8 @@ type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string
  */
 export type WeaponLine = {
   keys: string[]
+  /** Names beyond `keys` a profile reads the line by only where no line takes it by those (`weaponAliases`). */
+  aliases?: string[]
   melee: boolean
   values: VsStatValues
   id: string
@@ -111,13 +113,39 @@ function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, 
   return String(value)
 }
 
-/** BSData's spellings of each VS Data wargear name, by `same`, for a datasheet that prints the weapon BSData's way. */
-const bsdataSpellings = (() => {
+/**
+ * Reviewed spellings a datasheet prints a weapon by that only profile matching reads, BSData's by VS Data's, both as
+ * `wargearKey`s. They stay out of `SPELLINGS`, which imports, the builder and exports also read, where they would turn a
+ * catalogue pick into a VS pick or silence a warning.
+ */
+const PROFILE_SPELLINGS: Readonly<Record<string, string>> = {
+  'close-combat-weapon': 'weapons-team-close-combat-weapons',
+  'icarus-autocannons': 'twin-icarus-autocannon',
+  'novitiate-autopistol': 'autopistol',
+  'novitiate-melee-weapon': 'novitiate-melee-weapons',
+  'pyraflux-magma-cutter': 'pyraflux-magma-cutters',
+}
+
+/** Spellings of each VS Data wargear name in `tables`, by `same`, for a datasheet that prints the weapon BSData's way. */
+const spellingsOf = (...tables: Readonly<Record<string, string | string[]>>[]) => {
   const found = new Map<string, string[]>()
-  for (const [bsdata, vsData] of Object.entries(SPELLINGS))
+  for (const [bsdata, vsData] of tables.flatMap((table) => Object.entries(table)))
     for (const spelling of [vsData].flat()) found.set(same(spelling), [...(found.get(same(spelling)) ?? []), same(bsdata)])
   return found
-})()
+}
+const bsdataSpellings = spellingsOf(SPELLINGS)
+const aliasSpellings = spellingsOf(SPELLINGS, PROFILE_SPELLINGS)
+
+/** Reviewed spellings of a weapon's mode the catalogue prints apart from VS Data, by VS Data's, both as `same`. */
+const MODE_SPELLINGS: Readonly<Record<string, string>> = {
+  dualblade: 'dualblades',
+  necrotoxinmissiles: 'neurotoxinmissiles',
+  overcharge: 'overcharged',
+  supercharge: 'supercharged',
+}
+
+/** A weapon's name without the leading article either source may print, as The Executioner's Axe. */
+const withoutArticle = (name: string) => name.replace(/^[\s➤]*the\s+/i, '')
 
 /**
  * Every name a datasheet may print a weapon's profile by: its wargear's, its mode's and the two together, each also with
@@ -130,6 +158,35 @@ function weaponKeys(wargear: string | undefined, mode: string, modes: number, me
   return [...new Set(keys.flatMap((key) => [key, `${key}${melee ? 'melee' : 'ranged'}`]))]
 }
 
+/**
+ * The names beyond `weaponKeys` a datasheet may print a weapon's profile by, which a profile reads only where no line
+ * takes it by those (`aliasOf`): each without a leading article, a wargear or mode as the catalogue spells it
+ * (`PROFILE_SPELLINGS`, `MODE_SPELLINGS`), and a single mode by its wargear and mode together. A mode named for its
+ * phase, as a Flamestorm Gauntlets' Ranged beside its Close Quarters, is also the weapon alone; and of a weapon's modes
+ * VS Data names only by the weapon, one against `onlyAgainst` targets is its Hunter mode and any other its Standard, as
+ * the catalogue prints a Chainfist's.
+ */
+function weaponAliases(wargear: string | undefined, mode: string, modes: number, melee: boolean, hunter: boolean) {
+  const phase = melee ? 'melee' : 'ranged'
+  const bare = wargear && same(withoutArticle(wargear))
+  const names = bare ? [bare, ...(aliasSpellings.get(same(wargear)) ?? [])] : []
+  const own = same(withoutArticle(mode))
+  const spelled = Object.hasOwn(MODE_SPELLINGS, own) ? [MODE_SPELLINGS[own]!] : []
+  const both = names.flatMap((name) => [own, ...spelled].flatMap((as) => (as.startsWith(name) ? [] : [`${name}${as}`])))
+  const keys =
+    modes > 1
+      ? [
+          own,
+          ...spelled,
+          ...both,
+          ...(own === phase ? names : []),
+          ...(names.includes(own) ? [`${own}${hunter ? 'hunter' : 'standard'}`] : []),
+        ]
+      : [own, ...spelled, ...names, ...both]
+  const exact = new Set(weaponKeys(wargear && same(wargear), mode, modes, melee))
+  return [...new Set(keys.flatMap((key) => [key, `${key}${phase}`]))].filter((key) => !exact.has(key))
+}
+
 const HUNTER = /\s*\(?\s*hunter\s*:[^)]*\)?\s*$/i
 
 /**
@@ -138,8 +195,7 @@ const HUNTER = /\s*\(?\s*hunter\s*:[^)]*\)?\s*$/i
  */
 const printedWeaponKey = (name: string) =>
   same(
-    name
-      .replace(/^[\s➤]*the\s+/i, '')
+    withoutArticle(name)
       .replace(/\(ref\.? only\)/i, '')
       .replace(/\[[^\]]*\]/g, '')
       .replace(HUNTER, ' hunter'),
@@ -202,6 +258,7 @@ export function vsProfilesIndex(
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
+        aliases: weaponAliases(wargear, name, count, data.range === 'melee', !!data.onlyAgainst?.length),
         melee: data.range === 'melee',
         values,
         id,
@@ -293,6 +350,23 @@ function candidateOf(
   return sameValues(found) ? found[0]! : null
 }
 
+/**
+ * The one VS Data line a profile `candidateOf` gives none names by an alias: a weapon's (`weaponAliases`), or, for a
+ * datasheet with one line for every model, a model profile named by the datasheet's words alone, as Wyches names Ynnari
+ * Wyches. A name two lines answer to names neither, and a profile a name already names, however many lines, takes none.
+ */
+function aliasOf(lines: VsProfilesIndex['lines'][string], datasheetName: string, profile: PrintedProfile, claimed: ReadonlySet<UnitLine>) {
+  if (profile.type === 'Unit') {
+    const own = lines.unit.filter((line) => !claimed.has(line))
+    const sheet = words(datasheetName)
+    return own.length === 1 && !own[0]!.models && [...words(profile.name)].every((word) => sheet.has(word)) ? own[0]! : null
+  }
+  if (lines.weapons.some((line) => namesWeaponLine(line, profile))) return null
+  const key = printedWeaponKey(profile.name)
+  const found = lines.weapons.filter((line) => line.melee === (profile.type === 'Melee Weapons') && line.aliases?.includes(key))
+  return found.length === 1 ? found[0]! : null
+}
+
 const STAT_PROFILES = new Set(['Unit', 'Ranged Weapons', 'Melee Weapons'])
 const SKILLS = new Set<string>(['ballistic-skill', 'weapon-skill'])
 
@@ -343,7 +417,16 @@ function linesFound(
       profile.type === 'Unit' ? lines.unit.filter((line) => line.models && same(line.name) === same(profile.name)) : [],
     ),
   )
-  return profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+  const found = profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+  // An alias reads only for a profile no name takes, and only a line no other profile reads, so it never moves a join.
+  const aliased = profiles.map((profile, at) =>
+    found[at] || !STAT_PROFILES.has(profile.type) ? null : aliasOf(lines, datasheetName, profile, claimed),
+  )
+  return found.map(
+    (line, at) =>
+      line ??
+      (aliased[at] && !found.includes(aliased[at]) && aliased.filter((other) => other === aliased[at]).length === 1 ? aliased[at] : null),
+  )
 }
 
 /**
