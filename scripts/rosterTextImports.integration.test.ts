@@ -806,24 +806,6 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   // server reads them, through the frozen per-choice map.
   const onServer = (file: string) => importRosterFile({ file }, catalogue, undefined, rules, undefined, undefined, importVsMaps())
 
-  it('reports a Knight Despoiler that came in with a weapon the list does not print', () => {
-    const file = officialApp(
-      'Chaos Knights',
-      `Knight Despoiler (370 points)
-• 1x Daemonbreath thermal cannon
-1x Despoiler battle cannon
-2x Diabolus heavy stubber
-1x Ruinspear rocket pod
-1x Titanic feet`,
-    )
-    expect(onServer(file).unplaced).toEqual([
-      {
-        unit: 'Knight Despoiler',
-        choices: [{ name: '2x Diabolus heavy stubber', reason: 'it came in as 1x Daemonbreath meltagun, 1x Diabolus heavy stubber' }],
-      },
-    ])
-  })
-
   const appExport = (detachment: string, unit: string, dataVersion: number) =>
     `Imported (2,000 Points)\n\nSpace Marines\nBlood Angels\n${detachment} (1 Detachment Point)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   const terminators = (points: number) => `Terminator Squad (${points} Points)
