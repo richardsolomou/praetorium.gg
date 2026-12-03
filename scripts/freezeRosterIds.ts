@@ -21,6 +21,27 @@ import { freezeLegacyIds } from './lib/legacyIdFiles'
 const [catalogueDirectory, releases] = process.argv.slice(2)
 if (!catalogueDirectory || !releases) throw new Error('Usage: tsx scripts/freezeRosterIds.ts <catalogue directory> <releases directory>')
 
+/**
+ * `--book-datasheets` in place of the releases directory writes, instead, `catalogue/legacy-ids/book-datasheets.json`:
+ * the datasheet entry IDs each book of the base rules version offers, by book ID, IDs alone. A catalogue that holds no
+ * BSData books lists a book's units by it (`vsOnlyUnitsIn`), so the IDs the picker offers stay those saved lists hold.
+ */
+if (releases === '--book-datasheets') {
+  const edition = readCatalogueComposition(catalogueDirectory)?.editions.find((candidate) => candidate.base)
+  const loaded = edition && loadCatalogue(editionDirectory(catalogueDirectory, edition), edition.edition)
+  if (!loaded) throw new Error(`${catalogueDirectory} has no base rules version`)
+  const books = Object.fromEntries(
+    loaded.factions
+      // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
+      .map((book) => [book.id.slice(book.id.indexOf('~') + 1), [...(loaded.index.datasheets.get(book.id) ?? [])].toSorted()] as const)
+      .toSorted(([left], [right]) => (left < right ? -1 : 1)),
+  )
+  const file = path.resolve('catalogue/legacy-ids/book-datasheets.json')
+  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books }, null, 2)}\n`)
+  console.log(`${Object.keys(books).length} books, ${Object.values(books).flat().length} datasheets, in ${file}`)
+  process.exit(0)
+}
+
 /** Each book's VS Data faction, by hand: the names differ (Xenos - Aeldari is Asuryani), and libraries are no faction. */
 const BOOKS: Record<string, string> = {
   '03fe-a162-4c02-f07b': 'emperors-children',
