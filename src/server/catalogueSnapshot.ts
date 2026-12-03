@@ -185,13 +185,9 @@ export function distributableCatalogueFile(name: string): boolean {
   if (editionFile) return editionFile === 'revision.json' || distributableCatalogueFile(editionFile)
   if (name === 'revision.json' || name === 'provenance.json' || name === '.snapshot.json' || name === '.snapshot-manifest.json')
     return false
-  if (name.startsWith('definitions/')) return /^definitions\/[^/]+\.json$/.test(name)
+  // A snapshot holds no community catalogue or card file, so it holds no official rules text (#2007).
+  if (name.startsWith('definitions/') || name.startsWith('datacards/') || name.startsWith('points/')) return false
   if (name.startsWith('rules/')) return false
-  if (name.startsWith('datacards/11th/gdc/combatpatrol/') || name.startsWith('datacards/11th/gdc/layouts/')) return false
-  if (name.startsWith('datacards/11th/gdc/')) {
-    const relative = name.slice('datacards/11th/gdc/'.length)
-    return /^[^/]+\.json$/.test(relative) || /^core\/[^/]+\.json$/.test(relative)
-  }
   return true
 }
 

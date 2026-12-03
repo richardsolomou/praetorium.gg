@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import pRetry from 'p-retry'
-import { catalogueSources } from '../src/server/catalogueSources'
 import {
   activateCachedSnapshot,
   catalogueBaseUrl,
@@ -17,7 +16,6 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueCacheRoot } from './lib/catalogueCache'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { loadCatalogueCredentials } from './lib/catalogueCredentials'
-import { resolveCatalogueUpstream } from './lib/catalogueUpstream'
 
 const root = path.join(import.meta.dirname, '..')
 const dataDirectory = catalogueDataDirectory()
@@ -33,13 +31,10 @@ const withRetries = <T>(download: () => Promise<T>) =>
   })
 
 const argument = process.argv[2]
-if (argument !== '--check' && argument !== '--upstream') loadCatalogueCredentials(root)
+if (argument !== '--check') loadCatalogueCredentials(root)
 if (argument === '--check') {
   readCatalogueComposition(path.join(root, 'catalogue'))
   console.log('catalogue source definitions are well formed')
-} else if (argument === '--upstream') {
-  const next = await resolveCatalogueUpstream(catalogueSources, readCatalogueComposition(path.join(root, 'catalogue')), console.log)
-  if (!next.changed) console.log('all configured source revisions match their approved branches')
 } else if (argument === undefined || argument === '--latest' || argument === '--prepare') {
   const base = catalogueBaseUrl()
   const cacheRoot = catalogueCacheRoot('catalogues')
@@ -67,5 +62,5 @@ if (argument === '--check') {
     console.log(`catalogue-data -> ${cached}`)
   }
 } else {
-  throw new Error('expected --prepare, --check, --upstream, --latest, or no argument')
+  throw new Error('expected --prepare, --check, --latest, or no argument')
 }

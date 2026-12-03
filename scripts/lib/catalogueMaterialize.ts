@@ -13,11 +13,10 @@ import {
 } from '../../src/server/catalogueSources'
 import { fetchBattlemasterInto, fetchInto, fetchReleaseInto } from '../../src/server/sync'
 import { applyPatches } from './cataloguePatches'
-import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
+import { CATALOGUE_COMPOSITION_FILE, type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
-import { composeCatalogue, validateCatalogueImports } from './catalogueComposition'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 
@@ -27,7 +26,6 @@ type MaterializeOptions = {
   patchesDirectory?: string
   report?: (message: string) => void
   composition?: CatalogueComposition | null
-  retainedDirectory?: string
 }
 
 function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) {
@@ -109,7 +107,7 @@ export async function materializeCatalogue(directory: string, sources = catalogu
         await fetchInto(repository.repository, repository.revision, target, repository.path)
         if (name === 'icons') selectIcons(staged, sources.icons)
       }
-      const corrections = !options.composition ? applyPatches(staged, path.join(patches, name), name) : null
+      const corrections = applyPatches(staged, path.join(patches, name), name)
       // One pin's archive names its revision; several are named together, so changing any one changes the revision.
       const pinned = name === 'summaries' ? releasesOf(sources.summaries!) : [source]
       const pins = pinned.length > 1 ? hash('sha256', JSON.stringify(pinned.map((release) => release.revision))) : source.revision
@@ -133,22 +131,13 @@ export async function materializeCatalogue(directory: string, sources = catalogu
     }
     fs.writeFileSync(path.join(staged, 'revision.json'), `${JSON.stringify(revisions, null, 2)}\n`)
     if (options.composition) {
-      const composition = options.source
-        ? {
-            ...options.composition,
-            overlays: options.composition.overlays.filter((overlay) => overlay.source === options.source),
-            editions: [],
-          }
-        : options.composition
-      const omitted = options.source
-        ? new Set<SnapshotSourceName>([...disabled, ...SNAPSHOT_SOURCE_NAMES.filter((name) => name !== options.source)])
-        : disabled
-      await composeCatalogue(staged, sources, composition, patches, omitted, options.report, options.retainedDirectory)
-      for (const name of selected.filter((source) => source === 'icons' || source === 'battlemaster'))
-        applyPatches(staged, path.join(patches, name), name)
-      if (!omitted.has('definitions')) validateCatalogueImports(path.join(staged, 'definitions'))
+      // Every rules version is built from its own VS Data release, so the composition only names them (#2007).
+      fs.writeFileSync(
+        path.join(staged, CATALOGUE_COMPOSITION_FILE),
+        `${JSON.stringify({ ...options.composition, baseSources: sources }, null, 2)}\n`,
+      )
       // Read once here, beside every source file, rather than by each server that serves the summaries.
-      if (!omitted.has('summaries'))
+      if (!disabled.has('summaries') && (!options.source || options.source === 'summaries'))
         for (const withheld of withholdCopiedSummaries(staged))
           options.report?.(`summary withheld for repeating a source's words: ${withheld}`)
     }

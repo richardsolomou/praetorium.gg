@@ -26,7 +26,7 @@ it('skips a change to code a lane never imports', () => {
 })
 
 it('runs a lane for a change to code it imports', () => {
-  expect(laneNeeded('points', ['src/server/catalogueIndex.ts'], reached)).toBe(true)
+  expect(laneNeeded('coverage', ['src/server/catalogueIndex.ts'], reached)).toBe(true)
 })
 
 it.each([

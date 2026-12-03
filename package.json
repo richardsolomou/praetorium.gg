@@ -31,8 +31,6 @@
     "catalogue:combat": "tsx scripts/auditCombatRules.ts",
     "catalogue:combat:eval": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/checkCombatRuleQuestions.ts",
     "catalogue:combat:shortlist": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/shortlistCombatRules.ts",
-    "catalogue:history": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistory.ts",
-    "catalogue:history-seed": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistorySeed.ts",
     "catalogue:descriptions": "tsx scripts/checkDescriptions.ts",
     "catalogue:terrain": "tsx scripts/checkTerrain.ts",
     "catalogue:sync": "tsx scripts/syncCatalogue.ts",
@@ -43,7 +41,7 @@
     "catalogue:coverage:compare": "tsx scripts/compareCatalogueCoverage.ts",
     "reference:evaluate": "tsx scripts/evaluateReference.ts",
     "reference:verify": "tsx scripts/verifyReferenceDeployment.ts",
-    "catalogue:points": "node --max-old-space-size=8192 --import tsx scripts/checkPoints.ts && tsx scripts/checkRestrictions.ts && tsx scripts/checkJoins.ts && tsx scripts/checkVsDataCoverage.ts",
+    "catalogue:points": "tsx scripts/checkVsDataCoverage.ts",
     "mobile": "pnpm --dir mobile start",
     "changesets:check": "tsx scripts/checkChangesets.ts"
   },

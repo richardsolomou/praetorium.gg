@@ -124,10 +124,6 @@ catalogue-check:
 catalogue-materialize *args:
     pnpm catalogue:materialize {{ args }}
 
-# Compare configured pins with approved branch heads without activating them
-catalogue-upstream:
-    pnpm exec tsx scripts/syncCatalogue.ts --upstream
-
 # Compile upstream sources into Praetorium's canonical datasheet catalogue
 catalogue-compile:
     pnpm catalogue:compile
@@ -136,19 +132,11 @@ catalogue-compile:
 catalogue-audit *args:
     pnpm exec tsx scripts/auditCanonicalCatalogue.ts {{ args }}
 
-# Build the data-update history seed from every published snapshot and the sources' own history: --out <file>
-catalogue-history-seed *args:
-    pnpm catalogue:history-seed {{ args }}
-
 # Ratchet description coverage across the fetched rules sources
 descriptions:
     pnpm catalogue:descriptions
 
-# List where the snapshot's datasheets disagree with Game Datacards (pin and HEAD) and 40kdc-data (HEAD), into data-dev/drift/
-drift:
-    pnpm exec tsx scripts/catalogueDrift.ts
-
-# Price every datasheet against the Munitorum. A ratchet: it may not go down
+# Measure how much of the catalogue VS Data covers. A ratchet: it may not go down
 points:
     pnpm catalogue:points
 
