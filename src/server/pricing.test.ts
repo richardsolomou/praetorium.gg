@@ -2642,6 +2642,7 @@ describe('an option price a catalogue pick shows on the current rules version', 
       wargear: {
         'host.captain.relic': record('Relic', {}),
         'host.priest.melta': record('Melta', {}),
+        'host.priest.plasma': record('Plasma', {}),
         'ally.priest.melta': record('Melta', {}),
       },
     },
@@ -2686,8 +2687,14 @@ describe('an option price a catalogue pick shows on the current rules version', 
               {
                 id: 'host.priest',
                 name: 'Priest',
-                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }],
-                wargear: [{ item: 'host.priest.melta', points: 10 }],
+                tiers: [
+                  { copies: { from: 1, to: 1 }, costs: [{ models: 1, points: 50 }] },
+                  { copies: { from: 2 }, costs: [{ models: 1, points: 60 }] },
+                ],
+                wargear: [
+                  { item: 'host.priest.melta', points: 10 },
+                  { item: 'host.priest.plasma', points: unsettled },
+                ],
               },
             ],
           },
@@ -2794,7 +2801,12 @@ describe('an option price a catalogue pick shows on the current rules version', 
               id: 'priest-arms',
               name: 'Arms',
               constraints: [{ id: 'priest-arms-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
-              selectionEntries: [{ id: 'priest-melta', name: 'Melta', type: 'upgrade', costs: pointsCost(5) }],
+              // Plasma's VS Data price isn't settled, and VS Data prices no Censer, so neither adds to the charge.
+              selectionEntries: [
+                { id: 'priest-melta', name: 'Melta', type: 'upgrade', costs: pointsCost(5) },
+                { id: 'priest-plasma', name: 'Plasma', type: 'upgrade', costs: pointsCost(5) },
+                { id: 'priest-censer', name: 'Censer', type: 'upgrade', costs: pointsCost(5) },
+              ],
             },
           ],
         },
@@ -2836,6 +2848,34 @@ describe('an option price a catalogue pick shows on the current rules version', 
       shown: 10,
       charged: 10,
     })
+  })
+
+  it.each([
+    ['whose VS Data price is not settled', 'priest-plasma'],
+    ['VS Data does not price', 'priest-censer'],
+  ])('shows an item %s at nothing, as the charge adds nothing', (_, option) => {
+    expect(shownAndCharged([], { entryId: 'priest' }, 'priest-arms', option)).toEqual({ shown: 0, charged: 0 })
+  })
+
+  it('shows a later copy’s item at what it adds to that copy’s charge', () => {
+    const second = (choices?: Record<string, string>) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          disposition: null,
+          limit: 2000,
+          units: [{ entryId: 'priest' }, { entryId: 'priest', ...(choices ? { choices } : {}) }],
+        },
+        loaded,
+        rulesWithout,
+      )?.units[1]
+    const taken = second({ 'priest-arms': 'priest-melta' })
+    expect({
+      shown: taken?.choices.find((choice) => choice.key === 'priest-arms')?.options.find((option) => option.id === 'priest-melta')?.points,
+      charged: (taken?.points ?? 0) - (second()?.points ?? 0),
+      copy: second()?.points,
+    }).toEqual({ shown: 10, charged: 10, copy: 60 })
   })
 
   it('shows an Enhancement whose price VS Data has not settled at its catalogue option’s price, not an item of its name', () => {
