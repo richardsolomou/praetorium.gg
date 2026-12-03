@@ -57,8 +57,9 @@ export function catalogueFromIndex(
 ): LoadedCatalogue {
   const bsdataDetachments = detachmentsOf(files, index, vsRoster)
   const bsdataFactions = factionsIn(index, bsdataDetachments)
-  // With no BSData books, as once the catalogue is gone, a rules version's books and Detachments are VS Data's.
-  const vsOnly = !bsdataFactions.length && vsRoster ? vsOnlyBooks(vsRoster) : null
+  // With no BSData books, as once the catalogue is gone, a rules version's books and Detachments are VS Data's, where its
+  // release carries its records (a download published before it did reads as it always has).
+  const vsOnly = !bsdataFactions.length && vsRoster?.construction ? vsOnlyBooks(vsRoster) : null
   return {
     index,
     characteristicNames: characteristicNamesOf(files),
