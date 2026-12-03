@@ -1,4 +1,4 @@
-import { vsDataWithoutDetachments } from './vsDataLegality'
+import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
 import { offeredDetachments } from './vsDataOffers'
@@ -234,6 +234,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
             const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment.name)?.enhancements ?? []
             const vsDataId = loaded.vsRoster?.detachments[detachment.id]
+            const dispositions = detachmentDispositions(loaded, reference, detachment)
             return {
               id: detachment.id,
               ...(vsDataId ? { vsDataId } : {}),
@@ -243,11 +244,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
               points,
               disposition: detachment.disposition,
               exclusiveWith: exclusive.get(detachment.id) ?? [],
-              dispositions: reference
-                ? reference.dispositions.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id }))
-                : detachment.disposition
-                  ? [{ id: detachment.disposition, name: rules?.dispositions?.get(detachment.disposition) ?? detachment.disposition }]
-                  : [],
+              dispositions: dispositions.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id })),
               reference: reference
                 ? {
                     ...reference,
@@ -261,7 +258,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
                       ...(detail?.upgrades.map((upgrade) => upgrade.name) ?? []),
                       ...mfmEnhancements.filter((entry) => isUpgrade(entry.name)).map((entry) => entry.name),
                     ]).size,
-                    dispositions: reference.dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
+                    dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
                   }
                 : null,
             }
@@ -304,6 +301,18 @@ export function detachmentsOffering(factions: readonly DispositionFaction[], dis
         : []
     })
     .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
+}
+
+/** A Detachment's force dispositions: VS Data's on the current rules version, else its card's, else BSData's one. */
+export function detachmentDispositions(
+  loaded: LoadedCatalogue,
+  reference: { dispositions: readonly string[] } | undefined,
+  option: { id: string; disposition: string | null },
+): string[] {
+  const vsDataId = loaded.edition && !loaded.edition.default ? undefined : loaded.vsRoster?.detachments[option.id]
+  const record = vsDataId ? vsRosterDefinitions(loaded.vsRoster!).get('detachment', vsDataId) : undefined
+  if (record) return (record.data.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1))
+  return reference ? [...reference.dispositions] : option.disposition ? [option.disposition] : []
 }
 
 export function detachmentNamed<T>(detachments: ReadonlyMap<string, T> | undefined, name: string): T | undefined {
