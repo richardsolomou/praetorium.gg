@@ -45,6 +45,7 @@ import {
   vsDefinitionsOf,
   vsOwnSelections,
   vsPickKeywordsFor,
+  vsPickShelfKeywordsFor,
   vsUnitIdOf,
   vsPickPrices,
 } from './vsDataBuild'
@@ -977,6 +978,7 @@ function calculateRoster(
   )
   // Only King of the Colosseum's construction rules need contextual datasheet stats.
   const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
+  const vsShelfKeywordsAt = vsPickShelfKeywordsFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
@@ -1529,10 +1531,10 @@ function calculateRoster(
         upgrades,
         wargear: held,
         // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
-        // gone, is shelved by its keywords in the list, its models' included.
+        // gone, is shelved by its keywords in the list and its models' roles (`vsShelfKeywords`).
         group:
           isVsOnlyEntry(unit.entryId) || (unit.vs && !loaded.index.definitions.has(unit.entryId))
-            ? shelfOfNames(unitKeywords)
+            ? shelfOfNames((unit.vs && vsShelfKeywordsAt(unit.key)) || unitKeywords)
             : shelfIn(
                 loaded.index,
                 unit.entryId,

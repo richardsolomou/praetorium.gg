@@ -4,7 +4,15 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { carried, countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withKeywordChanges } from '../core/vsDataRoster'
+import {
+  carried,
+  countedKeywordsOf,
+  keywordsOf,
+  priceVsRoster,
+  type VsRoster,
+  vsHeldAbilities,
+  withKeywordChanges,
+} from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
@@ -264,6 +272,38 @@ export function vsPickKeywordsFor(
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
     return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+  }
+}
+
+/**
+ * The keywords a VS unit is shelved by, given its own keywords in the list: those, then EPIC HERO where any of its models
+ * has it, else CHARACTER where any has, then its first model's other keywords, so a squad an officer leads is a
+ * Character's and a pack whose first model is a beast is Beasts. VS Data has no field saying which role a unit is
+ * shelved under; this rule differs from the catalogue's shelves on nine datasheets (#2760).
+ */
+export function vsShelfKeywords(definitions: VsDataDefinitions, unitId: string, own: readonly string[]): string[] {
+  const models = definitions.modelsOf(unitId)
+  const anyHas = (keyword: string) => models.some((model) => model.data.keywords?.includes(keyword))
+  const role = ['EPIC HERO', 'CHARACTER'].find(anyHas)
+  const first = (models[0]?.data.keywords ?? []).filter((keyword) => keyword !== 'EPIC HERO' && keyword !== 'CHARACTER')
+  return [...new Set([...own, ...(role ? [role] : []), ...first])]
+}
+
+/** The keywords each VS pick in a list is shelved by (`vsShelfKeywords`), reusing the VS Data roster. */
+export function vsPickShelfKeywordsFor(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  let definitions: VsDataDefinitions | null | undefined
+  let roster: VsRoster | undefined
+  return (position) => {
+    const built = units[position]?.vs
+    if (!built) return null
+    definitions ??= vsDefinitionsOf(loaded)
+    if (!definitions?.get('unit', built.unit.unit)) return null
+    roster ??= vsRosterOf(loaded, definitions, list, units).roster
+    return vsShelfKeywords(definitions, built.unit.unit, keywordsOf(definitions, roster, built.unit)).map(keywordName)
   }
 }
 
