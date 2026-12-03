@@ -36,7 +36,9 @@ export function timedWorkSlots({ running, longestMs, shortestMs, answerMs }: Tim
   const capacity = running * Math.floor((answerMs - longestMs) / shortestMs)
   let active = 0
   const waiting: { due: number; start: (ms: number) => void }[] = []
-  const share = (due: number) => Math.min(longestMs, Math.max(shortestMs, (due - Date.now()) / (1 + Math.floor(waiting.length / running))))
+  // Whole milliseconds, as an abort timeout refuses a fraction and the work would then never release its slot.
+  const share = (due: number) =>
+    Math.floor(Math.min(longestMs, Math.max(shortestMs, (due - Date.now()) / (1 + Math.floor(waiting.length / running)))))
   const acquire = async (): Promise<number | null> => {
     if (active < running && !waiting.length) {
       active++
