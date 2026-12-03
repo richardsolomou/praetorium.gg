@@ -1,6 +1,6 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, Layers } from 'lucide-react'
-import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { localDocument } from '../../offline/localRuntime'
 import { isOffline } from '../../offline/reads'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, variantLabels } from './variantCompare'
@@ -52,19 +53,12 @@ export function RosterVariantMenu({
   /** As another list opens while comparing, so the editor can carry its comparison across. */
   onOpenOther: (id: string, against: string) => void
 }) {
-  const [notice, setNotice] = useState(false)
+  const navigate = useNavigate()
   if (variants.length < 2) return null
-  // Offline only the open list stays in reach, as in the Variants panel, so a tap never leaves it for a list that can't load.
-  const offline = isOffline()
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
   return (
-    <DropdownMenu
-      onOpenChange={(next) => {
-        if (!next) setNotice(false)
-        onOpenChange(next)
-      }}
-    >
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={<Button variant={comparing ? 'secondary' : 'ghost'} size="sm" />}>
         <Layers aria-hidden />
         <span className="hidden sm:inline">Variants</span>
@@ -76,8 +70,34 @@ export function RosterVariantMenu({
         {variants.map((variant, index) => {
           const member = comparison?.members.find((candidate) => candidate.id === variant.id)
           const current = variant.id === open
-          const heading = (
-            <>
+          return (
+            <DropdownMenuItem
+              key={variant.id}
+              // Opening another list keeps comparing, with the same list unless it is the one opened.
+              render={
+                <Link
+                  to="/rosters/$id"
+                  params={{ id: variant.id }}
+                  search={comparing ? { compare: compareFor(variant.id) } : {}}
+                  aria-current={current ? 'page' : undefined}
+                />
+              }
+              disabled={hold && !current}
+              onClick={(event) => {
+                if (current) return event.preventDefault()
+                const compare = comparing ? compareFor(variant.id) : undefined
+                if (compare) onOpenOther(variant.id, compare)
+                if (!isOffline()) return
+                // Offline a list opens only from the copy this device keeps, so one it never saved stays put and says why.
+                event.preventDefault()
+                void localDocument(`roster:${variant.id}`).then((saved) =>
+                  saved
+                    ? navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
+                    : toast.error('Opening this list needs a connection.'),
+                )
+              }}
+              className={cn('items-start', current && 'text-bone')}
+            >
               <Check aria-hidden className={cn('mt-0.5', current ? '' : 'invisible')} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
@@ -93,38 +113,9 @@ export function RosterVariantMenu({
                   ) : null}
                 </span>
               </span>
-            </>
-          )
-          if (offline && !current)
-            return (
-              <DropdownMenuItem key={variant.id} closeOnClick={false} onClick={() => setNotice(true)} className="items-start">
-                {heading}
-              </DropdownMenuItem>
-            )
-          return (
-            <DropdownMenuItem
-              key={variant.id}
-              // Opening another list keeps comparing, with the same list unless it is the one opened.
-              render={
-                <Link
-                  to="/rosters/$id"
-                  params={{ id: variant.id }}
-                  search={comparing ? { compare: compareFor(variant.id) } : {}}
-                  aria-current={current ? 'page' : undefined}
-                />
-              }
-              disabled={hold && !current}
-              onClick={(event) => {
-                if (current) event.preventDefault()
-                else if (comparing) onOpenOther(variant.id, compareFor(variant.id))
-              }}
-              className={cn('items-start', current && 'text-bone')}
-            >
-              {heading}
             </DropdownMenuItem>
           )
         })}
-        {notice && offline ? <p className="px-1.5 py-1 text-xs text-dim">Opening another list needs a connection.</p> : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onToggle}>
           <ArrowLeftRight aria-hidden />
