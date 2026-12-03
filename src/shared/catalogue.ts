@@ -1195,24 +1195,47 @@ export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string
 function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, catalogue: CombatCarrier[]) {
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
   const firing = vsCarriersFiring(vs.carriers, weapons, catalogue)
-  if (firing.some((carrier) => carrier.weapons.some((weapon) => !weapon.profileIds?.length))) return undefined
-  return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
+  // VS Data's carriers hold every piece of wargear, a vox-caster as much as a gun; only a piece VS Data prints a weapon
+  // line for has to fire a profile. Without its weapon lines, every piece counts.
+  const lines = loaded.vsProfiles?.lines[vs.unit.unit]?.weapons
+  const weaponWargear = lines?.length ? new Set(lines.flatMap((line) => line.wargear ?? [])) : undefined
+  const isWeapon = (weapon: CombatCarrier['weapons'][number]) =>
+    !weaponWargear || !weapon.wargear?.length || weapon.wargear.some((id) => weaponWargear.has(id))
+  if (firing.some((carrier) => carrier.weapons.some((weapon) => !weapon.profileIds?.length && isWeapon(weapon)))) return undefined
+  // A name the datasheet prints once for each kind of model reaches every such profile where VS Data names its model
+  // otherwise, as Bike Squad's Close combat weapon for its bikers and its Attack Bike; the tree's carriers say which.
+  const treeFires = new Set(catalogue.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
+  const narrowed = firing.map((carrier) => ({
+    ...carrier,
+    weapons: carrier.weapons.map((weapon) => {
+      const fired = weapon.profileIds?.filter((id) => treeFires.has(id)) ?? []
+      return fired.length && fired.length < weapon.profileIds!.length ? { ...weapon, profileIds: fired } : weapon
+    }),
+  }))
+  return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, narrowed).carriers
 }
 
-export function datasheetViewsIn(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  context: RosterContext & { unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[] },
-) {
+type VsRosterContext = RosterContext & { unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[] }
+
+/**
+ * The carriers a roster's unit counts its weapons from: a VS pick's VS Data carriers (`vsFiredCarriers`), since its tree
+ * follows its choices only where the options map places them (`vsShellSpreads`) and stays at its default loadout where
+ * the map is rejected; undefined for any other unit. `catalogue` is the tree's own, which name the model profiles a VS
+ * carrier doesn't.
+ */
+export function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
   const selection = context.unitSelectionIndex === undefined ? undefined : context.selections[context.unitSelectionIndex]
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
   const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []
   const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
-  const carriers = vs && vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue)
+  return { catalogue, carriers: vs && vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) }
+}
+
+export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
+  const { catalogue, carriers } = rosterCarriersIn(loaded, catalogueId, entryId, context)
   const shared = { ...withProfileModifiers(loaded, catalogueId, entryId, context), ...(carriers ? { carriers } : {}) }
   return {
-    carriers: carriers ?? catalogue,
+    carriers: catalogue,
     selected: datasheetIn(loaded, catalogueId, entryId, shared),
     available: datasheetIn(loaded, catalogueId, entryId, { ...shared, everyWeapon: true, everyWargearAbility: true }),
   }
