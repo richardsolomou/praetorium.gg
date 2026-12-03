@@ -67,6 +67,7 @@ import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
+import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
@@ -189,6 +190,7 @@ export function ListBuilder({
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
   const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
+  const conversionRow = useConversionRow(initial.updatedAt, takenIn)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
@@ -838,6 +840,26 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
+            savedAt={conversionRow}
+            conversion={{
+              unitName: (pick) => {
+                const at = conversionPick(picks, pick, takenIn)
+                const unit = at === undefined ? undefined : units.find((candidate) => candidate.key === at)
+                // A unit the price could only name by its entry ID has no name to show.
+                return unit && !unit.unnamed ? unit.name : undefined
+              },
+              hasCard: (pick) => {
+                const at = conversionPick(picks, pick, takenIn)
+                return at !== undefined && units.some((unit) => unit.key === at)
+              },
+              dispositionName: (id) => factionDisposition(faction, id)?.name,
+              retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
+              playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,
+            }}
+            onSelectUnit={(pick) => {
+              const at = conversionPick(picks, pick, takenIn)
+              if (at !== undefined) selectUnit(at)
+            }}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]
               return check ? [{ unit: card.name, check }] : []

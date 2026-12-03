@@ -3,15 +3,23 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions, type CombatPhase } from '../src/core/combat'
 import type { CombatAdjustments } from '../src/core/combatAdjustments'
 import { combatMatchup, noExclusions, resolveCombatRequest, type CombatantSnapshot } from '../src/core/combatMatchup'
-import { unquotedLabel } from '../src/core/combatReading'
-import { combatRuleAppliesTo, combatRuleChoices, combatRuleSelections, type CombatRule } from '../src/core/combatRules'
+import { unquotedLabel, type CombatFacts } from '../src/core/combatReading'
+import {
+  combatDamageStateSelections,
+  combatRuleAppliesTo,
+  combatRuleChoices,
+  combatRuleSelections,
+  type CombatRule,
+} from '../src/core/combatRules'
 import { combatAttacks } from '../src/core/combatScenario'
 import { combatUnitKeywords, combatUnitTarget } from '../src/core/combatUnit'
 import { buildUnit, type RosterPick } from '../src/core/roster'
 import { combatantSnapshot } from '../src/shared/rosterGradeMeasures'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
+import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -214,6 +222,101 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
 
   it("calculates a Falcon's own Damaged bracket, which other vehicles print alike", () => {
     expect(offered(side('Aeldari', ['Falcon']), marines(), 'attacker')).toContain('Damaged: 1-4 Wounds Remaining')
+  })
+
+  it("calculates Be'lakor's own Damaged bracket, not the core rule other datasheets printing its words join", () => {
+    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker')).toContain('Damaged: 1-7 wounds remaining')
+  })
+
+  it("names Be'lakor's Damaged bracket for the 1–7 wounds its record states, and starts it at 7 wounds left, not 8", () => {
+    const damaged = side('Chaos Daemons', ["Be'lakor"]).rules.find((rule) => rule.name.startsWith('Damaged'))!
+    const at = (left: number) => combatDamageStateSelections([damaged], { models: 1, damage: 20 - left, wounds: 20 })[damaged.id]
+    expect({ name: damaged.name, seven: at(7), eight: at(8) }).toEqual({ name: 'Damaged: 1-7 wounds remaining', seven: 1, eight: 0 })
+  })
+
+  it('Corpuscarii Electro-Priests defend with the Feel No Pain roll VS Data types, which their sheet names without one', () => {
+    expect(combatUnitTarget(side('Adeptus Mechanicus', ['Corpuscarii Electro-Priests']).snapshot, 'ranged').target?.feelNoPain).toBe(5)
+  })
+
+  // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
+  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for", () => {
+    const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
+    const detachment = snapshot.catalogue.detachments
+      .get(book.catalogueId)!
+      .options.find((option) => option.name === 'Guardians of the Throne')!
+    const list = { catalogueId: book.catalogueId, detachmentIds: [detachment.id] }
+    const entry = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
+    const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
+    const picks = [
+      { entryId: praetors, vs: vsFirstPickOf(snapshot.catalogue, list, praetors) },
+      {
+        entryId: captain,
+        vs: { ...vsFirstPickOf(snapshot.catalogue, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
+        attachedTo: 0,
+      },
+    ]
+    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
+    const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
+    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
+  })
+
+  // A rule the rules know by its VS Data ID, whose record the release holds no effects entry for, is listed as not
+  // calculated: never what another record its words join calculates. Each test drops one record's entry to stand for it.
+  const withoutRecord = (key: string) => {
+    const { [key]: _dropped, ...facts } = snapshot.catalogue.vsRoster!.facts!
+    return { ...snapshot.catalogue, vsRoster: { ...snapshot.catalogue.vsRoster!, facts } }
+  }
+  const calculates = (choices: readonly { effects: readonly unknown[] }[]) => choices.some((choice) => choice.effects.length)
+
+  it('lists a Detachment card whose VS Data record has no effects entry as not calculated, though its words calculate', () => {
+    const book = index.find((candidate) => candidate.name === 'Chaos Space Marines')!
+    const detachment = snapshot.catalogue.detachments
+      .get(book.catalogueId)!
+      .options.find((option) => option.name === 'Fellhammer Siege-host')!
+    const entryId = book.units.find((candidate) => candidate.name === 'Abaddon the Despoiler')!.id
+    const ironFortitude = (loaded: typeof snapshot.catalogue) => {
+      const projection = rosterCombatant(loaded, snapshot.rules, {
+        catalogueId: book.catalogueId,
+        detachmentIds: [detachment.id],
+        picks: [{ entryId }],
+        pickIndex: 0,
+      })!
+      const rule = projection.rules.find((candidate) => candidate.name === 'Iron Fortitude')
+      return rule && calculates(combatRuleChoices(rule))
+    }
+    expect({
+      read: ironFortitude(snapshot.catalogue),
+      unread: ironFortitude(withoutRecord('ability:chaos-space-marines.fellhammer-siege-host.iron-fortitude')),
+    }).toEqual({ read: true, unread: false })
+  })
+
+  it('offers an Enhancement whose VS Data record has no effects entry as not calculated, though its words calculate', () => {
+    const book = index.find((candidate) => candidate.name === 'Space Marines')!
+    const detachment = snapshot.catalogue.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Gladius Task Force')!
+    const captain = book.units.find((candidate) => candidate.name === 'Captain')!.id
+    const artificerArmour = (loaded: typeof snapshot.catalogue) => {
+      const priced = calculateRosterPrice(
+        { catalogueId: book.catalogueId, detachmentIds: [detachment.id], disposition: null, limit: 2000, units: [{ entryId: captain }] },
+        loaded,
+        snapshot.rules,
+      )
+      const option = priced?.units[0]?.choices
+        .filter((choice) => choice.kind === 'enhancement')
+        .flatMap((choice) => choice.options)
+        .find((candidate) => candidate.name === 'Artificer Armour')
+      if (!option || !('combat' in option)) return undefined
+      const combat = option.combat as CombatFacts | null | undefined
+      return Boolean(combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? [])))
+    }
+    expect({
+      read: artificerArmour(snapshot.catalogue),
+      unread: artificerArmour(withoutRecord('ability:space-marines.gladius-task-force.artificer-armour')),
+    }).toEqual({ read: true, unread: false })
+  })
+
+  it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
+    const rule = side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')
+    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {

@@ -3,11 +3,19 @@ import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import type { TextFacts, TextFactsByKey } from '../core/textFacts'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { heldRecordCombat } from './vsDataEffects'
+import { vsHeldRuleFactsOf, vsRecordFactsOf, vsRuleCombatOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
-import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedCombatRule } from '../core/combatRules'
+import {
+  type CombatRule,
+  type CombatRuleJudge,
+  combatRuleChoices,
+  combatRuleProjected,
+  judgedCombatRule,
+  woundsRemainingRange,
+} from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
@@ -23,7 +31,7 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
@@ -38,6 +46,8 @@ import { rulesNamed } from './catalogueRules'
  * What projections of one built roster can share: each unit's support abilities by its place in that roster, so share
  * it only between projections of the same `prepared` roster.
  */
+/** A datasheet rule or profile by its ID, on the datasheet `sheet` holding it. */
+type Holder = { id: string; sheet: string }
 type RosterProjectionCache = { supportSources: Map<number, ReturnType<typeof datasheetAbilitiesIn>> }
 
 export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSources: new Map() })
@@ -327,7 +337,12 @@ export function rosterCombatant(
         },
       ]
     })
-  const selections = data.picks.map((_, index) => {
+  // A VS pick as VS Data builds it, with the wargear it carries, as the list's price check reads it; its catalogue tree
+  // holds only the choices a catalogue entry mirrors. Any other pick by its tree.
+  const selections = data.picks.map((pick, index) => {
+    const vs = context.vsUnits[index]
+    const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
+    if (own) return own
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     return unit ? context.selections[unit.selectionIndex] : undefined
   })
@@ -463,12 +478,21 @@ function rosterCombatRules(
   ]
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
-  const recordedCombat = (description: string, holder?: string) => combatFactsIn(description, loaded.index.textFacts, holder)
+  /**
+   * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
+   * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the
+   * rule takes no part, so the simulator keeps listing it as not calculated.
+   */
+  const recordedCombat = (description: string, holder?: Holder) =>
+    heldRecordCombat(
+      holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet),
+      combatFactsIn(description, loaded.index.textFacts, holder?.id),
+    )
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: string, vsFacts?: TextFacts) => {
+  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: Holder, vsFacts?: TextFacts) => {
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -490,7 +514,7 @@ function rosterCombatRules(
       return
     }
     const judged = judgedCombatRule(placed, placement, recorded === undefined ? undefined : recordedCombatText(recorded))
-    if (judged) candidates.push(judged)
+    if (judged) candidates.push(namedForItsRange(judged))
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -519,7 +543,7 @@ function rosterCombatRules(
           ),
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
-      ability.id,
+      { id: ability.id, sheet: selectedPick.entryId },
       vsFacts,
     )
   }
@@ -537,7 +561,7 @@ function rosterCombatRules(
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         },
         { origin: 'support', attached: attached.includes(unit.pickIndex) },
-        ability.id,
+        { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
       )
     }
   }
@@ -585,7 +609,8 @@ function rosterCombatRules(
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
       const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
-      const { read, unread } = detachmentRulesRead(cards, vsDetachmentRules(loaded, option.id) ?? [])
+      const named = vsDetachmentRules(loaded, option.id) ?? []
+      const { read, unread } = detachmentRulesRead(cards, named)
       // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
       // has one; one no card names or grants shows VS Data's summary by its own id.
       for (const { rule, card } of read) {
@@ -621,6 +646,10 @@ function rosterCombatRules(
             )?.description
           : undefined
         const description = judgeable ?? rule.description
+        // A card the rules know by its VS Data record, by its id or as the rule of its name, reads its combat through that
+        // record (`vsRuleCombatOf`), never another record its words join; one known by none reads its words.
+        const known = rule.vsDataId ?? named.find((candidate) => sameRuleName(rule.name, candidate.name))?.id
+        const combat = known && description ? vsRuleCombatOf(loaded, `ability:${known}`, description) : undefined
         if (description)
           add(
             {
@@ -633,9 +662,29 @@ function rosterCombatRules(
               ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
             },
             { origin: 'listed' },
+            undefined,
+            combat === undefined ? undefined : { combat },
           )
       }
     }
   }
   return [...byId(candidates).values()]
+}
+
+/**
+ * A Damaged bracket named for the wounds its calculated choice holds for, where the printed name gives another range, as
+ * Be'lakor's record reads its "1-6 wounds remaining" for 1-7: the simulator names a rule as it calculates it.
+ */
+function namedForItsRange(rule: CombatRule): CombatRule {
+  const printed = /(\d+)[-–](\d+)( wounds remaining)$/i.exec(rule.name)
+  if (!printed) return rule
+  const ranges = new Set(
+    combatRuleChoices(rule).flatMap(({ label }) => {
+      const range = woundsRemainingRange(label)
+      return range ? [`${range.min}-${range.max}`] : []
+    }),
+  )
+  const [range] = ranges
+  if (ranges.size !== 1 || range === `${printed[1]}-${printed[2]}`) return rule
+  return { ...rule, name: `${rule.name.slice(0, printed.index)}${range}${printed[3]}` }
 }

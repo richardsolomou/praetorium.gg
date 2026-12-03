@@ -9,6 +9,7 @@ import { endRosterLoan } from '../../functions'
 import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { type LineContext, RosterConversionChanges } from './RosterConversionChanges'
 import { type CarrierCheck, CarrierCheckNotice } from './carrierCheck'
 import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
@@ -29,6 +30,9 @@ export function RosterHeaderNotices({
   onSetup,
   onConvert,
   detachmentError,
+  savedAt,
+  conversion,
+  onSelectUnit,
   carrierChecks,
 }: {
   editable: boolean
@@ -44,6 +48,12 @@ export function RosterHeaderNotices({
   onSetup: () => void
   onConvert?: () => void
   detachmentError?: string | null
+  /** When the list as opened was saved. */
+  savedAt?: number
+  /** What the line about a move off a retired rules version reads from the list as it is now. */
+  conversion: Omit<LineContext, 'rulesVersion'>
+  /** Opens the card of the unit at a pick the move recorded. */
+  onSelectUnit: (pick: number) => void
   /** Units whose item a translation put on a model the list never named, for their owner to check. */
   carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
 }) {
@@ -91,6 +101,15 @@ export function RosterHeaderNotices({
       ) : null}
       {lentBy && savedId && signedInAs ? <LentBy rosterId={savedId} borrowerId={signedInAs} lender={lentBy} /> : null}
       {savedId && !frozen ? <RosterDataChanges rosterId={savedId} /> : null}
+      {savedId && !frozen ? (
+        <RosterConversionChanges
+          rosterId={savedId}
+          savedAt={savedAt}
+          rulesVersion={edition?.name ?? 'the current rules'}
+          {...conversion}
+          onSelectUnit={onSelectUnit}
+        />
+      ) : null}
       {carrierChecks?.length ? <CarrierCheckNotice checks={carrierChecks} /> : null}
       {!frozen ? <RosterRulesNotice edition={edition} current={currentRules} onConvert={onConvert} /> : null}
       {editable && detachmentError ? (

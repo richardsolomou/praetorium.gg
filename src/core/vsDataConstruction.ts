@@ -184,7 +184,17 @@ export type ConditionalAttachment = {
   units?: string[]
   keywords?: string[]
   excludedKeywords?: string[]
-  when?: { faction?: string; detachment?: string; withoutDetachment?: string; withUnit?: string; withoutUnit?: string }
+  when?: {
+    faction?: string
+    detachment?: string
+    withoutDetachment?: string
+    withUnit?: string
+    withoutUnit?: string
+    /** Wargear the joining unit must carry one of, by ID. */
+    withWargear?: string[]
+    /** Wargear the joining unit must carry none of, by ID. */
+    withoutWargear?: string[]
+  }
   shared?: string
 }
 /**
