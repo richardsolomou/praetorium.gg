@@ -2,8 +2,8 @@ import type { PriceInput } from '../contracts/schemas'
 import { attachedUnitList, attachmentHost } from '../core/attachedUnits'
 import { remember } from '../core/collections'
 import { combatMatchup, strongestWeaponPreferences, type CombatAnswer, type CombatantSnapshot } from '../core/combatMatchup'
-import { combatRuleRecord, combatRuleSelections } from '../core/combatRules'
-import { combatUnitTarget } from '../core/combatUnit'
+import { combatRuleRecord, combatRuleSelections, type CombatRuleOpponents } from '../core/combatRules'
+import { combatUnitKeywords, combatUnitTarget } from '../core/combatUnit'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { carrierModelProfiles } from '../core/combatLoadout'
 import type { RosterPick } from '../core/roster'
@@ -116,39 +116,45 @@ export function defaultSnapshot(projection: CombatProjection) {
   return combatantSnapshot(projection, passiveRules(projection))
 }
 
-/** The rules a unit's measures apply, leave off and cannot model, with only its passive rules switched on. */
-const ruleRecordOf = (projection: CombatProjection) => {
+/** The rules a unit's measures apply against `opponents`, leave off and cannot model, with only its passive rules switched on. */
+const ruleRecordOf = (projection: CombatProjection, opponents: CombatRuleOpponents) => {
   const selection = passiveRules(projection)
-  return combatRuleRecord(selection.rules, selection.choices)
+  return combatRuleRecord(selection.rules, selection.choices, opponents)
 }
 
 /** A pick that chose nothing, which grades as its datasheet's default loadout. */
 const isEmpty = (record: object | undefined) => !record || !Object.keys(record).length
-const choseNothing = (pick: RosterPick) => !pick.vs && !pick.models && isEmpty(pick.choices) && isEmpty(pick.spreads)
+const choseNothing = (pick: RosterPick) => !pick.vs && !pick.models && !pick.floor && isEmpty(pick.choices) && isEmpty(pick.spreads)
 
+type DefenceTarget = NonNullable<ReturnType<typeof combatUnitTarget>['target']>
 const roll = (value: number | null | undefined) => (value ? `${value}+` : '–')
 
 /**
- * What changes between a unit as measured and as `after`, as "M 12\" → 8\"": its Move, then each allocation group's
- * Toughness, save, invulnerable save, Wounds and Feel No Pain as the simulator defends it, which counts a save that
+ * What changes between a unit as measured and as `after`, as "M 12\" → 8\"": its Move and objective control, then
+ * its Toughness, save, invulnerable save, Wounds and Feel No Pain as the simulator defends it, which counts a save that
  * wargear gives as a rule, such as Shieldvanes'.
  */
 function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapshot) {
   const changes: string[] = []
   const [moved, moving] = [unitMove(before), unitMove(after)]
   if (moved !== moving) changes.push(`M ${moved}" → ${moving}"`)
+  const [held, holding] = [unitTotal(before, 'objective-control'), unitTotal(after, 'objective-control')]
+  if (held !== null && holding !== null && held !== holding) changes.push(`OC ${held} → ${holding}`)
   const [was, now] = [combatUnitTarget(before, 'ranged').target, combatUnitTarget(after, 'ranged').target]
-  if (!was || !now || was.groups.length !== now.groups.length) return changes
-  for (const [at, group] of was.groups.entries()) {
-    const next = now.groups[at]!
-    const compare = (label: string, from: string, to: string) => from !== to && changes.push(`${label} ${from} → ${to}`)
-    compare('T', `${group.toughness}`, `${next.toughness}`)
-    compare('Sv', roll(group.save), roll(next.save))
-    compare('Invulnerable save', roll(group.invulnerable), roll(next.invulnerable))
-    compare('W', `${group.wounds}`, `${next.wounds}`)
-    compare('Feel No Pain', roll(group.feelNoPain ?? was.feelNoPain), roll(next.feelNoPain ?? now.feelNoPain))
+  if (!was || !now) return changes
+  // Wargear on some models splits them into a group of their own, so each characteristic compares every group's values.
+  const values = (target: DefenceTarget, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) =>
+    [...new Set(target.groups.map((group) => read(group, target)))].join('/')
+  const compare = (label: string, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
+    const [from, to] = [values(was, read), values(now, read)]
+    if (from !== to) changes.push(`${label} ${from} → ${to}`)
   }
-  return [...new Set(changes)]
+  compare('T', (group) => `${group.toughness}`)
+  compare('Sv', (group) => roll(group.save))
+  compare('Invulnerable save', (group) => roll(group.invulnerable))
+  compare('W', (group) => `${group.wounds}`)
+  compare('Feel No Pain', (group, unit) => roll(group.feelNoPain ?? unit.feelNoPain))
+  return changes
 }
 
 /** Every model's characteristic, summed over the unit and everything attached to it. */
@@ -264,7 +270,8 @@ export async function measureRosterUnits({
   const leftOutBy = (pickIndex: number, host: number, measured: CombatantSnapshot): WargearLeftOut[] => {
     const unit = priced.get(pickIndex)
     if (!unit) return []
-    const open = new Set(freeWargear(unit, definitions).filter((option) => !option.count && option.max > 0))
+    // An option some models take still leaves the rest to take it.
+    const open = new Set(freeWargear(unit, definitions).filter((option) => option.count < option.max))
     return unit.choices.flatMap((choice) =>
       choice.options.flatMap((option) => {
         if (!open.has(option)) return []
@@ -350,6 +357,10 @@ export async function measureRosterUnits({
     }
     return removes
   }
+  const opponents: CombatRuleOpponents = {
+    targets: targets.map((target) => combatUnitKeywords(target.snapshot)),
+    attackers: references.attackers.map((attacker) => combatUnitKeywords(attacker.snapshot)),
+  }
   let offset = 0
   return hosts.map((host) => {
     const answered = answers.slice(offset, (offset += targets.length + references.attackers.length))
@@ -384,11 +395,11 @@ export async function measureRosterUnits({
       ),
     )
     const moveFrom = unitMoveFrom(host.snapshot)
-    const entries = members.map(({ pickIndex }): GradedEntry => {
+    const entries = members.map(({ pickIndex, sheet }): GradedEntry => {
       const unit = priced.get(pickIndex)
       return {
         entry: pickIndex + 1,
-        name: unit?.name ?? host.projection.selected.name,
+        name: unit?.name ?? sheet.name,
         wargear: (unit?.wargear ?? []).map(({ name, count }) => (count > 1 ? `${count}× ${name}` : name)),
         ...(choseNothing(picks[pickIndex]!) ? { defaultLoadout: true as const } : {}),
       }
@@ -412,7 +423,7 @@ export async function measureRosterUnits({
         wounds !== null && losses.length && !losses.includes(null)
           ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length
           : null,
-      rules: ruleRecordOf(host.projection),
+      rules: ruleRecordOf(host.projection, opponents),
       ...(moveFrom ? { moveFrom } : {}),
       entries,
       ...(host.wargearLeftOut.length ? { wargearLeftOut: host.wargearLeftOut } : {}),

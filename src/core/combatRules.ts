@@ -253,18 +253,28 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
 
 /**
  * The record of `rules` measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
- * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
+ * defends against `opponents`, when given. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
  * active with nothing chosen, or where its profile already counts it.
  */
 export function combatRuleRecord(
   rules: readonly CombatRule[],
   choices: Readonly<Record<string, number>>,
-  _opponents?: CombatRuleOpponents,
+  opponents?: CombatRuleOpponents,
 ): CombatRuleRecord {
   const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
-  const active = new Set(activeCombatRules(rules, choices).map((rule) => rule.name))
+  const active = new Map(activeCombatRules(rules, choices).map((rule) => [rule.name, rule.effects]))
+  // An active rule whose every effect needs a keyword no reference unit has, as Flak Battery needs FLY, changed nothing.
+  const qualifies = (effects: readonly CombatRuleEffect[]) =>
+    !opponents ||
+    effects.some((effect) => {
+      const units = effect.role === 'attacker' ? opponents.targets : opponents.attackers
+      return !units.length || units.some((keywords) => combatEffectAppliesTo(effect, effect.role, keywords))
+    })
   for (const rule of rules) {
-    if (rule.included || rule.appliedDefences?.length || active.has(rule.name)) record.applied.add(rule.name)
+    const effects = active.get(rule.name)
+    if (rule.included || rule.appliedDefences?.length) record.applied.add(rule.name)
+    else if (effects && !qualifies(effects)) record.off.add(`${rule.name} (no reference unit qualifies)`)
+    else if (effects) record.applied.add(rule.name)
     else if (combatRuleChoices(rule).length) record.off.add(`${rule.name} (${offBecause(rule)})`)
     else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) record.unsupported.add(rule.name)
   }
