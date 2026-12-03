@@ -157,27 +157,6 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
  * here fails. A retirement the construction file keeps no single successor for (a split, or another kind's) reads as a drop.
  */
 const UNRESOLVED = new Set([
-  // The current release names these units without defining them.
-  'units 2053-6887-5344-5a84: chaos-daemons.daemonic-charioteer',
-  'units 306-db45-d47c-f0e9: space-marines.fire-raptor-gunship',
-  'units 3082-c9fe-b2b6-2594: space-marines.fire-raptor-gunship',
-  'units 506c-80e8-14a1-616f: space-marines.fire-raptor-gunship',
-  'units 5a24-5d3b-949f-984c: space-marines.fire-raptor-gunship',
-  'units 6c3c-2a51-45a8-7dbf: aeldari-2.ghost-warrior',
-  'units 736e-8d31-9f86-88b3: chaos-daemons.daemonic-charioteer',
-  'units 921c-0798-f8ec-2975: chaos-daemons.daemonic-charioteer',
-  'units 9dd6-bcba-6ec8-330f: imperial-agents.martial-agent',
-  'units ad75-33ce-c532-c4b9: chaos-daemons.daemonic-charioteer',
-  'units b6b0-9449-1f70-6cfe: space-marines.bike-squad',
-  'units ba07-5f80-6b06-292c: chaos-daemons.immortal-champion',
-  'units c3d1-a63d-b122-55a2: necrons.hyperscientist',
-  'units d156-7d9b-583f-129e: imperial-agents.enthroned-agent',
-  'units d5c7-8476-f068-925d: chaos-daemons.daemonic-charioteer',
-  'units daec-96aa-c905-f9b0: chaos-daemons.immortal-champion',
-  'units e343-a706-337b-ed54: chaos-daemons.immortal-champion',
-  'units e87c-7137-de65-faeb: chaos-daemons.immortal-champion',
-  'units e8a9-2c26-4e69-98dd: chaos-daemons.immortal-champion',
-  'units f575-6924-86cd-8634: space-marines.fire-raptor-gunship',
   // legacy-profiles' identity retires these with no successor.
   'units legacy-profiles~35c-409a-cf8e-870a: space-marines.devastator-squad',
   'units legacy-profiles~453-8d3-1fbd-293e: space-marines.tactical-squad',
