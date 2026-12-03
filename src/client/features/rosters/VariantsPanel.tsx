@@ -201,7 +201,7 @@ export function CompareStrip({
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-info/10 px-3 py-1.5 text-xs text-dim"
     >
       {/* Offline the picker stays, so a list already read can still be chosen, beside a note that others need a connection. */}
-      {/* A long name is cut short in the picker and its list, which are as wide as the picker. */}
+      {/* A long name is cut short in the picker, and wraps in its open list, so every name can be read before it is chosen. */}
       <span className="flex min-w-0 items-center gap-2">
         <span className="shrink-0">Showing changes from</span>
         <Select items={choices} value={against} onValueChange={(value) => value && onAgainst(value)}>
@@ -211,7 +211,7 @@ export function CompareStrip({
           <SelectContent>
             {choices.map((choice) => (
               <SelectItem key={choice.value} value={choice.value} title={choice.label}>
-                <span className="min-w-0 truncate">{choice.label}</span>
+                <span className="min-w-0 wrap-anywhere">{choice.label}</span>
               </SelectItem>
             ))}
           </SelectContent>

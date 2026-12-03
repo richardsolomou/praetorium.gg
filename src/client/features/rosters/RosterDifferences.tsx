@@ -173,7 +173,16 @@ function Parts({ parts, className, slot }: { parts: readonly SummaryPart[]; clas
       {parts.map((part, at) => (
         // oxlint-disable-next-line react/no-array-index-key -- Two squads changed alike read the same, and the parts never reorder.
         <span key={at} className="chip max-w-full min-w-0">
-          <span className={cn('truncate in-focus-visible:whitespace-normal', TONE[part.tone])}>{part.text}</span>
+          <span className={cn('truncate in-focus-visible:whitespace-normal', TONE[part.tone])}>
+            {part.detail ? (
+              <>
+                <span className="in-focus-visible:hidden">{part.text}</span>
+                <span className="hidden in-focus-visible:inline">{part.detail}</span>
+              </>
+            ) : (
+              part.text
+            )}
+          </span>
         </span>
       ))}
     </span>

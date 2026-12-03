@@ -4,10 +4,11 @@ export type ChangeTone = 'added' | 'removed' | 'changed'
 
 /**
  * One part of a variant's summary: a setup change, which names no units, or a datasheet's units added, removed or changed,
- * with how many and which datasheet they are. `said` is the part in full words where its shown text leaves a word to its
- * colour.
+ * with how many and which datasheet they are, by name, as both the library and the editor know it. `said` is the part in
+ * full words where its shown text leaves a word to its colour, and `detail` what keyboard focus shows of a part whose text
+ * sums up several changes.
  */
-export type SummaryPart = { tone: ChangeTone; text: string; said?: string; units?: number; datasheet?: string }
+export type SummaryPart = { tone: ChangeTone; text: string; said?: string; detail?: string; units?: number; datasheet?: string }
 
 /**
  * Up to this many datasheets added, removed or changed are named; a variant that changes more is counted, so its summary fits

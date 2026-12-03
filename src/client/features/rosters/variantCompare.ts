@@ -30,7 +30,9 @@ const labelled = new WeakMap<readonly RosterVariant[], string[]>()
 export function variantLabels(group: readonly RosterVariant[]) {
   let labels = labelled.get(group)
   if (!labels) {
-    labels = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
+    const named = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
+    // A name two lists share also gives each one's place, so the picker never offers two lists alike.
+    labels = named.map((label, index) => (named.indexOf(label) === named.lastIndexOf(label) ? label : `${label} (${memberLabel(index)})`))
     labelled.set(group, labels)
   }
   return labels
@@ -153,9 +155,14 @@ export function summaryOf(comparison: Comparison, member: Member, base: Member):
   for (const { datasheet, name } of comparison.datasheets) {
     const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length
-    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added, datasheet })
+    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added, datasheet: name })
     if (removed.length)
-      parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`, units: removed.length, datasheet })
+      parts.push({
+        tone: 'removed',
+        text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`,
+        units: removed.length,
+        datasheet: name,
+      })
     // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line;
     // each unit's change is still said in full.
     const changed = units.flatMap((marked) => {
@@ -166,8 +173,15 @@ export function summaryOf(comparison: Comparison, member: Member, base: Member):
       return [`${name} ${text}`.trim()]
     })
     if (changed.length > 1)
-      parts.push({ tone: 'changed', text: `${name} ×${changed.length}`, said: changed.join(', '), units: changed.length, datasheet })
-    else if (changed.length) parts.push({ tone: 'changed', text: changed[0]!, units: 1, datasheet })
+      parts.push({
+        tone: 'changed',
+        text: `${name} ×${changed.length}`,
+        said: changed.join(', '),
+        detail: changed.join(', '),
+        units: changed.length,
+        datasheet: name,
+      })
+    else if (changed.length) parts.push({ tone: 'changed', text: changed[0]!, units: 1, datasheet: name })
   }
   return parts
 }

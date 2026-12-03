@@ -57,8 +57,9 @@ describe('what the panel says a list changes from the base', () => {
         tone: 'changed',
         text: 'Necron Warriors ×2',
         said: 'Necron Warriors 10 → 20 models, Necron Warriors 10 → 20 models',
+        detail: 'Necron Warriors 10 → 20 models, Necron Warriors 10 → 20 models',
         units: 2,
-        datasheet: ':warriors',
+        datasheet: 'Necron Warriors',
       },
     ])
   })
