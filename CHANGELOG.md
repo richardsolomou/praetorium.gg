@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.291.2 (2026-12-03)
+
+### Patch Changes
+
+- b6acd4b: [rosters] A saved list that never said which model carries a unit's icon or helix gauntlet now names the model it went on, so you can change it or keep it there.
+- 7fca0e9: [reference] Faction pages list only the faction's own matched-play datasheets, and allied units appear in the roster builder's allies section.
+- 63f11b5: [battles] An army whose rules version retired shows its roster as the list's text, and its faction without a link to pages that left with that version.
+- 4cbe9aa: [battles] A battle played on a rules version that has since retired still shows its armies' factions, Detachments and Stratagems as they were played.
+
 ## 0.291.1 (2026-12-03)
 
 ### Patch Changes
