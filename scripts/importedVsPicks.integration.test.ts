@@ -81,7 +81,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   it('comes in as a VS pick where a NewRecruit list names a Chaos Biker "Biker"', () => {
-    const file = [
+    const list = [
       '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
       '',
       'OTHER DATASHEETS',
@@ -101,7 +101,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       'Created with newrecruit.eu v35.79',
     ].join('\n')
     const bikers = 'chaos-space-marines.chaos-bikers'
-    const pick = importRosterFile({ file }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
     expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
   })
 
@@ -121,9 +121,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       '     ◦ 1x Plasma pistol',
       '  • 1x Chaos icon',
     ]
-    const file = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
     const chosen = 'chaos-space-marines.chosen'
-    const pick = importRosterFile({ file }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
     expect(pick?.carrierGuessed).toEqual({ item: `${chosen}.chaos-icon`, kind: `${chosen}.chosen-champion` })
   })
 
