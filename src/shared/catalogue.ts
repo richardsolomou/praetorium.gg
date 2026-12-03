@@ -2,6 +2,7 @@ import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, We
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
 import { combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { canonicalDetachmentName } from '../core/detachmentName'
@@ -873,6 +874,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   }
   // The lines this sheet adds for bearers, by id, with the model and the piece each stands for.
   const bearersOf = new Map<string, string>()
+  const savedOn = new Set<string>()
   // An ability named after one of the unit's models, as the Tempestor Prime's, annotates its profiles with that name, which reads as their owner.
   const modelNames = new Set(walkedProfiles.flatMap(({ profile }) => (profile.typeName === 'Unit' && profile.name ? [profile.name] : [])))
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
@@ -943,18 +945,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       return characteristicName && changed.value ? [{ name: characteristicName, ...changed }] : []
     })
     const baseValues = [...values, ...added]
-    const characteristicValues =
+    const saved =
       profileType === 'Unit'
-        ? withGrantedCharacteristics(
-            addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value, {
-              id: profile.id,
-              vs: vsLine,
-            }),
-            grantedCharacteristics,
-            changedName.value,
-            annotation,
-          )
+        ? addGrantedInvulnerableSave(baseValues, owner, grantedInvulnerableSaves, changedName.value, { id: profile.id, vs: vsLine })
         : baseValues
+    // The VS Data models a granted save landed on through the line standing for them, which then need no bearer save.
+    for (const source of saved.find((value) => value.name === 'InSv' && !baseValues.includes(value))?.modifiers ?? [])
+      for (const model of vsLine?.models ?? []) savedOn.add(`${source}\u0000${model}`)
+    const characteristicValues =
+      profileType === 'Unit' ? withGrantedCharacteristics(saved, grantedCharacteristics, changedName.value, annotation) : baseValues
     const displayedValues = weapon
       ? withShownWeaponChanges(
           addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities),
@@ -1002,7 +1001,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
     ),
-    bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
+    bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn),
     abilities: uniqueAbilities(
       withGrantsOverLinks(
         // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
@@ -1924,13 +1923,6 @@ const weaponNameKey = (name: string) =>
     .trim()
     .toLowerCase()
 
-/** A characteristic's printed value changed as VS Data defines, a set before an add; a value with no leading number is left. */
-function changedValue(value: string, change: { add?: number; set?: number }) {
-  const number = /^(-?\d+)(.*)$/.exec(value.trim())
-  if (!number) return value
-  return `${change.set ?? Number(number[1]) + (change.add ?? 0)}${number[2]}`
-}
-
 /**
  * A weapon profile's values with the changes `vsShownChanges` finds made: those for its type, its weapon and the
  * abilities it has, on a weapon every model carrying it takes them for, by their keywords and as bearers. A weapon no
@@ -1945,15 +1937,6 @@ function withShownWeaponChanges(
   const names = new Set(weapon.names.map(weaponNameKey))
   const weaponKeywords = () =>
     new Set(splitWeaponKeywords(current.find((value) => value.name === 'Keywords')?.value ?? '').map((keyword) => keyword.toLowerCase()))
-  const credit = (value: Datasheet['profiles'][number]['values'][number], changed: string, source: string) =>
-    changed === value.value
-      ? value
-      : {
-          ...value,
-          value: changed,
-          baseValue: value.baseValue ?? value.value,
-          modifiers: [...new Set([...(value.modifiers ?? []), source])],
-        }
   const changes = shown
     .flatMap((rule) => rule.weapons.map((change) => ({ rule, change })))
     .toSorted((one, other) => Number(one.change.characteristic?.set === undefined) - Number(other.change.characteristic?.set === undefined))
@@ -1970,12 +1953,14 @@ function withShownWeaponChanges(
     const { keyword, characteristic } = change
     if (keyword && !weaponKeywords().has(keyword.toLowerCase()))
       current = addGrantedWeaponAbilities(current, weapon.type, [{ keyword, source: rule.source, profileTypes: [weapon.type] }])
+    // Changed as the simulator changes a characteristic (`adjustedCharacteristic`): a roll's bonus, as D6+4 to D6+5, a
+    // skill within 2+ and 6+, and AP never above 0; a value it leaves alone stays uncredited.
     if (characteristic)
-      current = current.map((value) =>
-        datasheetCharacteristicKind(value.name) === characteristic.kind
-          ? credit(value, changedValue(value.value, characteristic), rule.source)
-          : value,
-      )
+      current = current.map((value) => {
+        if (datasheetCharacteristicKind(value.name) !== characteristic.kind) return value
+        const adjusted = adjustedCharacteristic(value, characteristic.add ?? 0, [rule.source], characteristic.set)
+        return adjusted.value === value.value ? value : adjusted
+      })
   }
   return current
 }
@@ -2233,13 +2218,17 @@ function definitionsInSelections(
 function bearerSavesOf(
   saves: readonly GrantedInvulnerableSave[],
   profiles: readonly Datasheet['profiles'][number][],
+  /** Each save's source and VS Data model it landed on through a line standing for that model (`addGrantedInvulnerableSave`). */
+  savedOn: ReadonlySet<string>,
 ): NonNullable<Datasheet['bearerSaves']> {
   const named = (model: string) =>
     profiles.some((profile) => profile.type === 'Unit' && plainQuotes(profile.name).toLowerCase() === plainQuotes(model).toLowerCase())
-  // A model whose every one bears it holds it on its own line, found by name or by its VS Data ID (`modelIds`).
-  return saves.flatMap(({ value, source, bearers, modelIds }) =>
+  // A model whose every one bears it holds it on its own line, named for it or found by its VS Data ID where the save
+  // landed there; a line every model shares never takes a lone bearer's save, which stays listed for its model.
+  return saves.flatMap(({ value, source, bearers }) =>
     (bearers ?? []).flatMap((group) =>
-      group.bearers === group.models && (named(group.model) || (group.modelId !== undefined && modelIds?.includes(group.modelId)))
+      group.bearers === group.models &&
+      (named(group.model) || (group.modelId !== undefined && savedOn.has(`${source}\u0000${group.modelId}`)))
         ? []
         : [{ model: group.model, bearers: group.bearers, value, source }],
     ),
@@ -2254,7 +2243,10 @@ export function addGrantedInvulnerableSave(
   /** The profile, and the VS Data line it takes (`vsStatLineModelsOf`): the models it stands for, and whether it prints a save. */
   line?: { id: string; vs: { models: readonly string[] | null; saved: boolean } | null },
 ) {
-  if (values.some((value) => value.name === 'InSv')) return values
+  const printed = values.find((value) => value.name === 'InSv')
+  // A line keeps the save it prints, but for a VS pick's, which takes a better one its wargear grants (a Wazbom
+  // Blastajet's Force Field over its own), as the catalogue's modifiers once set it.
+  if (printed && !line?.vs) return values
   const models = line?.vs?.models
   // A line takes a save by the VS Data models it stands for where it names them, as a Wraithknight with Ghostglaive's
   // line is VS Data's model of another name; else by the model it is named for. VS Data writes a typographic apostrophe
@@ -2271,6 +2263,13 @@ export function addGrantedInvulnerableSave(
       candidate.models?.some((name) => plainQuotes(name).toLowerCase() === plainQuotes(model).toLowerCase()),
   )
   if (!save) return values
+  if (printed) {
+    const roll = (value: string) => Number(/^(\d)\+$/.exec(value.trim())?.[1] ?? Number.NaN)
+    if (isWrittenInvulnerableSave(save.source) || !(roll(save.value) < roll(printed.value))) return values
+    return values.map((value) =>
+      value === printed ? { ...value, value: save.value, baseValue: printed.value, modifiers: [save.source] } : value,
+    )
+  }
   // A model's own written save is its characteristic, not one the roster grants, so VS Data's typed save may stand for it.
   if (isWrittenInvulnerableSave(save.source)) return withInvulnerableColumn(values, { name: 'InSv', value: save.value })
   return withInvulnerableColumn(values, { name: 'InSv', value: save.value, baseValue: '', modifiers: [save.source] })
