@@ -26,9 +26,9 @@ export const isVsNative = (loaded: VsLoaded, unit: string) =>
  */
 const UNOFFERED = new Map(Object.entries(unoffered as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 
-/** Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list. */
+/** Whether the current rules version, which `loaded` reads, leaves a VS Data unit out of the picker and out of every saved list. */
 export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
-  Boolean(unit && loaded.vsRoster?.rulesVersion && UNOFFERED.get(loaded.vsRoster.rulesVersion)?.has(unit))
+  Boolean(unit && loaded.vs && UNOFFERED.get(loaded.vs.rulesVersion)?.has(unit))
 
 /**
  * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). Only what offers units to a list reads
@@ -36,7 +36,7 @@ export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
  * still builds and counts it until the player replaces it.
  */
 export const isOfferedToLists = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
-  !isVsUnoffered(loaded, vsUnitIdOf(loaded, catalogueId, entryId))
+  !isVsUnoffered(loaded, loaded.vs?.saved.unit(catalogueId, entryId))
 
 /**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS

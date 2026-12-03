@@ -4,6 +4,7 @@ import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import type { PriceInput } from '../contracts/schemas'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { points, shelfOf } from './catalogue.fixtures'
@@ -45,6 +46,7 @@ const loaded = {
     ],
   }),
   vsRoster,
+  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
 }
 const listed = pickerUnitsFor(loaded, null, 'cat', '').map(({ id }) => id)
 

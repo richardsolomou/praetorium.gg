@@ -9,14 +9,33 @@ import { mfmOptionAdjustment, mfmUnitFor, unitPointAdjustment, vsDataUnitPoints 
 import { vsDetachmentPriced } from './vsDataPoints'
 import { vsDefinitionsOf, vsPickPrices, vsUnitIdOf } from './vsDataBuild'
 import { vsFirstPickOf } from './vsDataPicks'
+import type { VsLoaded } from './vsLoaded'
 import { vsBuiltUnit } from '../core/vsDataBuild'
 
 export const isMatchedPlayDatasheet = (index: CatalogueIndex, entry: Definition) => isOfferedDatasheet(index, entry, false)
 
-/** Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them. */
-export function isOfferedDatasheet(index: CatalogueIndex, entry: Definition, nonMatchedPlay: boolean) {
+/**
+ * Whether a book's datasheet is a Legends or Crucible copy, which matched-play lists leave out: by the current rules
+ * version's VS Data record wherever it places the datasheet, else by the suffix the community data names it with.
+ */
+export function isNonMatchedPlayIn(loaded: VsLoaded, catalogueId: string, entryId: string, name: string) {
+  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
+  const record = unit ? loaded.vs?.definitions.get('unit', unit) : undefined
+  if (!record) return isNonMatchedPlayName(name)
+  return Boolean(record.data.legends || record.data.crucible)
+}
+
+/**
+ * Whether a roster may take the datasheet, counting Legends and Crucible ones only when `nonMatchedPlay` asks for them;
+ * `marked` says whether it is one, as `isNonMatchedPlayIn` reads it, and defaults to its name's suffix.
+ */
+export function isOfferedDatasheet(
+  index: CatalogueIndex,
+  entry: Definition,
+  nonMatchedPlay: boolean,
+  marked = isNonMatchedPlayName(nameOf(entry, index.definitions)),
+) {
   const target = targetOf(entry, index.definitions)
-  const marked = isNonMatchedPlayName(nameOf(entry, index.definitions))
   if (entry.hidden || target.hidden || (marked && !nonMatchedPlay)) return false
   if ([...(entry.categoryLinks ?? []), ...(target.categoryLinks ?? [])].some((link) => link.primary && link.name === 'Reference'))
     return false

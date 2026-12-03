@@ -11,7 +11,7 @@ import {
   rosterAllowance,
 } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
-import { isNonMatchedPlayName, nonMatchedPlayKind } from '../core/name'
+import { nonMatchedPlayKind } from '../core/name'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
 import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
@@ -25,7 +25,7 @@ import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, 
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { isOfferedDatasheet, listPriceOf, rosterPrices, seedListPrice } from './catalogueUnit'
+import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
 /** Derived from one immutable catalogue snapshot. Search filters this list in memory. */
@@ -171,14 +171,16 @@ export function listedDatasheets(
   const offer = vsDataOffer(loaded, catalogueId)
   return [...datasheetsOf(loaded.index, catalogueId)].flatMap((id) => {
     const entry = loaded.index.definitions.get(id)
-    if (!entry || offer?.refused.has(id) || !isOfferedDatasheet(loaded.index, entry, nonMatchedPlay)) return []
+    if (!entry || offer?.refused.has(id)) return []
     const name = nameOf(entry, loaded.index.definitions)
+    const marked = isNonMatchedPlayIn(loaded, catalogueId, id, name)
+    if (!isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)) return []
     // Legends and Crucible datasheets stay listed: no Game Datacards export prints their cards.
-    if (included && !isNonMatchedPlayName(name) && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
+    if (included && !marked && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
     // Unaligned Forces is the shared shelf for Legends fortifications and
     // mission-only battlefield assets. A few assets (including Sentry Gun) lack
     // the suffix even though they are not matched-play roster choices.
-    if (allied?.get(id)?.name === 'Unaligned Forces' && !isNonMatchedPlayName(name)) return []
+    if (allied?.get(id)?.name === 'Unaligned Forces' && !marked) return []
     return [{ id, entry, name }]
   })
 }
