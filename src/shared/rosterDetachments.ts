@@ -1,12 +1,18 @@
 import type { EvaluationError, Selection } from '../core/evaluate'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDataBook } from './vsDataLegality'
+import { offeredDetachmentIds } from './vsDataOffers'
 import { keywordName } from '../core/text'
 
+/**
+ * The Detachments a list holds that its book offers, which is all a list buys: one the offer leaves out, as a Titan army
+ * holding a Chaos Daemons Detachment, stays stored for the player to remove, as one the catalogue no longer has does.
+ */
 export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   const detachment = loaded.detachments.get(catalogueId)
+  const offered = offeredDetachmentIds(loaded, catalogueId)
   const chosen = detachmentIds.flatMap((id) => {
-    const option = detachment?.options.find((candidate) => candidate.id === id)
+    const option = offered.has(id) ? detachment?.options.find((candidate) => candidate.id === id) : undefined
     return option ? [option] : []
   })
   const selections: Selection[] = chosen.flatMap((option, index) =>
