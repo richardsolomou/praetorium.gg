@@ -480,6 +480,7 @@ export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer av
 function savedDatasheetName(
   loaded: LoadedCatalogue,
   names: ImportNames['datasheetNames'] | undefined,
+  catalogueId: string,
   entryId: string,
   rulesVersion: string | undefined,
 ) {
@@ -492,7 +493,14 @@ function savedDatasheetName(
   const named = new Set(
     [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
   )
-  return named.size === 1 ? [...named][0]! : RETIRED_DATASHEET_NAME
+  if (named.size === 1) return [...named][0]!
+  // A datasheet VS Data still defines, saved as a pick it can't build, as one never translated, is named as VS Data names
+  // its unit rather than as retired: in the rules version the pick was saved in where the host holds it, as pricing reads
+  // such a pick there, else in the list's.
+  const release = (rulesVersion && savedVersionOf(loaded, rulesVersion)) || loaded
+  const unit = vsUnitIdOf(release, catalogueId, entryId)
+  const defined = unit && vsDefinitionsOf(release)?.get('unit', unit)
+  return defined ? vsUnitName(defined) : RETIRED_DATASHEET_NAME
 }
 
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
@@ -521,7 +529,7 @@ function savedSelectionErrors(
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
-      const entryName = savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion)
+      const entryName = savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
       const said = missing.get(JSON.stringify([saved.entryId, entryName]))
       if (said) {
         said.picks.push(key)
