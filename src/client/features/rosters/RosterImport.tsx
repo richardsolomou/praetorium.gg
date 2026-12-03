@@ -502,7 +502,7 @@ export function RosterImport({
                       setRefusal(refuseRosterFile(format, 'file'))
                     }}
                     placeholder={PASTE_EXAMPLES}
-                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto bg-sunken px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]! dark:bg-sunken"
+                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]!"
                     disabled={working}
                     maxLength={200_000}
                   />

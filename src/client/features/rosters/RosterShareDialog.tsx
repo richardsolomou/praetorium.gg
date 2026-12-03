@@ -124,7 +124,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
                   aria-label="Roster link"
                   value={share.link}
                   onFocus={(event) => event.currentTarget.select()}
-                  className="h-9 min-w-0 truncate rounded-lg border border-edge bg-sunken px-3 font-mono text-xs text-dim data-[private]:text-faint"
+                  className="h-9 min-w-0 truncate rounded-lg border border-input bg-input/30 px-3 font-mono text-xs text-dim data-[private]:text-faint"
                   data-private={isPrivate || undefined}
                 />
                 <Button className="h-9 sm:justify-self-start" disabled={!share.link || share.copying || pending} onClick={share.onCopy}>

@@ -136,7 +136,7 @@ export function SearchableSelect({
         aria-label={ariaLabel}
         aria-busy={loading}
         className={cn(
-          'flex h-8 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-input bg-transparent px-2.5 text-sm font-normal text-bone outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-placeholder:text-muted-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
+          'flex h-8 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-input bg-input/30 px-2.5 text-sm font-normal text-bone outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-input/50 data-placeholder:text-muted-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
           trigger || loading ? '[&>svg:last-child]:hidden' : undefined,
           className,
         )}
