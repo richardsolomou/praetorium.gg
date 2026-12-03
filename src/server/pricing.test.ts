@@ -2635,18 +2635,22 @@ describe('an option price a catalogue pick shows on the current rules version', 
         'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
         'host.guardians': record('Guardians', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
         'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
+        'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
+        'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
         'ally.priest': record('Priest', { faction: 'ally', keywords: ['CHARACTER'], sizes: [1] }),
       },
       model: {
         'host.retinue.hunter': record('Hunter', { unit: 'host.retinue', min: 3, max: 6, wargear: {} }),
         'host.retinue.hound': record('Hound', { unit: 'host.retinue', min: 0, max: 3, wargear: {} }),
         'host.guardians.guardian': record('Guardian', { unit: 'host.guardians', min: 2, max: 3, wargear: {} }),
+        'host.wardens.warden': record('Warden', { unit: 'host.wardens', min: 2, max: 3, wargear: {} }),
       },
       wargear: {
         'host.captain.relic': record('Relic', {}),
         'host.priest.melta': record('Melta', {}),
         'host.priest.plasma': record('Plasma', {}),
         'host.tank.lascannon': record('Lascannon', {}),
+        'host.lord.blade': record("Overlord's blade", {}),
         'ally.priest.melta': record('Melta', {}),
       },
     },
@@ -2693,6 +2697,25 @@ describe('an option price a catalogue pick shows on the current rules version', 
                 name: 'Tank',
                 tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 160 }] }],
                 wargear: [{ item: 'host.tank.lascannon', points: 5 }],
+              },
+              {
+                id: 'host.wardens',
+                name: 'Wardens',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 2, points: unsettled },
+                      { models: 3, points: 195 },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'host.lord',
+                name: 'Lord',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }],
+                wargear: [{ item: 'host.lord.blade', points: 10 }],
               },
               {
                 id: 'host.guardians',
@@ -2749,6 +2772,8 @@ describe('an option price a catalogue pick shows on the current rules version', 
       'ally/priest': 'ally.priest',
       guardians: 'host.guardians',
       tank: 'host.tank',
+      wardens: 'host.wardens',
+      lord: 'host.lord',
     },
     enhancements: {
       'host.guard/banner': 'host.guard.banner',
@@ -2763,6 +2788,8 @@ describe('an option price a catalogue pick shows on the current rules version', 
     priest: 'Priest',
     guardians: 'Guardians',
     tank: 'Tank',
+    wardens: 'Wardens',
+    lord: 'Lord',
     banner: 'Banner',
     'retinue-banner': 'Banner',
     'wall-banner': 'Banner',
@@ -2774,6 +2801,40 @@ describe('an option price a catalogue pick shows on the current rules version', 
     name: 'Enhancements',
     constraints: [{ id: `${id}-max`, field: 'selections', scope: 'self', type: 'max' as const, value: 1 }],
     selectionEntries: options.map(([option, name]) => ({ id: option, name, type: 'upgrade' as const, costs: pointsCost(15) })),
+  })
+  /** A unit whose size is a choice of composition, each holding its models, as the Allarus Custodians' is. */
+  const composed = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    selectionEntryGroups: [
+      {
+        id: `${id}-composition`,
+        name: 'Unit Composition',
+        defaultSelectionEntryId: `${id}-2`,
+        constraints: [
+          { id: `${id}-composition-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+          { id: `${id}-composition-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+        ],
+        selectionEntries: [2, 3].map((models) => ({
+          id: `${id}-${models}`,
+          name: `${models} models`,
+          type: 'upgrade' as const,
+          costs: pointsCost(models * 130),
+          selectionEntries: [
+            {
+              id: `${id}-${models}-model`,
+              name: name.slice(0, -1),
+              type: 'model' as const,
+              constraints: [
+                { id: `${id}-${models}-min`, type: 'min' as const, value: models, field: 'selections', scope: 'parent' },
+                { id: `${id}-${models}-max`, type: 'max' as const, value: models, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+        })),
+      },
+    ],
   })
   const loaded = {
     ...bookOf({
@@ -2845,37 +2906,43 @@ describe('an option price a catalogue pick shows on the current rules version', 
             },
           ],
         },
+        composed('guardians', 'Guardians'),
+        // VS Data hasn't settled the price of its two-model size.
+        composed('wardens', 'Wardens'),
         {
-          // Its size is a choice of composition, each holding its models, as the Allarus Custodians' is.
-          id: 'guardians',
-          name: 'Guardians',
-          type: 'unit',
+          // Its blade is a described weapon that holds a resurrection orb, which VS Data doesn't price.
+          id: 'lord',
+          name: 'Lord',
+          type: 'model',
+          costs: pointsCost(90),
           selectionEntryGroups: [
             {
-              id: 'guardians-composition',
-              name: 'Unit Composition',
-              defaultSelectionEntryId: 'guardians-2',
+              id: 'lord-weapon',
+              name: 'Weapon',
+              defaultSelectionEntryId: 'lord-staff',
               constraints: [
-                { id: 'composition-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
-                { id: 'composition-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'lord-weapon-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'lord-weapon-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
               ],
-              selectionEntries: [2, 3].map((models) => ({
-                id: `guardians-${models}`,
-                name: `${models} models`,
-                type: 'upgrade' as const,
-                costs: pointsCost(models * 130),
-                selectionEntries: [
-                  {
-                    id: `guardians-${models}-guardian`,
-                    name: 'Guardian',
-                    type: 'model' as const,
-                    constraints: [
-                      { id: `guardians-${models}-min`, type: 'min' as const, value: models, field: 'selections', scope: 'parent' },
-                      { id: `guardians-${models}-max`, type: 'max' as const, value: models, field: 'selections', scope: 'parent' },
-                    ],
-                  },
-                ],
-              })),
+              selectionEntries: [
+                { id: 'lord-staff', name: 'Staff', type: 'upgrade', costs: pointsCost(0) },
+                {
+                  id: 'lord-blade',
+                  name: "Overlord's blade",
+                  type: 'upgrade',
+                  costs: pointsCost(0),
+                  profiles: [{ id: 'lord-blade-profile', name: "Overlord's blade", typeName: 'Melee Weapons' }],
+                  selectionEntries: [
+                    {
+                      id: 'lord-orb',
+                      name: 'Resurrection orb',
+                      type: 'upgrade',
+                      costs: pointsCost(0),
+                      constraints: [{ id: 'lord-orb-min', type: 'min', value: 1, field: 'selections', scope: 'parent' }],
+                    },
+                  ],
+                },
+              ],
             },
           ],
         },
@@ -2945,15 +3012,45 @@ describe('an option price a catalogue pick shows on the current rules version', 
     expect(shownAndCharged([], { entryId: 'priest' }, 'priest-arms', option)).toEqual({ shown: 0, charged: 0 })
   })
 
-  it('shows a size option at the difference between its size’s cost row and the size it replaces', () => {
-    expect(shownAndCharged([], { entryId: 'guardians' }, 'guardians-composition', 'guardians-3')).toEqual({ shown: 65, charged: 65 })
+  const shownOn = (pick: RosterPick, choice: string, option: string) =>
+    priced([], pick)
+      ?.choices.find((candidate) => candidate.key === choice)
+      ?.options.find((candidate) => candidate.id === option)?.points
+
+  it('shows a size option at what choosing it moves the charge from the size the pick is saved at', () => {
+    const saved = { entryId: 'guardians', models: 2 }
+    expect({
+      shown: shownOn(saved, 'guardians-composition', 'guardians-3'),
+      charged:
+        (priced([], { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-3' } })?.points ?? 0) -
+        (priced([], saved)?.points ?? 0),
+    }).toEqual({ shown: 65, charged: 65 })
+  })
+
+  it('shows a smaller size at nothing though it lowers the charge, the builder showing no negative price', () => {
+    const larger = { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-3' } }
+    expect({
+      shown: shownOn(larger, 'guardians-composition', 'guardians-2'),
+      lowered:
+        (priced([], { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-2' } })?.points ?? 0) -
+        (priced([], larger)?.points ?? 0),
+    }).toEqual({ shown: 0, lowered: -65 })
+  })
+
+  it('shows a size VS Data has not priced at nothing, not the catalogue’s price', () => {
+    expect(shownOn({ entryId: 'wardens', choices: { 'wardens-composition': 'wardens-3' } }, 'wardens-composition', 'wardens-2')).toBe(0)
   })
 
   it('shows an option that only lowers the charge at nothing, the builder showing no negative price', () => {
-    const tank = priced([], { entryId: 'tank', choices: { 'tank-sponson': 'tank-bolter' } })
-    expect(
-      tank?.choices.find((choice) => choice.key === 'tank-sponson')?.options.find((option) => option.id === 'tank-bolter')?.points,
-    ).toBe(0)
+    const bolter = { entryId: 'tank', choices: { 'tank-sponson': 'tank-bolter' } }
+    expect({
+      shown: shownOn(bolter, 'tank-sponson', 'tank-bolter'),
+      lowered: (priced([], bolter)?.points ?? 0) - (priced([], { entryId: 'tank' })?.points ?? 0),
+    }).toEqual({ shown: 0, lowered: -5 })
+  })
+
+  it('shows a weapon holding an item VS Data does not price at its own price, as it is charged', () => {
+    expect(shownAndCharged([], { entryId: 'lord' }, 'lord-weapon', 'lord-blade')).toEqual({ shown: 10, charged: 10 })
   })
 
   it('shows a later copy’s item at what it adds to that copy’s charge', () => {
