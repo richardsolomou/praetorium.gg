@@ -401,3 +401,13 @@ it('keeps the moment a rule names over those its moves imply', () => {
     }).reminder,
   ).toEqual({ timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] })
 })
+
+it('holds back a Battle-shock test or clear that names no trigger, or more than one', () => {
+  expect(
+    [
+      { tests: [{ to: 'engaged' }] },
+      { tests: [{ to: 'within', withinInches: 6, battleShockStep: 'own', after: 'shooting' }] },
+      { clears: [{ to: 'unit' }] },
+    ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
+  ).toEqual([undefined, undefined, undefined])
+})

@@ -102,4 +102,13 @@ describe('mission action reminders', () => {
       )
     expect([due('command'), due('shooting')]).toEqual([[[{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }]], []])
   })
+
+  it('leaves out an action its pack starts in the opponent’s turn, which the active player cannot start', () => {
+    const theirs = new Map([
+      ['card', { actions: [{ ...action('Intercept'), starts: { phase: 'shooting' as const, turn: 'opponent' as const } }] }],
+    ])
+    expect(
+      missionActionReminders({ primaryCard: { key: 'card', name: 'Card' }, secondaries: [] }, (key) => theirs.get(key), 1, 'shooting'),
+    ).toEqual([])
+  })
 })
