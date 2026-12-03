@@ -116,6 +116,12 @@ export const BattleResults = __t.object('BattleResults', {
 })
 export type BattleResults = __Infer<typeof BattleResults>
 
+export const BattleRuleSignal = __t.object('BattleRuleSignal', {
+  battleId: __t.string(),
+  frozen: __t.u32(),
+})
+export type BattleRuleSignal = __Infer<typeof BattleRuleSignal>
+
 export const BattleSignal = __t.object('BattleSignal', {
   battleId: __t.string(),
   seq: __t.u32(),
@@ -413,6 +419,9 @@ export type MyAdminSignal = __Infer<typeof MyAdminSignal>
 
 export const MyAdminSignals = __t.object('MyAdminSignals', {})
 export type MyAdminSignals = __Infer<typeof MyAdminSignals>
+
+export const MyBattleRuleSignals = __t.object('MyBattleRuleSignals', {})
+export type MyBattleRuleSignals = __Infer<typeof MyBattleRuleSignals>
 
 export const MyBattleSignals = __t.object('MyBattleSignals', {})
 export type MyBattleSignals = __Infer<typeof MyBattleSignals>

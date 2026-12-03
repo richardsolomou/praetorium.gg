@@ -56,6 +56,7 @@ import * as FavouriteDatasheetsByUserProcedure from '../favourite_datasheets_by_
 import * as FavouriteDetachmentsByUserProcedure from '../favourite_detachments_by_user_procedure'
 import * as FavouriteFactionsByUserProcedure from '../favourite_factions_by_user_procedure'
 import * as FinishStandingsRefreshProcedure from '../finish_standings_refresh_procedure'
+import * as FreezeArmyRulesProcedure from '../freeze_army_rules_procedure'
 import * as FriendInviteByInviterProcedure from '../friend_invite_by_inviter_procedure'
 import * as FriendInviteByTokenProcedure from '../friend_invite_by_token_procedure'
 import * as FriendSealedEventRostersProcedure from '../friend_sealed_event_rosters_procedure'
@@ -253,6 +254,8 @@ export type FavouriteFactionsByUserArgs = __Infer<typeof FavouriteFactionsByUser
 export type FavouriteFactionsByUserResult = __Infer<typeof FavouriteFactionsByUserProcedure.returnType>
 export type FinishStandingsRefreshArgs = __Infer<typeof FinishStandingsRefreshProcedure.params>
 export type FinishStandingsRefreshResult = __Infer<typeof FinishStandingsRefreshProcedure.returnType>
+export type FreezeArmyRulesArgs = __Infer<typeof FreezeArmyRulesProcedure.params>
+export type FreezeArmyRulesResult = __Infer<typeof FreezeArmyRulesProcedure.returnType>
 export type FriendInviteByInviterArgs = __Infer<typeof FriendInviteByInviterProcedure.params>
 export type FriendInviteByInviterResult = __Infer<typeof FriendInviteByInviterProcedure.returnType>
 export type FriendInviteByTokenArgs = __Infer<typeof FriendInviteByTokenProcedure.params>

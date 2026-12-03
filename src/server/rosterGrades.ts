@@ -7,6 +7,7 @@ import { combatCalculationPool } from './combatCalculationPool'
 import { namedCombatant } from './combatTools'
 import { memoUntilSnapshotChanges } from './snapshotMemo'
 import { withServerSpan } from './serverTelemetry'
+import { untilAborted } from '../lib/untilAborted'
 
 // The pool refuses work beyond 64 pending calculations and shares two workers with the simulator, so grading asks a few at a time.
 const BATCH = 4
@@ -15,6 +16,12 @@ const BATCH = 4
 const references = (limit: number) =>
   gradeReferences(limit, (key, unit) => memoUntilSnapshotChanges('roster-grade-reference', key, () => referenceUnit(unit, namedCombatant)))
 
+/**
+ * Builds the reference units every grade measures against, which takes seconds once per snapshot, so a replica takes
+ * traffic with them built. The units are shared between battle sizes, and a Strike Force list measures against all of them.
+ */
+export const warmGradeReferences = () => references(2000)
+
 /** The grades for a roster's current picks, from the exact simulator at full strength with passive rules only. */
 export async function calculateRosterGrades(data: PriceInput, signal: AbortSignal, { attachedShares = false } = {}) {
   const instance = app()
@@ -22,25 +29,33 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   if (!loaded) throw new Error('This roster’s army data is unavailable.')
   const referenceUnits = await references(data.limit)
   const price = calculateRosterPrice(data, loaded, rules)
-  const units = await withServerSpan('roster_grades.measure', () =>
-    measureRosterUnits({
-      loaded,
-      rules,
-      data,
-      references: referenceUnits,
-      price,
-      attachedShares,
-      // A busy or failed calculation service fails the whole request, so the reader can retry rather than read a gap.
-      calculate: async (requests) => {
-        const answers = []
-        for (let start = 0; start < requests.length; start += BATCH)
-          answers.push(
-            ...(await Promise.all(requests.slice(start, start + BATCH).map((request) => combatCalculationPool.calculate(request, signal)))),
-          )
-        return answers
-      },
-    }),
+  // Agents grade the same list again after each small change, and its measures depend only on the list and the snapshot.
+  // Callers share one measurement, so it runs to the pool's own timeouts rather than to whichever caller started it.
+  const shared = new AbortController().signal
+  const measured = memoUntilSnapshotChanges('roster-grades', { data, attachedShares }, () =>
+    withServerSpan('roster_grades.measure', () =>
+      measureRosterUnits({
+        loaded,
+        rules,
+        data,
+        references: referenceUnits,
+        price,
+        attachedShares,
+        // A busy or failed calculation service fails the whole request, so the reader can retry rather than read a gap.
+        calculate: async (requests) => {
+          const answers = []
+          for (let start = 0; start < requests.length; start += BATCH)
+            answers.push(
+              ...(await Promise.all(
+                requests.slice(start, start + BATCH).map((request) => combatCalculationPool.calculate(request, shared)),
+              )),
+            )
+          return answers
+        },
+      }),
+    ),
   )
+  const units = await untilAborted(measured, signal)
   // An older rules version's catalogue is the same book behind a prefix.
   const book =
     loaded.index.catalogues.get(data.catalogueId) ?? loaded.index.catalogues.get(data.catalogueId.slice(data.catalogueId.indexOf('~') + 1))

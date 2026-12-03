@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '../../../core/battle'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
+import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
@@ -28,9 +29,11 @@ export function BattleRosterSnapshot({
   simulatorSource?: SimulatorRosterSource
 }) {
   const built = roster.built
-  const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) })
-  const battleSizes = useBattleSizes(built?.catalogueId)
-  const faction = factionResult.data
+  const frozen = roster.frozenRules
+  const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
+  const servedSizes = useBattleSizes(built?.catalogueId)
+  const battleSizes = frozen?.faction.battleSizes ?? servedSizes
+  const faction = frozen ? { ...frozenFaction(frozen), edition: built?.edition ?? null } : factionResult.data
   const reading = rosterReading(roster)
   usePrintWhenReady(Boolean(print) && reading.kind === 'text')
 
@@ -53,7 +56,7 @@ export function BattleRosterSnapshot({
             visibility: 'private',
             source: 'editable',
           }}
-          initialFaction={faction}
+          initialFaction={factionResult.data}
           snapshotEdition={built.edition ?? null}
           editable={false}
           resolvePersistedRoster={false}
@@ -72,6 +75,7 @@ export function BattleRosterSnapshot({
         <RosterHeader
           name={roster.name}
           faction={faction}
+          factionLinked={!frozen}
           edition={built?.edition ?? null}
           factionLoading={Boolean(built) && factionResult.isLoading}
           points={built ? pointsSpent(built) : undefined}
@@ -103,7 +107,8 @@ type Built = BuiltRoster
  */
 export function rosterReading(roster: Roster): { kind: 'text' } | { kind: 'roster'; frozen: FrozenRoster } {
   const built = roster.built
-  if (!built) return { kind: 'text' }
+  // The builder reads a list's units through its catalogue, which a frozen army's retired rules version no longer has.
+  if (!built || roster.frozenRules) return { kind: 'text' }
   if (!built.units.some((unit) => unit.group !== undefined)) return { kind: 'text' }
   return {
     kind: 'roster',

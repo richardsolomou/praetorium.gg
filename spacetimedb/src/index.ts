@@ -96,7 +96,14 @@ import {
   matchesSealedRoster,
   requiredSealedEventRosterLimit,
 } from '../../src/core/sealedEvent'
-import { clockLimitMinutes, commandSchema, parseRosterSnapshot, rosterPickSchema, rosterSnapshotOrNull } from '../../src/core/commands'
+import {
+  clockLimitMinutes,
+  commandSchema,
+  frozenArmyRulesSchema,
+  parseRosterSnapshot,
+  rosterPickSchema,
+  rosterSnapshotOrNull,
+} from '../../src/core/commands'
 import { SWISS_ROUNDS_MAX, swissResultLocked } from '../../src/core/swiss'
 import {
   SQUAD_NAME_MAX_LENGTH,
@@ -1217,6 +1224,26 @@ export const myScoringDraftSignals = spacetime.view(
       let updatedAt = 0n
       for (const draft of ctx.db.scoringDrafts.battleId.filter(battleId)) if (draft.updatedAt > updatedAt) updatedAt = draft.updatedAt
       return [{ battleId, updatedAt }]
+    })
+  },
+)
+
+/**
+ * How many of each watched battle's armies are frozen. A view of its own, as `my_scoring_draft_signals` is: a freeze
+ * rewrites a stored army in place and adds no command, so `my_battle_signals` never moves for it.
+ */
+export const myBattleRuleSignals = spacetime.view(
+  { name: 'my_battle_rule_signals', public: true },
+  t.array(t.row('BattleRuleSignal', { battleId: t.string().primaryKey(), frozen: t.u32() })),
+  (ctx) => {
+    const session = viewerSession(ctx)
+    if (!session) return []
+    return Array.from(ctx.db.watchedBattles.subject.filter(session.subject)).flatMap(({ battleId }) => {
+      if (!ctx.db.battleUsers.key.find(JSON.stringify([battleId, session.userId]))) return []
+      let frozen = 0
+      // Only a key is written with bare quotes, and only the operator's freeze writes this one.
+      for (const command of ctx.db.commands.battleId.filter(battleId)) if (command.body.includes('"frozenRules":')) frozen++
+      return [{ battleId, frozen }]
     })
   },
 )
@@ -2929,6 +2956,31 @@ export const migrateProductData = spacetime.procedure({ table: t.string(), keys:
     }
     return productJson({ changed })
   }),
+)
+
+/**
+ * Keeps on an army fielded on a retiring rules version what its battle reads of that version, before its catalogue
+ * goes. Only `freezeBattleRules.ts` sends it, once per army, and an army already frozen keeps what it has.
+ */
+export const freezeArmyRules = spacetime.procedure(
+  { battleId: t.string(), seq: t.u32(), frozenRules: t.string() },
+  t.string(),
+  (ctx, input) =>
+    operatorTx(ctx, (tx) => {
+      const row = tx.db.commands.key.find(JSON.stringify([input.battleId, input.seq]))
+      if (!row) throw new SenderError('No such battle command')
+      const body = JSON.parse(row.body) as { kind?: unknown; roster?: { frozenRules?: unknown } }
+      if (body.kind !== 'attach-roster' || !body.roster) throw new SenderError('Only a fielded army is frozen')
+      if (body.roster.frozenRules) return productJson({ changed: false })
+      const frozenRules = decodePayload(frozenArmyRulesSchema, input.frozenRules, 'Invalid frozen rules')
+      const frozen = { ...body, roster: { ...body.roster, frozenRules } }
+      // A stored command the schema refuses drops out of its battle's log, so one that would is never written.
+      if (!commandSchema.safeParse(frozen).success) throw new SenderError('Frozen army does not fit its battle')
+      tx.db.commands.key.update({ ...row, body: JSON.stringify(frozen) })
+      touchBattleSeats(tx, input.battleId)
+      touchBattle(tx, input.battleId)
+      return productJson({ changed: true })
+    }),
 )
 
 const rosterInput = z

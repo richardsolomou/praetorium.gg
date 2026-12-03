@@ -12,7 +12,7 @@ import { wargearKey } from '../../../../core/wargearNames'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
-import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSummary } from '../../../components/DatasheetProfiles'
+import { UnitProfile, type WeaponMark, WeaponProfiles, WeaponSlotLabel, WeaponSummary } from '../../../components/DatasheetProfiles'
 import {
   BANDS,
   bandOf,
@@ -81,6 +81,8 @@ type Props = {
   battleChoices?: string
   /** What a battle's survivors still carry, so wargear nobody standing holds reads as gone. */
   standing?: StandingWargear
+  /** Whether a read loadout says the places its weapons were taken for; a battle's, counting survivors, does not. */
+  slotLabels?: boolean
 }
 
 /**
@@ -116,6 +118,7 @@ export function Loadout({
   footer,
   battleChoices,
   standing,
+  slotLabels = true,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -198,7 +201,7 @@ export function Loadout({
   const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
 
-  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles)
+  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
   const mark: WeaponMark | undefined = standing
     ? (profiles) => {
         const carries = (piece: string) => profilesCarry(profiles, piece)
@@ -317,10 +320,12 @@ export function Loadout({
               // Not a section of its own, so a model's card is the only section a weapon sits in.
               <div>
                 <h2 className="rubric mb-3">Loadout</h2>
-                <div className="space-y-4">
-                  {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
-                  <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
-                </div>
+                <WeaponSlotLabel.Provider value={viewed.slotOf}>
+                  <div className="space-y-4">
+                    {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
+                    <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
+                  </div>
+                </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
               <div>
@@ -547,7 +552,10 @@ function MeleeByModel({
                 </p>
               ) : null}
               <div className="border-t border-edge">
-                <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
+                {/* A kind of model says only the places its own weapons were taken for. */}
+                <WeaponSlotLabel.Provider value={group.slotOf}>
+                  <WeaponProfiles weapons={group.weapons} rules={rules} mark={mark} />
+                </WeaponSlotLabel.Provider>
               </div>
             </div>
           )

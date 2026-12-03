@@ -157,3 +157,30 @@ describe('a roster unit asked for a size', () => {
   it('refuses a size its catalogue build does not field', () =>
     expect(fielded({ entryId: 'bs-mob', models: 15, vs: { models: { 'host.mob.ghost': 15 }, options: {} } })?.refusedModels).toBe(15))
 })
+
+describe('a roster unit only VS Data defines', () => {
+  const beasts = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }) },
+        model: { 'host.beast.beast': record('Beast', { unit: 'host.beast', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { 'bs-host': 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => 'Beast',
+  )
+  const fielded = rosterDatasheetSelections({ index, vsRoster: beasts, detachments: new Map() } as unknown as LoadedCatalogue, {
+    catalogueId: 'bs-host',
+    detachmentIds: [],
+    picks: [{ entryId: 'vs:host.beast', vs: { models: { 'host.beast.beast': 1 }, options: {} } }],
+  })
+
+  it('keeps its place in the list with no catalogue tree', () =>
+    expect(fielded.unitSelections.map((unit) => [unit.pickIndex, unit.selectionIndex])).toEqual([[0, undefined]]))
+})

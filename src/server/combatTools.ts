@@ -61,7 +61,7 @@ import type { ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
-import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
+import { placedUnits, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
@@ -311,7 +311,7 @@ function joinedPicks(loaded: LoadedCatalogue, catalogueId: string, detachmentIds
   const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks: [...picks] })
   const admits = (member: number, host: number) => {
     const definition = loaded.index.definitions.get(picks[member]!.entryId)
-    const unit = built.unitSelections.find((candidate) => candidate.pickIndex === member)
+    const unit = placedUnits(built.unitSelections).find((candidate) => candidate.pickIndex === member)
     const attachment = definition && attachmentOf(definition, loaded.index, unit && built.selections[unit.selectionIndex])
     const hostName = loaded.index.definitions.get(picks[host]!.entryId)?.name ?? picks[host]!.entryId
     return Boolean(attachment && admitsHost(attachment, hostName))
