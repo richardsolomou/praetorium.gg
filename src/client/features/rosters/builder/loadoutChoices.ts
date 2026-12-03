@@ -17,8 +17,11 @@ export type CountedMode = 'whole' | 'pick' | 'toggle' | 'step'
 
 export type CountedRow = { option: LoadoutOption; mode: CountedMode }
 
-/** A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at all. */
-export type CapLine = { text: string; taken: number; of: number; bare?: true }
+/**
+ * A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at
+ * all. `label` is the place or role its rows fill, said before the text, which is empty where the label is all it says.
+ */
+export type CapLine = { text: string; taken: number; of: number; bare?: true; label?: string }
 
 /** An option group, and the cap its rows share where they count. */
 export type ChoiceGroup = { choice: LoadoutChoice; rows: CountedRow[]; line: CapLine | null }
@@ -119,6 +122,16 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
 /** A line saying what a box allows, with no meter. */
 export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
+/**
+ * A box with its choices' place said beside its own line, where every choice in it fills the same one. A box whose
+ * choices fill different places, or only some of them one, says none, so a place never reads as covering another
+ * choice's rows.
+ */
+function labelled(box: ChoiceBox): ChoiceBox {
+  const [first] = box.groups.map(({ choice }) => choice.slotLabel)
+  return first && box.groups.every(({ choice }) => choice.slotLabel === first) ? { ...box, line: { ...box.line, label: first } } : box
+}
+
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */
 export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[]): CardEntry[] {
   const bodies = modelCount(model, choices)
@@ -148,8 +161,9 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   const boxes = new Map<string, ChoiceBox>()
   const boxOf = (group: ChoiceGroup) => [...boxes.values()].find((box) => box.groups.some(({ choice }) => choice === group.choice))
   const entries: CardEntry[] = []
-  const place = (box: ChoiceBox) => {
-    if (boxes.has(box.key)) return
+  const place = (unlabelled: ChoiceBox) => {
+    if (boxes.has(unlabelled.key)) return
+    const box = labelled(unlabelled)
     boxes.set(box.key, box)
     entries.push({ kind: 'box', box })
   }
@@ -330,6 +344,8 @@ export type Special = {
   most: number
   /** Whether a limit counts it among the swapped weapons. */
   counted: boolean
+  /** The places of the choices offering it, said on its row where the specialists share none. */
+  label?: string
 }
 
 /**
@@ -344,6 +360,8 @@ export type SquadLoadout = {
   weapons: CountedRow[]
   specials: Special[]
   header: CapLine
+  /** The place or role the specialists fill, where every choice offering one fills the same. */
+  specialsLabel?: string
   addOns: string[]
 }
 
@@ -399,11 +417,15 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
       const addOn = addOns.find(({ rows }) => rows.some((row) => row.option.id === option.id))
       const held = addOn?.rows.find((row) => row.option.id === option.id)!.option.count
       const shared = [...among(option, inSwap && swap!), ...among(option, addOn)]
+      const form = inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null
+      // It says the place of the form it is taken in, or untaken, of the form a press takes: the add-on where it has one.
+      const label = (form === 'swap' ? swap! : (addOn ?? swap!)).choice.slotLabel
       return {
+        ...(label ? { label } : {}),
         option,
         ...(inSwap ? { swap: swap! } : {}),
         ...(addOn ? { addOn } : {}),
-        form: inSwap && inSwap.option.count > 0 ? 'swap' : held ? 'addOn' : null,
+        form,
         // A limit shared with the swaps holds at the unit's size whatever is taken, where an option's own `max` shrinks as
         // the swaps fill it.
         most: shared.length
@@ -420,13 +442,17 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
     if (specials.some(({ swap: inSwap, addOn, most }) => inSwap && addOn && most > 1)) return null
     // An add-on's bearer keeps the weapon, so it is counted among the specialists, not those only holding the weapon.
     const bearers = sum(addOns.flatMap(({ rows }) => rows.map((row) => row.option.count)))
+    const header = swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials)
+    const offering = [...new Set(specials.flatMap((one) => [one.swap, one.addOn].flatMap((group) => group ?? [])))]
+    const [specialsLabel] = offering.map(({ choice }) => choice.slotLabel)
     return {
       key: box.key,
       swap: swap!,
       weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
       weapons,
       specials,
-      header: swapHeader(box.standing[0]!.name, swap!.choice, weapons, specials),
+      header: box.line.label ? { ...header, label: box.line.label } : header,
+      ...(specialsLabel && offering.every(({ choice }) => choice.slotLabel === specialsLabel) ? { specialsLabel } : {}),
       addOns: partners.map((partner) => partner.key),
     }
   }
