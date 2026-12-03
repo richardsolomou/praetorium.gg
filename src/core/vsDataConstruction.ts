@@ -109,6 +109,8 @@ export type UnitData = {
   uniformOptions?: string[][]
   perRoster?: number
   limits?: Limit[]
+  /** The unit holds the Warlord whenever it is in the army. */
+  mustBeWarlord?: true
   legends?: true
   enhancements?: false
   allegiances?: AllegianceOffer[]
