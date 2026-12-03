@@ -272,15 +272,17 @@ export function convertRetiredList<T extends StoredList>(
   // A name the retired rules cannot give is left out rather than stood in for by an ID, which the notice would print;
   // the notice names such a unit from the list's current price instead.
   const named = (name: string | undefined) => (name ? { name } : {})
+  // A unit the price could only name by its entry ID has no name to store.
+  const unitNamed = (unit: PricedUnit | undefined) => named(unit && !unit.unnamed ? unit.name : undefined)
   const atPicks = (indices: readonly number[]) =>
-    indices.flatMap((index) => (unavailable.has(index) ? [] : [{ pick: index, ...named(beforeUnits[index]?.name) }]))
+    indices.flatMap((index) => (unavailable.has(index) ? [] : [{ pick: index, ...unitNamed(beforeUnits[index]) }]))
   const record: RosterConversionRecord = {
     pointsBefore: before.points,
     pointsAfter: final.points,
     dispositionBefore: stored.disposition,
     dispositionAfter: converted.disposition,
     repick: {
-      units: [...unavailable.keys()].map((index) => ({ entryId: stored.picks[index]!.entryId, ...named(beforeUnits[index]?.name) })),
+      units: [...unavailable.keys()].map((index) => ({ entryId: stored.picks[index]!.entryId, ...unitNamed(beforeUnits[index]) })),
       enhancements: lostEnhancements,
       wargear: atPicks(defaults.changed),
       detachments: [
@@ -295,14 +297,14 @@ export function convertRetiredList<T extends StoredList>(
       ],
       warlord:
         warlord && !warlordOf(final)
-          ? { pick: warlord.key, name: warlord.name, cause: unavailable.get(warlord.key) ?? 'not-eligible' }
+          ? { pick: warlord.key, ...unitNamed(warlord), cause: unavailable.get(warlord.key) ?? 'not-eligible' }
           : null,
     },
     points: stored.picks.flatMap((_pick, index) => {
       const was = beforeUnits[index]
       const now = unitAfter(index)
       return was && now && !unavailable.has(index) && was.points !== now.points
-        ? [{ pick: index, name: was.name, models: now.size.models, before: was.points, after: now.points }]
+        ? [{ pick: index, ...unitNamed(was), models: now.size.models, before: was.points, after: now.points }]
         : []
     }),
     carried: atPicks(defaults.carried),

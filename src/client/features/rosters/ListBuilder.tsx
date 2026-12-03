@@ -844,7 +844,9 @@ export function ListBuilder({
             conversion={{
               unitName: (pick) => {
                 const at = conversionPick(picks, pick, takenIn)
-                return at === undefined ? undefined : units.find((unit) => unit.key === at)?.name
+                const unit = at === undefined ? undefined : units.find((candidate) => candidate.key === at)
+                // A unit the price could only name by its entry ID has no name to show.
+                return unit && !unit.unnamed ? unit.name : undefined
               },
               dispositionName: (id) => factionDisposition(faction, id)?.name,
               retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,

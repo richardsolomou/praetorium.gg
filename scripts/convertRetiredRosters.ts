@@ -169,7 +169,9 @@ for await (const line of lines) {
       const warlordAfter = after.units.some((unit) => unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected))
       if (warlordBefore) count('Warlord before')
       if (warlordAfter) count('Warlord after')
-      if (record.repick.warlord) count(`Warlord lost (${record.repick.warlord.cause}): ${record.repick.warlord.name}`)
+      const { warlord: lostWarlord } = record.repick
+      if (lostWarlord)
+        count(`Warlord lost (${lostWarlord.cause}): ${lostWarlord.name ?? stored.picks[lostWarlord.pick]?.entryId ?? 'unnamed'}`)
       // A Warlord toggle the pick still stores but pricing does not count, the chip that shows beside "needs a Warlord".
       if (!warlordAfter && list.picks.some((pick) => Object.values(pick.toggles ?? {}).some(Boolean)) && warlordBefore)
         count('Warlord stored but not counted')

@@ -5,6 +5,8 @@ import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
 
 const NAMED = 5
+/** What the line calls a unit nothing names any more. */
+const RETIRED_UNIT = 'a retired unit'
 
 type Conversion = RosterConversionRecord & { convertedAt: number }
 /** A run of the line, and the pick whose card it selects. */
@@ -69,7 +71,7 @@ export function conversionLine(
   const unit = ({ name, entryId }: { name?: string; entryId?: string }) => {
     if (name) return name
     const priced = entryId && retiredName(entryId)
-    return priced && priced !== entryId ? priced : 'a retired unit'
+    return priced && priced !== entryId ? priced : RETIRED_UNIT
   }
   // A force disposition the faction holds no name for comes back as its own ID, which is never printed: the old side was
   // retired, while the one the list plays now is current but unnamed.
@@ -87,10 +89,11 @@ export function conversionLine(
     ...enhancements.map(({ pick, name }) => held(pick, name)),
     ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit({ name }))} wargear`)),
     ...detachments.map(({ name }) => ({ text: name ?? 'a retired Detachment' })),
-    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name ?? unitName(warlord.pick) ?? RETIRED_UNIT})`)] : []),
   ]
   const points = conversion.points.map(
-    ({ name, models, before, after }) => `${name} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+    ({ pick, name, models, before, after }) =>
+      `${name ?? unitName(pick) ?? RETIRED_UNIT} ${countLabel(models, 'model')} ${before} → ${after} pts`,
   )
   // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
   const namedRepick = repick.slice(0, NAMED)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rosterPickSchema } from './commands'
 
 /** The most converted lists one transaction writes. */
 export const ROSTER_CONVERSIONS_MAX = 20
@@ -20,18 +21,19 @@ export const rosterConversionRecordSchema = z.object({
   dispositionBefore: z.string().max(200).nullable(),
   dispositionAfter: z.string().max(200).nullable(),
   repick: z.object({
-    units: z.array(z.object({ name: name.optional(), entryId: z.string().min(1).max(200).optional() })).max(1_000),
+    // Any entry ID a saved pick can hold, so a long one cannot fail a batch after earlier ones committed.
+    units: z.array(z.object({ name: name.optional(), entryId: rosterPickSchema.shape.entryId.optional() })).max(1_000),
     enhancements: z.array(atPick).max(1_000),
     /** Units that took a default loadout the current rules changed and could not carry. */
     wargear: z.array(atPickUnnamed).max(1_000),
     detachments: z.array(z.object({ id: z.string().min(1).max(200), name: name.optional() })).max(20),
     /** Whether the Warlord's unit is gone, a saved choice on it is, or its unit can no longer be the Warlord. */
-    warlord: atPick.extend({ cause: z.enum(['unit-retired', 'choice-retired', 'not-eligible']) }).nullable(),
+    warlord: atPickUnnamed.extend({ cause: z.enum(['unit-retired', 'choice-retired', 'not-eligible']) }).nullable(),
   }),
   /** Each kept unit whose points changed, for the notice's per-unit line. */
   points: z
     .array(
-      atPick.extend({
+      atPickUnnamed.extend({
         models: z.number().int().nonnegative().max(1_000),
         before: z.number().int().nonnegative().max(1_000_000),
         after: z.number().int().nonnegative().max(1_000_000),

@@ -150,7 +150,9 @@ function rosterForces(
     const entry = loaded.index.definitions.get(wanted.entryId)
     const vsUnit = built.vs && vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)
     const vsName = vsUnit && vsUnitName(vsUnit)
-    return [{ key, entryId: wanted.entryId, name: entry?.name ?? vsName ?? wanted.entryId, source, ...built }]
+    const named = entry?.name ?? vsName
+    // A unit with no name of its own is named by its entry ID, and says so, so nothing stores or shows that as its name.
+    return [{ key, entryId: wanted.entryId, name: named ?? wanted.entryId, ...(named ? {} : { unnamed: true as const }), source, ...built }]
   })
   // Each pick is built without the others, so a Warlord it must hold only while no other unit of its kind does, as a
   // SUPREME COMMANDER, reads as required beside one that already holds it; asked again beside the Warlord, it is not.
@@ -1405,6 +1407,7 @@ function calculateRoster(
         key: unit.key,
         entryId: unit.entryId,
         name: unit.name,
+        ...(unit.unnamed ? { unnamed: true as const } : {}),
         points: unitPoints.get(unit.key) ?? 0,
         size: {
           min: unit.size.min,

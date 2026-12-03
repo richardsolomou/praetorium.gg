@@ -151,7 +151,7 @@ it('says which priced units it named only by their entry ID, and not one whose o
     selectionEntries: [
       { id: 'squad', name: 'squad', type: 'unit', costs: pointsCost(50) },
       // A catalogue entry built without a name of its own, which pricing then names by its ID.
-      { id: 'lost', type: 'unit', costs: pointsCost(60) } as SelectionEntry,
+      { id: 'lost', type: 'unit', costs: pointsCost(60) },
     ],
   })
   const priced = calculateRosterPrice(
