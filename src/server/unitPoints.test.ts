@@ -848,7 +848,7 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
       { id: 'melta-max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
     ],
   })
-  const loaded = {
+  const vsBook = {
     ...bookOf({
       selectionEntries: [
         { id: 'tank', name: 'Tank', type: 'model', costs: points(100), selectionEntries: [multiMeltas(0, 1)] },
@@ -894,9 +894,9 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     entryId: string,
     { book = 'cat', detachments = [] as string[], models = undefined as number | undefined, copy = 1, choices = {} } = {},
   ) => {
-    const built = buildUnit(entryId, loaded.index, models, choices, { primaryCatalogueId: book, mustering: true, floor: true })!
-    const priced = detachments.flatMap((id) => vsMfmDetachment(loaded.vsPoints, id) ?? [])
-    return vsDataUnitPoints(loaded, book, entryId, detachments, priced, built, copy)
+    const built = buildUnit(entryId, vsBook.index, models, choices, { primaryCatalogueId: book, mustering: true, floor: true })!
+    const priced = detachments.flatMap((id) => vsMfmDetachment(vsBook.vsPoints, id) ?? [])
+    return vsDataUnitPoints(vsBook, book, entryId, detachments, priced, built, copy)
   }
 
   it.each([
