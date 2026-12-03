@@ -23,6 +23,10 @@ export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuil
 export const defaultAgainst = (variants: readonly RosterVariant[], open: string | undefined) =>
   (variants[0]?.id === open ? variants[1]?.id : variants[0]?.id) ?? ''
 
+/** The list another list is compared with once it opens: the same one, unless it is that one. */
+export const compareFor = (variants: readonly RosterVariant[], against: string, id: string) =>
+  id === against ? defaultAgainst(variants, id) : against
+
 /**
  * Comparing the open list with the others of its variant group, inside the editor. The mode and the list compared with live
  * in the address, so opening another list of the group keeps comparing. The open list is read from what the editor holds,

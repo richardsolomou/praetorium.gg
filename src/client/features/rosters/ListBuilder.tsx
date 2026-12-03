@@ -725,6 +725,7 @@ export function ListBuilder({
       open={savedId}
       variants={variants}
       comparison={variantCompare.comparison}
+      status={variantCompare.status}
       comparing={variantCompare.comparing}
       against={variantCompare.against}
       hold={saving}

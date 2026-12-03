@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
-import { type CompareStatus, defaultAgainst } from './useVariantCompare'
+import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
 
 export function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
@@ -66,7 +66,7 @@ export function VariantsPanel({
 }) {
   const [notice, setNotice] = useState(false)
   const labels = variantLabels(variants)
-  const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
+  const compareFor = (id: string) => compareWith(variants, against, id)
   // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
   const heading = (variant: RosterVariant, index: number) => (
     <span className="flex min-w-0 items-baseline gap-2">

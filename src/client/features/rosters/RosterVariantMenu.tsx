@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { defaultAgainst } from './useVariantCompare'
+import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, variantLabels } from './variantCompare'
 import { Points, Summary } from './VariantsPanel'
 
@@ -24,6 +25,7 @@ export function RosterVariantMenu({
   open,
   variants,
   comparison,
+  status,
   comparing,
   against,
   hold,
@@ -36,6 +38,7 @@ export function RosterVariantMenu({
   variants: readonly RosterVariant[]
   /** The group with the open list as the player is editing it; null until it is read, or when it cannot be. */
   comparison: Comparison | null
+  status: CompareStatus
   comparing: boolean
   /** The list the open one is compared with, carried to the list the player opens while comparing. */
   against: string
@@ -49,7 +52,7 @@ export function RosterVariantMenu({
 }) {
   if (variants.length < 2) return null
   const labels = variantLabels(variants)
-  const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
+  const compareFor = (id: string) => compareWith(variants, against, id)
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={<Button variant={comparing ? 'secondary' : 'ghost'} size="sm" />}>
@@ -92,6 +95,9 @@ export function RosterVariantMenu({
                   <span className="mt-0.5 block text-xs">
                     <Summary comparison={comparison} member={member} />
                   </span>
+                ) : !comparison && status === 'loading' ? (
+                  // Holds the line the read fills, so no row moves under a tap as it lands.
+                  <Skeleton className="mt-1 h-4 w-3/4" />
                 ) : null}
               </span>
             </DropdownMenuItem>
