@@ -115,7 +115,29 @@ it('marks only the unavailable pick illegal when its recovered name is another b
   const rows = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []).filter((row) => row.includes('chip'))
   const built = rows.find((row) => row.includes('Terminator Squad · '))
   const gone = rows.find((row) => row.includes('Terminator Squad (no longer available)'))
-  expect([/Illegal/.test(built ?? ''), /Illegal/.test(gone ?? ''), html.includes('a05a-33d3-6d3d-c133')]).toEqual([false, true, false])
+  expect([Boolean(built), /Illegal/.test(built ?? ''), /Illegal/.test(gone ?? ''), html.includes('a05a-33d3-6d3d-c133')]).toEqual([
+    true,
+    false,
+    true,
+    false,
+  ])
+})
+
+it('marks only the unbuilt copy illegal where a built copy shares its entry ID, each row named as its own', () => {
+  const picks = [{ entryId: 'sicaran' }, { entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]
+  const tank = { key: 0, name: 'Sicaran Battle Tank', points: 200, size: { models: 1 }, choices: [], enhancements: [], upgrades: [] }
+  const unbuilt = {
+    entryId: 'sicaran',
+    entryName: 'Sicaran Venator',
+    message: 'this saved datasheet is no longer available; choose a current unit',
+    picks: [1],
+  }
+  const priced = { points: 200, detachments: [], unhandled: [], units: [tank], errors: [unbuilt] }
+  const html = render(200, 200, { source: { ...draft, picks }, candidate: { ...draft, picks }, before: priced, after: priced })
+  const rows = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? []).filter((row) => row.includes('chip'))
+  const built = rows.find((row) => row.includes('Sicaran Battle Tank · '))
+  const gone = rows.find((row) => row.includes('Sicaran Venator (no longer available)'))
+  expect([Boolean(built), /Illegal/.test(built ?? ''), /Illegal/.test(gone ?? '')]).toEqual([true, false, true])
 })
 
 it.each(['detachmentError', 'borrowedError'])('surfaces %s even when units are unchanged', (field) => {

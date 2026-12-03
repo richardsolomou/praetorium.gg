@@ -224,6 +224,47 @@ it('names a retired datasheet by the rules version its pick was saved in, and by
   ]).toEqual([['Sicaran Venator'], ['Sicaran Punisher'], ['Kept Squad'], ['A retired unit']])
 })
 
+it('names a datasheet saved in the base rules version by the base names, over the loaded version’s', () => {
+  // The base version's names are stored under bare IDs; the loaded version only where it names an ID differently.
+  const datasheetNames = new Map([
+    ['basecase', ['Base Name']],
+    ['loaded-edition~basecase', ['Loaded Name']],
+  ])
+  const loaded = {
+    ...bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] }),
+    edition: { id: 'loaded-edition' },
+  } as unknown as LoadedCatalogue
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const priced = calculateRosterPrice(
+    { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units: [{ entryId: 'basecase', rulesVersion: 'mfm-1-6' }] },
+    loaded,
+    rules,
+  )
+  expect(priced?.errors.map((error) => error.entryName)).toEqual(['Base Name'])
+})
+
+it('keeps each unbuilt copy of a datasheet to its own pick and name, and says a shared name once', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  const datasheetNames = new Map([
+    ['legacy-rosters~sicaran', ['Sicaran Venator']],
+    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
+    ['kept', ['Kept Squad']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const units: RosterPick[] = [
+    { entryId: 'sicaran', rulesVersion: 'legacy-marine-old' },
+    { entryId: 'sicaran', rulesVersion: 'legacy-rosters' },
+    { entryId: 'kept' },
+    { entryId: 'kept' },
+  ]
+  const priced = calculateRosterPrice({ catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units }, loaded, rules)
+  expect(priced?.errors.map((error) => [error.entryName, 'picks' in error ? error.picks : undefined])).toEqual([
+    ['Sicaran Punisher', [0]],
+    ['Sicaran Venator', [1]],
+    ['Kept Squad', [2, 3]],
+  ])
+})
+
 describe('saved counts a unit no longer allows', () => {
   const loaded = bookOf({
     selectionEntries: [
