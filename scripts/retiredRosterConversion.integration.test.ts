@@ -45,7 +45,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
         .units[0]!
       const enhancements = unit.choices.find((choice) => choice.kind === 'enhancement')!
       const linebreaker = enhancements.options.find((option) => option.name === 'Linebreaker Onslaught')!
-      captain = { entryId, choices: { [enhancements.key]: linebreaker.id } }
+      const warlord = unit.toggles.find((toggle) => toggle.name === 'Warlord')!
+      captain = { entryId, choices: { [enhancements.key]: linebreaker.id }, toggles: { [warlord.key]: 1 } }
     })
 
     const stored = (picks: RosterPick[], disposition: string | null = null): StoredList => ({
@@ -65,6 +66,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
       const retired = { entryId: 'retired-datasheet', models: 3, choices: { 'retired-group': 'retired-option' } }
       const { list } = convert(stored([captain, retired]))
       expect(JSON.stringify(list.picks[1])).toBe(JSON.stringify(retired))
+    })
+
+    it('keeps the stored Warlord', () => {
+      const { list } = convert(stored([captain]))
+      expect(price(list)!.units[0]!.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)).toBe(true)
     })
 
     it('leaves a list that chose no force disposition without one', () => {

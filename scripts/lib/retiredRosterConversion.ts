@@ -102,6 +102,12 @@ function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
 
+/** The stored Warlord, set on the current rules' own Warlord toggle when its key changed; the stored key stays. */
+function withWarlord(pick: RosterPick, unit: PricedUnit | undefined): RosterPick {
+  const toggle = unit?.toggles.find((candidate) => candidate.name === 'Warlord')
+  return !toggle || toggle.selected ? pick : { ...pick, toggles: { ...pick.toggles, [toggle.key]: 1 } }
+}
+
 /**
  * One stored list on a retired rules version moved to the current one. It keeps its faction, Detachments, Warlord and
  * force disposition where the current rules still offer them, and any pick that ends unavailable keeps exactly what was
@@ -127,13 +133,12 @@ export function convertRetiredList<T extends StoredList>(
   const first = { ...stored, catalogueId, detachmentIds, borrowedDetachmentId, picks: moved }
   const firstPrice = price(first)
   if (!firstPrice) throw new Error('The current rules could not price the converted list')
-  const bridged = moved.map((pick, index) =>
-    bridgedEnhancements(
-      pick,
-      edition,
-      firstPrice.units.find((unit) => unit.key === index),
-    ),
-  )
+  const warlordKey = warlordOf(before)?.key
+  const bridged = moved.map((pick, index) => {
+    const unit = firstPrice.units.find((candidate) => candidate.key === index)
+    const kept = bridgedEnhancements(pick, edition, unit)
+    return index === warlordKey ? withWarlord(kept, unit) : kept
+  })
   const bridgedPrice = price({ ...first, picks: bridged })!
   const unavailable = unavailablePicks(bridgedPrice, bridged)
   const picks = bridged.map((pick, index) => (unavailable.has(index) ? stored.picks[index]! : pick))
