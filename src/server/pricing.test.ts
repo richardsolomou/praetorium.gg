@@ -1147,8 +1147,8 @@ describe('an Enhancement option the frozen maps file under a VS Data record', ()
   })
 
   it('names no Detachment for an option filed under none, though a chosen card prints its name', () => {
-    expect(priced({ option: { id: 'will', name: 'Iron Will' }, card: { enhancements: ['Iron Will'] } })?.options[0]?.detachment).toBe(
-      undefined,
+    expect(priced({ option: { id: 'will', name: 'Iron Will' }, card: { enhancements: ['Iron Will'] } })?.options[0]).not.toHaveProperty(
+      'detachment',
     )
   })
 
