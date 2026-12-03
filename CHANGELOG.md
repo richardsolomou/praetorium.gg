@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.291.13 (2026-12-03)
+
+### Patch Changes
+
+- d6b36fc: [rosters] A Crucible Leader whose wargear changes which units it can lead, such as a Champion of Titan in Terminator Armour, now joins only the units that wargear allows.
+- d6b36fc: [rosters] Some loadout choices now name the slot they fill, such as Hull weapon or Sponsons.
+- 1d7b0e4: [simulator] Tyranid Warriors can now use Alien Physiology and Parasitic Payload in the combat simulator.
+
 ## 0.291.12 (2026-12-03)
 
 ### Patch Changes
