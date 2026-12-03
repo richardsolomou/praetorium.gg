@@ -7,6 +7,8 @@ import { countLabel } from '../../text'
 const NAMED = 5
 /** What the line calls a unit nothing names any more. */
 const RETIRED_UNIT = 'a retired unit'
+/** What the line calls a unit the list still holds but nothing names. */
+const UNNAMED_UNIT = 'an unnamed unit'
 
 type Conversion = RosterConversionRecord & { convertedAt: number }
 /** A run of the line, and the pick whose card it selects. */
@@ -65,7 +67,7 @@ export type LineContext = {
  */
 export function conversionLine(
   conversion: Conversion,
-  { rulesVersion, unitName, dispositionName, retiredName, playing }: LineContext,
+  { rulesVersion, unitName, hasCard, dispositionName, retiredName, playing }: LineContext,
 ): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
   // A stored name shows as it is. The writer stores none where the retired rules could not name a datasheet, so the line
@@ -81,21 +83,23 @@ export function conversionLine(
     const shown = dispositionName(id)
     return shown && shown !== id ? shown : undefined
   }
-  const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
-  const held = (pick: number, name: string) => {
-    const holder = unitName(pick)
-    return holder ? { text: `${possessive(holder)} ${name}`, pick } : { text: name }
+  // A recorded pick opens its card while the list still prices one there, named or not.
+  const onCard = (pick: number, text: string): Part => (hasCard(pick) ? { text, pick } : { text })
+  const unnamed = (pick: number) => (hasCard(pick) ? UNNAMED_UNIT : RETIRED_UNIT)
+  const held = (pick: number, name: string | undefined) => {
+    if (!hasCard(pick)) return { text: name ?? 'a retired Enhancement' }
+    return { text: `${possessive(unitName(pick) ?? UNNAMED_UNIT)} ${name ?? 'Enhancement'}`, pick }
   }
   const repick: Part[] = [
     ...units.map((entry) => ({ text: unit(entry) })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit({ name }))} wargear`)),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? name ?? unnamed(pick))} wargear`)),
     ...detachments.map(({ name }) => ({ text: name ?? 'a retired Detachment' })),
-    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name ?? unitName(warlord.pick) ?? RETIRED_UNIT})`)] : []),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name ?? unitName(warlord.pick) ?? unnamed(warlord.pick)})`)] : []),
   ]
   const points = conversion.points.map(
     ({ pick, name, models, before, after }) =>
-      `${name ?? unitName(pick) ?? RETIRED_UNIT} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+      `${name ?? unitName(pick) ?? unnamed(pick)} ${countLabel(models, 'model')} ${before} → ${after} pts`,
   )
   // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
   const namedRepick = repick.slice(0, NAMED)

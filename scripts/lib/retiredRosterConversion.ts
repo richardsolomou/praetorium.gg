@@ -207,14 +207,21 @@ export function unitPointsAddUp(record: RosterConversionRecord, before: Price, a
   return change === record.pointsAfter - record.pointsBefore
 }
 
-/** The Enhancements a unit held before the move and lost; scaffold: each by the name the price gave it. */
+/**
+ * The Enhancements a unit held before the move and lost, each by the name the price gave it. An option with no name of its
+ * own is priced under its ID, which is stored as no name: catalogue IDs are hex, so no real name equals one.
+ */
 export function lostEnhancementsOf(pick: number, before: PricedUnit | undefined, after: PricedUnit | undefined) {
   const kept = new Set(after?.enhancements ?? [])
-  return (before?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick, name }))
+  const optionIds = new Set(before?.choices.flatMap((choice) => choice.options.map((option) => option.id)) ?? [])
+  return (before?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick, ...(optionIds.has(name) ? {} : { name }) }))
 }
 
-/** A Detachment the list has to choose again; scaffold: by the name the price gave it. */
-export const detachmentToRepick = (id: string, _storedId: string, name: string | undefined) => ({ id, ...(name ? { name } : {}) })
+/** A Detachment the list has to choose again, named as priced unless the price could name it only by one of its IDs. */
+export const detachmentToRepick = (id: string, storedId: string, name: string | undefined) => ({
+  id,
+  ...(name && name !== id && name !== storedId ? { name } : {}),
+})
 
 /** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
 function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {

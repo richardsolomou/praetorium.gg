@@ -6,8 +6,7 @@ export const ROSTER_CONVERSIONS_MAX = 20
 
 const name = z.string().min(1).max(200)
 const pick = z.number().int().nonnegative().max(1_000)
-const atPick = z.object({ pick, name })
-/** A unit the retired rules could not price has no name to store; the notice names it from the list's current price. */
+/** What a pick held, by the name the price gave it; none where the price could name it only by an ID, which the notice never prints. */
 const atPickUnnamed = z.object({ pick, name: name.optional() })
 
 /**
@@ -23,7 +22,7 @@ export const rosterConversionRecordSchema = z.object({
   repick: z.object({
     // Any entry ID a saved pick can hold, so a long one cannot fail a batch after earlier ones committed.
     units: z.array(z.object({ name: name.optional(), entryId: rosterPickSchema.shape.entryId.optional() })).max(1_000),
-    enhancements: z.array(atPick).max(1_000),
+    enhancements: z.array(atPickUnnamed).max(1_000),
     /** Units that took a default loadout the current rules changed and could not carry. */
     wargear: z.array(atPickUnnamed).max(1_000),
     detachments: z.array(z.object({ id: z.string().min(1).max(200), name: name.optional() })).max(20),
