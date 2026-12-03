@@ -19,12 +19,14 @@ export type VsOfferCoverage = {
   offered: number
   untakeable: string[]
   unoffered: string[]
+  /** Choices whose search was cut short at `maxPicks` before it found a pick: neither takeable nor shown not to be. */
+  unknown: string[]
 }
 
 /** At most this many picks are tried per option once its requirements are opened. */
 const OPENED_PICKS = 200
 
-export function vsOfferCoverage(definitions: VsDataDefinitions): VsOfferCoverage {
+export function vsOfferCoverage(definitions: VsDataDefinitions, _search: { maxPicks?: number } = {}): VsOfferCoverage {
   const clean = (pick: VsRosterUnit) => vsUnitProblems(definitions, pick).length === 0
   const held = (pick: VsRosterUnit, optionId: string, choice: string) => (pick.options?.[optionId]?.[choice] ?? 0) > 0
 
@@ -74,7 +76,7 @@ export function vsOfferCoverage(definitions: VsDataDefinitions): VsOfferCoverage
     return Boolean(row && (row.count > 0 || (row.max ?? 0) > row.count))
   }
 
-  const coverage: VsOfferCoverage = { units: 0, choices: 0, takeable: 0, offered: 0, untakeable: [], unoffered: [] }
+  const coverage: VsOfferCoverage = { units: 0, choices: 0, takeable: 0, offered: 0, untakeable: [], unoffered: [], unknown: [] }
   const units = definitions
     .all('unit')
     .filter((unit) => !definitions.unavailable.has(unit.id) && definitions.modelsOf(unit.id).length)
