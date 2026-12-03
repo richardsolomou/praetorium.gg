@@ -344,6 +344,9 @@ const shockTrigger = {
   after: z.enum(['shooting', 'fighting', 'charge-move', 'move']).optional(),
   battleShockStep: z.enum(['own', 'opponent']).optional(),
 }
+/** VS Data gives each Battle-shock test or clear exactly one trigger; an entry with none or several cannot say when it applies. */
+const oneTrigger = ({ timing, after, battleShockStep }: { timing?: unknown; after?: unknown; battleShockStep?: unknown }) =>
+  [timing, after, battleShockStep].filter((trigger) => trigger !== undefined).length === 1
 const shockReach = {
   withinInches: z.int().min(1).optional(),
   recipientKeywords: selectors.optional(),
@@ -353,15 +356,17 @@ const shockLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']
 const battleShockSchema = z.strictObject({
   tests: z
     .array(
-      z.strictObject({
-        ...shockTrigger,
-        ...shockReach,
-        to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
-        select: z.enum(['one', 'each']).optional(),
-        modifier: z.int().optional(),
-        conditions: z.array(conditionSchema).min(1).optional(),
-        limit: shockLimit,
-      }),
+      z
+        .strictObject({
+          ...shockTrigger,
+          ...shockReach,
+          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
+          select: z.enum(['one', 'each']).optional(),
+          modifier: z.int().optional(),
+          conditions: z.array(conditionSchema).min(1).optional(),
+          limit: shockLimit,
+        })
+        .refine(oneTrigger),
     )
     .min(1)
     .optional(),
@@ -380,13 +385,15 @@ const battleShockSchema = z.strictObject({
     .optional(),
   clears: z
     .array(
-      z.strictObject({
-        ...shockTrigger,
-        ...shockReach,
-        to: z.enum(['unit', 'friendly']),
-        limit: shockLimit,
-        cost: z.literal('one-model-destroyed').optional(),
-      }),
+      z
+        .strictObject({
+          ...shockTrigger,
+          ...shockReach,
+          to: z.enum(['unit', 'friendly']),
+          limit: shockLimit,
+          cost: z.literal('one-model-destroyed').optional(),
+        })
+        .refine(oneTrigger),
     )
     .min(1)
     .optional(),

@@ -16,7 +16,7 @@ export const missionActionRemindersEnabled = (stored: string | null) => stored !
 /**
  * Mission actions due at the start of the active player's `phase` in `round`, each described by its VS Data action ID,
  * whose summary the reminder shows: the phase its pack starts it in, or the Shooting phase where the pack says nothing.
- * One its pack starts in the opponent's turn is still the active player's, as only they are reminded.
+ * One its pack starts only in the opponent's turn is left out: only the active player is reminded, and they cannot start it.
  */
 export function missionActionReminders(
   side: MissionHand,
@@ -28,7 +28,7 @@ export function missionActionReminders(
 
   return cards.flatMap((card) =>
     (referenceFor(card.key)?.actions ?? []).flatMap((action, index) =>
-      (action.starts?.phase ?? 'shooting') !== phase || (action.starts?.fromRound ?? 1) > round
+      (action.starts?.phase ?? 'shooting') !== phase || action.starts?.turn === 'opponent' || (action.starts?.fromRound ?? 1) > round
         ? []
         : [
             {
