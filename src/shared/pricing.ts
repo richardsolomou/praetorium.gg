@@ -105,6 +105,7 @@ import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
+import { type ImportNames, storedNames } from './importNames'
 import type { PriceInput } from '../contracts/schemas'
 
 /** A built unit depends only on its pick, the battle size and the detachments, so every price on one catalogue shares it. */
@@ -449,10 +450,32 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
   return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
+/** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
+export const RETIRED_DATASHEET_NAME = 'A retired unit'
+
+/**
+ * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it in the rules version the
+ * list was saved in, which only the frozen import names still hold, newest last, under the loaded rules version's key, the
+ * bare ID or an earlier version's key; a device without them says only that it was a unit.
+ */
+function savedDatasheetName(loaded: LoadedCatalogue, names: ImportNames['datasheetNames'] | undefined, entryId: string) {
+  const current = loaded.index.definitions.get(entryId)?.name
+  if (current) return current
+  const stored = names && storedNames(names, loaded, entryId)
+  if (stored?.length) return stored.at(-1)!
+  for (const [id, spelled] of names ?? []) if (id.endsWith(`~${entryId}`) && spelled.length) return spelled.at(-1)!
+  return RETIRED_DATASHEET_NAME
+}
+
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
 type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
 
-function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue): SavedChange[] {
+function savedSelectionErrors(
+  data: PriceInput,
+  picked: ReturnType<typeof rosterForces>['picked'],
+  loaded: LoadedCatalogue,
+  names?: ImportNames['datasheetNames'],
+): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
@@ -463,7 +486,7 @@ function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof roster
       return [
         {
           entryId: saved.entryId,
-          entryName: loaded.index.definitions.get(saved.entryId)?.name ?? saved.entryId,
+          entryName: savedDatasheetName(loaded, names, saved.entryId),
           message: 'this saved datasheet is no longer available; choose a current unit',
         },
       ]
@@ -1083,7 +1106,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = [
-    ...savedSelectionErrors(data, picked, loaded),
+    ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
   const reported = [
