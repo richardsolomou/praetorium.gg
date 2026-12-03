@@ -14,6 +14,7 @@ import { factionByVsName, factionDisplayName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import { offeredDetachments } from '../shared/vsDataOffers'
+import { isOfferedToLists } from '../shared/vsDataPicks'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { datasheetRoute, referenceDocument, type ReferenceCorpus } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
@@ -80,7 +81,10 @@ export function referenceUnits(
   if (detachment && !selectedDetachment) return null
   const detachmentIds = selectedDetachment ? [selectedDetachment.id] : []
   const wanted = query?.trim().toLocaleLowerCase()
-  const offered = factionUnits(loaded, foundFaction, { battleSize, detachmentIds, nonMatchedPlay })
+  // Roster planning lists only what a list may take; the simulator's `factionUnits` keeps every datasheet.
+  const offered = factionUnits(loaded, foundFaction, { battleSize, detachmentIds, nonMatchedPlay }).filter((unit) =>
+    isOfferedToLists(loaded, foundFaction.id, unit.id),
+  )
   const offeredIds = new Set(offered.map((unit) => unit.id))
   const all = offered.map((unit) => unitReference(corpus, unit, sheets.get(unit.id), offeredIds))
   const units = wanted ? queriedUnits(all, wanted) : all

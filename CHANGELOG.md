@@ -1,5 +1,26 @@
 # praetorium
 
+## 0.291.7 (2026-12-03)
+
+### Patch Changes
+
+- f84814a: [battles] The battle simulator names the faction of an army played on a retired rules version instead of showing it as still loading.
+- 6afa7a8: [battles] Extract Intelligence and Triangulate reminders now wait for the second battle round, the first round their mission pack lets them start in.
+
+## 0.291.6 (2026-12-03)
+
+### Patch Changes
+
+- 6a4c13d: [reference] The Exalted Champion and Sorcerous Champion pages no longer list the Drukhari Raider among the units they can lead.
+- c24dbb0: [rosters] A unit's own weapon or ability that shares a name with one of its Detachment's Enhancements, such as Yvraine's Storm of Whispers, now shows as its wargear instead of as an Enhancement.
+
+## 0.291.5 (2026-12-03)
+
+### Patch Changes
+
+- 8bf7345: [rosters] The builder no longer offers 31 Legends and Crucible datasheets it can't yet build exactly, such as Skyclaws and the Ghost Warrior; a list holding one asks you to choose another unit.
+- 2458496: [reference] The Daemonic Incursion Detachment page under Titanicus Traitoris now shows both of its force dispositions, Disruption and Take and Hold.
+
 ## 0.291.4 (2026-12-03)
 
 ### Patch Changes
