@@ -290,7 +290,8 @@ export function ListBuilder({
 
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
-  const { priced, units, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } = price
+  const { priced, units, pickUnits, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } =
+    price
   // Keep the saved automatic name visible while an edit is being priced.
   const storedAutomaticName = initial.automaticName ? initial.name : ''
   const label = pricePending ? storedAutomaticName || priced?.label || '' : priced?.label || storedAutomaticName
@@ -410,10 +411,10 @@ export function ListBuilder({
   const { ask: askAccount } = account
   const askForLoadoutAccount = useCallback(() => askAccount('loadout'), [askAccount])
   const factions = factionIndex?.factions
-  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units, faction, factions })
+  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions })
   useLayoutEffect(() => {
-    selection.current = { picks, updateLoadoutHistory, workspacePath, units, faction, factions }
-  }, [picks, updateLoadoutHistory, workspacePath, units, faction, factions])
+    selection.current = { picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions }
+  }, [picks, updateLoadoutHistory, workspacePath, pickUnits, faction, factions])
   const detach = useCallback((index: number) => join(index, undefined), [join])
   const attach = useCallback(
     (index: number, direction: AttachDirection, choice: AttachChoice) => {
@@ -479,7 +480,7 @@ export function ListBuilder({
         : null,
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
-  const cardRelationships = useCardRelationships(picks, units, attachDiscovery, embarks)
+  const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
   const { openSetup, convertSetup, setupDialog } = useRosterSetupEditor({
     workspacePath,
     editable,
@@ -511,7 +512,8 @@ export function ListBuilder({
         { status: factionRead.status, faction },
         factionIndex?.factions.map((candidate) => candidate.id),
       )
-  const cards = useMemo(() => rosterCards(frozen, units, picks), [frozen, units, picks])
+  const settledErrors = priced && !pricePending ? priced.errors : null
+  const cards = useMemo(() => rosterCards(frozen, units, picks, settledErrors), [frozen, units, picks, settledErrors])
   const variantCompare = useVariantCompare({
     savedId,
     variants,
@@ -547,7 +549,7 @@ export function ListBuilder({
   // The shelves draw a card per datasheet; the header says how many units the list
   // brings, which is the same fold the library and the battle count it by.
   const fieldedUnitCount = frozen ? attachedUnitCount(frozen.units) : attachedUnitCount(picks)
-  const selectedUnit = selected === null ? null : (units[selected] ?? null)
+  const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
   const frozenSelected = frozen && selected !== null ? (frozen.units[selected] ?? null) : null
   // Frozen selections are what a datasheet is applied to; a log written without them
   // leaves cards that say what was fielded and nothing to open behind them.
@@ -1103,7 +1105,7 @@ export function ListBuilder({
         {savingLoadout !== null && picks[savingLoadout.index] ? (
           <SaveLoadoutDialog
             picks={picks}
-            units={units}
+            units={pickUnits}
             index={savingLoadout.index}
             whole={savingLoadout.whole}
             catalogueId={catalogueId}

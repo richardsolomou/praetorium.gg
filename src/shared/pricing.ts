@@ -24,6 +24,7 @@ import {
   keywordsBySelection,
   pointCapErrors,
   type Selection,
+  unknownSelectionNote,
 } from '../core/evaluate'
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
@@ -1141,6 +1142,17 @@ function calculateRoster(
       }),
       (pick) => pick.rule,
     )
+  // A saved selection the data no longer defines is reported once, with its reset, rather than again as a rule not checked.
+  const resetNotes = new Set(
+    savedChanges.flatMap((change) =>
+      'unavailable' in change
+        ? (change.unavailable ?? []).flatMap((problem) =>
+            [problem.optionId, problem.key?.split('/').at(-1)].flatMap((id) => (id ? [unknownSelectionNote(id)] : [])),
+          )
+        : [],
+    ),
+  )
+  const unreset = (note: string) => !resetNotes.has(note)
   return {
     kind: 'full' as const,
     unitLimits: data.includeUnitLimits
@@ -1176,8 +1188,8 @@ function calculateRoster(
     points,
     errors,
     unhandled: [
-      ...whole.unhandled,
-      ...pointCapResult.unhandled.filter((note) => !whole.unhandled.includes(note)),
+      ...whole.unhandled.filter(unreset),
+      ...pointCapResult.unhandled.filter((note) => unreset(note) && !whole.unhandled.includes(note)),
       ...savedVersionNotes(loaded, picked),
       ...(forceSelections.size > 1 ? ['allied-force eligibility is not present in the synced catalogue data'] : []),
     ],

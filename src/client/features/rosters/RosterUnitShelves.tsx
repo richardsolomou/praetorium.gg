@@ -18,7 +18,7 @@ import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
-import type { KeyedPick } from './rosterPicks'
+import { type KeyedPick, unitsByPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
 import { MarkedRow, MarkedUnit, RemovedUnit } from './UnitMarks'
 import type { RosterMarks } from './variantCompare'
@@ -31,11 +31,16 @@ const NO_ROWS: AttachmentRow[] = []
 const ROLE_ROWS = new WeakMap<readonly AttachmentRow[], AttachmentRow[]>()
 const roleRowsOf = (joined: readonly AttachmentRow[]) => remember(ROLE_ROWS, joined, () => unitRoleRows(joined))
 
-/** A card for each unit on the list: the fielded ones of a frozen list, or the priced ones of a list being built. */
+/**
+ * A card for each unit on the list: the fielded ones of a frozen list, or the priced ones of a list being built, each at its
+ * own pick. A saved pick the price could not build keeps its card, named as the price names it, once the price is settled.
+ */
 export const rosterCards = (
   frozen: FrozenRoster | undefined,
   units: ReturnType<typeof useRosterPrice>['units'],
   picks: readonly KeyedPick[],
+  /** The settled price's errors, or null while the list is being priced. */
+  errors: readonly { entryId: string; entryName: string }[] | null,
 ) =>
   frozen
     ? frozen.units.map((unit, index) => ({
@@ -59,18 +64,40 @@ export const rosterCards = (
           upgrades: unit.upgrades ?? [],
         },
       }))
-    : units.map((unit, index) => ({
-        index,
-        key: picks[index]?.key ?? index,
-        attachedTo: picks[index]?.attachedTo,
-        attaches: unit.attachment?.kind,
-        name: unit.name,
-        group: unit.group,
-        warlord: hasWarlordToggle(unit.toggles),
-        models: unit.size.models,
-        joined: NO_JOINED,
-        unit,
-      }))
+    : unitsByPick(units, picks.length).flatMap((unit, index) => {
+        const pick = picks[index]!
+        if (unit)
+          return [
+            {
+              index,
+              key: pick.key,
+              attachedTo: pick.attachedTo,
+              attaches: unit.attachment?.kind,
+              name: unit.name,
+              group: unit.group,
+              warlord: hasWarlordToggle(unit.toggles),
+              models: unit.size.models,
+              joined: NO_JOINED,
+              unit,
+            },
+          ]
+        const error = errors?.find((candidate) => candidate.entryId === pick.entryId)
+        return error ? [unavailableCard(index, pick.key, error.entryName)] : []
+      })
+
+const unavailableCard = (index: number, key: number, name: string) => ({
+  index,
+  key,
+  attachedTo: undefined,
+  attaches: undefined,
+  name,
+  group: 'other' as const,
+  warlord: false,
+  models: 0,
+  joined: NO_JOINED,
+  unit: { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
+  unavailable: true,
+})
 
 type RosterCard = ReturnType<typeof rosterCards>[number]
 
@@ -178,7 +205,22 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       />
     </MarkedRow>
   )
-  const renderCard = ({ unit, index, joined, warlord, models }: RosterCard, inUnit = false) => {
+  const renderCard = ({ unit, index, joined, warlord, models, ...card }: RosterCard, inUnit = false) => {
+    if ('unavailable' in card)
+      return (
+        <UnitCard
+          key={picks[index]?.key}
+          unit={{ ...unit, points: undefined }}
+          nickname={picks[index]?.nickname}
+          note={picks[index]?.note}
+          selected={false}
+          onRemove={() => onRemove(index)}
+          canDuplicate={false}
+          duplicateLimit="This datasheet is no longer available."
+          status={<span className="text-xs text-discarded">No longer available. Choose a current unit.</span>}
+          editable={building}
+        />
+      )
     if (frozen)
       return (
         <UnitCard
