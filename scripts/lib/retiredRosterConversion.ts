@@ -269,24 +269,25 @@ export function convertRetiredList<T extends StoredList>(
   })
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
+  // A name the retired rules cannot give is left out rather than stood in for by an ID, which the notice would print;
+  // the notice names such a unit from the list's current price instead.
+  const named = (name: string | undefined) => (name ? { name } : {})
   const atPicks = (indices: readonly number[]) =>
-    indices.flatMap((index) =>
-      unavailable.has(index) ? [] : [{ pick: index, name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId }],
-    )
+    indices.flatMap((index) => (unavailable.has(index) ? [] : [{ pick: index, ...named(beforeUnits[index]?.name) }]))
   const record: RosterConversionRecord = {
     pointsBefore: before.points,
     pointsAfter: final.points,
     dispositionBefore: stored.disposition,
     dispositionAfter: converted.disposition,
     repick: {
-      units: [...unavailable.keys()].map((index) => ({ name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId })),
+      units: [...unavailable.keys()].map((index) => ({ entryId: stored.picks[index]!.entryId, ...named(beforeUnits[index]?.name) })),
       enhancements: lostEnhancements,
       wargear: atPicks(defaults.changed),
       detachments: [
         ...detachmentIds.flatMap((id, at) =>
           purchased.has(id)
             ? []
-            : [{ id, name: before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ?? id }],
+            : [{ id, ...named(before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name) }],
         ),
         ...(borrowedDetachmentId && before.borrowedDetachment && !final.borrowedDetachment
           ? [{ id: borrowedDetachmentId, name: before.borrowedDetachment }]

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -13,9 +13,12 @@ type Part = { text: string; pick?: number }
 /** A unit's name as its owner: a plural name such as Custodian Wardens takes the apostrophe alone. */
 const possessive = (name: string) => (name.endsWith('s') ? `${name}’` : `${name}’s`)
 
-/** The line speaks for the list as the move left it, so a save since then retires it. */
+/**
+ * The line speaks only for the row the move wrote, which it saved at `convertedAt` exactly: an older row predates the
+ * move, and a newer one has been saved since.
+ */
 export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, savedAt: number | undefined) =>
-  savedAt === undefined || savedAt <= conversion.convertedAt
+  savedAt === conversion.convertedAt
 
 /**
  * Where a pick the record names is now. The record counts picks as the move left them, which is the list as it opened, so
@@ -28,8 +31,15 @@ export function conversionPick(picks: readonly { key: number }[], key: number, t
   return at < 0 ? undefined : at
 }
 
-/** The save date of the row the record may speak for; scaffold: the row as it is now. */
-export const useConversionRow = (updatedAt: number | undefined, _takenIn: number) => updatedAt
+/**
+ * The save date of the row the builder adopted when the list opened, while it still holds that row. The session's own
+ * saves keep it; taking in a row it did not save (`takenIn`: a background refresh after a cached open, or another device's
+ * save) ends it, as nothing then says the list is as the move left it.
+ */
+export function useConversionRow(updatedAt: number | undefined, takenIn: number) {
+  const [adopted] = useState(updatedAt)
+  return takenIn ? undefined : adopted
+}
 
 /** What the line reads from the list as it is now. */
 export type LineContext = {
@@ -49,20 +59,34 @@ export type LineContext = {
  * A unit no longer available is named only, as it has no card to open; an Enhancement, wargear or the Warlord opens the
  * card of the unit holding it. Units that kept the loadout they were built with (`carried`) are left out.
  */
-export function conversionLine(conversion: Conversion, { rulesVersion, unitName, dispositionName, playing }: LineContext): Part[] {
+export function conversionLine(
+  conversion: Conversion,
+  { rulesVersion, unitName, dispositionName, retiredName, playing }: LineContext,
+): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
-  const unit = (name: string | undefined) => name ?? ''
-  const disposition = (id: string | null) => (id ? (dispositionName(id) ?? 'a retired force disposition') : 'none')
+  // A stored name shows as it is. The writer stores none where the retired rules could not name a datasheet, so the line
+  // asks the list's price, which may only echo the ID back, and otherwise says what it was.
+  const unit = ({ name, entryId }: { name?: string; entryId?: string }) => {
+    if (name) return name
+    const priced = entryId && retiredName(entryId)
+    return priced && priced !== entryId ? priced : 'a retired unit'
+  }
+  // A force disposition the faction holds no name for comes back as its own ID, which is never printed: the old side was
+  // retired, while the one the list plays now is current but unnamed.
+  const dispositionNamed = (id: string) => {
+    const shown = dispositionName(id)
+    return shown && shown !== id ? shown : undefined
+  }
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
     return holder ? { text: `${possessive(holder)} ${name}`, pick } : { text: name }
   }
   const repick: Part[] = [
-    ...units.map(({ name }) => ({ text: unit(name) })),
+    ...units.map((entry) => ({ text: unit(entry) })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name))} wargear`)),
-    ...detachments.map(({ id, name }) => ({ text: name ?? id })),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit({ name }))} wargear`)),
+    ...detachments.map(({ name }) => ({ text: name ?? 'a retired Detachment' })),
     ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
   ]
   const points = conversion.points.map(
@@ -83,8 +107,9 @@ export function conversionLine(conversion: Conversion, { rulesVersion, unitName,
   const { dispositionBefore, dispositionAfter } = conversion
   if (playing && dispositionBefore !== dispositionAfter && playing.disposition !== dispositionBefore) {
     const now = playing.disposition
-    const after = now ? disposition(now) : playing.choices.length > 1 ? 'none chosen' : 'none'
-    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${after}.` })
+    const before = dispositionBefore ? (dispositionNamed(dispositionBefore) ?? 'a retired force disposition') : 'none'
+    const after = now ? (dispositionNamed(now) ?? 'an unnamed force disposition') : playing.choices.length > 1 ? 'none chosen' : 'none'
+    line.push({ text: ` Force disposition: ${before} → ${after}.` })
   }
   if (namedPoints.length) line.push({ text: ` ${namedPoints.join('; ')}${more > 0 ? `; and ${more} more` : ''}.` })
   return line.length > 1 ? line : []
