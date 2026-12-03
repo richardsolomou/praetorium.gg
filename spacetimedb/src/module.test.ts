@@ -898,14 +898,16 @@ describe('frozen armies', () => {
       ) as {
         changed: boolean
       }
-    const body = () => host.call(host.operator, (ctx) => ctx.db.commands.key.find(JSON.stringify(['battle', 1]))!.body)
+    const row = () => host.call(host.operator, (ctx) => ({ ...ctx.db.commands.key.find(JSON.stringify(['battle', 1]))! }))
+    const body = () => row().body
+    const log = () => (JSON.parse(module.battleForOperator(host.procedure(host.operator), { battleId: 'battle' })) as { log: unknown }).log
     const stored = () => JSON.parse(body()) as typeof army
     const watched = () => {
       host.call(player('session-1'), (ctx) => module.onConnect(ctx, {}))
       host.call(player('session-1'), (ctx) => module.watchBattle(ctx, { battleId: 'battle' }))
       return () => module.myBattleRuleSignals(host.test.viewContext(player('session-1')))
     }
-    return { freeze, stored, body, watched }
+    return { freeze, stored, row, log, watched }
   }
 
   it('keeps the frozen rules on the army its battle fielded', () => {
@@ -917,9 +919,9 @@ describe('frozen armies', () => {
   it('leaves an army already frozen as it was', () => {
     const battle = setup()
     battle.freeze()
-    const first = battle.body()
+    const first = { row: battle.row(), log: battle.log() }
     battle.freeze({ ...FROZEN, dataslate: 'later' })
-    expect(battle.body()).toBe(first)
+    expect({ row: battle.row(), log: battle.log() }).toEqual(first)
   })
 
   it('tells a screen watching the battle that its army froze, though no command was added', () => {

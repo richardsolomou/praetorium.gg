@@ -227,7 +227,13 @@ const issued = (battleId: string | null = null) =>
   vi.fn(async () => Response.json({ token: 'ticket', database: 'test', uri: 'https://praetorium.gg/spacetime/', battleId }))
 
 /** Connects the latest socket with these signal rows and applies its subscription. */
-function apply(rows: { product?: { scope: string; revision: bigint }[]; battle?: { battleId: string; seq: number }[] } = {}) {
+function apply(
+  rows: {
+    product?: { scope: string; revision: bigint }[]
+    battle?: { battleId: string; seq: number }[]
+    rules?: { battleId: string; frozen: number }[]
+  } = {},
+) {
   const socket = mocks.sockets.at(-1)!
   const table = (current: unknown[] = []) => ({ onInsert: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), iter: () => current.values() })
   const subscription = {
@@ -242,7 +248,7 @@ function apply(rows: { product?: { scope: string; revision: bigint }[]; battle?:
     mySession: table(),
     myBattleSignals: table(rows.battle),
     myScoringDraftSignals: table(),
-    myBattleRuleSignals: table(),
+    myBattleRuleSignals: table(rows.rules),
     myProductSignals: table(rows.product),
     myAdminSignals: table(),
     publicProductSignals: table(),
@@ -393,6 +399,58 @@ it('refetches an open battle whose army froze in place, which adds no command to
   updated({}, { battleId: 'battle-id', frozen: 0 }, { battleId: 'battle-id', frozen: 1 })
   await vi.advanceTimersByTimeAsync(0)
   expect(mocks.invalidateQueries.mock.calls).toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
+})
+
+const frozenArmy = { roster: { frozenRules: {} } }
+
+it('refetches a battle whose army froze while its screen was away, from the rule count it finds on returning', async () => {
+  vi.stubGlobal('fetch', issued('battle-id'))
+  mocks.getQueryData.mockReturnValue({ kind: 'battle', view: { seq: 7, players: [{ roster: null }] } })
+  useSpacetimeLiveBattle('battle-token')
+  mount()
+  await vi.advanceTimersByTimeAsync(0)
+  apply({ battle: [{ battleId: 'battle-id', seq: 7 }], rules: [{ battleId: 'battle-id', frozen: 1 }] })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.invalidateQueries.mock.calls).toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
+})
+
+it('leaves a battle alone when the rule count it finds is the one its screen already shows', async () => {
+  vi.stubGlobal('fetch', issued('battle-id'))
+  mocks.getQueryData.mockReturnValue({ kind: 'battle', view: { seq: 7, players: [frozenArmy] } })
+  useSpacetimeLiveBattle('battle-token')
+  mount()
+  await vi.advanceTimersByTimeAsync(0)
+  apply({ battle: [{ battleId: 'battle-id', seq: 7 }], rules: [{ battleId: 'battle-id', frozen: 1 }] })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.invalidateQueries.mock.calls).not.toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
+})
+
+it('refetches a battle whose rule count first arrives once its watch begins', async () => {
+  vi.stubGlobal('fetch', issued('battle-id'))
+  mocks.getQueryData.mockReturnValue({ kind: 'battle', view: { seq: 7, players: [{ roster: null }] } })
+  useSpacetimeLiveBattle('battle-token')
+  mount()
+  await vi.advanceTimersByTimeAsync(0)
+  const db = apply({ battle: [{ battleId: 'battle-id', seq: 7 }] })
+  mocks.invalidateQueries.mockClear()
+  const inserted = db.myBattleRuleSignals.onInsert.mock.calls[0]![0] as (context: unknown, row: unknown) => void
+  inserted({}, { battleId: 'battle-id', frozen: 1 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.invalidateQueries.mock.calls).toContainEqual([{ queryKey: ['battle', 'battle-token'] }])
+})
+
+it('refetches the replayed points of a battle whose army froze, which hold its old rules', async () => {
+  vi.stubGlobal('fetch', issued('battle-id'))
+  mocks.getQueryData.mockReturnValue({ kind: 'battle', view: { seq: 7, players: [{ roster: null }] } })
+  useSpacetimeLiveBattle('battle-token')
+  mount()
+  await vi.advanceTimersByTimeAsync(0)
+  const db = apply({ battle: [{ battleId: 'battle-id', seq: 7 }], rules: [{ battleId: 'battle-id', frozen: 0 }] })
+  mocks.invalidateQueries.mockClear()
+  const updated = db.myBattleRuleSignals.onUpdate.mock.calls[0]![0] as (context: unknown, old: unknown, row: unknown) => void
+  updated({}, { battleId: 'battle-id', frozen: 0 }, { battleId: 'battle-id', frozen: 1 })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.invalidateQueries.mock.calls).toContainEqual([{ queryKey: ['battle-replay', 'battle-token'] }])
 })
 
 it('asks for an open battle again when its signal leaves, as it does when the battle is deleted', async () => {
