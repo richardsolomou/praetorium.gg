@@ -289,15 +289,18 @@ const rosterSchema = z.strictObject({
     .min(1)
     .optional(),
 })
-const attachmentSchema = z.strictObject({
-  units: z.array(z.string().min(1)).min(1).optional(),
-  requiresLeader: z.literal(true).optional(),
-  substitutes: z.array(z.string().min(1)).min(1).optional(),
-  replaces: z.literal(true).optional(),
-  bearerKeywords: selectors.optional(),
-  // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
-  role: z.enum(['leads', 'supports']).optional(),
-})
+const attachmentSchema = z
+  .strictObject({
+    units: z.array(z.string().min(1)).min(1).optional(),
+    requiresLeader: z.literal(true).optional(),
+    substitutes: z.array(z.string().min(1)).min(1).optional(),
+    replaces: z.literal(true).optional(),
+    bearerKeywords: selectors.optional(),
+    // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
+    role: z.enum(['leads', 'supports']).optional(),
+  })
+  // A role names the role of `units`, so VS Data gives it only beside them.
+  .refine((attachment) => !attachment.role || attachment.units !== undefined)
 const allowanceSchema = z
   .strictObject({
     options: z.string().min(1),
@@ -875,7 +878,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
             ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
             ...(attachment.replaces ? { replaces: true } : {}),
             ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
-            ...(attachment.role === 'supports' ? { kind: 'support' as const } : {}),
+            ...(attachment.role ? { kind: attachment.role === 'supports' ? ('support' as const) : ('leader' as const) } : {}),
           },
         }
       : {}),
