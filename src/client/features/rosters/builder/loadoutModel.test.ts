@@ -169,6 +169,45 @@ it('leaves out a default its card replaced though the equipped profiles still ho
   ).toEqual(['Sentry hot-shot volley gun'])
 })
 
+it('leaves out a replaced default the equipped profiles spell the datasheet way', () => {
+  const captain: LoadoutModel = {
+    name: 'Captain',
+    fixed: [{ name: 'Chainsword', count: 0 }],
+    members: [{ id: 'captain', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'melee', optionId: 'fist', name: 'Power fist' }],
+  }
+  const unit = {
+    models: [captain],
+    choices: [{ ...choice([option('fist', 1, 1)], 1, true), key: 'melee' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const fist = weapon('Power fist', 'Melee Weapons')
+  const chainsword = weapon('Astartes Chainsword', 'Melee Weapons')
+
+  expect(
+    viewedWeapons(unit, [fist, chainsword], [chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Power fist'])
+})
+
+it('leaves out a default option the player took away though the equipped profiles still hold it', () => {
+  const ravener: LoadoutModel = {
+    name: 'Ravener',
+    fixed: [],
+    members: [{ id: 'ravener', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'gun', optionId: 'venom-bolt', name: 'Venom bolt' }],
+  }
+  const unit = {
+    models: [ravener],
+    choices: [{ ...choice([{ ...option('venom-bolt', 0, 1), default: true }], 1, true), key: 'gun' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const venomBolt = weapon('Venom bolt', 'Ranged Weapons')
+
+  expect(viewedWeapons(unit, [venomBolt], [venomBolt]).ranged).toEqual([])
+})
+
 it('keeps an equipped weapon no card holds though another card offers it as an untaken option', () => {
   const veteran: LoadoutModel = {
     name: 'Veteran',

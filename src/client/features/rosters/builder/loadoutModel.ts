@@ -1029,13 +1029,28 @@ export function viewedWeapons(
 ) {
   const kinds = carriedByModel(unit, available)
   // A VS pick whose choices can't arm its catalogue tree equips the tree's default, so a default its card shows replaced,
-  // as a Tempestor Aquilon's sentry flamer, is still in `equipped`. Only a replaced default stays out: an untaken
-  // option names a weapon another model may hold, as an Apothecary's chainsword beside his squad's.
-  const replaced = unit.models.flatMap((model) =>
-    modelCount(model, unit.choices)
-      ? model.fixed.filter((piece) => !loadoutFixedCount(model, piece, unit.choices)).map((piece) => wargearKey(piece.name))
-      : [],
+  // as a Tempestor Aquilon's sentry flamer, is still in `equipped`; so is a default option a player took away. Only a
+  // replaced default no taken piece still holds stays out, under each spelling the profile may use: an untaken option
+  // that is no default names a weapon another model may hold, as an Apothecary's chainsword beside his squad's.
+  const keysOf = (name: string) => [wargearKey(name), ...bsdataSpellings(name)]
+  const fielded = unit.models.filter((model) => modelCount(model, unit.choices))
+  const held = new Set(
+    fielded
+      .flatMap((model) => [
+        ...model.fixed.filter((piece) => loadoutFixedCount(model, piece, unit.choices)).map((piece) => piece.name),
+        ...model.rows.filter((row) => loadoutRowCount(row, unit.choices)).flatMap((row) => modelRowPieces(row, model.rows)),
+      ])
+      .flatMap(keysOf),
   )
+  const replaced = fielded
+    .flatMap((model) => [
+      ...model.fixed.filter((piece) => !loadoutFixedCount(model, piece, unit.choices)).map((piece) => piece.name),
+      ...model.rows
+        .filter((row) => !loadoutRowCount(row, unit.choices) && loadoutRowSources(row, unit.choices).some(({ option }) => option.default))
+        .flatMap((row) => modelRowPieces(row, model.rows)),
+    ])
+    .flatMap(keysOf)
+    .filter((key) => !held.has(key))
   const placed = new Set([
     ...replaced,
     ...kinds.flatMap((kind) => kind.weapons.flatMap(weaponProfileNames)).map((name) => wargearKey(name)),
