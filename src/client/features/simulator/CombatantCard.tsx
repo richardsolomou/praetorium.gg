@@ -75,9 +75,9 @@ export function CombatantCard({
   // Exact root catalogue IDs are absent from the faction index, so a roster saved with one reads its own faction.
   const rosterFaction = useQuery({
     ...factionQuery(combatant.faction),
-    enabled: combatant.roster && factions.isSuccess && !indexedFaction,
+    enabled: combatant.roster && factions.isSuccess && !indexedFaction && !combatant.frozenFaction,
   })
-  const selectedFaction = indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
+  const selectedFaction = indexedFaction ?? combatant.frozenFaction ?? (combatant.roster ? rosterFaction.data : undefined)
   const battleSizes = useBattleSizes(combatant.faction)
   const factionIcon = (catalogueId: string | undefined) => {
     const faction =
