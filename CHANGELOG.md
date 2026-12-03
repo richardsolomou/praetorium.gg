@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.7 (2026-12-03)
+
+### Patch Changes
+
+- f84814a: [battles] The battle simulator names the faction of an army played on a retired rules version instead of showing it as still loading.
+- 6afa7a8: [battles] Extract Intelligence and Triangulate reminders now wait for the second battle round, the first round their mission pack lets them start in.
+
 ## 0.291.6 (2026-12-03)
 
 ### Patch Changes
