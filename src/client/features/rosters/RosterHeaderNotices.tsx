@@ -10,6 +10,7 @@ import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { RosterConversionChanges } from './RosterConversionChanges'
+import { type CarrierCheck, CarrierCheckNotice } from './carrierCheck'
 import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
 import type { RosterActions } from './useRosterActions'
@@ -32,6 +33,7 @@ export function RosterHeaderNotices({
   savedAt,
   unitName,
   onSelectUnit,
+  carrierChecks,
 }: {
   editable: boolean
   locked: boolean
@@ -51,6 +53,8 @@ export function RosterHeaderNotices({
   /** The name of the unit at a pick, while the list holds one there. */
   unitName: (pick: number) => string | undefined
   onSelectUnit: (pick: number) => void
+  /** Units whose item a translation put on a model the list never named, for their owner to check. */
+  carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
 }) {
   const nativeShare = useNativeShare()
   return (
@@ -105,6 +109,7 @@ export function RosterHeaderNotices({
           onSelectUnit={onSelectUnit}
         />
       ) : null}
+      {carrierChecks?.length ? <CarrierCheckNotice checks={carrierChecks} /> : null}
       {!frozen ? <RosterRulesNotice edition={edition} current={currentRules} onConvert={onConvert} /> : null}
       {editable && detachmentError ? (
         <Problem className="mt-1 flex items-center gap-1.5 text-xs">

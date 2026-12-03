@@ -91,7 +91,9 @@ function vsEdited<T extends RosterPick>(
   // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
   const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
-  return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
+  // The player arming the unit themselves settles a carrier a translation guessed.
+  const { carrierGuessed: _guessed, ...vs } = pick.vs
+  return { ...kept, vs: { ...vs, models: next.models ?? pick.vs.models, options } }
 }
 
 /** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
@@ -611,6 +613,14 @@ export function pickEditor(
       editAt(index, (pick) => {
         const { [field]: _previous, ...rest } = pick
         return value.trim() ? { ...rest, [field]: value } : rest
+      }),
+
+    /** The player confirming the model a translation put an item on. */
+    keepCarrier: (index: number) =>
+      editAt(index, (pick) => {
+        if (!pick.vs?.carrierGuessed) return pick
+        const { carrierGuessed: _kept, ...vs } = pick.vs
+        return { ...pick, vs }
       }),
 
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */

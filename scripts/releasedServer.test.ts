@@ -24,6 +24,7 @@ const released = process.env.RELEASED_CHECKOUT
  */
 const UNREACHED = new Set([
   'battle_by_invite',
+  'freeze_army_rules',
   'battle_draft_state',
   'battle_invite',
   'drafts_by_user',

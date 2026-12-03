@@ -4,8 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
-import { setupPriceQuery } from '../../queries'
+import { loadoutDatasheetsQuery, setupPriceQuery } from '../../queries'
 import { ArmyLoadout, standingWargear, standingWargearCounts } from './ArmyLoadout'
+import { datasheetFixture } from '../../../core/datasheet.fixtures'
+import { normalisePicks } from '../rosters/rosterPicks'
 
 const unit = {
   key: '0-retired-entry',
@@ -41,6 +43,75 @@ describe('a fielded unit in battle', () => {
     )
 
     expect(markup).toContain('5× Plague knife')
+  })
+})
+
+describe('a fielded unit whose wargear fills a named place', () => {
+  it('shows its weapons without their places, as the battle counts only the survivors', () => {
+    const tank = { ...unit, key: '0-tank', entryId: 'tank', name: 'Tank', models: 1, wargear: [{ name: 'Flamer', count: 1 }] } as UnitState
+    const fielded = { ...built, catalogueId: 'host', picks: [{ entryId: 'tank', models: 1 }], units: [tank] }
+    const priced = {
+      key: 0,
+      entryId: 'tank',
+      name: 'Tank',
+      points: 100,
+      size: { min: 1, max: 1, models: 1, resizable: false },
+      toggles: [],
+      choices: [
+        {
+          key: 'hull',
+          name: 'Hull',
+          chosen: 'flamer',
+          optional: true,
+          carried: false,
+          room: 1,
+          uniform: false,
+          owner: null,
+          ownSlot: true,
+          addsOnly: true,
+          slotLabel: 'Hull weapon',
+          options: [{ id: 'flamer', name: 'Flamer', points: 0, count: 1, min: 0, max: 1 }],
+        },
+      ],
+      models: [
+        {
+          name: 'Tank',
+          fixed: [],
+          members: [{ id: 'tank', choiceKey: null, baseCount: 1 }],
+          rows: [{ name: 'Flamer', choiceKey: 'hull', optionId: 'flamer' }],
+        },
+      ],
+    }
+    const sheet = datasheetFixture({
+      id: 'tank',
+      slug: 'tank',
+      name: 'Tank',
+      profiles: [{ id: 'flamer', name: 'Flamer', type: 'Ranged Weapons', values: [] }],
+    })
+    const queryClient = new QueryClient()
+    const picks = normalisePicks(fielded.picks)
+    queryClient.setQueryData(setupPriceQuery({ ...fielded, detachmentIds: [], fielded: { at: undefined } }, picks).queryKey, {
+      units: [priced],
+    } as never)
+    queryClient.setQueryData(loadoutDatasheetsQuery('host', 'tank', [], picks, 0, undefined, { at: undefined }).queryKey, {
+      selected: { ...sheet, detachments: [], attribution: null },
+      available: { ...sheet, detachments: [], attribution: null },
+      carriers: [],
+      datacardJoin: 'missing',
+    } as never)
+
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(ArmyLoadout, {
+          army: { roster: { name: 'Fielded', text: '', built: fielded }, units: [tank] } as unknown as Army,
+          unit: tank,
+        }),
+      ),
+    )
+
+    expect([markup.includes('Flamer'), markup.includes('Hull weapon')]).toEqual([true, false])
   })
 })
 

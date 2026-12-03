@@ -153,7 +153,7 @@ it.skipIf(!existsSync(cli))(
       expect(await store.syncRoster(queued)).toEqual(saved)
       expect(saved).toEqual({ outcome: 'applied', version: 3, deleted: false, lifecycle: null })
       expect(await store.saveRoster({ ...fields, picks: '[]', now: 4 })).toBe('locked')
-      const repick = { units: [], enhancements: [], detachments: [], warlord: null }
+      const repick = { units: [], enhancements: [], wargear: [], detachments: [], warlord: null }
       const conversion = {
         rosterId: 'current',
         userId: 'migration-owner',
@@ -163,7 +163,7 @@ it.skipIf(!existsSync(cli))(
         borrowedDetachmentId: null,
         disposition: null,
         picks: '[]',
-        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick },
+        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick, points: [], carried: [] },
       }
       const connection = { url, database, token: identity.token }
       expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 1, skipped: 0 })

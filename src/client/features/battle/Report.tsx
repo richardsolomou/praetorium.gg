@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Timer } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -7,10 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { ReportEntry } from '../../../core/battleReport'
 import { useDateFormatting } from '../../dates'
-import { detachmentRulesQuery, reportQuery } from '../../queries'
+import { reportQuery } from '../../queries'
 import type { Side } from '../../sides'
 import { BattlePromptDialog } from './BattlePromptDialog'
-import { armyRulesRequest, writtenStratagem } from './sideRules'
+import { armyRulesRequest, useArmyRules, writtenStratagem } from './sideRules'
 import { StratagemDetails } from './Stratagems'
 import { formatDuration } from './turnTime'
 import { CARD_NAME_LINK, tint } from './battleTints'
@@ -218,9 +218,7 @@ function EntryText({
 /** Fetches the card only when asked, since a spectator's screen has no other use for the side's rules. */
 function StratagemDialog({ side, used, onClose }: { side: Side; used: UsedStratagem; onClose: () => void }) {
   const requests = side.armies.map((army) => armyRulesRequest(army.roster))
-  const results = useQueries({
-    queries: requests.map((request) => detachmentRulesQuery(request.catalogueId, request.detachmentNames)),
-  })
+  const results = useArmyRules(side.armies.map((army) => army.roster))
   const stratagem = side.stratagems.find((candidate) => candidate.key === used.key)
   if (!stratagem) return null
   const written = results

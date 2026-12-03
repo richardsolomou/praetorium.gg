@@ -65,6 +65,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
             battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
             standing={standingWargear(unit, seek?.line)}
+            slotLabels={false}
             unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
             // The roster editor's datasheet, so a unit reads the same in battle as where it was built.

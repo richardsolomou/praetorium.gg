@@ -148,6 +148,18 @@ function lost({ answer, refused }: Attack, wounds: number): number | null {
   return wounds ? Math.min(1, (answer.ranged?.result?.meanDamage ?? 0) / wounds) : 1
 }
 
+const SLICE_MS = 20
+
+/** Hands the event loop back once a slice has run, so measuring a large list holds the server's other requests for one unit at most. */
+function slices() {
+  let since = performance.now()
+  return async () => {
+    if (performance.now() - since < SLICE_MS) return
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    since = performance.now()
+  }
+}
+
 /**
  * The facts the grades are read from, one entry per unit the list forms.
  *
@@ -199,12 +211,15 @@ export async function measureRosterUnits({
       { attachmentChoices: false, cache },
     )
   }
+  const pause = slices()
   const prepared = rosterDatasheetSelections(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks })
   const cache = rosterProjectionCache()
-  const hosts = picks.flatMap((_, pickIndex) => {
-    if (attachmentHost(picks, pickIndex) !== pickIndex) return []
+  const hosts = []
+  for (const [pickIndex] of picks.entries()) {
+    await pause()
+    if (attachmentHost(picks, pickIndex) !== pickIndex) continue
     const projection = project(picks, pickIndex, prepared, cache)
-    if (!projection) return []
+    if (!projection) continue
     const members = [pickIndex, ...projection.companions.map((member) => member.pickIndex)]
     // What the unit does with each attached unit left to stand alone, so a leader's or support unit's part in its damage shows.
     const without = (attachedShares ? projection.companions : []).flatMap((member) => {
@@ -214,16 +229,14 @@ export async function measureRosterUnits({
       )
       return alone ? [{ name: member.selected.name, snapshot: defaultSnapshot(alone) }] : []
     })
-    return [
-      {
-        projection,
-        pickIndex,
-        snapshot: defaultSnapshot(projection),
-        without,
-        points: members.reduce((total, index) => total + (priced.get(index)?.points ?? 0), 0),
-      },
-    ]
-  })
+    hosts.push({
+      projection,
+      pickIndex,
+      snapshot: defaultSnapshot(projection),
+      without,
+      points: members.reduce((total, index) => total + (priced.get(index)?.points ?? 0), 0),
+    })
+  }
   const targets = gradedTargets(data.limit).flatMap((target) => {
     const reference = references.targets[target.key]
     return reference ? [{ key: target.key, ...reference }] : []
@@ -242,6 +255,7 @@ export async function measureRosterUnits({
   const matchups: ReturnType<typeof combatMatchup>[] = []
   const pairIndices: number[] = []
   for (const [attacker, defender] of pairs) {
+    await pause()
     const key = `${snapshotId(attacker)}:${snapshotId(defender)}`
     let index = planned.get(key)
     if (index === undefined) {

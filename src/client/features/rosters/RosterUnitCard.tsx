@@ -18,6 +18,7 @@ type BuilderUnitCardProps = {
   warlord?: boolean
   nickname?: string
   note?: string
+  check?: string
   index: number
   joined: ReturnType<typeof attachmentRows>
   canJoin: AttachChoice[]
@@ -49,6 +50,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   warlord,
   nickname,
   note,
+  check,
   index,
   joined,
   canJoin,
@@ -78,6 +80,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       warlord={warlord}
       nickname={nickname}
       note={note}
+      check={check}
       alliedFaction={alliedFaction}
       selected={selected}
       onSelect={() => onSelect(index)}
