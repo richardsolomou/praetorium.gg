@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
 import { valkeyArguments, valkeyImage, valkeyPort } from '../valkey.ts'
 
-const POSTGRES_IMAGE = 'postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
+const POSTGRES_IMAGE = 'postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f'
 const execute = promisify(execFile)
 
 /** Labels every container and volume a stack starts, so teardown finds them by the directory that owns them. */
