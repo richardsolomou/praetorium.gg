@@ -6,21 +6,12 @@ import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../../src/core/roster'
 import { picksAfterSetupChange } from '../../src/core/rosterSetup'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
-import type { calculateRosterPrice } from '../../src/shared/pricing'
+import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
 
-export type StoredList = {
-  catalogueId: string
-  detachmentIds: readonly string[]
-  disposition: string | null
-  borrowedDetachmentId?: string | null
-  limit: number
-  picks: readonly RosterPick[]
-  waivedRules?: readonly string[]
-  optionalRules?: readonly string[]
-}
+export type StoredList = Parameters<typeof savedRosterPriceInput>[0]
 
 /** What the converted list's notice names: every unit, Enhancement and Detachment the player has to choose again. */
 export type ConversionRecord = {
@@ -47,10 +38,9 @@ const vsEnhancementOf = new Map(
 
 const vsDetachmentIds = Object.entries(legacyIdsSchema.parse(rawDetachments).ids)
 /** Each VS Data Detachment's IDs on the current rules version; a chapter's copy of one shares its ID. */
-const currentDetachmentsOf = Map.groupBy(
-  vsDetachmentIds.filter(([id]) => !catalogueEditionId(id)),
-  ([, vsId]) => vsId,
-)
+const currentDetachmentsOf = new Map<string, string[]>()
+for (const [id, vsId] of vsDetachmentIds)
+  if (!catalogueEditionId(id)) currentDetachmentsOf.set(vsId, [...(currentDetachmentsOf.get(vsId) ?? []), id])
 
 /**
  * A stored Detachment on a retired rules version, read as the one the current book offers that is the same VS Data
@@ -58,8 +48,8 @@ const currentDetachmentsOf = Map.groupBy(
  */
 function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
   const vsId = vsDetachmentIds.find(([key]) => key === `${edition}~${id}`)?.[1]
-  const current = (vsId ? (currentDetachmentsOf.get(vsId) ?? []) : []).filter(([key]) => offered.has(key))
-  return current.length === 1 ? current[0]![0] : id
+  const current = (vsId ? (currentDetachmentsOf.get(vsId) ?? []) : []).filter((key) => offered.has(key))
+  return current.length === 1 ? current[0]! : id
 }
 
 /**
@@ -171,5 +161,5 @@ export function convertRetiredList<T extends StoredList>(
       warlord: warlord && !warlordOf(final) ? { pick: warlord.key, name: warlord.name } : null,
     },
   }
-  return { list: converted, record }
+  return { list: converted, record, unavailable: [...unavailable] }
 }
