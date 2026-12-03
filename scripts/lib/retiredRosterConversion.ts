@@ -307,9 +307,7 @@ export function convertRetiredList<T extends StoredList>(
                 detachmentToRepick(
                   id,
                   stored.detachmentIds[at]!,
-                  before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ??
-                    before.unboughtDetachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name ??
-                    undefined,
+                  before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name,
                 ),
               ],
         ),

@@ -74,7 +74,7 @@ import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
-import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
+import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
@@ -504,9 +504,10 @@ function savedSelectionErrors(
   picked: ReturnType<typeof rosterForces>['picked'],
   loaded: LoadedCatalogue,
   names?: ImportNames['datasheetNames'],
+  stored: PriceInput = data,
 ): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
-  const problems = selectionProblems(data, picked, loaded)
+  const problems = selectionProblems(data, picked, loaded, stored)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
   // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
   // picks it stands for, so a card and the setup review name every copy from its own pick.
@@ -604,7 +605,12 @@ function changedCountErrors(
   })
 }
 
-function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue) {
+function selectionProblems(
+  data: PriceInput,
+  picked: ReturnType<typeof rosterForces>['picked'],
+  loaded: LoadedCatalogue,
+  stored: PriceInput = data,
+) {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const saved = data.units.map((pick, key) => (byKey.get(key)?.vs ? { entryId: pick.entryId } : pick))
   // A VS pick built without its VS Data loadout where VS Data defines its datasheet names what this release no longer
@@ -619,19 +625,50 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const vs = vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
+  // A VS pick built without the Enhancement of a Detachment the list holds but doesn't buy (`boughtList`) resets to that.
+  const unbought = data.units.flatMap((pick, pickIndex) =>
+    pick !== stored.units[pickIndex] && pick.vs ? [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs: pick.vs }] : [],
+  )
   return [
     ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
       const unit = byKey.get(key)
       return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
     }),
     ...lost,
+    ...unbought,
   ]
 }
 
-export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatalogue | null) {
-  if (!loaded) return unavailableRosterSelections(data.units, [])
+/**
+ * The list as pricing builds it: holding only the Detachments it buys (`boughtDetachmentIds`). A unit's Enhancement of one
+ * it doesn't is then a saved choice no longer offered rather than one it pays for: the catalogue's tree no longer holds a
+ * catalogue pick's, and a VS Data pick, which names its own, is built without it (`selectionProblems` reports it).
+ */
+function boughtList(loaded: LoadedCatalogue, list: PriceInput): PriceInput {
+  const detachmentIds = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
+  const borrowed = list.borrowedDetachmentId ? boughtDetachmentIds(loaded, list.catalogueId, [list.borrowedDetachmentId]) : []
+  const borrowedDetachmentId = list.borrowedDetachmentId && borrowed.length ? list.borrowedDetachmentId : null
+  if (detachmentIds === list.detachmentIds && borrowedDetachmentId === (list.borrowedDetachmentId ?? null)) return list
+  const unbought = new Set(
+    [...list.detachmentIds, ...(list.borrowedDetachmentId ? [list.borrowedDetachmentId] : [])]
+      .filter((id) => !detachmentIds.includes(id) && id !== borrowedDetachmentId)
+      .flatMap((id) => loaded.vsRoster?.detachments[id] ?? []),
+  )
+  const definitions = vsDefinitionsOf(loaded)
+  const units = list.units.map((pick) => {
+    const enhancement = !pick.rulesVersion && pick.vs?.enhancement
+    if (!enhancement || !unbought.has(definitions?.get('enhancement', enhancement)?.data.detachment ?? '')) return pick
+    const { enhancement: _dropped, ...vs } = pick.vs!
+    return { ...pick, vs }
+  })
+  return { ...list, detachmentIds, borrowedDetachmentId, units }
+}
+
+export function unavailablePriceSelections(stored: PriceInput, loaded: LoadedCatalogue | null) {
+  if (!loaded) return unavailableRosterSelections(stored.units, [])
+  const data = boughtList(loaded, stored)
   const { selections } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
-  return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded)
+  return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded, stored)
 }
 
 const factionNameOf = (loaded: LoadedCatalogue, catalogueId: string, rules: Pick<LoadedRules, 'factionNames'> | null | undefined) =>
@@ -642,15 +679,16 @@ const factionNameOf = (loaded: LoadedCatalogue, catalogueId: string, rules: Pick
  * rows get one from the same evaluated units used to total their points.
  */
 export function calculateRosterTotals(
-  data: PriceInput,
+  stored: PriceInput,
   loaded: LoadedCatalogue | null,
   loadedRules: Pick<LoadedRules, 'factionNames'> | null,
   storedName = '',
 ) {
   if (!loaded) return null
+  const data = boughtList(loaded, stored)
   const { chosen, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const { picked, forceSelections, vsPrices } = rosterForces(loaded, data, detachmentSelection, sharedBuiltUnitsFor(loaded))
-  if (savedSelectionErrors(data, picked, loaded).length) return null
+  if (savedSelectionErrors(data, picked, loaded, undefined, stored).length) return null
   const forces = [...forceSelections.values()]
   const evaluated = evaluateForces(
     forces,
@@ -732,13 +770,16 @@ function selectedSpecials(choices: readonly UnitChoice[], automatic: readonly st
 }
 
 function calculateRoster(
-  data: PriceInput,
+  stored: PriceInput,
   loaded: LoadedCatalogue | null,
   rules: LoadedRules | null,
   mode: 'full' | 'assessment',
   unitCache?: Map<string, BuiltUnit | null>,
 ) {
   if (!loaded) return null
+  // The list holds every Detachment it stored, which VS Data's checker refuses and the setup review shows; it buys only
+  // those its book offers.
+  const data = boughtList(loaded, stored)
 
   // Enhancements and unit limits can depend on the detachment already being in
   // the roster when units are expanded.
@@ -898,10 +939,10 @@ function calculateRoster(
   }
   const detachmentError = !loaded.factions.some((faction) => faction.id === data.catalogueId)
     ? 'This roster uses a replaced faction catalogue. Choose a current faction and detachment.'
-    : chosen.length !== data.detachmentIds.length
+    : chosen.length !== stored.detachmentIds.length
       ? withoutDetachments
         ? // A Titan army takes none, so there is no current one to choose; the setup dialog says it in these words.
-          `This roster has ${data.detachmentIds.length - chosen.length === 1 ? 'a detachment' : 'detachments'}, which this army cannot take.`
+          `This roster has ${stored.detachmentIds.length - chosen.length === 1 ? 'a detachment' : 'detachments'}, which this army cannot take.`
         : 'This roster has a detachment that is no longer available. Choose a current detachment.'
       : detachmentPointsError(purchased, budget, data.waivedRules)
 
@@ -987,7 +1028,7 @@ function calculateRoster(
     vs: unit.vs && !unit.vs.rulesVersion ? unit.vs.unit : undefined,
     points: unitPoints.get(unit.key) ?? 0,
   }))
-  const vsChecked = vsDataCheck(loaded.vsRoster, data, checkedUnits)
+  const vsChecked = vsDataCheck(loaded.vsRoster, { ...data, detachmentIds: stored.detachmentIds }, checkedUnits)
   const vsData = vsChecked?.errors ?? null
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
   // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, both
@@ -1165,7 +1206,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = [
-    ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
+    ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames, stored),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
   const reported = [
@@ -1299,15 +1340,6 @@ function calculateRoster(
     }),
     detachment: chosen[0]?.name ?? null,
     detachments: purchased,
-    /**
-     * The stored Detachments the list holds but does not buy, as a Titan army's, by the name the catalogue gives each where
-     * it still holds one, so a move can say which to choose again.
-     */
-    unboughtDetachments: data.detachmentIds.flatMap((id) =>
-      chosen.some((option) => option.id === id)
-        ? []
-        : [{ id, name: loaded.detachments.get(data.catalogueId)?.options.find((option) => option.id === id)?.name ?? null }],
-    ),
     detachmentPointBudget: budget,
     detachmentPointsSpent: spent,
     detachmentPointsOver: Boolean(detachmentError),

@@ -5,6 +5,7 @@ import { detachmentsOf } from '../shared/catalogueIndex'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { calculateRosterPrice } from '../shared/pricing'
 import { offeredDetachments, vsDataRefusedUnits } from '../shared/vsDataOffers'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { points, shelfOf, system } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -143,13 +144,16 @@ describe('the Detachments a book offers under VS Data', () => {
     expect(offeredDetachments(loaded, 'cat-1')).toEqual([])
   })
 
-  it('buys a Titan army no Detachment its list holds, and says the army cannot take it', () => {
-    const price = calculateRosterPrice(
-      { catalogueId: 'cat-1', detachmentIds: ['tide'], disposition: null, limit: 2000, units: [] },
-      loaded,
-      null,
-    )!
-    expect([price.detachments, price.detachmentError]).toEqual([[], 'This roster has a detachment, which this army cannot take.'])
+  it('buys a Titan army no Detachment its list holds on the current rules version, saying it cannot take it', () => {
+    const list = { catalogueId: 'cat-1', detachmentIds: ['tide'], disposition: null, limit: 2000, units: [] }
+    const current = calculateRosterPrice(list, { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, null)!
+    // An earlier rules version prices a list as it was built, as a battle or sealed entry re-read in it is.
+    const earlier = calculateRosterPrice(list, loaded, null)!
+    expect([current.detachments, current.detachmentError, earlier.detachments.map((detachment) => detachment.id)]).toEqual([
+      [],
+      'This roster has a detachment, which this army cannot take.',
+      ['tide'],
+    ])
   })
 
   it('leaves out a Detachment the release has no record of', () => {

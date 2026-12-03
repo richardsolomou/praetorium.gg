@@ -5,14 +5,31 @@ import { offeredDetachmentIds } from './vsDataOffers'
 import { keywordName } from '../core/text'
 
 /**
- * The Detachments a list holds that its book offers, which is all a list buys: one the offer leaves out, as a Titan army
- * holding a Chaos Daemons Detachment, stays stored for the player to remove, as one the catalogue no longer has does.
+ * The stored Detachments a list buys: on the current rules version only those its book offers, so one the offer leaves
+ * out, as a Titan army holding a Chaos Daemons Detachment, stays stored for the player to remove, as one the catalogue no
+ * longer has does. An earlier rules version keeps the catalogue's, so a list read there prices as it was built.
  */
-export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
-  const detachment = loaded.detachments.get(catalogueId)
+export function boughtDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
+  if (!loaded.vs) return detachmentIds
+  const options = new Set((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => option.id))
   const offered = offeredDetachmentIds(loaded, catalogueId)
+  const bought = detachmentIds.filter((id) => offered.has(id) || !options.has(id))
+  return bought.length === detachmentIds.length ? detachmentIds : bought
+}
+
+/** The Detachments a list buys (`boughtDetachmentIds`), as options and the roster selections that hold them. */
+export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
+  return catalogueDetachments(loaded, catalogueId, boughtDetachmentIds(loaded, catalogueId, detachmentIds))
+}
+
+/**
+ * The stored Detachments as the catalogue holds them, whether the book offers them or not, as asking what a Detachment
+ * would unlock does.
+ */
+export function catalogueDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
+  const detachment = loaded.detachments.get(catalogueId)
   const chosen = detachmentIds.flatMap((id) => {
-    const option = offered.has(id) ? detachment?.options.find((candidate) => candidate.id === id) : undefined
+    const option = detachment?.options.find((candidate) => candidate.id === id)
     return option ? [option] : []
   })
   const selections: Selection[] = chosen.flatMap((option, index) =>
