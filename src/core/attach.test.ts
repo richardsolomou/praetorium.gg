@@ -1305,11 +1305,12 @@ describe('a rule VS Data gives the role of the hosts it lets its bearer join', (
     ])
   })
 
+  // Without INFANTRY the rule doesn't hold, so the Cryptek is a Leader the Destroyers don't admit and have no room for.
   it('takes a support place for units a supports rule gives only some bearers, beside the hosts it leads', () => {
     const gated = { names: ['Destroyers'], bearerKeywords: ['INFANTRY'], kind: 'support' as const }
     expect([beside('cryptek', gated, [[], ['Infantry']]), beside('cryptek', gated, [[], ['Fly']])]).toEqual([
       [],
-      ['cannot be attached to Destroyers'],
+      ['cannot be attached to Destroyers', 'cannot lead Destroyers, which is already led by Overlord'],
     ])
   })
 })

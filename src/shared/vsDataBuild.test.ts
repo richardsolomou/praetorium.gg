@@ -184,7 +184,9 @@ describe('a VS pick holding a rule that lets it join units', () => {
     ]))
 
   it('claims the units a leads rule names as their Leader', () =>
-    expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([{ claim: { names: ['Ember Drones'] } }]))
+    expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([
+      { kind: 'leader', claim: { names: ['Ember Drones'], kind: 'leader' } },
+    ]))
 })
 
 describe('a roster unit asked for a size', () => {
