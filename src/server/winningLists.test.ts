@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CatalogueIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import {
+  cohortUnitCounts,
   fieldedDatasheets,
   finishedLists,
   importableLists,
@@ -337,4 +338,31 @@ it('surfaces partial lists already saved in verdicts-checking before importing m
   const progress: WinningList[][] = []
   await importableLists(directory, 'r', (found) => progress.push(found.lists))
   expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
+})
+
+describe('staple cohort', () => {
+  const faction = '470a-6daa-9014-12df'
+  const lists = (count: number, detachmentIds: string[], datasheet: string) =>
+    Array.from({ length: count }, (_, at) => list(`${detachmentIds.join('+')}-${at}`, faction, [datasheet], { detachmentIds }))
+
+  it('counts the lists fielding exactly the roster’s detachments when there are enough of them', () =>
+    expect(cohortUnitCounts([...lists(10, ['a', 'b'], 'exact'), ...lists(5, ['a'], 'one')], faction, 2000, ['b', 'a'])).toEqual({
+      lists: 10,
+      units: { exact: 10 },
+      cohort: 'detachments',
+    }))
+
+  it('counts the lists sharing one of its detachments when too few field the same set', () =>
+    expect(
+      cohortUnitCounts([...lists(3, ['a', 'b'], 'exact'), ...lists(8, ['a'], 'one'), ...lists(4, ['c'], 'other')], faction, 2000, [
+        'a',
+        'b',
+      ]),
+    ).toEqual({ lists: 11, units: { exact: 3, one: 8 }, cohort: 'detachment' }))
+
+  it('counts the whole faction when too few lists share a detachment', () =>
+    expect(cohortUnitCounts([...lists(3, ['a'], 'one'), ...lists(8, ['c'], 'other')], faction, 2000, ['a'])).toMatchObject({
+      lists: 11,
+      cohort: 'faction',
+    }))
 })
