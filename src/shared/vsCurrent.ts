@@ -1,4 +1,5 @@
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsUnitAttachment } from './vsAttachmentView'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
 
@@ -30,6 +31,8 @@ export type VsCurrent = {
   release: string
   rulesVersion: string
   definitions: VsDataDefinitions
+  /** Not read yet. */
+  attachment(unit: string): VsUnitAttachment | undefined
   saved: VsSavedIds
 }
 
@@ -44,6 +47,7 @@ export function vsCurrentOf(roster: VsRosterData, rulesVersion: string): VsCurre
     get definitions() {
       return vsRosterDefinitions(roster)
     },
+    attachment: () => undefined,
     saved: {
       unit: (catalogueId, entryId) => inBook(roster.units, catalogueId, entryId),
       faction: (catalogueId) => roster.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
