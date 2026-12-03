@@ -1,5 +1,5 @@
 import type { Roster } from '../core/battle'
-import { migratedEditionId, migratedEditionPick } from '../core/editionMigrations'
+import { catalogueEditionId, RETIRED_RULES_VERSION } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import type { AbilityReminder } from '../core/reminders'
@@ -61,8 +61,11 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
   // An older sealed list carries the alerts it was sealed with, which never field.
   const { reminders: _sealed, ...list } = roster
   const built = roster.built
+  // Its battle would read no Stratagems or rules from a rules version the snapshot no longer holds.
+  if (built && catalogueEditionId(built.catalogueId) && !(await app().catalogueFor(built.catalogueId)))
+    throw new Response(RETIRED_RULES_VERSION, { status: 409 })
   if (!built?.picks) return list
-  const catalogueId = migratedEditionId(built.catalogueId)
+  const { catalogueId } = built
   const [catalogue, rules, settings] = await Promise.all([
     app().catalogueFor(catalogueId),
     app().rulesFor(catalogueId),
@@ -74,7 +77,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
     detachmentIds: built.detachmentIds ?? [],
     disposition: built.disposition,
     limit: built.limit,
-    picks: built.picks.map((pick) => migratedEditionPick(pick, built.catalogueId)),
+    picks: built.picks,
     waivedRules: built.waivedRules ?? [],
   }
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)

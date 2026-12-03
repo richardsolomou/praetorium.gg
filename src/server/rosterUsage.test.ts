@@ -317,6 +317,12 @@ it('fields model lines onto a list sealed without them', async () => {
   expect(fielded.built?.units[0]?.modelLines?.map((line) => line.name)).toEqual(['Sergeant', 'Trooper'])
 })
 
+it('refuses to field a sealed list on a rules version the snapshot no longer holds', async () => {
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => null } as never)
+  const sealed = { built: { catalogueId: 'legacy-rosters~2261-79a5-19d9-1668', units: [], picks: [] } } as never
+  await expect(fieldedSealedList(sealed, 'owner')).rejects.toMatchObject({ status: 409 })
+})
+
 describe('the wounds a battle freezes for a VS pick', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
