@@ -2865,10 +2865,8 @@ Created with newrecruit.eu v35.79`,
 })
 
 describe('the tool an imported text names', () => {
-  it.each([
-    [
-      'a New Recruit Markdown export',
-      `Xenos - Necrons - Lord - [70 pts]
+  it('reads a New Recruit Markdown export as New Recruit', () => {
+    const file = `Xenos - Necrons - Lord - [70 pts]
 
 # ++ Army Roster ++ [70 pts, 1 Detachment Points]
 ## Configuration
@@ -2877,16 +2875,8 @@ Detachment [1 Detachment Points]: Pantheon of Woe [1 Detachment Points]
 
 ## Battleline [70 pts]
 Immortals [70 pts]
-• 5x Immortal: Tesla carbine`,
-      { format: 'newrecruit', source: 'newrecruit' },
-    ],
-    [
-      'a WarOrgan export',
-      'Lord [70 points]\nNecrons\nBattle Size: Strike Force (2000 point limit)\n\nDetachments: Pantheon of Woe (1/3 Detachment Points)\n\nBattleline\n\n  Immortals (70 points)\n\nCreated with WarOrgan ()',
-      { format: 'warorgan', source: 'roster-file' },
-    ],
-  ])('reads %s by its tool and saves it by its origin', (_label, file, origin) => {
-    expect(importRosterFile({ file }, loaded)).toMatchObject(origin)
+• 5x Immortal: Tesla carbine`
+    expect(importRosterFile({ file }, loaded)).toMatchObject({ format: 'newrecruit', source: 'newrecruit' })
   })
 
   it('names text no importer reads as unsupported and imports nothing from it', () => {
@@ -3467,6 +3457,7 @@ Created with WarOrgan ()`,
     necrons,
   )
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, undefined])
+  expect([imported.format, imported.source]).toEqual(['warorgan', 'roster-file'])
 })
 
 describe('a Warlord a list leaves unnamed', () => {
