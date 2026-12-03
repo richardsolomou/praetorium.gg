@@ -54,6 +54,26 @@ export const freeWargear = (unit: { choices: UnitChoice[]; vs?: unknown }, defin
       ? choice.options
       : [],
   )
+/**
+ * The pick with one of its free wargear options (`freeWargear`) taken by as many models as may take it, as the
+ * builder sets it.
+ */
+export function withFreeWargear(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  pick: RosterPick,
+  models: number,
+  choice: UnitChoice,
+  option: UnitChoice['options'][number],
+): RosterPick {
+  const edit = { choice, counts: { [option.id]: option.max } }
+  const definitions = vsDefinitionsOf(loaded)
+  const vsUnit = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+  return pick.vs && vsUnit && definitions
+    ? withVsEdit(definitions, vsUnit, { ...pick, vs: pick.vs }, edit)
+    : withCatalogueEdit(pick, edit, models)
+}
+
 /** Each weapon choice's taken options and counts, so loadouts compare by what is taken rather than how picks spell it. */
 const takenWargear = (choices: UnitChoice[], vs: boolean) =>
   weaponChoices(choices, vs).map((choice): [string, string] => [
