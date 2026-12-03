@@ -607,6 +607,9 @@ function withCatalogueEdit(resolved: RosterPick, { choice, counts }: ChoiceEdit,
 /** A VS pick with one of its VS Data options set to new counts, as the builder sets it (`vsWithSpread`). */
 function withVsEdit(definitions: VsDataDefinitions, unit: string, resolved: RosterPick & { vs: VsPick }, { choice, counts }: ChoiceEdit) {
   const current = Object.fromEntries(choice.options.map((option) => [option.id, option.count]))
-  const { unit: _unit, size: _size, ...vs } = vsWithSpread(definitions, { unit, ...resolved.vs }, choice.key, current, counts)
-  return { ...resolved, vs: { ...resolved.vs, ...vs } }
+  // Rearming the unit settles a carrier a translation guessed, as the builder's edits do.
+  const { carrierGuessed, ...held } = resolved.vs
+  const { unit: _unit, size: _size, ...vs } = vsWithSpread(definitions, { unit, ...held }, choice.key, current, counts)
+  const kept = Object.keys({ ...current, ...counts }).every((id) => (current[id] ?? 0) === (counts[id] ?? 0))
+  return { ...resolved, vs: { ...held, ...vs, ...(kept && carrierGuessed ? { carrierGuessed } : {}) } }
 }
