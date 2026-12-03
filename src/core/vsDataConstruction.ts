@@ -109,8 +109,6 @@ export type UnitData = {
   uniformOptions?: string[][]
   perRoster?: number
   limits?: Limit[]
-  /** The unit holds the Warlord whenever it is in the army. */
-  mustBeWarlord?: true
   legends?: true
   enhancements?: false
   allegiances?: AllegianceOffer[]
@@ -121,8 +119,11 @@ export type UnitData = {
   coreAbilities?: CoreAbility[]
 }
 /** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
-/** `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it. */
-export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false }
+/**
+ * `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it;
+ * `warlord: 'required'` makes it the Warlord whenever it is in the army.
+ */
+export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
 export type Requirement = { option: string; choices: string[] }
 export type OptionData = {
   unit: string

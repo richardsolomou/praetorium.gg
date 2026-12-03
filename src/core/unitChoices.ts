@@ -1080,7 +1080,7 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
   if (!models.some((id) => granted.has(id)) && (!able || !character || allied || !own.includes(unit.data.faction))) return []
-  const must = unit.data.mustBeWarlord || models.some((id) => required.has(id))
+  const must = models.some((id) => required.has(id)) || definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
   return [{ key: warlord, name: 'Warlord', selected: picked.warlord !== undefined, ...(must ? { required: true as const } : {}) }]
 }
 
