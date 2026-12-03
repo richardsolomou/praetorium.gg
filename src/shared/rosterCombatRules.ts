@@ -360,12 +360,7 @@ export function rosterCombatant(
         catalogueId: hostPick.catalogueId ?? data.catalogueId,
         attachedTo: hostIndex,
       }
-      const built = buildRosterPick(
-        loaded,
-        data.catalogueId,
-        context.detachments,
-        candidate,
-      )
+      const built = buildRosterPick(loaded, data.catalogueId, context.detachments, candidate)
       if (!built) return []
       const proposed =
         replaceIndex === undefined
@@ -397,12 +392,7 @@ export function rosterCombatant(
       ? uniqueBy(sheet.attachments, (member) => member.entryId ?? member.name).flatMap((member) => {
           if (!member.entryId) return []
           const candidate = { entryId: member.entryId, catalogueId: hostPick.catalogueId ?? data.catalogueId }
-          const built = buildRosterPick(
-            loaded,
-            data.catalogueId,
-            context.detachments,
-            candidate,
-          )
+          const built = buildRosterPick(loaded, data.catalogueId, context.detachments, candidate)
           if (
             !built ||
             attachmentErrors(
