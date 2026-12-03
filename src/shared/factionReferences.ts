@@ -303,15 +303,15 @@ export function detachmentsOffering(factions: readonly DispositionFaction[], dis
     .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-/** A Detachment's force dispositions: VS Data's on the current rules version, else its card's, else BSData's one. */
+/** A Detachment's force dispositions: its VS Data record's on the current rules version where it gives them, else its card's, else BSData's one. */
 export function detachmentDispositions(
   loaded: LoadedCatalogue,
   reference: { dispositions: readonly string[] } | undefined,
   option: { id: string; disposition: string | null },
 ): string[] {
   const vsDataId = loaded.edition && !loaded.edition.default ? undefined : loaded.vsRoster?.detachments[option.id]
-  const record = vsDataId ? vsRosterDefinitions(loaded.vsRoster!).get('detachment', vsDataId) : undefined
-  if (record) return (record.data.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1))
+  const given = vsDataId ? vsRosterDefinitions(loaded.vsRoster!).get('detachment', vsDataId)?.data.dispositions : undefined
+  if (given) return given.map((id) => id.slice(id.lastIndexOf('.') + 1))
   return reference ? [...reference.dispositions] : option.disposition ? [option.disposition] : []
 }
 
