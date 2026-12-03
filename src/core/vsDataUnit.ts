@@ -251,7 +251,13 @@ function trimmed(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRoster
   return unit
 }
 
-/** Each open option with a minimum takes its first choice for the selections it lacks. */
+/**
+ * Each open option with a minimum takes its first choice for the selections it lacks. This goes beyond VS Data on
+ * purpose: a release names a first loadout only in the unit's `defaults`, and where it names none, as for a Soul
+ * Grinder's wargear (`soul-grinder-wargear`, the one such option in the current release), the official app has the
+ * player choose. Praetorium fills it so a new unit starts as lists have always built it. A group of options with a
+ * minimum is never filled: the player chooses, and the check says so.
+ */
 function withMinima(definitions: VsDataDefinitions, picked: VsRosterUnit): VsRosterUnit {
   let unit = picked
   for (const option of vsUnitOptions(definitions, unit)) {
