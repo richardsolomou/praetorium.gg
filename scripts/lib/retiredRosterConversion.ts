@@ -46,7 +46,7 @@ export const vsDetachmentOf = (id: string) => vsDetachmentIds.find(([key]) => ke
  * rules version, another retired one, or bare, and may name a chapter's Detachment as the Space Marines one there, so every
  * key counts when its own version's places none the book offers.
  */
-function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
+export function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
   const offeredOf = (vsIds: readonly string[]) =>
     new Set(vsIds.flatMap((vsId) => currentDetachmentsOf.get(vsId) ?? []).filter((key) => offered.has(key)))
   const own = vsDetachmentIds.find(([key]) => key === `${edition}~${id}`)?.[1]
