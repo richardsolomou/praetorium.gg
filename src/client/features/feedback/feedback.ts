@@ -9,7 +9,9 @@ const INPUT_KINDS = { text: 'pasted text', 'exchange-code': 'exchange code', 'ne
 // An importer echoes unread lines into names and reasons, so the details are bounded to leave room for the input itself.
 const DETAIL_LENGTH = 300
 const DETAIL_LINES = 50
-const clip = (text: string) => (text.length > DETAIL_LENGTH ? `${text.slice(0, DETAIL_LENGTH - 1)}…` : text)
+/** The first `end` characters, one fewer where `end` would split an emoji's surrogate pair, which PostHog refuses as JSON. */
+const cut = (text: string, end: number) => text.slice(0, /[\uD800-\uDBFF]/.test(text[end - 1] ?? '') ? end - 1 : end)
+const clip = (text: string) => (text.length > DETAIL_LENGTH ? `${cut(text, DETAIL_LENGTH - 1)}…` : text)
 
 /** The report an import emails the administrators by itself, carrying the exact input so the failure can be reproduced. */
 export function importFailureReport({
@@ -45,7 +47,8 @@ export function importFailureReport({
   if (report.length <= IMPORT_REPORT_MAX_LENGTH) return report
   // The count left out has no more digits than the whole report's length, so the marker always fits.
   const kept = IMPORT_REPORT_MAX_LENGTH - `\n[truncated ${report.length} characters]`.length
-  return `${report.slice(0, kept)}\n[truncated ${report.length - kept} characters]`
+  const shown = cut(report, kept)
+  return `${shown}\n[truncated ${report.length - shown.length} characters]`
 }
 
 const detailLines = (lines: string[]) =>
@@ -61,11 +64,13 @@ export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeo
   // entry 3", and sorted before the cap, so the same gap keeps the same entries, and the same issue, wherever its units sit.
   const gaps = entries
     .map((entry) =>
-      entry
-        .replace(/ \(entry \d+\)/g, '')
-        .replace(/\bentry \d+\b/g, 'entry')
-        .trim()
-        .slice(0, DETAIL_LENGTH),
+      cut(
+        entry
+          .replace(/ \(entry \d+\)/g, '')
+          .replace(/\bentry \d+\b/g, 'entry')
+          .trim(),
+        DETAIL_LENGTH,
+      ),
     )
     .filter(Boolean)
   return [...new Set(gaps)].sort().slice(0, 100)

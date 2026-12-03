@@ -82,12 +82,12 @@ export const sendImportReport = createServerFn({ method: 'POST' })
         ? await keptInErrorTracking(data, sender?.id ?? context?.distinctId, data.sessionId ?? context?.sessionId)
         : undefined
       const delivery = app().email
-      if (!delivery) {
+      if (kept !== false && (!delivery || emailRateLimit(request))) return null
+      const admins = delivery ? await app().repository.admins() : []
+      if (!delivery || !admins.length) {
         if (kept === false) throw new Error('The import report was neither kept in error tracking nor emailed')
         return null
       }
-      if (kept !== false && emailRateLimit(request)) return null
-      const admins = await app().repository.admins()
       const email = feedbackEmail(data, sender)
       await Promise.all(admins.map(({ id, email: to }) => delivery.send({ to, distinctId: id, ...email })))
       return null

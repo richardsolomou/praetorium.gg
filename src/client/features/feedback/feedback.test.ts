@@ -154,6 +154,15 @@ describe('importFailureReport', () => {
     expect(sent.endsWith('Input:\n++ Orks ++')).toBe(true)
   })
 
+  it('never splits an emoji where it cuts the input, which PostHog would refuse', () => {
+    const header = report('').length
+    // Slides the emoji across every place the cut can fall.
+    const reports = Array.from({ length: 40 }, (_, at) =>
+      report(`${'x'.repeat(IMPORT_REPORT_MAX_LENGTH - header - at)}🙂${'x'.repeat(100)}`),
+    )
+    expect(reports.every((sent) => sent.isWellFormed())).toBe(true)
+  })
+
   it('cuts a long input to fit the limit and says how many characters were left out', () => {
     const input = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
     const sent = report(input)

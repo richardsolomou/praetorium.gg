@@ -154,6 +154,12 @@ describe('sendImportReport', () => {
     await expect(send({ data: input })).rejects.toThrow('neither kept in error tracking nor emailed')
   })
 
+  it('fails a report PostHog refused where no administrator would get the email', async () => {
+    mocks.ingestion = 503
+    mocks.admins.mockResolvedValue([])
+    await expect(send({ data: input })).rejects.toThrow('neither kept in error tracking nor emailed')
+  })
+
   it('refuses a thirty-first report from one address within a minute', async () => {
     for (let attempt = 0; attempt < 30; attempt++) await send({ data: input })
     await expect(send({ data: input })).rejects.toHaveProperty('status', 429)
