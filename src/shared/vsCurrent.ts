@@ -1,5 +1,6 @@
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import type { VsRosterData } from './vsDataLegality'
+import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
+import { inBook } from './vsDataPoints'
 
 /**
  * The VS Data IDs a saved list's BSData IDs read as in the current rules version, through the frozen maps
@@ -34,12 +35,17 @@ export type VsCurrent = {
  * read when first asked, so the effect facts the loader lays on the roster data afterwards are in them.
  */
 export function vsCurrentOf(roster: VsRosterData, rulesVersion: string): VsCurrent {
-  // Not read yet.
-  void roster
   return {
-    release: '',
+    release: roster.construction.release,
     rulesVersion,
-    definitions: undefined as unknown as VsDataDefinitions,
-    saved: { unit: () => undefined, faction: () => undefined, detachment: () => undefined, enhancement: () => undefined },
+    get definitions() {
+      return vsRosterDefinitions(roster)
+    },
+    saved: {
+      unit: (catalogueId, entryId) => inBook(roster.units, catalogueId, entryId),
+      faction: (catalogueId) => roster.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
+      detachment: (id) => roster.detachments[id],
+      enhancement: (id) => roster.enhancements[id],
+    },
   }
 }

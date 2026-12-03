@@ -5,6 +5,7 @@ import { jsonByteLength } from '../../core/json'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
 import { catalogueFromIndex, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import type { LoadedRules } from '../../shared/rules'
+import { vsCurrentOf } from '../../shared/vsCurrent'
 import type { TextFacts } from '../../core/textFacts'
 import {
   isConstructionData,
@@ -61,6 +62,7 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
+    ...(vsRoster?.rulesVersion && !saved.edition ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
