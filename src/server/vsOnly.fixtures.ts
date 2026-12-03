@@ -5,7 +5,13 @@
  * no rules text), is written as a snapshot holding the pinned `composition.json` and the current rules version's
  * `summaries/<rules version>.construction.json`, and no `definitions/`. The server's own release loader reads it
  * (`vsRosterDefinitionsIn`, `vsPointsIn`), so saved IDs map through the frozen `catalogue/legacy-ids` maps as the app's
- * do. A test adds the records it needs with `vsOnlyLoaded({ definitions, factions })`. Imported only by tests.
+ * do. A test adds the records it needs with `vsOnlyLoaded({ definitions, factions })`, each in place of the seed's of
+ * its ID. Imported only by tests.
+ *
+ * The seed is shaped after the v0.18.23 release and holds only what building, pricing and checking one squad reads. It
+ * has no model `weapons`, no unit or weapon profiles, no unit ability links, and no Gladius rules or Enhancements, and
+ * none of the fields v0.18.28 adds, such as `warlord: "required"` and a weapon's `onlyAgainst`. A lane that reads any of
+ * them supplies those records from the release it tests against.
  */
 
 import fs from 'node:fs'
@@ -154,16 +160,26 @@ const seedFactions: Factions = [
   },
 ]
 
-/** The seed with `more` records and points: each kind's records added to the seed's, each faction's points to its own. */
+/** `rows` with each of `added` in place of the row of its ID, and after them where none has it. */
+const byId = <T extends { id: string }>(rows: readonly T[], added: readonly T[]) => [
+  ...rows.map((row) => added.find((candidate) => candidate.id === row.id) ?? row),
+  ...added.filter((candidate) => !rows.some((row) => row.id === candidate.id)),
+]
+
+/**
+ * The seed with `more` records and points, each in place of the seed's of its ID: the loader reads the first row of an
+ * ID, so a row added after the seed's would never be read.
+ */
 function constructionWith(more: { definitions?: Records; factions?: Factions }): VsDataConstruction {
   const definitions: Records = { ...seedRecords }
   for (const [kind, records] of Object.entries(more.definitions ?? {})) definitions[kind] = { ...definitions[kind], ...records }
-  const factions = seedFactions.map((faction) => ({ ...faction }))
-  for (const added of more.factions ?? []) {
-    const own = factions.find((faction) => faction.id === added.id)
-    if (!own) factions.push(added)
-    else Object.assign(own, { detachments: [...own.detachments, ...added.detachments], units: [...own.units, ...added.units] })
-  }
+  const factions = seedFactions.map((faction) => {
+    const added = more.factions?.find((candidate) => candidate.id === faction.id)
+    return added
+      ? { ...faction, detachments: byId(faction.detachments, added.detachments), units: byId(faction.units, added.units) }
+      : faction
+  })
+  factions.push(...(more.factions ?? []).filter((added) => !seedFactions.some((faction) => faction.id === added.id)))
   return {
     release: 'vs-only-fixture',
     rulesVersion: { edition: '11th', update: 'MFM 1.6' },

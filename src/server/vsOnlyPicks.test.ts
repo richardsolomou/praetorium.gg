@@ -4,7 +4,7 @@ import type { CheckedUnit } from '../shared/vsDataLegality'
 import { vsDataCheck } from '../shared/vsDataLegality'
 import { buildPick, vsPickPrices } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const { entryId } = intercessorSquad
@@ -38,13 +38,39 @@ describe('a native VS pick with no BSData definitions', () => {
     expect(errors).toEqual([])
   })
 
-  it('is refused an edit its records cap', () => {
-    const { built, points, errors } = fielded({
-      models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 9 },
-      options: { [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: 3 } },
-    })
+  const launchers = (count: number): VsPick => ({
+    models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 9 },
+    options: { [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: count } },
+  })
+
+  it('is refused an edit past its records’ cap, and allowed one at it', () => {
+    const { built, points, errors } = fielded(launchers(3))
     expect(built.size.models).toBe(10)
     expect(points).toBe(170)
     expect(errors).toEqual([{ entryId, entryName: 'Intercessor Squad', message: 'takes at most 2 Grenade Launcher, has 3' }])
+    expect(fielded(launchers(2)).errors).toEqual([])
+  })
+
+  it('is priced by a cost row a test supplies in place of the seed’s', () => {
+    const priced = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [],
+            units: [
+              {
+                id: intercessorSquad.unit,
+                name: 'Intercessor Squad',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 90 }] }],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const vs = vsFirstPickOf(priced, gladiusList, entryId)!
+    const built = buildPick(priced, { entryId, vs }, gladiusList, {})!
+    expect(vsPickPrices(priced, gladiusList, [{ entryId, vs: built.vs }]).get(0)).toBe(90)
   })
 })
