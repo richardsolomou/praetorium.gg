@@ -1,5 +1,15 @@
-import { allocation, targetModels, targetWounds, type CombatInput, type DiceExpression } from './combat'
-import type { CombatTarget } from './combatRules'
+import {
+  allocation,
+  convolve,
+  diceExpression,
+  diceWeights,
+  targetModels,
+  targetWounds,
+  type CombatInput,
+  type DiceExpression,
+} from './combat'
+import { combatTextKey, normalizeCombatText } from './combatRuleCompiler'
+import { combatRuleTarget, type CombatTarget } from './combatRules'
 
 /** The end of a phase a recovery happens at: one of the player's own turn, or of any phase in either player's turn. */
 export type RecoveryMoment = {
@@ -33,10 +43,97 @@ export type CombatHeal = Extract<CombatRecovery, { heals: string }>
 /** A text's recovery as typed effects; `unread` where its words restore wounds or models in a way this reader cannot type. */
 export type RecoveryReading = { recovery: CombatRecovery[] } | { unread: true }
 
-/** The recovery a rule's words state; none is read yet. */
-export function recoveryIn(_words: string): RecoveryReading | null {
-  return null
+const DICE = String.raw`(\d*D[36](?:\+\d+)?|\d+)`
+const PHASE = String.raw`(Command|Movement|Shooting|Charge|Fight)`
+/** A keyword phrase in capitals, as NECRONS or NECRONS INFANTRY/NECRONS MOUNTED; any other naming is left unread. */
+const KEYWORDS = String.raw`([A-Z][A-Z0-9 '/-]*?)`
+
+const RECOVERS = /\bheals?\b|\bregains?\b.*\blost wounds?\b|\bresurrects?\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
+
+const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecovery | null }[] = [
+  {
+    // Each unit with the rule activates the named ability at the end of a phase of its own turn, healing as it does.
+    pattern: new RegExp(
+      String.raw`^(?:If your Army Faction is [^,]+, )?at the end of your ${PHASE} phase, each friendly unit with this ability that is on the battlefield activates its ([^:]+): - When a unit's \2 activate, that unit heals ${DICE} wounds?\.?$`,
+      'i',
+    ),
+    read: ([, phase, ability, wounds]) =>
+      heal('unit', wounds!, { at: 'phase-end', phase: phaseOf(phase!), turn: 'own' }, { to: 'own' }, { activates: ability! }),
+  },
+  {
+    // Once per battle, at the end of any phase, the rule's unit or one selected nearby activates the named ability, healing more than it would.
+    pattern: new RegExp(
+      String.raw`^\(Once per battle(?:, per unit)?\) At the end of any phase, you can use this ability\. If you do, (?:this unit|select up to one friendly ${KEYWORDS} unit within (\d+)" of this (?:unit|model)\. That unit) resurrects: - When a unit resurrects, that unit's ([^,]+?) activate, but that unit heals ${DICE} wounds? \(instead of ${DICE} wounds?\)\. You cannot resurrect more than one unit per turn\.?$`,
+      'i',
+    ),
+    read: ([, keywords, inches, ability, wounds]) =>
+      heal('unit', wounds!, { at: 'phase-end', phase: 'any', turn: 'any' }, reach('selected', keywords, inches), {
+        activates: ability!,
+        oncePerBattle: true,
+      }),
+  },
+  {
+    // Units standing near the rule's model heal more each time the named ability activates for them.
+    pattern: new RegExp(
+      String.raw`^While a friendly ${KEYWORDS} unit is within (\d+)" of this model, each time that unit's ([^,]+?) activate, that unit heals an additional ${DICE} wounds?\.?$`,
+      'i',
+    ),
+    read: ([, keywords, inches, ability, wounds]) => {
+      const amount = diceExpression(wounds!)
+      const near = reach('aura', keywords, inches)
+      return amount && near ? { extra: ability!, wounds: amount, reach: near } : null
+    },
+  },
+  {
+    // At the end of a phase of the player's own turn, one model the player selects near the rule's model regains lost wounds.
+    pattern: new RegExp(
+      String.raw`^At the end of your ${PHASE} phase, select one friendly ${KEYWORDS} model within (\d+)" of (?:the bearer|this model)\. That model regains up to ${DICE} lost wounds?\.(?: Each model can only be selected for this ability once per turn\.?)?$`,
+      'i',
+    ),
+    read: ([, phase, keywords, inches, wounds]) =>
+      heal('model', wounds!, { at: 'phase-end', phase: phaseOf(phase!), turn: 'own' }, reach('selected', keywords, inches)),
+  },
+]
+
+/**
+ * The recovery a rule's words state, read only from whole texts of the shapes above, so a rule restoring wounds in any other
+ * way is reported unread rather than half applied; null where the words restore nothing.
+ */
+export function recoveryIn(words: string): RecoveryReading | null {
+  const text = normalizeCombatText(words)
+  if (!RECOVERS.test(text)) return null
+  for (const { pattern, read } of READERS) {
+    const match = pattern.exec(text)
+    if (!match) continue
+    const recovery = read(match)
+    return recovery ? { recovery: [recovery] } : { unread: true }
+  }
+  return { unread: true }
 }
+
+const phaseOf = (phase: string) => phase.toLowerCase() as RecoveryMoment['phase']
+
+function heal(
+  heals: CombatHeal['heals'],
+  wounds: string,
+  moment: RecoveryMoment,
+  recipient: RecoveryReach | null,
+  extra: Pick<CombatHeal, 'activates' | 'oncePerBattle'> = {},
+): CombatHeal | null {
+  const amount = diceExpression(wounds)
+  return amount && recipient ? { heals, wounds: amount, moment, reach: recipient, ...extra } : null
+}
+
+/** The rule's own unit where no keywords name the units in range, else those units; null where the keywords cannot be read. */
+function reach(to: 'selected' | 'aura', keywords: string | undefined, inches: string | undefined): RecoveryReach | null {
+  if (keywords === undefined) return { to: 'own' }
+  // Slashed keywords are alternatives, which the rule target reads from words joined by "or".
+  const target = combatRuleTarget('', keywords.replaceAll('/', ' or '))
+  return target?.allowed.length ? { to, withinInches: Number(inches), target } : null
+}
+
+/** The order recovery resolves in after an enemy turn: as that turn's phases end, then through the player's own turn. */
+const MOMENTS: RecoveryMoment['phase'][] = ['any', 'command', 'movement', 'shooting', 'charge', 'fight']
 
 export type CombatRecovered = {
   /** The chance of each number of wounds lost, from the target's full wounds, once recovery resolves. */
@@ -45,17 +142,51 @@ export type CombatRecovered = {
   meanModels: number
 }
 
-/** A unit's state once its recovery resolves between two enemy turns; nothing recovers yet. */
+/**
+ * A unit's state once the recovery in `recovery` resolves between two enemy turns, each heal once, from the exact chance of
+ * each number of wounds it lost to the first (`CombatResult.damage`, by wounds lost from `target`'s full wounds). Wounds
+ * lost follow `target`'s allocation order, so the model a heal restores and the one it returns are the ones attacks reach
+ * next. A destroyed unit recovers nothing. A caller applies a once-per-battle heal in one gap alone.
+ */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
   lost: readonly number[],
-  _recovery: readonly CombatRecovery[],
+  recovery: readonly CombatRecovery[],
 ): CombatRecovered {
   const layout = allocation(target)
+  const heals = recovery
+    .filter((effect): effect is CombatHeal => 'heals' in effect)
+    .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
+  const full = (at: number) => layout.remaining[at] === target.groups[layout.group[at]!]!.wounds
+  // How far a heal can take each state: one model regains only the wounds the current model lost, and a unit returns the
+  // models allocation reaches before it one at a time, stopping at a CHARACTER, which never returns.
+  const floor = (kind: CombatHeal['heals'], at: number) => {
+    if (at >= layout.total) return at
+    if (kind === 'model') return at - target.groups[layout.group[at]!]!.wounds + layout.remaining[at]!
+    let to = at
+    while (to > 0 && (!full(to) || !target.groups[layout.group[to - 1]!]!.character)) to--
+    return to
+  }
+  let state = [...lost]
+  for (const step of heals) {
+    const activation = step.activates && combatTextKey(step.activates)
+    const weights = recovery
+      .filter((effect) => 'extra' in effect && combatTextKey(effect.extra) === activation)
+      .reduce((total, effect) => convolve(total, diceWeights(effect.wounds)), diceWeights(step.wounds))
+    const next = state.map(() => 0)
+    state.forEach((chance, at) => {
+      if (!chance) return
+      const lowest = floor(step.heals, at)
+      weights.forEach((weight, wounds) => {
+        if (weight) next[Math.max(lowest, at - wounds)]! += chance * weight
+      })
+    })
+    state = next
+  }
   const models = targetModels(target)
   return {
-    lost: [...lost],
-    meanWounds: lost.reduce((total, chance, at) => total + chance * (targetWounds(target) - at), 0),
-    meanModels: lost.reduce((total, chance, at) => total + chance * (models - layout.killed[at]!), 0),
+    lost: state,
+    meanWounds: state.reduce((total, chance, at) => total + chance * (targetWounds(target) - at), 0),
+    meanModels: state.reduce((total, chance, at) => total + chance * (models - layout.killed[at]!), 0),
   }
 }
