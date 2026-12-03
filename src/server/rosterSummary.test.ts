@@ -122,9 +122,7 @@ const legionariesWith = (options: Record<string, Record<string, number>>) => ({
   detachmentIds: [],
   disposition: null,
   limit: 2000,
-  picks: [
-    { entryId: 'legionaries', vs: { models: { 'host.legionaries.champion': 1, 'host.legionaries.legionary': 9 }, options } },
-  ],
+  picks: [{ entryId: 'legionaries', vs: { models: { 'host.legionaries.champion': 1, 'host.legionaries.legionary': 9 }, options } }],
 })
 
 it('names a free item two options share a limit on once', async () => {
