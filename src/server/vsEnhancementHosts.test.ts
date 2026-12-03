@@ -121,9 +121,10 @@ describe('the hosts a held VS Data rule adds, as a list checks them', () => {
   })
 
   it("keeps a unit ability's added hosts to what the unit's record allows: in Pactbound Zealots, only beside its own Mark", () => {
+    // Both hosts are VS picks, so the Marks compared are the ones their VS Data records give them.
     expect([
-      refusals([{ entryId: 'legionaries' }, picked('master', 0)], ['det-pactbound']),
-      refusals([{ entryId: 'chosen' }, picked('master', 0)], ['det-pactbound']),
+      refusals([picked('legionaries'), picked('master', 0)], ['det-pactbound']),
+      refusals([picked('chosen'), picked('master', 0)], ['det-pactbound']),
     ]).toEqual([['cannot be attached to Legionaries'], []])
   })
 })
