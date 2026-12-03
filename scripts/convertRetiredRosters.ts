@@ -175,16 +175,18 @@ for await (const line of lines) {
         count('Warlord stored but not counted')
       if (record.dispositionBefore !== record.dispositionAfter)
         count(`force disposition: ${record.dispositionBefore ?? 'none'} → ${record.dispositionAfter ?? 'none'}`)
-      for (const detachment of record.repick.detachments) count(`Detachment to re-pick: ${detachment.name}`)
+      for (const detachment of record.repick.detachments) count(`Detachment to re-pick: ${detachment.name ?? detachment.id}`)
       const book = editions.catalogueFor(list.catalogueId)?.index.catalogues.get(list.catalogueId)?.name ?? 'unnamed book'
       for (const [at, id] of list.detachmentIds.entries())
         if (id !== stored.detachmentIds[at] && !record.repick.detachments.some((detachment) => detachment.id === id))
           count(`Detachment carried in ${book}: ${vsDetachmentOf(id) ?? id}`)
       if (record.repick.detachments.length) count('lists with a Detachment to re-pick')
-      for (const unit of record.repick.units) count(`unit to re-pick: ${unit.name}`)
+      for (const unit of record.repick.units) count(`unit to re-pick: ${unit.name ?? unit.entryId ?? 'unnamed'}`)
       const nameOf = (index: number) => before.units.find((unit) => unit.key === index)?.name ?? 'unpriced'
-      for (const unit of record.carried) count(`default loadout carried: ${unit.name}`)
-      for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${unit.name}`)
+      // The record names none of these where the retired rules could not; the count keeps each apart by its stored entry ID.
+      const labelOf = (unit: { pick: number; name?: string }) => unit.name ?? stored.picks[unit.pick]?.entryId ?? nameOf(unit.pick)
+      for (const unit of record.carried) count(`default loadout carried: ${labelOf(unit)}`)
+      for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${labelOf(unit)}`)
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')
       count('unit point changes', record.points.length)
