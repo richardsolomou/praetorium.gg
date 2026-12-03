@@ -17,5 +17,52 @@ export function vsCoreAbilitiesOf(loaded: VsLoaded, catalogueId: string, entryId
 export const everyModelHas = (abilities: readonly CoreAbility[], ability: CoreAbility['ability']) =>
   abilities.some((held) => held.ability === ability && !held.models)
 
-/** Red-first stub: replaced by the implementation. */
-export const withVsCoreValues = (abilities: Datasheet['abilities'], _own: readonly CoreAbility[] | undefined) => abilities
+type ValuedAbility = Extract<CoreAbility, { ability: 'feel-no-pain' | 'scouts' | 'deadly-demise' }>
+/** The core abilities whose name prints the value they take, as "Feel No Pain 5+": the name, and the name for a value. */
+const VALUED: Record<ValuedAbility['ability'], { name: RegExp; named: (value: string) => string }> = {
+  'feel-no-pain': { name: /^feel no pain(?: ([2-6])\+)?$/i, named: (value) => `Feel No Pain ${value}+` },
+  scouts: { name: /^scouts(?: (\d+)")?$/i, named: (value) => `Scouts ${value}"` },
+  'deadly-demise': { name: /^deadly demise(?: (\S+))?$/i, named: (value) => `Deadly Demise ${value}` },
+}
+const valueOf = (typed: ValuedAbility) =>
+  String(typed.ability === 'feel-no-pain' ? typed.threshold : typed.ability === 'scouts' ? typed.inches : typed.mortalWounds)
+const spaced = (name: string) => name.replaceAll(/\s+/g, ' ').trim()
+/** A core ability the unit holds itself, for all its models, rather than one another rule grants or only some models hold. */
+const ownCore = (ability: Datasheet['abilities'][number]) => ability.kind === 'core' && !ability.source && !ability.models
+
+/**
+ * A datasheet's abilities with the values its own core abilities take as VS Data types them (`coreAbilities`), as the
+ * simulator reads a Feel No Pain roll and the roster grades a Scouts move by the name: a name printing another value, or
+ * none, takes VS Data's, and a Feel No Pain VS Data gives the whole unit that the sheet prints nowhere is added. Where VS
+ * Data could not read them, or reads more than one of a kind, the names stay as printed. `removed` says whether the unit's
+ * selections take away an ability by its name, which no Feel No Pain added here brings back.
+ */
+export function withVsCoreValues(
+  abilities: Datasheet['abilities'],
+  own: readonly CoreAbility[] | undefined,
+  removed: (name: string) => boolean = () => false,
+): Datasheet['abilities'] {
+  if (!own) return abilities
+  const typedOf = (kind: ValuedAbility['ability']) => {
+    const held = own.filter((typed): typed is ValuedAbility => typed.ability === kind && !typed.models)
+    return held.length === 1 ? held[0]! : undefined
+  }
+  let changed = false
+  const valued = abilities.map((ability) => {
+    if (!ownCore(ability)) return ability
+    for (const kind of Object.keys(VALUED) as ValuedAbility['ability'][]) {
+      const printed = VALUED[kind].name.exec(spaced(ability.name))
+      const typed = printed && typedOf(kind)
+      if (!typed || printed[1]?.toLowerCase() === valueOf(typed).toLowerCase()) continue
+      changed = true
+      return { ...ability, name: VALUED[kind].named(valueOf(typed)) }
+    }
+    return ability
+  })
+  const feelNoPain = typedOf('feel-no-pain')
+  const added = feelNoPain && VALUED['feel-no-pain'].named(valueOf(feelNoPain))
+  const printsFeelNoPain = valued.some((ability) => ownCore(ability) && VALUED['feel-no-pain'].name.test(spaced(ability.name)))
+  if (added && !printsFeelNoPain && !removed(added))
+    return [...valued, { id: 'core-ability:feel-no-pain', name: added, description: null, kind: 'core' }]
+  return changed ? valued : abilities
+}

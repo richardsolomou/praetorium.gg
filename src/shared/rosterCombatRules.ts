@@ -3,7 +3,7 @@ import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import type { TextFacts, TextFactsByKey } from '../core/textFacts'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
@@ -38,6 +38,8 @@ import { rulesNamed } from './catalogueRules'
  * What projections of one built roster can share: each unit's support abilities by its place in that roster, so share
  * it only between projections of the same `prepared` roster.
  */
+/** A datasheet rule or profile by its ID, on the datasheet `sheet` holding it. */
+type Holder = { id: string; sheet: string }
 type RosterProjectionCache = { supportSources: Map<number, ReturnType<typeof datasheetAbilitiesIn>> }
 
 export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSources: new Map() })
@@ -463,12 +465,19 @@ function rosterCombatRules(
   ]
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
-  const recordedCombat = (description: string, holder?: string) => combatFactsIn(description, loaded.index.textFacts, holder)
+  /**
+   * A rule's combat is its own VS Data record's, by the ID of the rule or profile `holder` on its datasheet, where VS Data
+   * has read that record for combat; else what its words' record reads.
+   */
+  const recordedCombat = (description: string, holder?: Holder) => {
+    const own = holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet)?.combat
+    return own !== undefined ? own : combatFactsIn(description, loaded.index.textFacts, holder?.id)
+  }
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: string, vsFacts?: TextFacts) => {
+  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: Holder, vsFacts?: TextFacts) => {
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -519,7 +528,7 @@ function rosterCombatRules(
           ),
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
-      ability.id,
+      { id: ability.id, sheet: selectedPick.entryId },
       vsFacts,
     )
   }
@@ -537,7 +546,7 @@ function rosterCombatRules(
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         },
         { origin: 'support', attached: attached.includes(unit.pickIndex) },
-        ability.id,
+        { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
       )
     }
   }

@@ -32,6 +32,10 @@ describe('withVsCoreValues', () => {
     )
   })
 
+  it("adds no Feel No Pain the unit's selections take away", () => {
+    expect(names(withVsCoreValues([], [{ ability: 'feel-no-pain', threshold: 5 }], (name) => name === 'Feel No Pain 5+'))).toEqual([])
+  })
+
   it('keeps the name where VS Data could not read the core abilities, or reads them only for some models', () => {
     const printed = [core('Feel No Pain 6+'), core('Scouts 6"')]
     expect(withVsCoreValues(printed, undefined)).toBe(printed)

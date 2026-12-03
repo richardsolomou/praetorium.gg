@@ -64,6 +64,7 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { type VsStatValues, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
@@ -934,14 +935,19 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles),
-    abilities: uniqueAbilities(
-      withGrantsOverLinks(
-        // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
-        vsSheetAbilities(loaded, context, [...abilities.values()], [...optionOwned.values()]).filter(
-          (ability) => !removedAbilities.has(abilityKey(ability.name)),
+    // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities.
+    abilities: withVsCoreValues(
+      uniqueAbilities(
+        withGrantsOverLinks(
+          // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
+          vsSheetAbilities(loaded, context, [...abilities.values()], [...optionOwned.values()]).filter(
+            (ability) => !removedAbilities.has(abilityKey(ability.name)),
+          ),
+          grantedAbilities,
         ),
-        grantedAbilities,
       ),
+      vsCoreAbilitiesOf(loaded, catalogueId, entryId),
+      (ability) => removedAbilities.has(abilityKey(ability)),
     ),
     enhancements: [...enhancements.values()],
     keywordRules: [...keywordRules.values(), ...vsKeywordRules(loaded, vsLines, [...keywordRules.values()])],
