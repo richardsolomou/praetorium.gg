@@ -1,6 +1,7 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
 import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
+import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText } from '../core/battlebase'
 import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
@@ -852,10 +853,15 @@ function importTextRoster(
     const hostName = nameOf(bodyguard, loaded.index.definitions)
     const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
     const attachment = referenceAttachmentOf(leader, loaded.index)
-    return (
-      vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords) ??
-      Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
-    )
+    // In the current rules version, VS Data decides by its own units, read from the list's IDs at this boundary.
+    const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
+    const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
+    const decided = loaded.vs
+      ? joiner && bodyguardUnit
+        ? vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit)
+        : undefined
+      : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
+    return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   for (const members of groupBy(grouped, ([source]) => parsed.units[source]!.group).values()) {

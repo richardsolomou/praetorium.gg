@@ -20,7 +20,7 @@ import { vsLoadoutOf } from '../shared/vsDataLoadout'
 import { hasTextTokens } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheet } from '../shared/catalogueUnit'
+import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { buildUnit } from '../core/roster'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { datacardOf } from '../shared/datasheetJoin'
@@ -397,7 +397,8 @@ export function* canonicalCatalogueSteps(
     for (const entryId of datasheetsOf(loaded.index, faction.id)) {
       yield
       const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !isOfferedDatasheet(loaded.index, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId)) continue
+      if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
+        continue
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)

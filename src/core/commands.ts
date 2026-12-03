@@ -26,6 +26,7 @@ import {
   type Roster,
 } from './battle'
 import { UNIT_GROUPS } from './unitGroups'
+import { NON_MATCHED_PLAY_KINDS } from './name'
 import { rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
@@ -363,6 +364,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 group: z.enum(UNIT_GROUPS).optional(),
                 warlord: z.boolean().optional(),
                 warlordEligible: z.boolean().optional(),
+                // Whether it was a Legends or Crucible copy as pricing read it, record first, null for a matched-play one.
+                // A list frozen before carries none, and is read by its name's suffix.
+                nonMatchedPlay: z.enum(NON_MATCHED_PLAY_KINDS).nullable().optional(),
                 wargear: z
                   .array(z.object({ name: name, count: z.number().int().min(1).max(100) }))
                   .max(200)
