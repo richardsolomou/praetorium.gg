@@ -6,6 +6,10 @@ import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
 import { ability, bookOf, categories, offered, points, PTS, shelfOf, withCards } from './catalogue.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { vsCurrentOf } from '../shared/vsCurrent'
+import type { LoadedRules } from '../shared/rules'
+import { rosterSnapshot } from '../core/rosterSnapshot'
+import { rosterSnapshotOrNull } from '../core/commands'
+import { sealedEventAllowanceRefusal } from '../core/sealedEvent'
 
 describe('the shelf a datasheet is filed under', () => {
   const shelfOfTitan = (links: { id: string; targetId: string; name: string; primary?: boolean }[]) =>
@@ -604,6 +608,28 @@ describe('the picker', () => {
         ['cousin', 'new'],
         ['champion', 'cousin', 'new', 'old', 'stray'],
       ])
+    })
+
+    it('refuses a sealed matched-play list a Crucible copy whose name says nothing, from its price to its seal', () => {
+      const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }
+      const rules = {
+        factionKeys: new Map(),
+        detachmentReferences: new Map(),
+        detachmentDetails: new Map(),
+      } as Partial<LoadedRules> as LoadedRules
+      const list = {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2_000,
+        waivedRules: [],
+        picks: [{ entryId: 'champion' }],
+      }
+      const priced = calculateRosterPrice({ ...list, units: list.picks }, loaded, rules)!
+      const sealed = rosterSnapshotOrNull(JSON.stringify(rosterSnapshot({ id: 'list', name: 'Army', ...list }, priced, [])))!
+      expect(sealedEventAllowanceRefusal(sealed, [])).toBe(
+        'This event doesn’t allow Crucible datasheets, such as Champion. Remove them, then seal again.',
+      )
     })
 
     it('tells the builder’s and reference pages’ filters the kind the record gives', () => {
