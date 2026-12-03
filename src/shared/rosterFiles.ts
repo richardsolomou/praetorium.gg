@@ -402,7 +402,7 @@ export function importParsedRoster(
   const units: ((typeof built)[number] & { vs?: VsPick })[] = translating
     ? withImportedVsPicks(
         built,
-        { catalogueId: result.catalogueId!, detachmentIds: result.detachmentIds },
+        { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
         loaded,
         (entryId) => buildUnit(entryId, loaded.index),
         vsMaps,
