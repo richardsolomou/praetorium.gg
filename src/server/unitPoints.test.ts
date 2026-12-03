@@ -1,12 +1,14 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { evaluate } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { bookOf, card, points, withCards } from './catalogue.fixtures'
 import { priceOf, rosterPrices } from '../shared/catalogueUnit'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
-import { unitPointAdjustment } from '../shared/unitPoints'
+import { unitPointAdjustment, vsDataUnitPoints } from '../shared/unitPoints'
 import { mfmWargearOptionPoints } from '../shared/mfm'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsMfmDetachment, vsPointsIndex } from '../shared/vsDataPoints'
+import { vsDataDefinitions } from '../core/vsDataConstruction'
 import native from '../shared/vsNativeUnits.json' with { type: 'json' }
 
 const loaded = bookOf({
@@ -732,4 +734,240 @@ it('lists a datasheet the builder adds by VS Data at what its first pick costs, 
   tankBook.vsRoster.rulesVersion = rulesVersion
 
   expect(priceOf(tankBook, 'cat', 'russ')).toBe(165)
+})
+
+describe('a catalogue pick on the current rules version, priced by VS Data’s calculation', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const valiant = 'black-templars.gladiator-valiant'
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    definitions: {
+      faction: { host: record('Host', {}), rival: record('Rival', {}), 'black-templars': record('Black Templars', {}) },
+      detachment: { 'host.guard': record('Guard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
+      enhancement: {
+        'host.guard.banner': record('Banner', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.wall.banner': record('Banner', { detachment: 'host.wall', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.guard.pending': record('Pending', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
+      },
+      unit: {
+        'host.tank': record('Tank', { faction: 'host', keywords: [], sizes: [1] }),
+        'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'host.pack': record('Pack', { faction: 'host', keywords: [], sizes: [3, 6] }),
+        'host.gunship': record('Gunship', { faction: 'host', keywords: [], sizes: [1] }),
+        [valiant]: record('Gladiator Valiant', { faction: 'black-templars', keywords: [], sizes: [1] }),
+      },
+      model: {
+        'host.pack.hunter': record('Hunter', { unit: 'host.pack', min: 3, max: 6, wargear: {} }),
+        'host.pack.hound': record('Hound', { unit: 'host.pack', min: 0, max: 3, wargear: {} }),
+      },
+      wargear: {
+        'host.tank.multi-melta': record('Multi-melta', {}),
+        'host.gunship.multi-melta': record('Multi-melta', {}),
+        'host.gunship.mounted-multi-melta': record('Multi melta', {}),
+        [`${valiant}.multi-melta`]: record('Multi-melta', {}),
+      },
+    },
+    points: [
+      {
+        id: 'test',
+        factions: [
+          {
+            id: 'host',
+            detachments: [
+              {
+                id: 'host.guard',
+                dp: 1,
+                enhancements: [
+                  { id: 'host.guard.banner', points: 10 },
+                  // A price whose record is missing, and a record whose price is not settled.
+                  { id: 'host.guard.ghost', points: 10 },
+                  { id: 'host.guard.pending', points: { unresolved: 'not yet priced' } },
+                ],
+              },
+              { id: 'host.wall', dp: 1, enhancements: [{ id: 'host.wall.banner', points: 25 }] },
+            ],
+            units: [
+              {
+                id: 'host.tank',
+                name: 'Tank',
+                tiers: [
+                  {
+                    copies: { from: 1, to: 2 },
+                    costs: [
+                      { composition: 'as Imperium', models: 1, points: 120 },
+                      { composition: 'in the Guard Detachment', models: 1, points: 90 },
+                      { composition: 'in an army of Host', models: 1, points: 100 },
+                    ],
+                  },
+                  { copies: { from: 3 }, costs: [{ models: 1, points: 130 }] },
+                ],
+                wargear: [{ item: 'host.tank.multi-melta', points: 10 }],
+              },
+              { id: 'host.hero', name: 'Hero', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] },
+              {
+                id: 'host.gunship',
+                name: 'Gunship',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }],
+                wargear: [
+                  { item: 'host.gunship.multi-melta', points: 10 },
+                  { item: 'host.gunship.mounted-multi-melta', points: { unresolved: 'not yet priced' } },
+                ],
+              },
+              {
+                id: 'host.pack',
+                name: 'Pack',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 3, points: 60 },
+                      { models: 6, points: 115, mix: { 'host.pack.hunter': 3, 'host.pack.hound': 3 } },
+                      { models: 6, points: 170, mix: { 'host.pack.hunter': 6 } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'black-templars',
+            detachments: [],
+            units: [
+              {
+                id: valiant,
+                name: 'Gladiator Valiant',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 200 }] }],
+                wargear: [{ item: `${valiant}.multi-melta`, points: 15 }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+  const ids = {
+    books: { cat: 'host', other: 'rival' },
+    detachments: { 'bs-guard': 'host.guard', 'bs-wall': 'host.wall' },
+    units: { tank: 'host.tank', hero: 'host.hero', pack: 'host.pack', gunship: 'host.gunship', valiant, 'armed-valiant': valiant },
+    enhancements: {
+      'host.guard/bs-banner': 'host.guard.banner',
+      'host.wall/bs-wall-banner': 'host.wall.banner',
+      'host.guard/bs-ghost': 'host.guard.ghost',
+      'host.guard/bs-lost': 'host.guard.lost',
+      'host.guard/bs-pending': 'host.guard.pending',
+    },
+  }
+  const names: Record<string, string> = {
+    tank: 'Tank',
+    hero: 'Hero',
+    pack: 'Pack',
+    gunship: 'Gunship',
+    valiant: 'Gladiator Valiant',
+    'armed-valiant': 'Armed Gladiator Valiant',
+    'bs-banner': 'Banner',
+    'bs-wall-banner': 'Banner',
+    'bs-ghost': 'Ghost',
+    'bs-lost': 'Lost',
+    'bs-pending': 'Pending',
+  }
+  const nameOf = (id: string) => names[id]
+  const multiMeltas = (min: number, max: number) => ({
+    id: 'melta',
+    name: 'Multi-melta',
+    type: 'upgrade' as const,
+    costs: points(0),
+    constraints: [
+      { id: 'melta-min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+      { id: 'melta-max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+    ],
+  })
+  const vsBook = {
+    ...bookOf({
+      selectionEntries: [
+        { id: 'tank', name: 'Tank', type: 'model', costs: points(100), selectionEntries: [multiMeltas(0, 1)] },
+        { id: 'gunship', name: 'Gunship', type: 'model', costs: points(100), selectionEntries: [multiMeltas(1, 1)] },
+        { id: 'valiant', name: 'Gladiator Valiant', type: 'model', costs: points(200), selectionEntries: [multiMeltas(2, 2)] },
+        { id: 'armed-valiant', name: 'Armed Gladiator Valiant', type: 'model', costs: points(200), selectionEntries: [multiMeltas(3, 3)] },
+        {
+          id: 'hero',
+          name: 'Hero',
+          type: 'model',
+          costs: points(80),
+          selectionEntryGroups: [
+            {
+              id: 'enhancements',
+              name: 'Enhancements',
+              constraints: [{ id: 'enhancements-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+              selectionEntries: ['Banner', 'Ghost', 'Lost', 'Pending'].map((name) => ({
+                id: `bs-${name.toLowerCase()}`,
+                name,
+                type: 'upgrade' as const,
+                costs: points(15),
+              })),
+            },
+          ],
+        },
+        {
+          id: 'pack',
+          name: 'Pack',
+          type: 'unit',
+          costs: points(60),
+          selectionEntries: [
+            {
+              id: 'body',
+              name: 'Body',
+              type: 'model',
+              constraints: [
+                { id: 'body-min', type: 'min', value: 3, field: 'selections', scope: 'parent' },
+                { id: 'body-max', type: 'max', value: 6, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+    vsRoster: vsRosterData(construction, ids, null, nameOf),
+    vsPoints: vsPointsIndex(vsDataDefinitions(construction), ids, null, nameOf),
+  }
+  const price = (
+    entryId: string,
+    { book = 'cat', detachments = [] as string[], models = undefined as number | undefined, copy = 1, choices = {} } = {},
+  ) => {
+    const built = buildUnit(entryId, vsBook.index, models, choices, { primaryCatalogueId: book, mustering: true, floor: true })!
+    const priced = detachments.flatMap((id) => vsMfmDetachment(vsBook.vsPoints, id) ?? [])
+    return vsDataUnitPoints(vsBook, book, entryId, detachments, priced, built, copy)
+  }
+
+  it.each([
+    ['at its own army’s row', 'tank', {}, 100],
+    ['at the row of a Detachment the list holds', 'tank', { detachments: ['bs-guard'] }, 90],
+    ['in another faction’s army, at the row for other armies', 'tank', { book: 'other' }, 120],
+    ['as a later copy, at that copy’s tier', 'tank', { copy: 3 }, 130],
+    ['with each priced item it takes', 'tank', { choices: { melta: '1' } }, 110],
+    ['leaving free the items VS Data’s price leaves out', 'valiant', {}, 200],
+    ['charging an item past those VS Data’s price leaves out', 'armed-valiant', {}, 215],
+    ['at a size no mix of models decides', 'pack', { models: 3 }, 60],
+    ['matching an item only among those VS Data prices', 'gunship', {}, 110],
+  ])('prices it %s', (_, entryId, context, expected) => {
+    expect(price(entryId, context)).toBe(expected)
+  })
+
+  it('leaves a size priced by its mix of models unpriced when the pick is read by its size alone', () => {
+    expect(price('pack', { models: 6 })).toBeNull()
+  })
+
+  it('prices an Enhancement by the VS Data record its option is filed as, though another Detachment names one alike', () => {
+    expect(price('hero', { detachments: ['bs-guard', 'bs-wall'], choices: { enhancements: 'bs-banner' } })).toBe(90)
+  })
+
+  // The saved-pick translator tolerates a filed Enhancement VS Data can't price yet, so the pick keeps the price it lists.
+  it.each([
+    ['whose record is missing, at the price the Detachment lists', 'bs-ghost', 90],
+    ['with neither a record nor a price, at its catalogue option’s price', 'bs-lost', 95],
+    ['whose price is not settled, at its catalogue option’s price', 'bs-pending', 95],
+  ])('prices an Enhancement filed %s', (_, option, expected) => {
+    expect(price('hero', { detachments: ['bs-guard'], choices: { enhancements: option } })).toBe(expected)
+  })
 })

@@ -63,4 +63,18 @@ describe('battle combat rosters', () => {
     expect(battleCombatRoster(player(), true)!.battle?.units[0]).toMatchObject({ available: true, models: 5, damage: 0 }))
   it('does not invent loadouts for old text-only armies', () =>
     expect(battleCombatRoster({ name: 'Player', units: [], roster: { name: 'Army', text: 'Squad' } })).toBeNull())
+  it('names a retired army by the faction its battle froze, which the catalogue no longer has', () => {
+    const value = player()
+    const frozenRules = {
+      faction: { id: 'retired~faction', slug: 'faction', name: 'Faction', displayName: 'Faction', icon: null, detachments: [] },
+      stratagems: [],
+      keywordRules: [],
+      dataslate: null,
+    }
+    expect(battleCombatRoster({ ...value, roster: { ...value.roster, frozenRules } })!.battle?.faction).toMatchObject({
+      id: 'retired~faction',
+      displayName: 'Faction',
+    })
+    expect(battleCombatRoster(player())!.battle?.faction).toBeUndefined()
+  })
 })

@@ -376,6 +376,42 @@ it('shows no invulnerable save on the datasheet when it holds against ranged att
   expect(textFactsOfVsData({ invulnerableSave: { roll: 4, against: 'ranged' } }).invulnerableSave).toBeUndefined()
 })
 
+it('reminds a player of the Battle-shock tests and moves a rule gives, where it names no moment of its own', () => {
+  expect(
+    textFactsOfVsData({
+      battleShock: { tests: [{ battleShockStep: 'opponent', to: 'within', withinInches: 6 }] },
+      movement: [
+        { kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'after-shooting' },
+        { kind: 'extra-move', to: 'unit', move: 'normal', when: 'enemy-ended-move-within', enemyWithinInches: 9 },
+      ],
+    }).reminder,
+  ).toEqual({
+    timings: [
+      { moment: 'phase-start', phase: 'command', turn: 'opponent-turn' },
+      { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' },
+    ],
+  })
+})
+
+it('keeps the moment a rule names over those its moves imply', () => {
+  expect(
+    textFactsOfVsData({
+      reminder: { timings: [{ at: 'turn-start', turn: 'own' }] },
+      movement: [{ kind: 'extra-move', to: 'unit', move: 'normal', when: 'after-shooting' }],
+    }).reminder,
+  ).toEqual({ timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] })
+})
+
+it('holds back a Battle-shock test or clear that names no trigger, or more than one', () => {
+  expect(
+    [
+      { tests: [{ to: 'engaged' }] },
+      { tests: [{ to: 'within', withinInches: 6, battleShockStep: 'own', after: 'shooting' }] },
+      { clears: [{ to: 'unit' }] },
+    ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
+  ).toEqual([undefined, undefined, undefined])
+})
+
 describe('heldRecordCombat', () => {
   const calculated = () => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 })).combat!
 
