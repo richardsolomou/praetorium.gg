@@ -4,7 +4,13 @@ import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions, type Comba
 import type { CombatAdjustments } from '../src/core/combatAdjustments'
 import { combatMatchup, noExclusions, resolveCombatRequest, type CombatantSnapshot } from '../src/core/combatMatchup'
 import { unquotedLabel } from '../src/core/combatReading'
-import { combatRuleAppliesTo, combatRuleChoices, combatRuleSelections, type CombatRule } from '../src/core/combatRules'
+import {
+  combatDamageStateSelections,
+  combatRuleAppliesTo,
+  combatRuleChoices,
+  combatRuleSelections,
+  type CombatRule,
+} from '../src/core/combatRules'
 import { combatAttacks } from '../src/core/combatScenario'
 import { combatUnitKeywords, combatUnitTarget } from '../src/core/combatUnit'
 import { buildUnit, type RosterPick } from '../src/core/roster'
@@ -217,7 +223,13 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   it("calculates Be'lakor's own Damaged bracket, not the core rule other datasheets printing its words join", () => {
-    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker')).toContain('Damaged: 1-6 wounds remaining')
+    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker')).toContain('Damaged: 1-7 wounds remaining')
+  })
+
+  it("names Be'lakor's Damaged bracket for the 1–7 wounds its record states, and starts it at 7 wounds left, not 8", () => {
+    const damaged = side('Chaos Daemons', ["Be'lakor"]).rules.find((rule) => rule.name.startsWith('Damaged'))!
+    const at = (left: number) => combatDamageStateSelections([damaged], { models: 1, damage: 20 - left, wounds: 20 })[damaged.id]
+    expect({ name: damaged.name, seven: at(7), eight: at(8) }).toEqual({ name: 'Damaged: 1-7 wounds remaining', seven: 1, eight: 0 })
   })
 
   it('Corpuscarii Electro-Priests defend with the Feel No Pain roll VS Data types, which their sheet names without one', () => {

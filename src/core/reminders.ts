@@ -119,6 +119,10 @@ export const ABILITY_REMINDERS_FULL = `You can keep up to ${ABILITY_REMINDERS_MA
 export const abilityReminderFits = (settings: readonly { key: string }[], key: string) =>
   settings.length < ABILITY_REMINDERS_MAX || settings.some((setting) => setting.key === key)
 
+/** Red-first stub: replaced by the implementation. */
+export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
+  settings.find((setting) => setting.key === key)
+
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
   [...settings.filter((setting) => setting.key !== reminder.key), reminder].toSorted((left, right) => left.key.localeCompare(right.key))
