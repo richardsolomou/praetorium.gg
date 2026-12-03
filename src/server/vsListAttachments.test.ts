@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import type { RosterPick } from '../core/roster'
+import { vsTransport } from '../core/transport'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { calculateRosterPrice } from '../shared/pricing'
+import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { bookOf } from './catalogue.fixtures'
+
+// A list of VS picks checked as a list is (`calculateRosterPrice`), where the joiners have no catalogue datasheet, as once
+// the catalogue is gone: who each joins comes from its VS Data attachment record, by VS Data IDs.
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const units: Record<string, [name: string, keywords: string[]]> = {
+  'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
+  'host.second-lord': ['Second Lord', ['CHARACTER', 'INFANTRY']],
+  'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
+  'host.guard': ['Guard', ['INFANTRY']],
+  'host.tank': ['Tank', ['VEHICLE']],
+  'host.rhino': ['Rhino', ['VEHICLE', 'TRANSPORT']],
+}
+const rhinoCapacity = { loads: [[{ limit: 12, count: 'models' as const, selectors: ['INFANTRY'] }]] }
+const vsRoster = vsRosterData(
+  {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      unit: Object.fromEntries(
+        Object.entries(units).map(([id, [name, keywords]]) => [
+          id,
+          record(name, { faction: 'host', keywords, sizes: [1], ...(id === 'host.rhino' ? { abilities: ['host.rhino.transport'] } : {}) }),
+        ]),
+      ),
+      model: Object.fromEntries(
+        Object.entries(units).map(([id, [name]]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+      ),
+      'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
+      attachment: {
+        'host.lord': { name: 'Lord', data: { unit: 'host.lord', leads: ['host.guard'] } },
+        'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard'] } },
+        'host.apothecary': { name: 'Apothecary', data: { unit: 'host.apothecary', supports: ['host.guard'] } },
+      },
+    },
+  },
+  // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too.
+  { books: { cat: 'host' }, detachments: {}, units: { guard: 'host.guard' }, enhancements: {} },
+  null,
+  (id) => (id === 'guard' ? 'Guard' : undefined),
+)
+const book = bookOf({ selectionEntries: [{ id: 'guard', name: 'Guard', type: 'unit' as const }] })
+const loaded = {
+  ...book,
+  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  vsRoster: { ...vsRoster, abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } } },
+  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  // The loader's stat lines and transports, keyed by the catalogue's datasheets, as only the Guard has one.
+  vsProfiles: {
+    units: { guard: 'host.guard' },
+    lines: {
+      'host.rhino': {
+        models: [],
+        unit: [
+          {
+            id: 'host.rhino',
+            name: 'Rhino',
+            modelIds: ['host.rhino.model'],
+            values: { toughness: '9', save: '3+', wounds: '10' },
+            saves: [],
+          },
+        ],
+        weapons: [],
+      },
+    },
+    transports: {},
+  },
+} as unknown as LoadedCatalogue
+const picked = (unit: string, attachedTo?: number): RosterPick => ({
+  entryId: `vs:${unit}`,
+  ...(attachedTo === undefined ? {} : { attachedTo }),
+  vs: { models: { [`${unit}.model`]: 1 }, options: {} },
+})
+const problems = (picks: RosterPick[]) =>
+  (
+    calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds: [], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+      loaded,
+      null,
+    )?.errors ?? []
+  )
+    .map((error) => error.message)
+    .filter((message) => /^(cannot|must be attached)/.test(message))
+
+describe("a VS-only unit's attachments, as a list checks them", () => {
+  it('lets a Leader join the bodyguard its record names, and no other unit', () => {
+    expect([problems([picked('host.guard'), picked('host.lord', 0)]), problems([picked('host.tank'), picked('host.lord', 0)])]).toEqual([
+      [],
+      ['cannot be attached to Tank'],
+    ])
+  })
+
+  it('names the Leader already leading a bodyguard by its VS Data name', () => {
+    expect(problems([picked('host.guard'), picked('host.lord', 0), picked('host.second-lord', 0)])).toEqual([
+      'cannot lead Guard, which is already led by Lord',
+    ])
+  })
+
+  it('needs a Support unit to be attached', () => {
+    expect([problems([picked('host.apothecary')]), problems([picked('host.guard'), picked('host.apothecary', 0)])]).toEqual([
+      ['must be attached to a Bodyguard unit'],
+      [],
+    ])
+  })
+
+  it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
+    expect(problems([{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }, picked('host.lord', 0)])).toEqual([])
+  })
+})
+
+it("keeps a VS-only transport's capacity and Transport ability for a battle, read by its VS Data unit", () => {
+  expect(unitBattleDetailsIn(loaded, 'cat', ['vs:host.rhino'])).toEqual([
+    {
+      entryId: 'vs:host.rhino',
+      wounds: 10,
+      transportCapacity: vsTransport(rhinoCapacity, () => undefined),
+      transportAbility: 'host.rhino.transport',
+    },
+  ])
+})
