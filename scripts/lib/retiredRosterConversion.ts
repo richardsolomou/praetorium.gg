@@ -207,6 +207,15 @@ export function unitPointsAddUp(record: RosterConversionRecord, before: Price, a
   return change === record.pointsAfter - record.pointsBefore
 }
 
+/** The Enhancements a unit held before the move and lost; scaffold: each by the name the price gave it. */
+export function lostEnhancementsOf(pick: number, before: PricedUnit | undefined, after: PricedUnit | undefined) {
+  const kept = new Set(after?.enhancements ?? [])
+  return (before?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick, name }))
+}
+
+/** A Detachment the list has to choose again; scaffold: by the name the price gave it. */
+export const detachmentToRepick = (id: string, _storedId: string, name: string | undefined) => ({ id, ...(name ? { name } : {}) })
+
 /** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
 function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {
   const stored = before?.toggles.find((candidate) => candidate.name === 'Warlord' && candidate.selected)
@@ -263,10 +272,7 @@ export function convertRetiredList<T extends StoredList>(
   const final = disposition === stored.disposition ? after : price(converted)!
 
   const unitAfter = (index: number) => final.units.find((unit) => unit.key === index)
-  const lostEnhancements = stored.picks.flatMap((_pick, index) => {
-    const kept = new Set(unitAfter(index)?.enhancements ?? [])
-    return (beforeUnits[index]?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick: index, name }))
-  })
+  const lostEnhancements = stored.picks.flatMap((_pick, index) => lostEnhancementsOf(index, beforeUnits[index], unitAfter(index)))
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
   // A name the retired rules cannot give is left out rather than stood in for by an ID, which the notice would print;
@@ -289,10 +295,16 @@ export function convertRetiredList<T extends StoredList>(
         ...detachmentIds.flatMap((id, at) =>
           purchased.has(id)
             ? []
-            : [{ id, ...named(before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name) }],
+            : [
+                detachmentToRepick(
+                  id,
+                  stored.detachmentIds[at]!,
+                  before.detachments.find((detachment) => detachment.id === stored.detachmentIds[at])?.name,
+                ),
+              ],
         ),
         ...(borrowedDetachmentId && before.borrowedDetachment && !final.borrowedDetachment
-          ? [{ id: borrowedDetachmentId, name: before.borrowedDetachment }]
+          ? [detachmentToRepick(borrowedDetachmentId, stored.borrowedDetachmentId!, before.borrowedDetachment)]
           : []),
       ],
       warlord:

@@ -848,6 +848,10 @@ export function ListBuilder({
                 // A unit the price could only name by its entry ID has no name to show.
                 return unit && !unit.unnamed ? unit.name : undefined
               },
+              hasCard: (pick) => {
+                const at = conversionPick(picks, pick, takenIn)
+                return at !== undefined && units.some((unit) => unit.key === at)
+              },
               dispositionName: (id) => factionDisposition(faction, id)?.name,
               retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
               playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,

@@ -34,6 +34,8 @@ const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens'
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
+  // Every recorded pick the list still holds has a priced card.
+  hasCard: (pick: number) => pick < names.length,
   // A disposition the faction holds no name for comes back as its own ID, as the faction references synthesise it.
   dispositionName: (id: string) =>
     ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe', disruption: 'Disruption', unnamed: 'unnamed' })[id],
@@ -124,6 +126,17 @@ it('names each kept unit whose points changed, after what to pick again', () => 
 it('opens the unit holding an Enhancement, wargear or the Warlord, but not a unit no longer available', () => {
   const picks = conversionLine({ ...record, points: [] }, context).flatMap((part) => (part.pick === undefined ? [] : [part.pick]))
   expect(picks).toEqual([0, 2, 0])
+})
+
+it('opens a built unit the price names only by its ID, and labels it as unnamed', () => {
+  const line = conversionLine(only({ wargear: [{ pick: 2 }], warlord: { pick: 2, cause: 'not-eligible' } }), {
+    ...context,
+    unitName: (pick: number) => (pick === 2 ? undefined : names[pick]),
+  })
+  expect(line.flatMap((part) => (part.pick === undefined ? [] : [[part.text, part.pick]]))).toEqual([
+    ['an unnamed unit’s wargear', 2],
+    ['Warlord (an unnamed unit)', 2],
+  ])
 })
 
 it('finds a recorded unit by the pick it was when the list opened, until the list is replaced whole', () => {

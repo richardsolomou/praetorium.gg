@@ -48,6 +48,8 @@ export type LineContext = {
   rulesVersion: string
   /** The name of the unit at a recorded pick, while the list still holds it. */
   unitName: (pick: number) => string | undefined
+  /** Whether a recorded pick still has a priced card to open. */
+  hasCard: (pick: number) => boolean
   /** A force disposition's name, where the list's faction still has it. */
   dispositionName: (id: string) => string | undefined
   /** The name the list's price gives a saved datasheet it can no longer build. */
