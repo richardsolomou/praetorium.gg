@@ -21,6 +21,7 @@ import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { RosterPick } from '../core/roster'
 import type { VsPointsIndex } from '../shared/vsDataPoints'
 import { normalisePicks } from '../client/features/rosters/rosterPicks'
@@ -754,6 +755,77 @@ describe('force disposition', () => {
         rules,
       ),
     ).toMatchObject({ disposition: null, dispositions: [] })
+  })
+
+  describe('a Detachment VS Data gives its force dispositions', () => {
+    const loaded = bookOf({
+      name: 'Death Guard',
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'choices',
+              name: 'Detachment',
+              selectionEntries: [
+                {
+                  id: 'flyblown-host',
+                  name: 'Flyblown Host',
+                  type: 'upgrade',
+                  categoryLinks: [{ id: 'disruption', name: 'Disruption', targetId: 'disruption' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    loaded.vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { dg: { name: 'Death Guard', data: { formatVersion: 2 } } },
+          detachment: {
+            'dg.flyblown': {
+              name: 'Flyblown Host',
+              data: { formatVersion: 2, faction: 'dg', dispositions: ['pack.take-and-hold', 'pack.reconnaissance'] },
+            },
+          },
+        },
+      },
+      { books: { cat: 'dg' }, detachments: { 'flyblown-host': 'dg.flyblown' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const rules = {
+      factionKeys: new Map([['death-guard', 'death-guard']]),
+      detachmentReferences: new Map([
+        [
+          'death-guard',
+          new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: ['purge-the-foe'] }]]),
+        ],
+      ]),
+      detachmentDetails: new Map(),
+    } as Partial<LoadedRules> as LoadedRules
+    const dispositions = (edition: LoadedCatalogue['edition']) =>
+      calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['flyblown-host'], disposition: null, limit: 2_000, units: [] },
+        { ...loaded, edition },
+        rules,
+      )?.dispositions
+
+    it("plays VS Data's on the current rules version", () => {
+      expect(dispositions(undefined)).toEqual(['take-and-hold', 'reconnaissance'])
+    })
+
+    it("plays its card's on an earlier rules version", () => {
+      expect(dispositions({ id: 'legacy', default: false } as LoadedCatalogue['edition'])).toEqual(['purge-the-foe'])
+    })
   })
 
   it('reads compact catalogue detachment names from their rules references, priced by VS Data', () => {

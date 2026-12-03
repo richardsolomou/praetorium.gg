@@ -485,7 +485,14 @@ export function app(): App {
         }
       },
       repository,
-      service: new PraetoriumService(repository, Date.now, randomInt, notifier, () => instance.battleFactionsFor()),
+      service: new PraetoriumService(
+        repository,
+        Date.now,
+        randomInt,
+        notifier,
+        () => instance.battleFactionsFor(),
+        async (catalogueId) => (await instance.catalogueFor(catalogueId))?.edition?.status === 'retired',
+      ),
       auth,
       spacetimeToken: async (headers) => (await auth.api.getToken({ headers })).token,
       email,
