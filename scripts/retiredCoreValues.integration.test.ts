@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { expect, it } from 'vitest'
+import { loadEditionCanonicalCatalogues } from '../src/server/canonicalCatalogue'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -46,10 +47,16 @@ it.skipIf(!fs.existsSync(directory))(
       () => catalogue,
       () => rules,
     ).canonicalForRequest(retiredUltramarines)
-    const feelNoPain = (name: string) =>
-      served!.datasheets
-        .filter((sheet) => sheet.catalogueId === retiredUltramarines && sheet.name === name)
-        .flatMap((sheet) => sheet.abilities.filter((ability) => ability.name.startsWith('Feel No Pain')).map((ability) => ability.name))
+    // The packaged edition itself, as the snapshot published it, not one the loader compiled because it was absent or stale.
+    expect(served).toEqual(loadEditionCanonicalCatalogues(directory).get('legacy-profiles:'))
+    const feelNoPain = (name: string) => {
+      const sheets = served!.datasheets.filter((sheet) => sheet.catalogueId === retiredUltramarines && sheet.name === name)
+      return sheets.length
+        ? sheets.flatMap((sheet) =>
+            sheet.abilities.filter((ability) => ability.name.startsWith('Feel No Pain')).map((ability) => ability.name),
+          )
+        : null
+    }
     expect({ guilliman: feelNoPain('Roboute Guilliman'), titus: feelNoPain('Captain Titus') }).toEqual({ guilliman: [], titus: [] })
   },
   300_000,

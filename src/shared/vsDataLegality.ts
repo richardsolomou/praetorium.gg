@@ -1,6 +1,7 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
 import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
-import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
+import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
+import { combatFactsIn } from './textFacts'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
@@ -77,6 +78,13 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
   const key = records && vsDataRecordOfBsdata(records, holder, sheet)
   return key ? loaded.vsRoster?.facts?.[key] : undefined
 }
+
+/** Red-first stub: replaced by the implementation. */
+export const vsRuleCombatOf = (
+  loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
+  _key: VsRuleKey | undefined,
+  text: string,
+) => combatFactsIn(text, loaded.index.textFacts)
 
 export function vsRosterData(
   construction: VsDataConstruction,
