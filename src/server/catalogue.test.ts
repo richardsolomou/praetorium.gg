@@ -657,6 +657,14 @@ describe('the wounds one model of a datasheet takes', () => {
     expect(woundsOf([{ type: 'unit', values: [{ name: 'Wounds', value: '4' }] }])).toBe(4)
   })
 
+  it('is read whatever the book pads the characteristic name with', () => {
+    expect(woundsOf([{ type: 'Unit', values: [{ name: ' W ', value: '3' }] }])).toBe(3)
+  })
+
+  it('leaves out a profile that gives its model no wounds', () => {
+    expect(woundsOf([profile('Unit', '3'), profile('Unit', '0'), profile('Unit', '-')])).toBe(3)
+  })
+
   it('is the shared number when several kinds of model agree on it', () => {
     expect(woundsOf([profile('Unit', '3'), profile('Unit', '3')])).toBe(3)
   })
