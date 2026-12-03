@@ -338,6 +338,13 @@ describe('a character that can join a unit', () => {
     ])
   })
 
+  it('gives a host its catalogue association and a VS Data rule both give once, unchanged', () => {
+    const index = murdermindIndex()
+    const chronomancer = index.definitions.get('chronomancer')!
+    const held = ownByName(chronomancer, index, ['Murdermind'], 1, [{ claim: { names: ['Lokhust Heavy Destroyers'] } }])
+    expect(attachmentOf(chronomancer, index, held)?.targets).toEqual(['IMMORTALS', 'Lokhust Heavy Destroyers'])
+  })
+
   it("keeps a host its own selection unlocks where VS Data's record says nothing of that selection", () => {
     const index = {
       ...murdermindIndex(),
@@ -1328,6 +1335,60 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
 
   it('does not refuse a host for wargear no one knows', () => {
     expect(inArmy(attachmentOf(index.definitions.get('champion')!, index), new Set())?.targets).toEqual(['Strike Squad', 'Paladin Squad'])
+  })
+})
+
+describe('the hosts a VS Data rule a unit holds adds, with no catalogue association to give them', () => {
+  // A unit's catalogue reads its Leader text and nothing of its Enhancement, as once the catalogue's associations are gone.
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'warboss',
+        name: 'Warboss',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ BOYZ')],
+      },
+      {
+        id: 'technomancer',
+        name: 'Technomancer',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ NECRON WARRIORS')],
+      },
+      {
+        id: 'overlord',
+        name: 'Overlord',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ LOKHUST DESTROYERS')],
+      },
+      { id: 'boyz', name: 'Boyz', type: 'unit' },
+      { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
+      { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+    ],
+  })
+  const holding = (entryId: string, claims: Parameters<typeof ownByName>[4]) =>
+    ownByName(index.definitions.get(entryId)!, index, [], 1, claims)
+  const errors = (units: Parameters<typeof attachmentErrors>[0], held: Parameters<typeof attachmentErrors>[2]) =>
+    attachmentErrors(units, index, held).map((error) => error.message)
+
+  it("leads the units a held Enhancement's rule adds, beside those its datasheet gives (Kaptin's Hat)", () => {
+    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+    expect([
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'boyz' }], [hat]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding('warboss', [])]),
+    ]).toEqual([[], [], ['cannot be attached to Flash Gitz']])
+  })
+
+  it("joins them in the bearer's own place, whatever role the rule names (Murdermind)", () => {
+    // Murdermind's rule names a support role, which legality doesn't apply yet (#2700), so the Technomancer leads.
+    const mind = holding('technomancer', [{ kind: 'support', claim: { names: ['Lokhust Destroyers'], kind: 'support' } }])
+    expect([
+      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [mind]),
+      errors(
+        [{ entryId: 'overlord', attachedTo: 2 }, { entryId: 'technomancer', attachedTo: 2 }, { entryId: 'destroyers' }],
+        [undefined, mind],
+      ),
+    ]).toEqual([[], ['cannot lead Lokhust Destroyers, which is already led by Overlord']])
   })
 })
 
