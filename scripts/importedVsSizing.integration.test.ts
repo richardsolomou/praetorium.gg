@@ -9,7 +9,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const footer = 'Exported with App Version: v2.7.2 (2), Data Version: v972'
 
-const daemons = `Test (480 Points)
+const daemons = `Test (150 Points)
 
 Chaos Daemons
 Daemonic Incursion (2 Detachment Points)
@@ -20,11 +20,23 @@ OTHER DATASHEETS
 
 Beasts of Nurgle (150 Points)
 
-Bloodcrushers (95 Points)
+${footer}
+`
 
-Bloodcrushers (95 Points)
+const drukhari = `Test (290 Points)
 
-Bloodcrushers (135 Points)
+Drukhari
+Covenite Coterie (2 Detachment Points)
+Take and Hold
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Talos (70 Points)
+
+Talos (70 Points)
+
+Talos (150 Points)
 
 ${footer}
 `
@@ -76,7 +88,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   it('is priced at its place among the copies of its datasheet', () => {
-    expect(modelsOf(imported(daemons).units[3]!.vs)).toBe(3)
+    expect(modelsOf(imported(drukhari).units[2]!.vs)).toBe(2)
   })
 
   it('reads a model line naming its loadout as printed', () => {
