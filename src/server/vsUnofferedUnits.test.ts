@@ -59,7 +59,11 @@ const saved: PriceInput = {
   limit: 2_000,
   units: [{ entryId: 'skyclaws', models: 5, choices: { wargear: 'claws' } }],
 }
-const rules = { factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() } as Partial<LoadedRules> as LoadedRules
+const rules = {
+  factionKeys: new Map(),
+  detachmentReferences: new Map(),
+  detachmentDetails: new Map(),
+} as Partial<LoadedRules> as LoadedRules
 
 it('reads a saved pick of such a datasheet as no longer available', () => {
   expect(calculateRosterPrice(saved, loaded, rules)?.errors).toContainEqual({
