@@ -107,6 +107,10 @@ export type AttachmentCondition = {
   shared?: string
   /** Keyword selectors the unit itself must match one of, as a Leader-beast joins Neurogaunts only while INFANTRY. */
   bearerKeywords?: string[]
+  /** Wargear the unit must carry one of, by name, as a Champion of Titan leads Paladins only in Terminator Armour. */
+  wargear?: string[]
+  /** Wargear the unit must carry none of, by name, as the same Champion leads Strike Squads only without it. */
+  withoutWargear?: string[]
 }
 
 /** `kind` while the army does (`present`) or does not hold a unit with entry or keyword `id`. */
@@ -260,6 +264,8 @@ export type OwnSelections = {
   models: () => number
   /** The attachment claims of the rules it holds, as a VS pick's upgrades. */
   claims?: () => readonly UpgradeClaim[]
+  /** The names of the wargear it carries once its choices apply, where they are known. */
+  carries?: () => readonly string[]
 }
 
 /** An attachment claim a unit holds through an upgrade, with the role its rule's title gives it where it has one. */
@@ -282,6 +288,7 @@ export function ownByName(
   holding: Iterable<string>,
   models: number,
   claims: readonly UpgradeClaim[] = [],
+  carrying?: readonly string[],
 ): OwnSelections {
   const held = new Set([...holding].map(ownName))
   const named = (childId: string) => {
@@ -293,7 +300,27 @@ export function ownByName(
       definitionHas(definition, childId, index) || (deep && childId !== undefined && held.has(ownName(named(childId)))),
     models: () => models,
     claims: () => claims,
+    ...(carrying ? { carries: () => carrying } : {}),
   }
+}
+
+/**
+ * The names of the wargear a unit carries, as a condition on its own wargear asks: every entry its catalogue tree
+ * selects, or what a VS pick reports; undefined where no one knows, which refuses nothing.
+ */
+export function carriedNamesOf(selection: Selection | OwnSelections | undefined, index: CatalogueIndex): string[] | undefined {
+  if (!selection) return undefined
+  if ('holds' in selection) return selection.carries ? [...selection.carries()] : undefined
+  const carried: string[] = []
+  const walk = (node: Selection) => {
+    for (const child of node.selections ?? []) {
+      const definition = index.definitions.get(child.id)
+      if ((child.count ?? 1) > 0 && definition) carried.push(nameOf(definition, index.definitions))
+      walk(child)
+    }
+  }
+  walk(selection)
+  return carried
 }
 
 /** A selection's name as `ownByName` compares it: its letters and digits alone, without BSData's "upgrade". */
@@ -1017,7 +1044,7 @@ export function attachmentErrors(
       name: definition?.name ?? unit.entryId,
       keywords: keywords[position],
       ...party,
-      attachment: inArmy(party.attachment, army, keywords[position]),
+      attachment: inArmy(party.attachment, army, keywords[position], carriedNamesOf(selections[position], index)),
     }
   })
   const occupants = new Map<number, typeof parties>()
@@ -1170,20 +1197,29 @@ export const attachmentRoles = (attachment: Attachment): Attachment['kind'][] =>
 
 /**
  * The attachment as this army has it, its swap and conditions settled. `army` holds the army's entry, keyword and
- * Detachment ids; `keywords` are the unit's own, which a condition both units must share asks about.
+ * Detachment ids; `keywords` are the unit's own, which a condition both units must share asks about; `carried` the names
+ * of the wargear this copy carries, which a condition on its own wargear asks about.
  */
-export function inArmy<T extends Attachment | null>(attachment: T, army: ReadonlySet<string>, keywords?: readonly string[]): T {
+export function inArmy<T extends Attachment | null>(
+  attachment: T,
+  army: ReadonlySet<string>,
+  keywords?: readonly string[],
+  carried?: readonly string[],
+): T {
   if (!attachment?.swap && !attachment?.conditional) return attachment
   const { swap, conditional = [], ...rest } = attachment
   const swapped = swap && army.has(swap.id) === swap.present ? swap.kind : rest.kind
-  // A unit whose keywords are not known is not refused for a keyword it may hold.
+  // A unit whose keywords or wargear are not known is not refused for a keyword or wargear it may hold.
   const held = keywords && new Set(keywords.map(heldKeyword))
+  const carrying = carried && new Set(carried.map(normalizedName))
   const holding = conditional.filter(
     (condition) =>
       (condition.requires ?? []).every((group) => group.some((id) => army.has(id))) &&
       !(condition.excludes ?? []).some((id) => army.has(id)) &&
       (condition.shared === undefined || !held || held.has(heldKeyword(condition.shared))) &&
-      (!condition.bearerKeywords || !keywords || condition.bearerKeywords.some((selector) => matchesKeywordSelector(selector, keywords))),
+      (!condition.bearerKeywords || !keywords || condition.bearerKeywords.some((selector) => matchesKeywordSelector(selector, keywords))) &&
+      (!condition.wargear || !carrying || condition.wargear.some((name) => carrying.has(normalizedName(name)))) &&
+      !(carrying && (condition.withoutWargear ?? []).some((name) => carrying.has(normalizedName(name)))),
   )
   // A unit that joins only under conditions takes the role of those that hold, as Cato Sicarius supports Victrix Honour
   // Guard beside Marneus Calgar and leads them without him.

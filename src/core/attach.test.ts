@@ -1279,7 +1279,7 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
   }
   const armoured = { id: 'champion', selections: [{ id: 'armour' }] }
   const bare = { id: 'champion' }
-  const messages = (host: string, champion?: Parameters<typeof attachmentErrors>[2][number]) =>
+  const messages = (host: string, champion?: NonNullable<Parameters<typeof attachmentErrors>[2]>[number]) =>
     attachmentErrors([{ entryId: 'champion', attachedTo: 1 }, { entryId: host }], index, [champion, undefined]).map(
       (error) => error.message,
     )
@@ -1301,7 +1301,7 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
   })
 
   it('does not refuse a host for wargear no one knows', () => {
-    expect(inArmy(index.attachments.champion, new Set())?.targets).toEqual(['Strike Squad', 'Paladin Squad'])
+    expect(inArmy(attachmentOf(index.definitions.get('champion')!, index), new Set())?.targets).toEqual(['Strike Squad', 'Paladin Squad'])
   })
 })
 
