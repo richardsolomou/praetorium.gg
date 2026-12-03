@@ -148,6 +148,25 @@ it('prices a saved fixed composition after resizing its equipped models', () => 
   expect(priced).toMatchObject({ points: 270, errors: [] })
 })
 
+it('says which priced units it named only by their entry ID, and not one whose own name matches its ID', () => {
+  const loaded = bookOf({
+    selectionEntries: [
+      { id: 'squad', name: 'squad', type: 'unit', costs: pointsCost(50) },
+      // A catalogue entry built without a name of its own, which pricing then names by its ID.
+      { id: 'lost', type: 'unit', costs: pointsCost(60) },
+    ],
+  })
+  const priced = calculateRosterPrice(
+    { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units: [{ entryId: 'squad' }, { entryId: 'lost' }] },
+    loaded,
+    rulesWithout,
+  )
+  expect(priced?.units.map(({ name, unnamed }) => ({ name, unnamed }))).toEqual([
+    { name: 'squad', unnamed: undefined },
+    { name: 'lost', unnamed: true },
+  ])
+})
+
 it('marks a saved datasheet missing from the new source as illegal', () => {
   const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
   const priced = calculateRosterPrice(
