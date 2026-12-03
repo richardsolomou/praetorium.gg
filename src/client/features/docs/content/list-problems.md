@@ -28,7 +28,7 @@ Unlock it from the roster menu, or create a variant. The longer message "This ro
 
 ### "Check which model carries…"
 
-Some older lists recorded an item such as an Icon of Khorne, a Helix Gauntlet or a Chaos Icon for the unit without saying which model carries it. Praetorium put it on one of the unit's ordinary models, never its Champion or Sergeant, and says which item and which model in the list header, on the unit and above its loadout. If another model carries it, change the unit's loadout. If it's right, choose **keep it there**. Either way the note goes, and changing anything else in that unit's loadout or size clears it too.
+Some older lists recorded an item such as an Icon of Khorne, a Helix Gauntlet or a Chaos Icon for the unit without saying which model carries it. Praetorium put it on one of the unit's models and says so: the list header names the item and the unit, and the unit and its loadout name the model it went on. If another model carries it, change the unit's loadout. If it's right, choose **keep it there**. Either way the note goes, and changing anything else in that unit's loadout or size clears it too.
 
 ### A points value or datasheet looks wrong
 
