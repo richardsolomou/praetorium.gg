@@ -2,6 +2,8 @@ import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
 import { combatKeyword } from '../core/combatKeywords'
+import { diceExpression } from '../core/combat'
+import { combatInteger } from '../core/combatProfiles'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
@@ -302,21 +304,40 @@ const STAT_PROFILES = new Set(['Unit', 'Ranged Weapons', 'Melee Weapons'])
 const SKILLS = new Set<string>(['ballistic-skill', 'weapon-skill'])
 
 const numbered = (value: string) => Number.isFinite(Number.parseInt(value, 10))
-const DICE = /^(?:\d*D\d+(?:\+\d+)?|\d+)$/i
+/** How the readers take each characteristic: combat's own dice and integer readers, and a leading number elsewhere. */
+const READERS: Partial<Record<DatasheetCharacteristicKind, (value: string) => unknown>> = {
+  attacks: diceExpression,
+  damage: diceExpression,
+  strength: combatInteger,
+  'armour-penetration': combatInteger,
+  'ballistic-skill': combatInteger,
+  'weapon-skill': combatInteger,
+  toughness: combatInteger,
+  save: combatInteger,
+  wounds: combatInteger,
+  'invulnerable-save': combatInteger,
+}
+const reads = (kind: DatasheetCharacteristicKind, value: string) => {
+  const read = READERS[kind]
+  return read ? read(value) !== null : numbered(value)
+}
 /**
- * Whether the battle readers can take every value a VS Data line gives a profile, else it keeps the catalogue's line
- * whole: a value the catalogue prints as a number stays one (an Attacks or Damage roll may be dice), so a dash never
- * reads as a Move of 0", and each weapon ability parses as a combat keyword or is one the catalogue prints too.
+ * Whether the battle readers take every value a VS Data line gives a profile as they take the catalogue's, else the
+ * profile keeps the catalogue's line whole: a value they read on the catalogue's line they read on VS Data's too, by
+ * combat's own dice and integer readers (so a dash never reads as a Move of 0"), and combat parses each weapon ability,
+ * once each, as it parses a weapon's.
  */
 function readable(profile: PrintedProfile, values: VsStatValues) {
   return (Object.entries(values) as [DatasheetCharacteristicKind, string][]).every(([kind, value]) => {
-    const printed = profile.values[kind]
     if (kind === 'keywords') {
-      const own = new Set(splitWeaponKeywords(printed ?? '').map((keyword) => keyword.toLowerCase()))
-      return splitWeaponKeywords(value).every((keyword) => combatKeyword(keyword) !== null || own.has(keyword.toLowerCase()))
+      // Combat refuses an ability it can't parse, and a second of one kind against the same targets (two Anti- against
+      // different keywords are two abilities).
+      const abilities = splitWeaponKeywords(value).map((keyword) => combatKeyword(keyword))
+      const keys = abilities.map((ability) => ability && `${ability.kind}:${JSON.stringify(ability.target ?? null)}`)
+      return abilities.every((ability, at) => ability !== null && (ability.kind === 'close-quarters' || keys.indexOf(keys[at]!) === at))
     }
-    if (printed === undefined || !numbered(printed)) return true
-    return kind === 'attacks' || kind === 'damage' ? DICE.test(value.replaceAll(' ', '')) || numbered(value) : numbered(value)
+    const printed = profile.values[kind]
+    return printed === undefined || !reads(kind, printed) || reads(kind, value)
   })
 }
 
@@ -385,7 +406,8 @@ export function vsStatLineModelsOf(
   const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
   return profiles.map((profile, at) => {
     const line = profile.type === 'Unit' ? found?.[at] : null
-    if (!line || !('saves' in line)) return null
+    // A line the readers can't take stands for no models and gives no save, as `vsStatLinesOf` gives it no values.
+    if (!line || !('saves' in line) || !readable(profile, line.values)) return null
     return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0, values: line.values }
   })
 }
