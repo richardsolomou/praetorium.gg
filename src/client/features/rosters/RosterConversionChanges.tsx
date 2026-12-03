@@ -35,6 +35,12 @@ export function conversionPick(picks: readonly { key: number }[], key: number, t
 const idLike = (name: string) => !/[\sA-Z]/.test(name)
 const readable = (name: string | undefined) => (name && !idLike(name) ? name : undefined)
 
+/** The list as this session opened it; scaffold: the list as it is now. */
+export const useOpenedList = (updatedAt: number | undefined, picks: readonly { entryId: string }[]) => ({
+  savedAt: updatedAt,
+  entryIds: picks.map((pick) => pick.entryId),
+})
+
 /** What the line reads from the list as it is now. */
 export type LineContext = {
   rulesVersion: string
@@ -44,6 +50,8 @@ export type LineContext = {
   dispositionName: (id: string) => string | undefined
   /** The name the list's price gives a saved datasheet it can no longer build. */
   retiredName: (entryId: string) => string | undefined
+  /** The entry ID of each pick as the list opened, which the record's picks count. */
+  entryIds: readonly (string | undefined)[]
   /** The force disposition the list plays now and the ones it may choose, as its header reads them; undefined until priced. */
   playing?: { disposition: string | null; choices: readonly string[] }
 }

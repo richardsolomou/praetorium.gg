@@ -1,5 +1,10 @@
-import { expect, it } from 'vitest'
-import { conversionLine, conversionPick, conversionShown } from './RosterConversionChanges'
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { rosterConversionKey } from '../../queries/queryKeys'
+import { conversionLine, conversionPick, conversionShown, RosterConversionChanges, useOpenedList } from './RosterConversionChanges'
 
 const record = {
   convertedAt: 100,
@@ -24,8 +29,11 @@ const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens'
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
-  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe' })[id],
-  retiredName: (entryId: string) => ({ 'a6f7-e352-b6b3-dfe8': 'Sagittarum Custodians' })[entryId],
+  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe', disruption: 'Disruption' })[id],
+  // Pricing echoes an ID it cannot name as the datasheet's name.
+  retiredName: (entryId: string) => ({ 'a6f7-e352-b6b3-dfe8': 'Sagittarum Custodians', RetiredUnit42: 'RetiredUnit42' })[entryId],
+  // The entry ID of each pick as the list opened, which the record's picks count.
+  entryIds: ['captain', 'guard', 'wardens', 'retired-datasheet', 'a6f7-e352-b6b3-dfe8', 'RetiredUnit42', 'RetiredUnit7'],
   playing: { disposition: null, choices: [] },
 }
 const text = (line: ReturnType<typeof conversionLine>) => line.map((part) => part.text).join('')
@@ -55,24 +63,33 @@ it('reads the force disposition the list plays now as its header does', () => {
     text(conversionLine(cleared, playing('purge-the-foe', ['purge-the-foe']))),
     // Both stored sides empty: the record holds no change, whatever either version played by default.
     text(conversionLine(only({}), playing('take-and-hold', ['take-and-hold']))),
+    // The header, not the stored side, says what the list plays now.
+    text(
+      conversionLine(
+        { ...cleared, dispositionBefore: 'disruption', dispositionAfter: 'take-and-hold' },
+        playing('purge-the-foe', ['purge-the-foe']),
+      ),
+    ),
   ]).toEqual([
     'Moved to MFM 1.6. Force disposition: Purge the Foe → Take and Hold.',
     'Moved to MFM 1.6. Force disposition: Purge the Foe → none chosen.',
     '',
     '',
+    'Moved to MFM 1.6. Force disposition: Disruption → Purge the Foe.',
   ])
 })
 
 it('never shows an ID the record holds for a name: the price’s name for it, else what it was', () => {
   const retired = {
     ...only({
-      units: [{ name: 'retired-datasheet' }, { name: 'a6f7-e352-b6b3-dfe8' }],
-      detachments: [{ id: 'profile-detachment-option-4029', name: 'profile-detachment-option-4029' }],
+      units: [{ name: 'retired-datasheet' }, { name: 'a6f7-e352-b6b3-dfe8' }, { name: 'RetiredUnit42' }],
+      wargear: [{ pick: 6, name: 'RetiredUnit7' }],
+      detachments: [{ id: 'RetiredDetachment42', name: 'RetiredDetachment42' }],
     }),
     dispositionBefore: 'retired-disposition',
   }
   expect(text(conversionLine(retired, { ...context, playing: { disposition: 'take-and-hold', choices: ['take-and-hold'] } }))).toBe(
-    'Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians, a retired Detachment. ' +
+    'Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians, a retired unit, a retired unit’s wargear, a retired Detachment. ' +
       'Force disposition: a retired force disposition → Take and Hold.',
   )
 })
@@ -109,6 +126,31 @@ it('counts what is past five after the last re-pick it names, when re-picks fill
 
 it('leaves out units that kept the loadout they were built with', () => {
   expect(text(conversionLine(only({}), context))).toBe('')
+})
+
+it('keeps the line and its links through a save in the session that opened the list, and not once it is reopened', async () => {
+  const client = new QueryClient()
+  client.setQueryData(rosterConversionKey('list'), record)
+  const onSelectUnit = vi.fn()
+  const picks = [{ entryId: 'captain' }, { entryId: 'guard' }, { entryId: 'wardens' }]
+  function Session({ updatedAt }: { updatedAt: number }) {
+    const opened = useOpenedList(updatedAt, picks)
+    return createElement(RosterConversionChanges, { ...context, ...opened, rosterId: 'list', onSelectUnit })
+  }
+  const view = (updatedAt: number) => createElement(QueryClientProvider, { client }, createElement(Session, { updatedAt }))
+  const open = async (updatedAt: number) => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    await act(async () => root.render(view(updatedAt)))
+    return { host, root }
+  }
+  const session = await open(100)
+  // An autosave moves the list's save date on while it stays open.
+  await act(async () => session.root.render(view(150)))
+  const wargear = [...session.host.querySelectorAll('button')].find((button) => button.textContent === 'Custodian Wardens’ wargear')
+  await act(async () => wargear?.click())
+  const reopened = await open(150)
+  expect([onSelectUnit.mock.calls, reopened.host.querySelector('[data-roster-conversion]')]).toEqual([[[2]], null])
 })
 
 it('shows while the list is as the move left it, and not once it is saved after', () => {

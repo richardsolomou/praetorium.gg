@@ -847,6 +847,7 @@ export function ListBuilder({
               },
               dispositionName: (id) => factionDisposition(faction, id)?.name,
               retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
+              entryIds: initial.picks.map((pick) => pick.entryId),
               playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,
             }}
             onSelectUnit={(pick) => {
