@@ -91,17 +91,14 @@ export function RosterVariantMenu({
                   <span className="min-w-0 flex-1 truncate">{labels[index]}</span>
                   <Points member={member} />
                 </span>
-                {comparison && member ? (
-                  <span className="mt-0.5 block text-xs">
+                {/* Every row keeps one line's room whatever the read does, so no row moves under a tap while the menu is open. */}
+                <span className="mt-0.5 block min-h-5 text-xs">
+                  {comparison && member ? (
                     <Summary comparison={comparison} member={member} />
-                  </span>
-                ) : !comparison && status === 'loading' ? (
-                  // Holds the line the read fills, so no row moves under a tap as it lands.
-                  <Skeleton className="mt-1 h-4 w-3/4" />
-                ) : status !== 'offline' ? (
-                  // A failed read, or a list past those the read chose, keeps the placeholder's room for the same reason.
-                  <span aria-hidden className="mt-1 block h-4" />
-                ) : null}
+                  ) : !comparison && status === 'loading' ? (
+                    <Skeleton className="mt-0.5 h-4 w-3/4" />
+                  ) : null}
+                </span>
               </span>
             </DropdownMenuItem>
           )
