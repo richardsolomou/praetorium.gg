@@ -75,7 +75,15 @@ import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
 import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
-import { choiceOptionsForPricing, mfmOptionAdjustment, optionPoints, mfmUnitFor, unitPointAdjustment, vsDataUnitPoints } from './unitPoints'
+import {
+  choiceOptionsForPricing,
+  mfmOptionAdjustment,
+  optionPoints,
+  mfmUnitFor,
+  unitPointAdjustment,
+  vsDataUnitPrice,
+  type VsChargedPick,
+} from './unitPoints'
 import { isUpgrade, mfmDetachmentFor, withoutUpgrade } from './mfm'
 import { deploymentRules } from './rosterDeployment'
 import {
@@ -339,6 +347,8 @@ function unitPointsOf(
   catalogued: ReadonlyMap<Selection, number>,
 ) {
   const points = new Map<number, number>()
+  // The VS Data unit each pick VS Data's calculation charged, whose prices its options then show.
+  const charged = new Map<number, VsChargedPick>()
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -357,11 +367,12 @@ function unitPointsOf(
       continue
     }
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
-    const vsData = vsDataUnitPoints(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    if (vsData?.charged) charged.set(unit.key, vsData.charged)
     // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
-        ? vsData - own
+        ? vsData.points - own
         : !unit.selection
           ? 0
           : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
@@ -372,7 +383,7 @@ function unitPointsOf(
     points.set(unit.key, own + difference)
     adjustment += difference
   }
-  return { points, adjustment }
+  return { points, adjustment, charged }
 }
 
 /** Each pick read in its saved rules version, said once: the list's own checks read it by its datasheet alone. */
@@ -889,7 +900,7 @@ function calculateRoster(
     vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
-  const { points: unitPoints, adjustment } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
@@ -1285,9 +1296,8 @@ function calculateRoster(
           const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const shown = optionPoints(
-            loaded,
-            { catalogueId: unitCatalogueId(data, unit), detachmentIds: data.detachmentIds },
-            unit.entryId,
+            charged.get(unit.key),
+            data.detachmentIds,
             mfmDetachments,
             mfmUnit,
             choice.name,

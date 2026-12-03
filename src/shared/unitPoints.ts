@@ -202,23 +202,43 @@ export function vsDataUnitPoints(
   unit: PricedPick,
   copy: number,
 ) {
-  const request = { primaryCatalogueId, entryId, detachmentIds, detachments, unit, copy }
-  if (!currentRules(loaded)) return indexedVsUnitPoints(loaded, request)
-  const pick = currentVsPick(loaded, primaryCatalogueId, entryId)
-  return pick ? currentVsUnitPoints(loaded, pick, request) : null
+  return vsDataUnitPrice(loaded, primaryCatalogueId, entryId, detachmentIds, detachments, unit, copy)?.points ?? null
 }
 
 /**
- * What one option of a catalogue pick costs as the builder shows it, `selectedCount` of it taken. On the current rules
- * version, for a datasheet VS Data prices, it is VS Data's price by ID, as the pick's own price reads it
- * (`currentVsUnitPoints`): an Enhancement or upgrade by its filed record, an item by the one VS Data prices of its name.
- * Elsewhere, and for an Enhancement no one list Detachment files with a settled price, the field manual's shape prices
- * it by name (`mfmOptionPoints`). Null where nothing prices it, so the catalogue's price stands.
+ * `vsDataUnitPoints` with the VS Data unit the current rules version charged the pick by, where it did: the one source its
+ * option prices show (`optionPoints`), so a pick never shows one price and is charged another.
+ */
+export function vsDataUnitPrice(
+  loaded: LoadedCatalogue,
+  primaryCatalogueId: string,
+  entryId: string,
+  detachmentIds: readonly string[],
+  detachments: readonly MfmDetachment[],
+  unit: PricedPick,
+  copy: number,
+): { points: number; charged?: VsChargedPick } | null {
+  const request = { primaryCatalogueId, entryId, detachmentIds, detachments, unit, copy }
+  if (!currentRules(loaded)) {
+    const points = indexedVsUnitPoints(loaded, request)
+    return points === null ? null : { points }
+  }
+  const charged = currentVsPick(loaded, primaryCatalogueId, entryId)
+  const points = charged ? currentVsUnitPoints(loaded, charged, request) : null
+  return charged && points !== null ? { points, charged } : null
+}
+
+/**
+ * What one option of a catalogue pick costs as the builder shows it, `selectedCount` of it taken, read from the source
+ * the pick is charged by. A pick `charged` by VS Data (`vsDataUnitPrice`) shows VS Data's price by ID, as
+ * `currentVsUnitPoints` adds it: an Enhancement or upgrade at its filed record's price, else at the price its
+ * Detachment lists by name, else at its catalogue option's (null); an item at the one VS Data prices of its name. Any
+ * other pick, its total moved by `mfmOptionAdjustment`, shows the field manual's shape by name (`mfmOptionPoints`).
+ * Null where nothing prices it, so the catalogue's price stands.
  */
 export function optionPoints(
-  loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
-  entryId: string,
+  charged: VsChargedPick | undefined,
+  detachmentIds: readonly string[],
   detachments: readonly MfmDetachment[],
   mfmUnit: MfmUnit | null,
   choiceName: string,
@@ -226,12 +246,10 @@ export function optionPoints(
   pieces: readonly { name: string; count: number }[],
   selectedCount: number,
 ) {
-  const pick = currentRules(loaded) ? currentVsPick(loaded, list.catalogueId, entryId) : null
-  if (!pick) return mfmOptionPoints(detachments, mfmUnit, choiceName, option.name, pieces, selectedCount)
-  const special = /enhancement|upgrade/i.test(choiceName)
-  const enhancement = special ? filedEnhancement(pick, list.detachmentIds, option.id) : undefined
-  if (enhancement) return enhancement.points
-  return (special ? specialPoints(detachments, option.name) : null) ?? vsItemOptionPoints(pick, option.name, pieces, selectedCount || 1)
+  if (!charged) return mfmOptionPoints(detachments, mfmUnit, choiceName, option.name, pieces, selectedCount)
+  if (/enhancement|upgrade/i.test(choiceName))
+    return filedEnhancement(charged, detachmentIds, option.id)?.points ?? specialPoints(detachments, option.name)
+  return vsItemOptionPoints(charged, option.name, pieces, selectedCount || 1)
 }
 
 type PriceRequest = {
@@ -248,6 +266,9 @@ const currentRules = (loaded: LoadedCatalogue) => ((!loaded.edition || loaded.ed
 
 /** A catalogue pick's VS Data unit on the current rules version, where VS Data prices its datasheet. */
 type CurrentVsPick = { data: VsRosterData; definitions: VsDataDefinitions; unit: Definition<'unit'> }
+
+/** The VS Data unit, read in the list's own book, that the current rules version charged a catalogue pick by. */
+export type VsChargedPick = CurrentVsPick
 
 function currentVsPick(loaded: LoadedCatalogue, catalogueId: string, entryId: string): CurrentVsPick | null {
   const data = currentRules(loaded)
