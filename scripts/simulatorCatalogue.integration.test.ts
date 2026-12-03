@@ -255,11 +255,13 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
       },
     ]
     const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
-    expect(projection.rules.map((rule) => rule.name)).toContain('Eagle’s Eye')
+    const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
+    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
 
   it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
-    expect(side('Drukhari', ['Cronos']).rules.map((rule) => rule.name)).toContain('Pain Parasite (Pain)')
+    const rule = side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')
+    expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {

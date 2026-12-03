@@ -636,6 +636,9 @@ export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, rol
   return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
 }
 
+/** Red-first stub: replaced by the implementation. */
+export const heldRecordCombat = (own: TextFacts | undefined, read: CombatFacts | null | undefined) => own?.combat ?? read
+
 /** Placements where a rule applies unless a condition says otherwise: its own unit's, its leader's and a Detachment's. */
 const APPLIES = new Set(['unit', 'attached', 'detachment'])
 

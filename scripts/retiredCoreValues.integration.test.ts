@@ -34,3 +34,23 @@ it.skipIf(!fs.existsSync(directory))(
   },
   180_000,
 )
+
+// Reference pages and offline bundles serve a retired rules version's packaged catalogue, compiled when the snapshot was
+// published; one compiled before the retirement guard must not pass for current.
+it.skipIf(!fs.existsSync(directory))(
+  'serves the retired Ultramarines catalogue with no Feel No Pain on Roboute Guilliman or Captain Titus',
+  async () => {
+    const { catalogue, rules } = sharedSnapshot(directory)
+    const served = await catalogueEditionLoaders(
+      directory,
+      () => catalogue,
+      () => rules,
+    ).canonicalForRequest(retiredUltramarines)
+    const feelNoPain = (name: string) =>
+      served!.datasheets
+        .filter((sheet) => sheet.catalogueId === retiredUltramarines && sheet.name === name)
+        .flatMap((sheet) => sheet.abilities.filter((ability) => ability.name.startsWith('Feel No Pain')).map((ability) => ability.name))
+    expect({ guilliman: feelNoPain('Roboute Guilliman'), titus: feelNoPain('Captain Titus') }).toEqual({ guilliman: [], titus: [] })
+  },
+  300_000,
+)
