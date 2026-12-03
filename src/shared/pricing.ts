@@ -106,6 +106,7 @@ import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
+import { type ImportNames, storedNames } from './importNames'
 import type { PriceInput } from '../contracts/schemas'
 
 /** A built unit depends only on its pick, the battle size and the detachments, so every price on one catalogue shares it. */
@@ -452,24 +453,74 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
   return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
-/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
-type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
+/** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
+export const RETIRED_DATASHEET_NAME = 'A retired unit'
 
-function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue): SavedChange[] {
+/** What a saved datasheet the data no longer builds is reported with; its error is matched by entry ID, never by name. */
+export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer available; choose a current unit'
+
+/**
+ * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it, which only the frozen
+ * import names still hold, newest last. The rules version the pick was saved in names it as its player knew it: under its
+ * own key where it named the ID differently from the base, else under the bare ID, which holds the base names (the base
+ * version's own included). A pick that names no version reads the loaded version's, then the base's. Failing those,
+ * earlier versions name it only where they all agree, as the same ID can be named differently in each. A device without
+ * them says only that it was a unit.
+ */
+function savedDatasheetName(
+  loaded: LoadedCatalogue,
+  names: ImportNames['datasheetNames'] | undefined,
+  entryId: string,
+  rulesVersion: string | undefined,
+) {
+  const current = loaded.index.definitions.get(entryId)?.name
+  if (current) return current
+  const known = rulesVersion
+    ? (names?.get(`${rulesVersion}~${entryId}`) ?? names?.get(entryId))?.at(-1)
+    : names && storedNames(names, loaded, entryId)?.at(-1)
+  if (known) return known
+  const named = new Set(
+    [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
+  )
+  return named.size === 1 ? [...named][0]! : RETIRED_DATASHEET_NAME
+}
+
+/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
+type SavedChange = {
+  entryId: string
+  entryName: string
+  message: string
+  unavailable?: UnavailableSelection[]
+  /** The positions of the saved picks an unbuilt datasheet's error stands for, as copies can carry different names. */
+  picks?: number[]
+}
+
+function savedSelectionErrors(
+  data: PriceInput,
+  picked: ReturnType<typeof rosterForces>['picked'],
+  loaded: LoadedCatalogue,
+  names?: ImportNames['datasheetNames'],
+): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
-  return data.units.flatMap((saved, key) => {
+  // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
+  // picks it stands for, so a card and the setup review name every copy from its own pick.
+  const missing = new Map<string, SavedChange & { picks: number[] }>()
+  return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId))
-      return [
-        {
-          entryId: saved.entryId,
-          entryName: loaded.index.definitions.get(saved.entryId)?.name ?? saved.entryId,
-          message: 'this saved datasheet is no longer available; choose a current unit',
-        },
-      ]
+    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+      const entryName = savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion)
+      const said = missing.get(JSON.stringify([saved.entryId, entryName]))
+      if (said) {
+        said.picks.push(key)
+        return []
+      }
+      const change = { entryId: saved.entryId, entryName, message: SAVED_DATASHEET_UNAVAILABLE, picks: [key] }
+      missing.set(JSON.stringify([saved.entryId, entryName]), change)
+      return [change]
+    }
     // Errors are said once per datasheet, so each carries what every copy needs reset.
     return unavailable.has(key)
       ? [
@@ -1086,7 +1137,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = [
-    ...savedSelectionErrors(data, picked, loaded),
+    ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
   const reported = [
@@ -1133,7 +1184,7 @@ function calculateRoster(
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
-  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.message]))
+  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.entryName, error.message]))
   const army = armyIds(
     picked.map((unit) => unit.entryId),
     loaded.index,

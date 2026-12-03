@@ -21,6 +21,18 @@ it('gives a priced unit after it the card of its own pick', () => {
   expect(rosterCards(undefined, units, picks, errors).find((card) => card.name === 'Squad')?.key).toBe(11)
 })
 
+it('names each unbuilt copy of a datasheet from its own pick', () => {
+  const copies = [
+    { key: 20, entryId: 'sicaran' },
+    { key: 21, entryId: 'sicaran' },
+  ]
+  const named = [
+    { entryId: 'sicaran', entryName: 'Sicaran Punisher', picks: [0] },
+    { entryId: 'sicaran', entryName: 'Sicaran Venator', picks: [1] },
+  ]
+  expect(rosterCards(undefined, [], copies, named).map((card) => card.name)).toEqual(['Sicaran Punisher', 'Sicaran Venator'])
+})
+
 it('draws no card for a pick the price has not answered yet', () => {
   expect(rosterCards(undefined, units, picks, null)).toHaveLength(1)
 })

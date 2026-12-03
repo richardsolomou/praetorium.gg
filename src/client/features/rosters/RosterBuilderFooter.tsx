@@ -161,7 +161,8 @@ export function RosterBuilderFooter({
       {!frozen && errors.length ? (
         <ul className="mt-2 space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">
           {errors.slice(0, 8).map((error) => (
-            <li key={`${error.entryId}-${error.message}`} className="flex items-center gap-2">
+            // Copies of one datasheet can be named apart, each a line of its own.
+            <li key={`${error.entryId}-${error.entryName}-${error.message}`} className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
                 {error.entryName}: {error.message}
               </span>
