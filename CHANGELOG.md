@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.291.10 (2026-12-03)
+
+### Patch Changes
+
+- 941ae89: [battles] Battle lists show the battle size instead of one player's primary mission, since each side plays its own.
+- 6c19577: [rosters] A list moved off a retired rules version shows a short summary of what changed: what to pick again, a cleared force disposition and units whose points changed.
+- bf7fe08: [battles] A battle with a Space Marines, Space Marine chapter or Adeptus Custodes army on the current rules opens offline instead of showing an error.
+
 ## 0.291.9 (2026-12-03)
 
 ### Patch Changes
