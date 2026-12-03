@@ -26,20 +26,7 @@ jobs:
           fetch-depth: 0
       - name: Resolve compared revisions
         id: revisions
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -euo pipefail
-          # As in the points lane: the event's base SHA goes stale once main moves, so a branch behind a newer pin would
-          # otherwise measure old main as its base and report main's own catalogue changes as lost coverage.
-          base_sha="$(git rev-parse "$GITHUB_SHA^1")"
-          if ! git diff --quiet "$base_sha" "$GITHUB_SHA" -- catalogue.json; then
-            base_sha="$(git rev-parse "$HEAD_SHA^")"
-          fi
-          {
-            echo "base-sha=$base_sha"
-            echo "head-sha=$GITHUB_SHA"
-          } >> "$GITHUB_OUTPUT"
+        run: bash scripts/ciComparisonRevisions.sh
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
       - name: Decide whether the change can move the snapshot
         id: scope
@@ -158,16 +145,24 @@ jobs:
             list=catalogue/accepted-coverage-losses.json
             withdrawn="$(mktemp)"
             before="$(mktemp)"
-            # A file, not an argument: the list outgrows the command line.
+            after="$(mktemp)"
+            # Files, not arguments: the list outgrows the command line. Each side's list is its measured revision's own.
             git show "$BASE_SHA:$list" > "$before" 2>/dev/null || echo '[]' > "$before"
+            git show "$HEAD_SHA:$list" > "$after" 2>/dev/null || echo '[]' > "$after"
             jq --slurpfile base "$before" \
-              '[$base[0][].entries[]] as $before | map(.entries -= $before) | map(select(.entries | length > 0))' "$list" > "$withdrawn"
+              '[$base[0][].entries[]] as $before | map(.entries -= $before) | map(select(.entries | length > 0))' "$after" > "$withdrawn"
             accepted=(--accept "$withdrawn")
           fi
           pnpm catalogue:coverage:compare base.json head.json "${accepted[@]}" | tee coverage.txt
       - name: Require no lost coverage
         run: |
           set -euo pipefail
+          # Both snapshots describe at least the floor of datasheets: a base that reads nothing from the snapshot, as one
+          # that cannot read its format, would otherwise lose nothing and pass.
+          base_sheets=$(jq '[.[].datasheets | length] | add // 0' base.json)
+          head_sheets=$(jq '[.[].datasheets | length] | add // 0' head.json)
+          echo "datasheets: base $base_sheets, head $head_sheets"
+          test "$base_sheets" -ge 1500 && test "$head_sheets" -ge 1500
           lost=$(sed -n 's/^## lost (\([0-9]*\)).*/\1/p' coverage.txt)
           echo "lost: ${lost:-unknown}"
           test "${lost:-1}" -eq 0
