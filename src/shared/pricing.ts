@@ -1299,6 +1299,15 @@ function calculateRoster(
     }),
     detachment: chosen[0]?.name ?? null,
     detachments: purchased,
+    /**
+     * The stored Detachments the list holds but does not buy, as a Titan army's, by the name the catalogue gives each where
+     * it still holds one, so a move can say which to choose again.
+     */
+    unboughtDetachments: data.detachmentIds.flatMap((id) =>
+      chosen.some((option) => option.id === id)
+        ? []
+        : [{ id, name: loaded.detachments.get(data.catalogueId)?.options.find((option) => option.id === id)?.name ?? null }],
+    ),
     detachmentPointBudget: budget,
     detachmentPointsSpent: spent,
     detachmentPointsOver: Boolean(detachmentError),
