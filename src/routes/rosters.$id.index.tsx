@@ -39,7 +39,7 @@ export const Route = createFileRoute('/rosters/$id/')({
   }),
   head: ({ loaderData, match, params }) => {
     // A roster that has gone missing since keeps its last loader data, which must not name it any more.
-    if (match.status === 'notFound') return {}
+    if (match.status === 'notFound') return { meta: [{ name: 'robots', content: 'noindex' }] }
     const preview = loaderData?.preview
     const exposure = loaderData?.exposure
     if (!preview || !exposure)
