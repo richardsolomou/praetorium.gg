@@ -852,7 +852,8 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
       ['Shadow Legion', 'sm.gladius.shadow-legion', null],
       ['Corsairs and Travelling Players', null, 'card words'],
     ],
-    enhancements: [['A’rgath, The King of Blades', 25]],
+    // VS Data's spelling differs from the card's only by case and apostrophe, so the card's stays.
+    enhancements: [["A'rgath, the King of Blades", 25]],
     upgrades: ['Assassins’ Eye'],
     stratagems: [
       ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],
