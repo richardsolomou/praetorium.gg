@@ -1,16 +1,18 @@
 import { type Attachment, referenceAttachmentOf } from '../core/attach'
-import { type Definition, nameOf } from '../core/catalogue'
+import { type CatalogueIndex, type Definition, nameOf } from '../core/catalogue'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { type PrintedTransport, vsTransport } from '../core/transport'
 import { listsEveryHost } from './vsAttachmentView'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
+import { vsUnitName } from './vsDataOffers'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
 const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
 const definedHostCache = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
+const catalogueOnlyCache = new WeakMap<CatalogueIndex, CatalogueIndex>()
 
 /** Each VS Data unit's datasheet names in one book, as the book's own keys name its datasheets (`vs.saved.unit`). */
 const bookNamesOf = (loaded: LoadedCatalogue, catalogueId: string) =>
@@ -52,10 +54,13 @@ export function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: st
   if (read.conditional.some((entry) => entry.role !== read.role)) return undefined
   const names = bookNamesOf(loaded, catalogueId)
   const everyName = everyNameOf(loaded)
-  // A host is named as this book's datasheets of it are, then as every book's are, then as VS Data names it.
+  // A host is named as this book's datasheets of it are, then as every book's are, then as VS Data names it (`vsUnitName`).
   const named = (host: string) => {
     const found = [...(names.get(host) ?? []), ...(everyName.get(host) ?? [])]
-    return found.length ? found : [vs.definitions.get('unit', host)?.name ?? host]
+    if (found.length) return found
+    // A unit no catalogue datasheet stands for is labelled as the picker and search label it, Legends and Crucible marked.
+    const definition = vs.definitions.get('unit', host)
+    return [definition ? vsUnitName(definition) : host]
   }
   const hosts = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units)]
   return { kind: ROLE[read.role], targets: uniqueBy(hosts.flatMap(named), normalizedName) }
@@ -81,10 +86,17 @@ export function vsDatasheetTransportOf(loaded: LoadedCatalogue, catalogueId: str
  * list's legality reads them (`withVsData`); elsewhere, the catalogue's reading alone.
  */
 export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, definition: Definition) {
-  const reference = referenceAttachmentOf(definition, loaded.index)
   const read = vsDatasheetAttachmentOf(loaded, catalogueId, entryId)
-  if (!read) return reference
+  if (!read) return referenceAttachmentOf(definition, loaded.index)
+  // The catalogue's own reading, its text and associations without the served VS Data index, which holds one record per
+  // datasheet and so another book's for one several books share: a host neither it nor the book's record names stays off.
+  const catalogueIndex = remember(catalogueOnlyCache, loaded.index, () => ({
+    ...loaded.index,
+    attachments: undefined,
+    attachmentHosts: undefined,
+  }))
+  const own = referenceAttachmentOf(definition, catalogueIndex)
   const defined = remember(definedHostCache, loaded, () => new Set((loaded.index.attachmentHosts ?? []).map(normalizedName)))
-  const kept = (reference?.targets ?? []).filter((target) => !defined.has(normalizedName(target)))
+  const kept = (own?.targets ?? []).filter((target) => !defined.has(normalizedName(target)))
   return { ...read, targets: uniqueBy([...read.targets, ...kept], normalizedName) }
 }
