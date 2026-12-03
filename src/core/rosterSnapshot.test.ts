@@ -140,6 +140,22 @@ it('freezes catalogue-derived Warlord eligibility into a roster snapshot', () =>
   expect(roster.built?.units[0]).toMatchObject({ warlord: true, warlordEligible: true })
 })
 
+it('freezes the Legends or Crucible kind pricing read for each unit, and a matched-play one as such', () => {
+  const roster = rosterSnapshot(
+    saved({ limit: 1_000, picks: [{ entryId: 'champion' }, { entryId: 'captain' }] }),
+    priced({
+      points: 160,
+      units: [
+        unit({ key: 0, entryId: 'champion', name: 'Champion', nonMatchedPlay: 'crucible' }),
+        unit({ key: 1, entryId: 'captain', name: 'Captain [Legends]', nonMatchedPlay: null }),
+      ],
+    }),
+    [],
+  )
+
+  expect(roster.built?.units.map((frozen) => frozen.nonMatchedPlay)).toEqual(['crucible', null])
+})
+
 it('does not freeze a reserve limit from incomplete rules facts', () => {
   const roster = rosterSnapshot(saved(), priced({ strategicReserveFactsComplete: false }), [])
 

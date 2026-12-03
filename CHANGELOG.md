@@ -1,5 +1,20 @@
 # praetorium
 
+## 0.291.20 (2026-12-03)
+
+### Patch Changes
+
+- 6a37a03: [rosters] When an imported list groups units without saying which one is the bodyguard, a Crucible Daemonic Herald or Daemonic Charioteer is no longer counted as able to join another of the same unit.
+- 6a37a03: [rosters] When an imported list groups a Ministorum Priest, Watch Master or Watch Captain Artemis with units without saying which one it joins, it now joins the squad it can lead.
+
+## 0.291.19 (2026-12-03)
+
+### Patch Changes
+
+- f652dfc: [assistant] Assistants that answer rules questions from Praetorium now name the official publication each rule summary was checked against, and say when a summary has not been checked yet.
+- e408c6b: [reference] Crucible datasheets show their characteristics from the same source as other datasheets, so a few power weapons now show a Weapon Skill of 3+ rather than 3.
+- 6d5d1fb: [rosters] Unavailable units in saved lists show their names when the game data still knows them.
+
 ## 0.291.18 (2026-12-03)
 
 ### Patch Changes

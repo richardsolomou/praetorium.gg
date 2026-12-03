@@ -61,7 +61,10 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
   const enhanced = enhancement ? [definitions.get('enhancement', enhancement)?.name ?? enhancement] : []
   const claims = [...vsHeldAbilities(definitions, vs.unit)].flatMap((ability) => {
     const claim = vsRecordFactsOf(version, `ability:${ability}`)?.attachment
-    return claim ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim }] : []
+    // The selected Enhancement's rule is the one whose added hosts the unit joins (`attachmentOf`).
+    return claim
+      ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim, ...(ability === vs.unit.enhancement ? { enhancement: true as const } : {}) }]
+      : []
   })
   // The wargear it carries once its options apply, by the names its catalogue selections give it.
   const carrying = [...carried(definitions, vs.unit).entries()].flatMap(([id, count]) =>

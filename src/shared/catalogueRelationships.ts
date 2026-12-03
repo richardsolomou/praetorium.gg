@@ -5,7 +5,7 @@ import { normalizedName } from '../core/name'
 import { sameText } from '../core/text'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
-import { isOfferedDatasheet } from './catalogueUnit'
+import { isOfferedDatasheetIn } from './catalogueUnit'
 
 type RelatedDatasheet = { entryId: string; name: string }
 type Relationships = { leaders: RelatedDatasheet[]; supporters: RelatedDatasheet[] }
@@ -23,7 +23,11 @@ export function relationshipFor(
     ? [knownEntryId]
     : [...datasheetsOf(loaded.index, catalogueId)].filter((entryId) => {
         const entry = loaded.index.definitions.get(entryId)
-        return entry && isOfferedDatasheet(loaded.index, entry, true) && sameText(nameOf(entry, loaded.index.definitions), name)
+        return (
+          entry &&
+          isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, true) &&
+          sameText(nameOf(entry, loaded.index.definitions), name)
+        )
       })
   const resolved = matches.length === 1 ? matches[0]! : null
   const entry = resolved ? loaded.index.definitions.get(resolved) : undefined
@@ -48,7 +52,7 @@ function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   const byHost = new Map<string, Relationships>()
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
-    if (!candidate || !isOfferedDatasheet(loaded.index, candidate, true)) continue
+    if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
     const attachment = referenceAttachmentOf(candidate, loaded.index)
     if (!attachment?.targets.length) continue
     const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
