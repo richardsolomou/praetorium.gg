@@ -87,14 +87,14 @@ it('proves the account to Support without merging the person the browser was bef
   await shell.unmount()
 })
 
-it('proves a returning account whose browser an earlier version aliased before identifying', async () => {
+it('proves a returning account before its session answers, even in a browser an earlier version aliased first', async () => {
   // Earlier versions proved Support before identifying, so the browser kept its anonymous distinct id behind an alias.
   posthog.setIdentity('returning', 'hash')
   posthog.identify('returning')
   posthog.clearIdentity()
   const shell = await renderShell('returning')
 
-  await shell.render({ data: { user: { id: 'returning' } }, isPending: false })
+  await shell.render({ data: null, isPending: true })
 
   expect(supportAccount()).toBe('returning')
   await shell.unmount()
