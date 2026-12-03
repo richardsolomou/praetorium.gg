@@ -367,7 +367,7 @@ function unitPointsOf(
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
-    (option) => mfmDetachmentFor(loaded, data.catalogueId, option.name) ?? [],
+    (option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [],
   )
   for (const unit of picked) {
     const catalogueId = unitCatalogueId(data, unit)
@@ -810,7 +810,7 @@ function calculateRoster(
     const detail = detailFor(option)
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
-  const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option.name) ?? [])
+  const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
   const strategicReserveFactsComplete =
     Boolean(rules) &&
     detachmentSpecials.every(({ option, detail, catalogue, described }) => {
