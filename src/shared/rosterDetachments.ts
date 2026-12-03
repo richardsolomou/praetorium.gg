@@ -10,7 +10,11 @@ import { keywordName } from '../core/text'
  * to remove, as one the catalogue no longer has does. An earlier rules version keeps the catalogue's, so a list read
  * there prices as it was built.
  */
-export function boughtDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
+export function boughtDetachmentIds<T extends readonly string[]>(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  detachmentIds: T,
+): T | string[] {
   if (!loaded.vs) return detachmentIds
   const offered = offeredDetachmentIds(loaded, catalogueId)
   const bought = detachmentIds.filter((id) => offered.has(id))
