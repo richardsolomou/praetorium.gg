@@ -511,8 +511,14 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     check: 'wargear counts',
     units: /^chaos-space-marines\.legionaries$/,
     detail:
-      /^(plasma-pistol|flamer|plasma-gun|meltagun|havoc-autocannon|heavy-bolter|lascannon|missile-launcher|reaper-chaincannon): BSData up to 2, VS Data up to 1 at 10$/,
+      /^(flamer|plasma-gun|meltagun|havoc-autocannon|heavy-bolter|lascannon|missile-launcher|reaper-chaincannon): BSData up to 2, VS Data up to 1 at 10$/,
     why: "VS Data follows the card: duplicates not allowed (the app's typed limit omits it)",
+  },
+  {
+    check: 'wargear counts',
+    units: /^chaos-space-marines\.legionaries$/,
+    detail: /^plasma-pistol: BSData up to 2, VS Data up to 1 at 10$/,
+    why: "the Aspiring Champion's plasma pistol and a Legionary's chainsword and plasma pistol are separate choices, 2 in all as in BSData, which the reach counts once per choice",
   },
 ]
 /**
