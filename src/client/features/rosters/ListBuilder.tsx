@@ -836,9 +836,9 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
-            carrierChecks={cards.flatMap(({ index, name }) => {
-              const check = checks[index]
-              return check ? [{ unit: name, check }] : []
+            carrierChecks={cards.flatMap((card) => {
+              const check = checks[card.index]
+              return check ? [{ unit: card.name, check }] : []
             })}
           />
 

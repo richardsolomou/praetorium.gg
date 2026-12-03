@@ -87,6 +87,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   frozen,
   frozenEmbarks,
   picks,
+  checks,
   units,
   catalogueId,
   factions,
@@ -204,6 +205,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         />
       )
     const cardRelationships = relationships.get(picks[index]?.key ?? -1)
+    const check = checks[index]
     return (
       <MarkedUnit key={picks[index]?.key ?? unit.entryId} mark={marks?.byKey.get(picks[index]?.key ?? -1)}>
         <BuilderUnitCard
@@ -212,7 +214,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
-          check={checks[index] && cardCheck(checks[index])}
+          check={check && cardCheck(check)}
           index={index}
           joined={
             cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS
