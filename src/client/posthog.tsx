@@ -1,4 +1,4 @@
-import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
+import { PostHogErrorBoundary, PostHogProvider, setupReactErrorHandler } from '@posthog/react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { bundledPostHog } from '../contracts/posthog'
@@ -12,6 +12,13 @@ if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
     ...applicationPostHogOptions(window.location.pathname),
   })
 }
+
+/**
+ * Sends each error React recovers from, such as a hydration mismatch, with the component stack that names where it
+ * happened. React's default hands it to `reportError`, which exception autocapture would send a second time, so this
+ * only logs it.
+ */
+export const onRecoverableError = bundledPostHog ? setupReactErrorHandler(posthog, (_event, error) => console.error(error)) : undefined
 
 /**
  * Gives components `usePostHog()` and the feature flag hooks, and captures render errors from routes without their own

@@ -4,6 +4,7 @@ import { StrictMode, startTransition } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { StartClient } from '@tanstack/react-start/client'
 import { readAppSnapshot } from './client/offline/appStorage'
+import { onRecoverableError } from './client/posthog'
 
 void readAppSnapshot()
   .catch(() => null)
@@ -18,6 +19,7 @@ void readAppSnapshot()
           <StrictMode>
             <StartClient />
           </StrictMode>,
+          { onRecoverableError },
         )
       })
     }
