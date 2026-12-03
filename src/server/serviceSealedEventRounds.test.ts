@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 async function pairRound(result: string) {

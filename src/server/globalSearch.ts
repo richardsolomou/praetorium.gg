@@ -13,7 +13,7 @@ export type { GlobalSearchIndex, GlobalSearchResult }
 import { nameOf, targetOf } from '../core/catalogue'
 import { datasheetSearchFieldsIn } from '../shared/catalogue'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheet } from '../shared/catalogueUnit'
+import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { alliedSource } from '../shared/vsDataOffers'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
@@ -92,7 +92,8 @@ function globalSearchIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | null
     }
     for (const entryId of datasheetsOf(loaded.index, faction.id)) {
       const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !isOfferedDatasheet(loaded.index, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId)) continue
+      if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
+        continue
       const fields = datasheetSearchFieldsIn(loaded, faction.id, entryId, true)
       if (!fields) continue
       const name = nameOf(entry, loaded.index.definitions)

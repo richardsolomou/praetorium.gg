@@ -90,7 +90,7 @@ export const pushTokenSchema = z
 
 /**
  * An endpoint on a browser push service. The server posts to the endpoint a page hands it, so anything else would let
- * a player point that post at any host; matched as text because the SpacetimeDB module, which imports this file, has no `URL`.
+ * a player point that post at any host.
  */
 const PUSH_SERVICE_ENDPOINT =
   /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/[^\s]*$/

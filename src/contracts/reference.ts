@@ -1,4 +1,5 @@
 import type { TextPointer } from '../core/sourceText'
+import type { RuleSummaryCitation, RuleSummaryProvenance, RuleSummarySource } from './rules'
 
 export const REFERENCE_KINDS = ['datasheet', 'deployment', 'detachment', 'disposition', 'mission', 'rule', 'terrain'] as const
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number]
@@ -10,7 +11,21 @@ export const DISPOSITION_PACK_SECTION = 'missions-'
  * A VS Data summary as agents read it: Praetorium's own wording of a rule, never the official text, in Markdown, with a
  * Stratagem's parts apart where its summary is written in them.
  */
-export type ServedRuleSummary = { text: string; when?: string; target?: string; effect?: string; restrictions?: string }
+export type ServedRuleSummary = {
+  text: string
+  when?: string
+  target?: string
+  effect?: string
+  restrictions?: string
+  /** The official source the summary was checked against, where it names one. */
+  source?: RuleSummarySource
+  /** The official publications the summary cites, as the app's data build or a faction pack. */
+  citations?: RuleSummaryCitation[]
+  /** A summary VS Data has written without an official source to check it against yet. */
+  provisional?: true
+  /** For several rules' summaries shown as one, what each was checked against, by its name. */
+  grouped?: RuleSummaryProvenance[]
+}
 
 export type ReferenceSection = {
   id: string

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Roster } from '../../core/battle'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { SealedEventService } from './sealedEventService'
 
 const sealed: Roster = {

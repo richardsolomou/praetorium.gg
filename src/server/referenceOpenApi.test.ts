@@ -42,3 +42,12 @@ it('documents the Markdown format parameter on every read', () => {
     Object.values(openApi.paths).every(({ get }) => get.parameters.some((parameter) => 'name' in parameter && parameter.name === 'format')),
   ).toBe(true)
 })
+
+it('documents the official source, citations and provisional marker of every rule summary', () => {
+  const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json')) as {
+    components: { schemas: Record<string, { properties?: Record<string, unknown> }> }
+  }
+  expect(Object.keys(openApi.components.schemas.RuleSummary?.properties ?? {})).toEqual(
+    expect.arrayContaining(['text', 'source', 'citations', 'provisional']),
+  )
+})

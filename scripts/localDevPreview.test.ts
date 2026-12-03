@@ -20,9 +20,10 @@ const preview = (): LocalDevPreview => ({
   ready: true,
   appPort: 3301,
   internalPort: 3302,
-  spacetimePort: 13301,
+  postgresPort: 13301,
+  centrifugoPort: 13302,
+  valkeyPort: 13304,
   controlPort: 23301,
-  database: 'praetorium-local-3301',
   dataDir: '/worktree/data-dev/hosted',
   catalogueDir: '/worktree/catalogue-data',
   publicUrl: 'http://127.0.0.1:3301',
@@ -89,7 +90,8 @@ it('refuses a test stack when requesting an interactive preview', async () => {
 it.each([
   'LOCAL_APP_PORT',
   'LOCAL_INTERNAL_PORT',
-  'LOCAL_SPACETIME_PORT',
+  'LOCAL_POSTGRES_PORT',
+  'LOCAL_CENTRIFUGO_PORT',
   'LOCAL_CONTROL_PORT',
   'LOCAL_DATA_DIR',
   'CATALOGUE_DIR',
@@ -101,48 +103,6 @@ it.each([
 it('reuses a preview when every explicit override matches', () => {
   const record = preview()
   expect(() => assertPreviewOverrides(record, { LOCAL_APP_PORT: String(record.appPort), LOCAL_DATA_DIR: record.dataDir })).not.toThrow()
-})
-
-it('preserves the product database name when upgrading an exited pre-controller preview', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'praetorium-local-preview-'))
-  const file = path.join(directory, 'active-preview.json')
-  try {
-    await writeFile(
-      file,
-      JSON.stringify({
-        pid: 2_147_483_647,
-        appPort: 3301,
-        spacetimePort: 13301,
-        dataDir: directory,
-        catalogueDir: directory,
-        publicUrl: 'http://127.0.0.1:3301',
-      }),
-    )
-    expect(readLocalDevPreview(file)?.database).toBe('praetorium-local-3301')
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-})
-
-it('does not take over a living pre-controller preview', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'praetorium-local-preview-'))
-  const file = path.join(directory, 'active-preview.json')
-  try {
-    await writeFile(
-      file,
-      JSON.stringify({
-        pid: process.pid,
-        appPort: 3301,
-        spacetimePort: 13301,
-        dataDir: directory,
-        catalogueDir: directory,
-        publicUrl: 'http://127.0.0.1:3301',
-      }),
-    )
-    expect(() => readLocalDevPreview(file)).toThrow('Stop an older runner')
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
 })
 
 it.each(['appPort', 'publicUrl'] as const)('refuses a changed %s before stopping a preview with existing data', (field) => {

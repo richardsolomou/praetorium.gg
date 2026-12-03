@@ -242,7 +242,8 @@ export function compareCatalogueCoverage(
       const host = (name: string) => name.toLowerCase()
       compareLists(`${where} attachments`, sheet.attachments, current.attachments, host)
       compareLists(`${where} ability names`, sheet.abilityNames ?? [], current.abilityNames ?? [])
-      compareLists(`${where} search`, sheet.search ?? [], current.search ?? [])
+      // Search folds case on both sides, so VS Data's "Anti-INFANTRY 4+" is still found by "Anti-Infantry 4+".
+      compareLists(`${where} search`, sheet.search ?? [], current.search ?? [], (item) => item.toLowerCase())
       compareLists(`${where} leaders`, sheet.leaders, current.leaders, host)
       for (const field of ['composition', 'wargearOptions', 'keywords'] as const) {
         if (sheet[field] > current[field]) lost.push(`${where}: ${field} ${sheet[field]} → ${current[field]}`)

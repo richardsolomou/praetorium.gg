@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { RosterService } from './rosterService'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 
