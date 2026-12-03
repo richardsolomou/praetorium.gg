@@ -24,7 +24,7 @@ afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-function compare(change: 'catalogue' | 'source' | 'application' | 'introduced') {
+function compare(change: 'catalogue' | 'source' | 'application' | 'introduced', uncommitted = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-coverage-ci-'))
   temporaryDirectories.push(root)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
@@ -52,6 +52,8 @@ function compare(change: 'catalogue' | 'source' | 'application' | 'introduced') 
   fs.writeFileSync(path.join(root, 'application.ts'), 'export {}')
   git('add', 'catalogue', 'catalogue.json', 'application.ts')
   commit('update application')
+  // An exception only the checkout holds, as a merged checkout's own list would, is no exception of the measured head.
+  if (uncommitted) fs.writeFileSync(accepted, acceptedLosses('accepted before', 'accepted now', 'not in the head'))
   for (const name of ['base-0', 'base-1', 'head-0', 'head-1']) fs.writeFileSync(path.join(root, `${name}.json`), '[]')
   const bin = path.join(root, 'bin')
   fs.mkdirSync(bin)
@@ -81,6 +83,10 @@ it('passes on every coverage exception when the base predates the catalogue data
   expect(acceptedEntries(compare('introduced'))).toEqual(['accepted before', 'accepted now'])
 })
 
+it('reads the coverage exceptions from the measured head, not the checkout', () => {
+  expect(acceptedEntries(compare('catalogue', true))).toEqual(['accepted now'])
+})
+
 it('does not reuse catalogue exceptions on later application changes', () => {
   expect(compare('application')).not.toContain('--accept')
 })
@@ -90,62 +96,86 @@ it('does not reuse catalogue exceptions when only the source release changes', (
 })
 
 /**
- * The base `lane` compares a branch that pins its own catalogue against: on `pr` the branch merges main after its pin and
- * the lane runs on the pull request's merge commit; on `main` it runs on main's own pin commit.
+ * The base and head `lane` compares, with those it should: on `pinned` a branch pins its catalogue and merges main, and
+ * main moves on; on `batch` a batch branch merges two branches, one pinning, and main moves on after it; both run on
+ * GitHub's merge commit with main's tip. On `main` the lane runs on main's own pin commit.
  */
-function comparisonBase(lane: keyof typeof revisionSteps, event: 'pr' | 'main') {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-comparison-base-'))
+function revisionsOf(lane: keyof typeof revisionSteps, event: 'pinned' | 'batch' | 'main') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-comparison-'))
   temporaryDirectories.push(root)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
   const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false']
   const commit = (file: string, text: string) => {
     fs.writeFileSync(path.join(root, file), text)
     git('add', file)
-    git(...identity, 'commit', '-m', file)
+    git(...identity, 'commit', '-m', `${file} ${text}`)
+    return git('rev-parse', 'HEAD')
+  }
+  const merge = (branch: string) => {
+    git(...identity, 'merge', '--no-ff', '--no-edit', branch)
     return git('rev-parse', 'HEAD')
   }
   git('init', '-b', 'main')
   const first = commit('catalogue.json', '{"pointer":{"id":"first"}}')
   let githubSha: string
   let headSha: string
-  let expected: string
+  let mainTip: string
+  let expected: { base: string; head: string }
   if (event === 'main') {
-    githubSha = headSha = commit('catalogue.json', '{"pointer":{"id":"second"}}')
-    git('update-ref', 'refs/remotes/origin/main', headSha)
-    expected = first
+    githubSha = headSha = mainTip = commit('catalogue.json', '{"pointer":{"id":"second"}}')
+    expected = { base: first, head: githubSha }
   } else {
-    git('checkout', '-b', 'branch')
+    git('checkout', '-b', 'pin')
     commit('catalogue.json', '{"pointer":{"id":"second"}}')
-    git('checkout', 'main')
-    expected = commit('application.ts', 'export {}')
-    git('checkout', 'branch')
-    git(...identity, 'merge', '--no-edit', 'main')
+    if (event === 'batch') {
+      git('checkout', '-b', 'other', 'main')
+      commit('feature.ts', 'export {}')
+      git('checkout', '-b', 'batch', 'main')
+      merge('pin')
+      merge('other')
+    } else {
+      git('checkout', 'main')
+      commit('application.ts', 'export {}')
+      git('checkout', 'pin')
+      merge('main')
+    }
+    const branch = git('branch', '--show-current')
     headSha = git('rev-parse', 'HEAD')
     git('checkout', 'main')
-    git(...identity, 'merge', '--no-ff', '--no-edit', 'branch')
-    githubSha = git('rev-parse', 'HEAD')
-    git('update-ref', 'refs/remotes/origin/main', expected)
+    mainTip = commit('later.ts', 'export {}')
+    // GitHub's merge commit for the pull request, made off main's tip, which main itself has not taken.
+    githubSha = merge(branch)
+    git('reset', '--hard', mainTip)
+    expected = { base: mainTip, head: githubSha }
   }
   // The steps run the repository's script, which the scratch repository holds untracked, as a checkout would.
   fs.mkdirSync(path.join(root, 'scripts'))
   fs.copyFileSync(path.join(import.meta.dirname, 'ciComparisonRevisions.sh'), path.join(root, 'scripts/ciComparisonRevisions.sh'))
+  git('update-ref', 'refs/remotes/origin/main', mainTip)
   const output = path.join(root, 'output')
   execFileSync('bash', ['-c', revisionSteps[lane]], {
     cwd: root,
-    env: { ...process.env, GITHUB_SHA: githubSha, HEAD_SHA: headSha, BASE_REF: 'main', GITHUB_OUTPUT: output },
+    env: {
+      ...process.env,
+      GITHUB_SHA: githubSha,
+      HEAD_SHA: headSha,
+      BASE_REF: 'main',
+      GITHUB_OUTPUT: output,
+    },
   })
-  return { base: /^(?:base-)?sha=(\w+)$/m.exec(fs.readFileSync(output, 'utf8'))?.[1], expected }
+  const written = fs.readFileSync(output, 'utf8')
+  const value = (key: RegExp) => key.exec(written)?.[1]
+  return { measured: { base: value(/^(?:base-)?sha=(\w+)$/m), head: value(/^head-sha=(\w+)$/m) }, expected }
 }
 
-it.each(['coverage', 'points'] as const)(
-  'has the %s lane measure a pinning branch that merged main from main, not its own previous commit',
-  (lane) => {
-    const { base, expected } = comparisonBase(lane, 'pr')
-    expect(base).toBe(expected)
-  },
-)
-
-it('has the coverage lane measure main’s own pin from main’s previous commit', () => {
-  const { base, expected } = comparisonBase('coverage', 'main')
-  expect(base).toBe(expected)
+it.each([
+  ['coverage', 'pinned'],
+  ['points', 'pinned'],
+  ['coverage', 'batch'],
+  ['points', 'batch'],
+  ['coverage', 'main'],
+  ['points', 'main'],
+] as const)('has the %s lane measure %s as it lands on current main', (lane, event) => {
+  const { measured, expected } = revisionsOf(lane, event)
+  expect(measured).toEqual(expected)
 })

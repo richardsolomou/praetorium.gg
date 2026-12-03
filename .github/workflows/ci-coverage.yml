@@ -26,9 +26,6 @@ jobs:
           fetch-depth: 0
       - name: Resolve compared revisions
         id: revisions
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BASE_REF: ${{ github.base_ref || 'main' }}
         run: bash scripts/ciComparisonRevisions.sh
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
       - name: Decide whether the change can move the snapshot
@@ -148,10 +145,12 @@ jobs:
             list=catalogue/accepted-coverage-losses.json
             withdrawn="$(mktemp)"
             before="$(mktemp)"
-            # A file, not an argument: the list outgrows the command line.
+            after="$(mktemp)"
+            # Files, not arguments: the list outgrows the command line. Each side's list is its measured revision's own.
             git show "$BASE_SHA:$list" > "$before" 2>/dev/null || echo '[]' > "$before"
+            git show "$HEAD_SHA:$list" > "$after" 2>/dev/null || echo '[]' > "$after"
             jq --slurpfile base "$before" \
-              '[$base[0][].entries[]] as $before | map(.entries -= $before) | map(select(.entries | length > 0))' "$list" > "$withdrawn"
+              '[$base[0][].entries[]] as $before | map(.entries -= $before) | map(select(.entries | length > 0))' "$after" > "$withdrawn"
             accepted=(--accept "$withdrawn")
           fi
           pnpm catalogue:coverage:compare base.json head.json "${accepted[@]}" | tee coverage.txt

@@ -15,8 +15,6 @@ jobs:
   points:
     if: inputs.runtime
     runs-on: ubuntu-latest
-    env:
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,8 +32,6 @@ jobs:
       - name: Choose a compatible comparison revision
         if: steps.scope.outputs.needed == 'true'
         id: comparison
-        env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
         run: bash scripts/ciComparisonRevisions.sh
       # Definitions and the points reference can publish at different times. Run
       # both revisions against one snapshot and report absolute source baselines.
