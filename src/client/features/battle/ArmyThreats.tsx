@@ -54,8 +54,9 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
           <DialogHeader>
             <DialogTitle>Threats</DialogTitle>
             <DialogDescription>
-              {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Advance, charges, terrain and abilities
-              are not counted, and a unit in reserves or a transport has no total until it is on the battlefield.
+              {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Range includes what a rule that always
+              applies adds, such as a leader's. Advance, charges, terrain and abilities used during play are not counted, and a unit in
+              reserves or a transport has no total until it is on the battlefield.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
