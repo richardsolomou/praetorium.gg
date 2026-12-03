@@ -168,11 +168,11 @@ export const vsUnitSize = sizeOf
 const clamp = (n: number, { min, max }: Bounds) => Math.min(Math.max(n, min), max)
 
 /**
- * `counts` where they field `size` in one of the unit's compositions, or where it states none; else the composition that
- * fields `size` nearest them, so Grenadiers grown from seven and a Heavy Weapons Team to ten field nine Grenadiers, and
- * back at nine take their team again. A composition is read only where each model's own bounds at the size meet the
- * composition's; each model keeps as many as both allow, and the rest go to models in model-ID order. Nearest is the
- * fewest models moved, then the earlier composition in the release.
+ * `counts` where they field `size` within each model's own bounds and in one of the unit's compositions, or where it
+ * states none; else the composition that fields `size` nearest them, so Grenadiers grown from seven and a Heavy Weapons
+ * Team to ten field nine Grenadiers, and back at nine take their team again. A composition is read only where each
+ * model's own bounds at the size meet the composition's; each model keeps as many as both allow, and the rest go to
+ * models in model-ID order. Nearest is the fewest models moved, then the earlier composition in the release.
  */
 function composed(definitions: VsDataDefinitions, unitId: string, counts: ReadonlyMap<string, number>, size: number) {
   const compositions = definitions.get('unit', unitId)?.data.compositions
@@ -182,8 +182,14 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
       const n = held.get(model.id) ?? 0
       return n >= (composition[model.id]?.min ?? 0) && n <= (composition[model.id]?.max ?? 0)
     })
-  if (!compositions?.length || (sum(counts.values()) === size && compositions.some((composition) => fits(composition, counts))))
-    return counts
+  if (!compositions?.length) return counts
+  // Counts are kept only where every model is within its own bounds at the size as well as one composition's.
+  const allowed = models.every((model) => {
+    const { min, max } = modelBounds(model.data, size)
+    const n = counts.get(model.id) ?? 0
+    return n >= min && n <= max
+  })
+  if (sum(counts.values()) === size && allowed && compositions.some((composition) => fits(composition, counts))) return counts
   let nearest: { counts: Map<string, number>; distance: number } | undefined
   for (const composition of compositions) {
     const bounds = new Map(

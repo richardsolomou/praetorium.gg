@@ -120,9 +120,11 @@ function vsSpread<T extends RosterPick>(
     if (!counts) return null
     if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
     const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-    // A model given up takes its options with it, so the unit is refitted at the size it keeps; counts none of its
-    // compositions field are refused, never moved into one the player did not ask for.
-    return vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked))
+    // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
+    // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
+    // another problem beside it, as wargear past its cap.
+    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked))
+    return vsUnitProblems(definitions, next).some((problem) => problem.code === 'unit-composition') ? null : next
   })
 }
 
