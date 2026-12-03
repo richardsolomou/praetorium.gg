@@ -2,8 +2,6 @@ import { expect, it } from 'vitest'
 import type { LoadedRules } from '../shared/rules'
 import { bookOf, bookWithFacts, fixtureToken, withCards } from './catalogue.fixtures'
 import { detachmentReference } from '../shared/detachmentReference'
-import { vsRosterData } from '../shared/vsDataLegality'
-import { vsCurrentOf } from '../shared/vsCurrent'
 
 it('appends catalogue-only keyword definitions to detachment rule cards', () => {
   const loaded = bookOf({
@@ -476,66 +474,4 @@ it('prices an Enhancement a VS Data-priced Detachment leaves out at the field ma
   } as Partial<LoadedRules> as LoadedRules
 
   expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements[0]?.points).toBe(20)
-})
-
-it('finds a Detachment VS Data renames under its new slug and, for links from before, its old one', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const vsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        detachment: { 'host.brood': record('Brood Brothers Auxilia', { faction: 'host' }) },
-        unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
-      },
-    },
-    { books: { cat: 'host' }, detachments: { brood: 'host.brood' }, units: { squad: 'host.squad' }, enhancements: {} },
-    null,
-    (id) => ({ squad: 'Squad' })[id],
-  )
-  const book = bookOf({
-    selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }],
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'brood', name: 'Brood Brother Auxilia', type: 'upgrade' }] },
-        ],
-      },
-    ],
-  })
-  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }
-  const card = { name: 'Brotherhood', description: 'Card rule.' }
-  const detail = {
-    id: 'brood',
-    name: 'Brood Brothers Auxilia',
-    points: 0,
-    dispositions: [],
-    rules: [card],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-  }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    detachmentReferences: new Map([
-      [
-        'test-catalogue',
-        new Map([['brood-brothers-auxilia', { enhancements: 0, upgrades: 0, stratagems: 0, points: 0, dispositions: [] }]]),
-      ],
-    ]),
-    detachmentDetails: new Map([['test-catalogue', new Map([['brood-brothers-auxilia', detail]])]]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-
-  expect([
-    detachmentReference(loaded, rules, 'cat', 'brood-brothers-auxilia')?.rules,
-    detachmentReference(loaded, rules, 'cat', 'brood-brother-auxilia')?.rules,
-  ]).toEqual([[card], [card]])
 })

@@ -129,19 +129,22 @@ export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entry
 /**
  * The Detachments a book's lists may take, and none for a Titan army, even one whose book VS Data cannot otherwise
  * place, as Titanicus Traitoris's. A current book whose lists VS Data places lists its own and its parent faction's
- * Detachments from the release's records, less those the faction excludes, each by the option ID its lists store and the
- * record's name and first force disposition, sorted by name as the catalogue sorts its own. Any other book, as one on a
+ * Detachments from the release's records, less those the faction excludes, each by the option ID its lists store with
+ * the record's first force disposition, sorted by name as the catalogue sorts its own. Any other book, as one on a
  * retained rules version until those leave, offers the catalogue's options but those VS Data refuses it.
  */
 export function offeredDetachments(loaded: LoadedCatalogue, catalogueId: string) {
   if (vsDataWithoutDetachments(loaded.vsRoster, catalogueId)) return []
   const offer = vsDataOffer(loaded, catalogueId)
-  const recorded = loaded.vs && offer ? recordedDetachments(loaded.vs, catalogueId) : undefined
+  const recorded = loaded.vs && offer ? recordedDetachments(loaded, loaded.vs, catalogueId) : undefined
   if (recorded) return recorded
   return (loaded.detachments.get(catalogueId)?.options ?? []).filter((option) => !offer?.refusedDetachments.has(option.id))
 }
 
-function recordedDetachments(vs: VsCurrent, catalogueId: string) {
+function recordedDetachments(loaded: LoadedCatalogue, vs: VsCurrent, catalogueId: string) {
+  // Names stay the catalogue's until the switch: a record's spelling can differ, and pages, links, search and battles
+  // still find a Detachment by the name lists were built with (P12 adds the aliases a rename needs).
+  const catalogue = new Map((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => [option.id, option]))
   const faction = vs.saved.faction(catalogueId)
   const record = faction ? vs.definitions.get('faction', faction)?.data : undefined
   if (!faction || !record) return undefined
@@ -152,10 +155,16 @@ function recordedDetachments(vs: VsCurrent, catalogueId: string) {
     .flatMap((detachment) => {
       if (!own.has(detachment.data.faction) || excluded.has(detachment.id)) return []
       const id = vs.saved.detachmentOption(catalogueId, detachment.id)
+      if (!id) return []
+      const listed = catalogue.get(id)
       const disposition = detachment.data.dispositions?.[0]
-      return id
-        ? [{ id, name: detachment.name, disposition: disposition ? disposition.slice(disposition.lastIndexOf('.') + 1) : null }]
-        : []
+      return [
+        {
+          id,
+          name: listed?.name ?? detachment.name,
+          disposition: disposition ? disposition.slice(disposition.lastIndexOf('.') + 1) : (listed?.disposition ?? null),
+        },
+      ]
     })
     .toSorted((left, right) => compareText(left.name, right.name))
 }

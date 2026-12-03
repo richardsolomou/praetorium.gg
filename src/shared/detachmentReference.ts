@@ -18,18 +18,11 @@ import {
 } from './mfm'
 import { factionContentOf } from './factionNames'
 import { reminderIn } from './textFacts'
-import { offeredDetachments } from './vsDataOffers'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
   const faction = loaded.index.catalogues.get(catalogueId)
   if (!faction) return null
-  // A Detachment is found by the slug of the name it is offered under, and, so a link from before still works, by the
-  // slug of the name the catalogue gave it where VS Data's record names it differently.
-  const offered = offeredDetachments(loaded, catalogueId)
-  const former = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
-  const option =
-    offered.find((candidate) => routeSlug(candidate.name) === detachmentSlug) ??
-    (former && (offered.find((candidate) => candidate.id === former.id) ?? former))
+  const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
   if (!option) return null
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
