@@ -1,8 +1,10 @@
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
+import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
+import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
 import {
   exportRosterFile,
@@ -2321,6 +2323,11 @@ describe('Praetorium roster import', () => {
     expect(() => importRosterFile({ file: text }, loaded)).toThrow('at most 100 entries')
   })
 
+  it('imports a list of exactly the largest entry set it accepts', () => {
+    const text = setup + 'Tomb Blades (70 Points)\n'.repeat(100) + footer
+    expect(importRosterFile({ file: text }, loaded).units).toHaveLength(100)
+  })
+
   it('refuses oversized text before attempting format recognition', () => {
     expect(() => importRosterFile({ file: 'x'.repeat(200_001) }, loaded)).toThrow('200000')
   })
@@ -2857,6 +2864,40 @@ Created with newrecruit.eu v35.79`,
   })
 })
 
+describe('the tool an imported text names', () => {
+  it('reads a New Recruit Markdown export as New Recruit', () => {
+    const file = `Xenos - Necrons - Lord - [70 pts]
+
+# ++ Army Roster ++ [70 pts, 1 Detachment Points]
+## Configuration
+Battle Size: Strike Force (2000 Point limit)
+Detachment [1 Detachment Points]: Pantheon of Woe [1 Detachment Points]
+
+## Battleline [70 pts]
+Immortals [70 pts]
+• 5x Immortal: Tesla carbine`
+    expect(importRosterFile({ file }, loaded)).toMatchObject({ format: 'newrecruit', source: 'newrecruit' })
+  })
+
+  it('names text no importer reads as unsupported and imports nothing from it', () => {
+    expect(importRosterFile({ file: 'Shopping list\nmilk\neggs' }, loaded)).toEqual({
+      name: 'Imported list',
+      catalogueId: null,
+      catalogueName: null,
+      detachmentIds: [],
+      units: [],
+      // The import screen shows its unsupported-export help for an error that includes this reason.
+      unknown: [{ name: 'the pasted text', reason: 'it is not a supported army-text export' }],
+      unplaced: [],
+      source: null,
+      format: null,
+      reportedPoints: null,
+      currentPoints: null,
+      sourceUnitCount: 0,
+    })
+  })
+})
+
 describe('readable roster export', () => {
   const data = {
     catalogueId: 'necrons',
@@ -2890,6 +2931,29 @@ describe('readable roster export', () => {
   })
   it('counts a saved option the text leaves out', () => {
     expect(exportOf({ units: [{ entryId: 'immortals', models: 6, choices: { retired: 'option' } }] }).omittedSelectionCount).toBe(1)
+  })
+  it('counts an entry the rules version cannot price as a left-out unit, not a left-out option', () => {
+    expect(exportOf({ units: [...data.units, { entryId: 'retired-unit' }] })).toMatchObject({
+      omittedUnitCount: 1,
+      omittedSelectionCount: 0,
+    })
+  })
+  it('writes a well-formed roster file for Tabletop Simulator with a selection for each unit', () => {
+    const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
+      'Disruption',
+    ])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      format: structuredRosterFile(file.text),
+      error: roster.querySelector('parsererror')?.textContent ?? null,
+      units: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ format: 'ros', error: null, units: data.units.map((unit) => unit.entryId), leftOutOfFile: [] })
+  })
+  it('exports under rules a download from an earlier release saved without the official app’s names', () => {
+    const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
+    const earlier = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'], rules)
+    expect(earlier.text).toBe(exported.text)
   })
   const { source: _source, format: _format, ...readable } = importRosterFile({ file: exported.text }, loaded)
   it('round-trips every supported field', () => {
@@ -3393,6 +3457,7 @@ Created with WarOrgan ()`,
     necrons,
   )
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, undefined])
+  expect([imported.format, imported.source]).toEqual(['warorgan', 'roster-file'])
 })
 
 describe('a Warlord a list leaves unnamed', () => {
