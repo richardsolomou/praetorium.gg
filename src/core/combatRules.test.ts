@@ -1046,12 +1046,30 @@ describe('combatRuleRecord', () => {
   const { rules, choices } = combatRuleSelections([flak], {})
 
   it('leaves off a rule no reference unit it measures against qualifies for', () =>
-    expect(combatRuleRecord(rules, choices, { targets: [['Infantry']], attackers: [['Infantry']] })).toEqual({
+    expect(combatRuleRecord([rules], choices, { targets: [['Infantry']], attackers: [['Infantry']] })).toEqual({
       applied: [],
       off: ['Flak (no reference unit qualifies)'],
       unsupported: [],
     }))
 
+  it('applies a rule one member qualifies with, though another member has one of the same name that does not', () => {
+    const anyTarget = rule('', {
+      name: 'Flak',
+      source: 'Leader',
+      reading: {
+        compiled: {
+          choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: 1 } }] }],
+          defaultChoice: 1,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    })
+    const both = combatRuleSelections([anyTarget, flak], {})
+    expect(combatRuleRecord([[anyTarget], [flak]], both.choices, { targets: [['Infantry']], attackers: [] }).applied).toEqual(['Flak'])
+  })
+
   it('applies it where a reference unit qualifies', () =>
-    expect(combatRuleRecord(rules, choices, { targets: [['Infantry'], ['Vehicle', 'Fly']], attackers: [] }).applied).toEqual(['Flak']))
+    expect(combatRuleRecord([rules], choices, { targets: [['Infantry'], ['Vehicle', 'Fly']], attackers: [] }).applied).toEqual(['Flak']))
 })

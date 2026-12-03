@@ -119,7 +119,7 @@ export function defaultSnapshot(projection: CombatProjection) {
 /** The rules a unit's measures apply against `opponents`, leave off and cannot model, with only its passive rules switched on. */
 const ruleRecordOf = (projection: CombatProjection, opponents: CombatRuleOpponents) => {
   const selection = passiveRules(projection)
-  return combatRuleRecord(selection.rules, selection.choices, opponents)
+  return combatRuleRecord([projection.rules, ...projection.companions.map((member) => member.rules)], selection.choices, opponents)
 }
 
 /** A pick that chose nothing, which grades as its datasheet's default loadout. */
