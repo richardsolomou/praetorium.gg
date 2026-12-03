@@ -4,7 +4,7 @@ import { datasheetIn } from '../shared/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
-import { bookOf, categories } from './catalogue.fixtures'
+import { bookOf, categories, shelfOf } from './catalogue.fixtures'
 
 // A datasheet page in the current rules version reads who a unit joins, who joins it, and what a transport carries from
 // its VS Data unit, as its book names it. Here the Priest and the Rhino are named only under their book's own key, as a
@@ -86,5 +86,87 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
   it("shows a transport's capacity", () => {
     expect(datasheetIn(loaded, 'cat', 'rhino')?.transportCapacity).toEqual(vsTransport(rhinoCapacity))
+  })
+})
+
+describe('the hosts and joining units a page names beside the catalogue', () => {
+  // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, beside the Squad it
+  // names; and a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit.
+  const hostsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: {
+          'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+          'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+          'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
+          'host.veterans': record('Veterans', { faction: 'host', keywords: ['INFANTRY'], sizes: [5], legends: true }),
+        },
+        attachment: {
+          'host.captain': { name: 'Captain', data: { unit: 'host.captain', leads: ['host.squad'] } },
+          'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
+        },
+      },
+    },
+    {
+      books: { cat: 'host', 'cat-1': 'host' },
+      detachments: {},
+      units: {
+        captain: 'host.captain',
+        'cat/priest': 'host.priest',
+        'cat/other-priest': 'host.priest',
+        squad: 'host.squad',
+        veterans: 'host.veterans',
+      },
+      enhancements: {},
+    },
+    null,
+    (id) => ({ captain: 'Captain', priest: 'Priest', 'other-priest': 'Priest', squad: 'Squad', veterans: 'Veterans [Legends]' })[id],
+  )
+  const shelf = shelfOf(
+    {
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'model',
+          categoryLinks: categories('Character'),
+          profiles: [
+            {
+              id: 'captain-leader',
+              name: 'Leader',
+              characteristics: [{ name: 'Description', $text: 'This model can be attached to the following unit:\n■ VETERANS' }],
+            },
+          ],
+        },
+        { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
+        { id: 'squad', name: 'Squad', type: 'unit' },
+        { id: 'veterans', name: 'Veterans [Legends]', type: 'unit' },
+      ],
+      catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
+    },
+    { selectionEntries: [{ id: 'other-priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
+  )
+  const hostsLoaded = {
+    ...shelf,
+    index: { ...shelf.index, attachments: hostsRoster.attachments, attachmentHosts: hostsRoster.attachmentHosts },
+    vsRoster: hostsRoster,
+    vs: vsCurrentOf(hostsRoster, 'mfm-1-6'),
+  } as unknown as LoadedCatalogue
+
+  it("keeps a Legends host the catalogue names, though the unit's VS Data record leaves it out", () => {
+    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toContain('Veterans [Legends]')
+  })
+
+  it("names a joining unit once, as the book's own datasheet, beside another book's of that name", () => {
+    expect(
+      datasheetIn(hostsLoaded, 'cat', 'squad')
+        ?.leaders.filter(({ name }) => name === 'Priest')
+        .map(({ entryId }) => entryId),
+    ).toEqual(['priest'])
   })
 })
