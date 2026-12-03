@@ -41,7 +41,7 @@ export const rosterCards = (
   units: ReturnType<typeof useRosterPrice>['units'],
   picks: readonly KeyedPick[],
   /** The settled price's errors, or null while the list is being priced. */
-  errors: readonly { entryId: string; entryName: string }[] | null,
+  errors: readonly { entryId: string; entryName: string; picks?: readonly number[] }[] | null,
 ) =>
   frozen
     ? frozen.units.map((unit, index) => ({
@@ -84,7 +84,8 @@ export const rosterCards = (
               unavailable: false,
             },
           ]
-        const error = errors?.find((candidate) => candidate.entryId === pick.entryId)
+        // Copies of one datasheet can carry different names, so an error that says which picks it stands for is matched by those.
+        const error = errors?.find((candidate) => (candidate.picks ? candidate.picks.includes(index) : candidate.entryId === pick.entryId))
         return error ? [unavailableCard(index, pick.key, error.entryName)] : []
       })
 

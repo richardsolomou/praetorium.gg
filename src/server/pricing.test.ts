@@ -21,6 +21,7 @@ import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
+import { NO_IMPORT_NAMES } from '../shared/importNames'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { RosterPick } from '../core/roster'
 import { type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
@@ -176,9 +177,93 @@ it('marks a saved datasheet missing from the new source as illegal', () => {
   )
   expect(priced?.errors).toContainEqual({
     entryId: 'retired',
-    entryName: 'retired',
+    entryName: 'A retired unit',
     message: 'this saved datasheet is no longer available; choose a current unit',
+    picks: [0],
   })
+})
+
+it('names a saved datasheet no rules version defines as the rules version it was saved in named it, never by its ID', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  // BSData's names for each stored ID, newest last; an earlier rules version keeps its own under its prefix.
+  const datasheetNames = new Map([
+    ['retired', ['Sagittarum Guard', 'Sagittarum Custodians']],
+    ['legacy-rosters~older', ['Vexilus Praetor']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const names = (entryId: string) =>
+    calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units: [{ entryId }] },
+      loaded,
+      rules,
+    )?.errors.find((error) => error.entryId === entryId)?.entryName
+  expect([names('retired'), names('older'), names('unknown')]).toEqual(['Sagittarum Custodians', 'Vexilus Praetor', 'A retired unit'])
+})
+
+it('names a retired datasheet by the rules version its pick was saved in, and by none where other versions disagree', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  // The same stored ID named differently in the base names and two earlier rules versions, as BSData's names can be.
+  const datasheetNames = new Map([
+    ['sicaran', ['Sicaran Battle Tank']],
+    ['legacy-rosters~sicaran', ['Sicaran Venator']],
+    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
+    ['legacy-rosters~kept', ['Kept Squad']],
+    ['legacy-marine-old~kept', ['Kept Squad']],
+    ['legacy-rosters~split', ['Split Squad']],
+    ['legacy-marine-old~split', ['Parted Squad']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const names = (units: RosterPick[]) =>
+    calculateRosterPrice({ catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units }, loaded, rules)?.errors.map(
+      (error) => error.entryName,
+    )
+  expect([
+    names([{ entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]),
+    names([{ entryId: 'sicaran', rulesVersion: 'legacy-marine-old' }]),
+    names([{ entryId: 'kept' }]),
+    names([{ entryId: 'split' }]),
+  ]).toEqual([['Sicaran Venator'], ['Sicaran Punisher'], ['Kept Squad'], ['A retired unit']])
+})
+
+it('names a datasheet saved in the base rules version by the base names, over the loaded version’s', () => {
+  // The base version's names are stored under bare IDs; the loaded version only where it names an ID differently.
+  const datasheetNames = new Map([
+    ['basecase', ['Base Name']],
+    ['loaded-edition~basecase', ['Loaded Name']],
+  ])
+  const loaded = {
+    ...bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] }),
+    edition: { id: 'loaded-edition' },
+  } as unknown as LoadedCatalogue
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const priced = calculateRosterPrice(
+    { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units: [{ entryId: 'basecase', rulesVersion: 'mfm-1-6' }] },
+    loaded,
+    rules,
+  )
+  expect(priced?.errors.map((error) => error.entryName)).toEqual(['Base Name'])
+})
+
+it('keeps each unbuilt copy of a datasheet to its own pick and name, and says a shared name once', () => {
+  const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
+  const datasheetNames = new Map([
+    ['legacy-rosters~sicaran', ['Sicaran Venator']],
+    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
+    ['kept', ['Kept Squad']],
+  ])
+  const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
+  const units: RosterPick[] = [
+    { entryId: 'sicaran', rulesVersion: 'legacy-marine-old' },
+    { entryId: 'sicaran', rulesVersion: 'legacy-rosters' },
+    { entryId: 'kept' },
+    { entryId: 'kept' },
+  ]
+  const priced = calculateRosterPrice({ catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2_000, units }, loaded, rules)
+  expect(priced?.errors.map((error) => [error.entryName, 'picks' in error ? error.picks : undefined])).toEqual([
+    ['Sicaran Punisher', [0]],
+    ['Sicaran Venator', [1]],
+    ['Kept Squad', [2, 3]],
+  ])
 })
 
 describe('saved counts a unit no longer allows', () => {
@@ -2630,5 +2715,470 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
     expect(priced.units[1]!.toggles.filter((toggle) => toggle.name === 'Warlord').map((toggle) => toggle.required ?? false)).toEqual([
       false,
     ])
+  })
+})
+
+describe('an option price a catalogue pick shows on the current rules version', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const unsettled = { unresolved: 'not yet priced' }
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    definitions: {
+      faction: { host: record('Host', {}), ally: record('Ally', {}) },
+      detachment: { 'host.guard': record('Guard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
+      enhancement: {
+        'host.guard.banner': record('Banner', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.wall.banner': record('Banner', { detachment: 'host.wall', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.guard.relic': record('Relic', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
+      },
+      unit: {
+        'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'host.retinue': record('Retinue', { faction: 'host', keywords: ['CHARACTER'], sizes: [3, 6] }),
+        'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'host.guardians': record('Guardians', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
+        'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
+        'host.wardens': record('Wardens', { faction: 'host', keywords: ['INFANTRY'], sizes: [2, 3] }),
+        'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        'ally.priest': record('Priest', { faction: 'ally', keywords: ['CHARACTER'], sizes: [1] }),
+      },
+      model: {
+        'host.retinue.hunter': record('Hunter', { unit: 'host.retinue', min: 3, max: 6, wargear: {} }),
+        'host.retinue.hound': record('Hound', { unit: 'host.retinue', min: 0, max: 3, wargear: {} }),
+        'host.guardians.guardian': record('Guardian', { unit: 'host.guardians', min: 2, max: 3, wargear: {} }),
+        'host.wardens.warden': record('Warden', { unit: 'host.wardens', min: 2, max: 3, wargear: {} }),
+      },
+      wargear: {
+        'host.captain.relic': record('Relic', {}),
+        'host.priest.melta': record('Melta', {}),
+        'host.priest.plasma': record('Plasma', {}),
+        'host.tank.lascannon': record('Lascannon', {}),
+        'host.lord.blade': record("Overlord's blade", {}),
+        'ally.priest.melta': record('Melta', {}),
+      },
+    },
+    points: [
+      {
+        id: 'test',
+        factions: [
+          {
+            id: 'host',
+            detachments: [
+              {
+                id: 'host.guard',
+                dp: 1,
+                enhancements: [
+                  { id: 'host.guard.banner', points: 10 },
+                  { id: 'host.guard.relic', points: unsettled },
+                ],
+              },
+              { id: 'host.wall', dp: 1, enhancements: [{ id: 'host.wall.banner', points: 25 }] },
+            ],
+            units: [
+              {
+                id: 'host.captain',
+                name: 'Captain',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }],
+                wargear: [{ item: 'host.captain.relic', points: 10 }],
+              },
+              {
+                id: 'host.retinue',
+                name: 'Retinue',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 3, points: 60 },
+                      { models: 6, points: 115, mix: { 'host.retinue.hunter': 3, 'host.retinue.hound': 3 } },
+                      { models: 6, points: 170, mix: { 'host.retinue.hunter': 6 } },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'host.tank',
+                name: 'Tank',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 160 }] }],
+                wargear: [{ item: 'host.tank.lascannon', points: 5 }],
+              },
+              {
+                id: 'host.wardens',
+                name: 'Wardens',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 2, points: unsettled },
+                      { models: 3, points: 195 },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'host.lord',
+                name: 'Lord',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }],
+                wargear: [{ item: 'host.lord.blade', points: 10 }],
+              },
+              {
+                id: 'host.guardians',
+                name: 'Guardians',
+                tiers: [
+                  {
+                    copies: { from: 1 },
+                    costs: [
+                      { models: 2, points: 130 },
+                      { models: 3, points: 195 },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'host.priest',
+                name: 'Priest',
+                tiers: [
+                  { copies: { from: 1, to: 1 }, costs: [{ models: 1, points: 50 }] },
+                  { copies: { from: 2 }, costs: [{ models: 1, points: 60 }] },
+                ],
+                wargear: [
+                  { item: 'host.priest.melta', points: 10 },
+                  { item: 'host.priest.plasma', points: unsettled },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'ally',
+            detachments: [],
+            units: [
+              {
+                id: 'ally.priest',
+                name: 'Priest',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }],
+                wargear: [{ item: 'ally.priest.melta', points: 20 }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+  // Each Detachment prints a Banner; the captain's and the retinue's options are the Guard's, filed under it alone. The
+  // priest is another unit read in the ally's book than in the list's own.
+  const ids = {
+    books: { cat: 'host', ally: 'ally' },
+    detachments: { guard: 'host.guard', wall: 'host.wall' },
+    units: {
+      captain: 'host.captain',
+      retinue: 'host.retinue',
+      priest: 'host.priest',
+      'ally/priest': 'ally.priest',
+      guardians: 'host.guardians',
+      tank: 'host.tank',
+      wardens: 'host.wardens',
+      lord: 'host.lord',
+    },
+    enhancements: {
+      'host.guard/banner': 'host.guard.banner',
+      'host.guard/retinue-banner': 'host.guard.banner',
+      'host.wall/wall-banner': 'host.wall.banner',
+      'host.guard/relic': 'host.guard.relic',
+    },
+  }
+  const names: Record<string, string> = {
+    captain: 'Captain',
+    retinue: 'Retinue',
+    priest: 'Priest',
+    guardians: 'Guardians',
+    tank: 'Tank',
+    wardens: 'Wardens',
+    lord: 'Lord',
+    banner: 'Banner',
+    'retinue-banner': 'Banner',
+    'wall-banner': 'Banner',
+    relic: 'Relic',
+  }
+  const nameOf = (id: string) => names[id]
+  const enhancements = (id: string, options: [string, string][]) => ({
+    id,
+    name: 'Enhancements',
+    constraints: [{ id: `${id}-max`, field: 'selections', scope: 'self', type: 'max' as const, value: 1 }],
+    selectionEntries: options.map(([option, name]) => ({ id: option, name, type: 'upgrade' as const, costs: pointsCost(15) })),
+  })
+  /** A unit whose size is a choice of composition, each holding its models, as the Allarus Custodians' is. */
+  const composed = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    selectionEntryGroups: [
+      {
+        id: `${id}-composition`,
+        name: 'Unit Composition',
+        defaultSelectionEntryId: `${id}-2`,
+        constraints: [
+          { id: `${id}-composition-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+          { id: `${id}-composition-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+        ],
+        selectionEntries: [2, 3].map((models) => ({
+          id: `${id}-${models}`,
+          name: `${models} models`,
+          type: 'upgrade' as const,
+          costs: pointsCost(models * 130),
+          selectionEntries: [
+            {
+              id: `${id}-${models}-model`,
+              name: name.slice(0, -1),
+              type: 'model' as const,
+              constraints: [
+                { id: `${id}-${models}-min`, type: 'min' as const, value: models, field: 'selections', scope: 'parent' },
+                { id: `${id}-${models}-max`, type: 'max' as const, value: models, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+        })),
+      },
+    ],
+  })
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [
+                { id: 'guard', name: 'Guard', type: 'upgrade' },
+                { id: 'wall', name: 'Wall', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          costs: pointsCost(80),
+          selectionEntryGroups: [
+            enhancements('enhancements', [
+              ['banner', 'Banner'],
+              ['relic', 'Relic'],
+            ]),
+          ],
+        },
+        {
+          id: 'retinue',
+          name: 'Retinue',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'retinue-body',
+              name: 'Body',
+              type: 'model',
+              costs: pointsCost(20),
+              constraints: [
+                { id: 'body-min', type: 'min', value: 3, field: 'selections', scope: 'parent' },
+                { id: 'body-max', type: 'max', value: 6, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+          selectionEntryGroups: [enhancements('retinue-enhancements', [['retinue-banner', 'Banner']])],
+        },
+        {
+          // Its sponson holds a lascannon VS Data prices, which a heavy bolter it doesn't price may replace.
+          id: 'tank',
+          name: 'Tank',
+          type: 'model',
+          costs: pointsCost(160),
+          selectionEntryGroups: [
+            {
+              id: 'tank-sponson',
+              name: 'Lascannon',
+              defaultSelectionEntryId: 'tank-lascannon',
+              constraints: [
+                { id: 'sponson-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'sponson-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [
+                { id: 'tank-lascannon', name: 'Lascannon', type: 'upgrade', costs: pointsCost(0) },
+                { id: 'tank-bolter', name: 'Heavy bolter', type: 'upgrade', costs: pointsCost(0) },
+              ],
+            },
+          ],
+        },
+        composed('guardians', 'Guardians'),
+        // VS Data hasn't settled the price of its two-model size.
+        composed('wardens', 'Wardens'),
+        {
+          // Its blade is a described weapon that holds a resurrection orb, which VS Data doesn't price.
+          id: 'lord',
+          name: 'Lord',
+          type: 'model',
+          costs: pointsCost(90),
+          selectionEntryGroups: [
+            {
+              id: 'lord-weapon',
+              name: 'Weapon',
+              defaultSelectionEntryId: 'lord-staff',
+              constraints: [
+                { id: 'lord-weapon-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'lord-weapon-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [
+                { id: 'lord-staff', name: 'Staff', type: 'upgrade', costs: pointsCost(0) },
+                {
+                  id: 'lord-blade',
+                  name: "Overlord's blade",
+                  type: 'upgrade',
+                  costs: pointsCost(0),
+                  profiles: [{ id: 'lord-blade-profile', name: "Overlord's blade", typeName: 'Melee Weapons' }],
+                  selectionEntries: [
+                    {
+                      id: 'lord-orb',
+                      name: 'Resurrection orb',
+                      type: 'upgrade',
+                      costs: pointsCost(0),
+                      constraints: [{ id: 'lord-orb-min', type: 'min', value: 1, field: 'selections', scope: 'parent' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'priest',
+          name: 'Priest',
+          type: 'unit',
+          costs: pointsCost(50),
+          selectionEntryGroups: [
+            {
+              id: 'priest-arms',
+              name: 'Arms',
+              constraints: [{ id: 'priest-arms-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+              // Plasma's VS Data price isn't settled, and VS Data prices no Censer, so neither adds to the charge.
+              selectionEntries: [
+                { id: 'priest-melta', name: 'Melta', type: 'upgrade', costs: pointsCost(5) },
+                { id: 'priest-plasma', name: 'Plasma', type: 'upgrade', costs: pointsCost(5) },
+                { id: 'priest-censer', name: 'Censer', type: 'upgrade', costs: pointsCost(5) },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+    vsRoster: vsRosterData(construction, ids, null, nameOf),
+    vsPoints: vsPointsIndex(vsRosterDefinitions(vsRosterData(construction, ids, null, nameOf)), ids, null, nameOf),
+  }
+  const priced = (detachmentIds: string[], pick: RosterPick) =>
+    calculateRosterPrice({ catalogueId: 'cat', detachmentIds, disposition: null, limit: 2000, units: [pick] }, loaded, rulesWithout)
+      ?.units[0]
+  /** The price the pick shows for the option, and what taking it adds to the pick's charged points. */
+  const shownAndCharged = (detachmentIds: string[], pick: RosterPick, choice: string, option: string) => {
+    const taken = priced(detachmentIds, { ...pick, choices: { [choice]: option } })
+    const without = priced(detachmentIds, pick)
+    return {
+      shown: taken?.choices.find((candidate) => candidate.key === choice)?.options.find((candidate) => candidate.id === option)?.points,
+      charged: (taken?.points ?? 0) - (without?.points ?? 0),
+    }
+  }
+
+  it('shows an Enhancement at its filed record’s price, as the unit is charged, though another Detachment names one alike', () => {
+    const unit = priced(['guard', 'wall'], { entryId: 'captain', choices: { enhancements: 'banner' } })
+    expect({
+      shown: unit?.choices.find((choice) => choice.key === 'enhancements')?.options.find((option) => option.id === 'banner')?.points,
+      charged: unit?.points,
+    }).toEqual({ shown: 10, charged: 90 })
+  })
+
+  it('shows an Enhancement at the catalogue’s price where the pick’s size leaves VS Data unable to charge it', () => {
+    expect(shownAndCharged(['guard', 'wall'], { entryId: 'retinue', models: 6 }, 'retinue-enhancements', 'retinue-banner')).toEqual({
+      shown: 15,
+      charged: 15,
+    })
+  })
+
+  it('shows an allied pick’s item at the price of the unit its list’s book charges it as', () => {
+    expect(shownAndCharged([], { entryId: 'priest', catalogueId: 'ally' }, 'priest-arms', 'priest-melta')).toEqual({
+      shown: 10,
+      charged: 10,
+    })
+  })
+
+  it.each([
+    ['whose VS Data price is not settled', 'priest-plasma'],
+    ['VS Data does not price', 'priest-censer'],
+  ])('shows an item %s at nothing, as the charge adds nothing', (_, option) => {
+    expect(shownAndCharged([], { entryId: 'priest' }, 'priest-arms', option)).toEqual({ shown: 0, charged: 0 })
+  })
+
+  const shownOn = (pick: RosterPick, choice: string, option: string) =>
+    priced([], pick)
+      ?.choices.find((candidate) => candidate.key === choice)
+      ?.options.find((candidate) => candidate.id === option)?.points
+
+  it('shows a size option at what choosing it moves the charge from the size the pick is saved at', () => {
+    const saved = { entryId: 'guardians', models: 2 }
+    expect({
+      shown: shownOn(saved, 'guardians-composition', 'guardians-3'),
+      charged:
+        (priced([], { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-3' } })?.points ?? 0) -
+        (priced([], saved)?.points ?? 0),
+    }).toEqual({ shown: 65, charged: 65 })
+  })
+
+  it('shows a smaller size at nothing though it lowers the charge, the builder showing no negative price', () => {
+    const larger = { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-3' } }
+    expect({
+      shown: shownOn(larger, 'guardians-composition', 'guardians-2'),
+      lowered:
+        (priced([], { entryId: 'guardians', choices: { 'guardians-composition': 'guardians-2' } })?.points ?? 0) -
+        (priced([], larger)?.points ?? 0),
+    }).toEqual({ shown: 0, lowered: -65 })
+  })
+
+  it('shows a size VS Data has not priced at nothing, not the catalogue’s price', () => {
+    expect(shownOn({ entryId: 'wardens', choices: { 'wardens-composition': 'wardens-3' } }, 'wardens-composition', 'wardens-2')).toBe(0)
+  })
+
+  it('shows an option that only lowers the charge at nothing, the builder showing no negative price', () => {
+    const bolter = { entryId: 'tank', choices: { 'tank-sponson': 'tank-bolter' } }
+    expect({
+      shown: shownOn(bolter, 'tank-sponson', 'tank-bolter'),
+      lowered: (priced([], bolter)?.points ?? 0) - (priced([], { entryId: 'tank' })?.points ?? 0),
+    }).toEqual({ shown: 0, lowered: -5 })
+  })
+
+  it('shows a weapon holding an item VS Data does not price at its own price, as it is charged', () => {
+    expect(shownAndCharged([], { entryId: 'lord' }, 'lord-weapon', 'lord-blade')).toEqual({ shown: 10, charged: 10 })
+  })
+
+  it('shows a later copy’s item at what it adds to that copy’s charge', () => {
+    const second = (choices?: Record<string, string>) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          disposition: null,
+          limit: 2000,
+          units: [{ entryId: 'priest' }, { entryId: 'priest', ...(choices ? { choices } : {}) }],
+        },
+        loaded,
+        rulesWithout,
+      )?.units[1]
+    const taken = second({ 'priest-arms': 'priest-melta' })
+    expect({
+      shown: taken?.choices.find((choice) => choice.key === 'priest-arms')?.options.find((option) => option.id === 'priest-melta')?.points,
+      charged: (taken?.points ?? 0) - (second()?.points ?? 0),
+      copy: second()?.points,
+    }).toEqual({ shown: 10, charged: 10, copy: 60 })
+  })
+
+  it('shows an Enhancement whose price VS Data has not settled at its catalogue option’s price, not an item of its name', () => {
+    expect(shownAndCharged(['guard'], { entryId: 'captain' }, 'enhancements', 'relic')).toEqual({ shown: 15, charged: 15 })
   })
 })

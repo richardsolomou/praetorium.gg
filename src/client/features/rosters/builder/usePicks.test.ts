@@ -4,7 +4,9 @@ import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessag
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 import { withHeldVs } from '../../../../core/savedPicks'
-import { VS_ENHANCEMENT } from '../../../../core/unitChoices'
+import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
+import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
+import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -727,6 +729,61 @@ describe('a VS Data pick', () => {
     )
     edit.toggle(1, 'host.squad.sergeant', 'Warlord', true)
     expect(picks().map((pick) => pick.vs?.warlord)).toEqual([undefined, 'host.squad.sergeant'])
+  })
+})
+
+describe('a VS Data pick its compositions size', () => {
+  const { unit: id, sergeant, grenadiers, team, specials, plasmaGun } = grenadierSquad
+  const grenadierDefinitions = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: grenadierRecords,
+  })
+  const nine = { models: { [sergeant]: 1, [grenadiers]: 7, [team]: 1 }, options: {} }
+  const unit = {
+    size: { models: 9, min: 9, max: 10, options: [9, 10] },
+    toggles: [],
+    choices: [
+      {
+        key: VS_MODELS,
+        options: [
+          { id: grenadiers, count: 7 },
+          { id: team, count: 1 },
+        ],
+      },
+    ],
+    vs: vsUnitRecords(grenadierDefinitions, id)!,
+  }
+  const served = { key: 0, entryId: 'grenadiers', catalogueId: 'astra-militarum', translatedVs: nine }
+
+  it('refuses a models press none of its compositions fields, and keeps reading the translation it was served', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]).toEqual(served)
+  })
+
+  it('refuses a models press none of its compositions fields even where it trims wargear past its cap', () => {
+    // Three plasma guns where two are allowed, as a list saved through the API may hold: the press would trade that problem
+    // for the composition's, leaving as many problems as before.
+    const overCap = {
+      ...served,
+      translatedVs: {
+        ...nine,
+        options: { [specials]: { [plasmaGun]: 3 } },
+        carrierGuessed: { item: plasmaGun, kind: grenadiers },
+      },
+    }
+    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]).toEqual(overCap)
+  })
+
+  it('resizes into the composition the new size fields', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.resize(0, (models) => models + 1)
+    expect(picks()[0]?.vs?.models).toEqual({ [sergeant]: 1, [grenadiers]: 9, [team]: 0 })
   })
 })
 

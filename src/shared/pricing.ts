@@ -32,7 +32,7 @@ import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '.
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
-import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
+import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
@@ -78,10 +78,11 @@ import { isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
-  mfmOptionPoints,
+  optionPoints,
   mfmUnitFor,
   unitPointAdjustment,
-  vsDataUnitPoints,
+  vsDataUnitPrice,
+  type VsChargedPick,
 } from './unitPoints'
 import { isUpgrade, mfmDetachmentFor, withoutUpgrade } from './mfm'
 import { deploymentRules } from './rosterDeployment'
@@ -106,6 +107,7 @@ import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
+import { type ImportNames, storedNames } from './importNames'
 import type { PriceInput } from '../contracts/schemas'
 
 /** A built unit depends only on its pick, the battle size and the detachments, so every price on one catalogue shares it. */
@@ -349,6 +351,8 @@ function unitPointsOf(
   catalogued: ReadonlyMap<Selection, number>,
 ) {
   const points = new Map<number, number>()
+  // The VS Data unit each pick VS Data's calculation charged, as which copy and at what price, which its options then show.
+  const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -367,11 +371,12 @@ function unitPointsOf(
       continue
     }
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
-    const vsData = vsDataUnitPoints(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
+    if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
     // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
-        ? vsData - own
+        ? vsData.points - own
         : !unit.selection
           ? 0
           : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
@@ -382,7 +387,7 @@ function unitPointsOf(
     points.set(unit.key, own + difference)
     adjustment += difference
   }
-  return { points, adjustment }
+  return { points, adjustment, charged }
 }
 
 /** Each pick read in its saved rules version, said once: the list's own checks read it by its datasheet alone. */
@@ -452,24 +457,74 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
   return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
-/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
-type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
+/** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
+export const RETIRED_DATASHEET_NAME = 'A retired unit'
 
-function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue): SavedChange[] {
+/** What a saved datasheet the data no longer builds is reported with; its error is matched by entry ID, never by name. */
+export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer available; choose a current unit'
+
+/**
+ * A saved datasheet's name: the catalogue's while it defines the entry, else as BSData named it, which only the frozen
+ * import names still hold, newest last. The rules version the pick was saved in names it as its player knew it: under its
+ * own key where it named the ID differently from the base, else under the bare ID, which holds the base names (the base
+ * version's own included). A pick that names no version reads the loaded version's, then the base's. Failing those,
+ * earlier versions name it only where they all agree, as the same ID can be named differently in each. A device without
+ * them says only that it was a unit.
+ */
+function savedDatasheetName(
+  loaded: LoadedCatalogue,
+  names: ImportNames['datasheetNames'] | undefined,
+  entryId: string,
+  rulesVersion: string | undefined,
+) {
+  const current = loaded.index.definitions.get(entryId)?.name
+  if (current) return current
+  const known = rulesVersion
+    ? (names?.get(`${rulesVersion}~${entryId}`) ?? names?.get(entryId))?.at(-1)
+    : names && storedNames(names, loaded, entryId)?.at(-1)
+  if (known) return known
+  const named = new Set(
+    [...(names ?? [])].flatMap(([id, spelled]) => (id.endsWith(`~${entryId}`) && spelled.length ? [spelled.at(-1)!] : [])),
+  )
+  return named.size === 1 ? [...named][0]! : RETIRED_DATASHEET_NAME
+}
+
+/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
+type SavedChange = {
+  entryId: string
+  entryName: string
+  message: string
+  unavailable?: UnavailableSelection[]
+  /** The positions of the saved picks an unbuilt datasheet's error stands for, as copies can carry different names. */
+  picks?: number[]
+}
+
+function savedSelectionErrors(
+  data: PriceInput,
+  picked: ReturnType<typeof rosterForces>['picked'],
+  loaded: LoadedCatalogue,
+  names?: ImportNames['datasheetNames'],
+): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
-  return data.units.flatMap((saved, key) => {
+  // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
+  // picks it stands for, so a card and the setup review name every copy from its own pick.
+  const missing = new Map<string, SavedChange & { picks: number[] }>()
+  return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId))
-      return [
-        {
-          entryId: saved.entryId,
-          entryName: loaded.index.definitions.get(saved.entryId)?.name ?? saved.entryId,
-          message: 'this saved datasheet is no longer available; choose a current unit',
-        },
-      ]
+    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+      const entryName = savedDatasheetName(loaded, names, saved.entryId, saved.rulesVersion)
+      const said = missing.get(JSON.stringify([saved.entryId, entryName]))
+      if (said) {
+        said.picks.push(key)
+        return []
+      }
+      const change = { entryId: saved.entryId, entryName, message: SAVED_DATASHEET_UNAVAILABLE, picks: [key] }
+      missing.set(JSON.stringify([saved.entryId, entryName]), change)
+      return [change]
+    }
     // Errors are said once per datasheet, so each carries what every copy needs reset.
     return unavailable.has(key)
       ? [
@@ -899,7 +954,28 @@ function calculateRoster(
     vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
-  const { points: unitPoints, adjustment } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
+  // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
+  // choice the builder sizes the unit by (a unit composition, or options that bundle their models) shows the pick's
+  // charge with the option chosen, as the builder chooses it, less its charge now. The chosen option states the unit's
+  // size, so the count saved beside it and the choice's own spread go. Any other such option, as a model of a squad VS
+  // Data prices by its size or an item it doesn't price, adds nothing; so does a size VS Data can't price, and one that
+  // lowers the charge, the builder showing no negative price.
+  const marginalCharge = (unit: { key: number; size: { options?: readonly number[] } }, choice: UnitChoice, optionId: string) => () => {
+    const was = charged.get(unit.key)
+    const saved = data.units[unit.key]
+    const sizing =
+      unit.size.options?.length &&
+      (choice.bundlesModels || isUnitCompositionChoice({ name: choice.name, options: choiceOptionsForPricing(choice) }))
+    if (!was || !saved || !sizing) return 0
+    const { models: _saved, ...rest } = saved
+    const { [choice.key]: _spread, ...spreads } = saved.spreads ?? {}
+    const sized = { ...rest, choices: { ...saved.choices, [choice.key]: optionId }, spreads }
+    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    if (!built || built.vs) return 0
+    const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, mfmDetachments, built, was.copy)
+    return taken ? Math.max(0, taken.points - was.points) : 0
+  }
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
@@ -1086,7 +1162,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = [
-    ...savedSelectionErrors(data, picked, loaded),
+    ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
   const reported = [
@@ -1133,7 +1209,7 @@ function calculateRoster(
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
-  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.message]))
+  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.entryName, error.message]))
   const army = armyIds(
     picked.map((unit) => unit.entryId),
     loaded.index,
@@ -1294,8 +1370,19 @@ function calculateRoster(
           }
           const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
           const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
-          const mfmPoints = mfmOptionPoints(mfmDetachments, mfmUnit, choice.name, option.name, ownPieces, option.count)
-          const priced = mfmPoints === null ? option : { ...option, points: mfmPoints }
+          const shown = optionPoints(
+            loaded.index,
+            charged.get(unit.key)?.pick,
+            data.detachmentIds,
+            mfmDetachments,
+            mfmUnit,
+            choice.name,
+            option,
+            ownPieces,
+            option.count,
+            marginalCharge(unit, choice, option.id),
+          )
+          const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced
         })
         const kind = specialKind(choice, upgradeOptionOf(unit))
