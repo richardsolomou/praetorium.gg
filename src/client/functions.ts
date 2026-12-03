@@ -112,6 +112,7 @@ export const savedRosterSummaries = rosters('savedRosterSummaries')
 export const savedRosterPage = rosters('savedRosterPage')
 export const homeRosters = rosters('homeRosters')
 export const rosterChanges = rosters('rosterChanges')
+export const rosterConversion = rosters('rosterConversion')
 export const savedRosterChangedIds = rosters('savedRosterChangedIds')
 export const savedRosterPlays = rosters('savedRosterPlays')
 

@@ -405,6 +405,11 @@ export const rosterChanges = createServerFn({ method: 'GET' })
     }),
   )
 
+/** What moving this list from a retired rules version changed, for its owner; nothing for anyone else or a list never moved. */
+export const rosterConversion = createServerFn({ method: 'GET' })
+  .validator(rosterIdSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().repository.rosterConversion(data.id, userId))))
+
 export const saveRoster = createServerFn({ method: 'POST' })
   .validator(saveRosterSchema)
   .handler(({ data }) =>

@@ -4947,6 +4947,110 @@ describe('roster points notices', () => {
   })
 })
 
+describe('lists converted from a retired rules version', () => {
+  function setup() {
+    const h = harness()
+    module.saveRoster(h.procedure(h.operator), {
+      payload: JSON.stringify({
+        id: 'list',
+        userId: 'owner',
+        name: 'list',
+        automaticName: false,
+        catalogueId: 'legacy-proof~catalogue-proof',
+        detachmentId: '["old-detachment"]',
+        disposition: 'take-and-hold',
+        limit: 2_000,
+        picks: '[{"entryId":"captain"}]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        baseRosterId: null,
+        visibility: 'private',
+        source: 'editable',
+        now: NOW,
+      }),
+    })
+    return h
+  }
+  const convert = (h: ReturnType<typeof harness>, updatedAt: number) =>
+    JSON.parse(
+      module.convertRetiredRosters(h.procedure(h.operator), {
+        rows: JSON.stringify([
+          {
+            rosterId: 'list',
+            userId: 'owner',
+            updatedAt,
+            catalogueId: 'catalogue-proof',
+            detachmentIds: ['detachment'],
+            borrowedDetachmentId: null,
+            disposition: null,
+            picks: '[{"entryId":"captain"}]',
+            record: {
+              pointsBefore: 1990,
+              pointsAfter: 2005,
+              dispositionBefore: 'take-and-hold',
+              dispositionAfter: null,
+              repick: { units: [], enhancements: [], wargear: [], detachments: [], warlord: null },
+              points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
+              carried: [],
+            },
+          },
+        ]),
+      }),
+    ) as { converted: number; skipped: number }
+  const stored = (h: ReturnType<typeof harness>) => h.test.db.rosters.id.find('list')!
+
+  it('moves a list still as the script read it to the current rules', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(stored(h).catalogueId).toBe('catalogue-proof')
+  })
+
+  it('records what the move changed beside the list', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(h.test.db.rosterConversions.rosterId.find('list')).toMatchObject({ pointsBefore: 1990, pointsAfter: 2005 })
+  })
+
+  it('skips a list saved after the script read it', () => {
+    const h = setup()
+    expect(convert(h, Number(stored(h).updatedAt) - 1)).toEqual({ converted: 0, skipped: 1 })
+  })
+
+  it('never converts a list twice', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(convert(h, Number(stored(h).updatedAt))).toEqual({ converted: 0, skipped: 1 })
+  })
+
+  it('forgets what the move changed with the list', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    h.call(h.operator, (ctx) => module.deleteRoster(ctx, { id: 'list', userId: 'owner' }))
+    expect(h.test.db.rosterConversions.rosterId.find('list')).toBeNull()
+  })
+
+  it('shows what the move changed to the list owner', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    const read = JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'owner' })) as unknown
+    expect(read).toMatchObject({
+      dispositionBefore: 'take-and-hold',
+      dispositionAfter: null,
+      repick: { warlord: null },
+      points: [{ pick: 0, name: 'Captain', models: 1, before: 80, after: 95 }],
+    })
+  })
+
+  it('shows nobody else what the move changed', () => {
+    const h = setup()
+    convert(h, Number(stored(h).updatedAt))
+    expect(JSON.parse(module.rosterConversionFor(h.procedure(h.operator), { rosterId: 'list', userId: 'reader' }))).toBeNull()
+  })
+})
+
 describe('whole-database copies', () => {
   const LOCAL_ISSUER = 'http://127.0.0.1:3000/api/auth'
   const exported = (h: ReturnType<typeof harness>, table: string) =>

@@ -43,6 +43,7 @@ import {
   rosterAccessKey,
   rosterBootstrapKey,
   rosterChangesKey,
+  rosterConversionKey,
   savedRosterChangedIdsKey,
   savedRosterPlaysKey,
   savedRosterPageKey,
@@ -781,5 +782,7 @@ export async function rosterChanges(args: Parameters<typeof server.rosterChanges
     return []
   return cachedRead(rosterChangesKey(args.data.id), () => server.rosterChanges(args))
 }
+export const rosterConversion = (args: Parameters<typeof server.rosterConversion>[0]) =>
+  cachedRead(rosterConversionKey(args.data.id), () => server.rosterConversion(args))
 export const savedRosterChangedIds = () => cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds())
 export const savedRosterPlays = () => cachedRead(savedRosterPlaysKey(), () => server.savedRosterPlays())

@@ -3,6 +3,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES, type RosterSource, type RosterVisi
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryCursorSchema, type RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import type { RosterPointsMark } from '../../core/rosterPointsMarks'
+import { rosterConversionRecordSchema } from '../../core/rosterConversions'
 import type { SpacetimeBase } from './client'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
@@ -261,6 +262,14 @@ export function withRosters<B extends SpacetimeBase>(Base: B) {
 
     async usableRoster(id: string, userId: string) {
       return this.read('usable_roster', [id, userId], z.object({ roster: rosterRow, lentBy: z.string().nullable() }).nullable())
+    }
+
+    async rosterConversion(rosterId: string, userId: string) {
+      return this.read(
+        'roster_conversion_for',
+        [rosterId, userId],
+        rosterConversionRecordSchema.extend({ convertedAt: z.number().int() }).nullable(),
+      )
     }
 
     async rostersLentTo(userId: string) {
