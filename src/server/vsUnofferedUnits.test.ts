@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { listedDatasheets } from '../shared/cataloguePicker'
+import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -42,7 +43,7 @@ const loaded = {
   }),
   vsRoster,
 }
-const listed = listedDatasheets(loaded, 'cat', { nonMatchedPlay: true }).map(({ id }) => id)
+const listed = pickerUnitsFor(loaded, null, 'cat', '').map(({ id }) => id)
 
 it('leaves a datasheet whose unit the rules version offers no list out of the picker', () => {
   expect(listed).not.toContain('skyclaws')

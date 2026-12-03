@@ -31,6 +31,14 @@ export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
   Boolean(unit && loaded.vsRoster?.rulesVersion && UNOFFERED.get(loaded.vsRoster.rulesVersion)?.has(unit))
 
 /**
+ * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). Only what offers units to a list reads
+ * it: the reference pages, search and the simulator still list every datasheet, and a list that holds an unoffered one
+ * still builds and counts it until the player replaces it.
+ */
+export const isOfferedToLists = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
+  !isVsUnoffered(loaded, vsUnitIdOf(loaded, catalogueId, entryId))
+
+/**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS
  * Data defines: as its datasheet first fields it in the list's book and Detachments, in the list's own rules version. Any
  * other starts as the catalogue builds it.

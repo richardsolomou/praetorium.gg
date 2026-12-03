@@ -36,7 +36,7 @@ import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
-import { vsFirstPickOf } from './vsDataPicks'
+import { isOfferedToLists, vsFirstPickOf } from './vsDataPicks'
 import {
   battleSizesOf,
   buildPick,
@@ -448,7 +448,8 @@ function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof roster
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
   return data.units.flatMap((saved, key) => {
     const unit = byKey.get(key)
-    if (!unit)
+    // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
+    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId))
       return [
         {
           entryId: saved.entryId,
