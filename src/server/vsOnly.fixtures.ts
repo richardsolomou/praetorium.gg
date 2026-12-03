@@ -19,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { buildIndex } from '../core/catalogue'
 import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
-import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { type LoadedCatalogue, vsOnlyBooks } from '../shared/catalogueIndex'
 import type { LoadedDatacards } from '../shared/datacards'
 import type { VsLoaded } from '../shared/vsLoaded'
 import { CATALOGUE_COMPOSITION_FILE } from './catalogueComposition'
@@ -232,8 +232,8 @@ export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalo
     // The index asks for a points cost type and nothing else; no entry, book or force is defined.
     index: buildIndex([{ gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } }], 'vs-only-fixture'),
     characteristicNames: new Map(),
-    factions: [],
-    detachments: new Map(),
+    // Its books and Detachments are VS Data's, as a catalogue with no BSData books reads them (`vsOnlyBooks`).
+    ...(loaded.vsRoster ? vsOnlyBooks(loaded.vsRoster) : { factions: [], detachments: new Map() }),
     factionContents: datacards.factions,
     datacards,
   }
