@@ -901,25 +901,40 @@ function calculateRoster(
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
-  // What a VS-charged pick is charged with its choices as given, built and priced as `unitPointsOf` prices it, so an
-  // option no priced item resolves shows what choosing it moves the charge by (`optionPoints`). Each choice's price
-  // without it is asked once, and only for such options.
+  // A VS-charged pick built with its choices as given, and what it is charged then, as `unitPointsOf` prices it: an option
+  // no priced item resolves is shown by them (`optionPoints`). Each build is made once, and only for such options.
+  const builtWith = new Map<string, BuiltUnit | null>()
+  const builtAs = (key: number, choices: Record<string, string>) =>
+    remember(builtWith, `${key}\u0000${JSON.stringify(choices)}`, () => {
+      const saved = data.units[key]
+      return saved
+        ? buildPick(loaded, { ...saved, choices }, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+        : null
+    })
   const chargedAs = (key: number, choices: Record<string, string>) => {
-    const saved = data.units[key]
     const was = charged.get(key)
-    if (!saved || !was) return null
-    const built = buildPick(loaded, { ...saved, choices }, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
-    if (!built || built.vs) return null
-    return vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, mfmDetachments, built, was.copy)?.points ?? null
+    const built = builtAs(key, choices)
+    if (!was || !built || built.vs) return null
+    const entryId = data.units[key]!.entryId
+    return vsDataUnitPrice(loaded, data.catalogueId, entryId, data.detachmentIds, mfmDetachments, built, was.copy)?.points ?? null
   }
-  const chargedWithout = new Map<string, number | null>()
-  const marginalCharge = (key: number, choiceKey: string, optionId: string) => () => {
-    const { [choiceKey]: _held, ...others } = data.units[key]?.choices ?? {}
-    const memo = `${key}\u0000${choiceKey}`
-    if (!chargedWithout.has(memo)) chargedWithout.set(memo, chargedAs(key, others))
-    const without = chargedWithout.get(memo) ?? null
-    const taken = without === null ? null : chargedAs(key, { ...others, [choiceKey]: optionId })
-    return taken === null || without === null ? null : taken - without
+  // What choosing an option moves the charge by, for a choice that sets the unit's size: one of several compositions,
+  // none of them a model, that build the unit at different sizes, as Unit Composition does, where VS Data's cost row for
+  // the size is the price. Any other such option, as a model of a squad VS Data prices by its size or an item it
+  // doesn't price, adds nothing. One that lowers the charge shows nothing too, the builder showing no negative price.
+  const marginalCharge = (key: number, choice: Pick<UnitChoice, 'key' | 'room' | 'options'>, optionId: string) => () => {
+    const offered = choiceOptionsForPricing(choice)
+    const compositions = offered.every((option) => {
+      const definition = loaded.index.definitions.get(option.id)
+      return definition && targetOf(definition, loaded.index.definitions).type === 'upgrade'
+    })
+    if (choice.room !== 1 || !compositions) return 0
+    const { [choice.key]: _held, ...others } = data.units[key]?.choices ?? {}
+    const sizes = new Set(offered.flatMap((option) => builtAs(key, { ...others, [choice.key]: option.id })?.size.models ?? []))
+    if (sizes.size < 2) return 0
+    const without = chargedAs(key, others)
+    const taken = without === null ? null : chargedAs(key, { ...others, [choice.key]: optionId })
+    return taken === null || without === null ? null : Math.max(0, taken - without)
   }
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
@@ -1325,7 +1340,7 @@ function calculateRoster(
             option,
             ownPieces,
             option.count,
-            marginalCharge(unit.key, choice.key, option.id),
+            marginalCharge(unit.key, choice, option.id),
           )
           const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced

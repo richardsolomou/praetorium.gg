@@ -232,8 +232,8 @@ export function vsDataUnitPrice(
  * the pick is charged by. A pick `charged` by VS Data (`vsDataUnitPrice`) shows VS Data's price by ID, as
  * `currentVsUnitPoints` adds it: an Enhancement or upgrade at its filed record's price, else at the price its
  * Detachment lists by name, else at its catalogue option's (null); an item option at what its priced pieces add to the
- * charge (`vsItemOptionPoints`); any other option at its `marginal` charge, the pick's charged price with it chosen less
- * without it, as a unit size moves the cost row and an item VS Data doesn't price adds nothing. Any other pick, its
+ * charge (`vsItemOptionPoints`); any other option at its `marginal` charge, which `calculateRoster` gives as what
+ * choosing it moves the charge by where its choice sets the unit's size, and as nothing else. Any other pick, its
  * total moved by `mfmOptionAdjustment`, shows the field manual's shape by name (`mfmOptionPoints`). Null where nothing
  * prices it, so the catalogue's price stands.
  */
