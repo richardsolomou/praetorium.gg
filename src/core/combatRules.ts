@@ -257,11 +257,12 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
  * active with nothing chosen, or where its profile already counts it.
  */
 export function combatRuleRecord(
-  rules: readonly CombatRule[],
+  members: readonly (readonly CombatRule[])[],
   choices: Readonly<Record<string, number>>,
   opponents?: CombatRuleOpponents,
 ): CombatRuleRecord {
   const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
+  const rules = uniqueBy(members.flat(), combatRuleKey)
   const active = new Map(activeCombatRules(rules, choices).map((rule) => [rule.name, rule.effects]))
   // An active rule whose every effect needs a keyword no reference unit has, as Flak Battery needs FLY, changed nothing.
   const qualifies = (effects: readonly CombatRuleEffect[]) =>
