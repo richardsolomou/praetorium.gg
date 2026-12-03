@@ -82,6 +82,7 @@ it('keeps the official source and citations each record names, and whether it is
 it.each([
   ['citations', { data: { citations: [{ type: 'publisher', title: 'Rules from Wahapedia', url: 'https://wahapedia.ru/wh40k10ed' }] } }],
   ['attribution', { attribution: { credit: 'BSData', url: 'https://github.com/BSData/wh40k-10e', licence: 'https://example.com' } }],
+  ['citation page', { data: { citations: [{ type: 'publisher', title: 'A faction pack', page: 'as Wahapedia prints it' }] } }],
 ])('refuses a summary whose %s credits a source Praetorium never credits', (_field, extra) => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([{ ...record, ...extra }]))
@@ -952,4 +953,24 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
+})
+
+it('names a model’s wargear by its own record where another kind of record shares its ID', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'chaos-daemons.pink-horrors'
+  const flames = `${unit}.coruscating-pink-flames`
+  const files = vsDataReleaseFiles([
+    roster('unit', unit, { sizes: [10] }),
+    roster('model', `${unit}.pink-horror`, { unit, min: 10, max: 10, wargear: { [flames]: 1 } }, 'Pink Horror'),
+    roster('wargear', flames, {}, 'Coruscating pink flames'),
+    // An ability whose ID is the wargear's, spelled otherwise, listed after it.
+    { ...record, id: flames, name: 'Coruscating Pink Flames' },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].models[0].wargear).toEqual([['Coruscating pink flames', 1]])
 })

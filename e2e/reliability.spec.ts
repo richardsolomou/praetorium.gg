@@ -44,7 +44,7 @@ for (const width of [390, 1440]) {
   })
 }
 
-test('an anonymous realtime subscription survives a full socket reconnect with its identity', async ({ page }) => {
+test('a visitor’s live connection reconnects after its socket closes, on the token it already holds', async ({ page }) => {
   await page.addInitScript(() => {
     window.reliabilitySockets = []
     const NativeSocket = window.WebSocket
@@ -57,24 +57,24 @@ test('an anonymous realtime subscription survives a full socket reconnect with i
       }
     }
   })
-  let identities = 0
+  let tokens = 0
   page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v1/identity')) identities++
+    if (new URL(request.url()).pathname === '/api/realtime/token') tokens++
   })
   await page.goto('/')
   await page.waitForFunction(() => {
-    return window.reliabilitySockets?.some((entry) => entry.received >= 2)
+    return window.reliabilitySockets?.some((entry) => entry.received >= 1)
   })
   await page.evaluate(() => {
-    window.reliabilitySockets!.find((entry) => entry.received >= 2)!.socket.close(4000, 'Reconnect verification')
+    window.reliabilitySockets!.find((entry) => entry.received >= 1)!.socket.close(4000, 'Reconnect verification')
   })
   await page.waitForFunction(() => {
     return (
-      window.reliabilitySockets!.filter((entry) => entry.received >= 2 && entry.socket.readyState === WebSocket.OPEN).length === 1 &&
+      window.reliabilitySockets!.filter((entry) => entry.received >= 1 && entry.socket.readyState === WebSocket.OPEN).length === 1 &&
       window.reliabilitySockets!.length >= 2
     )
   })
-  expect(identities).toBe(1)
+  expect(tokens).toBe(1)
 })
 
 test('an unavailable module stays a failed recovery rather than reporting success', async ({ page }) => {

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from './test'
 import { BATTLE_PAGE, createBattle, retryUntilVisible, savedArmy, chooseOption, PHONE } from './account'
-import type { SpacetimeOperator } from '../src/server/spacetimeOperator'
+import type { ProductOperator } from '../src/server/productOperator'
 
 /** A practice battle at 2,000 points, opened straight in the product, and its token. */
-async function strikeForceBattle(operator: SpacetimeOperator, userId: string, prefix: string) {
+async function strikeForceBattle(operator: ProductOperator, userId: string, prefix: string) {
   const token = `${prefix}-${crypto.randomUUID()}`
   await operator.createBattle({
     id: token,

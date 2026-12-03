@@ -271,9 +271,15 @@ function compactUnits(
   read: (name: string) => unknown,
   identity: readonly { kind: string; id: string; name?: string; aliases?: readonly string[]; retired?: unknown }[],
 ) {
-  const names = new Map(identity.map((entry) => [entry.id, entry.name]))
-  const named = (id: string) => names.get(id) ?? id
-  const counted = (counts: Record<string, number>) => Object.entries(counts).map(([id, count]) => [named(id), count] as [string, number])
+  // Records of different kinds can share an ID, as a weapon's wargear and its profile do, so each is named by its own
+  // kind's entry, and by the ID's other entries only where its kind has none.
+  const names = new Map(identity.map((entry) => [`${entry.kind}:${entry.id}`, entry.name]))
+  const anyKind = new Map(identity.map((entry) => [entry.id, entry.name]))
+  const named = (kind: 'model' | 'wargear' | 'unit-profile') => (id: string) => names.get(`${kind}:${id}`) ?? anyKind.get(id) ?? id
+  const model = named('model')
+  const wargear = named('wargear')
+  const counted = (counts: Record<string, number>, name: (id: string) => string) =>
+    Object.entries(counts).map(([id, count]) => [name(id), count] as [string, number])
   const recordsOf = (category: string, kind: string) =>
     (manifest.categories.find((candidate) => candidate.name === category)?.records ?? [])
       .filter((entry) => entry.path.split('/')[2] === kind)
@@ -284,26 +290,26 @@ function compactUnits(
   const unitData = recordsOf('rosters', 'unit').map((record) => ({ id: record.id, data: unitDataSchema.parse(record.data) }))
   for (const { id, data } of unitData) {
     unitOf(id).sizes = data.sizes
-    if (data.defaultModels) unitOf(id).defaultModels = counted(data.defaultModels)
+    if (data.defaultModels) unitOf(id).defaultModels = counted(data.defaultModels, model)
   }
   for (const record of recordsOf('rosters', 'model')) {
     const data = modelDataSchema.parse(record.data)
-    unitOf(data.unit).models.push({ name: named(record.id), min: data.min, max: data.max, wargear: counted(data.wargear) })
+    unitOf(data.unit).models.push({ name: model(record.id), min: data.min, max: data.max, wargear: counted(data.wargear, wargear) })
   }
   const options = new Map<string, VsDataUnit['options'][number]>()
   const optionData: { data: z.infer<typeof optionDataSchema>; option: VsDataUnit['options'][number] }[] = []
   for (const record of recordsOf('rosters', 'roster-option')) {
     const data = optionDataSchema.parse(record.data)
     const option: VsDataUnit['options'][number] = {
-      ...(data.carrier ? { carrier: named(data.carrier) } : {}),
+      ...(data.carrier ? { carrier: model(data.carrier) } : {}),
       ...(data.per && data.per !== 'carrier' ? { perModels: data.per.models } : {}),
       choose: data.choose,
-      choices: data.choices.map(named),
-      ...(data.replaces ? { replaces: counted(data.replaces) } : {}),
+      choices: data.choices.map(wargear),
+      ...(data.replaces ? { replaces: counted(data.replaces, wargear) } : {}),
       ...(data.caps
         ? {
             caps: data.caps.map((cap) => ({
-              choices: cap.choices.map(named),
+              choices: cap.choices.map(wargear),
               max: cap.max,
               ...(cap.per && cap.per !== 'carrier' ? { perModels: cap.per.models } : {}),
             })),
@@ -332,7 +338,7 @@ function compactUnits(
       if (!covers) return []
       const capped = new Set((fuller.caps ?? []).flatMap((cap) => cap.choices))
       const given = fuller.choices.filter((choice) => !data.choices.includes(choice) && !capped.has(choice))
-      return given.length ? [{ choices: given.map(named), replaces: counted(fuller.replaces!) }] : []
+      return given.length ? [{ choices: given.map(wargear), replaces: counted(fuller.replaces!, wargear) }] : []
     })
     if (via.length) option.via = via
   }
@@ -347,7 +353,7 @@ function compactUnits(
         option.caps = [
           ...(option.caps ?? []),
           {
-            choices: member.choices?.map(named) ?? option.choices,
+            choices: member.choices?.map(wargear) ?? option.choices,
             max: group.max,
             perModels: group.per.models,
             ...(group.options.length > 1 ? { shared: true as const } : {}),
@@ -358,7 +364,7 @@ function compactUnits(
   for (const { data } of unitData)
     for (const [id, defaults] of Object.entries(data.defaults ?? {})) {
       const option = options.get(id)
-      if (option) option.defaults = counted(defaults)
+      if (option) option.defaults = counted(defaults, wargear)
     }
   // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
   const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
@@ -367,9 +373,9 @@ function compactUnits(
     // A base no official source prints, or one in a form this reader does not know, is shown as none, which leaves the
     // whole unit to its fallback; another gap leaves the stat line out.
     const typed = baseSize === undefined ? null : vsDataBaseSizeSchema.safeParse(baseSize)
-    const size = typed?.success ? namedBase(typed.data, named) : null
+    const size = typed?.success ? namedBase(typed.data, { model, wargear }) : null
     if (typed || gaps?.some((gap) => gap.field === 'baseSize' && gap.reason === 'no-source'))
-      unitOf(unit).bases = [...(unitOf(unit).bases ?? []), { ...(models ? { models: models.map(named) } : {}), size }]
+      unitOf(unit).bases = [...(unitOf(unit).bases ?? []), { ...(models ? { models: models.map(model) } : {}), size }]
     const saves = invulnerableSave === undefined ? [] : [invulnerableSave].flat()
     for (const [at, save] of saves.entries()) {
       // Each condition is its own record, named by the profile and, where it holds several, the save's place.
@@ -378,7 +384,7 @@ function compactUnits(
         ...(unitOf(unit).invulnerableSaves ?? []),
         {
           profile: record.id,
-          ...(record.id !== unit ? { model: named(record.id) } : {}),
+          ...(record.id !== unit ? { model: named('unit-profile')(record.id) } : {}),
           roll: save.roll,
           ...(save.against ? { against: save.against } : {}),
           ...(save.conditional ? { conditional: true as const } : {}),
@@ -445,13 +451,13 @@ function coreRulesOf(
 }
 
 /** A typed base with the models and wargear it names by their names, as a datasheet prints them. */
-function namedBase<T extends VsDataBaseSize>(size: T, named: (id: string) => string): T {
+function namedBase<T extends VsDataBaseSize>(size: T, named: Record<'model' | 'wargear', (id: string) => string>): T {
   if (typeof size !== 'object') return size
   return Object.fromEntries(
     Object.entries(size).map(([key, value]) => [
       key,
       key === 'models' || key === 'wargear'
-        ? (value as string[]).map(named)
+        ? (value as string[]).map(key === 'models' ? named.model : named.wargear)
         : Array.isArray(value)
           ? value.map((part) => namedBase(part, named))
           : value && typeof value === 'object'
@@ -663,13 +669,11 @@ const UNCREDITED = /battle\s*base|bsdata|wahapedia/i
  * licensed work it adapts, names a source Praetorium never credits, so no release can bring such a credit to a page or the API.
  */
 function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
-  const named = [
-    record.source?.title,
-    record.source?.url,
-    ...(record.data.citations ?? []).flatMap((citation) => [citation.title, citation.url]),
-    record.attribution?.credit,
-    record.attribution?.url,
-  ].find((text) => text !== undefined && UNCREDITED.test(text))
+  // Every free-text field of the source, the citations and the attribution, page labels included.
+  const texts = [record.source, ...(record.data.citations ?? []), record.attribution].flatMap((held) =>
+    Object.values(held ?? {}).filter((value): value is string => typeof value === 'string'),
+  )
+  const named = texts.find((text) => UNCREDITED.test(text))
   if (named) throw new Error(`VS Data record ${vsDataKey(record)} credits ${named}, a source Praetorium never credits`)
 }
 

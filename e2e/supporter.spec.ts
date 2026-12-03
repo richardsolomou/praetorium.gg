@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from './test'
 import { signUp, uniqueName } from './account'
-import { userIdNamed, withAuthSql } from './storage'
+import { productSql, userIdNamed } from './storage'
 
 /**
  * A player with a linked GitHub account that sponsors the project publicly.
@@ -13,14 +13,9 @@ async function linkedSponsor(page: Page) {
   await signUp(page, name)
   const id = await userIdNamed(name)
   const githubId = crypto.randomUUID()
-  return withAuthSql((database) => {
-    const now = Date.now()
-    database
-      .prepare('INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(crypto.randomUUID(), githubId, 'github', id, now, now)
-    database.prepare('INSERT INTO githubSponsor (githubId, public) VALUES (?, ?)').run(githubId, 1)
-    return id
-  })
+  await productSql`INSERT INTO account (id, "accountId", "providerId", "userId", "createdAt", "updatedAt") VALUES (${crypto.randomUUID()}, ${githubId}, 'github', ${id}, now(), now())`
+  await productSql`INSERT INTO "githubSponsor" ("githubId", public) VALUES (${githubId}, true)`
+  return id
 }
 
 async function visitorProfile(browser: Browser, userId: string) {
@@ -39,11 +34,7 @@ test("a sponsor's profile shows the supporter badge to anyone only while the spo
       'href',
       'https://github.com/sponsors/richardsolomou',
     )
-    await withAuthSql((database) =>
-      database
-        .prepare('UPDATE githubSponsor SET public = 0 WHERE githubId = (SELECT accountId FROM account WHERE userId = ? AND providerId = ?)')
-        .run(userId, 'github'),
-    )
+    await productSql`UPDATE "githubSponsor" SET public = false WHERE "githubId" = (SELECT "accountId" FROM account WHERE "userId" = ${userId} AND "providerId" = 'github')`
     await profile.page.reload()
     await expect(profile.page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(profile.page.locator('[data-supporter-badge]')).toHaveCount(0)

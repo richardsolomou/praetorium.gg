@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { vsDataUnitSchema } from '../../shared/vsData'
-import { unitLoadout, unitOption, unitTransport } from './UnitFromVsData'
+import { unitOption, unitTransport } from './UnitFromVsData'
 
 it('bolds the keywords a transport carries, as BSData prints them', () => {
   expect(
@@ -139,24 +139,4 @@ it('says a model takes a choice it must make', () => {
   expect(unitOption({ carrier: 'Gun Servitor', choose: { min: 1, max: 1 }, choices: ['Heavy bolter', 'Heavy arc rifle'] })[0]).toEqual({
     paragraph: [{ text: 'Each Gun Servitor takes Heavy bolter or Heavy arc rifle.' }],
   })
-})
-
-it('says how many of a model line start with each choice where its models differ', () => {
-  expect(
-    unitLoadout({
-      sizes: [9],
-      models: [{ name: 'Gun Servitor', min: 2, max: 2, wargear: [['Servo-claw', 1]] }],
-      options: [
-        {
-          carrier: 'Gun Servitor',
-          choose: { min: 1, max: 1 },
-          choices: ['Heavy bolter', 'Heavy arc rifle'],
-          defaults: [
-            ['Heavy arc rifle', 1],
-            ['Heavy bolter', 1],
-          ],
-        },
-      ],
-    }).map((line) => line.map((run) => run.text).join('')),
-  ).toEqual(['Gun Servitor: Servo-claw.', 'Of the Gun Servitor models, 1 starts with Heavy arc rifle and 1 with Heavy bolter.'])
 })

@@ -1,7 +1,7 @@
 import type { PushMessage, PushSender } from './push'
 import type { WebPushMessage, WebPushSender } from './webPush'
 import { type Notice, type NoticeSubject, type StoredNotice, noticeMessage, noticeRecipients } from '../core/notifications'
-import type { SpacetimeRepository } from './spacetimeRepository'
+import type { ProductRepository } from './productRepository'
 import { reportServerFailure } from './serverTelemetry'
 
 /** Told about a notice after its write has committed. Never awaited by the request that caused it. */
@@ -26,7 +26,7 @@ export const silentNotifier: Notifier = { notify: () => {} }
 type NamedNotice = StoredNotice & { subjectName?: string }
 
 /** The name of each notice's sealed event or group as it is now; undefined for neither, or for one that has gone. */
-async function subjectNames(repository: Pick<SpacetimeRepository, 'sealedEventNames' | 'groupNames'>, notices: readonly NoticeSubject[]) {
+async function subjectNames(repository: Pick<ProductRepository, 'sealedEventNames' | 'groupNames'>, notices: readonly NoticeSubject[]) {
   const [sealedEvents, groups] = await Promise.all([
     repository.sealedEventNames(notices.flatMap((notice) => ('sealedEventToken' in notice ? [notice.sealedEventToken] : []))),
     repository.groupNames(notices.flatMap((notice) => ('groupToken' in notice ? [notice.groupToken] : []))),
@@ -41,7 +41,7 @@ async function subjectNames(repository: Pick<SpacetimeRepository, 'sealedEventNa
 }
 
 /** Each notice's words and page, naming its actor as they are now; null once its sealed event or group has no name. */
-export async function describeNotices(repository: Pick<SpacetimeRepository, 'namesByIds'>, notices: readonly NamedNotice[]) {
+export async function describeNotices(repository: Pick<ProductRepository, 'namesByIds'>, notices: readonly NamedNotice[]) {
   const names = await repository.namesByIds(notices.map((notice) => notice.actorId))
   return notices.map((notice) =>
     noticeMessage(notice, {
@@ -52,9 +52,9 @@ export async function describeNotices(repository: Pick<SpacetimeRepository, 'nam
   )
 }
 
-type NamingRepository = Pick<SpacetimeRepository, 'namesByIds' | 'sealedEventNames' | 'groupNames'>
+type NamingRepository = Pick<ProductRepository, 'namesByIds' | 'sealedEventNames' | 'groupNames'>
 
-type PushRepository = Pick<SpacetimeRepository, 'pushTargets' | 'webPushTargets'> & NamingRepository
+type PushRepository = Pick<ProductRepository, 'pushTargets' | 'webPushTargets'> & NamingRepository
 
 /** Sends each notice to the recipient's app devices and browsers, through whichever senders this instance has. */
 export function pushNotifier(repository: PushRepository, senders: { app: PushSender | null; web: WebPushSender | null }) {
@@ -109,7 +109,7 @@ export function pushNotifier(repository: PushRepository, senders: { app: PushSen
  * The list keeps the sealed event's or group's name as it is now, so a recipient who later loses access never reads a newer one.
  */
 export function storingNotifier(
-  repository: Pick<SpacetimeRepository, 'storeNotices'> & NamingRepository,
+  repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository,
   push: { notify: (notices: readonly IdentifiedNotice[]) => void },
   clock = Date.now,
 ): Notifier {

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, inArray, ne, not, notInArray, or, sql } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/sqlite-core'
-import type { LibSQLDatabase } from 'drizzle-orm/libsql'
-import { account, githubSponsor, schema, user } from '../db/authSchema'
+import { alias } from 'drizzle-orm/pg-core'
+import type { AppDatabase } from '../db/database'
+import { account, githubSponsor, user } from '../db/authSchema'
 import { byId, remember } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
@@ -38,17 +38,15 @@ function adminUserWhere(input: AdminUserQuery, practiceIds: readonly string[]) {
   const query = input.query?.trim().toLowerCase()
   return and(
     practiceIds.length ? notInArray(user.id, [...practiceIds]) : undefined,
-    query
-      ? or(sql`lower(${user.name}) like ${contains(query)} escape '\\'`, sql`lower(${user.email}) like ${contains(query)} escape '\\'`)
-      : undefined,
+    query ? or(sql`${user.name} ilike ${contains(query)} escape '\\'`, sql`${user.email} ilike ${contains(query)} escape '\\'`) : undefined,
     input.role?.length ? inArray(user.role, input.role) : undefined,
   )
 }
 
-export class SqliteAccountRepository {
-  private readonly database: LibSQLDatabase<typeof schema>
+export class AccountRepository {
+  private readonly database: AppDatabase
 
-  constructor(database: LibSQLDatabase<typeof schema>) {
+  constructor(database: AppDatabase) {
     this.database = database
   }
 
@@ -126,15 +124,16 @@ export class SqliteAccountRepository {
     const ordered = { name: sql`lower(${user.name})`, email: user.email, joined: user.createdAt, seen: user.lastSeenAt }[
       input.sort ?? 'joined'
     ]
-    const direction = (input.descending ?? true) ? desc : asc
+    const descending = input.descending ?? true
+    const direction = descending ? desc : asc
     const where = adminUserWhere(input, practiceIds)
     const [rows, total] = await Promise.all([
       this.database
         .select(adminUserColumns)
         .from(user)
         .where(where)
-        // SQLite sorts null lowest, so never-seen players lead the oldest-first order and trail the newest-first one.
-        .orderBy(direction(ordered), direction(user.id))
+        // Never-seen players lead the oldest-first order and trail the newest-first one.
+        .orderBy(sql`${ordered} ${sql.raw(descending ? 'desc nulls last' : 'asc nulls first')}`, direction(user.id))
         .limit(pageSize)
         .offset((input.page ?? 0) * pageSize),
       this.database.$count(user, where),
@@ -193,7 +192,7 @@ export class SqliteAccountRepository {
       .where(
         and(
           ne(user.id, userId),
-          sql`lower(${user.name}) like ${contains(query.toLowerCase())} escape '\\'`,
+          sql`${user.name} ilike ${contains(query.toLowerCase())} escape '\\'`,
           after ? or(sql`${user.name} > ${after.name}`, and(eq(user.name, after.name), sql`${user.id} > ${after.id}`)) : undefined,
         ),
       )
@@ -202,44 +201,48 @@ export class SqliteAccountRepository {
   }
 
   async unlinkAccount(userId: string, providerId: string, availableProviders: readonly string[]): Promise<UnlinkAccountResult> {
-    const other = alias(account, 'other_account')
-    const removable =
-      availableProviders.length > 0 &&
-      exists(
-        this.database
-          .select({ one: sql`1` })
-          .from(other)
-          .where(and(eq(other.userId, userId), ne(other.providerId, providerId), inArray(other.providerId, [...availableProviders]))),
-      )
-    if (removable) {
-      const [removed] = await this.database
-        .delete(account)
-        .where(
-          and(
-            eq(account.userId, userId),
-            eq(account.providerId, providerId),
-            removable,
-            providerId === 'credential'
-              ? not(
-                  exists(
-                    this.database
-                      .select({ one: sql`1` })
-                      .from(user)
-                      .where(and(eq(user.id, userId), eq(user.twoFactorEnabled, true))),
-                  ),
-                )
-              : undefined,
-          ),
+    // The player's row lock serialises their unlinks, so two at once cannot each leave the other as the last method.
+    return this.database.transaction(async (transaction) => {
+      await transaction.select({ id: user.id }).from(user).where(eq(user.id, userId)).for('update')
+      const other = alias(account, 'other_account')
+      const removable =
+        availableProviders.length > 0 &&
+        exists(
+          transaction
+            .select({ one: sql`1` })
+            .from(other)
+            .where(and(eq(other.userId, userId), ne(other.providerId, providerId), inArray(other.providerId, [...availableProviders]))),
         )
-        .returning({ accessToken: account.accessToken, refreshToken: account.refreshToken })
-      if (removed) return { status: 'removed', account: removed }
-    }
-    const [owner, methods] = await Promise.all([
-      this.database.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).where(eq(user.id, userId)).limit(1),
-      this.database.select({ providerId: account.providerId }).from(account).where(eq(account.userId, userId)),
-    ])
-    if (!methods.some((method) => method.providerId === providerId)) return { status: 'missing' }
-    if (providerId === 'credential' && owner[0]?.twoFactorEnabled) return { status: 'two-factor' }
-    return { status: 'last-method' }
+      if (removable) {
+        const [removed] = await transaction
+          .delete(account)
+          .where(
+            and(
+              eq(account.userId, userId),
+              eq(account.providerId, providerId),
+              removable,
+              providerId === 'credential'
+                ? not(
+                    exists(
+                      transaction
+                        .select({ one: sql`1` })
+                        .from(user)
+                        .where(and(eq(user.id, userId), eq(user.twoFactorEnabled, true))),
+                    ),
+                  )
+                : undefined,
+            ),
+          )
+          .returning({ accessToken: account.accessToken, refreshToken: account.refreshToken })
+        if (removed) return { status: 'removed', account: removed }
+      }
+      const [owner, methods] = await Promise.all([
+        transaction.select({ twoFactorEnabled: user.twoFactorEnabled }).from(user).where(eq(user.id, userId)).limit(1),
+        transaction.select({ providerId: account.providerId }).from(account).where(eq(account.userId, userId)),
+      ])
+      if (!methods.some((method) => method.providerId === providerId)) return { status: 'missing' }
+      if (providerId === 'credential' && owner[0]?.twoFactorEnabled) return { status: 'two-factor' }
+      return { status: 'last-method' }
+    })
   }
 }

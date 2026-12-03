@@ -1,4 +1,4 @@
-/** The product procedures a saved offline action may replay; the module refuses any other name. */
+/** The product procedures a saved offline action may replay; the server refuses any other name. */
 export const SYNC_PRODUCT_ACTION_NAMES = [
   'create_battle',
   'remove_battle',

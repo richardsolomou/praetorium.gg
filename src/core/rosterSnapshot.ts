@@ -15,6 +15,7 @@ import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import { nicknamedUnit } from './unitNotes'
 import type { UnitGroup } from './unitGroups'
+import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { hasWarlordToggle } from './unitChoices'
 
@@ -54,6 +55,8 @@ type PricedRoster = {
     keywords: readonly string[]
     toggles: readonly { name: string; selected: boolean }[]
     size: { models: number; resizable: boolean }
+    /** Whether it is a Legends or Crucible copy, record first, or null for a matched-play one. */
+    nonMatchedPlay?: NonMatchedPlayKind | null
     modelLines?: readonly ModelLine[]
     /**
      * Its fielded models' wounds as its datasheet holding its wargear reads them, null where each model line names its
@@ -196,6 +199,8 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
       group: unit.group,
       warlord: hasWarlordToggle(unit.toggles),
       warlordEligible: unit.toggles.some((toggle) => toggle.name === 'Warlord'),
+      // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
+      nonMatchedPlay: unit.nonMatchedPlay ?? null,
       wargear: unit.wargear.map((piece) => ({ ...piece })),
       enhancements: [...unit.enhancements],
       upgrades: [...unit.upgrades],

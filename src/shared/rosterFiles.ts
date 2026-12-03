@@ -1,6 +1,7 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
 import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
+import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText } from '../core/battlebase'
 import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
@@ -85,7 +86,7 @@ import {
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
-import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
+import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -280,6 +281,9 @@ const unaccented = (value: string) => normalized(value).normalize('NFD').replace
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
 
+/** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
+export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
+
 export function importRosterFile(
   data: ImportRosterInput,
   loaded: LoadedCatalogue | null,
@@ -288,10 +292,11 @@ export function importRosterFile(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   importRosterSchema.parse(data)
   const found = parsedImport(data.file)
-  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps)
+  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps, fellBack)
   return {
     name: 'Imported list',
     catalogueId: null,
@@ -355,6 +360,7 @@ export function importParsedRoster(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   const { prints, keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
     factionNames,
@@ -381,19 +387,32 @@ export function importParsedRoster(
       : null
   const priced = price(result.units)
   const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
-  const units: ((typeof built)[number] & { vs?: VsPick })[] =
-    priced && vsMaps && loaded && result.catalogueId
-      ? withImportedVsPicks(
-          built,
-          { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
-          loaded,
-          (entryId) => buildUnit(entryId, loaded.index),
-          vsMaps,
-          priced,
-          price,
-          keptSizes,
-        )
-      : built
+  // Each pick that stays a catalogue pick is heard once, with why; a listener that fails can't change what is read.
+  const heard = (key: number, fallback: ImportFallback) => {
+    try {
+      fellBack?.(built[key]?.entryId ?? '', fallback)
+    } catch {
+      // ignored: see above
+    }
+  }
+  const translating = priced && vsMaps && loaded && result.catalogueId
+  if (!translating)
+    built.forEach((pick, key) => {
+      if (!(pick as { vs?: VsPick }).vs) heard(key, priced ? 'no-vs-data' : 'unbuilt')
+    })
+  const units: ((typeof built)[number] & { vs?: VsPick })[] = translating
+    ? withImportedVsPicks(
+        built,
+        { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
+        loaded,
+        (entryId) => buildUnit(entryId, loaded.index),
+        vsMaps,
+        priced,
+        price,
+        keptSizes,
+        heard,
+      )
+    : built
   const final = units === built ? priced : price(units)
   // An export from other app data prints that data's points, so only one from the build the pinned VS Data release was
   // converted from (`appDataBuild`, which moves with each pin) is checked.
@@ -852,10 +871,15 @@ function importTextRoster(
     const hostName = nameOf(bodyguard, loaded.index.definitions)
     const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
     const attachment = referenceAttachmentOf(leader, loaded.index)
-    return (
-      vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords) ??
-      Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
-    )
+    // In the current rules version, VS Data decides by its own units, read from the list's IDs at this boundary.
+    const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
+    const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
+    const decided = loaded.vs
+      ? joiner && bodyguardUnit
+        ? vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit)
+        : undefined
+      : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
+    return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   for (const members of groupBy(grouped, ([source]) => parsed.units[source]!.group).values()) {

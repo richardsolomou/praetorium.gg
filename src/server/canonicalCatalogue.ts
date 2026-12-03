@@ -16,10 +16,11 @@ import type {
 } from '../contracts/catalogue'
 import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf } from '../shared/catalogue'
+import { vsLoadoutOf } from '../shared/vsDataLoadout'
 import { hasTextTokens } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheet } from '../shared/catalogueUnit'
+import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { buildUnit } from '../core/roster'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { datacardOf } from '../shared/datasheetJoin'
@@ -396,7 +397,8 @@ export function* canonicalCatalogueSteps(
     for (const entryId of datasheetsOf(loaded.index, faction.id)) {
       yield
       const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !isOfferedDatasheet(loaded.index, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId)) continue
+      if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
+        continue
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
@@ -409,6 +411,8 @@ export function* canonicalCatalogueSteps(
       const baseSize = vsDataBaseSize || profileBaseSize(described.profiles)
       // Count lines VS Data fields; a card's lines are its own words, published only as tokens, so they say nothing here.
       const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
+      // The loadout in the reference page's words, from VS Data, where it covers the card's (`vsLoadoutOf`).
+      const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId, joined?.details ?? null)
       const cardsComposition = vsComposition ? [] : described.composition.filter((line) => !hasTextTokens(line))
       const cardsCosts = described.costs
       const mfmUnit = mfmUnitFor(loaded, faction.id, entryId)
@@ -437,7 +441,7 @@ export function* canonicalCatalogueSteps(
       const usesDatacards = Boolean(
         cardsComposition.length ||
         cardsCosts.length ||
-        described.loadout ||
+        (described.loadout && !vsLoadout) ||
         described.transport ||
         joined?.details.wargear.length ||
         joined?.details.wargearGroups?.length ||
@@ -477,6 +481,7 @@ export function* canonicalCatalogueSteps(
         profiles: structureDatasheetProfiles(described.profiles),
         baseSize,
         composition: vsComposition ?? cardsComposition,
+        loadout: vsLoadout ?? described.loadout,
         costs: sourceCosts,
         provenance: {
           definitions: { revision: revisions.definitions ?? loaded.index.revision, entryId },
@@ -494,7 +499,7 @@ export function* canonicalCatalogueSteps(
             profiles: sourceOrUnresolved('definitions'),
             abilities: resolution(abilitySources, abilitySources.length > 1 ? 'merged' : 'single-source'),
             composition: sourceOrUnresolved(vsComposition?.length ? 'summaries' : cardsComposition.length ? 'datacards' : null),
-            loadout: sourceOrUnresolved(joined && described.loadout ? 'datacards' : null),
+            loadout: sourceOrUnresolved(vsLoadout ? 'summaries' : joined && described.loadout ? 'datacards' : null),
             wargear: sourceOrUnresolved(joined?.details.wargear.length ? 'datacards' : 'definitions', !joined?.details.wargear.length),
             baseSize: sourceOrUnresolved(vsDataBaseSize ? 'summaries' : baseSize ? 'definitions' : null),
             transport: sourceOrUnresolved(joined && described.transport ? 'datacards' : null),

@@ -3,7 +3,7 @@ import { battleCard } from './battleCard.fixtures'
 import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
 import type { StandingFaction } from '../core/standings'
 import { PraetoriumService } from './service'
-import type { BattleHistory, RepositoryPort } from './spacetimeRepository'
+import type { BattleHistory, RepositoryPort } from './productRepository'
 
 it.each([{ id: 'preview', name: 'Custodes codex', status: 'preview' as const }, undefined])(
   'shows the rules version saved with a battle roster: %j',

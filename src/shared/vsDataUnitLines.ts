@@ -61,3 +61,42 @@ export function unitComposition(
 /** `unitComposition` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
 export const compositionLines = (unit: Parameters<typeof unitComposition>[0]) =>
   unitComposition(unit).map((runs) => runs.map((run) => run.text).join(''))
+
+/**
+ * What each model carries before any option is taken, each line followed by how many of its models start with each
+ * choice where they differ, as one of a Servitor Battleclade's two Gun Servitors starts with a heavy bolter.
+ */
+export function unitLoadout(unit: {
+  models: readonly Pick<VsDataUnit['models'][number], 'name' | 'wargear'>[]
+  options: readonly Pick<VsDataUnit['options'][number], 'carrier' | 'defaults'>[]
+}): Line[] {
+  const defaults = (carrier: string | undefined) =>
+    unit.options.flatMap((option) =>
+      option.carrier === carrier && option.defaults?.length
+        ? [
+            line(
+              `Of the ${carrier ?? 'unit'}${carrier ? ' models' : '’s models'}, `,
+              listed(
+                option.defaults.map(
+                  ([choice, count], at) => `${count} ${at ? 'with' : count === 1 ? 'starts with' : 'start with'} ${choice}`,
+                ),
+                'and',
+                option.defaults.some(([choice]) => choice.includes(' and ')) ? ';' : ',',
+              ),
+              '.',
+            ),
+          ]
+        : [],
+    )
+  return [
+    ...unit.models.flatMap((model) => [
+      ...(model.wargear.length ? [line(`${model.name}: `, listed(counted(model.wargear), 'and'), '.')] : []),
+      ...defaults(model.name),
+    ]),
+    ...defaults(undefined),
+  ]
+}
+
+/** `unitLoadout` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
+export const loadoutLines = (unit: Parameters<typeof unitLoadout>[0]) =>
+  unitLoadout(unit).map((runs) => runs.map((run) => run.text).join(''))

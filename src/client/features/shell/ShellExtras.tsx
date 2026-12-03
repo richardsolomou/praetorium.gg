@@ -3,7 +3,7 @@ import { useLoadedComponent } from '../../useLoadedComponent'
 import { REPORT_PROBLEM_EVENT } from '../../components/RouteError'
 import { onOpenSupport, reportProblem, type SupportView } from '../feedback/support'
 
-const loadLiveProduct = () => import('../../spacetimeLive').then((module) => module.LiveProduct)
+const loadLiveProduct = () => import('../../liveUpdates').then((module) => module.LiveProduct)
 const loadDisplayNamePrompt = () => import('../account/DisplayNamePrompt').then((module) => module.DisplayNamePrompt)
 const loadSupportPanel = () => import('../feedback/SupportPanel').then((module) => module.SupportPanel)
 const loadAchievementToasts = () => import('../profile/AchievementToasts').then((module) => module.AchievementToasts)

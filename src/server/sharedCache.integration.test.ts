@@ -1,0 +1,53 @@
+import { randomUUID } from 'node:crypto'
+import { Redis } from 'ioredis'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { rosterDiscoveryQuerySchema } from '../core/rosterDiscovery'
+import { freshDatabase } from '../db/testDatabase'
+import { ProductOperator } from './productOperator'
+import { SharedCache, sharedCacheAt } from './sharedCache'
+
+const discover = rosterDiscoveryQuerySchema.parse({ catalogueIds: null, detachmentIds: null, before: null, limit: 10 })
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>
+beforeAll(async () => {
+  fresh = await freshDatabase()
+})
+afterAll(() => fresh?.close())
+
+const publicRoster = (userId: string) => ({
+  id: randomUUID(),
+  userId,
+  name: 'Shared answer proof',
+  catalogueId: 'catalogue-proof',
+  detachmentId: null,
+  disposition: null,
+  limit: 1_000,
+  picks: '[]',
+  prep: null,
+  tags: '[]',
+  waivedRules: '[]',
+  visibility: 'public' as const,
+  source: 'editable' as const,
+  now: Date.now(),
+})
+
+it.skipIf(!process.env.DATABASE_URL || !process.env.VALKEY_URL)('reads a list made public on the first read after its save', async () => {
+  const cache = new SharedCache(new Redis(process.env.VALKEY_URL!, { keyPrefix: `${randomUUID()}:` }))
+  const operator = new ProductOperator(fresh.database, () => {}, cache)
+  await operator.discoverRosters(discover)
+  const roster = publicRoster(randomUUID())
+  await operator.saveRoster(roster)
+  const { rows } = await operator.discoverRosters(discover)
+  cache.close()
+  expect(rows.map(({ id }) => id)).toContain(roster.id)
+})
+
+it.skipIf(!process.env.DATABASE_URL)('answers from the database while Valkey is unreachable', async () => {
+  const cache = sharedCacheAt('redis://127.0.0.1:1')
+  const operator = new ProductOperator(fresh.database, () => {}, cache)
+  const roster = publicRoster(randomUUID())
+  await operator.saveRoster(roster)
+  const { rows } = await operator.discoverRosters(discover)
+  cache.close()
+  expect(rows.map(({ id }) => id)).toContain(roster.id)
+})

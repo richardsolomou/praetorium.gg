@@ -1,5 +1,39 @@
 # praetorium
 
+## 0.291.21 (2026-12-03)
+
+### Patch Changes
+
+- f27f301: [reference] Weapon and model profiles a datasheet names differently from VS Data, such as The Executioner's Axe, a Knight's Icarus autocannons or a Chainfist's Hunter mode, now show VS Data's characteristics like the rest of their datasheet.
+
+## 0.291.20 (2026-12-03)
+
+### Patch Changes
+
+- 6a37a03: [rosters] When an imported list groups units without saying which one is the bodyguard, a Crucible Daemonic Herald or Daemonic Charioteer is no longer counted as able to join another of the same unit.
+- 6a37a03: [rosters] When an imported list groups a Ministorum Priest, Watch Master or Watch Captain Artemis with units without saying which one it joins, it now joins the squad it can lead.
+
+## 0.291.19 (2026-12-03)
+
+### Patch Changes
+
+- f652dfc: [assistant] Assistants that answer rules questions from Praetorium now name the official publication each rule summary was checked against, and say when a summary has not been checked yet.
+- e408c6b: [reference] Crucible datasheets show their characteristics from the same source as other datasheets, so a few power weapons now show a Weapon Skill of 3+ rather than 3.
+- 6d5d1fb: [rosters] Unavailable units in saved lists show their names when the game data still knows them.
+
+## 0.291.18 (2026-12-03)
+
+### Patch Changes
+
+- 6620c6d: [battles] Battle lists and the home page's battles load faster.
+
+## 0.291.17 (2026-12-03)
+
+### Patch Changes
+
+- aace98f: [reference] Datasheet loadouts in the reference data and the assistant now read the same as on the datasheet page, and units that had none now list what their models carry.
+- f808c6f: [reference] Some wargear and model names on datasheet pages now use their own spelling, such as Coruscating pink flames on Pink Horrors.
+
 ## 0.291.16 (2026-12-03)
 
 ### Patch Changes
