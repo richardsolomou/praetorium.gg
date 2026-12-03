@@ -7,6 +7,7 @@ import stratagems from '../catalogue/legacy-ids/stratagems.json' with { type: 'j
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import books from '../catalogue/legacy-ids/books.json' with { type: 'json' }
 import units from '../catalogue/legacy-ids/units.json' with { type: 'json' }
+import datasheetNames from '../catalogue/legacy-ids/datasheet-names.json' with { type: 'json' }
 import detachments from '../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import enhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawModels from '../catalogue/legacy-ids/models.json' with { type: 'json' }
@@ -89,6 +90,35 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
         })
       })
     expect(disagreements).toEqual([])
+  })
+
+  it('read a Legends or Crucible datasheet only as a unit VS Data marks the same', () => {
+    const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
+    const constructions = new Map<string, VsDataDefinitions>()
+    const definitionsOf = (edition: string) => {
+      if (!constructions.has(edition))
+        constructions.set(
+          edition,
+          vsDataDefinitions(
+            vsDataConstructionSchema.parse(
+              JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.construction.json`), 'utf8')),
+            ),
+          ),
+        )
+      return constructions.get(edition)!
+    }
+    const names: Record<string, string[] | undefined> = datasheetNames.names
+    const wrong = Object.entries(units.ids).flatMap(([key, unit]) => {
+      const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : base
+      const datasheet = key.slice(key.indexOf('~') + 1).split('/').at(-1)!
+      const name = (names[key] ?? names[`${edition}~${datasheet}`] ?? names[datasheet] ?? []).join(' ')
+      const definitions = definitionsOf(edition)
+      const data = definitions.get('unit', definitions.current(unit) ?? unit)?.data
+      return (/\[legends\]/i.test(name) && !data?.legends) || (/\[crucible\]/i.test(name) && !data?.crucible)
+        ? [`${key} ${name}: ${unit}`]
+        : []
+    })
+    expect(wrong).toEqual([])
   })
 
   it('give every implied allegiance as one its unit must take in each rules version', () => {

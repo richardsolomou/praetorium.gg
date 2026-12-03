@@ -110,6 +110,7 @@ export type UnitData = {
   perRoster?: number
   limits?: Limit[]
   legends?: true
+  crucible?: true
   enhancements?: false
   allegiances?: AllegianceOffer[]
   wargear?: Counts
