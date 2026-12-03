@@ -2,6 +2,8 @@ import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import { readFile } from 'node:fs/promises'
 import { afterAll, expect, it, vi } from 'vitest'
 import { connect, databaseUrl } from './database'
+import * as authSchema from './authSchema'
+import * as oauthSchema from './oauthSchema'
 import * as schema from './schema'
 
 // Nothing listens here; the pool only connects on the first query.
@@ -50,5 +52,5 @@ it('has a migration for every schema change', async () => {
   const journal = JSON.parse(await readFile('drizzle/meta/_journal.json', 'utf8')) as { entries: { idx: number }[] }
   const latest = String(journal.entries.at(-1)?.idx ?? 0).padStart(4, '0')
   const snapshot = JSON.parse(await readFile(`drizzle/meta/${latest}_snapshot.json`, 'utf8'))
-  expect(await generateMigration(snapshot, generateDrizzleJson(schema))).toEqual([])
+  expect(await generateMigration(snapshot, generateDrizzleJson({ ...schema, ...authSchema, ...oauthSchema }))).toEqual([])
 })

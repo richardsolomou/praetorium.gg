@@ -1,4 +1,3 @@
-CREATE SEQUENCE "public"."battle_change_revision" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE TABLE "ability_reminders" (
 	"key" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
@@ -26,16 +25,6 @@ CREATE TABLE "battle_choices" (
 	"at" bigint NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "battle_digests" (
-	"battle_id" text PRIMARY KEY NOT NULL,
-	"seq" integer NOT NULL,
-	"at" bigint NOT NULL,
-	"begun" boolean NOT NULL,
-	"finished_at" bigint,
-	"digest_key" text NOT NULL,
-	"digest" text NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "battle_drafts" (
 	"battle_id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
@@ -60,6 +49,15 @@ CREATE TABLE "battle_results" (
 	"finished_at" bigint NOT NULL,
 	"finished_day" integer NOT NULL,
 	"result" text NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "battle_summaries" (
+	"battle_id" text PRIMARY KEY NOT NULL,
+	"at" bigint NOT NULL,
+	"begun" boolean NOT NULL,
+	"finished_at" bigint,
+	"version" integer NOT NULL,
+	"digest" text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "battle_users" (
@@ -118,6 +116,12 @@ CREATE TABLE "collection_photo" (
 	"review" text
 );
 --> statement-breakpoint
+CREATE TABLE "collection_stock" (
+	"key" text PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"lot" text NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "collection_wish" (
 	"key" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
@@ -132,8 +136,7 @@ CREATE TABLE "commands" (
 	"seq" integer NOT NULL,
 	"user_id" text NOT NULL,
 	"at" bigint NOT NULL,
-	"body" text NOT NULL,
-	"operation_id" text
+	"body" text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "derived_state" (
@@ -328,6 +331,18 @@ CREATE TABLE "practice_opponents" (
 	"user_id" text PRIMARY KEY NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "product_revisions" (
+	"key" text PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"scope" text NOT NULL,
+	"revision" bigint NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "public_revisions" (
+	"scope" text PRIMARY KEY NOT NULL,
+	"revision" bigint NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "push_preferences" (
 	"user_id" text PRIMARY KEY NOT NULL,
 	"enabled" boolean NOT NULL,
@@ -453,8 +468,7 @@ CREATE TABLE "rosters" (
 	"copied_from_roster_id" text,
 	"archived" boolean,
 	"sharing_declined" boolean,
-	"printed_defaults" boolean,
-	"unit_count" integer
+	"printed_defaults" boolean
 );
 --> statement-breakpoint
 CREATE TABLE "round_pairings" (
@@ -491,6 +505,13 @@ CREATE TABLE "sealed_event_entries" (
 	"checked_in_at" bigint,
 	"squad_id" text,
 	"unsealed_at" bigint
+);
+--> statement-breakpoint
+CREATE TABLE "sealed_event_roster_sharing" (
+	"key" text PRIMARY KEY NOT NULL,
+	"event_id" text NOT NULL,
+	"user_id" text NOT NULL,
+	"roster_id" text
 );
 --> statement-breakpoint
 CREATE TABLE "sealed_event_team_warlords" (
@@ -631,12 +652,248 @@ CREATE TABLE "web_push_subscriptions" (
 	"last_seen_at" bigint NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "account" (
+	"id" text PRIMARY KEY NOT NULL,
+	"accountId" text NOT NULL,
+	"issuer" text,
+	"providerId" text NOT NULL,
+	"userId" text NOT NULL,
+	"accessToken" text,
+	"refreshToken" text,
+	"idToken" text,
+	"accessTokenExpiresAt" timestamp with time zone,
+	"refreshTokenExpiresAt" timestamp with time zone,
+	"scope" text,
+	"password" text,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "deletedUser" (
+	"id" text PRIMARY KEY NOT NULL,
+	"deletedAt" bigint NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "githubSponsor" (
+	"githubId" text PRIMARY KEY NOT NULL,
+	"public" boolean NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "jwks" (
+	"id" text PRIMARY KEY NOT NULL,
+	"publicKey" text NOT NULL,
+	"privateKey" text NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"expiresAt" timestamp with time zone,
+	"alg" text,
+	"crv" text
+);
+--> statement-breakpoint
+CREATE TABLE "rateLimit" (
+	"id" text PRIMARY KEY NOT NULL,
+	"key" text NOT NULL,
+	"count" integer NOT NULL,
+	"lastRequest" bigint NOT NULL,
+	CONSTRAINT "rateLimit_key_unique" UNIQUE("key")
+);
+--> statement-breakpoint
+CREATE TABLE "session" (
+	"id" text PRIMARY KEY NOT NULL,
+	"expiresAt" timestamp with time zone NOT NULL,
+	"token" text NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL,
+	"ipAddress" text,
+	"userAgent" text,
+	"userId" text NOT NULL,
+	"impersonatedBy" text,
+	CONSTRAINT "session_token_unique" UNIQUE("token")
+);
+--> statement-breakpoint
+CREATE TABLE "twoFactor" (
+	"id" text PRIMARY KEY NOT NULL,
+	"secret" text NOT NULL,
+	"backupCodes" text NOT NULL,
+	"userId" text NOT NULL,
+	"verified" boolean DEFAULT true NOT NULL,
+	"failedVerificationCount" integer DEFAULT 0 NOT NULL,
+	"lockedUntil" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "user" (
+	"id" text PRIMARY KEY NOT NULL,
+	"name" text NOT NULL,
+	"email" text NOT NULL,
+	"emailVerified" boolean NOT NULL,
+	"image" text,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL,
+	"role" text DEFAULT 'user' NOT NULL,
+	"banned" boolean DEFAULT false NOT NULL,
+	"banReason" text,
+	"banExpires" timestamp with time zone,
+	"twoFactorEnabled" boolean DEFAULT false NOT NULL,
+	"lastSeenAt" timestamp with time zone,
+	"lastNativeAppAt" timestamp with time zone,
+	"colour" text,
+	CONSTRAINT "user_email_unique" UNIQUE("email")
+);
+--> statement-breakpoint
+CREATE TABLE "verification" (
+	"id" text PRIMARY KEY NOT NULL,
+	"identifier" text NOT NULL,
+	"value" text NOT NULL,
+	"expiresAt" timestamp with time zone NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "oauthAccessToken" (
+	"id" text PRIMARY KEY NOT NULL,
+	"token" text NOT NULL,
+	"clientId" text NOT NULL,
+	"sessionId" text,
+	"userId" text,
+	"referenceId" text,
+	"authorizationCodeId" text,
+	"resources" text[],
+	"requestedUserInfoClaims" text[],
+	"refreshId" text,
+	"expiresAt" timestamp with time zone NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"revoked" timestamp with time zone,
+	"confirmation" jsonb,
+	"scopes" text[] NOT NULL,
+	CONSTRAINT "oauthAccessToken_token_unique" UNIQUE("token")
+);
+--> statement-breakpoint
+CREATE TABLE "oauthClient" (
+	"id" text PRIMARY KEY NOT NULL,
+	"clientId" text NOT NULL,
+	"clientSecret" text,
+	"clientDiscoveryId" text,
+	"disabled" boolean,
+	"skipConsent" boolean,
+	"enableEndSession" boolean,
+	"subjectType" text,
+	"scopes" text[],
+	"clientCredentialsScopes" text[],
+	"userId" text,
+	"createdAt" timestamp with time zone,
+	"updatedAt" timestamp with time zone,
+	"name" text,
+	"uri" text,
+	"icon" text,
+	"contacts" text[],
+	"tos" text,
+	"policy" text,
+	"softwareId" text,
+	"softwareVersion" text,
+	"softwareStatement" text,
+	"redirectUris" text[] NOT NULL,
+	"postLogoutRedirectUris" text[],
+	"backchannelLogoutUri" text,
+	"backchannelLogoutSessionRequired" boolean,
+	"tokenEndpointAuthMethod" text,
+	"applicationType" text,
+	"jwks" text,
+	"jwksUri" text,
+	"grantTypes" text[],
+	"responseTypes" text[],
+	"requirePKCE" boolean,
+	"dpopBoundAccessTokens" boolean,
+	"referenceId" text,
+	"metadata" jsonb,
+	CONSTRAINT "oauthClient_clientId_unique" UNIQUE("clientId")
+);
+--> statement-breakpoint
+CREATE TABLE "oauthClientAssertion" (
+	"id" text PRIMARY KEY NOT NULL,
+	"expiresAt" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "oauthClientResource" (
+	"id" text PRIMARY KEY NOT NULL,
+	"clientId" text NOT NULL,
+	"resourceId" text NOT NULL,
+	"metadata" jsonb,
+	"createdAt" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "oauthConsent" (
+	"id" text PRIMARY KEY NOT NULL,
+	"clientId" text NOT NULL,
+	"userId" text,
+	"referenceId" text,
+	"resources" text[],
+	"requestedUserInfoClaims" text[],
+	"scopes" text[] NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "oauthRefreshToken" (
+	"id" text PRIMARY KEY NOT NULL,
+	"token" text NOT NULL,
+	"clientId" text NOT NULL,
+	"sessionId" text,
+	"userId" text NOT NULL,
+	"referenceId" text,
+	"authorizationCodeId" text,
+	"resources" text[],
+	"requestedUserInfoClaims" text[],
+	"expiresAt" timestamp with time zone NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"revoked" timestamp with time zone,
+	"rotatedAt" timestamp with time zone,
+	"rotationReplayResponse" text,
+	"rotationReplayExpiresAt" timestamp with time zone,
+	"authTime" timestamp with time zone,
+	"confirmation" jsonb,
+	"scopes" text[] NOT NULL,
+	CONSTRAINT "oauthRefreshToken_token_unique" UNIQUE("token")
+);
+--> statement-breakpoint
+CREATE TABLE "oauthResource" (
+	"id" text PRIMARY KEY NOT NULL,
+	"identifier" text NOT NULL,
+	"name" text NOT NULL,
+	"accessTokenTtl" integer,
+	"refreshTokenTtl" integer,
+	"signingAlgorithm" text,
+	"signingKeyId" text,
+	"allowedScopes" text[],
+	"customClaims" jsonb,
+	"dpopBoundAccessTokensRequired" boolean,
+	"disabled" boolean,
+	"createdAt" timestamp with time zone,
+	"updatedAt" timestamp with time zone,
+	"policyVersion" integer,
+	"metadata" jsonb,
+	CONSTRAINT "oauthResource_identifier_unique" UNIQUE("identifier")
+);
+--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "account_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "session" ADD CONSTRAINT "session_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "twoFactor" ADD CONSTRAINT "twoFactor_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_clientId_oauthClient_clientId_fk" FOREIGN KEY ("clientId") REFERENCES "public"."oauthClient"("clientId") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_sessionId_session_id_fk" FOREIGN KEY ("sessionId") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthAccessToken" ADD CONSTRAINT "oauthAccessToken_refreshId_oauthRefreshToken_id_fk" FOREIGN KEY ("refreshId") REFERENCES "public"."oauthRefreshToken"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthClient" ADD CONSTRAINT "oauthClient_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthClientResource" ADD CONSTRAINT "oauthClientResource_clientId_oauthClient_clientId_fk" FOREIGN KEY ("clientId") REFERENCES "public"."oauthClient"("clientId") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthClientResource" ADD CONSTRAINT "oauthClientResource_resourceId_oauthResource_identifier_fk" FOREIGN KEY ("resourceId") REFERENCES "public"."oauthResource"("identifier") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthConsent" ADD CONSTRAINT "oauthConsent_clientId_oauthClient_clientId_fk" FOREIGN KEY ("clientId") REFERENCES "public"."oauthClient"("clientId") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthConsent" ADD CONSTRAINT "oauthConsent_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthRefreshToken" ADD CONSTRAINT "oauthRefreshToken_clientId_oauthClient_clientId_fk" FOREIGN KEY ("clientId") REFERENCES "public"."oauthClient"("clientId") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthRefreshToken" ADD CONSTRAINT "oauthRefreshToken_sessionId_session_id_fk" FOREIGN KEY ("sessionId") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauthRefreshToken" ADD CONSTRAINT "oauthRefreshToken_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ability_reminders_user_id_idx" ON "ability_reminders" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "battle_changes_revision_idx" ON "battle_changes" USING btree ("revision");--> statement-breakpoint
 CREATE INDEX "battle_choices_user_id_idx" ON "battle_choices" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "battle_digests_at_idx" ON "battle_digests" USING btree ("at" DESC NULLS LAST,"battle_id" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "battle_drafts_user_id_idx" ON "battle_drafts" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "battle_results_finished_day_idx" ON "battle_results" USING btree ("finished_day");--> statement-breakpoint
+CREATE INDEX "battle_summaries_at_idx" ON "battle_summaries" USING btree ("at","battle_id");--> statement-breakpoint
 CREATE INDEX "battle_users_battle_id_idx" ON "battle_users" USING btree ("battle_id");--> statement-breakpoint
 CREATE INDEX "battle_users_user_id_idx" ON "battle_users" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "collection_user_id_idx" ON "collection" USING btree ("user_id");--> statement-breakpoint
@@ -645,9 +902,9 @@ CREATE INDEX "collection_photo_like_user_id_idx" ON "collection_photo_like" USIN
 CREATE INDEX "collection_photo_row" ON "collection_photo" USING btree ("key");--> statement-breakpoint
 CREATE INDEX "collection_photo_user_id_idx" ON "collection_photo" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "collection_photo_entry_id_idx" ON "collection_photo" USING btree ("entry_id");--> statement-breakpoint
+CREATE INDEX "collection_stock_user_id_idx" ON "collection_stock" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "collection_wish_user_id_idx" ON "collection_wish" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "commands_battle_id_seq_idx" ON "commands" USING btree ("battle_id","seq");--> statement-breakpoint
-CREATE UNIQUE INDEX "commands_battle_id_operation_id_idx" ON "commands" USING btree ("battle_id","operation_id") WHERE "commands"."operation_id" is not null;--> statement-breakpoint
 CREATE INDEX "commands_user_id_idx" ON "commands" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "earned_achievements_user_id_idx" ON "earned_achievements" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "event_battlefields_event_id_idx" ON "event_battlefields" USING btree ("event_id");--> statement-breakpoint
@@ -672,6 +929,7 @@ CREATE INDEX "imported_seats_player_idx" ON "imported_seats" USING btree ("playe
 CREATE INDEX "list_filter_preferences_user_id_idx" ON "list_filter_preferences" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "notices_user_id_idx" ON "notices" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "past_group_leagues_group_id_idx" ON "past_group_leagues" USING btree ("group_id");--> statement-breakpoint
+CREATE INDEX "product_revisions_user_id_idx" ON "product_revisions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "push_tokens_user_id_idx" ON "push_tokens" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "rating_steps_battle_id_idx" ON "rating_steps" USING btree ("battle_id");--> statement-breakpoint
 CREATE INDEX "rating_steps_player_id_idx" ON "rating_steps" USING btree ("player_id");--> statement-breakpoint
@@ -685,22 +943,48 @@ CREATE INDEX "roster_loans_roster_id_idx" ON "roster_loans" USING btree ("roster
 CREATE INDEX "roster_loans_borrower_id_idx" ON "roster_loans" USING btree ("borrower_id");--> statement-breakpoint
 CREATE INDEX "roster_points_marks_user_id_idx" ON "roster_points_marks" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "roster_sync_user_id_idx" ON "roster_sync" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "rosters_user_id_created_at_idx" ON "rosters" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "rosters_user_id_idx" ON "rosters" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "rosters_visibility_idx" ON "rosters" USING btree ("visibility");--> statement-breakpoint
 CREATE INDEX "round_pairings_event_id_idx" ON "round_pairings" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "scoring_drafts_battle_id_idx" ON "scoring_drafts" USING btree ("battle_id");--> statement-breakpoint
 CREATE INDEX "sealed_event_entries_event_id_idx" ON "sealed_event_entries" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "sealed_event_entries_user_id_idx" ON "sealed_event_entries" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "sealed_event_roster_sharing_event_id_idx" ON "sealed_event_roster_sharing" USING btree ("event_id");--> statement-breakpoint
+CREATE INDEX "sealed_event_roster_sharing_user_id_idx" ON "sealed_event_roster_sharing" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "sealed_event_team_warlords_event_id_idx" ON "sealed_event_team_warlords" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "sealed_event_teams_event_id_idx" ON "sealed_event_teams" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "squad_matches_event_id_idx" ON "squad_matches" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "squad_picks_event_id_idx" ON "squad_picks" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "standings_table_idx" ON "standings" USING btree ("table");--> statement-breakpoint
 CREATE INDEX "standings_player_id_idx" ON "standings" USING btree ("player_id");--> statement-breakpoint
-CREATE INDEX "sync_receipts_owner_created_at_idx" ON "sync_receipts" USING btree ("owner","created_at");--> statement-breakpoint
+CREATE INDEX "sync_receipts_owner_idx" ON "sync_receipts" USING btree ("owner");--> statement-breakpoint
 CREATE INDEX "tournament_admins_tournament_id_idx" ON "tournament_admins" USING btree ("tournament_id");--> statement-breakpoint
 CREATE INDEX "tournament_admins_user_id_idx" ON "tournament_admins" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "tournaments_owner_id_idx" ON "tournaments" USING btree ("owner_id");--> statement-breakpoint
 CREATE INDEX "unit_loadouts_user_id_idx" ON "unit_loadouts" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "user_onboarding_tasks_user_id_idx" ON "user_onboarding_tasks" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "web_push_subscriptions_user_id_idx" ON "web_push_subscriptions" USING btree ("user_id");
+CREATE INDEX "web_push_subscriptions_user_id_idx" ON "web_push_subscriptions" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "account_userId_idx" ON "account" USING btree ("userId");--> statement-breakpoint
+CREATE UNIQUE INDEX "account_provider_account" ON "account" USING btree ("providerId","accountId");--> statement-breakpoint
+CREATE INDEX "session_userId_idx" ON "session" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "twoFactor_secret_idx" ON "twoFactor" USING btree ("secret");--> statement-breakpoint
+CREATE INDEX "twoFactor_userId_idx" ON "twoFactor" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "user_role_idx" ON "user" USING btree ("role");--> statement-breakpoint
+CREATE INDEX "user_createdAt_id_idx" ON "user" USING btree ("createdAt","id");--> statement-breakpoint
+CREATE INDEX "user_lastSeenAt_id_idx" ON "user" USING btree ("lastSeenAt","id");--> statement-breakpoint
+CREATE INDEX "verification_identifier_idx" ON "verification" USING btree ("identifier");--> statement-breakpoint
+CREATE INDEX "oauthAccessToken_clientId_idx" ON "oauthAccessToken" USING btree ("clientId");--> statement-breakpoint
+CREATE INDEX "oauthAccessToken_sessionId_idx" ON "oauthAccessToken" USING btree ("sessionId");--> statement-breakpoint
+CREATE INDEX "oauthAccessToken_userId_idx" ON "oauthAccessToken" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "oauthAccessToken_authorizationCodeId_idx" ON "oauthAccessToken" USING btree ("authorizationCodeId");--> statement-breakpoint
+CREATE INDEX "oauthAccessToken_refreshId_idx" ON "oauthAccessToken" USING btree ("refreshId");--> statement-breakpoint
+CREATE INDEX "oauthClient_userId_idx" ON "oauthClient" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "oauthClientResource_clientId_idx" ON "oauthClientResource" USING btree ("clientId");--> statement-breakpoint
+CREATE INDEX "oauthClientResource_resourceId_idx" ON "oauthClientResource" USING btree ("resourceId");--> statement-breakpoint
+CREATE UNIQUE INDEX "oauthClientResource_clientId_resourceId_idx" ON "oauthClientResource" USING btree ("clientId","resourceId");--> statement-breakpoint
+CREATE INDEX "oauthConsent_clientId_idx" ON "oauthConsent" USING btree ("clientId");--> statement-breakpoint
+CREATE INDEX "oauthConsent_userId_idx" ON "oauthConsent" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "oauthRefreshToken_clientId_idx" ON "oauthRefreshToken" USING btree ("clientId");--> statement-breakpoint
+CREATE INDEX "oauthRefreshToken_sessionId_idx" ON "oauthRefreshToken" USING btree ("sessionId");--> statement-breakpoint
+CREATE INDEX "oauthRefreshToken_userId_idx" ON "oauthRefreshToken" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "oauthRefreshToken_authorizationCodeId_idx" ON "oauthRefreshToken" USING btree ("authorizationCodeId");

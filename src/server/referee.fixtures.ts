@@ -4,7 +4,7 @@
  */
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { battleFoldArgs } from '../core/offlineBattle'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 export const REFEREE = 'referee'

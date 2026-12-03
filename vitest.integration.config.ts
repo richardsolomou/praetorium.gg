@@ -44,6 +44,8 @@ export default defineConfig({
     pool: 'forks',
     // Most suites load a whole catalogue snapshot before their tests, which takes longer than the default on a busy runner.
     hookTimeout: 60_000,
+    // Database suites migrate a fresh database and run whole product flows inside one test.
+    testTimeout: 30_000,
     // `--changed` follows imports, and suites read these from disk or run them as processes, so a change to one runs every suite.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
@@ -55,8 +57,6 @@ export default defineConfig({
         'vitest.integration.config.ts',
         'catalogue.json',
         'catalogue/**',
-        'spacetimedb/**',
-        'drizzle-auth/**',
         'drizzle/**',
         'scripts/**',
         'mobile/**',
@@ -72,12 +72,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'isolated',
-          include: [
-            'src/**/*.integration.test.ts',
-            'scripts/**/*.integration.test.ts',
-            'mobile/src/**/*.integration.test.ts',
-            'spacetimedb/src/**/*.integration.test.ts',
-          ],
+          include: ['src/**/*.integration.test.ts', 'scripts/**/*.integration.test.ts', 'mobile/src/**/*.integration.test.ts'],
           exclude: [...configDefaults.exclude, ...sharedSnapshotSuites, clientText],
         },
       },

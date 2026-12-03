@@ -1,12 +1,8 @@
-import { sql } from 'drizzle-orm'
-import { bigint, boolean, doublePrecision, index, integer, pgSequence, pgTable, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core'
+import { bigint, boolean, doublePrecision, index, integer, pgTable, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core'
 
-// Product data, column for column the SpacetimeDB module's tables (`spacetimedb/src/productSchema.ts`), keys included,
-// so the port reads the same rows. JSON documents stay text because every reader parses them through its zod schema.
-// The module's lazily filled battle caches (`battle_activity`, `battle_starts`, `battle_finishes`, `battle_digests`,
-// `battle_feed_order`, `battle_feed_state`) are one `battle_digests` row here, and its revision rows are realtime
-// publications instead. The retired `collection_stock` and `sealed_event_roster_sharing` are applied by the import
-// and not kept.
+// Product data, column for column the tables the SpacetimeDB module kept, keys included, so the ported procedures in
+// `src/server/product/` read and write the same rows. JSON documents stay text because every reader parses them through
+// its zod schema, and `u64` columns read as bigints as they did there.
 
 export const userOnboarding = pgTable('user_onboarding', {
   userId: text('user_id').primaryKey(),
@@ -27,7 +23,7 @@ export const userOnboardingTasks = pgTable(
 export const battles = pgTable('battles', {
   id: text('id').primaryKey(),
   token: text('token').notNull().unique(),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
 })
 
 export const battleImports = pgTable('battle_imports', {
@@ -62,7 +58,7 @@ export const battleUsers = pgTable(
     battleId: text('battle_id').notNull(),
     userId: text('user_id').notNull(),
     side: smallint('side').notNull(),
-    joinedAt: bigint('joined_at', { mode: 'number' }).notNull(),
+    joinedAt: bigint('joined_at', { mode: 'bigint' }).notNull(),
     guestName: text('guest_name'),
     claimedSeat: text('claimed_seat'),
   },
@@ -76,7 +72,7 @@ export const guestSeats = pgTable(
     battleId: text('battle_id').notNull(),
     invite: text('invite').notNull().unique(),
     deviceHash: text('device_hash'),
-    joinedAt: bigint('joined_at', { mode: 'number' }),
+    joinedAt: bigint('joined_at', { mode: 'bigint' }),
   },
   (table) => [index('guest_seats_battle_id_idx').on(table.battleId)],
 )
@@ -98,7 +94,7 @@ export const scoringDrafts = pgTable(
     battleId: text('battle_id').notNull(),
     playerId: text('player_id').notNull(),
     body: text('body').notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('scoring_drafts_battle_id_idx').on(table.battleId)],
 )
@@ -112,17 +108,17 @@ export const battleInvites = pgTable('battle_invites', {
 export const pushPreferences = pgTable('push_preferences', {
   userId: text('user_id').primaryKey(),
   enabled: boolean('enabled').notNull(),
-  at: bigint('at', { mode: 'number' }).notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 
 export const notices = pgTable(
   'notices',
   {
-    id: bigint('id', { mode: 'number' }).generatedByDefaultAsIdentity().primaryKey(),
+    id: bigint('id', { mode: 'bigint' }).generatedByDefaultAsIdentity().primaryKey(),
     userId: text('user_id').notNull(),
     notice: text('notice').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
-    readAt: bigint('read_at', { mode: 'number' }),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
+    readAt: bigint('read_at', { mode: 'bigint' }),
   },
   (table) => [index('notices_user_id_idx').on(table.userId)],
 )
@@ -134,7 +130,7 @@ export const listFilterPreferences = pgTable(
     userId: text('user_id').notNull(),
     scope: text('scope').notNull(),
     preferences: text('preferences').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('list_filter_preferences_user_id_idx').on(table.userId)],
 )
@@ -146,7 +142,7 @@ export const battleChoices = pgTable(
     userId: text('user_id').notNull(),
     scope: text('scope').notNull(),
     picks: text('picks').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('battle_choices_user_id_idx').on(table.userId)],
 )
@@ -154,14 +150,14 @@ export const battleChoices = pgTable(
 export const rosterFolders = pgTable('roster_folders', {
   userId: text('user_id').primaryKey(),
   folders: text('folders').notNull(),
-  at: bigint('at', { mode: 'number' }).notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 
 export const playerDefaults = pgTable('player_defaults', {
   userId: text('user_id').primaryKey(),
   rosterVisibility: text('roster_visibility').notNull(),
   battleSize: integer('battle_size').notNull(),
-  at: bigint('at', { mode: 'number' }).notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 
 export const pushTokens = pgTable(
@@ -170,8 +166,8 @@ export const pushTokens = pgTable(
     token: text('token').primaryKey(),
     userId: text('user_id').notNull(),
     platform: text('platform').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    lastSeenAt: bigint('last_seen_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+    lastSeenAt: bigint('last_seen_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('push_tokens_user_id_idx').on(table.userId)],
 )
@@ -183,8 +179,8 @@ export const webPushSubscriptions = pgTable(
     userId: text('user_id').notNull(),
     p256dh: text('p256dh').notNull(),
     auth: text('auth').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    lastSeenAt: bigint('last_seen_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+    lastSeenAt: bigint('last_seen_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('web_push_subscriptions_user_id_idx').on(table.userId)],
 )
@@ -195,8 +191,8 @@ export const friendships = pgTable(
     key: text('key').primaryKey(),
     requesterId: text('requester_id').notNull(),
     addresseeId: text('addressee_id').notNull(),
-    requestedAt: bigint('requested_at', { mode: 'number' }).notNull(),
-    acceptedAt: bigint('accepted_at', { mode: 'number' }),
+    requestedAt: bigint('requested_at', { mode: 'bigint' }).notNull(),
+    acceptedAt: bigint('accepted_at', { mode: 'bigint' }),
   },
   (table) => [index('friendships_requester_id_idx').on(table.requesterId), index('friendships_addressee_id_idx').on(table.addresseeId)],
 )
@@ -204,13 +200,13 @@ export const friendships = pgTable(
 export const friendInvites = pgTable('friend_invites', {
   token: text('token').primaryKey(),
   inviterId: text('inviter_id').notNull().unique(),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
 })
 
 export const calendarFeeds = pgTable('calendar_feeds', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull().unique(),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
 })
 
 export const commands = pgTable(
@@ -220,18 +216,10 @@ export const commands = pgTable(
     battleId: text('battle_id').notNull(),
     seq: integer('seq').notNull(),
     userId: text('user_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
     body: text('body').notNull(),
-    /** The offline operation that appended this command, copied from the body's `$sync`, so a repeat finds it by index. */
-    operationId: text('operation_id'),
   },
-  (table) => [
-    uniqueIndex('commands_battle_id_seq_idx').on(table.battleId, table.seq),
-    uniqueIndex('commands_battle_id_operation_id_idx')
-      .on(table.battleId, table.operationId)
-      .where(sql`${table.operationId} is not null`),
-    index('commands_user_id_idx').on(table.userId),
-  ],
+  (table) => [uniqueIndex('commands_battle_id_seq_idx').on(table.battleId, table.seq), index('commands_user_id_idx').on(table.userId)],
 )
 
 export const rosters = pgTable(
@@ -252,8 +240,8 @@ export const rosters = pgTable(
     borrowedDetachmentId: text('borrowed_detachment_id'),
     visibility: text('visibility').notNull(),
     source: text('source').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
     automaticName: boolean('automatic_name'),
     baseRosterId: text('base_roster_id'),
     locked: boolean('locked'),
@@ -262,13 +250,8 @@ export const rosters = pgTable(
     archived: boolean('archived'),
     sharingDeclined: boolean('sharing_declined'),
     printedDefaults: boolean('printed_defaults'),
-    /** How many units the picks hold, written on save so a list of summaries never parses picks. */
-    unitCount: integer('unit_count'),
   },
-  (table) => [
-    index('rosters_user_id_created_at_idx').on(table.userId, table.createdAt.desc()),
-    index('rosters_visibility_idx').on(table.visibility),
-  ],
+  (table) => [index('rosters_user_id_idx').on(table.userId), index('rosters_visibility_idx').on(table.visibility)],
 )
 
 export const rosterPointsMarks = pgTable(
@@ -277,7 +260,7 @@ export const rosterPointsMarks = pgTable(
     rosterId: text('roster_id').primaryKey(),
     userId: text('user_id').notNull(),
     revision: text('revision').notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
     points: integer('points').notNull(),
   },
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
@@ -288,7 +271,7 @@ export const rosterConversions = pgTable(
   {
     rosterId: text('roster_id').primaryKey(),
     userId: text('user_id').notNull(),
-    convertedAt: bigint('converted_at', { mode: 'number' }).notNull(),
+    convertedAt: bigint('converted_at', { mode: 'bigint' }).notNull(),
     pointsBefore: integer('points_before').notNull(),
     pointsAfter: integer('points_after').notNull(),
     dispositionBefore: text('disposition_before'),
@@ -312,7 +295,7 @@ export const rosterLoans = pgTable(
     rosterId: text('roster_id').notNull(),
     ownerId: text('owner_id').notNull(),
     borrowerId: text('borrower_id').notNull(),
-    lentAt: bigint('lent_at', { mode: 'number' }).notNull(),
+    lentAt: bigint('lent_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('roster_loans_roster_id_idx').on(table.rosterId), index('roster_loans_borrower_id_idx').on(table.borrowerId)],
 )
@@ -325,16 +308,16 @@ export const sealedEvents = pgTable('sealed_events', {
   allowances: text('allowances'),
   rounds: integer('rounds'),
   pointsBudget: integer('points_budget'),
-  playsAt: bigint('plays_at', { mode: 'number' }),
-  sealBy: bigint('seal_by', { mode: 'number' }),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  revealedAt: bigint('revealed_at', { mode: 'number' }),
+  playsAt: bigint('plays_at', { mode: 'bigint' }),
+  sealBy: bigint('seal_by', { mode: 'bigint' }),
+  createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+  revealedAt: bigint('revealed_at', { mode: 'bigint' }),
   revealedBy: text('revealed_by'),
   soloPoints: integer('solo_points'),
   allyPoints: integer('ally_points'),
-  remindedAt: bigint('reminded_at', { mode: 'number' }),
+  remindedAt: bigint('reminded_at', { mode: 'bigint' }),
   sharedPoints: boolean('shared_points'),
-  roundEndsAt: bigint('round_ends_at', { mode: 'number' }),
+  roundEndsAt: bigint('round_ends_at', { mode: 'bigint' }),
   scheduleFirst: boolean('schedule_first'),
   clockLimitMinutes: integer('clock_limit_minutes'),
   teamSize: integer('team_size'),
@@ -354,7 +337,7 @@ export const tournaments = pgTable(
     visibility: text('visibility').notNull(),
     admission: text('admission').notNull(),
     playerLimit: integer('player_limit'),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('tournaments_owner_id_idx').on(table.ownerId)],
 )
@@ -365,7 +348,7 @@ export const tournamentAdmins = pgTable(
     key: text('key').primaryKey(),
     tournamentId: text('tournament_id').notNull(),
     userId: text('user_id').notNull(),
-    addedAt: bigint('added_at', { mode: 'number' }).notNull(),
+    addedAt: bigint('added_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('tournament_admins_tournament_id_idx').on(table.tournamentId), index('tournament_admins_user_id_idx').on(table.userId)],
 )
@@ -376,9 +359,9 @@ export const hiddenListGames = pgTable(
     eventId: text('event_id').primaryKey(),
     groupId: text('group_id').notNull(),
     creatorId: text('creator_id').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
     timeZone: text('time_zone'),
-    supersededAt: bigint('superseded_at', { mode: 'number' }),
+    supersededAt: bigint('superseded_at', { mode: 'bigint' }),
     leagueId: text('league_id'),
   },
   (table) => [index('hidden_list_games_group_id_idx').on(table.groupId)],
@@ -416,8 +399,8 @@ export const pastGroupLeagues = pgTable(
   {
     id: text('id').primaryKey(),
     groupId: text('group_id').notNull(),
-    publishedAt: bigint('published_at', { mode: 'number' }).notNull(),
-    endedAt: bigint('ended_at', { mode: 'number' }).notNull(),
+    publishedAt: bigint('published_at', { mode: 'bigint' }).notNull(),
+    endedAt: bigint('ended_at', { mode: 'bigint' }).notNull(),
     players: text('players').notNull(),
   },
   (table) => [index('past_group_leagues_group_id_idx').on(table.groupId)],
@@ -430,17 +413,17 @@ export const sealedEventEntries = pgTable(
     eventId: text('event_id').notNull(),
     userId: text('user_id').notNull(),
     status: text('status').notNull(),
-    joinedAt: bigint('joined_at', { mode: 'number' }).notNull(),
+    joinedAt: bigint('joined_at', { mode: 'bigint' }).notNull(),
     rosterId: text('roster_id'),
     rosterName: text('roster_name'),
     rosterSnapshot: text('roster_snapshot'),
-    submittedAt: bigint('submitted_at', { mode: 'number' }),
+    submittedAt: bigint('submitted_at', { mode: 'bigint' }),
     requiredLimit: integer('required_limit'),
     teamId: text('team_id'),
-    droppedAt: bigint('dropped_at', { mode: 'number' }),
-    checkedInAt: bigint('checked_in_at', { mode: 'number' }),
+    droppedAt: bigint('dropped_at', { mode: 'bigint' }),
+    checkedInAt: bigint('checked_in_at', { mode: 'bigint' }),
     squadId: text('squad_id'),
-    unsealedAt: bigint('unsealed_at', { mode: 'number' }),
+    unsealedAt: bigint('unsealed_at', { mode: 'bigint' }),
   },
   (table) => [index('sealed_event_entries_event_id_idx').on(table.eventId), index('sealed_event_entries_user_id_idx').on(table.userId)],
 )
@@ -451,7 +434,7 @@ export const eventSquads = pgTable(
     id: text('id').primaryKey(),
     eventId: text('event_id').notNull(),
     name: text('name').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('event_squads_event_id_idx').on(table.eventId)],
 )
@@ -505,6 +488,20 @@ export const sealedEventTeamWarlords = pgTable(
   (table) => [index('sealed_event_team_warlords_event_id_idx').on(table.eventId)],
 )
 
+export const sealedEventRosterSharing = pgTable(
+  'sealed_event_roster_sharing',
+  {
+    key: text('key').primaryKey(),
+    eventId: text('event_id').notNull(),
+    userId: text('user_id').notNull(),
+    rosterId: text('roster_id'),
+  },
+  (table) => [
+    index('sealed_event_roster_sharing_event_id_idx').on(table.eventId),
+    index('sealed_event_roster_sharing_user_id_idx').on(table.userId),
+  ],
+)
+
 export const eventBattles = pgTable(
   'event_battles',
   {
@@ -524,7 +521,7 @@ export const groups = pgTable(
     description: text('description').notNull(),
     visibility: text('visibility').notNull(),
     admission: text('admission').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('groups_owner_id_idx').on(table.ownerId)],
 )
@@ -537,7 +534,7 @@ export const groupMembers = pgTable(
     userId: text('user_id').notNull(),
     status: text('status').notNull(),
     role: text('role').notNull(),
-    joinedAt: bigint('joined_at', { mode: 'number' }).notNull(),
+    joinedAt: bigint('joined_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('group_members_group_id_idx').on(table.groupId), index('group_members_user_id_idx').on(table.userId)],
 )
@@ -546,8 +543,8 @@ export const groupLeagues = pgTable('group_leagues', {
   id: text('id').primaryKey(),
   groupId: text('group_id').notNull().unique(),
   seed: bigint('seed', { mode: 'number' }).notNull(),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  publishedAt: bigint('published_at', { mode: 'number' }),
+  createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
+  publishedAt: bigint('published_at', { mode: 'bigint' }),
   deadlines: text('deadlines'),
   remindedDeadlines: text('reminded_deadlines'),
   clockLimitMinutes: integer('clock_limit_minutes'),
@@ -559,7 +556,7 @@ export const groupLeaguePlayers = pgTable(
     key: text('key').primaryKey(),
     leagueId: text('league_id').notNull(),
     userId: text('user_id').notNull(),
-    joinedAt: bigint('joined_at', { mode: 'number' }).notNull(),
+    joinedAt: bigint('joined_at', { mode: 'bigint' }).notNull(),
     withdrawn: boolean('withdrawn').notNull(),
   },
   (table) => [index('group_league_players_league_id_idx').on(table.leagueId), index('group_league_players_user_id_idx').on(table.userId)],
@@ -574,14 +571,26 @@ export const groupBattles = pgTable(
   (table) => [index('group_battles_group_id_idx').on(table.groupId)],
 )
 
-/** Hands out `battle_changes.revision` without a shared counter row that every battle write would queue on. */
-export const battleChangeRevision = pgSequence('battle_change_revision')
+export const battleSummaries = pgTable(
+  'battle_summaries',
+  {
+    battleId: text('battle_id').primaryKey(),
+    /** When the battle last had a command, or its creation before its first. */
+    at: bigint('at', { mode: 'bigint' }).notNull(),
+    begun: boolean('begun').notNull(),
+    finishedAt: bigint('finished_at', { mode: 'bigint' }),
+    /** The `BATTLE_DIGEST_VERSION` that folded `digest`. */
+    version: integer('version').notNull(),
+    digest: text('digest').notNull(),
+  },
+  (table) => [index('battle_summaries_at_idx').on(table.at, table.battleId)],
+)
 
 export const battleChanges = pgTable(
   'battle_changes',
   {
     battleId: text('battle_id').primaryKey(),
-    revision: bigint('revision', { mode: 'number' }).notNull(),
+    revision: bigint('revision', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('battle_changes_revision_idx').on(table.revision)],
 )
@@ -590,7 +599,7 @@ export const battleResults = pgTable(
   'battle_results',
   {
     battleId: text('battle_id').primaryKey(),
-    finishedAt: bigint('finished_at', { mode: 'number' }).notNull(),
+    finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
     finishedDay: integer('finished_day').notNull(),
     result: text('result').notNull(),
   },
@@ -605,7 +614,7 @@ export const ratingSteps = pgTable(
     playerId: text('player_id').notNull(),
     holder: text('holder').notNull(),
     table: text('table').notNull(),
-    finishedAt: bigint('finished_at', { mode: 'number' }).notNull(),
+    finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
     finishedDay: integer('finished_day').notNull(),
     mu: doublePrecision('mu').notNull(),
     sigma: doublePrecision('sigma').notNull(),
@@ -632,7 +641,7 @@ export const standings = pgTable(
     table: text('table').notNull(),
     playerId: text('player_id').notNull(),
     battleId: text('battle_id').notNull(),
-    finishedAt: bigint('finished_at', { mode: 'number' }).notNull(),
+    finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
     mu: doublePrecision('mu').notNull(),
     sigma: doublePrecision('sigma').notNull(),
     rating: integer('rating').notNull(),
@@ -647,21 +656,21 @@ export const standings = pgTable(
 
 export const derivedState = pgTable('derived_state', {
   name: text('name').primaryKey(),
-  cursor: bigint('cursor', { mode: 'number' }).notNull(),
-  seen: bigint('seen', { mode: 'number' }).notNull(),
+  cursor: bigint('cursor', { mode: 'bigint' }).notNull(),
+  seen: bigint('seen', { mode: 'bigint' }).notNull(),
   version: text('version').notNull(),
   ratings: text('ratings').notNull(),
-  versionsAt: bigint('versions_at', { mode: 'number' }).notNull(),
-  ratingsFrom: bigint('ratings_from', { mode: 'number' }),
-  replays: bigint('replays', { mode: 'number' }).notNull(),
+  versionsAt: bigint('versions_at', { mode: 'bigint' }).notNull(),
+  ratingsFrom: bigint('ratings_from', { mode: 'bigint' }),
+  replays: bigint('replays', { mode: 'bigint' }).notNull(),
   holder: text('holder').notNull(),
-  heldUntil: bigint('held_until', { mode: 'number' }).notNull(),
+  heldUntil: bigint('held_until', { mode: 'bigint' }).notNull(),
 })
 
 export const achievementChecks = pgTable('achievement_checks', {
   userId: text('user_id').primaryKey(),
-  revision: bigint('revision', { mode: 'number' }).notNull(),
-  checked: bigint('checked', { mode: 'number' }).notNull(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull(),
+  checked: bigint('checked', { mode: 'bigint' }).notNull(),
   quiet: boolean('quiet').notNull(),
 })
 
@@ -671,11 +680,21 @@ export const earnedAchievements = pgTable(
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
     achievementId: text('achievement_id').notNull(),
-    earnedAt: bigint('earned_at', { mode: 'number' }),
+    earnedAt: bigint('earned_at', { mode: 'bigint' }),
     held: boolean('held').notNull(),
     seen: boolean('seen').notNull(),
   },
   (table) => [index('earned_achievements_user_id_idx').on(table.userId)],
+)
+
+export const collectionStock = pgTable(
+  'collection_stock',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    lot: text('lot').notNull(),
+  },
+  (table) => [index('collection_stock_user_id_idx').on(table.userId)],
 )
 
 export const collection = pgTable(
@@ -684,7 +703,7 @@ export const collection = pgTable(
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
     entryId: text('entry_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
     models: integer('models'),
     built: integer('built'),
     painted: integer('painted'),
@@ -700,7 +719,7 @@ export const collectionWishes = pgTable(
     userId: text('user_id').notNull(),
     entryId: text('entry_id').notNull(),
     wanted: integer('wanted').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('collection_wish_user_id_idx').on(table.userId)],
 )
@@ -711,7 +730,7 @@ export const collectionPhotoLikes = pgTable(
     key: text('key').primaryKey(),
     photoId: text('photo_id').notNull(),
     userId: text('user_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('collection_photo_like_photo_id_idx').on(table.photoId), index('collection_photo_like_user_id_idx').on(table.userId)],
 )
@@ -726,7 +745,7 @@ export const favouriteFactions = pgTable(
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
     catalogueId: text('catalogue_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('favourite_factions_user_id_idx').on(table.userId)],
 )
@@ -742,7 +761,7 @@ export const favouriteDetachments = pgTable(
     userId: text('user_id').notNull(),
     catalogueId: text('catalogue_id').notNull(),
     detachmentId: text('detachment_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('favourite_detachments_user_id_idx').on(table.userId)],
 )
@@ -753,7 +772,7 @@ export const favouriteDatasheets = pgTable(
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
     entryId: text('entry_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('favourite_datasheets_user_id_idx').on(table.userId)],
 )
@@ -766,7 +785,7 @@ export const unitLoadouts = pgTable(
     name: text('name').notNull(),
     catalogueId: text('catalogue_id').notNull(),
     pick: text('pick').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
     joined: text('joined'),
   },
   (table) => [index('unit_loadouts_user_id_idx').on(table.userId)],
@@ -780,7 +799,7 @@ export const recentMatchups = pgTable(
     shared: text('shared').notNull(),
     attacker: text('attacker').notNull(),
     defender: text('defender').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('recent_matchups_user_id_idx').on(table.userId)],
 )
@@ -791,10 +810,26 @@ export const abilityReminders = pgTable(
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
     reminder: text('reminder').notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('ability_reminders_user_id_idx').on(table.userId)],
 )
+
+export const productRevisions = pgTable(
+  'product_revisions',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    scope: text('scope').notNull(),
+    revision: bigint('revision', { mode: 'bigint' }).notNull(),
+  },
+  (table) => [index('product_revisions_user_id_idx').on(table.userId)],
+)
+
+export const publicRevisions = pgTable('public_revisions', {
+  scope: text('scope').primaryKey(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull(),
+})
 
 export const rosterSync = pgTable(
   'roster_sync',
@@ -803,7 +838,7 @@ export const rosterSync = pgTable(
     userId: text('user_id').notNull(),
     operationId: text('operation_id').notNull(),
     fingerprint: text('fingerprint').notNull(),
-    version: bigint('version', { mode: 'number' }).notNull(),
+    version: bigint('version', { mode: 'bigint' }).notNull(),
     deleted: boolean('deleted').notNull(),
   },
   (table) => [index('roster_sync_user_id_idx').on(table.userId)],
@@ -815,12 +850,12 @@ export const syncReceipts = pgTable(
     id: text('id').primaryKey(),
     owner: text('owner').notNull(),
     fingerprint: text('fingerprint').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
     result: text('result').notNull(),
     outcome: text('outcome').notNull(),
     message: text('message').notNull(),
   },
-  (table) => [index('sync_receipts_owner_created_at_idx').on(table.owner, table.createdAt)],
+  (table) => [index('sync_receipts_owner_idx').on(table.owner)],
 )
 
 export const rosterEngagement = pgTable(
@@ -831,7 +866,7 @@ export const rosterEngagement = pgTable(
     reader: text('reader').notNull(),
     list: text('list').notNull(),
     kept: boolean('kept').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('roster_engagement_list_key_idx').on(table.listKey), index('roster_engagement_reader_idx').on(table.reader)],
 )
@@ -843,7 +878,7 @@ export const collectionPhotos = pgTable(
     key: text('key').notNull(),
     userId: text('user_id').notNull(),
     entryId: text('entry_id').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
+    at: bigint('at', { mode: 'bigint' }).notNull(),
     /** How many `collection_photo_like` rows name this photo, kept in the same transactions. */
     likes: integer('likes'),
     /** `held` from a player's report until an administrator keeps it; a report on a `kept` photo makes it `flagged`, still shown, until kept again. */
@@ -854,24 +889,4 @@ export const collectionPhotos = pgTable(
     index('collection_photo_user_id_idx').on(table.userId),
     index('collection_photo_entry_id_idx').on(table.entryId),
   ],
-)
-
-/**
- * What every list outside a battle reads of it, written in the transaction that changes its log or seats and never on
- * read. `seq` is the log's length, since sequences have no gaps; `digest` is `src/core/battleDigest.ts`'s, valid while
- * `digestKey` matches the seats and `seq` it was folded from.
- */
-export const battleDigests = pgTable(
-  'battle_digests',
-  {
-    battleId: text('battle_id').primaryKey(),
-    seq: integer('seq').notNull(),
-    /** The last command's time, or the battle's creation before any; the feeds order by it. */
-    at: bigint('at', { mode: 'number' }).notNull(),
-    begun: boolean('begun').notNull(),
-    finishedAt: bigint('finished_at', { mode: 'number' }),
-    digestKey: text('digest_key').notNull(),
-    digest: text('digest').notNull(),
-  },
-  (table) => [index('battle_digests_at_idx').on(table.at.desc(), table.battleId.desc())],
 )

@@ -1,0 +1,152 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
+
+const POSTGRES_IMAGE = 'postgres:18.6-alpine'
+const execute = promisify(execFile)
+
+/** Labels every container and volume a stack starts, so teardown finds them by the directory that owns them. */
+const STACK_LABEL = 'gg.praetorium.stack'
+
+export type LocalServices = {
+  /** Container name prefix; each service appends its own suffix. */
+  name: string
+  /** The worktree or test-stack directory that owns the containers. */
+  owner: string
+  /** A named volume that keeps Postgres data across restarts; without one the data lives in memory and dies with the container. */
+  volume?: string
+  /** Whether the data directory is new, so a volume left by an earlier one with the same path must go. */
+  fresh?: boolean
+  postgresPort: number
+  centrifugoPort: number
+  databasePassword: string
+  realtimeSecret: string
+  /** Browser origins Centrifugo accepts WebSockets from; it compares them exactly. */
+  origins: string[]
+}
+
+const docker = (args: string[], signal?: AbortSignal) => execute('docker', args, { signal, maxBuffer: 4_000_000 })
+
+const containers = (services: Pick<LocalServices, 'name'>) => [`${services.name}-postgres`, `${services.name}-centrifugo`] as const
+
+/** The variables the application reads to reach the stack's services. */
+export function servicesEnvironment(services: LocalServices) {
+  return {
+    DATABASE_URL: `postgres://postgres:${services.databasePassword}@127.0.0.1:${services.postgresPort}/praetorium`,
+    REALTIME_SECRET: services.realtimeSecret,
+    REALTIME_API_URL: `http://127.0.0.1:${services.centrifugoPort}/api`,
+    CENTRIFUGO_ORIGIN: `http://127.0.0.1:${services.centrifugoPort}`,
+  }
+}
+
+async function waitUntil(check: () => Promise<boolean>, what: string, signal: AbortSignal) {
+  const deadline = Date.now() + 120_000
+  while (Date.now() < deadline) {
+    signal.throwIfAborted()
+    if (await check().catch(() => false)) return
+    await delay(250, undefined, { signal })
+  }
+  throw new Error(`${what} did not become ready`)
+}
+
+/**
+ * Starts Postgres and Centrifugo in Docker on loopback ports and waits until both answer, returning their container
+ * names. A failed start stops whatever it started.
+ */
+export async function startServices(services: LocalServices, signal: AbortSignal) {
+  try {
+    await docker(['version', '--format', '{{.Server.Version}}'], signal)
+  } catch (error) {
+    throw new Error('Docker must be running to start the local Postgres and Centrifugo', { cause: error })
+  }
+  await stopServices(services)
+  if (services.volume && services.fresh) await docker(['volume', 'rm', '--force', services.volume], signal)
+  try {
+    await runServices(services, signal)
+  } catch (error) {
+    await stopServices(services)
+    throw error
+  }
+  return containers(services)
+}
+
+async function runServices(services: LocalServices, signal: AbortSignal) {
+  const [postgres, centrifugo] = containers(services)
+  const label = ['--label', `${STACK_LABEL}=${services.owner}`]
+  if (services.volume) await docker(['volume', 'create', ...label, services.volume], signal)
+  await docker(
+    [
+      'run',
+      '--detach',
+      '--name',
+      postgres,
+      ...label,
+      '--publish',
+      `127.0.0.1:${services.postgresPort}:5432`,
+      '--env',
+      `POSTGRES_PASSWORD=${services.databasePassword}`,
+      '--env',
+      'POSTGRES_DB=praetorium',
+      ...(services.volume ? ['--volume', `${services.volume}:/var/lib/postgresql`] : ['--tmpfs', '/var/lib/postgresql']),
+      POSTGRES_IMAGE,
+    ],
+    signal,
+  )
+  await docker(
+    [
+      'run',
+      '--detach',
+      '--name',
+      centrifugo,
+      ...label,
+      '--publish',
+      `127.0.0.1:${services.centrifugoPort}:${centrifugoPort}`,
+      ...Object.entries(centrifugoEnvironment(services.realtimeSecret, services.origins.join(' '))).flatMap(([name, value]) => [
+        '--env',
+        `${name}=${value}`,
+      ]),
+      centrifugoImage,
+      'centrifugo',
+    ],
+    signal,
+  )
+  // Over TCP, so the entrypoint's first, socket-only server during initialisation does not count as ready.
+  await waitUntil(
+    async () => {
+      await docker(['exec', postgres, 'pg_isready', '--host=127.0.0.1', '--username=postgres', '--dbname=praetorium'])
+      return true
+    },
+    'Postgres',
+    signal,
+  )
+  await waitUntil(
+    async () => (await fetch(`http://127.0.0.1:${services.centrifugoPort}/health`, { signal: AbortSignal.timeout(1_000) })).ok,
+    'Centrifugo',
+    signal,
+  )
+}
+
+/** Stops and removes the stack's containers; a named volume keeps the database for the next start. */
+export async function stopServices(services: Pick<LocalServices, 'name'>) {
+  const { stdout } = await docker(['ps', '--all', '--quiet', ...containers(services).flatMap((name) => ['--filter', `name=^${name}$`])])
+  const ids = stdout.trim().split('\n').filter(Boolean)
+  if (ids.length === 0) return
+  // Postgres shuts down cleanly on the image's SIGINT stop signal, so the next start skips crash recovery.
+  await docker(['stop', '--time', '30', ...ids])
+  await docker(['rm', '--force', '--volumes', ...ids])
+}
+
+/** Removes every container and volume whose owning directory `owned` accepts. */
+export async function removeServices(owned: (owner: string) => boolean) {
+  const list = async (args: string[], field: string) =>
+    (await docker([...args, '--filter', `label=${STACK_LABEL}`, '--format', `{{${field}}}\t{{.Label "${STACK_LABEL}"}}`])).stdout
+      .split('\n')
+      .map((line) => line.split('\t'))
+      .filter(([id, owner]) => id && owner && owned(owner))
+      .map(([id]) => id!)
+  const ids = await list(['ps', '--all'], '.ID')
+  if (ids.length) await docker(['rm', '--force', '--volumes', ...ids])
+  const volumes = await list(['volume', 'ls'], '.Name')
+  if (volumes.length) await docker(['volume', 'rm', '--force', ...volumes])
+}

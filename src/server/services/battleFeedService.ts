@@ -9,7 +9,7 @@ import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { StandingsRefresh } from '../standingsRefresh'
-import type { BattleCard, RepositoryPort } from '../spacetimeRepository'
+import type { BattleCard, RepositoryPort } from '../productRepository'
 import { foldHistory, mayWatch } from './battleHistory'
 
 /** A page of the battle list. History grows for an account's lifetime; a page does not. */

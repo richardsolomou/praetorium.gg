@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { boundedBytes } from '../../src/server/boundedBody'
 import { rosterPickSchema, vsPickSchema } from '../../src/core/commands'
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, pointsBudgetOf } from '../../src/core/battle'
 import { ROSTER_SOURCES } from '../../src/core/savedRoster'
@@ -11,7 +10,6 @@ import { detachmentIds } from '../../src/server/rosterPersistence'
 import { calculateRosterPrice, savedRosterPriceInput, unavailablePriceSelections } from '../../src/shared/pricing'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
-import { spacetimeDatabaseUrl } from '../../src/server/spacetime.ts'
 
 const rosterSchema = z.strictObject({
   id: z.string().min(1).max(64),
@@ -114,100 +112,7 @@ export function compareRosterAudits(current: readonly AuditIdentity[], previous?
   })
 }
 
-// A single read captures all roster rows together, without account data or free-text fields.
-const productionRosterQuery =
-  'SELECT id, catalogueId, detachmentId, disposition, limit, pointsBudget, picks, waivedRules, optionalRules, borrowedDetachmentId, baseRosterId, source, createdAt, updatedAt FROM rosters'
 export const MAX_ROSTER_SNAPSHOT_BYTES = 64 * 1024 * 1024
-
-export async function boundedResponseText(response: Response) {
-  return (await boundedBytes(response, MAX_ROSTER_SNAPSHOT_BYTES, 'Roster snapshot exceeds 64 MiB')).toString('utf8')
-}
-
-export async function fetchProductionRosters(
-  source: { url: string; database: string; ownerToken: string; accessClientId?: string; accessClientSecret?: string },
-  request: typeof fetch = fetch,
-): Promise<ProductionRosterSnapshot> {
-  const endpoint = spacetimeDatabaseUrl({ url: source.url, database: source.database }, '/sql')
-  if (!source.ownerToken) throw new Error('Production SpacetimeDB owner token is required for private roster SQL reads')
-  if (Boolean(source.accessClientId) !== Boolean(source.accessClientSecret)) throw new Error('Supply both Cloudflare Access credentials')
-  const response = await request(endpoint, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      authorization: `Bearer ${source.ownerToken}`,
-      'content-type': 'text/plain',
-      ...(source.accessClientId
-        ? { 'CF-Access-Client-Id': source.accessClientId, 'CF-Access-Client-Secret': source.accessClientSecret! }
-        : {}),
-    },
-    body: productionRosterQuery,
-    signal: AbortSignal.timeout(60_000),
-  })
-  if (!response.ok) throw new Error(`Production roster read failed with HTTP ${response.status}`)
-  const [result] = z
-    .array(z.object({ rows: z.array(z.array(z.unknown())).max(10_000) }))
-    .length(1)
-    .parse(JSON.parse(await boundedResponseText(response)))
-  const option = <T extends z.ZodType>(value: T) =>
-    z.union([z.tuple([z.literal(0), value]).transform(([, some]) => some), z.tuple([z.literal(1), z.tuple([])]).transform(() => null)])
-  const nullable = option(z.string())
-  const rowSchema = z.tuple([
-    rosterSchema.shape.id,
-    rosterSchema.shape.catalogueId,
-    nullable,
-    nullable,
-    rosterSchema.shape.limit,
-    option(z.number().int()),
-    z.string(),
-    z.string(),
-    z.string(),
-    nullable,
-    nullable,
-    rosterSchema.shape.source,
-    rosterSchema.shape.createdAt,
-    rosterSchema.shape.updatedAt,
-  ])
-  const rosters = result!.rows.map((raw) => {
-    const [
-      id,
-      catalogueId,
-      detachmentId,
-      disposition,
-      limit,
-      pointsBudget,
-      picks,
-      waivedRules,
-      optionalRules,
-      borrowedDetachmentId,
-      baseRosterId,
-      rosterSource,
-      createdAt,
-      updatedAt,
-    ] = rowSchema.parse(raw)
-    return {
-      id,
-      catalogueId,
-      detachmentIds: detachmentIds(detachmentId),
-      disposition,
-      limit,
-      pointsBudget,
-      picks: JSON.parse(picks),
-      waivedRules: JSON.parse(waivedRules),
-      optionalRules: JSON.parse(optionalRules),
-      borrowedDetachmentId,
-      baseRosterId,
-      source: rosterSource,
-      createdAt,
-      updatedAt,
-    }
-  })
-  return productionRosterSnapshotSchema.parse({
-    version: 1,
-    fetchedAt: Date.now(),
-    source: { url: source.url, database: source.database },
-    rosters,
-  })
-}
 
 /** A saved roster as it reads once the deploy's product data migration has rewritten its stored row. */
 export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][number]) {

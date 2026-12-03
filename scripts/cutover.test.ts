@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { copyText, toPostgres } from './cutover'
+
+describe('toPostgres', () => {
+  it('keeps a tagged u64 past 2^53 exact', () => {
+    expect(toPostgres({ $u64: '18446744073709551615' }, 'bigint', 'spacetime')).toBe('18446744073709551615')
+  })
+
+  it('stores an absent option as null', () => {
+    expect(toPostgres(undefined, 'integer', 'spacetime')).toBeNull()
+  })
+
+  it('reads a SQLite array from its JSON text', () => {
+    expect(toPostgres('["openid","profile"]', 'ARRAY', 'sqlite')).toEqual(['openid', 'profile'])
+  })
+
+  it('reads a SQLite flag as a boolean', () => {
+    expect(toPostgres(0, 'boolean', 'sqlite')).toBe(false)
+  })
+
+  it('refuses a SQLite date in seconds', () => {
+    expect(() => toPostgres(1_790_000_000, 'timestamp with time zone', 'sqlite')).toThrow('Cannot store')
+  })
+})
+
+describe('copyText', () => {
+  it('escapes tabs and newlines in text', () => {
+    expect(copyText('a\tb\nc\\d', 'text')).toBe('a\\tb\\nc\\\\d')
+  })
+
+  it('quotes array items that hold quotes and commas', () => {
+    expect(copyText(['a,"b"'], 'ARRAY')).toBe('{"a,\\\\"b\\\\""}')
+  })
+})

@@ -25,16 +25,4 @@ jobs:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      # `scripts/releasedServer.test.ts` runs the released server against this module. A merge without a changeset
-      # deploys without a tag, so production's own revision header names the released server. Retries outlast a deploy's swap.
-      - name: Check out the revision production runs
-        run: |
-          live="$(curl --silent --show-error --fail --retry 20 --retry-delay 15 --max-time 30 --head https://praetorium.gg/api/health | tr -d '\r' | sed -n 's/^x-praetorium-revision: //Ip')"
-          git worktree add --detach "$RUNNER_TEMP/released" "${live:?production sent no revision}"
-      # The test borrows these packages unless the released server pinned different ones, which it installs itself.
-      - name: Install the released server's packages when they differ
-        working-directory: ${{ runner.temp }}/released
-        run: cmp --silent pnpm-lock.yaml "$GITHUB_WORKSPACE/pnpm-lock.yaml" || pnpm install --frozen-lockfile
       - run: pnpm test:unit
-        env:
-          RELEASED_CHECKOUT: ${{ runner.temp }}/released

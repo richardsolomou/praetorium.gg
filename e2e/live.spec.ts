@@ -82,7 +82,7 @@ test('a dropped live connection reconnects without a new ticket and keeps the ba
   const bobContext = await browser.newContext()
   // Sockets the page holds open, so the test can drop them as a network failure would.
   const live = new Map<WebSocketRoute, WebSocketRoute>()
-  await bobContext.routeWebSocket(/\/v1\/database\/[^/]+\/subscribe/, (route) => {
+  await bobContext.routeWebSocket(/\/connection\/websocket/, (route) => {
     const server = route.connectToServer()
     live.set(route, server)
     route.onClose((code, reason) => {
@@ -97,7 +97,7 @@ test('a dropped live connection reconnects without a new ticket and keeps the ba
   const bob = await bobContext.newPage()
   let tickets = 0
   bob.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/spacetime/token') tickets += 1
+    if (new URL(request.url()).pathname === '/api/realtime/token') tickets += 1
   })
   await twoPlayerBattle(alice, bob)
   await takeTheTurn(alice)

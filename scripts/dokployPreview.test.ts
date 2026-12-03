@@ -1,12 +1,33 @@
 import type { DokployClient } from 'ras-stack/preview/dokploy'
 import { expect, it } from 'vitest'
-import { makeRoomForPreview, prepareApplication, previewDatabase, previewImageRevision } from './dokployPreview'
+import {
+  makeRoomForPreview,
+  prepareApplication,
+  previewDatabase,
+  previewDatabaseStatements,
+  previewImageRevision,
+  previewNumbers,
+} from './dokployPreview'
 
 const revision = 'a'.repeat(40)
 const digest = 'b'.repeat(64)
 
-it('uses the pull request database name', () => {
-  expect(previewDatabase('624')).toBe('praetorium-pr-624')
+it('names the pull request database as Postgres takes it unquoted', () => {
+  expect(previewDatabase('624')).toBe('praetorium_pr_624')
+})
+
+it('refuses a password that could end the role statement', () => {
+  expect(() => previewDatabaseStatements('624', "x'; DROP DATABASE praetorium_staging; --")).toThrow('Invalid preview database password')
+})
+
+it('finds the pull requests that own a preview or its Centrifugo', () => {
+  const names = ['praetorium-pr-3', 'praetorium-pr-4-centrifugo', 'praetoriumgg-web', 'praetorium-pr-5-other']
+  expect([
+    ...previewNumbers(
+      names.map((name) => ({ name })),
+      'praetorium',
+    ),
+  ]).toEqual(['3', '4'])
 })
 
 it('accepts only the requested PR and a digest-pinned revision', () => {

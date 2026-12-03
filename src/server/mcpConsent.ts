@@ -7,7 +7,7 @@ import { consentDestination } from './consentDestination'
 import { app } from './app'
 import { currentUser } from './playerSession'
 import { rpc } from './rpc'
-import type { createSqliteAuth } from './sqliteAuth'
+import type { createAuth } from './auth'
 
 export const mcpConsentDetails = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
@@ -41,7 +41,7 @@ export const mcpConsentDetails = createServerFn({ method: 'GET' }).handler(() =>
 )
 
 /** A client deleted or disabled after it started authorizing is a refusal the player can act on, not a fault. */
-export async function consentClientName(auth: ReturnType<typeof createSqliteAuth>, clientId: string, headers: Headers) {
+export async function consentClientName(auth: ReturnType<typeof createAuth>, clientId: string, headers: Headers) {
   try {
     const client = await auth.api.getOAuthClientPublic({ query: { client_id: clientId }, headers })
     return client.client_name || client.client_id

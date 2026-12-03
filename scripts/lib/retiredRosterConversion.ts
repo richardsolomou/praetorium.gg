@@ -10,7 +10,8 @@ import { ROSTER_CONVERSIONS_MAX, type RosterConversionRecord, rosterConversionsS
 import { picksAfterSetupChange } from '../../src/core/rosterSetup'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
-import { callSpacetime, type SpacetimeConnection } from '../../src/server/spacetime'
+import type { AppDatabase } from '../../src/db/database'
+import { callProduct } from '../../src/server/product/dispatch'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
 import { rosterDetachments } from '../../src/shared/rosterDetachments'
@@ -314,11 +315,12 @@ export type RosterConversions = z.input<typeof rosterConversionsSchema>
 const sentSchema = z.object({ converted: z.number().int().min(0), skipped: z.number().int().min(0) })
 
 /** Writes converted lists as the operator, 20 a transaction; a list saved since it was read is skipped and stays as it is. */
-export async function sendRosterConversions(connection: SpacetimeConnection, conversions: RosterConversions) {
+export async function sendRosterConversions(database: AppDatabase, conversions: RosterConversions) {
   const totals = { converted: 0, skipped: 0 }
   for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
     const rows = rosterConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
-    const response = await callSpacetime(connection, 'convert_retired_rosters', [JSON.stringify(rows)], 60_000)
+    // A one-off operator run: open tabs pick the converted lists up on their next read rather than live.
+    const response = await callProduct(database, () => {}, 'convert_retired_rosters', [JSON.stringify(rows)])
     const sent = sentSchema.parse(JSON.parse(z.string().parse(await response.json())))
     totals.converted += sent.converted
     totals.skipped += sent.skipped

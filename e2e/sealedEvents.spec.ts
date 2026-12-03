@@ -26,7 +26,6 @@ import {
   productOperator,
   productSql,
   userIdFor,
-  withAuthSql,
   userIdNamed,
   lastPathSegment,
   battleIdFor,
@@ -433,16 +432,14 @@ async function seedRosters(playerName: string, values: { name: string; limit: nu
 }
 
 async function givePlayersTheSameName(existingName: string, playerName: string) {
-  return withAuthSql((database) => {
-    const existing = database.prepare('SELECT id FROM user WHERE name = ? LIMIT 1').get(existingName) as { id: string } | undefined
-    const player = database.prepare('SELECT id FROM user WHERE name = ? LIMIT 1').get(playerName) as { id: string } | undefined
-    if (!existing || !player) throw new Error('The duplicate-name test players are missing.')
-    database.prepare('UPDATE user SET name = ? WHERE id = ?').run(existingName, player.id)
-    return {
-      existingLabel: `${existingName} · ${existing.id.slice(0, 8)}`,
-      playerLabel: `${existingName} · ${player.id.slice(0, 8)}`,
-    }
-  })
+  const [existing] = await productSql<{ id: string }>`SELECT id FROM "user" WHERE name = ${existingName} LIMIT 1`
+  const [player] = await productSql<{ id: string }>`SELECT id FROM "user" WHERE name = ${playerName} LIMIT 1`
+  if (!existing || !player) throw new Error('The duplicate-name test players are missing.')
+  await productSql`UPDATE "user" SET name = ${existingName} WHERE id = ${player.id}`
+  return {
+    existingLabel: `${existingName} · ${existing.id.slice(0, 8)}`,
+    playerLabel: `${existingName} · ${player.id.slice(0, 8)}`,
+  }
 }
 
 /** The cards each 2v1 fixture list brings: the allies chose different ones, and only the first ally's detachment offers Priority Assets. */

@@ -6,7 +6,7 @@ import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../c
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
 import type { RosterSource, RosterVisibility } from '../../core/savedRoster'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { picksSchema } from '../../contracts/schemas'
 import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waivedRulesFrom } from '../rosterPersistence'
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'

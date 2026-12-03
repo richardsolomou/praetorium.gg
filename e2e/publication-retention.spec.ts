@@ -16,7 +16,7 @@ import {
   chooseLibraryAction,
   scoreboard,
 } from './account'
-import { battleCommands, productOperator, productSql, savedWork, withAuthSql, userIdNamed, lastPathSegment, battleIdFor } from './storage'
+import { battleCommands, productOperator, productSql, savedWork, userIdNamed, lastPathSegment, battleIdFor } from './storage'
 import { screenshot } from './screenshots'
 
 test.setTimeout(300_000)
@@ -299,7 +299,7 @@ test('self-account deletion removes populated shared history and sealed entries 
     await dialog.getByRole('button', { name: 'Permanently delete account', exact: true }).click()
     await owner.waitForURL('/')
     await expect(owner.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
-    expect(await withAuthSql((database) => database.prepare('SELECT id FROM user WHERE id = ?').all(ownerId))).toEqual([])
+    expect(await productSql`SELECT id FROM "user" WHERE id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT id FROM rosters WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT entry_id FROM collection WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT entry_id FROM favourite_datasheets WHERE user_id = ${ownerId}`).toEqual([])

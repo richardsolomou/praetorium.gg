@@ -4,10 +4,10 @@ import type { Command } from '../src/core/battle'
 import { hash, randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { spacetimeDatabaseUrl } from '../src/server/spacetime.ts'
-import { SpacetimeOperator } from '../src/server/spacetimeOperator'
-import { port, root, spacetimePort } from './stackEnv'
+import { connect, type AppDatabase } from '../src/db/database'
+import { realtimePublisher } from '../src/server/realtime'
+import { ProductOperator } from '../src/server/productOperator'
+import { root } from './stackEnv'
 
 export async function savedWork(page: Page) {
   return page.evaluate(
@@ -42,32 +42,35 @@ export async function expectWorkSynced(
   await expect.poll(async () => (await work(page))?.operations.length, { timeout }).toBe(0)
 }
 
-type Value = string | number | boolean | null
-type SqlResult = {
-  schema: { elements: { name: { some?: string } }[] }
-  rows: unknown[][]
-}
+type Value = string | number | boolean | Date | null
 
-async function productCredentials() {
-  return JSON.parse(await readFile(path.join(root, 'credentials.json'), 'utf8')) as {
-    owner: { token: string }
-    operator: { token: string }
+/** The variables `scripts/localDev.ts` gave the stack in `directory` for its database and realtime server. */
+const stackServices = async (directory: string) =>
+  JSON.parse(await readFile(path.join(directory, 'services.json'), 'utf8')) as NodeJS.ProcessEnv
+
+const databases = new Map<string, Promise<AppDatabase>>()
+
+function stackDatabase(directory = root) {
+  let database = databases.get(directory)
+  if (!database) {
+    database = stackServices(directory).then((services) => connect(services.DATABASE_URL!))
+    databases.set(directory, database)
   }
+  return database
 }
 
-export async function productOperator() {
-  const credentials = await productCredentials()
-  return new SpacetimeOperator(`http://127.0.0.1:${spacetimePort}`, `praetorium-local-${port}`, credentials.operator.token)
+export async function productOperator(directory = root) {
+  return new ProductOperator(await stackDatabase(directory), realtimePublisher(await stackServices(directory)))
 }
 
-export async function withAuthSql<T>(work: (database: DatabaseSync) => T, directory = root): Promise<T> {
-  const database = new DatabaseSync(path.join(directory, 'auth.sqlite'), { timeout: 5_000 })
-  try {
-    return work(database)
-  } finally {
-    database.close()
-  }
-}
+/** A tagged query on the stack in `directory`, auth and product tables alike, with each value sent as a parameter. */
+export const sqlIn =
+  (directory: string) =>
+  async <T extends Record<string, unknown> = Record<string, unknown>>(parts: TemplateStringsArray, ...values: Value[]): Promise<T[]> => [
+    ...(await (await stackDatabase(directory)).$client<T[]>(parts, ...values)),
+  ]
+
+export const productSql = sqlIn(root)
 
 /**
  * The answer a provider sign-in leaves for the native shell, written as the server writes it: the newest session of
@@ -76,22 +79,11 @@ export async function withAuthSql<T>(work: (database: DatabaseSync) => T, direct
 export async function nativeSignInProof(userId: string, asked: { challenge: string; next: string; provider: string }, directory = root) {
   const id = randomBytes(24).toString('base64url')
   const token = randomBytes(32).toString('base64url')
-  await withAuthSql((database) => {
-    const session = database.prepare('SELECT token FROM session WHERE userId = ? ORDER BY createdAt DESC').get(userId) as
-      | { token: string }
-      | undefined
-    if (!session) throw new Error('The fixture account has no session to hand to the shell.')
-    database
-      .prepare('INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(
-        randomUUID(),
-        `native-auth:${id}:${hash('sha256', token, 'base64url')}`,
-        JSON.stringify({ action: 'sign-in', ...asked, sessionToken: session.token, userId }),
-        Date.now() + 180_000,
-        Date.now(),
-        Date.now(),
-      )
-  }, directory)
+  const sql = sqlIn(directory)
+  const [session] = await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${userId} ORDER BY "createdAt" DESC LIMIT 1`
+  if (!session) throw new Error('The fixture account has no session to hand to the shell.')
+  const now = new Date()
+  await sql`INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${`native-auth:${id}:${hash('sha256', token, 'base64url')}`}, ${JSON.stringify({ action: 'sign-in', ...asked, sessionToken: session.token, userId })}, ${new Date(now.getTime() + 180_000)}, ${now}, ${now})`
   return { id, token }
 }
 
@@ -99,15 +91,12 @@ export async function nativeSignInProof(userId: string, asked: { challenge: stri
 export const lastPathSegment = (url: string | URL) => new URL(url).pathname.split('/').at(-1)!
 
 export async function userIdFor(email: string, directory = root) {
-  const user = await withAuthSql(
-    (database) => database.prepare('SELECT id FROM user WHERE email = ?').get(email) as { id: string } | undefined,
-    directory,
-  )
+  const [user] = await sqlIn(directory)<{ id: string }>`SELECT id FROM "user" WHERE email = ${email}`
   if (!user) throw new Error(`No account exists for ${email}.`)
   return user.id
 }
 
-type RosterInput = Parameters<SpacetimeOperator['saveRoster']>[0]
+type RosterInput = Parameters<ProductOperator['saveRoster']>[0]
 
 /** Saves a private, editable roster straight into the account behind `email`. */
 export async function seedRoster(
@@ -133,41 +122,9 @@ export async function seedRoster(
 }
 
 export async function userIdNamed(name: string, directory = root) {
-  const user = await withAuthSql(
-    (database) => database.prepare('SELECT id FROM user WHERE name = ?').get(name) as { id: string } | undefined,
-    directory,
-  )
+  const [user] = await sqlIn(directory)<{ id: string }>`SELECT id FROM "user" WHERE name = ${name}`
   if (!user) throw new Error(`No account is named ${name}.`)
   return user.id
-}
-
-function literal(value: Value): string {
-  if (value === null) return 'NULL'
-  if (typeof value === 'string') return `'${value.replaceAll("'", "''")}'`
-  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
-  if (!Number.isFinite(value)) throw new Error('Invalid product SQL value')
-  return String(value)
-}
-
-export async function productSql<T extends Record<string, unknown> = Record<string, unknown>>(
-  parts: TemplateStringsArray,
-  ...values: Value[]
-): Promise<T[]> {
-  const query = parts.reduce((text, part, index) => text + (index ? literal(values[index - 1]) : '') + part, '')
-  const credentials = await productCredentials()
-  const endpoint = spacetimeDatabaseUrl({ url: `http://127.0.0.1:${spacetimePort}`, database: `praetorium-local-${port}` }, '/sql')
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${credentials.owner.token}`, 'content-type': 'text/plain' },
-    body: query,
-    signal: AbortSignal.timeout(15_000),
-  })
-  if (!response.ok) throw new Error(`Local SpacetimeDB SQL failed with HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
-  const results = (await response.json()) as SqlResult[]
-  if (!Array.isArray(results) || results.length !== 1) throw new Error('Invalid local SpacetimeDB SQL result')
-  const columns = results[0].schema.elements.map((entry) => entry.name.some)
-  if (columns.some((name) => !name)) throw new Error('Local SpacetimeDB SQL query needs named columns')
-  return results[0].rows.map((row) => Object.fromEntries(columns.map((name, index) => [name, row[index]])))
 }
 
 export async function battleIdFor(token: string) {
@@ -203,7 +160,7 @@ export async function appendCommand(battleId: string, by: string, body: object) 
       await productSql`INSERT INTO commands (key, battle_id, seq, user_id, at, body) VALUES (${JSON.stringify([battleId, seq])}, ${battleId}, ${seq}, ${by}, ${Date.now() + seq}, ${JSON.stringify(body)})`
       return
     } catch (error) {
-      if (attempt >= 5 || !String(error).includes('Unique constraint violation')) throw error
+      if (attempt >= 5 || !String(error).includes('duplicate key value')) throw error
     }
   }
 }

@@ -15,14 +15,14 @@
         "src/db/authSchema.ts": "src/db/authSchema.ts",
         "src/routes/api/auth.$.ts": "src/routes/api/auth.$.ts",
         "src/server/auth.test.ts": null,
-        "src/server/auth.ts": "src/server/sqliteAuth.ts",
+        "src/server/auth.ts": "src/server/auth.ts",
         "src/server/random.test.ts": "src/server/random.test.ts",
         "src/server/random.ts": "src/server/random.ts",
         "src/server/session.ts": "src/server/playerSession.ts"
       },
       "notes": [
         "The secret stays in `AUTH_SECRET`, passed to Better Auth explicitly, instead of `BETTER_AUTH_SECRET`: production, the hourly auth backups (`auth-secret` in each archive), the restore runbook, previews, and the local stack all use that name, and the public page load limit verifies session cookies with it, so renaming it would sign everyone out unless every one of those moved in the same deploy. A production build refuses to start without it, as the recipe's check does.",
-        "src/server/sqliteAuth.ts is the application's Better Auth configuration: email and password with a 10-character minimum and auto sign-in, Apple, Google, Discord and GitHub with verified social account linking across emails and operator-assigned administrators, an email verification link that counts only in a browser signed in to its account, a password reset that verifies an unverified account and removes its other sign-in methods, two-factor, connected apps, calendar link and notified devices, the provider-token endpoints disabled, the admin, one-time token, native auth token, two-factor, JWT (the SpacetimeDB identity issuer), MCP, OAuth provider and CIMD plugins, avatar re-hosting, deletion hooks, and analytics callbacks; the recipe's session, rate limit, account, and email-and-password values are written in.",
+        "src/server/auth.ts is the application's Better Auth configuration: email and password with a 10-character minimum and auto sign-in, Apple, Google, Discord and GitHub with verified social account linking across emails and operator-assigned administrators, an email verification link that counts only in a browser signed in to its account, a password reset that verifies an unverified account and removes its other sign-in methods, two-factor, connected apps, calendar link and notified devices, the provider-token endpoints disabled, the admin, one-time token, native auth token, two-factor, JWT (signing keys for the OAuth provider), MCP, OAuth provider and CIMD plugins, avatar re-hosting, deletion hooks, and analytics callbacks; the recipe's session, rate limit, account, and email-and-password values are written in.",
         "`AUTH_RATE_LIMIT=off` turns rate limits off for browser-test stacks.",
         "Better Auth reads the client IP from `cf-connecting-ip` and then `x-forwarded-for`, because production only accepts traffic from Cloudflare (docs/deployment.md).",
         "No `tanstackStartCookies()`: the application's server functions forward Better Auth's cookies themselves.",
@@ -32,7 +32,7 @@
         "src/db/authSchema.ts and src/db/oauthSchema.ts are the production schema, with the player fields and deleted-user table, migrated from drizzle-auth/.",
         "src/routes/api/auth.$.ts rewrites preview OIDC requests before handing them to Better Auth.",
         "src/client/authClient.ts adds the plugins' client counterparts.",
-        "The application's own auth tests (sqliteAuth.integration.test.ts and others) replace the recipe's auth.test.ts, which tests the recipe's createAuth.",
+        "The application's own auth tests (auth.integration.test.ts and others) replace the recipe's auth.test.ts, which tests the recipe's createAuth.",
         "`classifyAuthCallbackFailure` also reads `account not linked`, which Better Auth 1.7.14's link-account step still sends, and the earlier `email_doesn't_match` and `email_mismatch` codes that existing links carry, as the v5 helper did.",
         "src/client/useAuthAction.ts reads hydration through `useHydrated()` from src/client/useClientValue.ts and keeps no mounted ref: React 19 ignores a state update after unmount, and only the latest call settles."
       ]
@@ -52,23 +52,6 @@
         "Dependabot groups `better-auth` with `@better-auth/*`, because Better Auth's plugins pin its core version and a lone bump splits the types."
       ]
     },
-    "database-libsql": {
-      "version": 2,
-      "commit": "0184a1e1bc4ababa9b89b4455014ba13be436df2",
-      "files": {
-        "drizzle.config.ts": "drizzle.auth.config.ts",
-        "src/db/database.test.ts": null,
-        "src/db/database.ts": "src/server/localAuthDatabase.ts",
-        "src/server/database.test.ts": null
-      },
-      "notes": [
-        "The database is the auth SQLite file at `AUTH_SQLITE_PATH` (`/data/auth.sqlite` in production), not `$DATA_DIR/app.sqlite`, and keeps that name and location.",
-        "Migrations stay in drizzle-auth/ (drizzle.auth.config.ts, scripts `auth:db:generate` and `auth:db:check`) with their full history, and scripts/nodeAuthSqlite.ts applies them through node:sqlite before the server starts, detecting each by the table or column it adds; production has no `__drizzle_migrations` table, so the recipe's migrator would replay 0000 against existing tables.",
-        "src/server/localAuthDatabase.ts opens the client with `concurrency: 1` and a 5 s busy timeout, and holds the auth and OAuth provider schemas; backups are the hourly Dokploy schedule from scripts/dokployAuthSchedule.ts, not a pre-migration `VACUUM INTO`.",
-        "The recipe's starter schema and migrations, and its tests of the migrator, are left out; sqliteAuth.integration.test.ts and the nodeAuthSqlite tests cover the real database.",
-        "`app().auth` is synchronous, because the file is migrated before the Nitro process starts and Better Auth is created with the client directly."
-      ]
-    },
     "database-postgres": {
       "version": 1,
       "commit": "392542e916a6211f9230352b5faebe6ced38cfdf",
@@ -76,14 +59,15 @@
         "drizzle.config.ts": "drizzle.config.ts",
         "src/db/database.test.ts": "src/db/database.test.ts",
         "src/db/database.ts": "src/db/database.ts",
-        "src/server/database.integration.test.ts": "src/server/database.integration.test.ts",
-        "src/db/schema.ts": "src/db/schema.ts"
+        "src/db/schema.ts": "src/db/schema.ts",
+        "src/server/database.integration.test.ts": "src/server/database.integration.test.ts"
       },
       "notes": [
-        "It sits beside database-libsql while the application moves off SpacetimeDB: Better Auth stays on the SQLite file until the production cutover moves it and the product data into this database, and the cutover removes database-libsql.",
-        "src/db/schema.ts is the product schema, ported column for column from the SpacetimeDB module (spacetimedb/src/productSchema.ts) with its text keys and JSON-as-text columns, so the port reads the same rows; drizzle/ starts from that schema instead of the starter note table.",
-        "Nothing opens the database at startup yet: app(), /api/health and the Dockerfile are wired by the change that adds the Postgres store, because production runs without DATABASE_URL until the cutover and the recipe's wiring would fail its health check.",
-        "src/server/database.integration.test.ts opens its own connection with openDatabase instead of app().database, for the same reason, and writes user_onboarding instead of the starter table.",
+        "src/db/schema.ts is the product schema, ported column for column from the former SpacetimeDB module with its text keys and JSON-as-text columns; drizzle/ holds it together with the auth and OAuth tables (drizzle.config.ts lists all three schema files, and the drift test checks all three).",
+        "app().database is a plain pool, not a promise: scripts/nodeServer.ts migrates with openDatabase before the application starts (and seeds an empty preview), so app() stays synchronous and app().auth needs no await at its call sites; a failed migration stops the server before it reports healthy.",
+        "/api/health keeps one database round trip through the product store, as it did before the move.",
+        "src/db/database.ts imports ./schema.ts with its extension, because the server entry loads it under Node's type stripping.",
+        "src/server/database.integration.test.ts opens its own connection with openDatabase instead of app().database and writes user_onboarding instead of the starter table; other integration suites use src/db/testDatabase.ts for a fresh database each.",
         "CI sets DATABASE_URL on the existing integration job, with a postgres:18.6-alpine service matching production's major version, instead of a separate database job."
       ]
     },
@@ -101,11 +85,11 @@
         "src/server/shutdown.ts": "src/server/shutdown.ts"
       },
       "notes": [
-        "Dockerfile.node builds on Debian bookworm-slim, not Alpine, once on the build platform for every architecture so hashed assets match; it installs the target's production dependencies with `--os`, `--libc` and `--cpu`, swaps in the target's libsql and sharp binaries, builds the SpacetimeDB module with the pinned CLI, and keeps git, the source, and production node_modules in the image for scripts/nodeServer.ts and the catalogue refresh.",
-        "The container runs `node scripts/nodeServer.ts`, which migrates the auth SQLite file, seeds previews, starts the catalogue refresh, spawns the Nitro server on an internal port, waits for /api/health, and proxies the public port, including SpacetimeDB's `/spacetime/` WebSocket; it owns signals and shutdown, so there is no tini and no `start` script.",
+        "Dockerfile.node builds on Debian bookworm-slim, not Alpine, once on the build platform for every architecture so hashed assets match; it installs the target's production dependencies with `--os`, `--libc` and `--cpu`, swaps in the target's sharp binaries, copies drizzle/ for the startup migration, and keeps git, the source, and production node_modules in the image for scripts/nodeServer.ts and the catalogue refresh.",
+        "The container runs `node scripts/nodeServer.ts`, which migrates the database, seeds an empty preview, starts the catalogue refresh, spawns the Nitro server on an internal port, waits for /api/health, and proxies the public port (and, on local stacks, Centrifugo's `/connection/` WebSocket); it owns signals and shutdown, so there is no tini and no `start` script.",
         "src/server/shutdown.ts shuts down telemetry singletons from Nitro's close hook instead of closing an `app()` composition root, and src/server/warmPlugin.ts closes the combat worker pool there.",
-        "dokploy-web.yml replaces deploy.yml: it deploys a released revision through the release workflow, refreshes and publishes live catalogue assets, publishes the SpacetimeDB module, sets the health check, and deploys the image digest with `deploy-dokploy-image`; Dokploy's environment comes from scripts/configureDokployNode.ts. Its jobs hold R2 keys of the `main-only` environment, so staging and production deploy only `main`'s revisions, dispatched from `main`.",
-        "The preview workflows are dokploy-preview-image.yml, dokploy-preview-deploy.yml and dokploy-preview-prune.yml, with scripts/dokployPreview.ts as the custom deploy script (per-preview SpacetimeDB database, seeded accounts, random AUTH_SECRET), at `pr-<number>.praetorium.gg`.",
+        "dokploy-web.yml replaces deploy.yml: it deploys a released revision through the release workflow, refreshes and publishes live catalogue assets, sets the health check, and deploys the image digest with `deploy-dokploy-image`; Dokploy's environment comes from scripts/configureDokployNode.ts. Its jobs hold R2 keys of the `main-only` environment, so staging and production deploy only `main`'s revisions, dispatched from `main`.",
+        "The preview workflows are dokploy-preview-image.yml, dokploy-preview-deploy.yml and dokploy-preview-prune.yml, with scripts/dokployPreview.ts as the custom deploy script (per-preview Postgres database and Centrifugo app, seeded accounts, random AUTH_SECRET), at `pr-<number>.praetorium.gg`.",
         "Docker images build for linux/arm64 under QEMU from Dockerfile.node, whose BuildKit secret is `posthog_api_key`.",
         "No HEALTHCHECK in the image: dokploy-web.yml applies the Swarm health check before each deploy, tolerating about three minutes of missed probes for the single replica (docs/deployment.md).",
         "Previews build only when a maintainer adds the `preview` label, not on every push; the build removes the label for this repository's branches so adding it again redeploys, and only fork previews wait in the `pr-preview` environment."
@@ -153,7 +137,7 @@
         "The telemetry instance lives in src/server/serverTelemetry.ts as a `globalSingleton`, not in `app()`, because rpc, request middleware, background jobs, and the push senders report before or outside the composition root; it is created from an empty environment outside production, so local and test runs send nothing.",
         "src/server/shutdown.ts (a Nitro close hook) shuts down every singleton with a `shutdown`, the server telemetry and the MCP analytics client, with a 2 s deadline that fits the 3 s scripts/nodeServer.ts gives the Nitro process after its own drain.",
         "rpc.ts looks up the signed-in user only on a reporting instance and passes it to `observeServerFunction`; `inTurn` reports streamed per-item failures the same way.",
-        "`posthog.capture` is synchronous, so callers no longer await captures; telemetry callbacks in sqliteAuth.ts and photoScreening.ts are typed as returning nothing.",
+        "`posthog.capture` is synchronous, so callers no longer await captures; telemetry callbacks in auth.ts and photoScreening.ts are typed as returning nothing.",
         "src/server/push.ts and src/server/webPush.ts moved from src/adapters/ because they report through server telemetry, which the layer rules keep adapters from importing.",
         "A server exception without a known person gets posthog-node's random distinct id instead of the shared `server` person the v5 helper used."
       ]
@@ -189,32 +173,35 @@
         "src/server/posthogProxy.ts does not copy `cf-connecting-ip` into `x-forwarded-for`: scripts/nodeServer.ts `forwardVisitor` already sets it for every request. The proxy bounds telemetry batches to four MiB before forwarding them."
       ]
     },
-    "spacetimedb": {
+    "realtime": {
       "version": 3,
-      "commit": "9c8c374857be9d85d59097ae2d538026e45225ec",
+      "commit": "392542e916a6211f9230352b5faebe6ced38cfdf",
       "files": {
-        ".github/actions/setup-spacetime/action.yml": ".github/actions/setup-spacetime/action.yml",
-        ".github/workflows/spacetime.yml": null,
-        "scripts/publishSpacetimeModule.test.ts": "scripts/publishProductModule.test.ts",
-        "scripts/publishSpacetimeModule.ts": "scripts/publishProductModule.ts",
-        "spacetimedb/package.json": "spacetimedb/package.json",
-        "spacetimedb/src/index.test.ts": "spacetimedb/src/module.test.ts",
-        "spacetimedb/tsconfig.json": "spacetimedb/tsconfig.json",
-        "src/client/spacetime.test.ts": null,
-        "src/client/spacetime.tsx": null,
-        "src/server/spacetime.test.ts": "src/server/spacetime.test.ts",
-        "src/server/spacetime.ts": "src/server/spacetime.ts",
-        "src/server/spacetimeOrigin.test.ts": null,
-        "src/server/spacetimeOrigin.ts": null
+        "centrifugo.json": null,
+        "scripts/realtime.test.ts": null,
+        "scripts/realtime.ts": "scripts/realtime.ts",
+        "src/client/realtime.test.ts": null,
+        "src/client/realtime.ts": "src/client/realtime.ts",
+        "src/client/useRealtime.test.tsx": null,
+        "src/client/useRealtime.tsx": null,
+        "src/routes/api/realtime.token.ts": "src/routes/api/realtime.token.ts",
+        "src/server/realtime.test.ts": "src/server/realtime.test.ts",
+        "src/server/realtime.ts": "src/server/realtime.ts",
+        "src/server/realtimePublisher.test.ts": "src/server/realtimePublisher.test.ts",
+        "src/server/realtimePublisher.ts": "src/server/realtimePublisher.ts"
       },
       "notes": [
-        "spacetimedb/ stays a pnpm workspace package (`praetorium-spacetimedb`) with its own pinned `spacetimedb` and TypeScript, type-checked by `pnpm --dir spacetimedb typecheck`; its version moves with the root package's in the same commit.",
-        "The module is the product's: rosters, battles, groups and tournaments, notifications and standings, with JWT admission in spacetimedb/src/admission.ts (Better Auth as the identity issuer, `AUTH_ISSUER`, `AUTH_AUDIENCE` and `OPERATOR_IDENTITY` stored in the module environment), tested in module.test.ts.",
-        "Databases are `praetorium-production` and `praetorium-staging`, previews `praetorium-pr-<number>`; scripts/publishProductModule.ts publishes with the owner token and Cloudflare Access headers, always accepting client-breaking automatic migrations, from dokploy-web.yml before the image changes.",
-        "The browser does not use the recipe's `SpacetimeProvider`: src/client/spacetimeLive.ts keeps its own connection, served settings and a short-lived Better Auth token from /api/spacetime/token, and scripts/nodeServer.ts proxies `/spacetime/` on the application's origin, so the policy needs no SpacetimeDB origin; `'unsafe-eval'` is added at runtime by src/server/cspPlugin.ts.",
-        "Bindings are formatted with oxfmt after generation (`pnpm spacetime:generate`), and ci-static.yml checks them with the same format command; there is no spacetime.yml, because ci-static.yml checks bindings and dokploy-web.yml publishes.",
-        "The CLI pin also lives in Dockerfile.node, which builds the module with the pinned release for both architectures.",
-        "src/server/spacetime.ts imports `loopback` from `./origins.ts`, with the extension so publish scripts can load it under Node type stripping."
+        "Centrifugo runs as its own Dokploy service (`praetoriumgg-centrifugo-prod`, the official `centrifugo/centrifugo` image pinned by digest in scripts/realtime.ts, memory engine, one replica), not beside the app in its container, so web deploys never drop live connections; the web service reaches its API at `REALTIME_API_URL`.",
+        "Traefik routes `/connection/*` on the app's own domain to that service, so the app image has no Caddy, supervisor, runtime-binaries stage or `container` command, and scripts/realtime.ts keeps only `dev` and the Centrifugo environment; local stacks forward `/connection/` through scripts/nodeServer.ts (`CENTRIFUGO_ORIGIN`) or Vite.",
+        "Centrifugo is configured entirely by environment variables (`centrifugoEnvironment` in scripts/realtime.ts, namespaces as `CENTRIFUGO_CHANNEL_NAMESPACES` JSON) instead of centrifugo.json, because a Dokploy image service has no config file to mount.",
+        "`REALTIME_SECRET` and `REALTIME_API_URL` are both required and there is no generated or development fallback secret: without them the publisher and disconnects are no-ops and the token route answers 404, which the client treats as a refusal and polls, so tests and scripts need no Centrifugo.",
+        "Every namespace (`user`, `admin`, `public`, `battle`) keeps one publication for five minutes with `force_recovery_mode: \"cache\"`, because publications only say what to refetch; on `unrecovered` the client refetches every family it watches.",
+        "Publications come from the product runtime's committed `Signals` (`realtimePublisher`), not `app().realtime.publish`: `user:<id>` `{scopes}`, `admin:users`, `public:signals` `{scope}`, `public:discover` and `battle:<id>` `{changes}`; payloads that differ between publications pass `coalesce: false` so a newer one never drops an older one's scopes.",
+        "Guests connect too: the token route issues a token with an empty `sub` and the two `public:` channels, and only signed-in players get `user:<id>` (and administrators `admin:users`).",
+        "The `battle:` namespace is the only browser-chosen channel. The client posts `{ battle: <link token> }` rather than a channel, since it knows only the link, and the route answers with the channel and a subscription token once `service.userBattleId` finds the viewer seated, replacing realtimeChannels.ts's `canSubscribe`; spectators and referees are refused and poll.",
+        "src/server/realtime.ts exports functions of the environment (`realtimePublisher`, `realtimeDisconnect`, `realtimeTicket`) instead of `createRealtime`, since the publisher is handed to the product runtime and the token route builds its viewer from the session itself; the publisher is not drained at shutdown, and a lost publication is caught by the next one or a reconnect refetch.",
+        "Ending a session, deleting an account or changing a role calls Centrifugo's `disconnect` API for the player with code 3014, which centrifuge-js answers by reconnecting with a fresh token, so the token route rechecks access at once instead of within five minutes.",
+        "One shared client per page (`holdRealtimeClient` in src/client/realtime.ts) serves the shell's product signals and an open battle, instead of useRealtime.tsx's provider, because the battle hooks sit outside any common provider; src/client/liveUpdates.ts holds the hooks."
       ]
     },
     "start-app": {
@@ -245,7 +232,7 @@
         "vite.config.ts": "vite.config.ts"
       },
       "notes": [
-        "src/server/app.ts is the application's own composition root, a `globalSingleton` (src/lib/globalSingleton.ts) holding the catalogue loaders, SpacetimeDB operator, auth, and background jobs; it has no AsyncDisposableStack or closeApp, because scripts/nodeServer.ts owns process shutdown and the combat worker pool closes from src/server/warmPlugin.ts.",
+        "src/server/app.ts is the application's own composition root, a `globalSingleton` (src/lib/globalSingleton.ts) holding the catalogue loaders, product operator, auth, and background jobs; it has no AsyncDisposableStack or closeApp, because scripts/nodeServer.ts owns process shutdown and the combat worker pool closes from src/server/warmPlugin.ts.",
         "src/lib/globalSingleton.ts keys values by name under one registered symbol, because Nitro plugins are bundled apart from the request bundle and must share the combat worker pool with it.",
         "The root route keeps the document in AppShell as its `component`, since the shell renders two different documents (the stream overlay and the app frame) around its providers; the chunk recovery script is in head() and the update notice in the app frame's body.",
         "The router keeps the application's own context (`origin` for absolute metadata), stale-build reload, route error recovery, view transitions, and error and not-found components.",
@@ -253,15 +240,15 @@
         "src/start.ts runs request timing first, then the recipe's middleware, then the crawler log, shared page cache, and public page load limits, and last the chunk import map, which src/server/chunkImportMap.ts writes straight after `<head>` because React hoists modulepreload links above anything the shell renders; function middleware adds the pending-write marker, and `serverFns.fetch` keeps the network error handling.",
         "`referrer-policy` stays `no-referrer`, the application's privacy choice, instead of `strict-origin-when-cross-origin`.",
         "vite.config.ts turns on `build.chunkImportMap` for the client environment so a release renames only the chunks whose code changed; scripts/lib/chunkImportMapPlugin.ts hands the map to the server bundle, and the offline app rebundle resolves chunks through it.",
-        "src/server/contentSecurityPolicy.ts adds the faction icon CDN and PostHog media hosts to img-src, the rules text host to connect-src, and `worker-src 'self' blob:` for combat workers; src/server/cspPlugin.ts (a Nitro response hook) still widens img-src with the deployment's public asset origin and adds `'unsafe-eval'` when SpacetimeDB is configured, since both are runtime settings.",
+        "src/server/contentSecurityPolicy.ts adds the faction icon CDN and PostHog media hosts to img-src, the rules text host to connect-src, and `worker-src 'self' blob:` for combat workers; src/server/cspPlugin.ts (a Nitro response hook) still widens img-src with the deployment's public asset origin since that is a runtime setting.",
         "Static files Nitro serves no longer carry the security headers the Nitro `/**` route rule added; they still get their Cache-Control rules there.",
         "src/server/rpc.ts wraps the recipe's `run` in the application's PostHog observer and reports failures through it; `inTurn` streams per-item results with the same reporting and accepts callers without a TanStack request context for MCP history imports.",
-        "/api/health waits for the catalogue warm-up and checks the auth database and SpacetimeDB through `app().health()`, reporting only that check's failures as `database_unavailable`, and adds `x-praetorium-revision`, which preview and release checks read.",
+        "/api/health waits for the catalogue warm-up and checks Postgres through `app().health()`, reporting only that check's failures as `database_unavailable`, and adds `x-praetorium-revision`, which preview and release checks read.",
         "src/server/requestOrigin.ts keeps `siteOrigin`, the isomorphic origin for page metadata, on top of `publicOrigin`.",
         "Forwarded headers count only with `TRUST_PROXY=true`, where the application trusted them always; every deployment, preview, and local stack sets `APP_URL`, which `acceptedOrigins` and `publicOrigin` use instead.",
         "`react` and `react-dom` stay at the exact version `mobile/package.json` pins, so the workspace installs one React for the web and the native shell, even when the recipe is tested with a newer patch.",
         "The server function CSRF check skips GET reads: with `referrer-policy: no-referrer`, a same-origin read from a client without `Sec-Fetch-Site` (the Android WebView on http, Safari before 16.4) carries no origin information, and a cross-site read cannot be read back.",
-        "src/server/origins.ts also exports `loopback`, which middleware.ts and spacetime.ts import, and parses origins with `URL.parse`.",
+        "src/server/origins.ts also exports `loopback`, which middleware.ts and consentDestination.ts import, and parses origins with `URL.parse`.",
         "src/server/rpc.ts shares one `reportedFailure` between `run` and `inTurn`.",
         "src/start.ts imports `publicRead` from src/server/crawlerRequests.ts."
       ]
@@ -283,13 +270,13 @@
         "AGENTS.md is a symlink to CLAUDE.md, so the recipe paragraph sits in CLAUDE.md beside the application's own agent guide.",
         "Packages stay at the versions the v5 managed install had locked (vitest 5, oxlint 1.87, oxfmt 0.72, typescript 7.0.2, vite 8.3.4) and exact, so the migration changes no tool behaviour; Dependabot moves them.",
         "packageManager stays pnpm 12.13.0, which the application, its dev container, and CI already use.",
-        "`check` keeps the application's extra gates (docs lint, vocabulary, changesets, auth migrations, catalogue pins, Python tests), and `typecheck` also checks the mobile and spacetimedb workspace packages.",
+        "`check` keeps the application's extra gates (docs lint, vocabulary, changesets, migration drift, catalogue pins, Python tests), and `typecheck` also checks the mobile workspace package.",
         "`lint` adds `--report-unused-disable-directives-severity=error`, which the application already enforced.",
         "`changesets:check` runs scripts/checkChangesets.ts, the frontmatter and package-name check `ras changesets check` did, because the application releases with Changesets.",
         "tsconfig.json keeps the application's include list, `@/*` path, and `noUncheckedIndexedAccess`; e2e/ is type-checked by Playwright's own transform, as before.",
         ".oxlintrc.json also extends the domain preset and keeps the application's core and component layer rules.",
-        "vitest.config.ts is the application's: the forks pool, the `@` alias, mobile and spacetimedb tests, and separate unit and integration configs.",
-        "pnpm-workspace.yaml is a workspace of the application, mobile/, and spacetimedb/, and keeps its own allowBuilds and packageExtensions."
+        "vitest.config.ts is the application's: the forks pool, the `@` alias, mobile tests, and separate unit and integration configs.",
+        "pnpm-workspace.yaml is a workspace of the application and mobile/, and keeps its own allowBuilds and packageExtensions."
       ]
     }
   }

@@ -19,7 +19,7 @@ import { battleFactionOf, battleSummary, type BattleFaction } from '../../shared
 import { matchupMission } from '../../shared/battleRules'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import type { BattleMissionRules, BattleReadRules } from '../../shared/rules'
-import type { BattleCard, RepositoryPort } from '../spacetimeRepository'
+import type { BattleCard, RepositoryPort } from '../productRepository'
 import type { BattleFeedService } from './battleFeedService'
 
 /** How many of a player's battles a profile folds, how many it lists, and its lists. */

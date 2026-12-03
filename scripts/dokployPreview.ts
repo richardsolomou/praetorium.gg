@@ -1,8 +1,5 @@
 import { execFile as execFileCallback } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
 import { promisify } from 'node:util'
 import {
   DokployClient,
@@ -12,27 +9,18 @@ import {
   pullRequestNumber,
 } from 'ras-stack/preview/dokploy'
 import { CI_OUTPUTS_BASE_URL } from '../src/server/r2Client.ts'
-import { callSpacetime, deleteSpacetimeDatabase, publishSpacetimeModule, type SpacetimeConnection } from '../src/server/spacetime.ts'
-import { moduleEnvironment } from './lib/spacetimeEnvironment.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { isSpacetimeInternalHost } from './lib/spacetimeInternalHost.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { waitForWebRevision } from './lib/webReadiness.ts'
+import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from './realtime.ts'
 
 const execFile = promisify(execFileCallback)
 // The catalogue bucket's read-only key, so a preview starts from the snapshot CI tested instead of building one from sources.
 const snapshotKey = ['SNAPSHOT_R2_ACCOUNT_ID', 'SNAPSHOT_R2_ACCESS_KEY_ID', 'SNAPSHOT_R2_SECRET_ACCESS_KEY']
-const allowedSecrets = [
-  'SPACETIME_URL',
-  'SPACETIME_ADMIN_TOKEN',
-  'SPACETIME_ACCESS_CLIENT_ID',
-  'SPACETIME_ACCESS_CLIENT_SECRET',
-  'SPACETIME_INTERNAL_HOST',
-  ...snapshotKey,
-]
+const allowedSecrets = ['STAGING_POSTGRES_HOST', 'DOKPLOY_STAGING_WEB_APP_ID', ...snapshotKey]
 
 export function previewDatabase(number: string) {
-  return `praetorium-pr-${pullRequestNumber(number)}`
+  return `praetorium_pr_${pullRequestNumber(number)}`
 }
 
 export function previewImageRevision(image: string, number: string) {
@@ -41,71 +29,115 @@ export function previewImageRevision(image: string, number: string) {
   return match[2]!
 }
 
-function spacetimeOrigin() {
-  const origin = new URL(requiredEnv('SPACETIME_URL'))
-  if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
-    throw new Error('SPACETIME_URL must be an HTTPS origin')
-  }
-  return origin
+/**
+ * What staging's Postgres runs as its owner to drop a preview's database and role, then, given a password, to create them
+ * again. Preview code is unreviewed, so its role owns its own database alone and may not connect to staging's or `postgres`.
+ */
+export function previewDatabaseStatements(number: string, password?: string) {
+  const name = previewDatabase(number)
+  const drop = [`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`, `DROP ROLE IF EXISTS ${name}`]
+  if (password === undefined) return drop
+  if (!/^[0-9a-f]{64}$/.test(password)) throw new Error('Invalid preview database password')
+  return [
+    ...drop,
+    `CREATE ROLE ${name} LOGIN PASSWORD '${password}'`,
+    `CREATE DATABASE ${name} OWNER ${name}`,
+    `REVOKE ALL ON DATABASE ${name} FROM PUBLIC`,
+    `DO $$ BEGIN EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', current_database()); END $$`,
+    'REVOKE CONNECT ON DATABASE postgres FROM PUBLIC',
+  ]
 }
 
-function internalSpacetimeHost() {
-  const host = requiredEnv('SPACETIME_INTERNAL_HOST')
-  if (!isSpacetimeInternalHost(host)) throw new Error('Invalid SpacetimeDB internal host')
-  return host
+/**
+ * A shell command that runs `statements` on `DATABASE_URL` from the staging web container, the one place on hera that holds
+ * the staging server's owner credentials. Base64 keeps the program clear of the shell's quoting.
+ */
+export function stagingDatabaseCommand(statements: readonly string[]) {
+  const program = `const sql = require('postgres')(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+(async () => { for (const statement of ${JSON.stringify(statements)}) await sql.unsafe(statement) })()
+  .finally(() => sql.end({ timeout: 5 }))
+  .catch((error) => { console.error(error.message); process.exitCode = 1 })`
+  return `node -e "eval(Buffer.from('${Buffer.from(program).toString('base64')}', 'base64').toString())"`
 }
 
-async function createIdentity() {
-  const response = await fetch(new URL('/v1/identity', spacetimeOrigin()), {
-    method: 'POST',
-    headers: accessHeaders(),
-    redirect: 'error',
-    signal: AbortSignal.timeout(90_000),
+/** Runs `statements` through a one-off Dokploy schedule in the staging web container, which Dokploy runs and waits for. */
+async function runOnStagingDatabase(client: DokployClient, number: string, statements: readonly string[]) {
+  const applicationId = requiredEnv('DOKPLOY_STAGING_WEB_APP_ID')
+  const schedule = await client.api<{ scheduleId?: string }>('schedule.create', {
+    body: {
+      name: `preview database pr-${pullRequestNumber(number)}`,
+      applicationId,
+      scheduleType: 'application',
+      command: stagingDatabaseCommand(statements),
+      cronExpression: '0 0 1 1 *',
+      shellType: 'bash',
+      timezone: 'UTC',
+      enabled: false,
+    },
   })
-  if (!response.ok) throw new Error(`SpacetimeDB identity creation failed with HTTP ${response.status}`)
-  return (await response.json()) as { identity?: unknown; token?: unknown }
-}
-
-function accessHeaders() {
-  return {
-    'CF-Access-Client-Id': requiredEnv('SPACETIME_ACCESS_CLIENT_ID'),
-    'CF-Access-Client-Secret': requiredEnv('SPACETIME_ACCESS_CLIENT_SECRET'),
-  }
-}
-
-function spacetimeConnection(database: string, token: string): SpacetimeConnection {
-  return { url: spacetimeOrigin().href, database, token, headers: accessHeaders() }
-}
-
-async function removeDatabase(number: string) {
-  await deleteSpacetimeDatabase(spacetimeConnection(previewDatabase(number), requiredEnv('SPACETIME_ADMIN_TOKEN')))
-}
-
-async function productModule(image: string) {
-  const work = await mkdtemp(path.join(os.tmpdir(), 'praetorium-preview-module-'))
-  let container: string | undefined
+  if (!schedule?.scheduleId) throw new Error('Dokploy did not create the preview database schedule')
   try {
-    // Absent until the deploying workflow passes them; a public package still pulls without them.
-    const password = process.env.PREVIEW_REGISTRY_PASSWORD?.trim()
-    if (password) {
-      const login = execFile('docker', ['login', 'ghcr.io', '--username', requiredEnv('PREVIEW_REGISTRY_USERNAME'), '--password-stdin'], {
-        timeout: 30_000,
-      })
-      login.child.stdin?.end(password)
-      await login
-    }
-    await execFile('docker', ['buildx', 'imagetools', 'inspect', '--raw', image], { maxBuffer: 4_000_000, timeout: 60_000 })
-    await execFile('docker', ['pull', image], { maxBuffer: 4_000_000, timeout: 300_000 })
-    container = (await execFile('docker', ['create', image], { timeout: 30_000 })).stdout.trim()
-    const file = path.join(work, 'product.js')
-    await execFile('docker', ['cp', `${container}:/app/spacetimedb/dist/bundle.js`, file], { timeout: 30_000 })
-    const size = (await stat(file)).size
-    if (!size || size > 20_000_000) throw new Error('Invalid preview product module size')
-    return await readFile(file)
+    const run = await client.api<{ status?: string }>('schedule.runManually', { body: { scheduleId: schedule.scheduleId } })
+    if (run?.status !== 'done') throw new Error('Staging Postgres refused the preview database change')
   } finally {
-    if (container) await execFile('docker', ['rm', container], { timeout: 30_000 })
-    await rm(work, { recursive: true, force: true })
+    await client.api('schedule.delete', { body: { scheduleId: schedule.scheduleId } })
   }
+}
+
+const centrifugoName = (prefix: string, number: string) => `${prefix}-pr-${pullRequestNumber(number)}-centrifugo`
+const centrifugoMemoryLimit = String(256 * 1024 ** 2)
+
+/**
+ * The preview's own Centrifugo, routed at `/connection` on the preview's host as production's is, restarted with the
+ * secret the new web deploy holds. Returns the address the web server publishes to.
+ */
+async function deployCentrifugo(client: DokployClient, prefix: string, number: string, host: string, secret: string) {
+  const name = centrifugoName(prefix, number)
+  if (!(await client.application(name)))
+    await client.api('application.create', { body: { name, appName: name, environmentId: client.environmentId } })
+  const created = await client.application(name)
+  if (!created) throw new Error(`Dokploy did not create ${name}`)
+  const { applicationId } = created
+  const details = await client.api<{ appName: string; domains?: { host: string; path: string | null }[]; memoryLimit?: string | null }>(
+    'application.one',
+    { query: { applicationId } },
+  )
+  if (details.memoryLimit !== centrifugoMemoryLimit)
+    await client.api('application.update', { body: { applicationId, memoryLimit: centrifugoMemoryLimit } })
+  if (!details.domains?.some((domain) => domain.host === host && domain.path === '/connection')) {
+    await client.api('domain.create', {
+      body: {
+        applicationId,
+        host,
+        path: '/connection',
+        port: centrifugoPort,
+        https: true,
+        certificateType: 'letsencrypt',
+        domainType: 'application',
+      },
+    })
+  }
+  await client.api('application.saveDockerProvider', {
+    body: { applicationId, dockerImage: centrifugoImage, username: null, password: null, registryUrl: null },
+  })
+  const env = Object.entries(centrifugoEnvironment(secret, `https://${host}`))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n')
+  await client.api('application.saveEnvironment', {
+    body: { applicationId, env, buildArgs: null, buildSecrets: null, createEnvFile: false },
+  })
+  await client.api('application.deploy', { body: { applicationId } })
+  return `http://${details.appName}:${centrifugoPort}/api`
+}
+
+async function removeCentrifugo(client: DokployClient, prefix: string, number: string) {
+  const application = await client.application(centrifugoName(prefix, number))
+  if (application) await client.api('application.delete', { body: { applicationId: application.applicationId } })
+}
+
+async function removePreviewData(client: DokployClient, prefix: string, number: string) {
+  await removeCentrifugo(client, prefix, number)
+  await runOnStagingDatabase(client, number, previewDatabaseStatements(number))
 }
 
 // Every image creates /data for the server user, so the volume is writable from whichever preview mounts it first.
@@ -152,6 +184,12 @@ export async function makeRoomForPreview(client: DokployClient, prefix: string, 
   }
 }
 
+/** The pull requests that own a preview application or its Centrifugo. */
+export function previewNumbers(applications: readonly { name: string }[], prefix: string) {
+  const preview = new RegExp(`^${prefix}-pr-([1-9][0-9]{0,7})(?:-centrifugo)?$`)
+  return new Set(applications.flatMap((application) => preview.exec(application.name)?.[1] ?? []))
+}
+
 async function deploy() {
   const number = pullRequestNumber(requiredEnv('PR_NUMBER'))
   const image = requiredEnv('PREVIEW_IMAGE')
@@ -162,42 +200,28 @@ async function deploy() {
   const application = `${config.applicationPrefix}-pr-${number}`
   await prepareApplication(client, application)
   await makeRoomForPreview(client, config.applicationPrefix, application)
-  const module = await productModule(image)
+  const host = `${config.subdomainPrefix}-${number}.${config.domain}`
   const name = previewDatabase(number)
-  const previewUrl = `https://${config.subdomainPrefix}-${number}.${config.domain}`
-  const admin = requiredEnv('SPACETIME_ADMIN_TOKEN')
-  const internalHost = internalSpacetimeHost()
-  const snapshot = snapshotKey.map((variable) => `${variable}=${requiredEnv(variable)}`)
-  await removeDatabase(number)
-  const identity = await createIdentity()
-  if (typeof identity.identity !== 'string' || !/^[0-9a-f]{64}$/.test(identity.identity) || typeof identity.token !== 'string') {
-    throw new Error('Invalid SpacetimeDB operator identity')
-  }
-  const issuer = `${previewUrl}/api/auth/preview/${revision}`
-  await publishSpacetimeModule(spacetimeConnection(name, admin), module, {
-    environment: moduleEnvironment({ issuer, audience: name, operator: identity.identity }),
-  })
-  await callSpacetime(spacetimeConnection(name, identity.token), 'operator_health', [])
+  const password = randomBytes(32).toString('hex')
+  // Each deploy starts from an empty database, which the server migrates and seeds before it serves.
+  await runOnStagingDatabase(client, number, previewDatabaseStatements(number, password))
+  const realtimeSecret = randomBytes(32).toString('hex')
+  const realtimeApi = await deployCentrifugo(client, config.applicationPrefix, number, host, realtimeSecret)
   process.env.PREVIEW_ENVIRONMENT = [
     'APP_URL={{PREVIEW_URL}}',
     `AUTH_SECRET=${randomBytes(32).toString('hex')}`,
-    // Outside the shared /data volume, so each deployment starts with fresh accounts.
-    'AUTH_SQLITE_PATH=/home/node/auth.sqlite',
-    'AUTH_INITIALIZE_EMPTY=true',
     'PRAETORIUM_SEED_PREVIEW=true',
     // Fixed rather than derived from the container limit (about 1.7 GiB at 3 GiB): main's server holds about 1 GiB after four
     // reference pages, and the remaining GiB covers native memory.
     'NODE_OPTIONS=--max-old-space-size=2048',
-    `SPACETIME_URL=http://${internalHost}:3000/`,
-    `SPACETIME_INTERNAL_HOST=${internalHost}`,
-    `SPACETIME_DATABASE=${name}`,
-    `SPACETIME_AUDIENCE=${name}`,
-    `SPACETIME_ISSUER=${issuer}`,
-    `SPACETIME_OPERATOR_TOKEN=${identity.token}`,
+    `DATABASE_URL=postgres://${name}:${password}@${requiredEnv('STAGING_POSTGRES_HOST')}:5432/${name}`,
+    `REALTIME_SECRET=${realtimeSecret}`,
+    `REALTIME_API_URL=${realtimeApi}`,
     // Where its pull request's CI shared the server projections and browser downloads for this snapshot and compiler.
     `CATALOGUE_RUNTIME_STORE=${CI_OUTPUTS_BASE_URL}`,
-    ...snapshot,
+    ...snapshotKey.map((variable) => `${variable}=${requiredEnv(variable)}`),
   ].join('\n')
+  const previewUrl = `https://${host}`
   try {
     await execFile('pnpm', ['exec', 'ras', 'preview', 'dokploy', 'deploy'], { env: process.env, timeout: 900_000, maxBuffer: 4_000_000 })
   } catch (error) {
@@ -211,20 +235,17 @@ async function run() {
   loadPreviewAppSecrets(allowedSecrets)
   const command = process.argv[2]
   if (command === 'deploy') return deploy()
+  const { config } = dokployPreviewFromEnvironment()
+  const client = new DokployClient({ url: config.url, apiKey: config.apiKey, environmentId: config.environmentId })
   if (command === 'delete') {
-    const number = pullRequestNumber(requiredEnv('PR_NUMBER'))
-    await removeDatabase(number)
+    await removePreviewData(client, config.applicationPrefix, pullRequestNumber(requiredEnv('PR_NUMBER')))
     await execFile('pnpm', ['exec', 'ras', 'preview', 'dokploy', 'delete'], { env: process.env, timeout: 120_000 })
     return
   }
   if (command === 'prune') {
-    const { config } = dokployPreviewFromEnvironment()
-    const client = new DokployClient({ url: config.url, apiKey: config.apiKey, environmentId: config.environmentId })
     const open = new Set((process.env.OPEN_PR_NUMBERS ?? '').split(/\s+/).filter(Boolean).map(pullRequestNumber))
-    for (const application of await client.applications()) {
-      const match = new RegExp(`^${config.applicationPrefix}-pr-([1-9][0-9]{0,7})$`).exec(application.name)
-      if (match && !open.has(match[1]!)) await removeDatabase(match[1]!)
-    }
+    for (const number of previewNumbers(await client.applications(), config.applicationPrefix))
+      if (!open.has(number)) await removePreviewData(client, config.applicationPrefix, number)
     await execFile('pnpm', ['exec', 'ras', 'preview', 'dokploy', 'prune'], { env: process.env, timeout: 900_000, maxBuffer: 4_000_000 })
     return
   }

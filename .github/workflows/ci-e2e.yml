@@ -49,12 +49,10 @@ jobs:
           name: e2e-shards
           path: ${{ runner.temp }}/e2e-shards
       - uses: ./.github/actions/verify-browser-build
-      - uses: ./.github/actions/setup-spacetime
-        id: spacetime
+      # The stack starts its own Postgres and Centrifugo containers, so each shard has its own database.
       - name: Run the E2E shard
         env:
           E2E_SHARD: ${{ matrix.runner }}
-          SPACETIME_BIN: ${{ steps.spacetime.outputs.cli-path }}
           PLAYWRIGHT_STARTUP_REPORT: e2e-startup-${{ matrix.runner }}.json
         run: |
           PLAYWRIGHT_OUTPUT_DIR="test-results-$E2E_SHARD" \

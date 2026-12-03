@@ -15,7 +15,7 @@ import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { requiredEnv } from './lib/requiredEnv'
+import { connect, databaseUrl } from '../src/db/database'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import {
   carriedDefaults,
@@ -31,22 +31,20 @@ import {
  * Moves every saved roster, variant and archived list on a rules version before the current one to the current rules,
  * through `convertRetiredList`. `--copy` converts a local production copy (`scripts/fetchProductionCopy.ts`) in memory
  * and prints counts only, never a list, player or ID, as the gate before a production run. `--send` then writes the
- * conversions to that database as the operator, 20 lists a transaction; a list saved since the copy was taken is skipped
+ * conversions to `DATABASE_URL`, 20 lists a transaction; a list saved since the copy was taken is skipped
  * and keeps its retired rules version. `--translations` is the saved-pick translations file the server serves
  * (`saved-picks/<sha256>.json`, or `scripts/translateSavedPicks.ts`'s `data-dev/saved-picks.json` for a gate); sending
  * takes only the pinned one:
  *
  *   pnpm exec tsx scripts/convertRetiredRosters.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz --translations …
- *   SPACETIME_URL=… SPACETIME_OPERATOR_TOKEN=… pnpm exec tsx scripts/convertRetiredRosters.ts --copy … --translations … --send production
+ *   DATABASE_URL=… pnpm exec tsx scripts/convertRetiredRosters.ts --copy … --translations … --send
  */
 const { values, positionals } = parseArgs({
-  options: { copy: { type: 'string' }, translations: { type: 'string' }, send: { type: 'string' } },
+  options: { copy: { type: 'string' }, translations: { type: 'string' }, send: { type: 'boolean' } },
   allowPositionals: true,
 })
-if (!values.copy || !values.translations || (values.send && values.send !== 'production' && values.send !== 'staging'))
-  throw new Error(
-    'Usage: convertRetiredRosters.ts [catalogue directory] --copy <production copy> --translations <saved picks> [--send production|staging]',
-  )
+if (!values.copy || !values.translations)
+  throw new Error('Usage: convertRetiredRosters.ts [catalogue directory] --copy <production copy> --translations <saved picks> [--send]')
 const savedPicksPin = savedPicksPinSchema.parse(rawPin)
 const translationBytes = fs.readFileSync(path.resolve(values.translations))
 const pinnedTranslations = hash('sha256', translationBytes) === savedPicksPin.sha256
@@ -214,18 +212,8 @@ if (values.send) {
   // name unit points that do not add up to its total, is not sent half-done.
   const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|MISMATCH|UNLOADED|loadouts on a retired)/.test(label))
   if (blocking.length) throw new Error(`Not sending: ${blocking.join(', ')}`)
-  const connection = {
-    url: requiredEnv('SPACETIME_URL'),
-    database: `praetorium-${values.send}`,
-    token: requiredEnv('SPACETIME_OPERATOR_TOKEN'),
-    headers: process.env.SPACETIME_ACCESS_CLIENT_ID
-      ? {
-          'CF-Access-Client-Id': process.env.SPACETIME_ACCESS_CLIENT_ID,
-          'CF-Access-Client-Secret': requiredEnv('SPACETIME_ACCESS_CLIENT_SECRET'),
-        }
-      : undefined,
-  }
-  const totals = await sendRosterConversions(connection, conversions)
+  const database = connect(databaseUrl())
+  const totals = await sendRosterConversions(database, conversions).finally(() => database.$client.end({ timeout: 5 }))
   console.log(`sent: ${totals.converted} converted, ${totals.skipped} skipped as saved since the copy`)
   console.log(`seconds with sending: ${Math.round((Date.now() - started) / 1000)}`)
 }

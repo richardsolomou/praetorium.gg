@@ -3,16 +3,17 @@ import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
-import { boundedBytes } from '../src/server/boundedBody'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
-import { spacetimeDatabaseUrl } from '../src/server/spacetime'
+import { callProduct } from '../src/server/product/dispatch'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { requiredEnv } from './lib/requiredEnv'
+import { eq } from 'drizzle-orm'
+import { connect, databaseUrl } from '../src/db/database'
+import { battles, commands } from '../src/db/schema'
 
 /**
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
@@ -20,40 +21,12 @@ import { requiredEnv } from './lib/requiredEnv'
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
  * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
  *
- *   pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory> <database>
+ *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
  */
-const [directory, database] = process.argv.slice(2)
-if (process.argv.length !== 4 || !directory || !database) throw new Error('Usage: freezeBattleRules.ts <catalogue directory> <database>')
-const url = requiredEnv('SPACETIME_URL')
-const ownerToken = requiredEnv('SPACETIME_OWNER_TOKEN')
-const operatorToken = requiredEnv('SPACETIME_OPERATOR_TOKEN')
-const access: Record<string, string> = process.env.SPACETIME_ACCESS_CLIENT_ID
-  ? {
-      'CF-Access-Client-Id': process.env.SPACETIME_ACCESS_CLIENT_ID,
-      'CF-Access-Client-Secret': requiredEnv('SPACETIME_ACCESS_CLIENT_SECRET'),
-    }
-  : {}
-const endpoint = spacetimeDatabaseUrl({ url, database }, '/sql')
+const [directory] = process.argv.slice(2)
+if (process.argv.length !== 3 || !directory) throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory>')
+const database = connect(databaseUrl())
 
-async function send(target: URL, body: string, token: string, contentType: string): Promise<unknown> {
-  const response = await fetch(target, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { ...access, authorization: `Bearer ${token}`, 'content-type': contentType },
-    body,
-    signal: AbortSignal.timeout(60_000),
-  })
-  if (!response.ok) throw new Error(`Battle freeze failed with HTTP ${response.status}`)
-  return JSON.parse((await boundedBytes(response, 32_000_000, 'Battle freeze response exceeds 32 MB')).toString('utf8'))
-}
-
-const rows = async <Row extends z.ZodType>(sql: string, row: Row) =>
-  z
-    .array(z.object({ rows: z.array(row) }))
-    .length(1)
-    .parse(await send(endpoint, sql, ownerToken, 'text/plain'))[0]!.rows
-
-const battleId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const composition = readCatalogueComposition(path.resolve(directory))
 if (!composition) throw new Error(`No catalogue composition in ${directory}`)
 // The rules versions that leave with this snapshot: every one retired, never the default the app serves.
@@ -78,13 +51,14 @@ const editions = catalogueEditionLoaders(
 )
 // Only the current version's summaries outlast the drop; a frozen card without one shows its name, cost and timing.
 const lastingSummaries = completeSteps(vsDataSummariesSteps(path.resolve(directory), []))?.unitsIn(null).abilities ?? {}
-for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
+for (const { id } of await database.select({ id: battles.id }).from(battles)) {
   let froze = false
-  const commands = await rows(
-    `SELECT seq, at, body FROM commands WHERE battleId = '${id}'`,
-    z.tuple([z.number(), z.coerce.number(), z.string()]),
-  )
-  for (const [seq, at, body] of commands) {
+  const log = await database
+    .select({ seq: commands.seq, at: commands.at, body: commands.body })
+    .from(commands)
+    .where(eq(commands.battleId, id))
+  for (const { seq, at: storedAt, body } of log) {
+    const at = Number(storedAt)
     const parsed = commandSchema.safeParse(JSON.parse(body))
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
@@ -113,13 +87,8 @@ for (const [id] of await rows('SELECT id FROM battles', z.tuple([battleId]))) {
     }
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
     const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments)))
-    const answer = await send(
-      new URL(`/v1/database/${database}/call/freeze_army_rules`, endpoint),
-      JSON.stringify([id, seq, JSON.stringify(frozen)]),
-      operatorToken,
-      'application/json',
-    )
-    if (!z.object({ changed: z.boolean() }).parse(JSON.parse(z.string().parse(answer))).changed) continue
+    const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])
+    if (!z.object({ changed: z.boolean() }).parse(JSON.parse(z.string().parse(await answer.json()))).changed) continue
     count(edition, catalogueEditionId(built.catalogueId) ? 'frozen' : 'plainFrozen')
     totals.stratagems += frozen.stratagems.length
     totals.summarized += frozen.stratagems.filter((stratagem) => stratagem.vsDataId && lastingSummaries[stratagem.vsDataId]).length
@@ -135,3 +104,4 @@ console.log(
 )
 // An army left unfrozen loses its rules when its version leaves, so the run fails rather than letting the drop go ahead.
 if ([...byEdition.values()].some((counts) => counts.unresolved > 0)) process.exitCode = 1
+await database.$client.end({ timeout: 5 })

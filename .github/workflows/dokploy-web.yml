@@ -24,11 +24,6 @@ on:
         description: Full main-branch commit SHA to redeploy (for rollback)
         required: false
         type: string
-      skip-product-publish:
-        description: Reuse the installed product module during a web-only rollback
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: dokploy-web-${{ inputs.environment }}
@@ -94,12 +89,10 @@ jobs:
       DOKPLOY_APPLICATION_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_WEB_APP_ID || vars.DOKPLOY_STAGING_WEB_APP_ID }}
       DOKPLOY_ENVIRONMENT_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_ENVIRONMENT_ID || secrets.DOKPLOY_ENVIRONMENT_ID }}
       AUTH_SECRET: ${{ inputs.environment == 'production' && secrets.PRODUCTION_AUTH_SECRET || secrets.STAGING_AUTH_SECRET }}
-      SPACETIME_URL: ${{ inputs.environment == 'production' && vars.PRODUCTION_SPACETIME_URL || vars.SPACETIME_URL }}
-      SPACETIME_INTERNAL_HOST: ${{ inputs.environment == 'production' && vars.PRODUCTION_SPACETIME_INTERNAL_HOST || vars.STAGING_SPACETIME_INTERNAL_HOST }}
-      SPACETIME_OPERATOR_TOKEN: ${{ inputs.environment == 'production' && secrets.PRODUCTION_SPACETIME_OPERATOR_TOKEN || secrets.STAGING_SPACETIME_OPERATOR_TOKEN }}
-      SPACETIME_ACCESS_CLIENT_ID: ${{ inputs.environment == 'production' && secrets.PRODUCTION_SPACETIME_ACCESS_CLIENT_ID || secrets.SPACETIME_ACCESS_CLIENT_ID }}
-      SPACETIME_ACCESS_CLIENT_SECRET: ${{ inputs.environment == 'production' && secrets.PRODUCTION_SPACETIME_ACCESS_CLIENT_SECRET || secrets.SPACETIME_ACCESS_CLIENT_SECRET }}
-      SPACETIME_OWNER_TOKEN: ${{ inputs.environment == 'production' && secrets.PRODUCTION_SPACETIME_OWNER_TOKEN || secrets.SPACETIME_ADMIN_TOKEN }}
+      DATABASE_URL: ${{ inputs.environment == 'production' && secrets.PRODUCTION_DATABASE_URL || secrets.STAGING_DATABASE_URL }}
+      REALTIME_SECRET: ${{ inputs.environment == 'production' && secrets.PRODUCTION_REALTIME_SECRET || secrets.STAGING_REALTIME_SECRET }}
+      DOKPLOY_CENTRIFUGO_APP_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_CENTRIFUGO_APP_ID || vars.DOKPLOY_STAGING_CENTRIFUGO_APP_ID }}
+      DOKPLOY_POSTGRES_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_POSTGRES_ID || '' }}
       R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_PLAYERS_PRIVATE_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_PLAYERS_PRIVATE_SECRET_ACCESS_KEY }}
@@ -146,7 +139,6 @@ jobs:
           git merge-base --is-ancestor "$DEPLOY_SHA" origin/main
           test -n "$DOKPLOY_APPLICATION_ID"
           test -n "$DOKPLOY_ENVIRONMENT_ID"
-          test -n "$SPACETIME_OWNER_TOKEN"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -219,19 +211,6 @@ jobs:
           docker cp "$previous:/app/.output/public/assets/." "$RUNNER_TEMP/previous-assets/"
           docker cp "$current:/app/.output/public/assets/." "$RUNNER_TEMP/current-assets/"
           node scripts/publishWebAssets.ts "$RUNNER_TEMP/previous-assets" "$RUNNER_TEMP/current-assets"
-      - name: Publish the matching product module
-        if: ${{ !inputs.skip-product-publish }}
-        env:
-          IMAGE: ${{ steps.image.outputs.reference }}
-        run: |
-          set -euo pipefail
-          container="$(docker create --platform linux/arm64 "$IMAGE")"
-          trap 'docker rm "$container" > /dev/null' EXIT
-          docker cp "$container:/app/spacetimedb/dist/bundle.js" "$RUNNER_TEMP/product.js"
-          node --import tsx scripts/publishProductModule.ts "$RUNNER_TEMP/product.js" "$TARGET"
-      - name: Migrate saved product data before updating web replicas
-        if: ${{ !inputs.skip-product-publish }}
-        run: node --import tsx scripts/migrateProductData.ts "$TARGET"
       - name: Configure the selected web service
         env:
           ROSTER_AI_ACCOUNT_ID: ${{ inputs.environment == 'production' && secrets.ROSTER_AI_ACCOUNT_ID || '' }}
@@ -289,9 +268,6 @@ jobs:
           AWS_DEFAULT_REGION: us-east-1
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/publishCatalogue.py activate "$(jq -r .pointer.id catalogue.json)"
-      - name: Verify and schedule production auth backups
-        if: inputs.environment == 'production'
-        run: node scripts/dokployAuthSchedule.ts
       # Search engines recrawl on their own schedule regardless, so a failure here never fails the release.
       - name: Tell search engines which pages changed
         if: inputs.environment == 'production'

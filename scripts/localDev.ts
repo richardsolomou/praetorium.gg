@@ -1,5 +1,5 @@
 import { type ChildProcess } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { hash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { replaceFile } from '../src/server/replaceFile.ts'
@@ -7,19 +7,11 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { assertSavedDevData, localControlPort, localDevPreviewFile, readLocalDevPreview, type LocalDevPreview } from './localDevPreview.ts'
-import {
-  closeServer,
-  copyProductModule,
-  localSpacetimeIdentity,
-  reserveLocalPort,
-  startLocalChild,
-  stopLocalChildren,
-} from './lib/localStack.ts'
-import { migrateProductData } from './lib/productDataMigrations.ts'
-import { moduleEnvironment } from './lib/spacetimeEnvironment.ts'
+import { sql } from 'drizzle-orm'
+import { connect } from '../src/db/database.ts'
+import { closeServer, reserveLocalPort, startLocalChild, stopLocalChildren } from './lib/localStack.ts'
+import { servicesEnvironment, startServices, stopServices, type LocalServices } from './lib/localServices.ts'
 import { TEST_STACK_NAME } from './lib/testStacks.ts'
-import { assertSpacetimeCliVersion, spacetimeCli as cli } from './lib/spacetimeCli.ts'
-import { callSpacetime, publishSpacetimeModule } from '../src/server/spacetime.ts'
 import { browserTestBuildEnvironment, ensureBrowserTestBuild } from './lib/browserTestBuild.ts'
 
 const testMode = process.env.LOCAL_TEST_MODE === 'true'
@@ -39,20 +31,14 @@ const abort = new AbortController()
 let requestedStop = false
 let ownsTestData = false
 let preview: (Omit<LocalDevPreview, 'mode'> & { mode: 'dev' | 'test' }) | undefined
-let appUrl = ''
-let publicUrl = ''
-let spacetimeUrl = ''
-let database = ''
+let services: LocalServices | undefined
 const credentialsPath = path.join(root, 'credentials.json')
 const buildDir = path.join(root, 'build')
 const environment: NodeJS.ProcessEnv = { ...process.env, LOCAL_BUILD_DIR: buildDir, LOCAL_TEST_MODE: String(testMode) }
 delete environment.LOCAL_VITE_ORIGIN
 if (environment.FORCE_COLOR) delete environment.NO_COLOR
-for (const name of ['SPACETIME_ACCESS_CLIENT_ID', 'SPACETIME_ACCESS_CLIENT_SECRET', 'SPACETIME_ISSUER', 'SPACETIME_INTERNAL_HOST'])
-  delete environment[name]
 
-type Identity = { identity: string; token: string }
-type Credentials = { owner: Identity; operator: Identity; authSecret: string }
+type Credentials = { authSecret: string; databasePassword: string; realtimeSecret: string }
 
 function stop() {
   requestedStop = true
@@ -80,7 +66,7 @@ function start(command: string, args: string[], persistent = false, childEnviron
   child.on('error', (error) => abort.abort(error))
   if (persistent)
     child.on('exit', (status, signal) => {
-      if (!abort.signal.aborted) abort.abort(new Error(`${command} exited unexpectedly (${status ?? signal})`))
+      if (!abort.signal.aborted) abort.abort(new Error(`${command} ${args.join(' ')} exited unexpectedly (${status ?? signal})`))
     })
   return child
 }
@@ -119,38 +105,33 @@ async function writePreview() {
   await replaceFile(previewFile, (temporary) => writeFile(temporary, JSON.stringify(preview), { mode: 0o600 }))
 }
 
-async function credentials(): Promise<Credentials> {
+/** This data directory's secrets, and whether they were just made, which means no database belongs to it yet. */
+async function credentials(): Promise<{ value: Credentials; fresh: boolean }> {
   try {
-    return JSON.parse(await readFile(credentialsPath, 'utf8')) as Credentials
+    return { value: JSON.parse(await readFile(credentialsPath, 'utf8')) as Credentials, fresh: false }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  const value = {
-    owner: await localSpacetimeIdentity(spacetimeUrl),
-    operator: await localSpacetimeIdentity(spacetimeUrl),
-    authSecret: randomBytes(32).toString('base64url'),
-  }
+  const secret = () => randomBytes(32).toString('base64url')
+  const value = { authSecret: secret(), databasePassword: secret(), realtimeSecret: secret() }
   await writeFile(credentialsPath, JSON.stringify(value), { mode: 0o600, flag: 'wx' })
-  return value
+  return { value, fresh: true }
 }
 
-async function configure(value: Credentials) {
-  const bundle = await readFile(path.join(root, 'module/spacetimedb/dist/bundle.js'))
-  await publishSpacetimeModule({ url: spacetimeUrl, database, token: value.owner.token }, bundle, {
-    environment: moduleEnvironment({ issuer: `${publicUrl}/api/auth`, audience: database, operator: value.operator.identity }),
-    breakClients: true,
-    timeoutMs: 60_000,
-  })
-  await callSpacetime({ url: spacetimeUrl, database, token: value.operator.token }, 'operator_health', [])
-  const migrated = await migrateProductData({
-    url: spacetimeUrl,
-    database,
-    ownerToken: value.owner.token,
-    operatorToken: value.operator.token,
-  })
-  console.log(
-    `Product data migration: ${migrated.rosters} rosters, ${migrated.collection} favourites, ${migrated.ability_reminders} ability alerts`,
-  )
+/** Waits for the server's first start to seed the preview players, which Vite would otherwise compete with for memory. */
+async function waitForSeed(url: string) {
+  const database = connect(url)
+  try {
+    const deadline = Date.now() + 240_000
+    for (;;) {
+      const [row] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`).catch(() => [{ players: 0 }])
+      if (row && row.players > 0) return
+      if (Date.now() > deadline) throw new Error('Local preview seed timed out')
+      await delay(500, undefined, { signal: abort.signal })
+    }
+  } finally {
+    await database.$client.end({ timeout: 5 })
+  }
 }
 
 async function main() {
@@ -172,15 +153,15 @@ async function main() {
   reservations.push(app)
   const internal = await reserveLocalPort(Number(process.env.LOCAL_INTERNAL_PORT ?? savedPreview?.internalPort ?? 0))
   reservations.push(internal)
-  const product = await reserveLocalPort(Number(process.env.LOCAL_SPACETIME_PORT ?? savedPreview?.spacetimePort ?? 0))
-  reservations.push(product)
-  appUrl = `http://127.0.0.1:${app.port}`
-  publicUrl =
+  const postgres = await reserveLocalPort(Number(process.env.LOCAL_POSTGRES_PORT ?? savedPreview?.postgresPort ?? 0))
+  reservations.push(postgres)
+  const centrifugo = await reserveLocalPort(Number(process.env.LOCAL_CENTRIFUGO_PORT ?? savedPreview?.centrifugoPort ?? 0))
+  reservations.push(centrifugo)
+  const appUrl = `http://127.0.0.1:${app.port}`
+  const publicUrl =
     process.env.LOCAL_PUBLIC_URL ??
     (process.env.LOCAL_APP_PORT ? appUrl : savedPreview?.appPort === app.port ? savedPreview.publicUrl : appUrl)
-  spacetimeUrl = `http://127.0.0.1:${product.port}`
-  database = !testMode && savedPreview?.dataDir === root ? savedPreview.database : `praetorium-local-${app.port}`
-  if (!testMode && (existsSync(credentialsPath) || existsSync(path.join(root, 'auth.sqlite')))) {
+  if (!testMode && existsSync(credentialsPath)) {
     if (!savedPreview || savedPreview.dataDir !== root)
       throw new Error('Existing development data requires its original preview record; use a fresh LOCAL_DATA_DIR for another stack')
     assertSavedDevData(savedPreview, { dataDir: root, appPort: app.port, publicUrl })
@@ -198,45 +179,47 @@ async function main() {
     ready: false,
     appPort: app.port,
     internalPort: internal.port,
-    spacetimePort: product.port,
+    postgresPort: postgres.port,
+    centrifugoPort: centrifugo.port,
     controlPort,
-    database,
     dataDir: root,
     catalogueDir: catalogueDirectory,
     publicUrl,
   }
   if (!testMode) await mkdir(path.dirname(previewFile), { recursive: true })
   await writePreview()
-  await assertSpacetimeCliVersion(abort.signal)
-  await product.release()
-  start(
-    cli,
-    ['start', '--listen-addr', `127.0.0.1:${product.port}`, '--data-dir', path.join(root, 'spacetimedb'), '--non-interactive'],
-    true,
-  )
-  await waitFor(`${spacetimeUrl}/v1/database/${database}`, (response) => response.ok || response.status === 404)
-  const value = await credentials()
-  const moduleRoot = path.join(root, 'module')
-  await rm(moduleRoot, { recursive: true, force: true })
-  await copyProductModule(moduleRoot, worktree)
-  await run(cli, ['build', '-p', path.join(moduleRoot, 'spacetimedb')])
-  await configure(value)
-  timings.productSetupSeconds = (performance.now() - startedAt) / 1_000
+  const { value, fresh } = await credentials()
+  // Development data outlives its containers in a volume named after the data directory; a test stack keeps it in memory.
+  const name = testMode ? path.basename(root) : `praetorium-dev-${hash('sha256', root, 'hex').slice(0, 12)}`
+  await postgres.release()
+  await centrifugo.release()
+  const configured: LocalServices = {
+    name,
+    owner: root,
+    ...(testMode ? {} : { volume: `${name}-postgres`, fresh }),
+    postgresPort: postgres.port,
+    centrifugoPort: centrifugo.port,
+    databasePassword: value.databasePassword,
+    realtimeSecret: value.realtimeSecret,
+    origins: [...new Set([new URL(publicUrl).origin, appUrl, `http://localhost:${app.port}`])],
+  }
+  const containers = await startServices(configured, abort.signal)
+  services = configured
+  for (const container of containers) start('docker', ['wait', container], true)
+  const servicesVariables = servicesEnvironment(services)
+  // Scripts and browser tests reach this stack's database and realtime server through this file.
+  await writeFile(path.join(root, 'services.json'), JSON.stringify(servicesVariables), { mode: 0o600 })
+  timings.servicesSeconds = (performance.now() - startedAt) / 1_000
   Object.assign(environment, {
     DATA_DIR: root,
     APP_URL: publicUrl,
     AUTH_SECRET: value.authSecret,
-    AUTH_SQLITE_PATH: path.join(root, 'auth.sqlite'),
-    AUTH_INITIALIZE_EMPTY: 'true',
+    ...servicesVariables,
     PRAETORIUM_SEED_PREVIEW: 'true',
     PRAETORIUM_LOCAL_DEV: 'true',
     LOCAL_OBJECT_DIR: path.join(root, 'objects'),
     PUBLIC_ASSETS_BASE_URL: publicUrl,
     CATALOGUE_BASE_URL: `${publicUrl}/catalogue`,
-    SPACETIME_URL: spacetimeUrl,
-    SPACETIME_DATABASE: database,
-    SPACETIME_AUDIENCE: database,
-    SPACETIME_OPERATOR_TOKEN: value.operator.token,
     CATALOGUE_DIR: catalogueDirectory,
     PORT: String(app.port),
     LOCAL_APP_PORT: String(app.port),
@@ -276,12 +259,7 @@ async function main() {
   if (testMode) await internal.release()
   const web = start(process.execPath, ['scripts/nodeServer.ts'], true)
   if (!testMode) {
-    const seedDeadline = Date.now() + 240_000
-    while (!existsSync(environment.AUTH_SQLITE_PATH!)) {
-      if (Date.now() > seedDeadline) throw new Error('Local authentication seed timed out')
-      abort.signal.throwIfAborted()
-      await delay(500, undefined, { signal: abort.signal })
-    }
+    await waitForSeed(servicesVariables.DATABASE_URL)
     await internal.release()
     start(
       process.execPath,
@@ -328,6 +306,7 @@ try {
   if (!abort.signal.aborted) abort.abort()
   await stopping
   await Promise.all(reservations.map((reservation) => reservation.release()))
+  if (services) await stopServices(services)
   await closeServer(controller)
   if (ownsTestData) await rm(root, { recursive: true, force: true })
 }

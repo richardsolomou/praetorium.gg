@@ -32,7 +32,7 @@ describe('localPublicObject', () => {
 
   it('does not read backups in the shared bucket', async () => {
     const response = await localPublicObject(
-      new Request('http://localhost/praetoriumgg-spacetimedb-prod-fc6ghi/backups/data/archive.tar'),
+      new Request('http://localhost/praetoriumgg-postgres-prod-fc6ghi/backups/data/archive.tar'),
       bucket,
     )
     expect([response.status, get.mock.calls.length]).toEqual([404, 0])

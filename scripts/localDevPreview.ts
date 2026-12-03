@@ -1,4 +1,4 @@
-import { hash, randomUUID } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -12,9 +12,9 @@ const localDevPreviewSchema = z.object({
   ready: z.boolean(),
   appPort: port,
   internalPort: port,
-  spacetimePort: port,
+  postgresPort: port,
+  centrifugoPort: port,
   controlPort: port,
-  database: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   dataDir: z.string(),
   catalogueDir: z.string(),
   publicUrl: z.url(),
@@ -26,37 +26,23 @@ export function localControlPort(worktree: string) {
 }
 
 export function readLocalDevPreview(file: string): LocalDevPreview | undefined {
+  const invalid = (cause: unknown) =>
+    new Error(`Invalid local preview record: ${file}. Stop an older runner in its owning terminal before starting just dev.`, { cause })
+  let value: unknown
   try {
-    const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    const legacy = localDevPreviewSchema
-      .pick({ pid: true, appPort: true, spacetimePort: true, dataDir: true, catalogueDir: true, publicUrl: true })
-      .safeParse(value)
-    if (legacy.success && value && typeof value === 'object' && !('token' in value)) {
-      try {
-        process.kill(legacy.data.pid, 0)
-        throw new Error(`Older development runner ${legacy.data.pid} is still running`)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
-      }
-      const worktree = path.dirname(path.dirname(path.resolve(file)))
-      return localDevPreviewSchema.parse({
-        ...legacy.data,
-        token: randomUUID(),
-        worktree,
-        mode: 'dev',
-        ready: false,
-        internalPort: legacy.data.appPort + 1,
-        controlPort: localControlPort(worktree),
-        database: `praetorium-local-${legacy.data.appPort}`,
-      })
-    }
-    return localDevPreviewSchema.parse(value)
+    value = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw new Error(`Invalid local preview record: ${file}. Stop an older runner in its owning terminal before starting just dev.`, {
-      cause: error,
-    })
+    throw invalid(error)
   }
+  if (value && typeof value === 'object' && 'spacetimePort' in value) {
+    throw new Error(
+      'This development data was made for SpacetimeDB. Stop its runner from the branch that started it, then delete data-dev/hosted and data-dev/active-preview.json.',
+    )
+  }
+  const result = localDevPreviewSchema.safeParse(value)
+  if (!result.success) throw invalid(result.error)
+  return result.data
 }
 
 export const localDevPreviewFile = (worktree: string) => path.join(worktree, 'data-dev/active-preview.json')
@@ -86,7 +72,8 @@ export function assertPreviewOverrides(preview: LocalDevPreview, environment: No
   const expected = {
     LOCAL_APP_PORT: String(preview.appPort),
     LOCAL_INTERNAL_PORT: String(preview.internalPort),
-    LOCAL_SPACETIME_PORT: String(preview.spacetimePort),
+    LOCAL_POSTGRES_PORT: String(preview.postgresPort),
+    LOCAL_CENTRIFUGO_PORT: String(preview.centrifugoPort),
     LOCAL_CONTROL_PORT: String(preview.controlPort),
     LOCAL_DATA_DIR: preview.dataDir,
     CATALOGUE_DIR: preview.catalogueDir,

@@ -4,7 +4,7 @@ import { byLatestGame, isGroupOrganizer, visibleGroupMembers } from '../../core/
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_PLAYERS_MIN, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
 import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
 import type { Notifier } from '../pushNotifier'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 
 type GroupDetails = { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission }
 

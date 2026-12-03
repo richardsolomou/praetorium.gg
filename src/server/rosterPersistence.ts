@@ -1,6 +1,6 @@
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRuleId } from '../core/battle'
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
-import type { SpacetimeOperator } from './spacetimeOperator'
+import type { ProductOperator } from './productOperator'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { flooredPicks } from '../core/printedDefaults'
 import { withoutUnitNotes } from '../core/unitNotes'
@@ -38,7 +38,7 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
   }
 }
 
-export function rosterFromRow(row: NonNullable<Awaited<ReturnType<SpacetimeOperator['roster']>>>, includePrep = false) {
+export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
   return currentRosterIds({
     id: row.id,
@@ -75,7 +75,7 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<SpacetimeOpera
  * The saved roster as somebody other than its owner reads it: without unit notes, and with neither its variant base
  * nor the list it was copied from, either of which can be a list the reader may not open.
  */
-export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<SpacetimeOperator['roster']>>>) {
+export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>) {
   const roster = { ...rosterFromRow(row), baseRosterId: null, copiedFromRosterId: null }
   return { ...roster, picks: withoutUnitNotes(roster.picks) }
 }

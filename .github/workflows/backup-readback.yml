@@ -2,21 +2,82 @@ name: Production backup readback
 
 on:
   workflow_dispatch:
+  # Daily, because retention runs here too, and only after the newest dump has restored.
   schedule:
-    - cron: '13 3 * * 0'
+    - cron: '13 3 * * *'
 
 permissions:
   contents: read
 
 jobs:
-  spacetime:
+  postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_PASSWORD: readback
+          POSTGRES_DB: praetorium
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+      POSTGRES_ID: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
+      BUCKET: praetorium-private
     steps:
       - uses: actions/checkout@v7
-      - name: Restore off-host SpacetimeDB volumes and read private rows
+      # Readback uses the Dokploy backup destination's own key, so no repository secret reaches the backups.
+      - name: Read the backup destination and the database service
+        run: |
+          set -euo pipefail
+          api() { curl --fail --silent --show-error --max-time 30 --header "x-api-key: $DOKPLOY_API_KEY" "${DOKPLOY_URL%/}/api/$1"; }
+          destination="$(api destination.all | jq -er --arg bucket "$BUCKET" '[.[] | select(.bucket == $bucket)] | select(length == 1) | .[0]')"
+          access_key="$(jq -er '.accessKey | select(length > 0)' <<< "$destination")"
+          secret_key="$(jq -er '.secretAccessKey | select(length > 0)' <<< "$destination")"
+          echo "::add-mask::$access_key"
+          echo "::add-mask::$secret_key"
+          {
+            echo "ENDPOINT=$(jq -er '.endpoint | select(test("^https://[0-9a-f]{32}[.]r2[.]cloudflarestorage[.]com/?$"))' <<< "$destination")"
+            echo "AWS_ACCESS_KEY_ID=$access_key"
+            echo "AWS_SECRET_ACCESS_KEY=$secret_key"
+            echo "AWS_DEFAULT_REGION=$(jq -er '.region | select(length > 0)' <<< "$destination")"
+            echo "SERVICE=$(api "postgres.one?postgresId=$POSTGRES_ID" | jq -er '.appName | select(test("^[a-z0-9-]+$"))')"
+          } >> "$GITHUB_ENV"
+      - name: Restore the newest dump and read private rows
         env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          SPACETIME_OWNER_TOKEN: ${{ secrets.PRODUCTION_SPACETIME_OWNER_TOKEN }}
-        run: bash scripts/verifySpacetimeBackup.sh
+          CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$SERVICE/backups/" --endpoint-url "$ENDPOINT" \
+            --query 'Contents[].Key' --output json | jq -r '.[]?' > "$RUNNER_TEMP/keys"
+          newest="$(grep -E '/praetorium-[0-9T-]+Z[.]sql[.]gz$' "$RUNNER_TEMP/keys" | sort | tail -n 1)"
+          : "${newest:?no database dump in $SERVICE/backups/}"
+          stamp="$(sed -E 's#.*/praetorium-([0-9-]{10})T([0-9]{2})-([0-9]{2})-([0-9]{2})-[0-9]{3}Z[.]sql[.]gz#\1T\2:\3:\4Z#' <<< "$newest")"
+          age=$(( $(date -u +%s) - $(date -u -d "$stamp" +%s) ))
+          if (( age > 13 * 3600 )); then
+            echo "::error::The newest dump, $newest, is $((age / 3600)) hours old"
+            exit 1
+          fi
+          aws s3 cp "s3://$BUCKET/$newest" "$RUNNER_TEMP/dump.sql.gz" --endpoint-url "$ENDPOINT" --only-show-errors
+          gunzip -c "$RUNNER_TEMP/dump.sql.gz" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error
+          read_count() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "SELECT count(*) FROM $1"; }
+          for table in '"user"' account rosters battles commands; do
+            count="$(read_count "$table")"
+            (( count > 0 )) || { echo "::error::The restored $table table is empty"; exit 1; }
+            echo "Restored $table: $count rows"
+          done
+          echo "Read back $newest"
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - name: Apply backup retention
+        run: |
+          set -euo pipefail
+          pnpm exec tsx scripts/databaseBackupRetention.ts < "$RUNNER_TEMP/keys" > "$RUNNER_TEMP/prunable"
+          while read -r key; do
+            aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$ENDPOINT" --only-show-errors
+            echo "Pruned $key"
+          done < "$RUNNER_TEMP/prunable"

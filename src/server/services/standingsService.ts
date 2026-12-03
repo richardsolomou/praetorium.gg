@@ -5,7 +5,7 @@ import { OVERALL, type RatingPoint, type Standing, type StandingFaction } from '
 import { ACHIEVEMENTS, achievementPoints, achievements, type AchievementId, type EarnedAchievements } from '../../core/achievements'
 import type { BattleFaction } from '../../shared/battleSummary'
 import { type StandingsRefresh, storedBattle } from '../standingsRefresh'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import type { SealedEventResultsService } from './sealedEventResultsService'
 
 /** One table of players: everybody, or everybody who has fielded one faction. */

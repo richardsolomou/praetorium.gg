@@ -1,29 +1,25 @@
-import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { reduceBattle, type Command, type Roster } from '../src/core/battle'
 import { GROUP_LEAGUE_PLAYERS_MAX, leagueDraw } from '../src/core/groupLeague'
 import { battleFoldArgs } from '../src/core/offlineBattle'
 import { SEALED_EVENT_MEMBER_MAX } from '../src/core/sealedEvent'
 import { user } from '../src/db/authSchema'
-import { SqliteAccountRepository } from '../src/server/accountRepository'
-import { localAuthDatabase } from '../src/server/localAuthDatabase'
+import { openDatabase, type AppDatabase } from '../src/db/database'
+import { AccountRepository } from '../src/server/accountRepository'
 import { rosterRow } from '../src/server/rosterPersistence'
 import { PraetoriumService } from '../src/server/service'
-import { SpacetimeOperator } from '../src/server/spacetimeOperator'
-import { SpacetimeRepository } from '../src/server/spacetimeRepository'
+import { ProductOperator } from '../src/server/productOperator'
+import { ProductRepository } from '../src/server/productRepository'
 import { buildSealedEventBattle } from '../src/shared/sealedEventBattle'
-import { startLocalChild, stopLocalChildren } from './lib/localStack.ts'
-import { startThrowawaySpacetime } from './lib/throwawaySpacetime.ts'
-import { importAuthSqlite } from './nodeAuthSqlite'
+import { reserveLocalPort } from './lib/localStack.ts'
+import { type LocalServices, servicesEnvironment, startServices, stopServices } from './lib/localServices.ts'
 import { PREVIEW_ACCOUNTS } from './seedPreview'
 
 /*
- * Times the end of a busy round against a throwaway SpacetimeDB: every table reports its result, then opens its battle's
+ * Times the end of a busy round against a throwaway Postgres: every table reports its result, then opens its battle's
  * rating changes, while every player reads the standings, all through one in-process service as one server would serve
- * them. It measures the service and SpacetimeDB, not page rendering; signed-out page loads queue behind
+ * them. It measures the service and Postgres, not page rendering; signed-out page loads queue behind
  * `publicPageLoad` first, so every reader here is signed in.
  *
  * `tournament` reports Swiss tables through `reportTableResult` and reads `sealedEventResults`; `league` finishes a group
@@ -54,9 +50,7 @@ if (scenarios.includes('league') && 2 * tables > GROUP_LEAGUE_PLAYERS_MAX)
   throw new Error(`A league seats at most ${GROUP_LEAGUE_PLAYERS_MAX / 2} tables`)
 if (2 * tables > SEALED_EVENT_MEMBER_MAX) throw new Error(`A tournament seats at most ${SEALED_EVENT_MEMBER_MAX / 2} tables`)
 
-const database = 'praetorium-load'
 const abort = new AbortController()
-const children: ChildProcess[] = []
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => abort.abort(new Error(`Stopped by ${signal}`)))
 
 const fixtures = PREVIEW_ACCOUNTS.flatMap((account) => account.rosters).filter((roster) => roster.limit === 2_000)
@@ -67,7 +61,7 @@ if (played + 1 > draw.length) throw new Error(`--played stays below ${draw.lengt
 let clock = Date.now()
 const now = () => ++clock
 
-/** A one-unit snapshot, as the SpacetimeDB seed test seals, so no catalogue is needed. */
+/** A one-unit snapshot, as the preview seed test seals, so no catalogue is needed. */
 function snapshot(playerIndex: number): Roster {
   const fixture = fixtures[playerIndex % fixtures.length]!
   const id = `load-roster-${playerIndex + 1}`
@@ -142,33 +136,27 @@ async function measure(
   }
 }
 
-const worktree = await realpath(process.cwd())
-const root = await mkdtemp(path.join(await realpath(tmpdir()), 'praetorium-load-'))
-const sqlitePath = path.join(root, 'auth.sqlite')
-let local: ReturnType<typeof localAuthDatabase> | undefined
+const [postgresPort, centrifugoPort] = [await reserveLocalPort(), await reserveLocalPort()]
+await Promise.all([postgresPort.release(), centrifugoPort.release()])
+// Its own containers, holding data in memory, so a run never touches a development stack.
+const services: LocalServices = {
+  name: `praetorium-load-${process.pid}`,
+  owner: process.cwd(),
+  postgresPort: postgresPort.port,
+  centrifugoPort: centrifugoPort.port,
+  databasePassword: randomBytes(16).toString('hex'),
+  realtimeSecret: randomBytes(32).toString('hex'),
+  origins: [],
+}
+let database: AppDatabase | undefined
 try {
-  const { url, operatorToken } = await startThrowawaySpacetime({
-    root,
-    worktree,
-    database,
-    launch: (command, args, kind) => {
-      // The server logs every procedure call, which would drown the results; the build's output goes to stderr.
-      const child = startLocalChild(command, args, process.env, kind === 'server' ? 'ignore' : ['ignore', process.stderr, process.stderr])
-      children.push(child)
-      return child
-    },
-    abort,
-  })
-  await importAuthSqlite(path.resolve('drizzle-auth/0000_curly_gambit.sql'), sqlitePath)
-  local = localAuthDatabase(sqlitePath)
-  const repository = new SpacetimeRepository(
-    new SqliteAccountRepository(local.database),
-    new SpacetimeOperator(url, database, operatorToken),
-  )
+  await startServices(services, abort.signal)
+  database = await openDatabase(servicesEnvironment(services).DATABASE_URL)
+  const repository = new ProductRepository(new AccountRepository(database), new ProductOperator(database))
 
   for (const [index, id] of players.entries()) {
     const created = new Date()
-    await local.database.insert(user).values({
+    await database.insert(user).values({
       id,
       name: `Load Player ${index + 1}`,
       email: `${id}@praetorium.invalid`,
@@ -375,7 +363,6 @@ try {
     }
   }
 } finally {
-  local?.client.close()
-  await stopLocalChildren(children)
-  await rm(root, { recursive: true, force: true })
+  await database?.$client.end({ timeout: 5 })
+  await stopServices(services)
 }

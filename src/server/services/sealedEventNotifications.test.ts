@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LoadedRules } from '../../shared/rules'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { SealedEventService } from './sealedEventService'
 
 function service(repository: Partial<RepositoryPort>) {

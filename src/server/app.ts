@@ -20,14 +20,15 @@ import {
   installedSnapshot,
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
-import { createSqliteAuth } from './sqliteAuth'
+import { createAuth } from './auth'
 import { rosterReaderKey } from './rosterEngagement'
-import { SqliteAccountRepository } from './accountRepository'
-import { localAuthDatabase } from './localAuthDatabase'
+import { AccountRepository } from './accountRepository'
+import { connect, databaseUrl, type AppDatabase } from '../db/database'
+import { realtimeDisconnect, realtimePublisher } from './realtime'
 import { recordServerStart } from './serverStartRecord'
-import { checkSpacetimeBackup } from './spacetimeBackupCheck'
-import { SpacetimeOperator } from './spacetimeOperator'
-import { SpacetimeRepository } from './spacetimeRepository'
+import { checkDatabaseBackup } from './databaseBackupCheck'
+import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
 import { storeProfileImageFromUrl } from './avatarStorage'
 import { collectionPhotoStore, type CollectionPhotoStore } from './collectionPhotos'
 import { PROFILE_PICTURE_QUESTIONS, photoScreening, type PhotoScreening, recordScreening } from './photoScreening'
@@ -65,7 +66,8 @@ export type App = {
   hotReloadToken?: object
   health: () => Promise<void>
   service: PraetoriumService
-  repository: SpacetimeRepository
+  database: AppDatabase
+  repository: ProductRepository
   collectionPhotos: CollectionPhotoStore
   /** Scores uploads for review without acting on them; null without `TYPESAFE_API_KEY`. */
   photoScreening: PhotoScreening | null
@@ -97,8 +99,7 @@ export type App = {
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
   /** How the community data is doing, so the interface can say rather than guess. */
   sync: () => SyncState
-  auth: ReturnType<typeof createSqliteAuth>
-  spacetimeToken: (headers: Headers) => Promise<string>
+  auth: ReturnType<typeof createAuth>
   email: ReturnType<typeof emailDelivery>
   /** Whether this instance sends push notifications; nothing else depends on it. */
   push: boolean
@@ -403,22 +404,11 @@ export function app(): App {
     recordServerStart()
     let catalogueDataDirectory = catalogueDirectory()
     const email = emailDelivery()
-    const localAuth = localAuthDatabase(process.env.AUTH_SQLITE_PATH ?? '')
-    const authDatabase = localAuth.database
-    const accessClientId = process.env.SPACETIME_ACCESS_CLIENT_ID
-    const accessClientSecret = process.env.SPACETIME_ACCESS_CLIENT_SECRET
-    const spacetimeAccess =
-      accessClientId && accessClientSecret ? { clientId: accessClientId, clientSecret: accessClientSecret } : undefined
-    const operator = new SpacetimeOperator(
-      process.env.SPACETIME_URL ?? '',
-      process.env.SPACETIME_DATABASE ?? '',
-      process.env.SPACETIME_OPERATOR_TOKEN ?? '',
-      (request, init) => fetch(request, init),
-      spacetimeAccess,
-      process.env.SPACETIME_INTERNAL_HOST,
-    )
-    const accounts = new SqliteAccountRepository(authDatabase)
-    const repository = new SpacetimeRepository(accounts, operator)
+    // The server entry migrates before the application starts, so the pool opens here without waiting.
+    const database = connect(databaseUrl())
+    const operator = new ProductOperator(database, realtimePublisher(process.env))
+    const accounts = new AccountRepository(database)
+    const repository = new ProductRepository(accounts, operator)
     const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, (sponsors) =>
       accounts.replaceGithubSponsors(sponsors),
     )
@@ -443,11 +433,11 @@ export function app(): App {
     const authOptions = {
       environment: process.env,
       email,
+      disconnectUser: realtimeDisconnect(process.env),
       deleteUserData: async (userId: string) => {
         await operator.deleteRosterEngagement(rosterReaderKey(userId))
         await operator.deleteUserData(userId)
       },
-      revokeSessionAccess: (sessionId: string) => operator.revokeSession(sessionId),
       endStandingAccess: async (userId: string) => {
         const [devices, browsers] = await Promise.all([operator.pushTargets([userId]), operator.webPushTargets([userId])])
         await Promise.all([
@@ -470,20 +460,21 @@ export function app(): App {
       captureMcpConnection: (userId: string, event: string, properties: { client: string; write: boolean }) =>
         telemetry.posthog.capture({ distinctId: userId, event: event, properties: properties }),
     }
-    const auth = createSqliteAuth(authDatabase, process.env.AUTH_SECRET ?? '', authOptions)
+    const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)
     const instance: App = {
       hotReloadToken,
       health: async () => {
         try {
           await startup.ready()
           if (sync.state.status !== 'ready') throw new Error(`Catalogue ${sync.state.status}`)
-          await Promise.all([localAuth.client.execute('select 1'), operator.health()])
+          await operator.health()
         } catch (error) {
           // One failed probe is routine during a database restart; Swarm tolerates twelve before it acts.
-          reportServerFailure({ event: 'health_check_failed', accessConfigured: Boolean(spacetimeAccess), error }, 'warn')
+          reportServerFailure({ event: 'health_check_failed', error }, 'warn')
           throw error
         }
       },
+      database,
       repository,
       service: new PraetoriumService(
         repository,
@@ -494,7 +485,6 @@ export function app(): App {
         async (catalogueId) => (await instance.catalogueFor(catalogueId))?.edition?.status === 'retired',
       ),
       auth,
-      spacetimeToken: async (headers) => (await auth.api.getToken({ headers })).token,
       email,
       refreshCatalogue: () => {
         const next = catalogueDirectory()
@@ -550,13 +540,22 @@ export function app(): App {
       setInterval(refreshWinningLists, 6 * 60 * 60 * 1000).unref()
     }
     // Also at start, because deploys can arrive more often than hourly and restart the timer.
-    void checkSpacetimeBackup()
-    setInterval(() => void checkSpacetimeBackup(), 60 * 60 * 1000).unref()
+    void checkDatabaseBackup()
+    setInterval(() => void checkDatabaseBackup(), 60 * 60 * 1000).unref()
     const sweepDrafts = () =>
       void instance.service.sweepDrafts().catch((error: unknown) => {
         reportServerFailure({ event: 'battle_draft_sweep_failed', error })
       })
     setInterval(sweepDrafts, 60 * 60 * 1000).unref()
+    const expireRosterEngagement = () =>
+      void operator.expireRosterEngagement().catch((error: unknown) => {
+        reportServerFailure({ event: 'roster_engagement_expiry_failed', error })
+      })
+    setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
+    // Writes keep summaries current, so only a new digest version or imported battles leave any to refold.
+    void operator.refreshBattleSummaries().catch((error: unknown) => {
+      reportServerFailure({ event: 'battle_summary_refresh_failed', error })
+    })
     // The module records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
     const remindLeagueDeadlines = () =>

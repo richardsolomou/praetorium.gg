@@ -7,7 +7,7 @@ install:
     corepack enable
     pnpm install
 
-# Start or reuse this worktree's persistent Vite, SQLite, object storage, and SpacetimeDB stack
+# Start or reuse this worktree's persistent Vite, object storage, and Docker Postgres and Centrifugo stack
 dev:
     pnpm dev
 
@@ -20,7 +20,7 @@ dev-stop:
 dev-restart:
     pnpm exec tsx scripts/dev.ts restart
 
-# Stop this worktree's stack and remove the browser-test stacks it or a deleted worktree left behind; run once its PR has merged
+# Stop this worktree's stack, remove its database, and remove the browser-test stacks it or a deleted worktree left behind; run once its PR has merged
 teardown:
     pnpm exec tsx scripts/teardown.ts
 
@@ -28,7 +28,7 @@ teardown:
 rosters-fetch snapshot="data-dev/production-rosters.json":
     node --env-file-if-exists=.env.local --import tsx scripts/productionRosters.ts fetch "{{ snapshot }}"
 
-# Replace this worktree's running development data with the latest production backup; every account signs in with the preview password
+# Replace this worktree's running development database with a dump of production's, secrets left out; every account signs in with the preview password
 production-copy:
     pnpm exec tsx scripts/productionCopy.ts
 
@@ -74,15 +74,11 @@ test *args:
 test-unit *args:
     pnpm test:unit {{ args }}
 
-# Database, service, authentication and snapshot integration tests
+# Database, service, authentication and snapshot integration tests; database suites need DATABASE_URL
 test-integration *args:
     pnpm test:integration {{ args }}
 
-# Integration tests that need SpacetimeDB, against a throwaway server
-test-spacetime:
-    pnpm test:spacetime
-
-# Time a busy round's end, every table reporting while every player reads the standings, against a throwaway SpacetimeDB
+# Time a busy round's end, every table reporting while every player reads the standings, against a throwaway Postgres
 load-test-round *args:
     pnpm exec tsx scripts/loadTestRound.ts {{ args }}
 
@@ -172,7 +168,7 @@ plugin-zip:
 e2e-install:
     pnpm exec playwright install chromium --only-shell
 
-# Browsers against isolated local SQLite, object storage, and SpacetimeDB
+# Browsers against isolated local object storage and Docker Postgres and Centrifugo
 e2e *args:
     pnpm exec playwright test {{ args }}
 
