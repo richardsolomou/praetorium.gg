@@ -252,7 +252,7 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
     (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
 
 /**
- * The record of `rules` measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
+ * The record of a unit's rules, one list per member, measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
  * defends against `opponents`, when given. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
  * active with nothing chosen, or where its profile already counts it.
  */
@@ -263,7 +263,10 @@ export function combatRuleRecord(
 ): CombatRuleRecord {
   const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
   const rules = uniqueBy(members.flat(), combatRuleKey)
-  const active = new Map(activeCombatRules(rules, choices).map((rule) => [rule.name, rule.effects]))
+  // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
+  const active = new Map<string, CombatRuleEffect[]>()
+  for (const member of members)
+    for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
   // An active rule whose every effect needs a keyword no reference unit has, as Flak Battery needs FLY, changed nothing.
   const qualifies = (effects: readonly CombatRuleEffect[]) =>
     !opponents ||

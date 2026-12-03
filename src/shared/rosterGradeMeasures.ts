@@ -144,9 +144,14 @@ function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapsh
   if (held !== null && holding !== null && held !== holding) changes.push(`OC ${held} → ${holding}`)
   const [was, now] = [combatUnitTarget(before, 'ranged').target, combatUnitTarget(after, 'ranged').target]
   if (!was || !now) return changes
-  // Wargear on some models splits them into a group of their own, so each characteristic compares every group's values.
-  const values = (target: DefenceTarget, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) =>
-    [...new Set(target.groups.map((group) => read(group, target)))].join('/')
+  // Wargear on some models splits them into a group of their own, so each characteristic reads every group in order
+  // with its models, and only a unit whose groups all agree prints a single value.
+  const values = (target: DefenceTarget, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
+    const groups = target.groups.map((group) => ({ value: read(group, target), models: group.models }))
+    return new Set(groups.map(({ value }) => value)).size === 1
+      ? groups[0]!.value
+      : groups.map(({ value, models }) => `${value} ×${models}`).join('/')
+  }
   const compare = (label: string, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
     const [from, to] = [values(was, read), values(now, read)]
     if (from !== to) changes.push(`${label} ${from} → ${to}`)
