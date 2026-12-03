@@ -32,8 +32,6 @@ export type Attachment = {
   swap?: AttachmentSwap
   /** Hosts taken only in some armies, which {@link inArmy} settles. */
   conditional?: AttachmentCondition[]
-  /** Hosts a held rule gives it in its other role, which settled conditions give: it takes that role's place with them. */
-  alsoAs?: { kind: 'leader' | 'support'; targets: string[] }[]
   /** Keyword sets a host holding every keyword of, and none it excludes, is admitted, which settled conditions give. */
   holding?: KeywordSet[]
   /** Hosts admitted only while both units hold `keyword`, which settled conditions give. */
@@ -109,8 +107,6 @@ export type AttachmentCondition = {
   shared?: string
   /** Keyword selectors the unit itself must match one of, as a Leader-beast joins Neurogaunts only while INFANTRY. */
   bearerKeywords?: string[]
-  /** Its role is the rule's own, as VS Data names it, so it holds beside hosts the unit takes in its other role. */
-  ownRole?: true
 }
 
 /** `kind` while the army does (`present`) or does not hold a unit with entry or keyword `id`. */
@@ -368,26 +364,13 @@ function upgradeClaimsOf(selection: Selection, index: CatalogueIndex): UpgradeCl
   })
 }
 
-/**
- * The attachment with its upgrades' claims laid over it: a replacing claim swaps every host the bearer had for its own,
- * in the role its rule names where VS Data names one. A claim only some bearers hold keeps its rule's role too.
- */
+/** The attachment with its upgrades' claims laid over it: a replacing claim swaps every host the bearer had for its own. */
 function withUpgradeClaims(read: Attachment | null, upgrades: readonly UpgradeClaim[]) {
-  const replacing = upgrades.filter(({ claim }) => claim.replaces)
-  const named = (replacing.length ? replacing : upgrades).find(({ claim }) => claim.kind)?.claim.kind
-  const base: Attachment = replacing.length || !read ? { kind: named ?? read?.kind ?? upgrades[0]!.kind ?? 'leader', targets: [] } : read
+  const replaced = upgrades.some(({ claim }) => claim.replaces)
+  const base: Attachment = replaced || !read ? { kind: read?.kind ?? upgrades[0]!.kind ?? 'leader', targets: [] } : read
   const plain = upgrades.filter(({ claim }) => !claim.bearerKeywords).flatMap(({ claim }) => claim.names)
   const conditional = upgrades.flatMap(({ kind, claim }) =>
-    claim.bearerKeywords
-      ? [
-          {
-            kind: claim.kind ?? kind ?? base.kind,
-            targets: claim.names,
-            bearerKeywords: claim.bearerKeywords,
-            ...(claim.kind ? { ownRole: true as const } : {}),
-          },
-        ]
-      : [],
+    claim.bearerKeywords ? [{ kind: kind ?? base.kind, targets: claim.names, bearerKeywords: claim.bearerKeywords }] : [],
   )
   return {
     ...base,
@@ -953,16 +936,6 @@ function joinRefusals<T extends AttachmentParty>(
 }
 
 /**
- * The attachment as it joins `host`: in its other role where only a held rule's hosts in that role admit the host, as a
- * Leader a rule lets support Destroyers takes a support place with them.
- */
-function asAt(attachment: Attachment, host: { name: string; keywords?: readonly string[] }): Attachment {
-  if (!attachment.alsoAs || admitsHost(attachment, host.name, host.keywords)) return attachment
-  const other = attachment.alsoAs.find((role) => role.targets.some((target) => sameText(target, host.name)))
-  return other ? { kind: other.kind, targets: other.targets } : attachment
-}
-
-/**
  * Every rule that stops `joiner` joining `host`, beside the units already counted against its limits.
  *
  * The attach menus and the list's errors both ask this, so a menu never offers a
@@ -976,7 +949,7 @@ export function attachmentRefusals<T extends AttachmentParty>(
   occupants: readonly T[],
   companions: readonly AttachmentParty[] = occupants,
 ): AttachmentRefusal<T>[] {
-  const attachment = asAt(joiner.attachment, host)
+  const { attachment } = joiner
   // A unit that joins another as part of it takes no place among its leader and support units.
   if (attachment.joins)
     return [
@@ -987,18 +960,13 @@ export function attachmentRefusals<T extends AttachmentParty>(
   if (!admitsHost(attachment, host.name, host.keywords)) refusals.push({ rule: 'host' })
   if (
     attachment.requiresLeader &&
-    !companions.some(
-      (other) =>
-        other.attachment && asAt(other.attachment, host).kind === 'leader' && admitsHost(other.attachment, host.name, host.keywords),
-    )
+    !companions.some((other) => other.attachment?.kind === 'leader' && admitsHost(other.attachment, host.name, host.keywords))
   ) {
     refusals.push({ rule: 'leaderless' })
   }
   if (joiner.unattachable) refusals.push({ rule: 'unattachable' })
   const limits = host.attachmentLimits ?? { leader: 1, support: 1, categories: {} }
-  const same = occupants.filter(
-    (other) => other.attachment && asAt(other.attachment, host).kind === attachment.kind && !other.attachment.joins,
-  )
+  const same = occupants.filter((other) => other.attachment?.kind === attachment.kind && !other.attachment.joins)
   // A raise counts everything attached, as a Warlock Conclave the official app lists after both the Leaders it makes room for.
   const named = new Set([joiner, ...occupants, ...companions].flatMap((party) => party.attachmentCategories ?? []))
   const raised = (limits.raises ?? []).filter(
@@ -1231,10 +1199,6 @@ export function inArmy<T extends Attachment | null>(attachment: T, army: Readonl
       ? (holding[0]?.kind ?? swapped)
       : swapped
   const own = holding.filter((condition) => condition.kind === kind)
-  // A held rule that names its own other role gives its hosts in that role, beside those the unit takes in this one.
-  const alsoAs = holding.flatMap((condition) =>
-    condition.ownRole && condition.kind !== kind && condition.targets?.length ? [{ kind: condition.kind, targets: condition.targets }] : [],
-  )
   const targets = uniqueNormalizedNames([
     ...rest.targets,
     ...own.flatMap((condition) => (condition.shared ? [] : (condition.targets ?? []))),
@@ -1255,7 +1219,6 @@ export function inArmy<T extends Attachment | null>(attachment: T, army: Readonl
     targets,
     ...(holdingKeywords.length ? { holding: holdingKeywords } : {}),
     ...(sharing.length ? { sharing } : {}),
-    ...(alsoAs.length ? { alsoAs } : {}),
   } as T
 }
 
