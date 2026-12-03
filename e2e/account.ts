@@ -389,7 +389,7 @@ async function openedInBuilder(page: Page, name: string) {
 }
 
 /**
- * Each army's book and the id and first offered Force Disposition of each Detachment tests seed, as the current
+ * Each army's book and the id of each Detachment tests seed, with a Force Disposition it offers, as the current
  * rules version stores them: a book the default rules version reprints is stored under that version's id.
  */
 const ARMIES = {
