@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentErrors, attachmentLimitsOf, attachmentOf, inArmy, ownByName, referenceAttachmentOf, vsDecidesHost } from './attach'
+import {
+  type AttachmentClaim,
+  attachmentErrors,
+  attachmentLimitsOf,
+  attachmentOf,
+  inArmy,
+  ownByName,
+  referenceAttachmentOf,
+  vsDecidesHost,
+} from './attach'
 import { attachedUnit } from './attachedUnits'
 import { buildIndex, type Catalogue, type CatalogueFile } from './catalogue'
 import { textToken } from './sourceText'
@@ -1246,6 +1255,61 @@ describe('a datasheet VS Data records the hosts of', () => {
       'CULTIST MOB',
       'Chaos Terminator Squad',
       'Chosen',
+    ])
+  })
+})
+
+describe('a rule VS Data gives the role of the hosts it lets its bearer join', () => {
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'cryptek',
+        name: 'Cryptek',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ IMMORTALS')],
+      },
+      {
+        id: 'lord',
+        name: 'Overlord',
+        type: 'model',
+        profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ DESTROYERS')],
+      },
+      {
+        id: 'adept',
+        name: 'Adept',
+        type: 'model',
+        profiles: [ability('Support', 'This model can be attached to the following unit:\n■ IMMORTALS')],
+      },
+      { id: 'immortals', name: 'Immortals', type: 'unit' },
+      { id: 'destroyers', name: 'Destroyers', type: 'unit' },
+    ],
+  })
+  const holding = (entryId: string, claim: AttachmentClaim) =>
+    ownByName(index.definitions.get(entryId)!, index, [], 1, [{ ...(claim.kind ? { kind: claim.kind } : {}), claim }])
+  // The Overlord leads the Destroyers first; the rule's bearer is attached to them beside it.
+  const beside = (entryId: string, claim: AttachmentClaim, keywords: (string[] | undefined)[] = []) =>
+    attachmentErrors(
+      [{ entryId: 'lord', attachedTo: 2 }, { entryId, attachedTo: 2 }, { entryId: 'destroyers' }],
+      index,
+      [undefined, holding(entryId, claim), undefined],
+      keywords,
+    ).map((error) => error.message)
+
+  it('takes a support place for units a supports rule gives in place of its own', () => {
+    expect(beside('cryptek', { names: ['Destroyers'], replaces: true, kind: 'support' })).toEqual([])
+  })
+
+  it('takes a Leader place for units a leads rule gives a support unit in place of its own', () => {
+    expect(beside('adept', { names: ['Destroyers'], replaces: true, kind: 'leader' })).toEqual([
+      'cannot lead Destroyers, which is already led by Overlord',
+    ])
+  })
+
+  it('takes a support place for units a supports rule gives only some bearers, beside the hosts it leads', () => {
+    const gated = { names: ['Destroyers'], bearerKeywords: ['INFANTRY'], kind: 'support' as const }
+    expect([beside('cryptek', gated, [[], ['Infantry']]), beside('cryptek', gated, [[], ['Fly']])]).toEqual([
+      [],
+      ['cannot be attached to Destroyers'],
     ])
   })
 })
