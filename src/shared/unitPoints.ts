@@ -19,7 +19,7 @@ import { priceVsUnit } from '../core/vsDataRoster'
 import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
 import { rosterDetachments } from './rosterDetachments'
 import { isWargearEntry, wargearOf } from '../core/wargear'
-import { wargearKey } from '../core/wargearNames'
+import { sameWargear, wargearKey } from '../core/wargearNames'
 import {
   type mfmDetachmentFor,
   mfmEnhancementPoints,
@@ -319,8 +319,8 @@ function itemPrice(pick: CurrentVsPick, items: readonly { id: string; name: stri
 
 /**
  * An item option's price shown for one of `selectedCount` taken, as the charge adds it (`currentVsUnitPoints`): each
- * piece it holds that VS Data prices on the unit, matched by name as the charge carries it, or, where it holds none and
- * is itself a piece of wargear (`isWargearEntry`), the option under its own name. Undefined where no piece it holds has a
+ * piece it holds that VS Data prices on the unit, matched by name as the charge carries it, and the option under its own
+ * name where it is itself a piece of wargear (`isWargearEntry`). Undefined where no piece it holds has a
  * VS Data price, as a model, a unit size or an item VS Data doesn't price, which the charge moves, if at all, by more
  * than an item: `optionPoints` shows those at their marginal charge. An item the option only grants in its rules text
  * is never read, as the charge never reads it.
@@ -332,11 +332,10 @@ function vsItemOptionPoints(
   pieces: readonly { name: string; count: number }[],
   selectedCount: number,
 ) {
-  const held = pieces.length
-    ? pieces
-    : isWargearEntry(index.definitions.get(option.id), index)
-      ? [{ name: option.name, count: selectedCount }]
-      : []
+  // The option is a piece itself where the catalogue counts it as one, beside what it holds, as a described blade holding
+  // a resurrection orb is; a piece it holds under its own name is that piece once.
+  const own = isWargearEntry(index.definitions.get(option.id), index) && !pieces.some((piece) => sameWargear(piece.name, option.name))
+  const held = own ? [{ name: option.name, count: selectedCount }, ...pieces] : pieces
   const items = pricedItems(pick)
   const priced = held.flatMap((piece) => {
     const price = itemPrice(pick, items, piece.name)

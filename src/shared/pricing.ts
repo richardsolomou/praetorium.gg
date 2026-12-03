@@ -32,7 +32,7 @@ import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '.
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
-import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
+import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
@@ -347,8 +347,8 @@ function unitPointsOf(
   catalogued: ReadonlyMap<Selection, number>,
 ) {
   const points = new Map<number, number>()
-  // The VS Data unit each pick VS Data's calculation charged, as which copy, whose prices its options then show.
-  const charged = new Map<number, { pick: VsChargedPick; copy: number }>()
+  // The VS Data unit each pick VS Data's calculation charged, as which copy and at what price, which its options then show.
+  const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -368,7 +368,7 @@ function unitPointsOf(
     }
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
     const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
-    if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy })
+    if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
     // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
     const difference =
       vsData !== null
@@ -901,40 +901,26 @@ function calculateRoster(
   )
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, data, picked, vsPrices, selectionPoints)
-  // A VS-charged pick built with its choices as given, and what it is charged then, as `unitPointsOf` prices it: an option
-  // no priced item resolves is shown by them (`optionPoints`). Each build is made once, and only for such options.
-  const builtWith = new Map<string, BuiltUnit | null>()
-  const builtAs = (key: number, choices: Record<string, string>) =>
-    remember(builtWith, `${key}\u0000${JSON.stringify(choices)}`, () => {
-      const saved = data.units[key]
-      return saved
-        ? buildPick(loaded, { ...saved, choices }, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
-        : null
-    })
-  const chargedAs = (key: number, choices: Record<string, string>) => {
-    const was = charged.get(key)
-    const built = builtAs(key, choices)
-    if (!was || !built || built.vs) return null
-    const entryId = data.units[key]!.entryId
-    return vsDataUnitPrice(loaded, data.catalogueId, entryId, data.detachmentIds, mfmDetachments, built, was.copy)?.points ?? null
-  }
-  // What choosing an option moves the charge by, for a choice that sets the unit's size: one of several compositions,
-  // none of them a model, that build the unit at different sizes, as Unit Composition does, where VS Data's cost row for
-  // the size is the price. Any other such option, as a model of a squad VS Data prices by its size or an item it
-  // doesn't price, adds nothing. One that lowers the charge shows nothing too, the builder showing no negative price.
-  const marginalCharge = (key: number, choice: Pick<UnitChoice, 'key' | 'room' | 'options'>, optionId: string) => () => {
-    const offered = choiceOptionsForPricing(choice)
-    const compositions = offered.every((option) => {
-      const definition = loaded.index.definitions.get(option.id)
-      return definition && targetOf(definition, loaded.index.definitions).type === 'upgrade'
-    })
-    if (choice.room !== 1 || !compositions) return 0
-    const { [choice.key]: _held, ...others } = data.units[key]?.choices ?? {}
-    const sizes = new Set(offered.flatMap((option) => builtAs(key, { ...others, [choice.key]: option.id })?.size.models ?? []))
-    if (sizes.size < 2) return 0
-    const without = chargedAs(key, others)
-    const taken = without === null ? null : chargedAs(key, { ...others, [choice.key]: optionId })
-    return taken === null || without === null ? null : Math.max(0, taken - without)
+  // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
+  // choice the builder sizes the unit by (a unit composition, or options that bundle their models) shows the pick's
+  // charge with the option chosen, as the builder chooses it, less its charge now. The chosen option states the unit's
+  // size, so the count saved beside it and the choice's own spread go. Any other such option, as a model of a squad VS
+  // Data prices by its size or an item it doesn't price, adds nothing; so does a size VS Data can't price, and one that
+  // lowers the charge, the builder showing no negative price.
+  const marginalCharge = (unit: { key: number; size: { options?: readonly number[] } }, choice: UnitChoice, optionId: string) => () => {
+    const was = charged.get(unit.key)
+    const saved = data.units[unit.key]
+    const sizing =
+      unit.size.options?.length &&
+      (choice.bundlesModels || isUnitCompositionChoice({ name: choice.name, options: choiceOptionsForPricing(choice) }))
+    if (!was || !saved || !sizing) return 0
+    const { models: _saved, ...rest } = saved
+    const { [choice.key]: _spread, ...spreads } = saved.spreads ?? {}
+    const sized = { ...rest, choices: { ...saved.choices, [choice.key]: optionId }, spreads }
+    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    if (!built || built.vs) return 0
+    const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, mfmDetachments, built, was.copy)
+    return taken ? Math.max(0, taken.points - was.points) : 0
   }
   const points = whole.points + adjustment
   // VS Data's ally points limits count what each unit costs the list.
@@ -1340,7 +1326,7 @@ function calculateRoster(
             option,
             ownPieces,
             option.count,
-            marginalCharge(unit.key, choice, option.id),
+            marginalCharge(unit, choice, option.id),
           )
           const priced = shown === null ? option : { ...option, points: shown }
           return pieceCounts.length ? { ...priced, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : priced
