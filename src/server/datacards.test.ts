@@ -269,7 +269,7 @@ it('indexes the faction-owned datasheets and detachments', () => {
           composition: ['**1 Asmodai**'],
           modelCount: '1 model',
           loadout: '**This model is equipped with:** Crozius arcanum.',
-          loadoutItems: [{ item: 'croziusarcanum' }],
+          loadoutItems: ['croziusarcanum'],
           wargear: ['This model cannot replace its wargear.'],
           transport: 'This model has a transport capacity of 6 **INFANTRY** models.',
           transportCapacity: {

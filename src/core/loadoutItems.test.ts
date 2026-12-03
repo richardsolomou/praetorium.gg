@@ -4,27 +4,34 @@ import { holdsLoadout, loadoutItemsIn } from './loadoutItems'
 it('reads every item a printed loadout lists, split on semicolons and commas, without counts or articles', () => {
   expect(
     loadoutItemsIn(
-      '**The Sergeant is equipped with:** 1 The Executioner’s Axe; bolt pistol.\nThis model is equipped with: 1 Armoured Tracks, 2 Storm Bolters',
+      '**The Sergeant is equipped with:** 1 The Executioner’s Axe; bolt pistol.\nThis model is equipped with: 1 Armoured Tracks, 2 Storm Bolters.',
     ),
-  ).toEqual([{ item: 'executionersaxe' }, { item: 'boltpistol' }, { item: 'armouredtracks' }, { item: 'stormbolters', many: true }])
+  ).toEqual(['executionersaxe', 'boltpistol', 'armouredtracks', 'stormbolters'])
 })
 
-it('reads a list broken across lines to its full stop', () => {
-  expect(loadoutItemsIn('Every model is equipped with: rifle;\nplasma gun.')).toEqual([{ item: 'rifle' }, { item: 'plasmagun' }])
+it('reads a list broken across lines after a separator to its full stop, or to the card’s end', () => {
+  expect([
+    loadoutItemsIn('Every model is equipped with: rifle;\nplasma gun.'),
+    loadoutItemsIn('Every model is equipped with: rifle; plasma gun'),
+  ]).toEqual([
+    ['rifle', 'plasmagun'],
+    ['rifle', 'plasmagun'],
+  ])
 })
 
-it('reads only an explicit nothing as no items, and a list with no items, or no list, as unreadable', () => {
+it('reads only an explicit nothing as no items, and any list that does not read whole to its full stop as unreadable', () => {
   expect([
     loadoutItemsIn('**This model is equipped with:** nothing.'),
     loadoutItemsIn('**This model is equipped with:**'),
     loadoutItemsIn('See the datasheet.'),
-  ]).toEqual([[], null, null])
+    loadoutItemsIn('Every model is equipped with: rifle\n; plasma gun.'),
+  ]).toEqual([[], null, null, null])
 })
 
-it('holds a counted plural by its singular, but never merges two labels a final s alone tells apart', () => {
+it('holds an item only by its exact label, never a plural by a singular', () => {
   expect([
-    holdsLoadout([{ item: 'heavybolters', many: true }], ['Heavy bolter']),
-    holdsLoadout([{ item: 'atlas' }], ['Atla']),
-    holdsLoadout([{ item: 'heavybolters', many: true }, { item: 'heavybolter' }], ['Heavy bolter']),
+    holdsLoadout(['boltpistol'], ['Bolt Pistol']),
+    holdsLoadout(['heavybolters'], ['Heavy bolter']),
+    holdsLoadout(['atlas'], ['Atla']),
   ]).toEqual([true, false, false])
 })
