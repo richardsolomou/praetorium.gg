@@ -80,6 +80,95 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(carried(unit.join('\n'))?.options[`${team}.pathfinder-shasui-wargear-3`]).toEqual({ [`${team}.recon-drone`]: 1 })
   })
 
+  it('comes in as a VS pick where a NewRecruit list names a Chaos Biker "Biker"', () => {
+    const list = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Biker Champion',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    const bikers = 'chaos-space-marines.chaos-bikers'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
+  })
+
+  // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling.
+  it('stays a catalogue pick where a NewRecruit list names a model in another script', () => {
+    const list = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Чемпион',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    expect(importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs).toBeUndefined()
+  })
+
+  it('guesses the Champion carries the Chaos Icon a Chosen list prints on no model', () => {
+    const unit = [
+      'Chosen (140 Points)',
+      '  • 1x Chosen Champion',
+      '     ◦ 1x Boltgun',
+      '     ◦ 1x Plasma pistol',
+      '     ◦ 1x Power fist',
+      '  • 4x Chosen',
+      '     ◦ 3x Accursed weapon',
+      '     ◦ 3x Bolt pistol',
+      '     ◦ 1x Boltgun',
+      '     ◦ 2x Combi-weapon',
+      '     ◦ 1x Paired accursed weapons',
+      '     ◦ 1x Plasma pistol',
+      '  • 1x Chaos icon',
+    ]
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const chosen = 'chaos-space-marines.chosen'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${chosen}.chaos-icon`, kind: `${chosen}.chosen-champion` })
+  })
+
+  it('guesses the Aspiring Champion carries the Chaos Icon a Legionaries list prints on no model', () => {
+    const unit = [
+      'Legionaries (90 Points)',
+      '  • 1x Aspiring Champion',
+      '     ◦ 1x Astartes chainsword',
+      '     ◦ 1x Bolt pistol',
+      '  • 4x Legionary',
+      '     ◦ 4x Bolt pistol',
+      '     ◦ 4x Boltgun',
+      '     ◦ 4x Close combat weapon',
+      '  • 1x Chaos icon',
+    ]
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const legionaries = 'chaos-space-marines.legionaries'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${legionaries}.chaos-icon`, kind: `${legionaries}.aspiring-champion` })
+  })
+
   it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
     const lance = 'tau-empire.the-twin-lance'
     const rider = (name: string, gun: string) => [

@@ -24,6 +24,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
 import { catalogueUnitErrors, combinedWargear, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
+import { carrierGuess } from '../src/shared/carrierGuess'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
@@ -189,61 +190,6 @@ function bsModels(selection: Selection, index: CatalogueIndex, item: (bag: Bag, 
 
 // Units reviewed one by one whose combi-bolter the app prints and BSData's built unit leaves out.
 const SWAPPED_DEFAULTS_KEPT = new Set(['world-eaters.chaos-rhino', 'death-guard.chaos-rhino'])
-
-// Units reviewed one by one whose one unit-level item BSData records on no model, which the app lets more than one kind
-// of model carry.
-const CARRIER_GUESSED = new Set([
-  'world-eaters.khorne-berzerkers',
-  'space-marines.infiltrator-squad',
-  'chaos-space-marines.legionaries',
-  'chaos-space-marines.chosen',
-  'chaos-space-marines.chaos-bikers',
-])
-
-/**
- * Of tied answers that differ only in which kind of model carries one item BSData's models hold none of, the one placing
- * it on the unit's main kind: the kind fielding the most models, never one fixed at one such as a Champion. Undefined
- * where the answers differ otherwise or no one answer does so.
- */
-function carrierGuess(
-  definitions: VsDataDefinitions,
-  unit: string,
-  models: Counts,
-  kept: readonly Selections[],
-  each: readonly Map<string, Bag>[],
-  bs: ReadonlyMap<string, Bag>,
-) {
-  const count = (kinds: ReadonlyMap<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
-  const disputed = new Set(
-    each.flatMap((kinds) =>
-      [...kinds].flatMap(([kind, bag]) =>
-        [...bag.keys()].filter((item) => new Set(each.map((other) => count(other, kind, item))).size > 1),
-      ),
-    ),
-  )
-  const [item] = disputed
-  if (disputed.size !== 1 || [...bs].some(([kind, bag]) => kind && bag.has(item!))) return undefined
-  if (!each.every((kinds) => [...kinds.values()].reduce((sum, bag) => sum + (bag.get(item!) ?? 0), 0) === 1)) return undefined
-  const total = Object.values(models).reduce((sum, n) => sum + n, 0)
-  const main = definitions
-    .modelsOf(unit)
-    .filter((model) => (model.data.bySize?.find((row) => row.size === total) ?? model.data).max !== 1)
-    .toSorted((a, b) => (models[b.id] ?? 0) - (models[a.id] ?? 0))
-  if (!main[0] || (main[1] && (models[main[1].id] ?? 0) === (models[main[0].id] ?? 0))) return undefined
-  const named = same(main[0].name)
-  const on = kept.flatMap((selections, at) => (count(each[at]!, named, item!) === 1 ? [selections] : []))
-  if (on.length !== 1) return undefined
-  const choice = Object.entries(on[0]!).flatMap(([option, chosen]) =>
-    definitions.get('roster-option', option)?.data.carrier === main[0]!.id
-      ? Object.keys(chosen).filter((id) => {
-          const into: Bag = new Map()
-          leaves(definitions, id, 1, into)
-          return into.has(item!)
-        })
-      : [],
-  )
-  return choice.length === 1 ? { selections: on[0]!, guessed: { item: choice[0]!, kind: main[0].id } } : undefined
-}
 
 const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit) => {
   const found: string[] = []
@@ -526,7 +472,7 @@ function translate({
         reason = 'tie-alike'
       }
     }
-    const carrier = kept.length > 1 && CARRIER_GUESSED.has(unit) ? carrierGuess(definitions, unit, models, kept, each, bs) : undefined
+    const carrier = kept.length > 1 ? carrierGuess(definitions, unit, models, kept, each, bs) : undefined
     if (carrier) {
       kept = [carrier.selections]
       reason = 'tie-carrier-guessed'
