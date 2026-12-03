@@ -18,12 +18,18 @@ const roster = () =>
           'other.squad': record('Squad', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
           'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
         },
-        detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }) },
+        detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
       },
     },
     {
       books: { 'cat-host': 'host', 'cat-other': 'other' },
-      detachments: { 'det-vanguard': 'host.vanguard' },
+      // A Detachment can be filed under its own ID and under IDs scoped to a book, as BSData copies one into each chapter.
+      detachments: {
+        'det-vanguard': 'host.vanguard',
+        'profile-detachment-option-cat-host-vanguard': 'host.vanguard',
+        'profile-detachment-option-cat-host-wall': 'host.wall',
+        'profile-detachment-option-cat-other-wall': 'host.wall',
+      },
       // The squad entry is the other faction's own unit in its book.
       units: { squad: 'host.squad', 'cat-other/squad': 'other.squad' },
       // The frozen map files an Enhancement option under its Detachment; one option ID stands for one record in each.
@@ -59,6 +65,20 @@ describe('the current rules version by VS Data IDs', () => {
       current.saved.detachment('det-vanguard'),
       current.saved.faction('cat-gone'),
     ]).toEqual(['host', 'other', 'host.vanguard', undefined])
+  })
+
+  it('reads a Detachment back as the option IDs lists store, and as the one a book offers', () => {
+    expect([
+      current.saved.detachmentOptions('host.vanguard').toSorted(),
+      current.saved.detachmentOption('cat-host', 'host.vanguard'),
+      current.saved.detachmentOption('cat-host', 'host.wall'),
+      current.saved.detachmentOption('cat-gone', 'host.wall'),
+    ]).toEqual([
+      ['det-vanguard', 'profile-detachment-option-cat-host-vanguard'],
+      'det-vanguard',
+      'profile-detachment-option-cat-host-wall',
+      undefined,
+    ])
   })
 
   it('reads a saved Enhancement option under the Detachment it was taken in, as one option stands for one record in each', () => {
