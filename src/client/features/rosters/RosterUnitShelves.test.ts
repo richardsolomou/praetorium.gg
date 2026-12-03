@@ -45,14 +45,6 @@ it('gives a Leader still attached to an unavailable unit a list row of its own, 
     enhancements: [],
     upgrades: [],
   }
-    key: 1,
-    entryId: 'leader',
-    name: 'Leader',
-    group: 'character',
-    toggles: [],
-    size: { models: 1 },
-    attachment: { kind: 'leader' },
-  }
   const shown = [leader] as unknown as Units
   const attached = [
     { key: 0, entryId: 'retired' },
