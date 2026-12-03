@@ -386,20 +386,32 @@ export function importParsedRoster(
       : null
   const priced = price(result.units)
   const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
-  const units: ((typeof built)[number] & { vs?: VsPick })[] =
-    priced && vsMaps && loaded && result.catalogueId
-      ? withImportedVsPicks(
-          built,
-          { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
-          loaded,
-          (entryId) => buildUnit(entryId, loaded.index),
-          vsMaps,
-          priced,
-          price,
-          keptSizes,
-          fellBack && ((key, fallback) => fellBack(result.units[key]!.entryId, fallback)),
-        )
-      : built
+  // Each pick that stays a catalogue pick is heard once, with why; a listener that fails can't change what is read.
+  const heard = (key: number, fallback: ImportFallback) => {
+    try {
+      fellBack?.(built[key]?.entryId ?? '', fallback)
+    } catch {
+      // ignored: see above
+    }
+  }
+  const translating = priced && vsMaps && loaded && result.catalogueId
+  if (!translating)
+    built.forEach((pick, key) => {
+      if (!(pick as { vs?: VsPick }).vs) heard(key, priced ? 'no-vs-data' : 'unbuilt')
+    })
+  const units: ((typeof built)[number] & { vs?: VsPick })[] = translating
+    ? withImportedVsPicks(
+        built,
+        { catalogueId: result.catalogueId!, detachmentIds: result.detachmentIds },
+        loaded,
+        (entryId) => buildUnit(entryId, loaded.index),
+        vsMaps,
+        priced,
+        price,
+        keptSizes,
+        heard,
+      )
+    : built
   const final = units === built ? priced : price(units)
   // An export from other app data prints that data's points, so only one from the build the pinned VS Data release was
   // converted from (`appDataBuild`, which moves with each pin) is checked.

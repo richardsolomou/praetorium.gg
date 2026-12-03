@@ -86,8 +86,8 @@ function run(directory: string, since: string | undefined, out: string | undefin
   const newest = Math.max(0, ...results.map((result) => result.dataVersion ?? 0))
   const current = results.filter((result) => result.dataVersion === newest)
   if (newest) console.log(`${current.length} on the official app's newest data (v${newest}), ${current.filter(isClean).length} clean`)
-  // Why each unit that stays a catalogue pick does, by `ImportFallback`, in a fixed order so two runs compare line by line;
-  // a unit no reader reached, as one of a list with no faction, counts as unreached.
+  // Why each unit that stays a catalogue pick does, by `ImportFallback`, in a fixed order so two runs compare line by line.
+  // Every such unit is heard with a reason, so `unreached` stays 0 unless that breaks; a list with no faction holds none.
   const why = new Map<string, number>(FALLBACKS.map((fallback) => [fallback, 0]))
   for (const result of results) for (const { fallback } of result.fallbacks) why.set(fallback, why.get(fallback)! + 1)
   const reported = [...why.values()].reduce((total, n) => total + n, 0)

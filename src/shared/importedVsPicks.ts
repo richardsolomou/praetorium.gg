@@ -168,13 +168,25 @@ export type FirstFielding = (entryId: string) => ReturnType<typeof buildUnit>
 
 /**
  * Why an imported catalogue pick stays one rather than coming in as a VS pick, for the corpus tools to count:
+ * `no-vs-data` where the import has no VS Data or frozen maps to read it by, `unbuilt` where pricing builds no unit of it,
  * `not-native` where the builder doesn't add its datasheet by VS Data, `unmapped` where the frozen per-choice map has no
  * entry for it, `unread` where the map can't read its choices or models, `refused` where VS Data's checker refuses what it
  * read, `enhancement` where its Enhancement is filed under no one VS Data Enhancement, `priced` where VS Data prices it to
  * other points, models, Enhancements or wargear than the catalogue, `list` where the list's picks never settle, and
  * `size` where the datasheet no longer fields its printed size.
  */
-export const IMPORT_FALLBACKS = ['not-native', 'unmapped', 'unread', 'refused', 'enhancement', 'priced', 'list', 'size'] as const
+export const IMPORT_FALLBACKS = [
+  'no-vs-data',
+  'unbuilt',
+  'not-native',
+  'unmapped',
+  'unread',
+  'refused',
+  'enhancement',
+  'priced',
+  'list',
+  'size',
+] as const
 export type ImportFallback = (typeof IMPORT_FALLBACKS)[number]
 
 /**
@@ -270,24 +282,41 @@ export function withImportedVsPicks<T extends RosterPick>(
   keptSizes: ReadonlySet<number> = new Set(),
   fellBack?: (key: number, fallback: ImportFallback) => void,
 ): (T & { vs?: VsPick })[] {
+  // A listener only hears; one that fails can't change what the import reads.
+  const tell = (key: number, fallback: ImportFallback) => {
+    try {
+      fellBack?.(key, fallback)
+    } catch {
+      // ignored: see above
+    }
+  }
   const definitions = vsDefinitionsOf(loaded)
-  if (!definitions) return picks
+  if (!definitions) {
+    picks.forEach((pick, key) => {
+      if (!pick.vs) tell(key, 'no-vs-data')
+    })
+    return picks
+  }
   const built = new Map(priced.units.map((unit) => [unit.key, unit]))
   let next: (T & { vs?: VsPick })[] = picks.map((pick, key) => {
     const unit = built.get(key)
-    if (pick.vs || !unit) return pick
+    if (pick.vs) return pick
+    if (!unit) {
+      tell(key, 'unbuilt')
+      return pick
+    }
     if (keptSizes.has(key)) {
-      fellBack?.(key, 'size')
+      tell(key, 'size')
       return pick
     }
     const read = translation(loaded, firstFielding, definitions, maps, list, pick, unit)
     if ('pick' in read) return read.pick
-    fellBack?.(key, read.fallback)
+    tell(key, read.fallback)
     return pick
   })
   const reverted = (from: readonly RosterPick[], fallback: ImportFallback) =>
     from.forEach((pick, key) => {
-      if (pick !== picks[key]) fellBack?.(key, fallback)
+      if (pick !== picks[key]) tell(key, fallback)
     })
   // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it was read with.
   for (let round = 0; round < 3; round++) {
@@ -302,7 +331,7 @@ export function withImportedVsPicks<T extends RosterPick>(
     )
     if (kept.every((pick, key) => pick === next[key])) return next
     next.forEach((pick, key) => {
-      if (pick !== picks[key] && kept[key] === picks[key]) fellBack?.(key, 'priced')
+      if (pick !== picks[key] && kept[key] === picks[key]) tell(key, 'priced')
     })
     next = kept
   }

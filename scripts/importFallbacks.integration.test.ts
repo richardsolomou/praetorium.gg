@@ -24,8 +24,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   /**
-   * One pick read as an import reads it, in a list of `detachmentIds`, else its book's first Detachment, with why it
-   * stayed a catalogue pick.
+   * One pick read as an import reads it, in a list of `detachmentIds`, else its book's first Detachment: the pick it
+   * comes back as, and why it stayed a catalogue pick.
    */
   function imported(catalogueId: string, pick: RosterPick, detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]) {
     const list = { catalogueId, detachmentIds }
@@ -43,7 +43,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       new Set(),
       (_, fallback) => fallbacks.push(fallback),
     )
-    return { vs: read?.vs, fallbacks }
+    return { pick: read, fallbacks }
   }
 
   it('keeps a squad VS Data’s checker refuses as the map reads it', () => {
@@ -61,7 +61,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         },
       },
     }
-    expect(imported('a55f-b7b3-6c65-a05f', kommandos)).toEqual({ vs: undefined, fallbacks: ['refused'] })
+    expect(imported('a55f-b7b3-6c65-a05f', kommandos)).toEqual({ pick: kommandos, fallbacks: ['refused'] })
   })
 
   it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {
@@ -72,7 +72,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       choices: { '6c08-6ab5-f35b-490a/6ffc-9b08-34ac-a121': 'd0fe-007a-1800-d7c2' },
     }
     expect(imported('38de-521f-1ce0-44a0', succubus, ['7d47-b713-955c-1bf0', '7008-2116-f479-a791'])).toEqual({
-      vs: undefined,
+      pick: succubus,
       fallbacks: ['enhancement'],
     })
   })
@@ -95,6 +95,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         },
       },
     }
-    expect(imported('d81a-61dd-6d27-a3ce', stealthSuits)).toEqual({ vs: undefined, fallbacks: ['priced'] })
+    expect(imported('d81a-61dd-6d27-a3ce', stealthSuits)).toEqual({ pick: stealthSuits, fallbacks: ['priced'] })
   })
 })
