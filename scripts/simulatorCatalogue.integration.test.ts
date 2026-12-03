@@ -17,6 +17,7 @@ import { buildUnit, type RosterPick } from '../src/core/roster'
 import { combatantSnapshot } from '../src/shared/rosterGradeMeasures'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
+import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -257,6 +258,58 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
     const rule = projection.rules.find((candidate) => candidate.name === 'Eagle’s Eye')
     expect(rule && combatRuleChoices(rule).filter((choice) => choice.effects.length)).toEqual([])
+  })
+
+  // A rule the rules know by its VS Data ID, whose record the release holds no effects entry for, is listed as not
+  // calculated: never what another record its words join calculates. Each test drops one record's entry to stand for it.
+  const withoutRecord = (key: string) => {
+    const { [key]: _dropped, ...facts } = snapshot.catalogue.vsRoster!.facts!
+    return { ...snapshot.catalogue, vsRoster: { ...snapshot.catalogue.vsRoster!, facts } }
+  }
+  const calculates = (choices: readonly { effects: readonly unknown[] }[]) => choices.some((choice) => choice.effects.length)
+
+  it('lists a Detachment card whose VS Data record has no effects entry as not calculated, though its words calculate', () => {
+    const book = index.find((candidate) => candidate.name === 'Chaos Space Marines')!
+    const detachment = snapshot.catalogue.detachments
+      .get(book.catalogueId)!
+      .options.find((option) => option.name === 'Fellhammer Siege-host')!
+    const entryId = book.units.find((candidate) => candidate.name === 'Abaddon the Despoiler')!.id
+    const ironFortitude = (loaded: typeof snapshot.catalogue) => {
+      const projection = rosterCombatant(loaded, snapshot.rules, {
+        catalogueId: book.catalogueId,
+        detachmentIds: [detachment.id],
+        picks: [{ entryId }],
+        pickIndex: 0,
+      })!
+      const rule = projection.rules.find((candidate) => candidate.name === 'Iron Fortitude')
+      return rule && calculates(combatRuleChoices(rule))
+    }
+    expect({
+      read: ironFortitude(snapshot.catalogue),
+      unread: ironFortitude(withoutRecord('ability:chaos-space-marines.fellhammer-siege-host.iron-fortitude')),
+    }).toEqual({ read: true, unread: false })
+  })
+
+  it('offers an Enhancement whose VS Data record has no effects entry as not calculated, though its words calculate', () => {
+    const book = index.find((candidate) => candidate.name === 'Space Marines')!
+    const detachment = snapshot.catalogue.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Gladius Task Force')!
+    const captain = book.units.find((candidate) => candidate.name === 'Captain')!.id
+    const artificerArmour = (loaded: typeof snapshot.catalogue) => {
+      const priced = calculateRosterPrice(
+        { catalogueId: book.catalogueId, detachmentIds: [detachment.id], disposition: null, limit: 2000, units: [{ entryId: captain }] },
+        loaded,
+        snapshot.rules,
+      )
+      const option = priced?.units[0]?.choices
+        .filter((choice) => choice.kind === 'enhancement')
+        .flatMap((choice) => choice.options)
+        .find((candidate) => candidate.name === 'Artificer Armour')
+      return option ? Boolean(option.combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? []))) : undefined
+    }
+    expect({
+      read: artificerArmour(snapshot.catalogue),
+      unread: artificerArmour(withoutRecord('ability:space-marines.gladius-task-force.artificer-armour')),
+    }).toEqual({ read: true, unread: false })
   })
 
   it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
