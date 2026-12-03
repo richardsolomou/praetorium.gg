@@ -105,10 +105,23 @@ function weaponValue(kind: keyof typeof WEAPON_FIELDS, data: WeaponProfileData, 
   return String(value)
 }
 
+/**
+ * Reviewed spellings a datasheet prints a weapon by that only profile matching reads, BSData's by VS Data's, both as
+ * `wargearKey`s. They stay out of `SPELLINGS`, which imports, the builder and exports also read, where they would turn a
+ * catalogue pick into a VS pick or silence a warning.
+ */
+const PROFILE_SPELLINGS: Readonly<Record<string, string>> = {
+  'close-combat-weapon': 'weapons-team-close-combat-weapons',
+  'icarus-autocannons': 'twin-icarus-autocannon',
+  'novitiate-autopistol': 'autopistol',
+  'novitiate-melee-weapon': 'novitiate-melee-weapons',
+  'pyraflux-magma-cutter': 'pyraflux-magma-cutters',
+}
+
 /** BSData's spellings of each VS Data wargear name, by `same`, for a datasheet that prints the weapon BSData's way. */
 const bsdataSpellings = (() => {
   const found = new Map<string, string[]>()
-  for (const [bsdata, vsData] of Object.entries(SPELLINGS))
+  for (const [bsdata, vsData] of [...Object.entries(SPELLINGS), ...Object.entries(PROFILE_SPELLINGS)])
     for (const spelling of [vsData].flat()) found.set(same(spelling), [...(found.get(same(spelling)) ?? []), same(bsdata)])
   return found
 })()
