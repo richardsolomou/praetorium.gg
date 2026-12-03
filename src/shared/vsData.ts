@@ -13,6 +13,17 @@ const rulesVersionSchema = z.object({ edition: z.string().min(1), update: z.stri
 export type VsDataRulesVersion = z.infer<typeof rulesVersionSchema>
 
 export const vsDataAttributionSchema = z.object({ credit: z.string(), url: z.string(), licence: z.string() })
+/** The official source a VS Data summary was checked against, and the official publications it cites. */
+export const vsDataSourceSchema = z.object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
+export const vsDataCitationSchema = z.object({
+  type: z.string(),
+  title: z.string(),
+  url: z.string().optional(),
+  page: z.string().optional(),
+  appVersion: z.string().optional(),
+  dataBuild: z.number().optional(),
+  releaseDate: z.string().optional(),
+})
 export type VsDataAttribution = z.infer<typeof vsDataAttributionSchema>
 
 const spanSchema = z.object({
@@ -435,6 +446,9 @@ export const vsDataSummariesSchema = z.object({
       spans: z.array(spanSchema).default([]),
       questions: z.array(z.string()),
       parts: stratagemPartsSchema.optional(),
+      source: vsDataSourceSchema.optional(),
+      citations: z.array(vsDataCitationSchema).optional(),
+      provisional: z.literal(true).optional(),
     }),
   ),
 })

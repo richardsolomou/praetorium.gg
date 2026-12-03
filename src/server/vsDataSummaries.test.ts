@@ -251,6 +251,38 @@ it('links a bracketed weapon ability to the core rule that prints it', () => {
   })
 })
 
+it('serves summaries by record key with the official source and citations they name, and null for one it lacks', () => {
+  const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units.', data: { provisional: true } }])
+  const served = summaries!.summariesByKey(null, ['ability:necrons.test.focused-fire', 'ability:necrons.test.missing'])
+  expect({
+    found: served['ability:necrons.test.focused-fire'] && {
+      source: served['ability:necrons.test.focused-fire'].source,
+      citations: served['ability:necrons.test.focused-fire'].citations,
+      provisional: served['ability:necrons.test.focused-fire'].provisional,
+    },
+    missing: served['ability:necrons.test.missing'],
+  }).toEqual({
+    found: {
+      source: { title: 'An app build' },
+      citations: [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }],
+      provisional: true,
+    },
+    missing: null,
+  })
+})
+
+it('serves a retained rules version’s summaries by record key from its own release, and none for one it has no release of', () => {
+  const { summaries } = snapshot([
+    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
+  ])
+  const key = 'ability:necrons.test.focused-fire'
+  expect({
+    codex: summaries!.summariesByKey(codex.edition.id, [key])[key]?.blocks,
+    unknown: summaries!.summariesByKey('no-such-rules-version', [key]),
+  }).toEqual({ codex: [{ paragraph: [{ text: 'Under the codex, pick a unit to hit more often.' }] }], unknown: { [key]: null } })
+})
+
 it('serves the rules documents’ summaries by their own ids, apart from every other record', () => {
   const rule = { kind: 'core-rule', id: 'moving', aliases: [], summary: 'Units move in the Movement phase.' }
   const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Move one unit.' }], [rule])
