@@ -93,19 +93,21 @@ const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly st
 /**
  * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists
  * hold it by, where the frozen maps read it as a unit VS Data defines, offers the book's faction and prices, so the picker
- * offers the IDs it always did; a datasheet VS Data doesn't read stays out.
+ * offers the IDs it always did, allies included; a datasheet VS Data doesn't read stays out.
  */
 function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const data = loaded.vsRoster
   const placed = vsDataBook(data, catalogueId)
   if (!data || !placed) return []
-  const { definitions, own } = placed
+  const { definitions, record, own } = placed
+  // A book's allies are offered beside its own units, as the catalogue offered them, and marked allied as ever.
+  const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units))
   return (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
     const id = inBook(data.units, catalogueId, entryId)
     const unit = id ? definitions.get('unit', id) : undefined
     const offered =
       unit &&
-      own.has(unit.data.faction) &&
+      (own.has(unit.data.faction) || allied.has(unit.id)) &&
       !definitions.unavailable.has(unit.id) &&
       definitions.modelsOf(unit.id).length &&
       unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
