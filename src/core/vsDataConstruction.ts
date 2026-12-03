@@ -57,6 +57,8 @@ export type DetachmentData = {
   /** Its detachment rules, by VS Data id, where the release links them. */
   rules?: string[]
   enhancements?: string[]
+  /** Its Stratagems, by VS Data id. */
+  stratagems?: string[]
   dispositions?: string[]
   excludedUnits?: string[]
   warlords?: string[]
