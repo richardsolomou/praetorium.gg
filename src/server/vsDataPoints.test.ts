@@ -111,3 +111,16 @@ it('takes the base rules version as current whether a list names it or not, and 
     isCurrentRulesVersion(root, named('marine-main')),
   ]).toEqual([true, true, false])
 })
+
+describe('a base rules version still in preview', () => {
+  beforeEach(() => {
+    const file = path.join(root, 'composition.json')
+    const composition = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const entry of composition.editions) if (entry.base) entry.edition.status = 'preview'
+    fs.writeFileSync(file, JSON.stringify(composition))
+  })
+
+  it('is no current rules version, named or not, and gives no read model', () => {
+    expect([isCurrentRulesVersion(root), isCurrentRulesVersion(root, { id: 'mfm-1-6' }), vsCurrentIn(root)]).toEqual([false, false, null])
+  })
+})

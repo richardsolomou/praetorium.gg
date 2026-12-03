@@ -377,20 +377,37 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
     null,
     () => undefined,
   )
-  const { catalogue } = buildConstruction({ ...source(80), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: 'mfm-1-6' }) })
+  const edition = (id: string, status: 'released' | 'preview' = 'released') => ({
+    id,
+    name: id,
+    status,
+    default: false,
+    catalogueIds: [],
+    releases: [],
+  })
+  const marked = (status: 'released' | 'preview') =>
+    ({ editions: [{ base: true, version: 1, revision: 'base', edition: edition('mfm-1-6', status) }] }) as never
+  const data = marked('released')
+  const { catalogue } = buildConstruction({ ...source(80), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: 'mfm-1-6' }) }, data)
   expect([catalogue.vs?.rulesVersion, catalogue.vs?.saved.faction('cat'), catalogue.vs?.definitions.get('faction', 'host')?.name]).toEqual([
     'mfm-1-6',
     'host',
     'Host',
   ])
 
-  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model.
-  const edition = (id: string) => ({ id, name: id, status: 'released' as const, default: false, catalogueIds: [], releases: [] })
-  const data = { editions: [{ base: true, version: 1, revision: 'base', edition: edition('mfm-1-6') }] } as never
-  const read = (id: string) =>
-    buildConstruction({ ...source(80), edition: edition(id), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id }) }, data).catalogue
-      .vs?.rulesVersion
-  expect([read('mfm-1-6'), read('marine-main')]).toEqual(['mfm-1-6', undefined])
+  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model,
+  // and neither has a base still in preview, named or not.
+  const read = (id: string | null, base = data) =>
+    buildConstruction(
+      { ...source(80), ...(id ? { edition: edition(id) } : {}), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id ?? 'mfm-1-6' }) },
+      base,
+    ).catalogue.vs?.rulesVersion
+  expect([read('mfm-1-6'), read('marine-main'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
+    'mfm-1-6',
+    undefined,
+    undefined,
+    undefined,
+  ])
 })
 
 it('names imported entries from the frozen import names part', () => {
