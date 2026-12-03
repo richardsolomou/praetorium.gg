@@ -98,6 +98,14 @@ describe('whether VS Data decides a host by VS Data IDs', () => {
     ]).toEqual([undefined, undefined])
   })
 
+  it('leaves every host to the catalogue for a record that names none', () => {
+    // The Veterans' record only says they stand in for Chosen, so who they join stays the catalogue's.
+    expect([
+      vsDecidesUnitHost(definitions, 'test.veterans', 'test.lord'),
+      vsDecidesUnitHost(definitions, 'test.veterans', 'test.chosen'),
+    ]).toEqual([undefined, undefined])
+  })
+
   it('leaves every host to the catalogue for a record that both leads and supports', () => {
     // An attachment takes one role in an army, which the record doesn't say, so it vetoes none of the catalogue's hosts.
     expect([

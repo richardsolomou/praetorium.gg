@@ -3467,7 +3467,7 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
   // would loop and leave the whole group unattached; as VS Data reads it, a unit never joins its own datasheet, so the
   // group's one bodyguard is the Riders the Rider Lord leads, and legality then judges the Heralds.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const entries = {
+  const entries: Record<string, [string, string]> = {
     riders: ['test.riders', 'Riders'],
     'rider-lord': ['test.rider-lord', 'Rider Lord'],
     herald: ['test.herald', 'Daemonic Herald'],
@@ -3486,10 +3486,10 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
       definitions: {
         faction: { test: record('Daemons', {}) },
         unit: Object.fromEntries(
-          Object.entries(entries).map(([key, [id, name]]) => [id, record(name!, { faction: 'test', keywords: keywords[key], sizes: [1] })]),
+          Object.entries(entries).map(([key, [id, name]]) => [id, record(name, { faction: 'test', keywords: keywords[key], sizes: [1] })]),
         ),
         model: Object.fromEntries(
-          Object.values(entries).map(([id, name]) => [`${id}.model`, record(name!, { unit: id, min: 1, max: 1, wargear: {} })]),
+          Object.values(entries).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
         ),
         attachment: {
           'test.rider-lord': { name: 'Rider Lord', data: { unit: 'test.rider-lord', leads: ['test.riders'] } },
@@ -3507,7 +3507,7 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
       enhancements: {},
     },
     null,
-    (id) => entries[id as keyof typeof entries]?.[1],
+    (id) => entries[id]?.[1],
   )
   const daemons: LoadedCatalogue = {
     ...loaded,
@@ -3518,7 +3518,7 @@ it("doesn't count a group's unit as joining another of its own datasheet when it
           catalogue: {
             id: 'daemons',
             name: 'Chaos - Chaos Daemons',
-            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name: name!, type: 'unit' as const })),
+            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name: name, type: 'unit' as const })),
           },
         },
       ],
