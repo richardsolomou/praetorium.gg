@@ -73,6 +73,15 @@ export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: stri
   return null
 }
 
+/** The items VS Data prices on the unit, from the first snapshot that holds it, as `pointsAt` reads them. */
+export function unitWargearItems(snapshots: readonly PointsSnapshot[], faction: string, unit: string): string[] {
+  for (const snapshot of snapshots) {
+    const found = snapshot.factions.find((candidate) => candidate.id === faction)?.units.find((candidate) => candidate.id === unit)
+    if (found) return (found.wargear ?? []).map((item) => item.item)
+  }
+  return []
+}
+
 const tierOf = (unit: PointsUnit, copy: number) => unit.tiers.find(({ copies }) => copy >= copies.from && copy <= (copies.to ?? Infinity))
 
 function unitCost(unit: PointsUnit, models: number, copy: number, composition?: string): PointsLookup {
