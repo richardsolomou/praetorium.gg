@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { samePriceContext, survivingUnits } from './pricePlaceholder'
+import { keptUnits, samePriceContext, survivingUnits } from './pricePlaceholder'
 import { priceQuery } from '../../../queries'
 
 describe('samePriceContext', () => {
@@ -66,5 +66,18 @@ describe('survivingUnits', () => {
   it('has nothing to say without a previous list', () => {
     expect(survivingUnits(undefined, [captain])).toBeNull()
     expect(survivingUnits('not a list', [captain])).toBeNull()
+  })
+})
+
+describe('keptUnits', () => {
+  // A, a saved pick the price could not build, C and D, priced; then D deleted and X added before the next price.
+  const priced = [
+    { key: 0, entryId: 'a' },
+    { key: 2, entryId: 'c' },
+    { key: 3, entryId: 'd' },
+  ]
+
+  it('stands no old unit at a pick added since', () => {
+    expect(keptUnits(priced, [0, 1, 2]).map((unit) => unit.entryId)).not.toContain('d')
   })
 })
