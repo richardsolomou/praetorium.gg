@@ -45,6 +45,39 @@ it('reads each mode of a weapon by its wargear and mode, as a datasheet prints t
   expect(vsStatLinesOf(index, 'book', 'entry', 'Squad', [printed('➤ Rifle - overcharge', 'Ranged Weapons')])[0]?.strength).toBe('7')
 })
 
+it('reads a profile the catalogue names apart from VS Data: by article, mode spelling, Hunter mode, phase mode, or part of the datasheet’s name', () => {
+  const melee = { ...RIFLE, range: 'melee' }
+  const index = indexOf(
+    {
+      'unit-profile': { [unit]: record('Ynnari Squad', { unit, ...STATS, toughness: 9 }) },
+      wargear: {
+        [`${unit}.axe`]: record('The Axe', {}),
+        [`${unit}.fist`]: record('Fist', {}),
+        [`${unit}.gauntlets`]: record('Gauntlets', {}),
+      },
+      'weapon-profile': {
+        [`${unit}.axe`]: record('The Axe', { unit, wargear: `${unit}.axe`, ...melee, strength: 1 }),
+        [`${unit}.fist`]: record('Fist', { unit, wargear: `${unit}.fist`, ...melee, strength: 2 }),
+        [`${unit}.fist-hunter`]: record('Fist', { unit, wargear: `${unit}.fist`, ...melee, strength: 3, onlyAgainst: ['VEHICLE'] }),
+        [`${unit}.ranged`]: record('Ranged', { unit, wargear: `${unit}.gauntlets`, ...RIFLE, strength: 4 }),
+        [`${unit}.close`]: record('Close Quarters', { unit, wargear: `${unit}.gauntlets`, ...RIFLE, strength: 5 }),
+        [`${unit}.standard`]: record('Standard', { unit, wargear: `${unit}.rifle`, ...RIFLE }),
+        [`${unit}.overcharge`]: record('Overcharge', { unit, wargear: `${unit}.rifle`, ...RIFLE, strength: 6 }),
+      },
+    },
+    'Ynnari Squad',
+  )
+  const lines = vsStatLinesOf(index, 'book', 'entry', 'Ynnari Squad', [
+    printed('The Axe', 'Melee Weapons'),
+    printed('➤ Fist - Standard', 'Melee Weapons'),
+    printed('➤ Fist - Hunter: Vehicle', 'Melee Weapons'),
+    printed('➤ Gauntlets', 'Ranged Weapons'),
+    printed('➤ Rifle - overcharged', 'Ranged Weapons'),
+    printed('Squad', 'Unit'),
+  ])
+  expect(lines.map((line) => line?.strength ?? line?.toughness)).toEqual(['1', '2', '3', '4', '6', '9'])
+})
+
 const CRUCIBLE = 'Squad [Crucible]'
 const crucibleIndex = () =>
   indexOf(

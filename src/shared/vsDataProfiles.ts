@@ -113,15 +113,41 @@ const bsdataSpellings = (() => {
   return found
 })()
 
+/** Reviewed spellings of a weapon's mode the catalogue prints apart from VS Data, by VS Data's, both as `same`. */
+const MODE_SPELLINGS: Readonly<Record<string, string>> = {
+  dualblade: 'dualblades',
+  necrotoxinmissiles: 'neurotoxinmissiles',
+  overcharge: 'overcharged',
+  supercharge: 'supercharged',
+}
+
+/** A weapon's name without the leading article either source may print, as The Executioner's Axe. */
+const withoutArticle = (name: string) => name.replace(/^[\s➤]*the\s+/i, '')
+
 /**
- * Every name a datasheet may print a weapon's profile by: its wargear's, its mode's and the two together, each also with
- * its phase, as a Stikka (melee) beside a Stikka (ranged).
+ * Every name a datasheet may print a weapon's profile by: its wargear's, its mode's and the two together, each without a
+ * leading article, a mode also as the catalogue spells it (`MODE_SPELLINGS`), and each also with its phase, as a Stikka
+ * (melee) beside a Stikka (ranged). A mode named for its phase, as a Flamestorm Gauntlets' Ranged beside its Close
+ * Quarters, is also the weapon alone; and of a weapon's modes VS Data names only by the weapon, one against
+ * `onlyAgainst` targets is its Hunter mode and any other its Standard, as the catalogue prints a Chainfist's.
  */
-function weaponKeys(wargear: string | undefined, mode: string, modes: number, melee: boolean) {
-  const names = wargear ? [wargear, ...(bsdataSpellings.get(wargear) ?? [])] : []
-  const own = same(mode)
-  const keys = modes > 1 ? [own, ...names.flatMap((name) => (own.startsWith(name) ? [] : [`${name}${own}`]))] : [own, ...names]
-  return [...new Set(keys.flatMap((key) => [key, `${key}${melee ? 'melee' : 'ranged'}`]))]
+function weaponKeys(wargear: string | undefined, mode: string, modes: number, melee: boolean, hunter: boolean) {
+  const phase = melee ? 'melee' : 'ranged'
+  const names = wargear ? [same(withoutArticle(wargear)), ...(bsdataSpellings.get(same(wargear)) ?? [])] : []
+  const own = same(withoutArticle(mode))
+  const spelled = Object.hasOwn(MODE_SPELLINGS, own) ? [MODE_SPELLINGS[own]!] : []
+  const both = names.flatMap((name) => [own, ...spelled].flatMap((as) => (as.startsWith(name) ? [] : [`${name}${as}`])))
+  const keys =
+    modes > 1
+      ? [
+          own,
+          ...spelled,
+          ...both,
+          ...(own === phase ? names : []),
+          ...(names.includes(own) ? [`${own}${hunter ? 'hunter' : 'standard'}`] : []),
+        ]
+      : [own, ...spelled, ...names, ...both]
+  return [...new Set(keys.flatMap((key) => [key, `${key}${phase}`]))]
 }
 
 const HUNTER = /\s*\(?\s*hunter\s*:[^)]*\)?\s*$/i
@@ -132,8 +158,7 @@ const HUNTER = /\s*\(?\s*hunter\s*:[^)]*\)?\s*$/i
  */
 const printedWeaponKey = (name: string) =>
   same(
-    name
-      .replace(/^[\s➤]*the\s+/i, '')
+    withoutArticle(name)
       .replace(/\(ref\.? only\)/i, '')
       .replace(/\[[^\]]*\]/g, '')
       .replace(HUNTER, ' hunter'),
@@ -188,7 +213,7 @@ export function vsProfilesIndex(
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
       return {
-        keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
+        keys: weaponKeys(wargear, name, count, data.range === 'melee', !!data.onlyAgainst?.length),
         melee: data.range === 'melee',
         values,
         id,
@@ -268,8 +293,11 @@ function candidateOf(
       words(datasheetName),
       profile.name,
     )
-    // A line for every model fits a profile naming one of them or the datasheet, never a model VS Data does not have.
-    if (own.length === 1 && !own[0]!.models) return models?.length || same(profile.name) === same(datasheetName) ? own[0]! : null
+    // A line for every model fits a profile naming one of them or the datasheet, as Wyches names Ynnari Wyches by its words
+    // alone, never a model VS Data does not have.
+    const sheet = words(datasheetName)
+    if (own.length === 1 && !own[0]!.models)
+      return models?.length || [...words(profile.name)].every((word) => sheet.has(word)) ? own[0]! : null
     const holding = models?.length ? own.filter((line) => models.every((model) => line.models?.includes(model))) : []
     return sameValues(holding) ? holding[0]! : null
   }
