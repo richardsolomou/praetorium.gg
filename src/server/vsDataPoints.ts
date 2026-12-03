@@ -12,6 +12,7 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
+import type { VsCurrent } from '../shared/vsCurrent'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { definedEntries, legacyImportIds } from './legacyNames'
 import { shareRecords } from './sharedJson'
@@ -62,6 +63,16 @@ export function vsProfilesIn(
     ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf),
     transports: vsTransportsIndex(definitions, ids.units, edition),
   }
+}
+
+/**
+ * The current rules version's VS Data by VS Data's own IDs, from the base release's construction file in the snapshot
+ * `directory` and the frozen ID and name maps alone, building no catalogue; null where the snapshot has none.
+ */
+export function vsCurrentIn(directory: string): VsCurrent | null {
+  // Not read yet.
+  void directory
+  return null
 }
 
 /** A BSData entry's name in a rules version, or undefined where it names none. */

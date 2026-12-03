@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { vsPointsIn } from './vsDataPoints'
+import { vsCurrentIn, vsPointsIn } from './vsDataPoints'
 
 let root: string
 const construction = (release: string) => ({
@@ -51,5 +51,46 @@ describe('a rules version VS Data folded into another’s release', () => {
 
   it('keeps its own unit prices', () => {
     expect(folded()?.units).toEqual({})
+  })
+})
+
+describe('the current rules version read by VS Data IDs', () => {
+  // A Crucible datasheet the frozen maps file under the Grey Knights book.
+  const champion = 'grey-knights.champion-of-titan'
+  beforeEach(() => {
+    fs.writeFileSync(
+      path.join(root, 'summaries', 'mfm-1-6.construction.json'),
+      JSON.stringify({
+        ...construction('mfm-1-6'),
+        definitions: {
+          faction: { 'grey-knights': { name: 'Grey Knights', data: { formatVersion: 2 } } },
+          unit: {
+            [champion]: { name: 'Champion of Titan', data: { formatVersion: 2, faction: 'grey-knights', keywords: [], sizes: [1] } },
+          },
+        },
+      }),
+    )
+  })
+
+  it("reads the base release's construction file with no catalogue", () => {
+    const current = vsCurrentIn(root)
+    expect([current?.rulesVersion, current?.release, current?.definitions.get('unit', champion)?.name]).toEqual([
+      'mfm-1-6',
+      'mfm-1-6',
+      'Champion of Titan',
+    ])
+  })
+
+  it('reads a saved datasheet and book through the frozen maps', () => {
+    const current = vsCurrentIn(root)
+    expect([current?.saved.unit('50c4-3e83-fe54-97c4', 'afeb-5494-5df4-8892'), current?.saved.faction('50c4-3e83-fe54-97c4')]).toEqual([
+      champion,
+      'grey-knights',
+    ])
+  })
+
+  it('reads nothing from a snapshot with no current release', () => {
+    fs.rmSync(path.join(root, 'summaries', 'mfm-1-6.construction.json'))
+    expect(vsCurrentIn(root)).toBeNull()
   })
 })

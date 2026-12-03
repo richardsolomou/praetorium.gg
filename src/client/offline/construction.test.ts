@@ -364,6 +364,27 @@ it('lets a unit join the hosts VS Data gives it, as the server does', () => {
   expect(attachmentErrors([{ entryId: 'lord', attachedTo: 1 }, { entryId: 'squad' }], catalogue.index)).toEqual([])
 })
 
+it('reads the current rules version by VS Data IDs, as the server does', () => {
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const { catalogue } = buildConstruction({ ...source(80), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: 'mfm-1-6' }) })
+  expect([catalogue.vs?.rulesVersion, catalogue.vs?.saved.faction('cat'), catalogue.vs?.definitions.get('faction', 'host')?.name]).toEqual([
+    'mfm-1-6',
+    'host',
+    'Host',
+  ])
+})
+
 it('names imported entries from the frozen import names part', () => {
   const saved = source(80)
   const entryNames = new Map([['unit', ['Frozen Unit']]])

@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { vsCurrentOf } from './vsCurrent'
+import { vsRosterData } from './vsDataLegality'
+import { vsDefinitionsOf } from './vsDataBuild'
+
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const roster = () =>
+  vsRosterData(
+    {
+      release: 'v0.1.0',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}), other: record('Other', {}) },
+        unit: {
+          'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+          'other.squad': record('Squad', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
+          'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
+        },
+        detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }) },
+      },
+    },
+    {
+      books: { 'cat-host': 'host', 'cat-other': 'other' },
+      detachments: { 'det-vanguard': 'host.vanguard' },
+      // The squad entry is the other faction's own unit in its book.
+      units: { squad: 'host.squad', 'cat-other/squad': 'other.squad' },
+      enhancements: { 'enh-banner': 'host.vanguard.banner' },
+    },
+    null,
+    (id) => ({ squad: 'Squad' })[id],
+  )
+
+describe('the current rules version by VS Data IDs', () => {
+  const current = vsCurrentOf(roster(), 'mfm-1-6')
+
+  it('names its release and rules version', () => {
+    expect([current.release, current.rulesVersion]).toEqual(['v0.1.0', 'mfm-1-6'])
+  })
+
+  it('reads a saved datasheet as its unit, as its own book reads it where that differs', () => {
+    expect([
+      current.saved.unit('cat-host', 'squad'),
+      current.saved.unit('cat-other', 'squad'),
+      current.saved.unit('cat-host', 'gone'),
+    ]).toEqual(['host.squad', 'other.squad', undefined])
+  })
+
+  it('reads a unit only VS Data defines by the ID a saved pick names it with', () => {
+    expect(current.saved.unit('cat-host', 'vs:host.beast')).toBe('host.beast')
+  })
+
+  it("reads a saved book, a rules version's book key, Detachment and Enhancement by their VS Data IDs", () => {
+    expect([
+      current.saved.faction('cat-host'),
+      current.saved.faction('marine-main~cat-other'),
+      current.saved.detachment('det-vanguard'),
+      current.saved.enhancement('enh-banner'),
+      current.saved.faction('cat-gone'),
+    ]).toEqual(['host', 'other', 'host.vanguard', 'host.vanguard.banner', undefined])
+  })
+
+  it('shares the definitions every other reader of the roster data reads, with the effect facts laid on it after', () => {
+    const data = roster()
+    const later = vsCurrentOf(data, 'mfm-1-6')
+    Object.assign(data, { facts: { 'ability:host.squad.mount': { keywordRemovals: ['INFANTRY'] } } })
+    expect(later.definitions).toBe(vsDefinitionsOf({ vsRoster: data }))
+    expect(later.definitions.get('unit', 'host.squad')?.name).toBe('Squad')
+  })
+})
