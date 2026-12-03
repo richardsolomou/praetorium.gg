@@ -82,6 +82,9 @@ export function vsCharacterOf(loaded: VsLoaded, catalogueId: string, entryId: st
   return character ? vsWarlordOf(loaded, catalogueId, entryId) : undefined
 }
 
+/** A model a list spelled in BSData's names prints by another name than VS Data's, reviewed one by one. */
+const MODEL_SPELLINGS: Readonly<Record<string, string>> = { 'chaos-space-marines.chaos-bikers.chaos-biker': 'Biker' }
+
 /** What a list spelled in BSData's names is read through: the frozen per-choice map and every entry's frozen names. */
 export type BsDataNames = { maps: ImportVsMaps; entryNames: ReadonlyMap<string, readonly string[]> }
 
@@ -184,7 +187,8 @@ export function vsPrintReading(
   const map = entry?.unit === id ? entry : undefined
   const bsDataNamed = (bsDataId: string, name: string) => (bsData?.entryNames.get(bsDataId) ?? []).some((own) => same(own) === same(name))
   const kinds = definitions.modelsOf(id)
-  const modelNamed = (name: string) => kinds.find((model) => same(model.name) === same(name))
+  const modelNamed = (name: string) =>
+    kinds.find((model) => same(model.name) === same(name) || (bsData && same(MODEL_SPELLINGS[model.id] ?? '') === same(name)))
   const pieces = piecesOf(definitions, id)
   const keys = new Set([...pieces.keys()])
   // A model a list spelled in BSData's names prints by its loadout, as a Terminator with Ancient's Banner, is one of the
