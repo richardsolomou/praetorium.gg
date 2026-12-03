@@ -7,7 +7,7 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { bookOf, system, points } from '../../server/catalogue.fixtures'
 import { savedRosterPage, homeRosters, rosterBootstrap, projectLocalState } from '../functions'
 import { captureAppSnapshot, restoreAppSnapshot } from './appSnapshot'
-import { priceQuery } from '../queries/rosters'
+import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
@@ -191,6 +191,15 @@ it('retains an acknowledged edit made while the server batch was in flight', asy
   state.documents['roster:army'] = { data: { ...roster, updatedAt: 2, picks: [...roster.picks, ...roster.picks] }, serverVersion: 2 }
   finish([row])
   expect((await result)[0]?.points).toBe(160)
+})
+
+it('gives the army picker the new points of a roster edited on the device before the server acknowledges it', async () => {
+  client.setQueryData(['saved-roster-page', 'army'], { ...row, points: 1200, problem: 'over-limit' })
+  pending({ ...roster, updatedAt: 2 })
+  mocks.price.mockResolvedValue({ points: 960, errors: [], unhandled: [], label: 'Army' })
+  projectLocalState(state)
+  const picked = await client.query(savedRosterPageQuery('army'))
+  expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
 })
 
 it('rejects an old account batch rather than giving it to the new account', async () => {
