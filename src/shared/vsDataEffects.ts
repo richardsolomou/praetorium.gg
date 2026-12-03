@@ -755,8 +755,8 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
     (characteristic.set === undefined || integral(characteristic.set))
       ? {
           kind: characteristic.name,
-          ...(characteristic.add !== undefined ? { add: characteristic.add as number } : {}),
-          ...(characteristic.set !== undefined ? { set: characteristic.set as number } : {}),
+          ...(characteristic.add !== undefined ? { add: characteristic.add } : {}),
+          ...(characteristic.set !== undefined ? { set: characteristic.set } : {}),
         }
       : undefined
   if (!effect.weaponAbility && !changed) return { stats: [] }

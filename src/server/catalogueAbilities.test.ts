@@ -1059,7 +1059,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       },
     ],
   })
-  const modelOf = (id: string, name: string, weapons: unknown[], keywords: string[] = []) => ({
+  const modelOf = (id: string, name: string, weapons: ReturnType<typeof weaponOf>[], keywords: string[] = []) => ({
     id,
     name,
     type: 'model' as const,
@@ -1206,7 +1206,9 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       unitSelectionIndex: selections.length - 1,
       vsAtSelection: { [selections.length - 1]: { unit: `host.${entryId}`, models: {}, options: {}, ...picked } },
       ...extra,
-    })?.profiles.map(({ name, values }) => [name, values.map(({ name: characteristic, value }) => `${characteristic} ${value}`).join(', ')])
+    })?.profiles.map(
+      ({ name, values }) => [name, values.map(({ name: characteristic, value }) => `${characteristic} ${value}`).join(', ')] as const,
+    )
   const squad = [
     {
       id: 'squad',
@@ -1222,7 +1224,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   }
 
   it('gives the weapons of the models its carried wargear reaches the weapon ability it shows, not those of a model it leaves out', () =>
-    expect(profilesOf('squad', withIcon, squad).filter(([, values]) => values.startsWith('Range'))).toEqual([
+    expect(profilesOf('squad', withIcon, squad)?.filter(([, values]) => values.startsWith('Range'))).toEqual([
       ['Boltgun', 'Range 18", A 3, S 4, Keywords Rapid Fire 1, Ignores Cover'],
       ['Pistol', 'Range 18", A 3, S 4, Keywords Pistol'],
     ]))
