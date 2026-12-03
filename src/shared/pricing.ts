@@ -45,6 +45,7 @@ import {
   vsDefinitionsOf,
   vsOwnSelections,
   vsPickKeywordsFor,
+  vsPickShelfReadFor,
   vsUnitIdOf,
   vsPickPrices,
   withBoughtEnhancements,
@@ -74,7 +75,8 @@ import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn } from './cataloguePicker'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import {
   choiceOptionsForPricing,
@@ -260,6 +262,10 @@ function legalReplacementPairs(
   }
   return found
 }
+
+/** A VS pick's shelf from what it is shelved by (`vsPickShelfReadFor`), else from its keywords alone. */
+const vsShelfGroup = (read: { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null, keywords: readonly string[]) =>
+  read ? vsShelfOf(read.definitions, read.unit, read.keywords) : shelfOfNames(keywords)
 
 /**
  * The Warlord is asked of a list once something in it could be one. A list of squads alone, or an empty one kept to
@@ -1049,6 +1055,7 @@ function calculateRoster(
   )
   // Only King of the Colosseum's construction rules need contextual datasheet stats.
   const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
+  const vsShelfReadAt = vsPickShelfReadFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
@@ -1611,14 +1618,16 @@ function calculateRoster(
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
-        // A unit only VS Data defines has no catalogue entry to shelve it by, so its keywords do.
-        group: isVsOnlyEntry(unit.entryId)
-          ? shelfOfNames(unitKeywords)
-          : shelfIn(
-              loaded.index,
-              unit.entryId,
-              unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
-            ),
+        // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
+        // gone, is shelved as the picker shelves it (`vsShelfOf`), read in the release that built it.
+        group:
+          isVsOnlyEntry(unit.entryId) || (unit.vs && !loaded.index.definitions.has(unit.entryId))
+            ? vsShelfGroup(unit.vs ? vsShelfReadAt(unit.key) : null, unitKeywords)
+            : shelfIn(
+                loaded.index,
+                unit.entryId,
+                unitSelectionIndex === undefined ? [] : (rosterKeywordsFor(catalogueId)[unitSelectionIndex]?.primaries ?? []),
+              ),
         ...attachment,
         keywords: unitKeywords,
       }
