@@ -271,6 +271,18 @@ it('serves summaries by record key with the official source and citations they n
   })
 })
 
+it('serves a retained rules version’s summaries by record key from its own release, and none for one it has no release of', () => {
+  const { summaries } = snapshot([
+    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
+  ])
+  const key = 'ability:necrons.test.focused-fire'
+  expect({
+    codex: summaries!.summariesByKey(codex.edition.id, [key])[key]?.blocks,
+    unknown: summaries!.summariesByKey('no-such-rules-version', [key]),
+  }).toEqual({ codex: [{ paragraph: [{ text: 'Under the codex, pick a unit to hit more often.' }] }], unknown: { [key]: null } })
+})
+
 it('serves the rules documents’ summaries by their own ids, apart from every other record', () => {
   const rule = { kind: 'core-rule', id: 'moving', aliases: [], summary: 'Units move in the Movement phase.' }
   const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Move one unit.' }], [rule])

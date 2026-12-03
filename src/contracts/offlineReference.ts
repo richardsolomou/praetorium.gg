@@ -55,6 +55,9 @@ export function textFactsByKey(saved: DownloadedTextFacts | ReadonlyMap<string, 
     : new Map((saved as DownloadedTextFacts).keys.map(([key, at]) => [key, (saved as DownloadedTextFacts).facts[at]!]))
 }
 
+/** Red-first stub: replaced by the implementation. */
+export const offlineSummaries = <T>(value: T): T => value
+
 export type OfflineConstructionBase = { base: true; version: 1; revision: string; edition: CatalogueEdition }
 /** The current rules' construction data with the other rules versions a device loaded, each sharing its data. */
 export type OfflineConstructionData = OfflineConstructionSource & {
