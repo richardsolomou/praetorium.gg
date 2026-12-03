@@ -236,6 +236,8 @@ export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scop
  * unit's ability or a condition), and those the simulator recognises but cannot model.
  */
 export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
+/** The keywords of each unit a measurement attacks (`targets`) and defends against (`attackers`). */
+export type CombatRuleOpponents = { targets: readonly (readonly string[])[]; attackers: readonly (readonly string[])[] }
 
 /**
  * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
@@ -254,7 +256,11 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
  * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
  * active with nothing chosen, or where its profile already counts it.
  */
-export function combatRuleRecord(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
+export function combatRuleRecord(
+  rules: readonly CombatRule[],
+  choices: Readonly<Record<string, number>>,
+  _opponents?: CombatRuleOpponents,
+): CombatRuleRecord {
   const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
   const active = new Set(activeCombatRules(rules, choices).map((rule) => rule.name))
   for (const rule of rules) {

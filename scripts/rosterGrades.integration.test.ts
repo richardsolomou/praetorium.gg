@@ -128,6 +128,16 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(wargearLeftOut).toEqual([{ wargear: 'Shieldvanes', changes: ['M 12" → 8"', 'Sv 4+ → 3+'] }])
   })
 
+  it('notes Shieldvanes the Tomb Blades take on only some models', async () => {
+    const tombBlades = NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
+    const partly = {
+      ...tombBlades,
+      vs: { ...tombBlades.vs!, options: { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } } },
+    }
+    const [unit] = await graded({ ...NECRON_DESTROYER_LIST, units: [partly] })
+    expect(unit?.wargearLeftOut?.map(({ wargear }) => wargear)).toEqual(['Shieldvanes'])
+  })
+
   it('reads the surge the Cursed Circlet gives the Skorpekh Lord who carries it', async () => {
     const skorpekhs = (await movementRows(NECRON_SKORPEKH_LIST)).filter((row) => row.startsWith('Skorpekh Destroyers + Skorpekh Lord:'))
     expect(skorpekhs.map((row) => /surge/i.test(row))).toEqual([true, false])
