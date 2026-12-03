@@ -24,7 +24,8 @@ const vsRoster = vsRosterData(
         engines: record('Engines', { withoutDetachments: { warlords: [], dispositions: [] } }),
       },
       detachment: {
-        'host.guard': record('Guard', { faction: 'host', dispositions: ['pack.take-and-hold'], excludedUnits: ['host.mob'] }),
+        // The record spells the Detachment differently from the catalogue, whose name lists keep until the switch.
+        'host.guard': record('Guard’s Host', { faction: 'host', dispositions: ['pack.take-and-hold'], excludedUnits: ['host.mob'] }),
         'other.raid': record('Raid', { faction: 'other' }),
         // A Detachment the release gives the faction that the catalogue's option list doesn't hold.
         'host.wall': record('Wall', { faction: 'host', dispositions: ['pack.purge-the-foe'] }),
@@ -148,7 +149,7 @@ describe('the Detachments a book offers under VS Data', () => {
     expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).not.toContain('Lost')
   })
 
-  it('lists a current book’s Detachments from the release’s records, by the option IDs its lists store', () => {
+  it('lists a current book’s Detachments from the release’s records, by the option IDs and names its lists store', () => {
     expect(offeredDetachments({ ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, 'cat')).toEqual([
       { id: 'guard', name: 'Guard', disposition: 'take-and-hold' },
       { id: 'wall', name: 'Wall', disposition: 'purge-the-foe' },
