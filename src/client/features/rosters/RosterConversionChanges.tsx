@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -29,17 +29,14 @@ export function conversionPick(picks: readonly { key: number }[], key: number, t
 }
 
 /**
- * Whether a name the record holds is the ID its writer stored when the retired rules could not name the datasheet or
- * Detachment. IDs are written without capitals or spaces, and every name the catalogue gives has one or the other.
+ * The list as this session opened it, which is what the record speaks for: its save date decides whether the line shows,
+ * so an autosave later in the session keeps it and reopening after one ends it, and its picks' entry IDs tell a name the
+ * record holds from the ID its writer stored where the retired rules could not name a datasheet.
  */
-const idLike = (name: string) => !/[\sA-Z]/.test(name)
-const readable = (name: string | undefined) => (name && !idLike(name) ? name : undefined)
-
-/** The list as this session opened it; scaffold: the list as it is now. */
-export const useOpenedList = (updatedAt: number | undefined, picks: readonly { entryId: string }[]) => ({
-  savedAt: updatedAt,
-  entryIds: picks.map((pick) => pick.entryId),
-})
+export function useOpenedList(updatedAt: number | undefined, picks: readonly { entryId: string }[]) {
+  const [opened] = useState(() => ({ savedAt: updatedAt, entryIds: picks.map((pick) => pick.entryId) }))
+  return opened
+}
 
 /** What the line reads from the list as it is now. */
 export type LineContext = {
@@ -63,12 +60,18 @@ export type LineContext = {
  */
 export function conversionLine(
   conversion: Conversion,
-  { rulesVersion, unitName, dispositionName, retiredName, playing }: LineContext,
+  { rulesVersion, unitName, dispositionName, retiredName, entryIds, playing }: LineContext,
 ): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
-  // Never an ID: the name the list's price gives the datasheet (from the rules version it was saved in, where known), else what it was.
-  const unit = (name: string) => readable(name) ?? readable(retiredName(name)) ?? 'a retired unit'
-  const disposition = (id: string | null) => (id ? (readable(dispositionName(id)) ?? 'a retired force disposition') : 'none')
+  // Never an ID. The writer stores a datasheet's entry ID as its name where the retired rules could not name it, so a name
+  // equal to its pick's entry ID (any pick's, for a unit the record names without one) takes the name the list's price
+  // gives the datasheet, which may itself echo the ID, else what it was.
+  const unit = (name: string, pick?: number) => {
+    if (pick === undefined ? !entryIds.includes(name) : entryIds[pick] !== name) return name
+    const priced = retiredName(name)
+    return priced && priced !== name ? priced : 'a retired unit'
+  }
+  const disposition = (id: string | null) => (id ? (dispositionName(id) ?? 'a retired force disposition') : 'none')
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
@@ -77,12 +80,13 @@ export function conversionLine(
   const repick: Part[] = [
     ...units.map(({ name }) => ({ text: unit(name) })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name))} wargear`)),
-    ...detachments.map(({ name }) => ({ text: readable(name) ?? 'a retired Detachment' })),
-    ...(warlord ? [onCard(warlord.pick, `Warlord (${unit(warlord.name)})`)] : []),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name, pick))} wargear`)),
+    // A Detachment the writer could not name holds its own ID as its name.
+    ...detachments.map(({ id, name }) => ({ text: name === id ? 'a retired Detachment' : name })),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${unit(warlord.name, warlord.pick)})`)] : []),
   ]
   const points = conversion.points.map(
-    ({ name, models, before, after }) => `${unit(name)} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+    ({ pick, name, models, before, after }) => `${unit(name, pick)} ${countLabel(models, 'model')} ${before} → ${after} pts`,
   )
   // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
   const namedRepick = repick.slice(0, NAMED)
@@ -95,10 +99,10 @@ export function conversionLine(
     line.push({ text: more > 0 && !namedPoints.length ? `, and ${more} more.` : '.' })
   }
   // Only a change the record holds is told, so two stored blanks say nothing whatever either version played by default.
-  // What the list plays now is read as the header reads it: the one it plays, or none chosen from several.
+  // What the list plays now is the header's alone: the one it plays, or none chosen from several.
   const { dispositionBefore, dispositionAfter } = conversion
-  const now = playing && (dispositionAfter ?? playing.disposition)
-  if (playing && dispositionBefore !== dispositionAfter && now !== dispositionBefore) {
+  if (playing && dispositionBefore !== dispositionAfter && playing.disposition !== dispositionBefore) {
+    const now = playing.disposition
     const after = now ? disposition(now) : playing.choices.length > 1 ? 'none chosen' : 'none'
     line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${after}.` })
   }
