@@ -124,7 +124,7 @@ it('marks only the unavailable pick illegal when its recovered name is another b
 })
 
 it('marks only the unbuilt copy illegal where a built copy shares its entry ID, each row named as its own', () => {
-  const picks = [{ entryId: 'sicaran' }, { entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]
+  const picks = [{ entryId: 'sicaran' }, { entryId: 'sicaran', rulesVersion: 'earlier' }]
   const tank = { key: 0, name: 'Sicaran Battle Tank', points: 200, size: { models: 1 }, choices: [], enhancements: [], upgrades: [] }
   const unbuilt = {
     entryId: 'sicaran',

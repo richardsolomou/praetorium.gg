@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { catalogueEditionSchema } from '../core/catalogueEdition'
+import { catalogueEditionSchema, editionCatalogueId } from '../core/catalogueEdition'
+import { onFoldedEdition } from '../core/editionMigrations'
 import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSources'
 import { loadMfm } from './mfm'
 import { mfmVersions } from '../shared/mfm'
@@ -99,7 +100,8 @@ export function editionMfmVersions(directory: string, composition: CatalogueComp
 /**
  * A published rules version is one MFM version: fixes, codexes and GW's dated builds within it
  * advance its sources in place, and only a new MFM version needs a new rules version. Retired
- * versions keep their sources for the rosters and battles that still read them.
+ * versions keep their sources for the rosters and battles that still read them, until
+ * `catalogue/edition-migrations.json` folds every one of their books into another version.
  */
 export function validateEditionContinuity(
   previous: CatalogueComposition | null,
@@ -109,6 +111,13 @@ export function validateEditionContinuity(
   for (const prior of previous?.editions ?? []) {
     const { edition, snapshot } = prior
     const selected = next?.editions.find((entry) => entry.edition.id === edition.id)
+    if (
+      !selected &&
+      next &&
+      edition.status === 'retired' &&
+      edition.catalogueIds.every((id) => onFoldedEdition(editionCatalogueId(edition.id, id)))
+    )
+      continue
     if (!selected || !next || !previous)
       throw new Error(`retain edition ${edition.id} for saved lists and history; retire it instead of deleting it`)
     if (snapshot && JSON.stringify(snapshot) !== JSON.stringify(selected.snapshot))

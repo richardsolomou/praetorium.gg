@@ -1,16 +1,16 @@
 import { expect, test } from './test'
-import { retryUntilVisible, expectNoPageOverflow } from './account'
+import { expectNoPageOverflow } from './account'
 import { screenshot } from './screenshots'
 
 const factions = [
-  { name: 'Blood Angels', slug: 'blood-angels', versions: 6 },
-  { name: 'Dark Angels', slug: 'dark-angels', versions: 8 },
-  { name: 'Salamanders', slug: 'salamanders', versions: 7 },
-  { name: 'Space Marines', slug: 'space-marines', versions: 5 },
+  { name: 'Blood Angels', slug: 'blood-angels' },
+  { name: 'Dark Angels', slug: 'dark-angels' },
+  { name: 'Salamanders', slug: 'salamanders' },
+  { name: 'Space Marines', slug: 'space-marines' },
 ]
 
 test('Custodes reference retains cards with unsupported battle timing', { tag: '@catalogue' }, async ({ page }) => {
-  const factionPath = '/factions/adeptus-custodes/rules/custodes-codex-2026-10-17'
+  const factionPath = '/factions/adeptus-custodes/rules/mfm-1-6'
   await page.goto(factionPath)
   const detachments = page.getByRole('region', { name: 'Detachments', exact: true })
   for (const [name, count] of [
@@ -59,7 +59,7 @@ test('Custodes reference retains cards with unsupported battle timing', { tag: '
   await expect(stratagems).toContainText('Duty Unto Death')
 })
 
-test('current Redeemer rules include Machine Spirit while retained rules stay unchanged', { tag: '@catalogue' }, async ({ page }) => {
+test('current Redeemer rules include Machine Spirit', { tag: '@catalogue' }, async ({ page }) => {
   await page.goto('/factions/space-marines/datasheets/land-raider-redeemer')
   const ability = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Wrath of the Machine Spirit', exact: true }) })
   await expect(ability.locator('[data-rule-summary]').first()).toBeVisible()
@@ -70,16 +70,10 @@ test('current Redeemer rules include Machine Spirit while retained rules stay un
     await page.getByRole('heading', { name: 'Wrath of the Machine Spirit', exact: true }).scrollIntoViewIfNeeded()
     await screenshot(page, `redeemer-current-${width}.png`)
   }
-  await page.goto('/factions/space-marines/rules/space-marines-codex-2026-10-12/datasheets/land-raider-redeemer')
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 })
-    await expect(page.getByRole('heading', { level: 1, name: 'Land Raider Redeemer', exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Wrath of the Machine Spirit', exact: true })).toHaveCount(0)
-  }
 })
 
 test('rules history labels recorded status dates rather than publisher dates', { tag: '@catalogue' }, async ({ page }) => {
-  for (const path of ['/factions/space-marines/rules/space-marines-codex-2026-10-03', '/factions/dark-angels/rules/mfm-1-4-2026-09-30']) {
+  for (const path of ['/factions/space-marines/rules/mfm-1-6']) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(path)
     await expect(page).toHaveURL(path)
@@ -99,7 +93,7 @@ test('rules history labels recorded status dates rather than publisher dates', {
   }
 })
 
-test('faction cards open current rules and the rules version menu lists every version', { tag: '@catalogue' }, async ({ page }) => {
+test('faction cards open current rules, the only rules version offered', { tag: '@catalogue' }, async ({ page }) => {
   for (const faction of factions) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/factions')
@@ -108,7 +102,7 @@ test('faction cards open current rules and the rules version menu lists every ve
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(link).toHaveAttribute('href', `/factions/${faction.slug}/rules/mfm-1-6`)
-      await expect(row).toContainText(faction.versions > 1 ? `${faction.versions} rules versions` : 'detachments')
+      await expect(row).toContainText('detachments')
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await link.click()
@@ -117,57 +111,18 @@ test('faction cards open current rules and the rules version menu lists every ve
       await page.setViewportSize({ width, height: 900 })
       await expect(page.getByRole('heading', { level: 1, name: faction.name, exact: true })).toBeVisible()
       await expect(page.locator('main header [data-rules-version]')).toHaveCount(0)
-      if (faction.versions > 1) {
-        await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveText('Current MFM 1.6')
-        await retryUntilVisible(page.getByRole('option').first(), () => page.getByRole('combobox', { name: 'Rules version' }).click())
-        await expect(page.getByRole('option')).toHaveCount(faction.versions)
-        await expect(page.getByRole('option').first().locator('[data-rules-status="current"]')).toHaveText('Current')
-        await expect(page.getByRole('option').first().locator('[data-rules-status="current"]')).toHaveCSS('color', 'rgb(79, 191, 106)')
-      }
+      await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
       await expectNoPageOverflow(page)
       await screenshot(page, `rules-chips-${faction.slug}-${width}.png`)
-      if (faction.versions > 1) {
-        await page.keyboard.press('Escape')
-        await expect(page.getByRole('option')).toHaveCount(0)
-      }
     }
-  }
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/factions/dark-angels/rules/legacy-rosters')
-  await expect(page).toHaveURL(/\/factions\/dark-angels\/rules\/mfm-1-4-2026-09-30$/)
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveText('Archived MFM 1.4')
-    await expect(page.getByRole('combobox', { name: 'Rules version' }).locator('[data-rules-status="archived"]')).toHaveText('Archived')
-    await expect(page.getByRole('combobox', { name: 'Rules version' }).locator('[data-rules-status="archived"]')).toHaveCSS('width', '72px')
-    await expect(page.locator('main header [data-rules-version] .lucide-archive')).toBeVisible()
-    await expect(page.locator('main header [data-rules-version]')).toHaveCSS('color', 'rgb(166, 176, 174)')
-    await page.locator('main header [data-rules-version]').click()
-    await expect(page.getByRole('tooltip')).toContainText(
-      'Munitorum Field Manual 1.4 rules, released on 2 Sep 2026, as captured on 30 Sep 2026.',
-    )
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('link', { name: /Datasheets/ })).toHaveAttribute(
-      'href',
-      '/factions/dark-angels/rules/mfm-1-4-2026-09-30/datasheets',
-    )
-    await expectNoPageOverflow(page)
-    await screenshot(page, `dated-faction-rules-${width}.png`, { fullPage: true })
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/factions/dark-angels/rules/470a-6daa-9014-12df')
   await expect(page).toHaveURL(/\/factions\/dark-angels\/rules\/mfm-1-6$/)
-  await page.goto('/factions/dark-angels/rules/legacy-marine-old')
-  await expect(page).toHaveURL(/\/factions\/dark-angels\/rules\/mfm-1-4-2026-09-02$/)
-  await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveText('Archived MFM 1.4 · 2 Sep 2026')
   await page.goto('/factions/necrons')
   await expect(page).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6$/)
   await page.goto('/factions/necrons/rules/mfm-1-5/datasheets/overlord')
   await expect(page).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6\/datasheets\/overlord$/)
-  await page.goto('/factions/adeptus-custodes/rules/mfm-1-5')
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/space-marines-points-2026-10-13$/)
-  await page.goto('/factions/dark-angels/rules/legacy-rosters/datasheets')
-  await expect(page).toHaveURL(/\/factions\/dark-angels\/rules\/mfm-1-4-2026-09-30\/datasheets$/)
 })
 
 test('a detachment address under a faction that borrows it opens the printing faction’s page', { tag: '@catalogue' }, async ({ page }) => {

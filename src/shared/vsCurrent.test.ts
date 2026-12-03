@@ -55,7 +55,7 @@ describe('the current rules version by VS Data IDs', () => {
   it("reads a saved book, a rules version's book key and Detachment by their VS Data IDs", () => {
     expect([
       current.saved.faction('cat-host'),
-      current.saved.faction('marine-main~cat-other'),
+      current.saved.faction('earlier~cat-other'),
       current.saved.detachment('det-vanguard'),
       current.saved.faction('cat-gone'),
     ]).toEqual(['host', 'other', 'host.vanguard', undefined])

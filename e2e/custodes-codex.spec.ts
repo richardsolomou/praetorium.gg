@@ -1,23 +1,7 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import {
-  confirmRosterSetup,
-  retryUntilVisible,
-  visitorSetup,
-  addUnit,
-  chooseRosterAction,
-  chooseFaction,
-  chooseOption,
-  chooseLibraryAction,
-  chooseRulesVersion,
-  PHONE,
-  desktopContext,
-  signUp,
-  createRoster,
-  waitForRosterSave,
-} from './account'
+import { retryUntilVisible, visitorSetup, chooseFaction, PHONE, desktopContext } from './account'
 import { expect, test, type Locator, type Page } from './test'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
-import { lastPathSegment, productOperator } from './storage'
 import { screenshot } from './screenshots'
 
 const phone = { width: 390, height: 900 }
@@ -88,16 +72,10 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveText('Current MFM 1.6')
     await expect(page.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
     await expect(page.locator('main header [data-rules-version]')).toHaveCount(0)
     await screenshot(page, `custodes-reference-${viewport.width}.png`)
   }
-  await page.setViewportSize(desktopContext.viewport)
-  await chooseOption(page, 'Rules version', 'MFM 1.5 · Archived')
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/space-marines-points-2026-10-13$/)
-  await chooseOption(page, 'Rules version', 'Custodes codex · 17 Oct 2026 · Archived')
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/custodes-codex-2026-10-17$/)
   await page.goto('/factions/adeptus-custodes/rules/mfm-1-6/datasheets/allarus-custodians')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
@@ -137,71 +115,6 @@ async function expectLoadout(page: Page) {
   await expect(page.getByRole('button', { name: 'Select 3 models', exact: true })).toHaveCount(0)
   await expect(page.getByText('Invulnerable save', { exact: true })).toBeVisible()
 }
-
-test('converts the saved roster in place and restores its current choices', async ({ page }) => {
-  await signUp(page, 'Rules conversion')
-  await createRoster(page, { faction: 'Adeptus Custodes', detachment: /Aquilan Shield/, name: 'Conversion roster' })
-  const id = lastPathSegment(page.url())
-  const operator = await productOperator()
-  async function destination(label: string, detachment: string) {
-    const dialog = page.getByRole('dialog', { name: 'Edit roster setup' })
-    await chooseRulesVersion(dialog, label, detachment)
-    await expect(dialog.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled()
-    return dialog
-  }
-  await addUnit(page, 'Allarus Custodians')
-  await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()
-  await waitForRosterSave(page, () => page.getByRole('button', { name: 'More Castellan Axe', exact: true }).click())
-  await waitForRosterSave(page, () => page.getByRole('button', { name: 'More Castellan Axe', exact: true }).click())
-  await waitForRosterSave(page, () => page.getByRole('button', { name: 'Select Vexilla', exact: true }).click())
-  const original = (await operator.roster(id))!
-  await page.goto('/rosters')
-  const row = page.locator('[data-roster="Conversion roster"]')
-  await expect(row).toContainText('180/2000')
-  await expect(row.locator('[data-rules-version]')).toHaveCount(0)
-  await chooseLibraryAction(page, 'Conversion roster', 'Edit roster setup')
-  const versions = page.getByRole('dialog', { name: 'Edit roster setup' }).getByRole('combobox', { name: 'Rules version' })
-  await versions.click()
-  await expect(page.getByRole('option', { name: 'MFM 1.5 · Archived', exact: true })).toBeVisible()
-  // The preview folded into the codex, so a roster saved on it would read as current rules.
-  await expect(page.getByRole('option', { name: 'Custodes codex · 17 Oct 2026 · Archived', exact: true })).toHaveCount(0)
-  await versions.click()
-  await expect(page.getByRole('option')).toHaveCount(0)
-  let dialog = await destination('MFM 1.5 · Archived', 'Shield Host')
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  expect((await operator.roster(id))?.catalogueId).toBe(original.catalogueId)
-  await chooseLibraryAction(page, 'Conversion roster', 'Edit roster setup')
-  dialog = await destination('MFM 1.5 · Archived', 'Shield Host')
-  await screenshot(dialog, 'custodes-convert-dialog.png')
-  await confirmRosterSetup(dialog)
-  await expect.poll(async () => (await operator.roster(id))?.catalogueId).toContain('marine-points-1013~')
-  const converted = (await operator.roster(id))!
-  const originalPicks = JSON.parse(original.picks)
-  const convertedPicks = JSON.parse(converted.picks)
-  expect(convertedPicks[0].catalogueId).toBe(converted.catalogueId)
-  expect(convertedPicks.map((pick: Record<string, unknown>) => ({ ...pick, catalogueId: originalPicks[0].catalogueId }))).toEqual(
-    originalPicks,
-  )
-  expect(converted.name).toBe(original.name)
-  expect(converted.visibility).toBe(original.visibility)
-  expect(converted.prep).toBe(original.prep)
-  await page.goto(`/rosters/${id}`)
-  await expect(page.getByLabel('List name')).toHaveValue('Conversion roster')
-  await expect(page.locator('[data-rules-version]')).toHaveAttribute('aria-label', 'Rules version: MFM 1.5 · Archived')
-  await chooseRosterAction(page, 'Edit roster setup')
-  dialog = await destination('MFM 1.6 · Current', 'Aquilan Shield')
-  await confirmRosterSetup(dialog)
-  await expect(dialog).not.toBeVisible()
-  await expect.poll(async () => (await operator.roster(id))?.catalogueId).not.toContain('marine-points-1013~')
-  await page.reload()
-  const restored = JSON.parse((await operator.roster(id))!.picks)
-  expect(restored.map((pick: Record<string, unknown>) => ({ ...pick, catalogueId: originalPicks[0].catalogueId }))).toEqual(originalPicks)
-  await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('2x Castellan Axe')
-  await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()
-  await expect(page.locator('[data-characteristic="OC"] .readout')).toHaveText('3')
-  await expect(page.getByText('Invulnerable save', { exact: true })).toBeVisible()
-  await screenshot(page, 'custodes-converted-roster.png')
-})
 
 test('faction index cards and logo tooltips work with touch', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })

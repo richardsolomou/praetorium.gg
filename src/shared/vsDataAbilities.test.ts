@@ -107,7 +107,7 @@ it('reads a datasheet as the unit its book’s own key names, as a chaos book’
           'chaos-book/titan': { id: 'chaos-titan-legions.chaos-warlord-titan', sizes: [], models: [], options: [] },
         },
       },
-      'legacy-rosters~chaos-book',
+      'earlier~chaos-book',
     ).units.titan?.id,
   ).toBe('chaos-titan-legions.chaos-warlord-titan'))
 

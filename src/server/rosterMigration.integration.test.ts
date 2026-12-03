@@ -41,8 +41,8 @@ function seal(catalogueId = raw.catalogueId) {
     catalogueRevision: 'revision',
   })
 }
-it('refuses a queued folded capture when the saved roster uses retained rules', async () => {
-  saved(`legacy-rosters~${book}`)
+it('refuses a queued folded capture when the saved roster uses another rules version', async () => {
+  saved(`codex~${book}`)
   await expect(seal()).rejects.toMatchObject({ status: 409 })
 })
 it('seals a queued folded capture against the current roster it captured', async () => {
@@ -69,7 +69,7 @@ it('seals a capture the device already resolved to the current roster', async ()
     undefined,
   )
 })
-it('asks for a review of plain older input queued against a retained roster', async () => {
-  saved(`legacy-rosters~${book}`)
+it('asks for a review of plain older input queued against a roster on another rules version', async () => {
+  saved(`codex~${book}`)
   await expect(seal(book)).rejects.toMatchObject({ status: 409 })
 })
