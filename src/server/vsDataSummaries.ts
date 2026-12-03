@@ -88,6 +88,8 @@ export type VsDataSummaries = {
   coreRules: () => Record<string, RuleSummary>
   /** The upstream work the served summaries adapt, once each, which the Sources page credits. */
   attributions: () => VsDataAttribution[]
+  /** A rules version's summaries (the current one's where null) by record key, null for a key it holds no summary for. */
+  summariesByKey: (edition: string | null, keys: readonly string[]) => Record<string, RuleSummary | null>
   /** What datasheets show from VS Data for a rules version (the current one where null); none for one it has no release of. */
   unitsIn: (edition: string | null) => VsDataUnits
   /** The same, with each ability as its record's `kind:id`; none for a rules version it has no release of. */
@@ -234,6 +236,11 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
           .map((credit) => [`${credit.credit} ${credit.licence}`, credit]),
       ).values(),
     ],
+    summariesByKey: (edition, keys) => {
+      const id = edition ?? held[0]!.edition.id
+      const summaries = held.some((entry) => entry.edition.id === id) ? versionOf(id)?.summaries : undefined
+      return Object.fromEntries(keys.map((key) => [key, summaries?.get(key) ?? null]))
+    },
     unitsIn: (edition) => {
       const id = edition ?? held[0]!.edition.id
       return (held.some((entry) => entry.edition.id === id) && versionOf(id)?.units) || { units: {}, abilities: {}, aliases: {} }
@@ -321,7 +328,7 @@ function summariesFor(
 const ABILITY_KINDS = ['weapon-ability', 'core-ability']
 
 function summaryOf(
-  { summary, spans, questions, parts }: VsDataSummariesFile['records'][number],
+  { summary, spans, questions, parts, source, citations, provisional }: VsDataSummariesFile['records'][number],
   link: (target: { kind: string; id: string }) => RuleSummaryLink | undefined,
   abilities: ReadonlySet<string>,
 ): RuleSummary {
@@ -330,14 +337,20 @@ function summaryOf(
     blocks.map((block) =>
       'paragraph' in block ? { paragraph: runs(block.paragraph) } : { list: block.list, items: block.items.map(runs) },
     )
-  if (!parts) return { blocks: shown(spans.length ? [spannedParagraph(summary, spans)] : summaryBlocks(summary)), questions }
+  // What the summary was checked against travels with it, for whoever credits its sources.
+  const checked = {
+    ...(source ? { source } : {}),
+    ...(citations?.length ? { citations } : {}),
+    ...(provisional ? { provisional } : {}),
+  }
+  if (!parts) return { blocks: shown(spans.length ? [spannedParagraph(summary, spans)] : summaryBlocks(summary)), questions, ...checked }
   const shownParts: RuleSummaryParts = {
     when: shown(summaryBlocks(parts.when)),
     target: shown(summaryBlocks(parts.target)),
     effect: shown(summaryBlocks(parts.effect)),
     ...(parts.restrictions ? { restrictions: shown(summaryBlocks(parts.restrictions)) } : {}),
   }
-  return { parts: shownParts, questions }
+  return { parts: shownParts, questions, ...checked }
 }
 
 /**

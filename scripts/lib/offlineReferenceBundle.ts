@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedTextFacts } from '../../src/contracts/offlineReference'
+import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -116,7 +116,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
   const queries: ReferenceQuery[] = []
   const put = (key: readonly unknown[], data: unknown) => {
     if (data == null) throw new Error(`Offline reference is incomplete: ${key.join('/')}`)
-    queries.push({ key, data })
+    queries.push({ key, data: offlineSummaries(data) })
   }
   const versioned = versions.factions()!
   const factions = versioned.factions.map((faction) => ({
