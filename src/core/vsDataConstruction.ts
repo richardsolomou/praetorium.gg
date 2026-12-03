@@ -119,8 +119,11 @@ export type UnitData = {
   coreAbilities?: CoreAbility[]
 }
 /** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
-/** `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it. */
-export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false }
+/**
+ * `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it;
+ * `warlord: 'required'` makes it the Warlord whenever it is in the army.
+ */
+export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
 export type Requirement = { option: string; choices: string[] }
 export type OptionData = {
   unit: string
@@ -134,6 +137,8 @@ export type OptionData = {
   choices: string[]
   caps?: { choices: string[]; max: number; per?: Per; bySize?: SizeMaximum[] }[]
   requires?: Requirement | Requirement[]
+  /** The place on the model, or the role in the squad, every choice of the option fills, as Sponsons or Special weapons. */
+  slotLabel?: string
 }
 /**
  * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it

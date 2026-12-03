@@ -2050,3 +2050,50 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
     expect(price(2)?.errors.some((error) => error.entryId === 'squad')).toBe(true)
   })
 })
+
+describe('a unit that must be the Warlord beside a Warlord only VS Data defines', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: {
+          'host.primarch': record('Primarch', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+          'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        },
+        model: {
+          'host.primarch.primarch': record('Primarch', { unit: 'host.primarch', min: 1, max: 1, wargear: {}, warlord: 'required' }),
+          'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {} }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: { primarch: 'host.primarch' }, enhancements: {} },
+    null,
+    (id) => (id === 'primarch' ? 'Primarch' : undefined),
+  )
+
+  it('yields the Warlord to it', () => {
+    const priced = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2_000,
+        units: [
+          { entryId: 'vs:host.hero', vs: { models: { 'host.hero.hero': 1 }, options: {}, warlord: 'host.hero.hero' } },
+          { entryId: 'primarch', vs: { models: { 'host.primarch.primarch': 1 }, options: {} } },
+        ],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!
+    expect(priced.units[1]!.toggles.filter((toggle) => toggle.name === 'Warlord').map((toggle) => toggle.required ?? false)).toEqual([
+      false,
+    ])
+  })
+})

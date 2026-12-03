@@ -25,6 +25,10 @@ it('shows a minor alert marker on a unit card', () => {
   ).toContain('2 alerts set for Plasmancer')
 })
 
+it('asks its owner which model carries an item a translation placed', () => {
+  expect(card({ check: 'Cannon went on a Trooper. Which model carries it?' })).toContain('Cannon went on a Trooper.')
+})
+
 it('offers a passenger the transports it can board', () => {
   expect(card({ canBoard: [RHINO_BOARDING] })).toContain('Embark in transport')
 })

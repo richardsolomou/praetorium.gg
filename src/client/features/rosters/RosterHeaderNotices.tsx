@@ -9,6 +9,7 @@ import { endRosterLoan } from '../../functions'
 import { useNativeShare } from '../../nativeBridge'
 import { rostersLentToMeQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { type CarrierCheck, CarrierCheckNotice } from './carrierCheck'
 import { RosterDataChanges } from './RosterDataChanges'
 import { RosterRulesNotice } from './RosterRulesNotice'
 import type { RosterActions } from './useRosterActions'
@@ -28,6 +29,7 @@ export function RosterHeaderNotices({
   onSetup,
   onConvert,
   detachmentError,
+  carrierChecks,
 }: {
   editable: boolean
   locked: boolean
@@ -42,6 +44,8 @@ export function RosterHeaderNotices({
   onSetup: () => void
   onConvert?: () => void
   detachmentError?: string | null
+  /** Units whose item a translation put on a model the list never named, for their owner to check. */
+  carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
 }) {
   const nativeShare = useNativeShare()
   return (
@@ -87,6 +91,7 @@ export function RosterHeaderNotices({
       ) : null}
       {lentBy && savedId && signedInAs ? <LentBy rosterId={savedId} borrowerId={signedInAs} lender={lentBy} /> : null}
       {savedId && !frozen ? <RosterDataChanges rosterId={savedId} /> : null}
+      {carrierChecks?.length ? <CarrierCheckNotice checks={carrierChecks} /> : null}
       {!frozen ? <RosterRulesNotice edition={edition} current={currentRules} onConvert={onConvert} /> : null}
       {editable && detachmentError ? (
         <Problem className="mt-1 flex items-center gap-1.5 text-xs">
