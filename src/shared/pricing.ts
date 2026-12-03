@@ -367,7 +367,7 @@ function unitPointsOf(
   let adjustment = 0
   const copies = new Map<string, number>()
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
-    (option) => mfmDetachmentFor(loaded, data.catalogueId, option.name) ?? [],
+    (option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [],
   )
   for (const unit of picked) {
     const catalogueId = unitCatalogueId(data, unit)
@@ -810,7 +810,7 @@ function calculateRoster(
     const detail = detailFor(option)
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
-  const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option.name) ?? [])
+  const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
   const strategicReserveFactsComplete =
     Boolean(rules) &&
     detachmentSpecials.every(({ option, detail, catalogue, described }) => {
@@ -1262,6 +1262,13 @@ function calculateRoster(
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
           unitSelectionIndex: placeOf(unit),
+          // A VS pick in a unit only VS picks make offers what the abilities it holds offer; one in a unit the catalogue
+          // builds in part reads as the catalogue does (`vsOnlyAt`).
+          ...(unit.vs &&
+          placeOf(unit) !== undefined &&
+          (attachedByHost.get(attachmentHost(data.units, unit.key)) ?? []).every((key) => pickedByKey.get(key)?.vs)
+            ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } }
+            : {}),
         }),
         ...specialsByKey.get(unit.key)!.enhancements.flatMap((enhancement) => {
           const text = findEnhancementDescription(enhancementDescriptions, chosen, enhancement)

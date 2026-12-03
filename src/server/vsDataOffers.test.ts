@@ -4,6 +4,7 @@ import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { points, shelfOf, system } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -23,8 +24,11 @@ const vsRoster = vsRosterData(
         engines: record('Engines', { withoutDetachments: { warlords: [], dispositions: [] } }),
       },
       detachment: {
-        'host.guard': record('Guard', { faction: 'host', dispositions: ['pack.take-and-hold'], excludedUnits: ['host.mob'] }),
+        // The record spells the Detachment differently from the catalogue, whose name lists keep until the switch.
+        'host.guard': record('Guard’s Host', { faction: 'host', dispositions: ['pack.take-and-hold'], excludedUnits: ['host.mob'] }),
         'other.raid': record('Raid', { faction: 'other' }),
+        // A Detachment the release gives the faction that the catalogue's option list doesn't hold.
+        'host.wall': record('Wall', { faction: 'host', dispositions: ['pack.purge-the-foe'] }),
       },
       unit: {
         'host.mob': record('Mob', unitIn('host')),
@@ -38,7 +42,7 @@ const vsRoster = vsRosterData(
   },
   {
     books: { cat: 'host', 'cat-1': 'engines' },
-    detachments: { guard: 'host.guard', raid: 'other.raid', lost: 'host.lost' },
+    detachments: { guard: 'host.guard', raid: 'other.raid', lost: 'host.lost', wall: 'host.wall' },
     units: {
       mob: 'host.mob',
       banned: 'host.banned',
@@ -143,6 +147,13 @@ describe('the Detachments a book offers under VS Data', () => {
 
   it('leaves out a Detachment the release has no record of', () => {
     expect(offeredDetachments(loaded, 'cat').map((option) => option.name)).not.toContain('Lost')
+  })
+
+  it('lists a current book’s Detachments from the release’s records, by the option IDs and names its lists store', () => {
+    expect(offeredDetachments({ ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, 'cat')).toEqual([
+      { id: 'guard', name: 'Guard', disposition: 'take-and-hold' },
+      { id: 'wall', name: 'Wall', disposition: 'purge-the-foe' },
+    ])
   })
 
   it('gives a Detachment the force disposition VS Data gives it', () => {
