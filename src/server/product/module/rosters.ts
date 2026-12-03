@@ -1,4 +1,3 @@
-import { eq, getTableColumns, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
@@ -9,7 +8,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLo
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
-import * as schema from '../../../db/schema'
+import type * as schema from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   ROSTER_LOANS_PER_ROSTER,
@@ -46,15 +45,6 @@ export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) =
 })
 
 // Every roster column but the saved list itself, for reads that sort or filter many lists and return few of them.
-const { picks: _picks, prep: _prep, tags: _tags, ...rosterHeaderColumns } = getTableColumns(schema.rosters)
-type RosterHeader = Omit<StoredRoster, 'picks' | 'prep' | 'tags'>
-
-async function rosterHeaders(ctx: Context, where: SQL) {
-  const rows = await ctx.sql.select(rosterHeaderColumns).from(schema.rosters).where(where)
-  for (const row of rows) for (const key of Object.keys(row) as (keyof typeof row)[]) if (row[key] === null) delete row[key]
-  return rows as RosterHeader[]
-}
-
 /** The full rows of these rosters, in the order given. */
 async function rostersInOrder(ctx: Context, ids: readonly string[]) {
   const found = new Map((await ctx.db.rosters.id.filterAny(ids)).map((row) => [row.id, row]))
@@ -65,7 +55,7 @@ export const rostersByUser = readProcedure(
   { userId: t.string(), publicOnly: t.bool(), limit: t.u32() },
   async (tx, { userId, publicOnly, limit }) => {
     if (!validId(userId) || limit < 1 || limit > 1_000) throw new SenderError('Invalid roster query')
-    const rows = (await rosterHeaders(tx, eq(schema.rosters.userId, userId)))
+    const rows = (await tx.db.rosterHeaders.userId.filter(userId))
       .filter((row) => !publicOnly || row.visibility === 'public')
       .sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
     if (!publicOnly && rows.length > limit) throw new SenderError('Roster list exceeds the supported limit')
@@ -81,7 +71,7 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
-  const rows = (await rosterHeaders(tx, eq(schema.rosters.visibility, 'public'))).map((row) => ({
+  const rows = (await tx.db.rosterHeaders.visibility.filter('public')).map((row) => ({
     ...row,
     createdAt: safeNumber(row.createdAt),
     updatedAt: safeNumber(row.updatedAt),
@@ -94,7 +84,7 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   return { ...page, rows: full.map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) })) }
 })
 
-export function rosterSummary(row: RosterHeader) {
+export function rosterSummary(row: Omit<StoredRoster, 'picks' | 'prep' | 'tags'>) {
   return {
     id: row.id,
     name: row.name,
@@ -121,7 +111,7 @@ export function rosterSummary(row: RosterHeader) {
 
 export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid roster query')
-  const rows = await rosterHeaders(tx, eq(schema.rosters.userId, userId))
+  const rows = await tx.db.rosterHeaders.userId.filter(userId)
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
   rows.sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
   return rows.map(rosterSummary)
@@ -156,7 +146,7 @@ export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.s
 
 export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid roster query')
-  const headers = await rosterHeaders(tx, eq(schema.rosters.userId, userId))
+  const headers = await tx.db.rosterHeaders.userId.filter(userId)
   if (headers.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
   const listed = headers
     .filter((row) => !row.archived)

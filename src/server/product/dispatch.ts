@@ -1,6 +1,6 @@
 import type { AppDatabase } from '../../db/database'
 import * as module from './module'
-import { productJson } from './module'
+import { productValue } from './module'
 import { decodeArguments, isProcedure, SenderError, type Procedure, type Signals } from './runtime'
 
 /** A product call the caller got wrong, such as a refused action; `status` is the HTTP status it answers with. */
@@ -31,7 +31,7 @@ export async function callProduct(database: AppDatabase, publish: (signals: Sign
   try {
     const { value, signals } = await procedure.run(database, decodeArguments(procedure.spec, args) as never)
     publish(signals)
-    return JSON.parse(productJson(value)) as unknown
+    return productValue(value)
   } catch (error) {
     if (error instanceof SenderError) throw new ProductRequestError(400, `Product ${name} refused: ${error.message}`)
     throw error

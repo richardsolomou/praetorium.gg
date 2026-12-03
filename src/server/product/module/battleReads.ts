@@ -236,10 +236,14 @@ export async function lastActivity(ctx: Context, battleId: string) {
 
 /** Battles as a list reads them, in the order given and skipping deleted ones: their seats and digests, without their logs. */
 export async function battleCards(ctx: Context, battleIds: readonly string[]) {
-  const found = new Map((await ctx.db.battles.id.filterAny(battleIds)).map((battle) => [battle.id, battle]))
-  const seatRows = await ctx.db.battleUsers.battleId.filterAny(battleIds)
+  const [battleRows, seatRows, summaryRows] = await Promise.all([
+    ctx.db.battles.id.filterAny(battleIds),
+    ctx.db.battleUsers.battleId.filterAny(battleIds),
+    ctx.db.battleSummaries.battleId.filterAny(battleIds),
+  ])
+  const found = new Map(battleRows.map((battle) => [battle.id, battle]))
+  const summaries = new Map(summaryRows.map((row) => [row.battleId, row]))
   const practiceIds = await practiceIdsAmong(ctx, seatRows)
-  const summaries = new Map((await ctx.db.battleSummaries.battleId.filterAny(battleIds)).map((row) => [row.battleId, row]))
   const cards = []
   for (const battleId of battleIds) {
     const battle = found.get(battleId)

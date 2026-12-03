@@ -37,13 +37,22 @@ export type TableApi<T extends PgTable> = {
     ? { row: Index<RowOf<T>, string> }
     : unknown)
 
-export type Db = { [K in keyof Tables]: TableApi<Tables[K]> }
+type RosterHeader = Omit<RowOf<typeof schema.rosters>, (typeof views.rosterHeaders.without)[number]>
+
+export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
+  rosterHeaders: { iter(): Promise<RosterHeader[]> } & {
+    [C in keyof RosterHeader]-?: Pick<Index<RosterHeader, Exclude<RosterHeader[C], undefined>>, 'find' | 'filter' | 'filterAny'>
+  }
+}
 
 /** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
 export type Transaction = PostgresJsDatabase
 
 /** Named indexes that are not a column's own name. */
 const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
+
+// Read-only views of a table without its widest columns, for reads that scan many rows and show few in full.
+const views = { rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] } } as const
 
 const tableEntries = Object.entries(schema as Record<string, unknown>).filter((entry): entry is [keyof Tables, PgTable] =>
   is(entry[1], PgTable),
@@ -81,10 +90,10 @@ function toDatabase(
  * A table's reads, compiled once: procedures make hundreds of single-row lookups, and building each through Drizzle's
  * query builder cost more than the query. Rows decode through Drizzle's own column mappers, so they read as its selects do.
  */
-function compiled(tableKey: keyof Tables, table: PgTable) {
+function compiled(tableKey: keyof Tables, table: PgTable, without: readonly string[] = []) {
   const name = getTableName(table)
-  const columns = getTableColumns(table) as Record<string, PgColumn>
-  const entries = Object.entries(columns)
+  const entries = Object.entries(getTableColumns(table) as Record<string, PgColumn>).filter(([key]) => !without.includes(key))
+  const columns = Object.fromEntries(entries)
   const select = `select ${entries.map(([, column]) => `"${column.name}"`).join(', ')} from "${name}"`
   const reads = new Map<string, { column: PgColumn; one: string; all: string; any: string }>()
   return {
@@ -117,7 +126,10 @@ function compiled(tableKey: keyof Tables, table: PgTable) {
   }
 }
 
-const compiledTables = new Map(tableEntries.map(([name, table]) => [name as string, compiled(name, table)]))
+const compiledTables = new Map([
+  ...tableEntries.map(([name, table]) => [name as string, compiled(name, table)] as const),
+  ...Object.entries(views).map(([name, view]) => [name, compiled(view.of, view.table, view.without)] as const),
+])
 
 function tableApi(
   raw: TransactionSql,

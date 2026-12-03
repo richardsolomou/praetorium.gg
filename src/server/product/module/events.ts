@@ -1299,57 +1299,79 @@ export const groupByToken = readProcedure({ token: t.string() }, async (tx, { to
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
   const group = await tx.db.groups.token.find(token)
   if (!group) return null
-  const games = []
-  const hosts = await hiddenListGameHosts(tx, group)
-  const started = await tx.db.eventBattles.eventId.filterAny(hosts.map((host) => host.event.id))
-  const entries = (await tx.db.sealedEventEntries.eventId.filterAny(hosts.map((host) => host.event.id))).sort(byJoined)
-  for (const host of hosts) {
-    const { event } = host
-    const battleIds = started.flatMap((row) => (row.eventId === event.id ? [row.battleId] : []))
-    games.push({
-      token: event.token,
-      createdAt: event.createdAt,
-      pastAt: await gamePastAt(tx, host),
-      revealedAt: event.revealedAt ?? null,
-      playsAt: event.playsAt ?? null,
-      sealBy: event.sealBy ?? null,
-      format: event.format ?? null,
-      rosterLimit: event.rosterLimit ?? null,
-      pointsBudget: event.pointsBudget ?? null,
-      soloPoints: event.soloPoints ?? null,
-      allyPoints: event.allyPoints ?? null,
-      sharedPoints: event.sharedPoints ?? false,
-      players: entries
-        .filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
-        .map((entry) => ({
-          userId: entry.userId,
-          sealed: entry.rosterSnapshot !== undefined,
-          teamId: entry.teamId ?? null,
-          requiredLimit: entry.requiredLimit ?? null,
-        })),
-      played: await playedPairs(tx, battleIds),
-      battles: battleIds.length,
-      playing: await unfinishedPlayers(tx, battleIds),
-    })
-  }
-  const members = await groupMemberRows(tx, group)
-  const league = await leagueRecord(tx, group)
-  const battlesRevision = await groupBattlesRevision(tx, group.id)
-  const pastLeagues = []
-  for (const past of (await tx.db.pastGroupLeagues.groupId.filter(group.id)).sort((one, other) => Number(other.endedAt - one.endedAt))) {
-    const fixtures = []
-    for (const pairing of await roundPairings(tx, past.id)) fixtures.push(await pairingView(tx, pairing))
-    pastLeagues.push({
-      id: past.id,
-      publishedAt: past.publishedAt,
-      endedAt: past.endedAt,
-      players: JSON.parse(past.players) as { userId: string; withdrawn: boolean }[],
-      game: await leagueGameView(tx, group, past.id),
-      fixtures,
-    })
-  }
+  // Independent reads go out together, so the transaction's connection pipelines them instead of waiting on each.
+  const [games, members, league, battlesRevision, pastLeagues] = await Promise.all([
+    groupGames(tx, group),
+    groupMemberRows(tx, group),
+    leagueRecord(tx, group),
+    groupBattlesRevision(tx, group.id),
+    pastGroupLeagues(tx, group),
+  ])
   return { group, members, games, league, battlesRevision, pastLeagues }
 })
+
+async function groupGames(tx: Context, group: GroupRow) {
+  const hosts = await hiddenListGameHosts(tx, group)
+  const eventIds = hosts.map((host) => host.event.id)
+  const [started, entries] = await Promise.all([
+    tx.db.eventBattles.eventId.filterAny(eventIds),
+    tx.db.sealedEventEntries.eventId.filterAny(eventIds),
+  ])
+  entries.sort(byJoined)
+  return Promise.all(
+    hosts.map(async (host) => {
+      const { event } = host
+      const battleIds = started.flatMap((row) => (row.eventId === event.id ? [row.battleId] : []))
+      const [pastAt, played, playing] = await Promise.all([
+        gamePastAt(tx, host),
+        playedPairs(tx, battleIds),
+        unfinishedPlayers(tx, battleIds),
+      ])
+      return {
+        token: event.token,
+        createdAt: event.createdAt,
+        pastAt,
+        revealedAt: event.revealedAt ?? null,
+        playsAt: event.playsAt ?? null,
+        sealBy: event.sealBy ?? null,
+        format: event.format ?? null,
+        rosterLimit: event.rosterLimit ?? null,
+        pointsBudget: event.pointsBudget ?? null,
+        soloPoints: event.soloPoints ?? null,
+        allyPoints: event.allyPoints ?? null,
+        sharedPoints: event.sharedPoints ?? false,
+        players: entries
+          .filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
+          .map((entry) => ({
+            userId: entry.userId,
+            sealed: entry.rosterSnapshot !== undefined,
+            teamId: entry.teamId ?? null,
+            requiredLimit: entry.requiredLimit ?? null,
+          })),
+        played,
+        battles: battleIds.length,
+        playing,
+      }
+    }),
+  )
+}
+
+async function pastGroupLeagues(tx: Context, group: GroupRow) {
+  const past = (await tx.db.pastGroupLeagues.groupId.filter(group.id)).sort((one, other) => Number(other.endedAt - one.endedAt))
+  return Promise.all(
+    past.map(async (league) => {
+      const [pairings, game] = await Promise.all([roundPairings(tx, league.id), leagueGameView(tx, group, league.id)])
+      return {
+        id: league.id,
+        publishedAt: league.publishedAt,
+        endedAt: league.endedAt,
+        players: JSON.parse(league.players) as { userId: string; withdrawn: boolean }[],
+        game,
+        fixtures: await Promise.all(pairings.map((pairing) => pairingView(tx, pairing))),
+      }
+    }),
+  )
+}
 
 /**
  * The side a player of a group's team game is held to: one they left, or the one they sit on, while an ally there had

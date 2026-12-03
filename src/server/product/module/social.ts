@@ -548,6 +548,19 @@ export function safeNumber(value: bigint) {
   return number
 }
 
+/** `value` as `JSON.parse(productJson(value))` reads it, without writing the text. */
+export function productValue(value: unknown): unknown {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'bigint') return safeNumber(value)
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(productValue)
+  if (typeof (value as { toJSON?: unknown }).toJSON === 'function') return JSON.parse(productJson(value))
+  const plain: Record<string, unknown> = {}
+  for (const key in value) if (Object.hasOwn(value, key)) plain[key] = productValue((value as Record<string, unknown>)[key])
+  return plain
+}
+
 export function productJson(value: unknown) {
   return JSON.stringify(value, (_key, field: unknown) => {
     if (typeof field !== 'bigint') return field === undefined ? null : field
