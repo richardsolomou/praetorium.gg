@@ -662,7 +662,7 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   await chooseFaction(strikeForce, 'Necrons')
   await strikeForce.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
   const dispositions = strikeForce.getByRole('group', { name: 'Force disposition' })
-  await expect(dispositions.getByRole('button')).toHaveText(['Take and Hold', 'Priority Assets'])
+  await expect(dispositions.getByRole('button')).toHaveText(['Priority Assets', 'Take and Hold'])
   await expect(strikeForce.getByRole('button', { name: 'Create roster' })).toBeEnabled()
   await dispositions.getByRole('button', { name: 'Priority Assets' }).click()
   await strikeForce.getByRole('button', { name: 'Create roster' }).click()

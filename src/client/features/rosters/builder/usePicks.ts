@@ -287,6 +287,8 @@ export const batchFits = (
 /** What each capped datasheet's limit grows with, such as "Khorne Battleline". */
 export type LimitUnlocks = ReadonlyMap<string, string>
 
+const NOT_OFFERED = 'This roster’s army does not include that unit.'
+
 export function unitLimitMessage(
   entryId: string,
   held: number,
@@ -294,7 +296,8 @@ export function unitLimitMessage(
   unlocks: LimitUnlocks = new Map(),
 ) {
   const limit = limits.get(entryId)
-  if (limit === undefined) return 'Checking unit limits…'
+  // Known limits that leave a unit out mean the list may not take it, as a saved unit its army no longer offers.
+  if (limit === undefined) return limits.size ? NOT_OFFERED : 'Checking unit limits…'
   if (limit === null || held < limit) return null
   const unlockedBy = unlocks.get(entryId)
   if (limit === 0)
@@ -324,9 +327,7 @@ export function requestedUnit(
   if (!limits) return { kind: 'pending' }
   if (canAddCopy(entryId, held, limits)) return { kind: 'add' }
   const message = limits.has(entryId) ? unitLimitMessage(entryId, held, limits, unlocks) : null
-  return message
-    ? { kind: 'refused', reason: 'limit', message }
-    : { kind: 'refused', reason: 'not_offered', message: 'This roster’s army does not include that unit.' }
+  return message ? { kind: 'refused', reason: 'limit', message } : { kind: 'refused', reason: 'not_offered', message: NOT_OFFERED }
 }
 
 /**

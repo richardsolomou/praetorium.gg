@@ -3,6 +3,7 @@ import { vsFirstPick } from '../core/unitChoices'
 import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
+import unoffered from './vsUnofferedUnits.json' with { type: 'json' }
 import { vsSwornIn } from './vsDataShell'
 import { isVsOnlyEntry } from './vsDataPoints'
 
@@ -18,6 +19,24 @@ const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([
  */
 export const isVsNative = (loaded: VsLoaded, unit: string) =>
   Boolean(loaded.vsRoster?.rulesVersion && NATIVE.get(loaded.vsRoster.rulesVersion)?.has(unit))
+
+/**
+ * Each rules version's VS Data units no list may take, though the catalogue still builds them: Legends and Crucible copies
+ * that are neither native nor exact. A list, because no release says which copies are exact; a unit leaves it once it is.
+ */
+const UNOFFERED = new Map(Object.entries(unoffered as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
+
+/** Whether the rules version `loaded` reads leaves a VS Data unit out of the picker and out of every saved list. */
+export const isVsUnoffered = (loaded: VsLoaded, unit: string | undefined) =>
+  Boolean(unit && loaded.vsRoster?.rulesVersion && UNOFFERED.get(loaded.vsRoster.rulesVersion)?.has(unit))
+
+/**
+ * Whether a list may take a book's datasheet, by its VS Data unit (`isVsUnoffered`). Only what offers units to a list reads
+ * it: the reference pages, search and the simulator still list every datasheet, and a list that holds an unoffered one
+ * still builds and counts it until the player replaces it.
+ */
+export const isOfferedToLists = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
+  !isVsUnoffered(loaded, vsUnitIdOf(loaded, catalogueId, entryId))
 
 /**
  * The pick a newly added unit starts as, by VS Data IDs, for a datasheet the builder fields by VS Data or a unit only VS
