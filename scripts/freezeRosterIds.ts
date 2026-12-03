@@ -482,7 +482,9 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   // A rules version's key falls back to the bare one, so the map cannot say that one version reads a datasheet as none.
   for (const key of refused)
     if (!key.includes('/') && base?.units.has(key) && !read.units.has(key))
-      throw new Error(`${entry.edition.id}: ${key} reads as no unit, but the current rules version's ${base.units.get(key)} would read for it`)
+      throw new Error(
+        `${entry.edition.id}: ${key} reads as no unit, but the current rules version's ${base.units.get(key)} would read for it`,
+      )
   for (const section of SECTIONS)
     for (const [id, current] of read[section])
       if (!base) found[section].push([id, current])
