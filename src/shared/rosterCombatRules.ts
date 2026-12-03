@@ -22,7 +22,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
-import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
@@ -200,7 +200,7 @@ function withVsKeywords(
   pickIndex: number,
   sheet: Datasheet,
 ): Datasheet {
-  const built = context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.vs
+  const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built || !keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
@@ -215,7 +215,8 @@ function vsKeywordsAt(
   context: Pick<Projection, 'unitSelections'>,
   pickIndex: number,
 ) {
-  const vsOf = (index: number) => context.unitSelections.find((unit) => unit.pickIndex === index)?.vs
+  const placed = placedUnits(context.unitSelections)
+  const vsOf = (index: number) => placed.find((unit) => unit.pickIndex === index)?.vs
   if (!vsOf(pickIndex)) return null
   // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
   const list = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 }
@@ -281,7 +282,7 @@ export function rosterCombatant(
     .filter((index) => index !== data.pickIndex)
     .flatMap((pickIndex) => {
       const pick = data.picks[pickIndex]!
-      const unit = context.unitSelections.find((candidate) => candidate.pickIndex === pickIndex)
+      const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === pickIndex)
       const unavailable = () => {
         projectionErrors.push({
           entryId: pick.entryId,
@@ -295,7 +296,7 @@ export function rosterCombatant(
       const memberContext = {
         ...context,
         unitSelectionIndex: unit.selectionIndex,
-        companions: context.unitSelections
+        companions: placedUnits(context.unitSelections)
           .filter((candidate) => members.includes(candidate.pickIndex) && candidate.pickIndex !== pickIndex)
           .map((candidate) => candidate.selectionIndex),
       }
@@ -327,13 +328,13 @@ export function rosterCombatant(
       ]
     })
   const selections = data.picks.map((_, index) => {
-    const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+    const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     return unit ? context.selections[unit.selectionIndex] : undefined
   })
   const keywordIds = new Map<string, string[][]>()
   // A unit can take an attachment by a keyword the list gives it, as Bridgehead Strike makes Tempestus Scions Battleline.
   const keywords = data.picks.map((pick, index) => {
-    const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+    const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
@@ -362,7 +363,7 @@ export function rosterCombatant(
       const built = buildRosterPick(
         loaded,
         data.catalogueId,
-        context.selections.slice(0, context.unitSelections[0]?.selectionIndex ?? 0),
+        context.detachments,
         candidate,
       )
       if (!built) return []
@@ -399,7 +400,7 @@ export function rosterCombatant(
           const built = buildRosterPick(
             loaded,
             data.catalogueId,
-            context.selections.slice(0, context.unitSelections[0]?.selectionIndex ?? 0),
+            context.detachments,
             candidate,
           )
           if (
@@ -451,7 +452,7 @@ function rosterCombatRules(
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
   const attached = attachedUnit(data.picks, data.pickIndex!)
-  const others = context.unitSelections.flatMap((unit) => {
+  const others = placedUnits(context.unitSelections).flatMap((unit) => {
     if (unit.pickIndex === data.pickIndex || data.inactivePicks?.includes(unit.pickIndex)) return []
     const pick = data.picks[unit.pickIndex]!
     const source = remember(context.supportSources, unit.selectionIndex, () =>

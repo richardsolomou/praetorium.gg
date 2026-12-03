@@ -32,21 +32,28 @@ export function rosterDatasheetSelections(
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
   const builtUnits = data.picks.flatMap((pick, index) => {
     const unit = buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
-    // A unit only VS Data defines has no catalogue tree to project, so it sits outside the simulator and the export.
-    if (!unit?.selection) return []
+    if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
     return [{ index, selection: unit.selection, models: unit.size.models, refused, vs: unit.vs }]
   })
+  const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
+  let nextPlace = detachments.length
   const vsUnits: Record<number, VsBuiltUnit> = {}
   for (const unit of builtUnits) if (unit.vs) vsUnits[unit.index] = unit.vs
   return {
-    selections: [...detachments, ...builtUnits.map((unit) => unit.selection)],
+    selections: [...detachments, ...trees],
+    /** The Detachments' selections, which open `selections`. */
+    detachments,
     /** Each VS pick by its index in the list, as VS Data fields it: its roster unit, size, models, carriers and wargear. */
     vsUnits,
-    unitSelections: builtUnits.map((unit, at) => ({
+    /**
+     * Every pick that builds, by its place in the list. A pick with no catalogue tree, as a unit only VS Data defines, has
+     * no `selectionIndex`; a reader that still reads trees takes only `placedUnits`.
+     */
+    unitSelections: builtUnits.map((unit) => ({
       pickIndex: unit.index,
-      selectionIndex: detachments.length + at,
+      ...(unit.selection ? { selectionIndex: nextPlace++ } : {}),
       models: unit.models,
       ...(unit.refused === undefined ? {} : { refusedModels: unit.refused }),
       // A VS pick's models carry what VS Data fields, which its catalogue tree, built at its default loadout, does not.
@@ -55,6 +62,10 @@ export function rosterDatasheetSelections(
   }
 }
 
+/** The picks with a catalogue tree, each with its place in `selections`. */
+export const placedUnits = <Unit extends { selectionIndex?: number }>(units: readonly Unit[]) =>
+  units.filter((unit): unit is Unit & { selectionIndex: number } => unit.selectionIndex !== undefined)
+
 export function rosterDatasheetContext(
   loaded: LoadedCatalogue,
   data: Parameters<typeof rosterDatasheetSelections>[1] & { pickIndex: number | null },
@@ -62,17 +73,19 @@ export function rosterDatasheetContext(
 ) {
   if (data.pickIndex === null) return undefined
   const roster = prepared ?? rosterDatasheetSelections(loaded, data)
-  const selected = roster.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)
+  const placed = placedUnits(roster.unitSelections)
+  // A pick with no catalogue tree has no datasheet context yet.
+  const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)
   return {
     ...roster,
     vsAtSelection: Object.fromEntries(
-      roster.unitSelections.flatMap((unit) =>
+      placed.flatMap((unit) =>
         roster.vsUnits[unit.pickIndex] ? [[unit.selectionIndex, roster.vsUnits[unit.pickIndex]!.unit]] : [],
       ),
     ),
     unitSelectionIndex: selected.selectionIndex,
-    companions: roster.unitSelections.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
+    companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
   }
 }
