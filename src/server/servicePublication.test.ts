@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { battleCard } from './battleCard.fixtures'
 import { ALICE, NAMES, log, started } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 function fixture(sealedEvent: boolean, seated = true) {

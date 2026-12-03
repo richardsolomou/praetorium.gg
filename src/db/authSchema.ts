@@ -1,7 +1,7 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { bigint, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 import { date, flag } from './columns'
 
-export const user = sqliteTable(
+export const user = pgTable(
   'user',
   {
     id: text('id').primaryKey().notNull(),
@@ -32,7 +32,7 @@ export const user = sqliteTable(
   ],
 )
 
-export const session = sqliteTable(
+export const session = pgTable(
   'session',
   {
     id: text('id').primaryKey().notNull(),
@@ -50,7 +50,7 @@ export const session = sqliteTable(
   (table) => [index('session_userId_idx').on(table.userId)],
 )
 
-export const account = sqliteTable(
+export const account = pgTable(
   'account',
   {
     id: text('id').primaryKey().notNull(),
@@ -73,7 +73,7 @@ export const account = sqliteTable(
   (table) => [index('account_userId_idx').on(table.userId), uniqueIndex('account_provider_account').on(table.providerId, table.accountId)],
 )
 
-export const verification = sqliteTable(
+export const verification = pgTable(
   'verification',
   {
     id: text('id').primaryKey().notNull(),
@@ -86,7 +86,7 @@ export const verification = sqliteTable(
   (table) => [index('verification_identifier_idx').on(table.identifier)],
 )
 
-export const twoFactor = sqliteTable(
+export const twoFactor = pgTable(
   'twoFactor',
   {
     id: text('id').primaryKey().notNull(),
@@ -102,14 +102,14 @@ export const twoFactor = sqliteTable(
   (table) => [index('twoFactor_secret_idx').on(table.secret), index('twoFactor_userId_idx').on(table.userId)],
 )
 
-export const rateLimit = sqliteTable('rateLimit', {
+export const rateLimit = pgTable('rateLimit', {
   id: text('id').primaryKey().notNull(),
   key: text('key').notNull().unique(),
   count: integer('count').notNull(),
-  lastRequest: integer('lastRequest').notNull(),
+  lastRequest: bigint('lastRequest', { mode: 'number' }).notNull(),
 })
 
-export const jwks = sqliteTable('jwks', {
+export const jwks = pgTable('jwks', {
   id: text('id').primaryKey().notNull(),
   publicKey: text('publicKey').notNull(),
   privateKey: text('privateKey').notNull(),
@@ -120,15 +120,15 @@ export const jwks = sqliteTable('jwks', {
 })
 
 /** GitHub's active sponsors, replaced whole on each refresh; a player supports the project when their linked GitHub account is here. */
-export const githubSponsor = sqliteTable('githubSponsor', {
+export const githubSponsor = pgTable('githubSponsor', {
   githubId: text('githubId').primaryKey().notNull(),
   public: flag('public').notNull(),
 })
 
 /** Every account deleted, so a restore from an older product backup can delete that player's data again. */
-export const deletedUser = sqliteTable('deletedUser', {
+export const deletedUser = pgTable('deletedUser', {
   id: text('id').primaryKey().notNull(),
-  deletedAt: integer('deletedAt').notNull(),
+  deletedAt: bigint('deletedAt', { mode: 'number' }).notNull(),
 })
 
 export const schema = { user, session, account, verification, twoFactor, rateLimit, jwks }

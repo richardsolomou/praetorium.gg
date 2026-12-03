@@ -1,5 +1,5 @@
 import { captureBattleCommand } from '../battleTelemetry'
-import { SpacetimeRequestError } from '../spacetime'
+import { ProductRequestError } from '../product/dispatch'
 import { offlineActionSchema, type OfflineActionKind } from '../../contracts/offlineActions'
 import { offlineActions } from '../offlineActions'
 import { offlineContext } from '../offlineContext'
@@ -40,7 +40,7 @@ async function unsynced<T extends { outcome: string }>(userId: string, kind: Syn
 async function syncRefusal(userId: string, kind: SyncKind, error: unknown) {
   if (error instanceof Response && error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 429)
     return unsynced(userId, kind, { outcome: 'refused' as const, message: (await error.text()).slice(0, 2_000) }, `http-${error.status}`)
-  if (error instanceof SpacetimeRequestError && error.status === 400)
+  if (error instanceof ProductRequestError && error.status === 400)
     return unsynced(
       userId,
       kind,

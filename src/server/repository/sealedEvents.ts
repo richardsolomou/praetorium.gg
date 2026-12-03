@@ -14,13 +14,13 @@ import { openPairing, type SealedEventBattleSetup } from '../../shared/sealedEve
 import { z } from 'zod'
 import type { SealedEventSide } from '../../contracts/schemas'
 import { sealedEventRosterSharingSchema } from '../../contracts/sealedEventRosterSharing'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
 /** When an event is played and when its rosters must be sealed by, either unset. */
 export type SealedEventSchedule = { playsAt: number | null; sealBy: number | null }
 
-type Tournament = NonNullable<NonNullable<Awaited<ReturnType<SpacetimeOperator['sealedEventByToken']>>>['tournament']>
+type Tournament = NonNullable<NonNullable<Awaited<ReturnType<ProductOperator['sealedEventByToken']>>>['tournament']>
 
 /** A tournament's own details; its host fields already address and date it, and each read names its admins its own way. */
 function tournamentDetails({ token: _token, createdAt: _createdAt, adminIds: _adminIds, ...details }: Tournament) {
@@ -250,7 +250,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    eventAddress(...args: Parameters<SpacetimeOperator['sealedEventAddress']>) {
+    eventAddress(...args: Parameters<ProductOperator['sealedEventAddress']>) {
       return this.product.sealedEventAddress(...args)
     }
 
@@ -524,11 +524,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
     chooseSealedEventSide(token: string, ownerId: string, side: SealedEventSide | null, now: number, eventToken?: string) {
       return this.product.sealedEventCommand(
         { op: 'set-side', token, ownerId, side, now, eventToken: eventToken ?? '' },
-        z.union([
-          // A module released before sides were held answers a change that unsealed an ally with who it unsealed.
-          z.object({ resealIds: z.array(z.string()) }).transform(() => 'updated' as const),
-          z.enum(['updated', 'missing', 'forbidden', 'closed', 'wrong-format', 'full', 'members-only', 'side-locked']),
-        ]),
+        z.enum(['updated', 'missing', 'forbidden', 'closed', 'wrong-format', 'full', 'members-only', 'side-locked']),
       )
     }
 

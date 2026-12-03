@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { battleCard } from './battleCard.fixtures'
 import { ALICE, NAMES, log, roster, started } from '../core/battle.fixtures'
 import { guestSeatId } from '../core/newBattle'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 it('shows a player’s battles in their profile to an anonymous reader', async () => {

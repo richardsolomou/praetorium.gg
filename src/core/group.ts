@@ -14,8 +14,11 @@ export const hiddenListGameTimeZoneSchema = z
   }, 'choose a valid timezone')
 
 /** The first instant after this calendar day, including days shortened or lengthened by daylight saving. */
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+
 function dayEndsAt(at: number, timeZone: string) {
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' })
+  let date = dayFormats.get(timeZone)
+  if (!date) dayFormats.set(timeZone, (date = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' })))
   const day = date.format(at)
   let before = at
   let after = at + 48 * 60 * 60_000

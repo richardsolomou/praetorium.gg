@@ -28,4 +28,8 @@ jobs:
         uses: devcontainers/ci@v0.3
         with:
           push: never
-          runCmd: just dev || { tail -n 200 data-dev/dev.log; exit 1; }
+          # The docker-in-docker feature starts its daemon in the background, and `just dev` needs it for Postgres, Centrifugo and Valkey.
+          runCmd: |
+            timeout 90 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done' || { tail -n 100 /tmp/dockerd.log; exit 1; }
+            # A first start compiles the catalogue and warms the server, which can outlast one `just dev` wait on a hosted runner; the second attaches to it.
+            just dev || just dev || { grep -v '^Sourcemap for' data-dev/dev.log | tail -n 200; exit 1; }

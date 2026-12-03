@@ -12,13 +12,14 @@
 - When a tool pin changes in `mise.toml`, `package.json`, or `Dockerfile.node`, change it in `.devcontainer/Dockerfile` too.
 - In a Codespace, open the forwarded port 3000 for the app.
 - Run `just dev` after any checkout, pull, or merge, and use the URL it prints; a stale lockfile leaves pages that never finish loading.
-- `just dev-status` reports, `just dev-stop` stops only this worktree's stack, `just dev-restart` reloads after product-module, startup, or catalogue changes, and `just teardown` runs once the branch's pull request has merged.
+- `just dev` runs this worktree's Postgres, Centrifugo and Valkey in Docker on free loopback ports; the database lives in a Docker volume, so it survives `just dev-stop` and restarts, and Valkey keeps nothing. `data-dev/hosted/services.json` holds the `DATABASE_URL`, `VALKEY_URL` and realtime settings scripts need to reach them.
+- `just dev-status` reports, `just dev-stop` stops only this worktree's stack, `just dev-restart` reloads after startup or catalogue changes, and `just teardown` runs once the branch's pull request has merged; it also removes the database volume and any stack's containers left by a removed worktree.
 - Never kill a process by a shared port or a broad process-name match. On a collision with an explicit `LOCAL_*_PORT`, pick another free port.
-- A manual product migration stops startup rather than clearing data. Logs: `data-dev/dev.log`.
+- Startup applies pending migrations from `drizzle/`. Deleting `data-dev/hosted` starts the next `just dev` on an empty, freshly seeded database. Logs: `data-dev/dev.log`.
 
 ## Browser tests
 
-- `just e2e` runs isolated production-mode stacks; never test against the interactive Vite preview, which skips production hydration.
+- `just e2e` runs isolated production-mode stacks, each with its own in-memory Postgres, Centrifugo and Valkey containers; never test against the interactive Vite preview, which skips production hydration.
 - Before hydration, presses, link navigations, and typed values are lost; retry until the outcome appears (`retryUntilVisible`, `followLink` in `e2e/account.ts`), never wait for time.
 - `signUp` creates the account through the auth endpoint and loads no page, so open one before reading the signed-in app; `signUpThroughForm` is for tests about signing up.
 - `seededRoster` saves a roster straight into the signed-in account and opens it, as the setup would have made it; `createRoster` goes through the setup dialog, for tests about creating or first saving a roster, or that need the device to have saved work.
@@ -32,7 +33,7 @@
 
 ## Load test
 
-- `just load-test-round` times the end of a busy tournament round and group league round against a throwaway SpacetimeDB, with options in `scripts/loadTestRound.ts`. Timings depend on the machine, so compare a change with a run of `main` on the same machine.
+- `just load-test-round` times the end of a busy tournament round and group league round against throwaway Postgres, Centrifugo and Valkey containers, with options in `scripts/loadTestRound.ts`. Timings depend on the machine, so compare a change with a run of `main` on the same machine.
 
 ## Production data
 

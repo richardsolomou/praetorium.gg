@@ -6,7 +6,7 @@ import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../c
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
 import type { RosterSource, RosterVisibility } from '../../core/savedRoster'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { picksSchema } from '../../contracts/schemas'
 import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waivedRulesFrom } from '../rosterPersistence'
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
@@ -109,7 +109,7 @@ export class RosterService {
       copiedFromRosterId?: string | null
       visibility: RosterVisibility
       source: RosterSource
-      /** Sent by code that starts a choice on its printed default; without it the module keeps each unit on its cheapest. */
+      /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
     },
   ) {
@@ -184,7 +184,7 @@ export class RosterService {
     return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row) } : null
   }
 
-  /** Every list an audience holds, grouped by the facts its filters count. A module older than counts refuses the read. */
+  /** Every list an audience holds, grouped by the facts its filters count. */
   async discoveryGroups(audience: RosterAudience, viewerId: string | null) {
     const { groups } = await this.repository.discoverRosters({
       audience,

@@ -8,7 +8,7 @@ export default definePlugin(() => {
   useNitroHooks().hook('response', (event) => {
     const csp = event.headers.get('content-security-policy')
     if (!csp) return
-    const updated = runtimeContentSecurityPolicy(csp, origin, Boolean(process.env.SPACETIME_URL))
+    const updated = runtimeContentSecurityPolicy(csp, origin)
     if (updated !== csp) event.headers.set('content-security-policy', updated)
   })
 })

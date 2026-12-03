@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { BATTLE_ROUNDS, type Command } from '../core/battle'
 import { ALICE, BOB, NAMES, log, roster, started, turns } from '../core/battle.fixtures'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 const rounds = Array.from({ length: BATTLE_ROUNDS }, () => [...turns(6, ALICE), ...turns(6, BOB)]).flat()

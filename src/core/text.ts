@@ -1,4 +1,4 @@
-import { normalizedName } from './name'
+import { normalizedName } from './name.ts'
 
 export const sameText = (left: string, right: string) => normalizedName(left) === normalizedName(right)
 

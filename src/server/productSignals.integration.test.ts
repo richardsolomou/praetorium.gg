@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { freshDatabase } from '../db/testDatabase'
+import type { Signals } from './product/runtime'
+import { ProductOperator } from './productOperator'
+
+const rosterInput = (id: string, userId: string) => ({
+  id,
+  userId,
+  name: 'Proof roster',
+  catalogueId: 'catalogue-proof',
+  detachmentId: null,
+  disposition: null,
+  limit: 1_000,
+  picks: '[]',
+  prep: null,
+  tags: '[]',
+  waivedRules: '[]',
+  visibility: 'private' as const,
+  source: 'editable' as const,
+  now: Date.now(),
+})
+
+describe.skipIf(!process.env.DATABASE_URL)('product signals', () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>
+  let operator: ProductOperator
+  const published: Signals[] = []
+  beforeAll(async () => {
+    fresh = await freshDatabase()
+    operator = new ProductOperator(fresh.database, (signals) => published.push(signals))
+  })
+  afterAll(() => fresh?.close())
+
+  /** What `change` signalled, once it committed. */
+  async function signalled(change: () => Promise<unknown>) {
+    await change()
+    return published.splice(0)
+  }
+  const scopes = (signals: Signals[], userId: string) => [...new Set(signals.flatMap((one) => [...(one.users.get(userId) ?? [])]))].sort()
+
+  it('signals each private change to its player and only a friend request to the other', async () => {
+    const userId = randomUUID()
+    const otherId = randomUUID()
+    const rosterId = randomUUID()
+    const input = rosterInput(rosterId, userId)
+    const changes = [
+      () => operator.saveRoster(input),
+      () => operator.saveRoster({ ...input, name: 'Updated' }),
+      () => operator.deleteRoster(rosterId, userId),
+      () => operator.addToCollection({ userId, entryId: rosterId, now: Date.now() }),
+      () => operator.addFavouriteFaction({ userId, catalogueId: 'catalogue-proof', now: Date.now() }),
+      () => operator.replaceFriendInvite(userId, randomUUID(), Date.now()),
+      () => operator.setPushEnabled(userId, false, Date.now()),
+      () => operator.updateOnboardingProgress(userId, { operation: 'complete', task: 'reference' }),
+    ]
+    const own: string[][] = []
+    const other: string[] = []
+    for (const change of changes) {
+      const signals = await signalled(change)
+      own.push(scopes(signals, userId))
+      other.push(...scopes(signals, otherId))
+    }
+    const request = await signalled(() => operator.requestFriend(userId, otherId, Date.now()))
+    expect({ own, other, request: [scopes(request, userId), scopes(request, otherId)] }).toEqual({
+      own: [
+        expect.arrayContaining(['rosters']),
+        expect.arrayContaining(['rosters']),
+        expect.arrayContaining(['rosters']),
+        expect.arrayContaining(['collection']),
+        expect.arrayContaining(['favourites']),
+        expect.arrayContaining(['invites']),
+        expect.arrayContaining(['settings']),
+        expect.arrayContaining(['onboarding']),
+      ],
+      other: [],
+      request: [expect.arrayContaining(['friends']), ['friends', 'onboarding']],
+    })
+  })
+
+  it('signals administrators when a player saves a private roster', async () => {
+    const signals = await signalled(() => operator.saveRoster(rosterInput(randomUUID(), randomUUID())))
+    expect(signals.some((one) => one.admin)).toBe(true)
+  })
+
+  it('signals a battle’s log on each command it accepts and its seated player when it is created', async () => {
+    const battleId = randomUUID()
+    const userId = randomUUID()
+    const created = await signalled(() =>
+      operator.createBattle({ id: battleId, token: randomUUID(), userId, opponentIds: [randomUUID()], now: Date.now() }),
+    )
+    const command = { kind: 'set-setup-step' as const, step: 1 }
+    const refused = await signalled(() => operator.submit({ battleId, userId: randomUUID(), expectedSeq: 0, command, now: Date.now() }))
+    const accepted = await signalled(() => operator.submit({ battleId, userId, expectedSeq: 0, command, now: Date.now() }))
+    const logged = (signals: Signals[]) => signals.some((one) => one.battles.get(battleId)?.has('log'))
+    expect({ seated: scopes(created, userId), refused: logged(refused), accepted: logged(accepted) }).toEqual({
+      seated: expect.arrayContaining(['battles']),
+      refused: false,
+      accepted: true,
+    })
+  })
+})
