@@ -23,6 +23,8 @@ import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
+import { vsUnitIdOf } from './vsDataBuild'
+import { isVsUnoffered } from './vsDataPicks'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { isOfferedDatasheet, listPriceOf, rosterPrices, seedListPrice } from './catalogueUnit'
@@ -163,6 +165,7 @@ export function listedDatasheets(
   return [...datasheetsOf(loaded.index, catalogueId)].flatMap((id) => {
     const entry = loaded.index.definitions.get(id)
     if (!entry || refused?.has(id) || !isOfferedDatasheet(loaded.index, entry, nonMatchedPlay)) return []
+    if (isVsUnoffered(loaded, vsUnitIdOf(loaded, catalogueId, id))) return []
     const name = nameOf(entry, loaded.index.definitions)
     // No Game Datacards export prints Legends or Crucible cards, so the faction's cards cannot list them.
     if (included && !isNonMatchedPlayName(name) && !datacardOf(loaded, catalogueId, id)?.own) return []

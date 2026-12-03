@@ -10,6 +10,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
 import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
+import { isVsUnoffered } from './vsDataPicks'
 import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
@@ -76,6 +77,8 @@ export function buildPick(
   list: { catalogueId: string; detachmentIds: readonly string[] },
   context: ChoiceOptions,
 ): BuiltUnit | null {
+  // A unit the rules version offers no list reads as a retired datasheet, so the list asks for another and keeps the pick.
+  if (isVsUnoffered(loaded, vsUnitIdOf(loaded, list.catalogueId, pick.entryId))) return null
   const own = builtVsPick(loaded, pick, list, context)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
