@@ -3,6 +3,7 @@ import type { KeyedPick } from '../rosterPicks'
 import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
+import { withHeldVs } from '../../../../core/savedPicks'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -658,6 +659,33 @@ describe('a VS Data pick', () => {
     })
     edit.resize(0, (models) => models + 1)
     expect(picks()[0]?.vs?.models['host.squad.trooper']).toBe(9)
+  })
+
+  describe('whose carrier a translation guessed', () => {
+    const carrierGuessed = { item: 'host.squad.icon', kind: 'host.squad.trooper' }
+    const guessedEditor = (choices: { key: string; options: { id: string; count: number }[] }[] = []) =>
+      editor([{ key: 0, entryId: 'squad', catalogueId: 'host', translatedVs: { ...squad, carrierGuessed } }], {
+        catalogueId: 'host',
+        units: [{ ...unit, choices }],
+      })
+
+    it('drops the guess once the player rearms the unit', () => {
+      const { edit, picks } = guessedEditor()
+      edit.resize(0, (models) => models + 1)
+      expect(picks()[0]?.vs?.carrierGuessed).toBeUndefined()
+    })
+
+    it('keeps the guess through a press its caps refuse', () => {
+      const { edit, picks } = guessedEditor([{ key: 'host.squad.trooper-rifle', options: [{ id: 'host.cannon', count: 0 }] }])
+      edit.spread(0, 'host.squad.trooper-rifle', () => ({ 'host.cannon': 2 }))
+      expect(withHeldVs(picks()[0]!).vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('keeps the guess when the player only names the unit', () => {
+      const { edit, picks } = guessedEditor()
+      edit.annotate(0, 'nickname', 'Gore Hounds')
+      expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
   })
 
   it('keeps reading a served translation while another pick is edited', () => {
