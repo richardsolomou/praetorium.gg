@@ -288,3 +288,64 @@ function wargearSelections(
   for (const [name, n] of base) add(delta, name, -n)
   return delta.size ? selectionsFor(definitions, read, delta) : {}
 }
+
+/**
+ * Each of the unit's combined VS Data items by the key of its name, as a BSData item so named is that item's parts (a
+ * Triarch Praetorian's particle caster and voidblade).
+ */
+export const combinedWargear = (definitions: VsDataDefinitions, unit: string) =>
+  new Map(
+    [
+      ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
+      ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
+      ...definitions.optionsOf(unit).flatMap((option) => option.data.choices),
+    ].flatMap((id) => {
+      const item = definitions.get('wargear', id)
+      return item && Object.keys(item.data.includes ?? {}).length ? [[wargearKey(item.name), id] as const] : []
+    }),
+  )
+
+/**
+ * VS Data's model counts with each kind it fixes at one and the pick leaves empty taking a model from a kind fielding more
+ * than its most: one of a BSData selection read as that kind whose item counts all divide evenly by its models, which
+ * stands for them all carrying the same wargear as BSData puts differently armed models in separate selections, every
+ * item of it the single kind's own or one its options give, and the moves with the wargear each moved model carries.
+ * Null where no such model is left for one.
+ */
+export function withSingles(
+  definitions: VsDataDefinitions,
+  unit: string,
+  counts: Counts,
+  total: number,
+  held: readonly { kind: string | undefined; count: number; bag: Map<string, number> }[],
+) {
+  const next = { ...counts }
+  const moved: { from: string; to: string; bag: Map<string, number> }[] = []
+  const kinds = definitions.modelsOf(unit)
+  const most = (id: string) => {
+    const model = kinds.find((kind) => kind.id === id)!
+    return (model.data.bySize?.find((row) => row.size === total) ?? model.data).max
+  }
+  const movable = held.flatMap(({ kind, count, bag }) =>
+    kind && [...bag.values()].every((n) => n % count === 0)
+      ? [{ kind, left: count, bag: new Map([...bag].map(([item, n]) => [item, n / count])) }]
+      : [],
+  )
+  for (const single of kinds) {
+    const { min, max } = single.data.bySize?.find((row) => row.size === total) ?? single.data
+    if (min !== 1 || max !== 1 || next[single.id]) continue
+    const allowed = new Map<string, number>()
+    for (const [id, n] of Object.entries(single.data.wargear)) leaves(definitions, id, n, allowed)
+    for (const option of definitions.optionsOf(unit))
+      if (option.data.carrier === single.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, allowed)
+    const from = movable.find(
+      (model) => model.left && next[model.kind]! > most(model.kind) && [...model.bag.keys()].every((item) => allowed.has(item)),
+    )
+    if (!from) return null
+    from.left--
+    next[from.kind]!--
+    next[single.id] = 1
+    moved.push({ from: from.kind, to: single.id, bag: from.bag })
+  }
+  return { counts: next, moved }
+}

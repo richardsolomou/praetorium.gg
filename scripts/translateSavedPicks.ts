@@ -23,7 +23,7 @@ import { inBook } from '../src/shared/vsDataPoints'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
-import { catalogueUnitErrors, legacyIds, modelKinds, modelsByName, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, combinedWargear, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
@@ -127,17 +127,14 @@ function bsByKind(
   selection: Selection,
   index: CatalogueIndex,
   unit: string,
-  item: (name: string) => string | null,
+  item: (bag: Bag, name: string, count: number) => void,
 ) {
   const kinds = new Map<string, Bag>()
   const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
   const vsModelsOf = definitions.modelsOf(unit).map(({ id, name }) => ({ id, name }))
   const unitWords = words(definitions.get('unit', unit)?.name ?? unit)
   const held = (node: Selection, carriers: number, bag: Bag) => {
-    for (const { name, count } of wargearOf(node, index, carriers)) {
-      const key = item(name)
-      if (key) add(bag, key, count)
-    }
+    for (const { name, count } of wargearOf(node, index, carriers)) item(bag, name, count)
   }
   const whole: Bag = new Map()
   held(selection, 1, whole)
@@ -166,6 +163,32 @@ function bsByKind(
   for (const [key, n] of whole) add(into(''), key, n - (placed.get(key) ?? 0))
   return kinds
 }
+
+/** Each model selection of the BSData unit (catalogue model ID and name), with how many models it holds and their wargear. */
+function bsModels(selection: Selection, index: CatalogueIndex, item: (bag: Bag, name: string, count: number) => void) {
+  const found: { id: string; name: string; count: number; bag: Bag }[] = []
+  const walk = (node: Selection, carried: number) => {
+    for (const child of node.selections ?? []) {
+      const definition = index.definitions.get(child.id)
+      const target = definition && resolve(definition, index)
+      const count = (child.count ?? 1) * carried
+      if (target?.type !== 'model') {
+        walk(child, count)
+        continue
+      }
+      const bag: Bag = new Map()
+      for (const { name, count: n } of wargearOf(child, index, count)) item(bag, name, n)
+      found.push({ id: child.id, name: definition?.name ?? target.name ?? '', count, bag })
+    }
+  }
+  const root = index.definitions.get(selection.id)
+  if (root && resolve(root, index).type === 'model') walk({ id: '', selections: [selection] }, 1)
+  else walk(selection, 1)
+  return found
+}
+
+// Units reviewed one by one whose combi-bolter the app prints and BSData's built unit leaves out.
+const SWAPPED_DEFAULTS_KEPT = new Set(['world-eaters.chaos-rhino', 'death-guard.chaos-rhino'])
 
 const problemsOf = (definitions: VsDataDefinitions, read: VsRosterUnit) => {
   const found: string[] = []
@@ -236,23 +259,6 @@ function translate({
   // A unit today's checks refuse keeps that verdict on BSData: VS Data accepting its translation would change what was saved.
   const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection)
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
-  // The frozen model map, like the per-choice map, reads the current rules version only.
-  const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)
-  const kindsRead = placeModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
-  const models = vsModels(definitions, unit, kindsRead.named, priced.size.models, kindsRead.placed)
-  if (!models)
-    return {
-      outcome: 'unmatched',
-      reason: 'models-unread',
-      detail: {
-        bsData: Object.fromEntries(modelsByName(built.selection, loaded.index)),
-        vsData: definitions.modelsOf(unit).map((model) => model.id),
-      },
-    }
-  const defaults = (definitions.get('unit', unit)!.data.defaults ?? {}) as Selections
-  const read: VsRosterUnit = { unit, models }
-  const modelProblems = problemsOf(definitions, { ...read, options: defaults }).filter((code) => !code.startsWith('option'))
-  if (modelProblems.length) return { outcome: 'unmatched', reason: 'models-refused', detail: { models, problems: modelProblems } }
   // The marks and Enhancements a unit holds are its allegiance and Enhancement, never wargear.
   const allegiances = new Map(
     (definitions.get('unit', unit)!.data.allegiances ?? []).flatMap((offer) =>
@@ -262,6 +268,57 @@ function translate({
   // An option names its allegiance as VS Data does, or ends with it (Mark of Khorne), as `vsDataErrors` reads it.
   const allegianceOf = (name: string) => [...allegiances].find(([named]) => same(name) === named || same(name).endsWith(named))?.[1]
   const taken = priced.choices.flatMap((choice) => choice.options.filter((option) => option.count > 0 && allegianceOf(option.name)))
+  const specials = new Set([...special.names, ...taken.map((option) => wargearKey(option.name))])
+  const known = new Set(vsBag(definitions, unit, Object.fromEntries(definitions.modelsOf(unit).map((model) => [model.id, 1])), {}).keys())
+  for (const option of definitions.optionsOf(unit))
+    for (const choice of option.data.choices) {
+      const into: Bag = new Map()
+      leaves(definitions, choice, 1, into)
+      for (const name of into.keys()) known.add(name)
+    }
+  const combined = combinedWargear(definitions, unit)
+  const carry = (bag: Bag, name: string, count: number) => {
+    const named = wargearKey(name)
+    if (specials.has(named)) return
+    const id = combined.get(named)
+    if (id) leaves(definitions, id, count, bag)
+    else add(bag, vsSpelling(name, known), count)
+  }
+  // The frozen model map, like the per-choice map, reads the current rules version only.
+  const frozen = retained ? undefined : inBook(modelMap, catalogueId, pick.entryId)
+  const kindsRead = placeModelKinds(modelKinds(built.selection, loaded.index), frozen?.unit === unit ? frozen.models : {})
+  const counted = vsModels(definitions, unit, kindsRead.named, priced.size.models, kindsRead.placed)
+  if (!counted)
+    return {
+      outcome: 'unmatched',
+      reason: 'models-unread',
+      detail: {
+        bsData: Object.fromEntries(modelsByName(built.selection, loaded.index)),
+        vsData: definitions.modelsOf(unit).map((model) => model.id),
+      },
+    }
+  const defaults = (definitions.get('unit', unit)!.data.defaults ?? {}) as Selections
+  const modelProblems = (counts: Counts) =>
+    problemsOf(definitions, { unit, models: counts, options: defaults }).filter((code) => !code.startsWith('option'))
+  const refusals = modelProblems(counted)
+  // A model VS Data fixes at one that BSData folds into a larger kind (a Possessed Champion among Possessed) is taken
+  // from that kind's surplus, where VS Data's checker then accepts the counts.
+  const kindOf = (model: { id: string; name: string }) =>
+    (frozen?.unit === unit ? frozen.models[model.id] : undefined) ??
+    definitions.modelsOf(unit).findLast((kind) => same(kind.name) === same(model.name))?.id
+  const singles = refusals.length
+    ? withSingles(
+        definitions,
+        unit,
+        counted,
+        priced.size.models,
+        bsModels(built.selection, loaded.index, carry).map((model) => ({ ...model, kind: kindOf(model) })),
+      )
+    : null
+  if (refusals.length && (!singles || modelProblems(singles.counts).length))
+    return { outcome: 'unmatched', reason: 'models-refused', detail: { models: counted, problems: refusals } }
+  const models = singles?.counts ?? counted
+  const read: VsRosterUnit = { unit, models }
   if (taken.length > 1) return { outcome: 'ambiguous', reason: 'allegiances' }
   // A loadout keeps a unit's models and wargear by VS Data IDs, never its allegiance.
   if (loadout && taken.length) return { outcome: 'unmatched', reason: 'loadout-allegiance' }
@@ -283,29 +340,28 @@ function translate({
       kinds[0]
     )?.id
   }
-  const specials = new Set([...special.names, ...taken.map((option) => wargearKey(option.name))])
-  const known = new Set(vsBag(definitions, unit, Object.fromEntries(definitions.modelsOf(unit).map((model) => [model.id, 1])), {}).keys())
-  for (const option of definitions.optionsOf(unit))
-    for (const choice of option.data.choices) {
-      const into: Bag = new Map()
-      leaves(definitions, choice, 1, into)
-      for (const name of into.keys()) known.add(name)
-    }
   const target: Bag = new Map()
-  for (const { name, count } of wargearOf(built.selection, loaded.index))
-    if (!specials.has(wargearKey(name))) add(target, vsSpelling(name, known), count)
+  for (const { name, count } of wargearOf(built.selection, loaded.index)) carry(target, name, count)
   withoutCarried(target, known)
   const fielded = vsModelCount(definitions, unit, models)
   const bsdataExtra = withoutBsdataExtras(target, unit, fielded.total, fielded.count)
-  const delta = new Map(target)
-  for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
+  const moves = movesOf(definitions, unit, defaults)
   // Equipment VS Data's unit carries that no option of it takes away is what the app prints, where BSData's built unit
-  // leaves it out (Azrael's Lion Helm), so the unit keeps it.
-  const removable = new Set(
-    movesOf(definitions, unit, defaults).flatMap(({ change }) => [...change].flatMap(([item, n]) => (n < 0 ? [item] : []))),
-  )
-  const keptDefaults = [...delta].flatMap(([item, n]) => (n < 0 && !removable.has(item) ? [item] : []))
-  for (const item of keptDefaults) delta.delete(item)
+  // leaves it out (Azrael's Lion Helm), so the unit keeps it. With `swapped`, so is equipment its options only swap for
+  // other wargear, never remove outright, on the units in SWAPPED_DEFAULTS_KEPT.
+  const without = (swapped: boolean) => {
+    const removable = new Set(
+      moves.flatMap(({ change }) =>
+        swapped && [...change.values()].some((n) => n > 0) ? [] : [...change].flatMap(([item, n]) => (n < 0 ? [item] : [])),
+      ),
+    )
+    const delta = new Map(target)
+    for (const [item, n] of vsBag(definitions, unit, models, defaults)) add(delta, item, -n)
+    const kept = [...delta].flatMap(([item, n]) => (n < 0 && !removable.has(item) ? [item] : []))
+    for (const item of kept) delta.delete(item)
+    return { delta, kept }
+  }
+  let { delta, kept: keptDefaults } = without(false)
   const valid = (selections: Selections) => !problemsOf(definitions, { ...read, options: joined(defaults, selections) }).length
   // How the per-choice map reads a pick of the current rules version, to compare against: equal and valid, or not.
   const guessed = edition === base!.edition.id && !loadout ? guessOf(catalogueId, pick.entryId, pick, built) : null
@@ -341,7 +397,16 @@ function translate({
   // Wargear no VS Data selection of the unit adds, before any search.
   const missing = [...delta].flatMap(([item, n]) => (n > 0 && !known.has(item) ? [item] : []))
   if (missing.length) return { outcome: 'unmatched', reason: 'wargear-vs-data-lacks', guess, detail: { missing, changes: involved() } }
-  const parts = delta.size ? partsOf(movesOf(definitions, unit, defaults), delta) : []
+  let parts = delta.size ? partsOf(moves, delta) : []
+  // A default the options only swap stays only where no selections give the pick's wargear without it.
+  if (SWAPPED_DEFAULTS_KEPT.has(unit) && parts.some((part) => part && !part.levels.length)) {
+    const swapped = without(true)
+    const others = swapped.delta.size ? partsOf(moves, swapped.delta) : []
+    if (swapped.kept.length > keptDefaults.length && others.every((part) => part?.levels.length)) {
+      ;({ delta, kept: keptDefaults } = swapped)
+      parts = others
+    }
+  }
   if (parts.some((part) => part === null)) return { outcome: 'unmatched', reason: 'search-limit', guess, detail: { changes: involved() } }
   if (parts.some((part) => !part!.levels.length))
     return { outcome: 'unmatched', reason: 'no-equal-wargear', guess, detail: { changes: involved() } }
@@ -375,12 +440,17 @@ function translate({
     let kept = [...accepted.values()]
     // Each kind of model must hold at least the copies of an item BSData's models of that kind carry; copies no one
     // kind holds may go anywhere.
-    const bs = bsByKind(definitions, built.selection, loaded.index, unit, (name) =>
-      specials.has(wargearKey(name)) ? null : vsSpelling(name, known),
-    )
+    const bs = bsByKind(definitions, built.selection, loaded.index, unit, carry)
     for (const bag of bs.values()) withoutCarried(bag, known)
     // The models BSData alone arms with the item hold none where the unit's bag drops it.
     if (bsdataExtra) for (const model of bsdataExtra.models) bs.get(same(model))?.delete(bsdataExtra.item)
+    // A model taken from a larger kind's surplus carries its wargear to its own kind.
+    const nameOf = (id: string) => same(definitions.get('model', id)?.name ?? id)
+    for (const { from, to, bag } of singles?.moved ?? [])
+      for (const [item, n] of bag) {
+        add(bs.get(nameOf(from)) ?? bs.set(nameOf(from), new Map()).get(nameOf(from))!, item, -n)
+        add(bs.get(nameOf(to)) ?? bs.set(nameOf(to), new Map()).get(nameOf(to))!, item, n)
+      }
     const count = (kinds: Map<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
     const placed = (kinds: Map<string, Bag>, entries: readonly [string, string][]) =>
       entries.every(([kind, item]) => count(kinds, kind, item) >= count(bs, kind, item))

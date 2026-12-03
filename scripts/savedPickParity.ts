@@ -14,7 +14,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
-import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, combinedWargear, legacyIds, specialOf } from './lib/vsDataRosters'
 import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
 import {
@@ -131,11 +131,16 @@ function compare(saved: Listed, loadout: boolean) {
     const isMark = (name: string) => marks.some((mark) => same(name) === mark || same(name).endsWith(mark))
     const vsBag = vsWargear(definitions, vsUnit)
     const known = vsKnownWargear(definitions, vsUnit.unit)
+    const combined = combinedWargear(definitions, vsUnit.unit)
     const bsBag = new Map<string, number>()
     for (const { name, count: n } of built ? wargearOf(built.selection, loaded.index) : [])
       if (!specials.has(wargearKey(name)) && !isMark(name)) {
-        const item = vsSpelling(name, known)
-        bsBag.set(item, (bsBag.get(item) ?? 0) + n)
+        const id = combined.get(wargearKey(name))
+        if (id) leaves(definitions, id, n, bsBag)
+        else {
+          const item = vsSpelling(name, known)
+          bsBag.set(item, (bsBag.get(item) ?? 0) + n)
+        }
       }
     for (const [item, n] of [...bsBag]) if (!n) bsBag.delete(item)
     withoutCarried(bsBag, known)
