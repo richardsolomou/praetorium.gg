@@ -1,4 +1,4 @@
-import type { CombatCarrier } from '../core/combatLoadout'
+import { type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
 import type { CharacteristicChange } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
@@ -11,6 +11,7 @@ import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, typ
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
+import type { LoadedCatalogue } from './catalogueIndex'
 
 /**
  * VS Data's carriers with each weapon naming the datasheet profiles it fires. A datasheet can print a weapon once for each
@@ -55,6 +56,52 @@ export function vsCarriersFiring(
         .toSorted((left, right) => at(left) - at(right)),
     }
   })
+}
+
+/**
+ * VS Data's carriers armed with the weapons a VS pick's Enhancement gives, each held by the model the catalogue gives it
+ * to. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose VS Data carrier
+ * already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ */
+export function vsCarriersWithEnhancement(
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  enhancement: string | undefined,
+  catalogue: readonly CombatCarrier[],
+  carriers: CombatCarrier[],
+): { carriers: CombatCarrier[]; given: CombatCarrier['weapons'] } {
+  if (!enhancement) return { carriers, given: [] }
+  // The map files an Enhancement under every rules version's option ID; only this catalogue's resolve to a definition.
+  const granted = new Set(
+    Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) => {
+      const definition = id === enhancement ? loaded.index.definitions.get(key.slice(key.indexOf('/') + 1)) : undefined
+      return definition ? weaponProfiles(definition, loaded.index).map((profile) => profile.id) : []
+    }),
+  )
+  // The bearer is VS Data's model of the catalogue carrier's name, else the unit's first model.
+  const first = carriers.findIndex((carrier) => !carrier.unitWide)
+  const bearerOf = (model: string) => {
+    const named = carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
+    return named < 0 ? first : named
+  }
+  // VS Data may spell a weapon it arms the bearer with otherwise, as Thief of Secrets for BSData's The Thief of Secrets.
+  const holds = (at: number, name: string) => {
+    const held = new Set(carriers[at]?.weapons.map((weapon) => vsWeaponKey(weapon.name)))
+    return held.has(vsSpelledKey(name, held))
+  }
+  const given = catalogue.flatMap((carrier) => {
+    const at = bearerOf(normalizedName(carrier.name))
+    return carrier.weapons
+      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
+      .map((weapon) => ({ at, weapon }))
+  })
+  if (!given.length) return { carriers, given: [] }
+  return {
+    carriers: carriers.map((carrier, at) => {
+      const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
+      return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
+    }),
+    given: given.map(({ weapon }) => weapon),
+  }
 }
 
 const LABELS = {

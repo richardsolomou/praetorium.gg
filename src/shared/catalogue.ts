@@ -81,7 +81,9 @@ import {
   vsHeldAbilities,
   vsLinkedAbilities,
 } from '../core/vsDataRoster'
-import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
+import { isWeaponProfile } from '../core/combatLoadouts'
+import { vsCarriersFiring, vsCarriersWithEnhancement } from './vsCarrierProfiles'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -202,6 +204,11 @@ type DatasheetContext = {
    * change and a Toughness or Wounds an effect gives, but for one under the option the pick's allegiance takes.
    */
   forCombat?: true
+  /**
+   * The unit's carriers where its tree does not field them, each weapon naming the profiles it fires: a VS pick's tree
+   * follows its choices only where the options map places them (`vsShellSpreads`), so its weapons are VS Data's.
+   */
+  carriers?: readonly CombatCarrier[]
 }
 
 /**
@@ -644,15 +651,17 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const key = wargearKey(name)
     wargearCounts.set(key, (wargearCounts.get(key) ?? 0) + count)
   }
+  const carried = selectedUnit && selectedUnit === requestedUnit ? context?.carriers : undefined
   const equippedCounts = new Map<string, number>()
   // The models carrying each weapon profile, by name, which a change limited to some models reads.
   const carriedBy = new Map<string, Set<string>>()
-  for (const carrier of selectedUnit
-    ? combatCarriers(selectedUnit, loaded.index, {
-        primaryCatalogueId: catalogueId,
-        roster: context?.selections.filter((entry) => entry !== selectedUnit),
-      })
-    : []) {
+  for (const carrier of carried ??
+    (selectedUnit
+      ? combatCarriers(selectedUnit, loaded.index, {
+          primaryCatalogueId: catalogueId,
+          roster: context?.selections.filter((entry) => entry !== selectedUnit),
+        })
+      : [])) {
     for (const weapon of carrier.weapons) {
       for (const id of weapon.profileIds ?? []) {
         equippedCounts.set(id, (equippedCounts.get(id) ?? 0) + weapon.count)
@@ -906,14 +915,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const intrinsic = owner.includes(root.id) || owner.includes(sheet.id)
     if (selectedUnit && weapon && !context?.everyWeapon && referenceOnlyWeapon(profile.name)) return []
     // A shared profile several options link is stored once, under the last path the walk took, which may be an
-    // unchosen option, so the carriers say whether a model holds it.
+    // unchosen option, so the carriers say whether a model holds it. Carriers the context gives alone say so: the tree
+    // they stand in for holds choices the unit did not make.
     if (
       selectedUnit &&
       weapon &&
       !context?.everyWeapon &&
       !intrinsic &&
       !equippedCounts.has(profile.id) &&
-      !owner.some((id) => selected.has(id))
+      (carried || !owner.some((id) => selected.has(id)))
     )
       return []
     const equipment = weapon
@@ -1177,12 +1187,32 @@ function withProfileModifiers(loaded: LoadedCatalogue, catalogueId: string, entr
 export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) =>
   datasheetIn(loaded, catalogueId, entryId, withProfileModifiers(loaded, catalogueId, entryId, context))
 
-export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) {
-  const shared = withProfileModifiers(loaded, catalogueId, entryId, context)
+/**
+ * A VS pick's carriers as VS Data fields them, each weapon naming the profiles it fires, with its Enhancement's weapons,
+ * as the simulator arms them (`vsFielding`). Undefined where a weapon names no profile the datasheet prints, as a Legends
+ * datasheet VS Data arms otherwise, which leaves the sheet to its tree's weapons.
+ */
+function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, catalogue: CombatCarrier[]) {
+  const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
+  const firing = vsCarriersFiring(vs.carriers, weapons, catalogue)
+  if (firing.some((carrier) => carrier.weapons.some((weapon) => !weapon.profileIds?.length))) return undefined
+  return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
+}
+
+export function datasheetViewsIn(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  context: RosterContext & { unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[] },
+) {
   const selection = context.unitSelectionIndex === undefined ? undefined : context.selections[context.unitSelectionIndex]
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
+  const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []
+  const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
+  const carriers = vs && vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue)
+  const shared = { ...withProfileModifiers(loaded, catalogueId, entryId, context), ...(carriers ? { carriers } : {}) }
   return {
-    carriers: selection ? combatCarriers(selection, loaded.index, options) : [],
+    carriers: carriers ?? catalogue,
     selected: datasheetIn(loaded, catalogueId, entryId, shared),
     available: datasheetIn(loaded, catalogueId, entryId, { ...shared, everyWeapon: true, everyWargearAbility: true }),
   }
