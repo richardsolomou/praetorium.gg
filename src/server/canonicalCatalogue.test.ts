@@ -17,6 +17,7 @@ import {
   referenceCatalogue,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
+import { loadoutItemsIn } from '../core/loadoutItems'
 import type { SelectionEntry } from '../core/catalogue'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -776,8 +777,11 @@ describe('a datasheet’s loadout from VS Data', () => {
   }
   const VS_DATA = 'Sergeant: Bolt pistol and Rifle.\nTrooper: Rifle.'
 
+  /** A card printing `loadout`, its items read by the cards' own reader. */
+  const printing = (loadout: string) => ({ loadout, ...(loadoutItemsIn(loadout) ? { loadoutItems: loadoutItemsIn(loadout)! } : {}) })
+
   it('prints VS Data’s loadout, in the reference page’s words, where it holds every item the card prints', () => {
-    expect(loadoutOf({ loadout: 'Every model is equipped with: rifle; bolt pistol.', loadoutItems: ['rifle', 'boltpistol'] })).toBe(VS_DATA)
+    expect(loadoutOf(printing('**Every model is equipped with:** rifle;\nbolt pistol.'))).toBe(VS_DATA)
   })
 
   it('prints VS Data’s loadout for a datasheet whose card prints none', () => {
@@ -785,7 +789,7 @@ describe('a datasheet’s loadout from VS Data', () => {
   })
 
   it('keeps the card’s loadout where it prints an item VS Data’s models do not carry', () => {
-    const printed = 'Every model is equipped with: rifle; plasma gun.'
-    expect(loadoutOf({ loadout: printed, loadoutItems: ['rifle', 'plasmagun'] })).toBe(printed)
+    const printed = 'Every model is equipped with: rifle;\nplasma gun.'
+    expect(loadoutOf(printing(printed))).toBe(printed)
   })
 })

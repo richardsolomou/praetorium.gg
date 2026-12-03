@@ -7,7 +7,7 @@ import { countLabel, foldedText, joinKey } from '../core/text'
 import type { SourceTexts, TextTransform } from '../core/sourceText'
 import type { TextFacts } from '../core/textFacts'
 import { type PrintedTransport, printedTransport } from '../core/transport'
-import { loadoutItemsIn } from '../core/loadoutItems'
+import { type LoadoutItem, loadoutItemsIn } from '../core/loadoutItems'
 /**
  * What Game Datacards says: the shape of each datasheet, and every piece of rules
  * prose the app shows — army rules, detachment rules, enhancements and stratagems.
@@ -27,7 +27,7 @@ export type DatasheetDetails = {
    * as tokens. It exists only for the gate that prints VS Data's loadout where it covers the card's (`vsLoadoutOf`), and
    * goes with the cards at P29.
    */
-  loadoutItems?: string[]
+  loadoutItems?: LoadoutItem[]
   wargear: string[]
   wargearGroups?: { instruction: string; options: string[] }[]
   transport: string | null

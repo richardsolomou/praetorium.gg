@@ -1,18 +1,30 @@
 import { expect, it } from 'vitest'
-import { loadoutItemKey, loadoutItemsIn } from './loadoutItems'
+import { holdsLoadout, loadoutItemsIn } from './loadoutItems'
 
 it('reads every item a printed loadout lists, split on semicolons and commas, without counts or articles', () => {
   expect(
     loadoutItemsIn(
-      '**The Sergeant is equipped with:** 1 The Executioner’s Axe; bolt pistol.\nThis model is equipped with: 1 Armoured Tracks, 1 Storm Bolter',
+      '**The Sergeant is equipped with:** 1 The Executioner’s Axe; bolt pistol.\nThis model is equipped with: 1 Armoured Tracks, 2 Storm Bolters',
     ),
-  ).toEqual(['executionersaxe', 'boltpistol', 'armouredtrack', 'stormbolter'])
+  ).toEqual([{ item: 'executionersaxe' }, { item: 'boltpistol' }, { item: 'armouredtracks' }, { item: 'stormbolters', many: true }])
 })
 
-it('reads a loadout of nothing as no items, and one with no list as unreadable', () => {
-  expect([loadoutItemsIn('**This model is equipped with:** nothing.'), loadoutItemsIn('See the datasheet.')]).toEqual([[], null])
+it('reads a list broken across lines to its full stop', () => {
+  expect(loadoutItemsIn('Every model is equipped with: rifle;\nplasma gun.')).toEqual([{ item: 'rifle' }, { item: 'plasmagun' }])
 })
 
-it('keys a card’s plural and VS Data’s singular spelling of an item alike', () => {
-  expect(loadoutItemKey('2 Anvillus defence batteries')).toBe(loadoutItemKey('Anvillus Defence Battery'))
+it('reads only an explicit nothing as no items, and a list with no items, or no list, as unreadable', () => {
+  expect([
+    loadoutItemsIn('**This model is equipped with:** nothing.'),
+    loadoutItemsIn('**This model is equipped with:**'),
+    loadoutItemsIn('See the datasheet.'),
+  ]).toEqual([[], null, null])
+})
+
+it('holds a counted plural by its singular, but never merges two labels a final s alone tells apart', () => {
+  expect([
+    holdsLoadout([{ item: 'heavybolters', many: true }], ['Heavy bolter']),
+    holdsLoadout([{ item: 'atlas' }], ['Atla']),
+    holdsLoadout([{ item: 'heavybolters', many: true }, { item: 'heavybolter' }], ['Heavy bolter']),
+  ]).toEqual([true, false, false])
 })

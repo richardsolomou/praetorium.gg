@@ -1,4 +1,4 @@
-import { loadoutItemKey } from '../core/loadoutItems'
+import { holdsLoadout } from '../core/loadoutItems'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { DatasheetDetails } from './datacards'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -28,10 +28,10 @@ function loadoutUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: st
 
 /**
  * The loadout the reference API and agents print for a datasheet: VS Data's, in the reference page's words
- * (`loadoutLines`), where it covers the card's, every item the card says its models are equipped with (`loadoutItems`)
- * being one VS Data's models carry or start with by `loadoutItemKey`, or where the card prints none. Null, leaving the
- * card's words, where VS Data lacks an item the card prints or the card's words could not be read, so no answer loses
- * a piece it gives; and where VS Data defines no unit or gives its models nothing.
+ * (`loadoutLines`), where it holds every item the card says its models are equipped with (`loadoutItems`,
+ * `holdsLoadout`), or where the card prints none. Null, leaving the card's words, where VS Data lacks an item the card
+ * prints, or the card's words could not be read whole, so no answer loses a piece it gives; and where VS Data defines no
+ * unit or gives its models nothing.
  */
 export function vsLoadoutOf(
   loaded: LoadedCatalogue,
@@ -43,9 +43,9 @@ export function vsLoadoutOf(
   const lines = unit ? loadoutLines(unit) : []
   if (!unit || !lines.length) return null
   if (!card?.loadout) return lines.join('\n')
-  const held = new Set([
-    ...unit.models.flatMap((model) => model.wargear.map(([name]) => loadoutItemKey(name))),
-    ...unit.options.flatMap((option) => (option.defaults ?? []).map(([name]) => loadoutItemKey(name))),
-  ])
-  return card.loadoutItems?.every((item) => held.has(item)) ? lines.join('\n') : null
+  const names = [
+    ...unit.models.flatMap((model) => model.wargear.map(([name]) => name)),
+    ...unit.options.flatMap((option) => (option.defaults ?? []).map(([name]) => name)),
+  ]
+  return card.loadoutItems && holdsLoadout(card.loadoutItems, names) ? lines.join('\n') : null
 }
