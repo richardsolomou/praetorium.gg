@@ -663,13 +663,11 @@ const UNCREDITED = /battle\s*base|bsdata|wahapedia/i
  * licensed work it adapts, names a source Praetorium never credits, so no release can bring such a credit to a page or the API.
  */
 function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
-  const named = [
-    record.source?.title,
-    record.source?.url,
-    ...(record.data.citations ?? []).flatMap((citation) => [citation.title, citation.url]),
-    record.attribution?.credit,
-    record.attribution?.url,
-  ].find((text) => text !== undefined && UNCREDITED.test(text))
+  // Every free-text field of the source, the citations and the attribution, page labels included.
+  const texts = [record.source, ...(record.data.citations ?? []), record.attribution].flatMap((held) =>
+    Object.values(held ?? {}).filter((value): value is string => typeof value === 'string'),
+  )
+  const named = texts.find((text) => UNCREDITED.test(text))
   if (named) throw new Error(`VS Data record ${vsDataKey(record)} credits ${named}, a source Praetorium never credits`)
 }
 

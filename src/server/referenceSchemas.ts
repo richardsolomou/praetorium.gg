@@ -34,6 +34,26 @@ export const textSourcesSchema = z
     'Where withheld rules text lives upstream, given only where Praetorium has no summary of the rule: the pinned file, its source, and the id of the record holding it there when the file has one.',
   )
 
+const summarySourceSchema = z
+  .object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
+  .describe('The official source the summary was checked against: its title, and its page and address where it has them.')
+const summaryCitationsSchema = z
+  .array(
+    z.object({
+      type: z.string(),
+      title: z.string(),
+      url: z.string().optional(),
+      page: z.string().optional(),
+      appVersion: z.string().optional(),
+      dataBuild: z.number().optional(),
+      releaseDate: z.string().optional(),
+    }),
+  )
+  .describe('The official publications the summary cites: the app, by its version and data build, or a publisher’s document.')
+const summaryProvisionalSchema = z
+  .literal(true)
+  .describe('Present where VS Data has not checked the summary against an official source yet.')
+
 export const ruleSummarySchema = z
   .object({
     text: z.string(),
@@ -41,25 +61,20 @@ export const ruleSummarySchema = z
     target: z.string().optional(),
     effect: z.string().optional(),
     restrictions: z.string().optional(),
-    source: z
-      .object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
-      .optional()
-      .describe('The official source the summary was checked against: its title, and its page and address where it has them.'),
-    citations: z
+    source: summarySourceSchema.optional(),
+    citations: summaryCitationsSchema.optional(),
+    provisional: summaryProvisionalSchema.optional(),
+    grouped: z
       .array(
         z.object({
-          type: z.string(),
-          title: z.string(),
-          url: z.string().optional(),
-          page: z.string().optional(),
-          appVersion: z.string().optional(),
-          dataBuild: z.number().optional(),
-          releaseDate: z.string().optional(),
+          name: z.string(),
+          source: summarySourceSchema.optional(),
+          citations: summaryCitationsSchema.optional(),
+          provisional: summaryProvisionalSchema.optional(),
         }),
       )
       .optional()
-      .describe('The official publications the summary cites: the app, by its version and data build, or a publisher’s document.'),
-    provisional: z.literal(true).optional().describe('Present where VS Data has not checked the summary against an official source yet.'),
+      .describe('For a summary grouping several rules, what each was checked against, by the rule’s name.'),
   })
   .describe(
     'Praetorium’s own wording of the rule, in Markdown: a summary written for Praetorium, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart. Credit it by its source and citations.',
