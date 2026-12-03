@@ -188,8 +188,8 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 export type AttachedShare = {
   name: string
   targets: { target: string; with: number; without: number }[]
-  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured. */
-  volley?: { with: number; without: number }
+  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured: lower survives better. */
+  volley?: { lostWith: number; lostWithout: number }
 }
 export type GradedUnitJobs = {
   name: string
@@ -199,8 +199,8 @@ export type GradedUnitJobs = {
   attached?: AttachedShare[]
   /** Per target: the share of its wounds the unit alone takes in a turn, to two places, or null when it cannot be calculated. */
   shares?: Partial<Record<ReferenceTargetKey, number | null>>
-  /** Per 100 points: each target's share removed, and how many volleys it takes to remove the unit. */
-  per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; volleysToRemove: number | null }
+  /** Per 100 points: each target's share removed, and a durability index (`per100Points`). */
+  per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; durability: number | null }
   rules?: CombatRuleRecord
   entries?: GradedEntry[]
   wargearLeftOut?: WargearLeftOut[]
@@ -628,7 +628,7 @@ const moveSource = ({ moveFrom }: GradedUnit) =>
   moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
 /** A unit taking this share of a target in a turn helps another unit finish it, short of the half that names it alone. */
-export const HELP_SHARE = 0.2
+const HELP_SHARE = 0.2
 /** A unit more likely than not to make its charge by round two is credited with charging. */
 const CHARGE_CHANCE = 0.5
 
@@ -651,7 +651,8 @@ function jobsOf(unit: GradedUnit, limit: number) {
     ...(unit.deepStrike ? ['Deep strike'] : []),
     ...(unit.infiltrators ? ['Infiltrate'] : []),
     ...(unit.scouts ? [`Scout ${unit.scouts}″`] : []),
-    ...(reachChance(unit, deploymentGap(limit)) > CHARGE_CHANCE ? ['Charge by round two'] : []),
+    // Reach, not a charge: a fast gun platform or transport reaches the gap as surely as a melee unit.
+    ...(reachChance(unit, deploymentGap(limit)) > CHARGE_CHANCE ? ['Can reach a charge by round two'] : []),
   ]
 }
 
@@ -661,14 +662,17 @@ const sharesOf = (unit: GradedUnit) =>
     Record<ReferenceTargetKey, number | null>
   >
 
-/** What a unit's points buy: each target's share it removes, and the volleys it takes to remove it, per 100 points. */
+/**
+ * What a unit's points buy, per 100 points: each target's share it removes, and a durability index, the reciprocal of
+ * the share of its wounds a reference volley takes. An index, not an expected count of volleys to remove it.
+ */
 function per100Points(unit: GradedUnit) {
   if (!unit.points) return undefined
   const per = (value: number) => share((value * 100) / unit.points)
   const removes = Object.fromEntries(
     Object.entries(unit.removes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, per(value)]])),
   ) as Partial<Record<ReferenceTargetKey, number>>
-  return { removes, volleysToRemove: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
+  return { removes, durability: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
 }
 
 const share = (value: number) => Math.round(value * 100) / 100
@@ -678,7 +682,7 @@ function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
   return (unit.without ?? []).map(({ name, removes, volleyLoss }) => ({
     name,
     ...(unit.volleyLoss !== null && volleyLoss !== null && volleyLoss !== undefined
-      ? { volley: { with: share(unit.volleyLoss), without: share(volleyLoss) } }
+      ? { volley: { lostWith: share(unit.volleyLoss), lostWithout: share(volleyLoss) } }
       : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
