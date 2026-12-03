@@ -9,6 +9,8 @@ export type ListMember = {
   warlord?: boolean
   /** Enhancements and upgrades, which change what the unit costs and does. */
   specials: string[]
+  /** An item whose carrier the owner should check. */
+  check?: string
 }
 
 /**

@@ -46,6 +46,8 @@ type Props = {
   nickname?: string
   /** Only present for readers allowed to see it. */
   note?: string
+  /** What the owner should check on the unit, such as which model carries an item. */
+  check?: string
   alliedFaction?: FactionPresentation
   selected: boolean
   /** Omit when the card has no detail pane to open, such as a frozen battle snapshot. */

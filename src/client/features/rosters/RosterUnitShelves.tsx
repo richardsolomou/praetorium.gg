@@ -17,6 +17,7 @@ import type { FrozenRoster } from './ListBuilder'
 import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
+import { type CarrierCheck, cardCheck } from './carrierCheck'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
 import type { KeyedPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
@@ -119,6 +120,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   frozen?: FrozenRoster
   frozenEmbarks: ReadonlyMap<number, EmbarkCard> | null
   picks: readonly KeyedPick[]
+  /** What the owner should check on each unit, by its position. */
+  checks: readonly (CarrierCheck | undefined)[]
   units: ReturnType<typeof useRosterPrice>['units']
   catalogueId: string
   factions?: readonly (NonNullable<ComponentProps<typeof BuilderUnitCard>['alliedFaction']> & { id: string })[]
@@ -170,6 +173,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           models,
           warlord,
           specials: [...unit.enhancements, ...unit.upgrades],
+          check: checks[index]?.item,
         }))}
         points={members.reduce((total, member) => total + member.unit.points, 0)}
         ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
@@ -208,6 +212,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          check={checks[index] && cardCheck(checks[index])}
           index={index}
           joined={
             cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS
