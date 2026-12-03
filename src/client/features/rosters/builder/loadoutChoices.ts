@@ -123,33 +123,13 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
 export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
 /**
- * A box with its choices' places said: beside its own line where every choice in it fills the same one. Otherwise each
- * labelled choice's line heads its own rows, after every unlabelled choice, so a label never reads as covering rows of
- * another choice: the rows under a label run only to the next label.
+ * A box with its choices' place said beside its own line, where every choice in it fills the same one. A box whose
+ * choices fill different places, or only some of them one, says none, so a place never reads as covering another
+ * choice's rows.
  */
 function labelled(box: ChoiceBox): ChoiceBox {
-  const labels = box.groups.map(({ choice }) => choice.slotLabel)
-  const [first] = labels
-  if (first && labels.every((label) => label === first)) return { ...box, line: { ...box.line, label: first } }
-  if (!labels.some(Boolean)) return box
-  const placed = box.groups.filter(({ choice }) => choice.slotLabel)
-  return {
-    ...box,
-    groups: [
-      ...box.groups.filter((group) => !placed.includes(group)),
-      ...placed.map((group) => ({ ...group, line: { ...(group.line ?? bare('')), label: group.choice.slotLabel! } })),
-    ],
-  }
-}
-
-/**
- * The lines a group in a box says over its rows: `head` above them all, naming its place, and `cap` above the rows it
- * counts. One line says both, unless rows it does not count, as a whole-squad swap, come between them.
- */
-export function groupLines({ line, rows }: ChoiceGroup): { head: CapLine | null; cap: CapLine | null } {
-  if (!line?.label) return { head: null, cap: line }
-  const parted = Boolean(line.text && rows.some((row) => row.mode !== 'step' && row.mode !== 'toggle'))
-  return parted ? { head: { ...bare(''), label: line.label }, cap: { ...line, label: undefined } } : { head: line, cap: null }
+  const [first] = box.groups.map(({ choice }) => choice.slotLabel)
+  return first && box.groups.every(({ choice }) => choice.slotLabel === first) ? { ...box, line: { ...box.line, label: first } } : box
 }
 
 /** Every weapon nothing replaces and every choice of the card, in the order the model holds its weapons, add-ons last. */

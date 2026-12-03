@@ -11,7 +11,6 @@ import {
   type ChoiceGroup,
   choiceCard,
   type CountedRow,
-  groupLines,
   listed,
   moveTo,
   oneAdded,
@@ -225,15 +224,11 @@ export function ChoiceCard({
         }
       >
         {standing.map((one) => standingRow(one, true, sharedIds))}
-        {inside.flatMap((group) => {
-          const { head, cap } = groupLines(group)
-          return [
-            ...(head ? [<li key={`${group.choice.key}/label`}>{<Cap line={head} />}</li>] : []),
-            ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
-            ...(cap ? [<li key={`${group.choice.key}/line`}>{<Cap line={cap} />}</li>] : []),
-            ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
-          ]
-        })}
+        {inside.flatMap((group) => [
+          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
+          ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
+          ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
+        ])}
         {sharedIds.length ? (
           <li key="abilities" className="space-y-2 rounded-lg border border-edge px-2.5 pb-2">
             <AbilityNotes matching={sharedIds.map((id) => shared.find((ability) => ability.id === id)!)} rules={rules} />

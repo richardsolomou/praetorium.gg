@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, groupLines, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
+import { type CardEntry, choiceCard, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -90,18 +90,6 @@ const lieutenant = (answers: Record<string, string> = {}) => {
 }
 
 describe('choice card', () => {
-  it('keeps a labelled cap over only the rows it counts, below a whole-squad row it does not', () => {
-    const { choice } = squad()
-    const line = { text: 'Up to 2', taken: 0, of: 2, label: 'Special weapons' }
-    const rows = (...modes: ('whole' | 'step')[]) => modes.map((mode, at) => ({ option: choice.options[at]!, mode }))
-
-    expect(groupLines({ choice, rows: rows('whole', 'step'), line })).toEqual({
-      head: { text: '', taken: 0, of: 0, bare: true, label: 'Special weapons' },
-      cap: { ...line, label: undefined },
-    })
-    expect(groupLines({ choice, rows: rows('step', 'step'), line })).toEqual({ head: line, cap: null })
-  })
-
   it('leaves the weapons a swap replaces as a counted set outside its box, as the card always has', () => {
     const choices = [group('weapons', ['2 Combi-bolter'], ['2 Heavy flamer'])]
     const model = { ...loneModel([], choices), fixed: [{ name: 'Combi-bolter', count: 2 }] }
@@ -112,18 +100,16 @@ describe('choice card', () => {
     ])
   })
 
-  it('heads only its own rows with a label when a box mixes labelled and unlabelled choices', () => {
+  it('says no place in a box whose choices fill different places, keeping its choices in order', () => {
     const choices = [{ ...group('pintle', [], ['Storm bolter']), slotLabel: 'Pintle' }, group('missile', [], ['Hunter-killer missile'])]
     const box = choiceCard(loneModel(['Hull'], choices), choices).find((entry) => entry.kind === 'box')
     const groups = box?.kind === 'box' ? box.box.groups : []
 
-    // The unlabelled missile comes first, so no row after the Pintle line is anything but the storm bolter.
-    expect(groups.map(({ line, rows }) => [line?.label, rows.map(({ option }) => option.name)])).toEqual([
-      [undefined, ['Hunter-killer missile']],
-      ['Pintle', ['Storm bolter']],
-    ])
+    expect([
+      box?.kind === 'box' ? box.box.line.label : 'no box',
+      ...groups.map(({ line, rows }) => [line?.label, rows.map(({ option }) => option.name)]),
+    ]).toEqual([undefined, [undefined, ['Storm bolter']], [undefined, ['Hunter-killer missile']]])
   })
-
   it('lists what an Impulsor carries, then boxes each of its choices under what it allows', () => {
     const choices = [
       group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']),
