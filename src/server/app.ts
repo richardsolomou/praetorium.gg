@@ -241,6 +241,11 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
+const warmGradeReferences = () =>
+  import('./rosterGrades')
+    .then(({ warmGradeReferences }) => warmGradeReferences())
+    .catch((error: unknown) => reportServerFailure({ event: 'grade_references_warm_failed', error }, 'warn'))
+
 // Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
@@ -429,6 +434,7 @@ export function app(): App {
           return Promise.all([
             Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
             prepareRecentPickers(() => instance.construction === construction),
+            warmGradeReferences(),
           ])
         }),
       ),
