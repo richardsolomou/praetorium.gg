@@ -160,7 +160,8 @@ describe('importFailureReport', () => {
     const reports = Array.from({ length: 40 }, (_, at) =>
       report(`${'x'.repeat(IMPORT_REPORT_MAX_LENGTH - header - at)}🙂${'x'.repeat(100)}`),
     )
-    expect(reports.every((sent) => sent.isWellFormed())).toBe(true)
+    // encodeURIComponent throws on half an emoji, as PostHog's JSON decoder refuses one.
+    expect(() => reports.map((sent) => encodeURIComponent(sent))).not.toThrow()
   })
 
   it('cuts a long input to fit the limit and says how many characters were left out', () => {
