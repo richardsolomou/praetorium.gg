@@ -66,15 +66,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
     expect(toughness).not.toBe(String(lineOf('space-marines.captain-on-bike').toughness))
   })
 
-  it('keeps a weapon the simulator can read', () => {
+  it('keeps weapon abilities the simulator can read on the line battles read', () => {
     // Indomitor Kill Team: entry 004b-58d3-10ef-f969, whose Assault bolters VS Data spells an ability of in a way the
-    // combat parser refuses.
-    const entryId = '004b-58d3-10ef-f969'
-    const catalogueId = bookOf(entryId)
-    const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
-    const combatant = rosterCombatant(loaded, rules, { ...list, picks: [{ entryId }], pickIndex: 0 }, undefined, {
-      attachmentChoices: false,
-    })
+    // combat parser refuses. Its battles read the line its sheet prints (`battleFromDatasheet`).
+    const sheet = datasheetIn(loaded, bookOf('004b-58d3-10ef-f969'), '004b-58d3-10ef-f969')
+    const bolters = sheet?.profiles.find((profile) => profile.name === 'Assault bolters')
+    const keywords = splitWeaponKeywords(bolters?.values.find((value) => value.name === 'Keywords')?.value)
+    expect(keywords.length).toBeGreaterThan(0)
+    expect(keywords.filter((keyword) => combatKeyword(keyword) === null)).toEqual([])
+  })
     const bolters = combatant?.selected.profiles.find((profile) => profile.name === 'Assault bolters')
     const keywords = splitWeaponKeywords(bolters?.values.find((value) => value.name === 'Keywords')?.value)
     expect(keywords.length).toBeGreaterThan(0)
