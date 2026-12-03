@@ -3,6 +3,7 @@ import { DeviceRoster, GuestDraftRoster } from '../client/features/rosters/Roste
 import { RosterPage } from '../client/features/rosters/RosterPage'
 import { pageHead, previewImage } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
+import { NotFoundPage } from '../client/components/NotFoundPage'
 import { requestedDatasheetSearch, useRequestedDatasheet } from '../client/features/rosters/requestedDatasheet'
 import { searchFlag, searchText } from '../client/searchParams'
 import { keptCompactLoadout, keptRosterArrangement, keptRosterLayout } from '../client/features/rosters/rosterArrangement'
@@ -11,6 +12,12 @@ import { requestCookie } from '../server/requestCookie'
 
 export const Route = createFileRoute('/rosters/$id/')({
   pendingComponent: PageLoading,
+  // Its own, not the root's: a match that only a parent shows as missing stays a success without data, which the router
+  // shows again on the way back while it reloads, and the page then reads data it never had.
+  notFoundComponent: NotFoundPage,
+  // Only the page is split off, so the missing page ships with the route as the root's does. A list missing on a reload
+  // is first drawn as one kept on this device, and a route recovery can finish on that before a split chunk loads.
+  codeSplitGroupings: [['component']],
   // A battle token is what lets an entitled battle reader open a list that is otherwise private.
   validateSearch: (
     search: Record<string, unknown>,
@@ -34,6 +41,8 @@ export const Route = createFileRoute('/rosters/$id/')({
     compactLoadout: keptCompactLoadout(requestCookie(ROSTER_LOADOUT_COOKIE)),
   }),
   head: ({ loaderData, match, params }) => {
+    // A roster that has gone missing since keeps its last loader data, which must not name it any more.
+    if (match.status === 'notFound') return { meta: [{ name: 'robots', content: 'noindex' }] }
     const preview = loaderData?.preview
     const exposure = loaderData?.exposure
     if (!preview || !exposure)

@@ -1358,3 +1358,28 @@ test('a tab forgets a page that no longer exists', async ({ page }) => {
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL('/rosters')
 })
+
+test('a roster that no longer exists stays missing when the reader returns to it', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/')
+  await page.evaluate(() => {
+    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} }))
+    // The page recovers to the right heading, so the error page it flashed on the way back shows only while it lasts.
+    document.documentElement.dataset.routeErrorSeen = 'false'
+    new MutationObserver((mutations) => {
+      const changed = mutations.flatMap((mutation) => [mutation.target, ...mutation.addedNodes])
+      if (changed.some((node) => node.textContent?.includes('Something went wrong'))) {
+        document.documentElement.dataset.routeErrorSeen = 'true'
+      }
+    }).observe(document.body, { characterData: true, childList: true, subtree: true })
+  })
+  const sections = page.getByRole('navigation', { name: 'Application sections' })
+  await sections.getByRole('link', { name: 'Rosters' }).click()
+  await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()
+  await sections.getByRole('link', { name: 'Factions' }).click()
+  await expect(page.getByRole('heading', { name: 'Factions', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/rosters/deleted-roster')
+  await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-route-error-seen', 'false')
+})

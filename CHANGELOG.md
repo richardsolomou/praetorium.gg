@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.290.9 (2026-12-03)
+
+### Patch Changes
+
+- 87ffa38: [assistant] An assistant checking a list no longer suggests a second free item a unit can take only once, such as a Legionaries squad's Chaos Icon.
+
+## 0.290.8 (2026-12-03)
+
+### Patch Changes
+
+- 8f5f1b1: [rosters] The roster library no longer scrolls sideways, and a variant's changes now show as chips on one line in the library and the editor's Variants panel, counted, such as "+3 units · −6 units · 1 changed", when more than three different units change.
+
+## 0.290.7 (2026-12-03)
+
+### Patch Changes
+
+- 5ed4b95: [rosters] Going back to a roster that was deleted or that you can no longer open shows that it is missing again, instead of the error page.
+
 ## 0.290.6 (2026-12-03)
 
 ### Patch Changes

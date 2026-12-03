@@ -76,12 +76,13 @@ describe('the chips naming what a variant changes', () => {
 })
 
 describe('the line naming what a variant changes', () => {
+  // What assistive technology reads, which names every part.
   const line = (differences: Partial<NamedRosterDifferences>) =>
-    renderToStaticMarkup(createElement(RosterDifferenceLine, { differences: { ...none, ...differences }, setup }))
-      .replace(/<[^>]+>/g, '')
-      .trim()
+    /<span class="sr-only">([^<]*)<\/span>/.exec(
+      renderToStaticMarkup(createElement(RosterDifferenceLine, { differences: { ...none, ...differences }, setup })),
+    )?.[1]
 
-  it('names the units added, removed and changed in one line, a changed one by name', () => {
+  it('names the units added, removed and changed, a changed one by name', () => {
     expect(line({ added: [unit('Broodlord')], removed: [unit('Tyrannofex')], changed: [unit('Hormagaunts')], loadouts: 1 })).toBe(
       '+ Broodlord · − Tyrannofex · Hormagaunts changed',
     )
