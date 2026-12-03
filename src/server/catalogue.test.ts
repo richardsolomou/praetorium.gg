@@ -588,32 +588,29 @@ describe('a datasheet', () => {
     expect(datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles.map((profile) => profile.name)).toEqual(['Blade', 'Pistol'])
   })
 
-  it("counts a VS pick's weapons from its VS Data carriers, not its tree's default loadout", () => {
-    const book = bookOf({
+  describe('a VS pick whose options map the tree rejects', () => {
+    // The tree keeps its default flamer, as a rejected options map leaves it; VS Data fields what the player took.
+    const captain = (extra: object[] = []) => ({
+      id: 'captain',
+      name: 'Captain',
+      type: 'unit' as const,
       selectionEntries: [
         {
-          id: 'captain',
-          name: 'Captain',
-          type: 'unit',
-          selectionEntries: [
-            {
-              id: 'flamer-entry',
-              name: 'Flamer',
-              type: 'upgrade',
-              profiles: [{ id: 'flamer', name: 'Flamer', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '4' }] }],
-            },
-            {
-              id: 'volley-entry',
-              name: 'Volley gun',
-              type: 'upgrade',
-              profiles: [{ id: 'volley', name: 'Volley gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '5' }] }],
-            },
-          ],
+          id: 'flamer-entry',
+          name: 'Flamer',
+          type: 'upgrade' as const,
+          profiles: [{ id: 'flamer', name: 'Flamer', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '4' }] }],
         },
+        {
+          id: 'volley-entry',
+          name: 'Volley gun',
+          type: 'upgrade' as const,
+          profiles: [{ id: 'volley', name: 'Volley gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '5' }] }],
+        },
+        ...extra,
       ],
     })
-    // The options map is rejected, so the tree keeps the default flamer while VS Data fields the volley gun.
-    const views = datasheetViewsIn(book, 'cat', 'captain', {
+    const fielding = (weapons: { name: string; count: number; wargear?: string[] }[]) => ({
       selections: [{ id: 'captain', selections: [{ id: 'flamer-entry', count: 1 }] }],
       unitSelectionIndex: 0,
       unitSelections: [
@@ -622,33 +619,72 @@ describe('a datasheet', () => {
           vs: {
             unit: { unit: 'vs-captain' },
             size: { min: 1, max: 1, models: 1 },
-            carriers: [{ name: 'Captain', models: 1, weapons: [{ name: 'Volley gun', count: 1 }] }],
+            carriers: [{ name: 'Captain', models: 1, weapons }],
             models: [],
             wargear: [],
           },
         },
       ],
     })
-    expect(views.selected?.profiles.map((profile) => [profile.name, profile.count])).toEqual([['Volley gun', 1]])
-    expect(views.carriers.flatMap((carrier) => carrier.weapons.map((weapon) => weapon.profileIds))).toEqual([['volley']])
-    // A VS Data weapon the datasheet prints no profile for leaves the sheet to its tree's weapons, rather than none.
-    const unmapped = datasheetViewsIn(book, 'cat', 'captain', {
-      selections: [{ id: 'captain', selections: [{ id: 'flamer-entry', count: 1 }] }],
-      unitSelectionIndex: 0,
-      unitSelections: [
-        {
-          selectionIndex: 0,
-          vs: {
-            unit: { unit: 'vs-captain' },
-            size: { min: 1, max: 1, models: 1 },
-            carriers: [{ name: 'Captain', models: 1, weapons: [{ name: 'Heavy bolt pistol', count: 1 }] }],
-            models: [],
-            wargear: [],
+    const shown = (views: ReturnType<typeof datasheetViewsIn>) => views.selected?.profiles.map((profile) => [profile.name, profile.count])
+
+    it('shows the weapons VS Data fields, not the default loadout', () => {
+      const book = bookOf({ selectionEntries: [captain()] })
+      expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Volley gun', 1]])
+    })
+
+    it("keeps the tree's weapons where a VS weapon names no profile the datasheet prints", () => {
+      const book = bookOf({ selectionEntries: [captain()] })
+      const views = datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Heavy bolt pistol', count: 1 }]))
+      expect(views.selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
+    })
+
+    it('shows the VS weapons beside wargear that is no weapon, as a vox-caster', () => {
+      const book = {
+        ...bookOf({ selectionEntries: [captain()] }),
+        vsProfiles: {
+          units: {},
+          lines: {
+            'vs-captain': {
+              models: [],
+              unit: [],
+              weapons: [{ keys: ['volley gun'], melee: false, values: {}, id: 'vs-volley', name: 'Volley gun', wargear: 'vs-volley-gun' }],
+            },
           },
         },
-      ],
+      }
+      const views = datasheetViewsIn(
+        book,
+        'cat',
+        'captain',
+        fielding([
+          { name: 'Volley gun', count: 1, wargear: ['vs-volley-gun'] },
+          { name: 'Vox-caster', count: 1, wargear: ['vs-vox-caster'] },
+        ]),
+      )
+      expect(shown(views)).toEqual([['Volley gun', 1]])
     })
-    expect(unmapped.selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
+
+    it("counts a weapon the sheet prints for two kinds of model only on the profile the tree's model fires", () => {
+      const blade = (id: string, attacks: string) => ({
+        id: `${id}-entry`,
+        name: 'Blade',
+        type: 'upgrade' as const,
+        profiles: [{ id, name: 'Blade', typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
+      })
+      const book = bookOf({ selectionEntries: [captain([blade('captain-blade', '2'), blade('bike-blade', '3')])] })
+      const context = fielding([
+        { name: 'Volley gun', count: 1 },
+        { name: 'Blade', count: 1 },
+      ])
+      context.selections[0]!.selections.push({ id: 'captain-blade-entry', count: 1 })
+      // VS Data names its model otherwise than the tree's carrier, so the name alone reaches both Blades.
+      context.unitSelections[0]!.vs.carriers[0]!.name = 'Bodyguard'
+      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([
+        ['Volley gun', 1],
+        ['Blade', 1],
+      ])
+    })
   })
 
   /**
