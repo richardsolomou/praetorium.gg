@@ -1394,6 +1394,19 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
     expect(errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat])).toEqual(['cannot be attached to Flash Gitz'])
   })
 
+  it("keeps that condition though a replacing rule clears the bearer's hosts first", () => {
+    // A replacing rule (Boyz only) sets aside the record's conditional Flash Gitz; the Enhancement's Flash Gitz is still
+    // checked against the record's own conditions, so it can't make them a host outside the Detachment.
+    const replacedWithHat = holding('det-warboss', [
+      { claim: { names: ['Boyz'], replaces: true } },
+      { claim: { names: ['Flash Gitz'] }, enhancement: true },
+    ])
+    expect([
+      errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [replacedWithHat]),
+      errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'boyz' }], [replacedWithHat]),
+    ]).toEqual([['cannot be attached to Flash Gitz'], []])
+  })
+
   it("joins them in the role the bearer's record gives it, whatever role the rule names (Murdermind)", () => {
     // The Technomancer's record makes it a support unit, so Murdermind's Destroyers take it in a support place, beside the
     // Lokhust Lord leading them; the rule's own role is not applied yet (#2700). Support is the catalogue's role today too.
