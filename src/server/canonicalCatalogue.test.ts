@@ -738,3 +738,54 @@ describe('packaged edition catalogues', () => {
     }
   })
 })
+
+describe('a datasheet’s loadout from VS Data', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  /** The Squad with VS Data's models, its Sergeant carrying a pistol and a rifle and its Troopers a rifle, and the card given. */
+  const loadoutOf = (details: Partial<DatasheetDetails>) => {
+    const loaded = {
+      ...catalogue(),
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }) },
+            model: {
+              'host.squad.sergeant': record('Sergeant', {
+                unit: 'host.squad',
+                min: 1,
+                max: 1,
+                wargear: { 'host.squad.pistol': 1, 'host.squad.rifle': 1 },
+              }),
+              'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.rifle': 1 } }),
+            },
+            wargear: { 'host.squad.pistol': record('Bolt pistol', {}), 'host.squad.rifle': record('Rifle', {}) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { squad: 'host.squad' }, enhancements: {} },
+        null,
+        () => 'Squad',
+      ),
+    }
+    loaded.factionContents.get('test-catalogue')!.datasheetDetails.set('Squad', card({ composition: ['1 Squad'], ...details }))
+    return compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.loadout
+  }
+  const VS_DATA = 'Sergeant: Bolt pistol and Rifle.\nTrooper: Rifle.'
+
+  it('prints VS Data’s loadout, in the reference page’s words, where it holds every item the card prints', () => {
+    expect(loadoutOf({ loadout: 'Every model is equipped with: rifle; bolt pistol.', loadoutItems: ['rifle', 'boltpistol'] })).toBe(VS_DATA)
+  })
+
+  it('prints VS Data’s loadout for a datasheet whose card prints none', () => {
+    expect(loadoutOf({ loadout: null })).toBe(VS_DATA)
+  })
+
+  it('keeps the card’s loadout where it prints an item VS Data’s models do not carry', () => {
+    const printed = 'Every model is equipped with: rifle; plasma gun.'
+    expect(loadoutOf({ loadout: printed, loadoutItems: ['rifle', 'plasmagun'] })).toBe(printed)
+  })
+})
