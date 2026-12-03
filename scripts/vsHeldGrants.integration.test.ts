@@ -22,12 +22,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the a
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  /** The first Detachment of the book whose name ends so, and each named datasheet as VS Data first fields it there. */
+  /**
+   * The first Detachment of the book whose name ends so, and each datasheet, by name or by entry ID where the book has
+   * two of one name, as VS Data first fields it there.
+   */
   const listOf = (book: string, names: string[]) => {
     const catalogueId = loaded.factions.find((faction) => faction.name.endsWith(book))!.id
     const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
     const picks = names.map((name): RosterPick => {
-      const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === name)!
+      const entries = loaded.index.datasheets.get(catalogueId)!
+      const entryId = entries.has(name) ? name : [...entries].find((id) => loaded.index.definitions.get(id)?.name === name)!
       return { entryId, vs: vsFirstPickOf(loaded, list, entryId)! }
     })
     return { ...list, picks }
@@ -47,7 +51,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the a
   })
 
   it('grades a unit with the movement one of its abilities allows', async () => {
-    const watchMaster = listOf('Deathwatch', ['Watch Master'])
+    // The book's other Watch Master, whose catalogue sheet prints Strategic Acumen where VS Data holds Strategic Knowledge.
+    const watchMaster = listOf('Deathwatch', ['155b-1e42-3f86-598c'])
     const [unit] = await measureRosterUnits({
       loaded,
       rules,
