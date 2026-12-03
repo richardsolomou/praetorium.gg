@@ -213,6 +213,13 @@ const printedWeaponKey = (name: string) =>
 const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
 
 /**
+ * Whether a datasheet of this name may read a VS Data unit's records: a Legends datasheet only its own Legends unit's,
+ * never a current unit VS Data names alike, as the current Captain on Bike's for its Legends namesake.
+ */
+export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boolean } } | undefined) =>
+  nonMatchedPlayKind(datasheetName) !== 'legends' || Boolean(unit?.data.legends)
+
+/**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
  * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
  * Legends or Crucible datasheet's only through it (`battleFromDatasheet`).
@@ -294,11 +301,10 @@ export function vsProfilesIndex(
     const definition = definitions.get('unit', unit)
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
-    // A Legends datasheet reads its own Legends unit's lines alone, never a current unit's VS Data names alike, as the
-    // current Captain on Bike's for its Legends namesake.
-    const own = kind !== 'legends' || Boolean(definition?.data.legends)
     const found =
-      definition && name && own && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
+      definition && name && readsVsUnit(name, definition) && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit)
+        ? (lines[unit] ?? linesOf(unit))
+        : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
