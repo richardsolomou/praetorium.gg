@@ -6,8 +6,9 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 /**
  * Report-only, for #2007's shelves after the switch: VS Data has no role field, so this holds the shelf a datasheet's VS
- * Data keywords would give it (`shelfOfNames`, the order VS-only units already shelve by: Epic Hero, Character, Battleline,
- * Dedicated Transport, then the first other) against the shelf the catalogue's primary category gives it today, for every
+ * Data keywords would give it, its unit's and its models' together, with VS Data's BEASTS read as BEAST (`shelfOfNames`,
+ * the order VS-only units already shelve by: Epic Hero, Character, Battleline, Dedicated Transport, then the first other)
+ * against the shelf the catalogue's primary category gives it today, for every
  * datasheet a book lists (Legends and Crucible included) that the current rules version reads as a record. Counts each
  * datasheet once however many books list it. Prints JSON; writes nothing.
  *
@@ -34,7 +35,9 @@ for (const [book] of loaded.index.catalogues)
       continue
     }
     const today = groupOfEntry(loaded.index, id)
-    const derived = shelfOfNames(record.data.keywords)
+    // A Character's or Epic Hero's keyword can sit on its models rather than its unit; VS Data spells Beasts in the plural.
+    const keywords = [...record.data.keywords, ...vs.definitions.modelsOf(record.id).flatMap((model) => model.data.keywords ?? [])]
+    const derived = shelfOfNames(keywords.map((keyword) => (keyword === 'BEASTS' ? 'BEAST' : keyword)))
     const shelf = byShelf.get(today) ?? { datasheets: 0, matched: 0 }
     shelf.datasheets += 1
     if (today === derived) shelf.matched += 1
