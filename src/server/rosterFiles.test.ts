@@ -3400,6 +3400,104 @@ Exported with BattleBase`,
   })
 })
 
+it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no Burna the list does not print', () => {
+  // The datasheet fields 18 Boys and 2 Nobs at 20 models, as BSData's does, so the 19th Boy's choppa and slugga are left
+  // over, and every special weapon Boy also carries both.
+  const one = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    constraints: [
+      { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+    ],
+  })
+  const boy = (id: string, name: string, weapon: string, max: number) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' }],
+    selectionEntries: [one(`${id}-weapon`, weapon), one(`${id}-choppa`, 'Choppa'), one(`${id}-slugga`, 'Slugga')],
+  })
+  const orks: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'orks',
+            name: 'Xenos - Orks',
+            selectionEntries: [
+              {
+                id: 'boyz',
+                name: 'Boyz',
+                type: 'unit',
+                selectionEntryGroups: [
+                  {
+                    id: 'boys',
+                    name: '9-18 Boyz',
+                    defaultSelectionEntryId: 'boy',
+                    constraints: [
+                      { id: 'boys-min', type: 'min', value: 9, field: 'selections', scope: 'parent' },
+                      { id: 'boys-max', type: 'max', value: 18, field: 'selections', scope: 'parent' },
+                    ],
+                    selectionEntries: [boy('boy', 'Boy', 'Shoota', 18)],
+                    selectionEntryGroups: [
+                      {
+                        id: 'special',
+                        name: 'Special Weapons',
+                        constraints: [{ id: 'special-max', type: 'max', value: 3, field: 'selections', scope: 'parent' }],
+                        selectionEntries: [
+                          boy('big-shoota-boy', 'Boy w/ Big shoota', 'Big shoota', 2),
+                          boy('rokkit-boy', 'Boy w/ Rokkit launcha', 'Rokkit launcha', 2),
+                          boy('burna-boy', 'Boy w/ Burna', 'Burna', 2),
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: 'nobz',
+                    name: '1-2 Nobz',
+                    selectionEntries: [
+                      {
+                        id: 'nob',
+                        name: 'Nob',
+                        type: 'model',
+                        constraints: [
+                          { id: 'nob-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                          { id: 'nob-max', type: 'max', value: 2, field: 'selections', scope: 'parent' },
+                        ],
+                        selectionEntries: [one('power-klaw', 'Power klaw')],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'orks', name: 'Xenos - Orks', references: [] }],
+    detachments: new Map(),
+  }
+  const file = `+++++++++++++++++++++++++++++++++++++++++++++++
++ FACTION KEYWORD: Xenos - Orks
++ TOTAL ARMY POINTS: 150pts
++++++++++++++++++++++++++++++++++++++++++++++++
+
+20x Boyz (150 pts)
+• 1x Boss Nob: Power klaw, Slugga
+• 19x Boy: 19 with Choppa, Shoota, Slugga
+
+Created with newrecruit.eu v36.47`
+  const [pick] = importRosterFile({ file }, orks).units
+  const built = buildUnit(pick!.entryId, orks.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
+  expect(wargearOf(built.selection, orks.index).map((piece) => piece.name)).not.toContain('Burna')
+})
+
 it('attaches a group listed without its bodyguard to the one unit its others can join', () => {
   const necrons: LoadedCatalogue = {
     ...loaded,
