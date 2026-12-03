@@ -75,11 +75,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
     expect(keywords.length).toBeGreaterThan(0)
     expect(keywords.filter((keyword) => combatKeyword(keyword) === null)).toEqual([])
   })
-    const bolters = combatant?.selected.profiles.find((profile) => profile.name === 'Assault bolters')
-    const keywords = splitWeaponKeywords(bolters?.values.find((value) => value.name === 'Keywords')?.value)
-    expect(keywords.length).toBeGreaterThan(0)
-    expect(keywords.filter((keyword) => combatKeyword(keyword) === null)).toEqual([])
-  })
 
   // VS Data prints the Indomitor Kill Team as one line, its jump packs a wargear ability; the catalogue's jump-pack line,
   // which prints that ability's Move, takes no line where its models would share one printing otherwise.
