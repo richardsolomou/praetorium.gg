@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, useState } from 'react'
+import { Fragment } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -28,15 +28,8 @@ export function conversionPick(picks: readonly { key: number }[], key: number, t
   return at < 0 ? undefined : at
 }
 
-/**
- * The list as this session opened it, which is what the record speaks for: its save date decides whether the line shows,
- * so an autosave later in the session keeps it and reopening after one ends it, and its picks' entry IDs tell a name the
- * record holds from the ID its writer stored where the retired rules could not name a datasheet.
- */
-export function useOpenedList(updatedAt: number | undefined, picks: readonly { entryId: string }[]) {
-  const [opened] = useState(() => ({ savedAt: updatedAt, entryIds: picks.map((pick) => pick.entryId) }))
-  return opened
-}
+/** The save date of the row the record may speak for; scaffold: the row as it is now. */
+export const useConversionRow = (updatedAt: number | undefined, _takenIn: number) => updatedAt
 
 /** What the line reads from the list as it is now. */
 export type LineContext = {
@@ -47,8 +40,6 @@ export type LineContext = {
   dispositionName: (id: string) => string | undefined
   /** The name the list's price gives a saved datasheet it can no longer build. */
   retiredName: (entryId: string) => string | undefined
-  /** The entry ID of each pick as the list opened, which the record's picks count. */
-  entryIds: readonly (string | undefined)[]
   /** The force disposition the list plays now and the ones it may choose, as its header reads them; undefined until priced. */
   playing?: { disposition: string | null; choices: readonly string[] }
 }
@@ -58,19 +49,9 @@ export type LineContext = {
  * A unit no longer available is named only, as it has no card to open; an Enhancement, wargear or the Warlord opens the
  * card of the unit holding it. Units that kept the loadout they were built with (`carried`) are left out.
  */
-export function conversionLine(
-  conversion: Conversion,
-  { rulesVersion, unitName, dispositionName, retiredName, entryIds, playing }: LineContext,
-): Part[] {
+export function conversionLine(conversion: Conversion, { rulesVersion, unitName, dispositionName, playing }: LineContext): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
-  // Never an ID. The writer stores a datasheet's entry ID as its name where the retired rules could not name it, so a name
-  // equal to its pick's entry ID (any pick's, for a unit the record names without one) takes the name the list's price
-  // gives the datasheet, which may itself echo the ID, else what it was.
-  const unit = (name: string, pick?: number) => {
-    if (pick === undefined ? !entryIds.includes(name) : entryIds[pick] !== name) return name
-    const priced = retiredName(name)
-    return priced && priced !== name ? priced : 'a retired unit'
-  }
+  const unit = (name: string | undefined) => name ?? ''
   const disposition = (id: string | null) => (id ? (dispositionName(id) ?? 'a retired force disposition') : 'none')
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
@@ -80,13 +61,12 @@ export function conversionLine(
   const repick: Part[] = [
     ...units.map(({ name }) => ({ text: unit(name) })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name, pick))} wargear`)),
-    // A Detachment the writer could not name holds its own ID as its name.
-    ...detachments.map(({ id, name }) => ({ text: name === id ? 'a retired Detachment' : name })),
-    ...(warlord ? [onCard(warlord.pick, `Warlord (${unit(warlord.name, warlord.pick)})`)] : []),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? unit(name))} wargear`)),
+    ...detachments.map(({ id, name }) => ({ text: name ?? id })),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
   ]
   const points = conversion.points.map(
-    ({ pick, name, models, before, after }) => `${unit(name, pick)} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+    ({ name, models, before, after }) => `${name} ${countLabel(models, 'model')} ${before} → ${after} pts`,
   )
   // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
   const namedRepick = repick.slice(0, NAMED)

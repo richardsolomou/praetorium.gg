@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import type { RosterPick } from '../../../core/roster'
+import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionKey } from '../../queries/queryKeys'
-import { conversionLine, conversionPick, conversionShown, RosterConversionChanges, useOpenedList } from './RosterConversionChanges'
+import { usePicks } from './builder/usePicks'
+import { rosterSetupOf } from './rosterDraft'
+import { conversionLine, conversionPick, conversionShown, RosterConversionChanges, useConversionRow } from './RosterConversionChanges'
+import { useRosterAutosave } from './useRosterAutosave'
 
 const record = {
   convertedAt: 100,
@@ -29,18 +34,18 @@ const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens'
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
-  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe', disruption: 'Disruption' })[id],
+  // A disposition the faction holds no name for comes back as its own ID, as the faction references synthesise it.
+  dispositionName: (id: string) =>
+    ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe', disruption: 'Disruption', unnamed: 'unnamed' })[id],
   // Pricing echoes an ID it cannot name as the datasheet's name.
   retiredName: (entryId: string) => ({ 'a6f7-e352-b6b3-dfe8': 'Sagittarum Custodians', RetiredUnit42: 'RetiredUnit42' })[entryId],
-  // The entry ID of each pick as the list opened, which the record's picks count.
-  entryIds: ['captain', 'guard', 'wardens', 'retired-datasheet', 'a6f7-e352-b6b3-dfe8', 'RetiredUnit42', 'RetiredUnit7'],
   playing: { disposition: null, choices: [] },
 }
 const text = (line: ReturnType<typeof conversionLine>) => line.map((part) => part.text).join('')
 const named = (count: number) => Array.from({ length: count }, (_, at) => ({ name: `Unit ${at + 1}` }))
 const changed = (count: number) =>
   Array.from({ length: count }, (_, at) => ({ pick: at, name: `Squad ${at + 1}`, models: 5, before: 100, after: 110 }))
-const only = (repick: Partial<typeof record.repick>, points: typeof record.points = []) => ({
+const only = (repick: Partial<RosterConversionRecord['repick']>, points: typeof record.points = []) => ({
   ...record,
   dispositionBefore: null,
   repick: { units: [], enhancements: [], wargear: [], detachments: [], warlord: null, ...repick },
@@ -79,18 +84,33 @@ it('reads the force disposition the list plays now as its header does', () => {
   ])
 })
 
-it('never shows an ID the record holds for a name: the price’s name for it, else what it was', () => {
-  const retired = {
-    ...only({
-      units: [{ name: 'retired-datasheet' }, { name: 'a6f7-e352-b6b3-dfe8' }, { name: 'RetiredUnit42' }],
-      wargear: [{ pick: 6, name: 'RetiredUnit7' }],
-      detachments: [{ id: 'RetiredDetachment42', name: 'RetiredDetachment42' }],
-    }),
-    dispositionBefore: 'retired-disposition',
-  }
-  expect(text(conversionLine(retired, { ...context, playing: { disposition: 'take-and-hold', choices: ['take-and-hold'] } }))).toBe(
-    'Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians, a retired unit, a retired unit’s wargear, a retired Detachment. ' +
-      'Force disposition: a retired force disposition → Take and Hold.',
+it('never prints a force disposition’s ID, on either side', () => {
+  const playing = { disposition: 'unnamed', choices: ['unnamed'] }
+  expect([
+    text(conversionLine({ ...only({}), dispositionBefore: 'purge-the-foe' }, { ...context, playing })),
+    text(conversionLine({ ...only({}), dispositionBefore: 'unnamed' }, context)),
+  ]).toEqual([
+    'Moved to MFM 1.6. Force disposition: Purge the Foe → an unnamed force disposition.',
+    'Moved to MFM 1.6. Force disposition: a retired force disposition → none.',
+  ])
+})
+
+it('shows a stored name as it is, and names what the writer could not from the price, else as retired', () => {
+  const retired = only({
+    units: [
+      { entryId: 'retired-datasheet' },
+      { entryId: 'a6f7-e352-b6b3-dfe8' },
+      { entryId: 'RetiredUnit42' },
+      { name: 'RetiredUnit7', entryId: 'RetiredUnit7' },
+    ],
+    wargear: [{ pick: 6 }],
+    detachments: [{ id: 'RetiredDetachment42' }],
+  })
+  expect(text(conversionLine(retired, context))).toBe(
+    'Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians, a retired unit, RetiredUnit7, a retired unit’s wargear, and 1 more.',
+  )
+  expect(text(conversionLine(only({ detachments: [{ id: 'RetiredDetachment42' }] }), context))).toBe(
+    'Moved to MFM 1.6. Re-pick: a retired Detachment.',
   )
 })
 
@@ -128,31 +148,68 @@ it('leaves out units that kept the loadout they were built with', () => {
   expect(text(conversionLine(only({}), context))).toBe('')
 })
 
-it('keeps the line and its links through a save in the session that opened the list, and not once it is reopened', async () => {
+it('speaks only for the row the move wrote: not one saved before it, nor after', () => {
+  expect([conversionShown(record, 90), conversionShown(record, 100), conversionShown(record, 101)]).toEqual([false, true, false])
+})
+
+it('keeps the line through the session’s own saves, and drops it once the builder takes in a row saved elsewhere', async () => {
   const client = new QueryClient()
   client.setQueryData(rosterConversionKey('list'), record)
   const onSelectUnit = vi.fn()
+  const prep = { stratagems: [], secondaries: [] }
+  const row = (updatedAt: number, picks: RosterPick[]) => ({
+    id: 'list',
+    name: 'Shield Host',
+    catalogueId: 'custodes',
+    detachmentIds: ['shield-host'],
+    disposition: null,
+    limit: 2000,
+    picks,
+    waivedRules: [],
+    visibility: 'private' as const,
+    source: 'editable' as const,
+    updatedAt,
+  })
   const picks = [{ entryId: 'captain' }, { entryId: 'guard' }, { entryId: 'wardens' }]
-  function Session({ updatedAt }: { updatedAt: number }) {
-    const opened = useOpenedList(updatedAt, picks)
-    return createElement(RosterConversionChanges, { ...context, ...opened, rosterId: 'list', onSelectUnit })
+  // The builder's own wiring: a row the autosave did not write is taken in whole through `resetPicks`.
+  function Builder({ initial }: { initial: ReturnType<typeof row> }) {
+    const { picks: held, annotated, resetPicks, takenIn } = usePicks(initial.picks)
+    const [{ name, ...setup }] = useState(() => rosterSetupOf(initial))
+    useRosterAutosave({
+      initial,
+      prep,
+      name,
+      setup,
+      savedPrep: prep,
+      annotated,
+      editable: false,
+      remindersPending: false,
+      reload: () => resetPicks(initial.picks),
+    })
+    const savedAt = useConversionRow(initial.updatedAt, takenIn)
+    return createElement(RosterConversionChanges, {
+      ...context,
+      unitName: (pick: number) => {
+        const at = conversionPick(held, pick, takenIn)
+        return at === undefined ? undefined : names[at]
+      },
+      rosterId: 'list',
+      savedAt,
+      onSelectUnit,
+    })
   }
-  const view = (updatedAt: number) => createElement(QueryClientProvider, { client }, createElement(Session, { updatedAt }))
-  const open = async (updatedAt: number) => {
-    const host = document.createElement('div')
-    const root = createRoot(host)
-    await act(async () => root.render(view(updatedAt)))
-    return { host, root }
-  }
-  const session = await open(100)
-  // An autosave moves the list's save date on while it stays open.
-  await act(async () => session.root.render(view(150)))
-  const wargear = [...session.host.querySelectorAll('button')].find((button) => button.textContent === 'Custodian Wardens’ wargear')
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const show = (initial: ReturnType<typeof row>) =>
+    act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial }))))
+  const line = () => host.querySelector('[data-roster-conversion]')
+  await show(row(100, picks))
+  // The session's own save comes back as the same list, saved later.
+  await show(row(150, picks))
+  const wargear = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Custodian Wardens’ wargear')
   await act(async () => wargear?.click())
-  const reopened = await open(150)
-  expect([onSelectUnit.mock.calls, reopened.host.querySelector('[data-roster-conversion]')]).toEqual([[[2]], null])
-})
-
-it('shows while the list is as the move left it, and not once it is saved after', () => {
-  expect([conversionShown(record, 100), conversionShown(record, 101)]).toEqual([true, false])
+  const afterOwnSave = Boolean(line())
+  // Another device saved the list since, and a background refresh brings that row in.
+  await show(row(200, [...picks, { entryId: 'guard' }]))
+  expect([afterOwnSave, onSelectUnit.mock.calls, line()]).toEqual([true, [[2]], null])
 })

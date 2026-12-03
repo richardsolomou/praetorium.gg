@@ -67,7 +67,7 @@ import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
-import { conversionPick, useOpenedList } from './RosterConversionChanges'
+import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
@@ -190,7 +190,7 @@ export function ListBuilder({
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
   const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
-  const opened = useOpenedList(initial.updatedAt, initial.picks)
+  const conversionRow = useConversionRow(initial.updatedAt, takenIn)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
@@ -840,7 +840,7 @@ export function ListBuilder({
             onSetup={openSetup}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
-            savedAt={opened.savedAt}
+            savedAt={conversionRow}
             conversion={{
               unitName: (pick) => {
                 const at = conversionPick(picks, pick, takenIn)
@@ -848,7 +848,6 @@ export function ListBuilder({
               },
               dispositionName: (id) => factionDisposition(faction, id)?.name,
               retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
-              entryIds: opened.entryIds,
               playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,
             }}
             onSelectUnit={(pick) => {
