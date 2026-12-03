@@ -21,7 +21,8 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  * Both travel with the data, so both sides answer from the same facts.
  */
 export type CharacteristicChange = {
-  kind: 'movement' | 'toughness' | 'wounds' | 'leadership' | 'objective-control'
+  /** The Save only a shown reading sets (`statChanges`), as a datasheet prints it. */
+  kind: 'movement' | 'toughness' | 'save' | 'wounds' | 'leadership' | 'objective-control'
   set?: number
   add?: number
   bearerOnly?: true

@@ -740,6 +740,7 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
         ...(effect.toughness !== undefined
           ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
           : []),
+        ...(effect.save !== undefined ? [{ ...scoped, kind: 'save' as const, set: effect.save, inCombat: true as const }] : []),
       ],
     }
   }
