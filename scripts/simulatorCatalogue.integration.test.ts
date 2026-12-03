@@ -18,6 +18,7 @@ import { combatantSnapshot } from '../src/shared/rosterGradeMeasures'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -234,6 +235,31 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
 
   it('Corpuscarii Electro-Priests defend with the Feel No Pain roll VS Data types, which their sheet names without one', () => {
     expect(combatUnitTarget(side('Adeptus Mechanicus', ['Corpuscarii Electro-Priests']).snapshot, 'ranged').target?.feelNoPain).toBe(5)
+  })
+
+  // A record stating no combat block is no word that the rule takes no part: the simulator keeps listing it as not calculated.
+  it("lists Eagle's Eye on a Shield-Captain on Dawneagle Jetbike leading Vertus Praetors, which its record reads no combat for", () => {
+    const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
+    const detachment = snapshot.catalogue.detachments
+      .get(book.catalogueId)!
+      .options.find((option) => option.name === 'Guardians of the Throne')!
+    const list = { catalogueId: book.catalogueId, detachmentIds: [detachment.id] }
+    const entry = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
+    const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
+    const picks = [
+      { entryId: praetors, vs: vsFirstPickOf(snapshot.catalogue, list, praetors) },
+      {
+        entryId: captain,
+        vs: { ...vsFirstPickOf(snapshot.catalogue, list, captain)!, enhancement: 'adeptus-custodes.guardians-of-the-throne.eagles-eye' },
+        attachedTo: 0,
+      },
+    ]
+    const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndex: 1 })!
+    expect(projection.rules.map((rule) => rule.name)).toContain('Eagle’s Eye')
+  })
+
+  it("lists Cronos's Pain Parasite, which its record reads no combat for", () => {
+    expect(side('Drukhari', ['Cronos']).rules.map((rule) => rule.name)).toContain('Pain Parasite (Pain)')
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {
