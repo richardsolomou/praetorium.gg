@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
 import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
-import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, vsRuleOfCard } from './detachmentRecords'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
@@ -83,3 +83,19 @@ it.each([
   ['Aeldari’s for the Legends units VS Data split off', 'ae2', ['Battle Focus']],
   ['the shared rule of the Knight and Titan factions', 'ik', ['Code Chivalric', 'Super-heavy Walker']],
 ])("reads a book's army rules: %s", (_case, book, expected) => expect(named(vsArmyRules(loaded, book))).toEqual(expected))
+
+// A card names a rule as its printer spells it, which VS Data's identity aliases tie to the record, as Titanicus
+// Traitoris's "Bloodtainted" is Blood Legion's `blood-tainted`, once `bloodtainted`.
+it.each([
+  ['its VS Data id', { name: 'Anything', vsDataId: 'sm.gladius.blood-tainted' }],
+  ['the record’s name', { name: 'Blood Tainted' }],
+  ['a former VS Data id the release aliases', { name: 'Bloodtainted' }],
+])('reads the rule a card is by %s', (_by, card) => {
+  const withFormer = {
+    vsRoster: {
+      abilities: { records: { byId: {}, bySheet: {} }, names: {}, former: { 'sm.gladius.bloodtainted': 'sm.gladius.blood-tainted' } },
+    },
+  } as never
+  const bloodLegion = { vsDataId: 'sm.gladius', rules: [{ id: 'sm.gladius.blood-tainted', name: 'Blood Tainted' }] }
+  expect(vsRuleOfCard(withFormer, bloodLegion, card)?.id).toBe('sm.gladius.blood-tainted')
+})

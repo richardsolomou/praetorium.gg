@@ -96,3 +96,10 @@ function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
   typedByRules.set(rules.byDetachment, typed)
   return typed
 }
+
+/** Red-first stub: replaced by the implementation. */
+export const vsRuleOfCard = (
+  _loaded: Loaded,
+  record: Pick<VsDetachmentRecord, 'vsDataId' | 'rules'>,
+  card: { name: string; vsDataId?: string },
+): VsRuleRef | undefined => record.rules.find((rule) => rule.id === card.vsDataId)

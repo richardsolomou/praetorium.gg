@@ -130,8 +130,13 @@ const sameCoreRule = (saved: string, shown: string) =>
   reminderKind(saved) === 'core' && reminderKind(shown) === 'core' && coreRuleKey(saved) === coreRuleKey(shown)
 
 /** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
-export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
-  settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
+export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], keys: string | readonly string[]) => {
+  const [key = ''] = typeof keys === 'string' ? [keys] : keys
+  return settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
+}
+
+/** Red-first stub: replaced by the implementation. */
+export const reminderKeysOf = (subject: ReminderSubject): string[] => [reminderKey(subject)]
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
@@ -178,7 +183,7 @@ export function abilityRemindersFromRosters(
 
 export function detachmentRuleSubject(
   detachmentId: string,
-  rule: { name: string; description: string | null; reminder?: ReminderSuggestion },
+  rule: { name: string; description: string | null; reminder?: ReminderSuggestion; vsDataId?: string },
 ): ReminderSubject & { kind: 'detachment' } {
   return {
     id: `${detachmentId}/${routeSlug(rule.name)}`,

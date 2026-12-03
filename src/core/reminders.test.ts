@@ -11,6 +11,7 @@ import {
   reminderDue,
   detachmentRuleSubject,
   reminderKey,
+  reminderKeysOf,
   remindersForDetachments,
   savedAbilityReminder,
   remindersDueAt,
@@ -176,6 +177,20 @@ it('keys a detachment rule by its detachment', () => {
   expect(reminderKey(detachmentRuleSubject('c4ee-83c7', { name: 'Cold Fervour', description: null }))).toBe(
     'detachment:c4ee-83c7/cold-fervour',
   )
+})
+
+// A new battle keys a Detachment rule by its VS Data id; an alert saved under its name's slug still answers it.
+it('keys a detachment rule VS Data publishes by its VS Data id, and still finds the alert saved under its name', () => {
+  const subject = detachmentRuleSubject('c4ee-83c7', {
+    name: 'Cold Fervour',
+    description: null,
+    vsDataId: 'faction.detachment.cold-fervour',
+  })
+  const saved = { key: 'detachment:c4ee-83c7/cold-fervour', ability: 'Cold Fervour', description: '', timings: [] }
+  expect({ key: reminderKey(subject), saved: savedAbilityReminder([saved], reminderKeysOf(subject)) }).toEqual({
+    key: 'detachment:c4ee-83c7/faction.detachment.cold-fervour',
+    saved,
+  })
 })
 
 describe('fieldedReminders', () => {
