@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn, unitBattleDetailsIn, woundsOf } from '../shared/catalogue'
+import type { SelectionEntry } from '../core/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 
 describe('a datasheet', () => {
@@ -590,21 +591,21 @@ describe('a datasheet', () => {
 
   describe('a VS pick whose options map the tree rejects', () => {
     // The tree keeps its default flamer, as a rejected options map leaves it; VS Data fields what the player took.
-    const captain = (extra: object[] = []) => ({
+    const captain = (extra: SelectionEntry[] = []): SelectionEntry => ({
       id: 'captain',
       name: 'Captain',
-      type: 'unit' as const,
+      type: 'unit',
       selectionEntries: [
         {
           id: 'flamer-entry',
           name: 'Flamer',
-          type: 'upgrade' as const,
+          type: 'upgrade',
           profiles: [{ id: 'flamer', name: 'Flamer', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '4' }] }],
         },
         {
           id: 'volley-entry',
           name: 'Volley gun',
-          type: 'upgrade' as const,
+          type: 'upgrade',
           profiles: [{ id: 'volley', name: 'Volley gun', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '5' }] }],
         },
         ...extra,
@@ -665,11 +666,11 @@ describe('a datasheet', () => {
       expect(shown(views)).toEqual([['Volley gun', 1]])
     })
 
-    it("counts a weapon the sheet prints for two kinds of model only on the profile the tree's model fires", () => {
-      const blade = (id: string, attacks: string) => ({
+    it("keeps the tree's weapons where a VS weapon's name reaches two profiles the sheet prints under it", () => {
+      const blade = (id: string, attacks: string): SelectionEntry => ({
         id: `${id}-entry`,
         name: 'Blade',
-        type: 'upgrade' as const,
+        type: 'upgrade',
         profiles: [{ id, name: 'Blade', typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
       })
       const book = bookOf({ selectionEntries: [captain([blade('captain-blade', '2'), blade('bike-blade', '3')])] })
@@ -680,9 +681,10 @@ describe('a datasheet', () => {
       context.selections[0]!.selections.push({ id: 'captain-blade-entry', count: 1 })
       // VS Data names its model otherwise than the tree's carrier, so the name alone reaches both Blades.
       context.unitSelections[0]!.vs.carriers[0]!.name = 'Bodyguard'
-      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([
-        ['Volley gun', 1],
-        ['Blade', 1],
+      const profiles = datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles ?? []
+      expect(profiles.map((profile) => [profile.name, profile.values.map((value) => `${value.name} ${value.value}`)])).toEqual([
+        ['Flamer', ['S 4']],
+        ['Blade', ['A 2']],
       ])
     })
   })
