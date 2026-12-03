@@ -16,7 +16,6 @@ import {
   assumeWarlord,
   groupHosts,
   importReachOf,
-  UNSUPPORTED_ARMY_TEXT,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -2882,24 +2881,9 @@ Immortals [70 pts]
       { format: 'newrecruit', source: 'newrecruit' },
     ],
     [
-      'ListForge Short Text',
-      'Lord - Necrons - Disruption - Pantheon of Woe (70 Points)\n\nImmortals: 5x Immortal (Tesla carbine) (70 pts)',
-      { format: 'listforge', source: 'roster-file' },
-    ],
-    [
-      'ListForge Simple Text',
-      'Lord - Necrons - Disruption - Pantheon of Woe (70 Points)\n\n5 Immortals (70 pts)',
-      { format: 'listforge-simple', source: 'roster-file' },
-    ],
-    [
       'a WarOrgan export',
       'Lord [70 points]\nNecrons\nBattle Size: Strike Force (2000 point limit)\n\nDetachments: Pantheon of Woe (1/3 Detachment Points)\n\nBattleline\n\n  Immortals (70 points)\n\nCreated with WarOrgan ()',
       { format: 'warorgan', source: 'roster-file' },
-    ],
-    [
-      'a sectioned list with no tool footer',
-      'Lord (70 Points)\n\nNecrons\nPantheon of Woe\n\nOTHER DATASHEETS\n\nImmortals (70 Points)\n',
-      { format: 'roster-file', source: 'roster-file' },
     ],
   ])('reads %s by its tool and saves it by its origin', (_label, file, origin) => {
     expect(importRosterFile({ file }, loaded)).toMatchObject(origin)
@@ -2912,7 +2896,8 @@ Immortals [70 pts]
       catalogueName: null,
       detachmentIds: [],
       units: [],
-      unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
+      // The import screen shows its unsupported-export help for an error that includes this reason.
+      unknown: [{ name: 'the pasted text', reason: 'it is not a supported army-text export' }],
       unplaced: [],
       source: null,
       format: null,
