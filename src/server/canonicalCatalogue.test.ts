@@ -812,7 +812,7 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
         cp: 1,
         type: 'Battle Tactic',
         phases: ['shooting'],
-        turn: 'opponent',
+        turn: 'opponent-turn',
         description: 'card words',
       },
     ],
@@ -830,8 +830,14 @@ it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data r
       { id: 'sm.gladius.assassins-eye', name: 'Assassins’ Eye (Upgrade)' },
     ],
     stratagems: [
-      { id: 'sm.gladius.armour-of-contempt', name: 'Armour of Contempt', cp: 1, phases: ['shooting' as const], turn: 'opponent' as const },
-      { id: 'sm.gladius.honour-the-chapter', name: 'Honour the Chapter', cp: 1, phases: ['fight' as const], turn: 'own' as const },
+      {
+        id: 'sm.gladius.armour-of-contempt',
+        name: 'Armour of Contempt',
+        cp: 1,
+        phases: ['shooting' as const],
+        turn: 'opponent-turn' as const,
+      },
+      { id: 'sm.gladius.honour-the-chapter', name: 'Honour the Chapter', cp: 1, phases: ['fight' as const], turn: 'your-turn' as const },
     ],
   }
   const read = withVsDetachmentRecord(detail, record)
