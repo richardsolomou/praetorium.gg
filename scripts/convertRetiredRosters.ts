@@ -148,7 +148,7 @@ for await (const line of lines) {
         loaded: editions.catalogueFor(stored.catalogueId)!,
       })
       const input = { ...stored, picks: carry.picks }
-      const converted = convertRetiredList(input, price, detachmentsOffered, carry.changed)
+      const converted = convertRetiredList(input, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
       // A pick the current rules cannot field keeps its stored bytes and served translation, not the read the conversion started from.
       const list = {
@@ -183,8 +183,7 @@ for await (const line of lines) {
       if (record.repick.detachments.length) count('lists with a Detachment to re-pick')
       for (const unit of record.repick.units) count(`unit to re-pick: ${unit.name}`)
       const nameOf = (index: number) => before.units.find((unit) => unit.key === index)?.name ?? 'unpriced'
-      for (const [index, pick] of carry.picks.entries())
-        if (pick !== stored.picks[index] && !unavailable.includes(index)) count(`default loadout carried: ${nameOf(index)}`)
+      for (const unit of record.carried) count(`default loadout carried: ${unit.name}`)
       for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${unit.name}`)
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')

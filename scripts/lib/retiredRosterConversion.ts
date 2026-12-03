@@ -139,9 +139,9 @@ export type DefaultCarry = {
 /**
  * A pick that stored no choice fields its rules version's default loadout, which the current rules may have changed. Where
  * the VS Data loadout it is read as gives other wargear on the current rules, it keeps the wargear it was built with when
- * the saved-pick translator matches that once, and VS Data's checker accepts it, on the current rules; otherwise, where
- * something it held is still offered, its index is in `changed`, for the player to choose again. `underChoices` are picks
- * that stored a choice on such a unit.
+ * the saved-pick translator matches that once, and VS Data's checker accepts it, on the current rules, its index then in
+ * `carried`; otherwise, where something it held is still offered, its index is in `changed`, for the player to choose
+ * again. `underChoices` are picks that stored a choice on such a unit.
  */
 export function carriedDefaults(stored: StoredList, before: Price, { definitionsOf, base, loaded }: DefaultCarry) {
   const edition = catalogueEditionId(stored.catalogueId)!
@@ -149,8 +149,9 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
   const current = definitionsOf(base.edition)
   const picks = [...stored.picks]
   const changed: number[] = []
+  const carried: number[] = []
   const underChoices: number[] = []
-  if (!old || !current) return { picks, changed, underChoices }
+  if (!old || !current) return { picks, changed, carried, underChoices }
   const book = stored.catalogueId.slice(stored.catalogueId.indexOf('~') + 1)
   const keyed = (map: Record<string, string>, id: string) => map[`${edition}~${id}`] ?? map[id]
   const list = {
@@ -181,14 +182,15 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
       underChoices.push(priced.key)
       continue
     }
-    const carried = translate({ ...list, definitions: current, battleSize: battleSize(current), pick: catalogued, priced })
-    if (carried.outcome === 'translated' && carried.vs) {
-      const held = wargearIds(current, unit, carried.vs.models, carried.vs.options ?? {})
-      if (held !== wargearIds(current, unit, reading.models, options))
-        picks[priced.key] = { ...pick, vs: { ...reading, models: carried.vs.models, options: carried.vs.options } }
-    } else if (stillOffered(carried.detail)) changed.push(priced.key)
+    const held = translate({ ...list, definitions: current, battleSize: battleSize(current), pick: catalogued, priced })
+    if (held.outcome === 'translated' && held.vs) {
+      if (wargearIds(current, unit, held.vs.models, held.vs.options ?? {}) !== wargearIds(current, unit, reading.models, options)) {
+        picks[priced.key] = { ...pick, vs: { ...reading, models: held.vs.models, options: held.vs.options } }
+        carried.push(priced.key)
+      }
+    } else if (stillOffered(held.detail)) changed.push(priced.key)
   }
-  return { picks, changed, underChoices }
+  return { picks, changed, carried, underChoices }
 }
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
@@ -212,7 +214,7 @@ export function convertRetiredList<T extends StoredList>(
   stored: T,
   price: (list: StoredList) => Price | null,
   detachmentsOffered: (catalogueId: string) => readonly string[],
-  changedWargear: readonly number[] = [],
+  defaults: { changed: readonly number[]; carried: readonly number[] } = { changed: [], carried: [] },
 ) {
   const edition = catalogueEditionId(stored.catalogueId)
   if (!edition) throw new Error('Only a list on a retired rules version converts')
@@ -250,6 +252,10 @@ export function convertRetiredList<T extends StoredList>(
   })
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
+  const atPicks = (indices: readonly number[]) =>
+    indices.flatMap((index) =>
+      unavailable.has(index) ? [] : [{ pick: index, name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId }],
+    )
   const record: RosterConversionRecord = {
     pointsBefore: before.points,
     pointsAfter: final.points,
@@ -258,9 +264,7 @@ export function convertRetiredList<T extends StoredList>(
     repick: {
       units: [...unavailable.keys()].map((index) => ({ name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId })),
       enhancements: lostEnhancements,
-      wargear: changedWargear.flatMap((index) =>
-        unavailable.has(index) ? [] : [{ pick: index, name: beforeUnits[index]?.name ?? stored.picks[index]!.entryId }],
-      ),
+      wargear: atPicks(defaults.changed),
       detachments: [
         ...detachmentIds.flatMap((id, at) =>
           purchased.has(id)
@@ -276,6 +280,7 @@ export function convertRetiredList<T extends StoredList>(
           ? { pick: warlord.key, name: warlord.name, cause: unavailable.get(warlord.key) ?? 'not-eligible' }
           : null,
     },
+    carried: atPicks(defaults.carried),
   }
   return { list: converted, record, unavailable: [...unavailable.keys()] }
 }

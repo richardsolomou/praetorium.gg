@@ -163,7 +163,7 @@ it.skipIf(!existsSync(cli))(
         borrowedDetachmentId: null,
         disposition: null,
         picks: '[]',
-        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick },
+        record: { pointsBefore: 0, pointsAfter: 0, dispositionBefore: null, dispositionAfter: null, repick, carried: [] },
       }
       const connection = { url, database, token: identity.token }
       expect(await sendRosterConversions(connection, [conversion])).toEqual({ converted: 1, skipped: 0 })

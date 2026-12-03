@@ -305,8 +305,8 @@ const rosterPointsMarks = table(
 
 /**
  * What a list's one move from a retired rules version to the current one changed, written with the move and never
- * edited, so its notice can still name what the retired rules held after they are gone. `repick` is the JSON of
- * `rosterConversionRecordSchema`'s `repick`.
+ * edited, so its notice can still name what the retired rules held after they are gone. `repick` and `carried` are the
+ * JSON of `rosterConversionRecordSchema`'s fields of those names.
  */
 const rosterConversions = table(
   { name: 'roster_conversions' },
@@ -319,6 +319,7 @@ const rosterConversions = table(
     dispositionBefore: t.option(t.string()),
     dispositionAfter: t.option(t.string()),
     repick: t.string(),
+    carried: t.string(),
   },
 )
 

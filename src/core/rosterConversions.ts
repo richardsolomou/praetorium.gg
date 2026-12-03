@@ -25,6 +25,8 @@ export const rosterConversionRecordSchema = z.object({
     /** Whether the Warlord's unit is gone, a saved choice on it is, or its unit can no longer be the Warlord. */
     warlord: atPick.extend({ cause: z.enum(['unit-retired', 'choice-retired', 'not-eligible']) }).nullable(),
   }),
+  /** Units that kept the default loadout they were built with, which the current rules changed; the notice does not show them. */
+  carried: z.array(atPick).max(1_000),
 })
 export type RosterConversionRecord = z.infer<typeof rosterConversionRecordSchema>
 

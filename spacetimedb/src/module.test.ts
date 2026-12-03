@@ -4919,6 +4919,7 @@ describe('lists converted from a retired rules version', () => {
               dispositionBefore: 'take-and-hold',
               dispositionAfter: null,
               repick: { units: [], enhancements: [], wargear: [], detachments: [], warlord: null },
+              carried: [],
             },
           },
         ]),

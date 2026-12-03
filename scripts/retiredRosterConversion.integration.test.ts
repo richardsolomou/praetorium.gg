@@ -110,13 +110,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'editions', 'legacy-profiles
     })
     const custodes = 'marine-points-1013~1f19-6509-d906-ca10'
     const converted = (stored: StoredList) => {
-      const { picks, changed } = carry(stored)
-      return convertRetiredList({ ...stored, picks }, price, () => [], changed)
+      const defaults = carry(stored)
+      return convertRetiredList({ ...stored, picks: defaults.picks }, price, () => [], defaults)
     }
 
     it('keeps a default loadout the current rules only offer as an option', () => {
       const { list } = converted(defaulted(custodes, 'Shield-Captain'))
       expect(price(list)!.units[0]!.wargear.map((item) => item.name)).toContain('Guardian Spear')
+    })
+
+    it('records a kept default loadout for its owner', () => {
+      expect(converted(defaulted(custodes, 'Shield-Captain')).record.carried.map((unit) => unit.name)).toEqual(['Shield-Captain'])
     })
 
     it('names a unit whose default loadout the current rules cannot field whole', () => {
