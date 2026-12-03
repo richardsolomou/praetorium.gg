@@ -165,11 +165,12 @@ describe('importFailureReport', () => {
 
 describe('importReportEntries', () => {
   it('names the same gap the same way wherever its units sit in the list', () => {
-    const gap = (at: number) =>
+    const gap = (unit: string) =>
       importReportEntries({
         unknown: [{ name: 'Gretchin', reason: 'no such datasheet' }],
-        unplaced: [{ unit: `Boyz (entry ${at})`, choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
+        unplaced: [{ unit, choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
       })
-    expect(gap(2)).toEqual(gap(3))
+    // The importer numbers a unit only when its name repeats in the list.
+    expect([gap('Boyz (entry 2)'), gap('Boyz (entry 3)')]).toEqual([gap('Boyz'), gap('Boyz')])
   })
 })

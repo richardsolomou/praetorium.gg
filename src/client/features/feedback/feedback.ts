@@ -57,11 +57,12 @@ export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeo
     ...unknown.map(({ name }) => name),
     ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`)),
   ]
-  // Without roster positions, such as "Boyz (entry 3)", and sorted before the cap, so the same gap keeps the same entries,
-  // and the same issue, wherever its units sit in the list.
+  // Without roster positions, which the importer adds as " (entry 3)" only to a repeated unit name, or in "Attached to
+  // entry 3", and sorted before the cap, so the same gap keeps the same entries, and the same issue, wherever its units sit.
   const gaps = entries
     .map((entry) =>
       entry
+        .replace(/ \(entry \d+\)/g, '')
         .replace(/\bentry \d+\b/g, 'entry')
         .trim()
         .slice(0, DETAIL_LENGTH),
