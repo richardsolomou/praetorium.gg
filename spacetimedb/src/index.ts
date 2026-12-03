@@ -1226,6 +1226,26 @@ export const myScoringDraftSignals = spacetime.view(
   },
 )
 
+/**
+ * How many of each watched battle's armies are frozen. A view of its own, as `my_scoring_draft_signals` is: a freeze
+ * rewrites a stored army in place and adds no command, so `my_battle_signals` never moves for it.
+ */
+export const myBattleRuleSignals = spacetime.view(
+  { name: 'my_battle_rule_signals', public: true },
+  t.array(t.row('BattleRuleSignal', { battleId: t.string().primaryKey(), frozen: t.u32() })),
+  (ctx) => {
+    const session = viewerSession(ctx)
+    if (!session) return []
+    return Array.from(ctx.db.watchedBattles.subject.filter(session.subject)).flatMap(({ battleId }) => {
+      if (!ctx.db.battleUsers.key.find(JSON.stringify([battleId, session.userId]))) return []
+      let frozen = 0
+      // Only a key is written with bare quotes, and only the operator's freeze writes this one.
+      for (const command of ctx.db.commands.battleId.filter(battleId)) if (command.body.includes('"frozenRules":')) frozen++
+      return [{ battleId, frozen }]
+    })
+  },
+)
+
 /** What an offline command carries so its retry lands once; the stored body keeps it under `$sync`. */
 const battleSyncSchema = z.object({
   operationId: z.uuid(),

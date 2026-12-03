@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { RosterView } from '../../../core/battleView'
 import { builtDetachments } from '../../../core/battle'
-import { frozenDetachmentRules } from '../../../shared/frozenArmyRules'
+import { frozenDetachmentRules, frozenFaction } from '../../../shared/frozenArmyRules'
 import { detachmentRulesQuery, factionQuery } from '../../queries'
 
 /**
@@ -46,14 +46,10 @@ export function useArmyRules(rosters: readonly (RosterView | null | undefined)[]
 
 /** An army's faction: the one its battle froze when its rules version retired, otherwise the catalogue's. */
 export function useArmyFaction(roster: RosterView | null | undefined) {
-  const frozen = roster?.frozenRules?.faction
+  const frozen = roster?.frozenRules
   const catalogueId = roster?.built?.catalogueId ?? ''
   const { data } = useQuery({ ...factionQuery(catalogueId), enabled: !frozen && Boolean(catalogueId) })
-  // A retired version's reference pages go with it, so a frozen Detachment links nowhere.
-  const kept = useMemo(
-    () => frozen && { ...frozen, detachments: frozen.detachments.map((detachment) => ({ ...detachment, referenceRoute: null })) },
-    [frozen],
-  )
+  const kept = useMemo(() => frozen && frozenFaction(frozen), [frozen])
   return kept || data
 }
 

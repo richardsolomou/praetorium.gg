@@ -226,6 +226,7 @@ import * as WebPushTargetsProcedure from './web_push_targets_procedure'
 // Import all table schema definitions
 import DiscoverActivitySignalRow from './discover_activity_signal_table'
 import MyAdminSignalsRow from './my_admin_signals_table'
+import MyBattleRuleSignalsRow from './my_battle_rule_signals_table'
 import MyBattleSignalsRow from './my_battle_signals_table'
 import MyProductSignalsRow from './my_product_signals_table'
 import MyScoringDraftSignalsRow from './my_scoring_draft_signals_table'
@@ -251,6 +252,14 @@ const tablesSchema = __schema({
       constraints: [],
     },
     MyAdminSignalsRow,
+  ),
+  myBattleRuleSignals: __table(
+    {
+      name: 'my_battle_rule_signals',
+      indexes: [],
+      constraints: [],
+    },
+    MyBattleRuleSignalsRow,
   ),
   myBattleSignals: __table(
     {

@@ -167,6 +167,10 @@ export function useSpacetimeLiveBattle(token: string) {
             current.db.myScoringDraftSignals.onUpdate((_context, _previous, row) => {
               if (row.battleId === battleId) refreshDrafts()
             })
+            // A freeze rewrites an army in place, which no command signals; the screen and its offline copy read it again.
+            current.db.myBattleRuleSignals.onUpdate((_context, _previous, row) => {
+              if (row.battleId === battleId) refresh()
+            })
             // The row leaves when the battle is deleted or this player loses their seat, so the screen asks again.
             current.db.myBattleSignals.onDelete((_context, row) => {
               if (row.battleId === battleId) refresh()
@@ -181,7 +185,7 @@ export function useSpacetimeLiveBattle(token: string) {
                 void current.reducers.watchBattle({ battleId }).catch(report)
               })
               .onError((context) => failed(new Error(context.event?.message || 'Battle subscription failed')))
-              .subscribe([tables.mySession, tables.myBattleSignals, tables.myScoringDraftSignals])
+              .subscribe([tables.mySession, tables.myBattleSignals, tables.myScoringDraftSignals, tables.myBattleRuleSignals])
           })
           .build()
         return {

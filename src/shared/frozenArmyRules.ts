@@ -1,6 +1,8 @@
 import type { Stratagem } from '../core/battle'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import type { FrozenArmyRules } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
+import { fieldedRosterIds } from '../core/retiredCatalogueIds'
 import type { selectedBattleDetachmentData } from './battleDetachmentData'
 import type { factionsFor } from './factionReferences'
 
@@ -59,3 +61,19 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
     written: frozen.stratagems.flatMap(({ vsDataId, type }) => (vsDataId ? [{ key: vsDataId, type }] : [])),
   }
 }
+
+/**
+ * The catalogue an army was fielded under, as the battle reads it (a plain book ID dated by when the battle took it), when
+ * that rules version is one of `retired`; null for an army on a version still served, whatever form its ID takes.
+ */
+export function retiredFieldedCatalogueId(catalogueId: string, fieldedAt: number | undefined, retired: ReadonlySet<string>) {
+  const fielded = fieldedRosterIds({ catalogueId, detachmentIds: [] }, fieldedAt).catalogueId
+  const edition = catalogueEditionId(fielded)
+  return edition && retired.has(edition) ? fielded : null
+}
+
+/** A frozen army's faction as a reader shows it: its Detachments name no reference page, which left with its rules version. */
+export const frozenFaction = (frozen: FrozenArmyRules) => ({
+  ...frozen.faction,
+  detachments: frozen.faction.detachments.map((detachment) => ({ ...detachment, referenceRoute: null })),
+})
