@@ -23,7 +23,7 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
@@ -327,7 +327,12 @@ export function rosterCombatant(
         },
       ]
     })
-  const selections = data.picks.map((_, index) => {
+  // A VS pick as VS Data builds it, with the wargear it carries, as the list's price check reads it; its catalogue tree
+  // holds only the choices a catalogue entry mirrors. Any other pick by its tree.
+  const selections = data.picks.map((pick, index) => {
+    const vs = context.vsUnits[index]
+    const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
+    if (own) return own
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     return unit ? context.selections[unit.selectionIndex] : undefined
   })

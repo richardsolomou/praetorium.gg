@@ -1276,6 +1276,61 @@ describe('a datasheet VS Data records the hosts of', () => {
   })
 })
 
+describe('a Leader whose own wargear VS Data says changes its hosts', () => {
+  // As the Champion of Titan: Strike Squads without Terminator Armour, Paladin Squads with it.
+  const index = {
+    ...indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'champion',
+          name: 'Champion of Titan',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ STRIKE SQUAD')],
+        },
+        { id: 'strike', name: 'Strike Squad', type: 'unit' },
+        { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
+        { id: 'armour', name: 'Terminator Armour', type: 'upgrade' },
+      ],
+    }),
+    attachments: {
+      champion: {
+        targets: [],
+        conditional: [
+          { kind: 'leader' as const, targets: ['Strike Squad'], withoutWargear: ['Terminator Armour'] },
+          { kind: 'leader' as const, targets: ['Paladin Squad'], wargear: ['Terminator Armour'] },
+        ],
+        named: ['Strike Squad', 'Paladin Squad'],
+      },
+    },
+  }
+  const armoured = { id: 'champion', selections: [{ id: 'armour' }] }
+  const bare = { id: 'champion' }
+  const messages = (host: string, champion?: NonNullable<Parameters<typeof attachmentErrors>[2]>[number]) =>
+    attachmentErrors([{ entryId: 'champion', attachedTo: 1 }, { entryId: host }], index, [champion, undefined]).map(
+      (error) => error.message,
+    )
+
+  it('joins a host its wargear gives only while it carries that wargear', () => {
+    expect([messages('paladins', bare), messages('paladins', armoured)]).toEqual([['cannot be attached to Paladin Squad'], []])
+  })
+
+  it('no longer joins a host its wargear takes away', () => {
+    expect([messages('strike', bare), messages('strike', armoured)]).toEqual([[], ['cannot be attached to Strike Squad']])
+  })
+
+  it("reads a VS pick's own carried wargear", () => {
+    const carrying = (names: string[]) => ownByName(index.definitions.get('champion')!, index, [], 1, [], names)
+    expect([messages('paladins', carrying(['Terminator Armour'])), messages('strike', carrying(['Terminator Armour']))]).toEqual([
+      [],
+      ['cannot be attached to Strike Squad'],
+    ])
+  })
+
+  it('does not refuse a host for wargear no one knows', () => {
+    expect(inArmy(attachmentOf(index.definitions.get('champion')!, index), new Set())?.targets).toEqual(['Strike Squad', 'Paladin Squad'])
+  })
+})
+
 describe('a datasheet VS Data gives a role only in some armies', () => {
   const index = {
     ...indexOf({

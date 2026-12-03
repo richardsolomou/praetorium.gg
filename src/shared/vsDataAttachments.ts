@@ -69,6 +69,8 @@ export function vsAttachmentsIndex(
       ...(definitions.get('unit', unit)?.data.keywords ?? []),
       ...definitions.modelsOf(unit).flatMap((model) => model.data.keywords ?? []),
     ].map((keyword) => keyword.toUpperCase())
+  // Wargear a condition names, as the catalogue's selections name it.
+  const wargearName = (id: string) => definitions.get('wargear', id)?.name ?? id
   const resolved = new Map<string, VsAttachment | null>()
   const standIns = standInsOf(definitions)
   // Read only for a condition that takes hosts by keyword, as most rules versions' lists never need it.
@@ -121,7 +123,13 @@ export function vsAttachmentsIndex(
       const holders = entry.keywords ? holdingKeywords(entry.keywords, entry.excludedKeywords).filter((unit) => unit !== data.unit) : []
       const stoodIn = [...(entry.units ?? []), ...holders]
       const entryHosts = [...stoodIn, ...instead(stoodIn, entry.role)]
-      const read = condition({ ...entry, ...(entryHosts.length ? { units: entryHosts } : {}) }, namesOf, entriesOf, detachmentsOf)
+      const read = condition(
+        { ...entry, ...(entryHosts.length ? { units: entryHosts } : {}) },
+        namesOf,
+        entriesOf,
+        detachmentsOf,
+        wargearName,
+      )
       return read.requires?.some((group) => !group.length) ? [] : [read]
     })
     const besideAnother = (data.withAnotherLeader ?? []).map((entry) => {
@@ -210,6 +218,7 @@ function condition(
   namesOf: (unit: string) => string[],
   entriesOf: ReadonlyMap<string, string[]>,
   detachmentsOf: ReadonlyMap<string, string[]>,
+  wargearName: (id: string) => string,
 ): AttachmentCondition {
   // A condition on something no list can hold, such as a faction, which no army's ids name, reads as an empty group.
   const requires = [
@@ -230,6 +239,9 @@ function condition(
     ...(requires.length ? { requires } : {}),
     ...(excludes.length ? { excludes } : {}),
     ...(shared ? { shared } : {}),
+    // The joining unit's own wargear, which each copy of it carries or not: a condition on the unit, not the army.
+    ...(when.withWargear?.length ? { wargear: when.withWargear.map(wargearName) } : {}),
+    ...(when.withoutWargear?.length ? { withoutWargear: when.withoutWargear.map(wargearName) } : {}),
   }
 }
 

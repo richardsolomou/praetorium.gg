@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.8 (2026-12-03)
+
+### Patch Changes
+
+- 40cc093: [rosters] When a list fails to import or needs review, its text is kept with your account so the importer can be fixed, even if your browser blocks analytics, and the privacy policy says so.
+
 ## 0.291.7 (2026-12-03)
 
 ### Patch Changes
