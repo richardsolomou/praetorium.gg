@@ -24,15 +24,8 @@ jobs:
       - run: pnpm docs:lint
       - run: pnpm vocabulary:check
       - run: pnpm changesets:check
-      - run: pnpm auth:db:check
+      - run: pnpm db:check
       - run: pnpm catalogue:check
-      - uses: ./.github/actions/setup-spacetime
-        if: inputs.runtime
-      - uses: richardsolomou/ras-stack/actions/check-spacetime-bindings@v1
-        if: inputs.runtime
-        with:
-          out-dir: src/spacetime/generated
-          format-command: pnpm exec oxfmt src/spacetime/generated
       - uses: ./.github/actions/catalogue-sync
         if: inputs.runtime
         with:

@@ -5,7 +5,7 @@ import { app } from './app'
 import type { Notifier } from './pushNotifier'
 import { rosterFromRow } from './rosterPersistence'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
-import type { SpacetimeRepository } from './spacetimeRepository'
+import type { ProductRepository } from './productRepository'
 
 /** `push_targets` reads at most this many recipients at once. */
 const PLAYERS_PER_PAGE = 100
@@ -19,7 +19,7 @@ const PLAYERS_PER_PAGE = 100
  * a second run on the same revision finds nothing left to say.
  */
 export async function noticeRosterPointsChanges(
-  repository: Pick<SpacetimeRepository, 'pushRosters' | 'replaceRosterPointsMarks'>,
+  repository: Pick<ProductRepository, 'pushRosters' | 'replaceRosterPointsMarks'>,
   notifier: Notifier,
 ) {
   const revision = (await app().factionIndexFor())?.revision

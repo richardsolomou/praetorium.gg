@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import type { RosterPick } from '../core/roster'
+import { calculateRosterPrice, RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+
+const loaded = vsOnlyCatalogue()
+const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+const priced = (units: RosterPick[]) => calculateRosterPrice({ ...list, units }, loaded, null)!
+
+describe('a saved pick VS Data cannot build, with no BSData definitions', () => {
+  const translated: RosterPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
+  // Saved before VS Data, and never translated: its catalogue choices are all it holds.
+  const untranslated: RosterPick = { entryId: intercessorSquad.entryId, models: 10, choices: { 'saved-group': 'saved-option' } }
+
+  it('is unavailable, named by the VS Data unit its datasheet is, while the list’s other picks still count', () => {
+    const { points, units, errors } = priced([translated, untranslated])
+    expect(units.map((unit) => [unit.key, unit.name, unit.points])).toEqual([[0, 'Intercessor Squad', 85]])
+    expect(points).toBe(85)
+    expect(errors).toEqual([
+      { entryId: intercessorSquad.entryId, entryName: 'Intercessor Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] },
+    ])
+  })
+
+  it('names a datasheet VS Data does not know as a retired unit', () => {
+    expect(priced([{ entryId: 'retired-entry', models: 5 }]).errors.map((error) => error.entryName)).toEqual([RETIRED_DATASHEET_NAME])
+  })
+
+  /** The seed's Intercessor Squad as a release records it under `name`, Legends where `legends`. */
+  const squadAs = (name: string, legends = false) =>
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [intercessorSquad.unit]: {
+            name,
+            data: {
+              formatVersion: 2,
+              faction: spaceMarines.faction,
+              keywords: ['INFANTRY', 'IMPERIUM', 'ADEPTUS ASTARTES', 'INTERCESSOR SQUAD'],
+              sizes: [5, 10],
+              ...(legends ? { legends: true } : {}),
+            },
+          },
+        },
+      },
+    })
+
+  it('is named by the release it was saved in, as pricing reads it there', () => {
+    const earlier = squadAs('Intercessor Squad of Old')
+    const kept = { ...loaded, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const { errors } = calculateRosterPrice({ ...list, units: [{ ...untranslated, rulesVersion: 'earlier' }] }, kept, null)!
+    expect(errors.map((error) => error.entryName)).toEqual(['Intercessor Squad of Old'])
+  })
+
+  it('marks a Legends unit as Legends', () => {
+    const legends = vsOnlyCatalogue(squadAs('Intercessor Squad', true))
+    const { errors } = calculateRosterPrice({ ...list, units: [untranslated] }, legends, null)!
+    expect(errors.map((error) => error.entryName)).toEqual(['Intercessor Squad [Legends]'])
+  })
+})

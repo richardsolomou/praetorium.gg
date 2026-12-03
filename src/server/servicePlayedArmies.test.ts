@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { battleCard } from './battleCard.fixtures'
 import { ALICE, BOB, NAMES, builtRoster, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
-import type { RepositoryPort } from './spacetimeRepository'
+import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 const fielded = (name: string): Command => {

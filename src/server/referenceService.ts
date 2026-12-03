@@ -252,10 +252,11 @@ export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatas
 }
 
 function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: CanonicalDatasheet | undefined, offered: ReadonlySet<string>) {
-  // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list.
+  // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list, and so
+  // does a target no datasheet the list may take answers to.
   const names = (relationships: readonly DatasheetRelationship[]) =>
     relationships
-      .filter((relationship) => !relationship.entryId || offered.has(relationship.entryId))
+      .filter((relationship) => relationship.entryId !== null && offered.has(relationship.entryId))
       .map((relationship) => relationship.name)
   return {
     ...unit,

@@ -6,13 +6,13 @@ Keep changes small, with tests for behavior that could realistically break. Disc
 
 Open the repository in a GitHub Codespace or a dev container, then run `just dev`. The container has the pinned tools and runs `just install` when it is created.
 
-To set up without a container, install Node 24.x, pnpm 12.13.0, just 1.59.0, and SpacetimeDB CLI 2.16.3, then run `just install` and `just dev`. Startup stops on any other CLI version.
+To set up without a container, install Node 24.x, pnpm 12.13.0, just 1.59.0, and Docker, then run `just install` and `just dev`. Docker runs this worktree's Postgres, Centrifugo and Valkey.
 
 No credentials are needed. See [running locally](docs/development/running-locally.md).
 
 ## Check a change
 
-Run the checks covering your change: `just test-unit <file>`, `just test-integration <file>`, `just e2e <spec>`, and `just points` after points or legality changes. `just test-spacetime` runs the integration tests that need a real SpacetimeDB against a throwaway server and fails if any of them skips. `just check` runs formatting, lint, the database and catalogue checks, the build, typecheck and every Vitest and Python test; use it for broad changes. CI also runs the browser tests, the SpacetimeDB bindings check, points, catalogue coverage and the reference evaluation. Look at rendered changes in the running app.
+Run the checks covering your change: `just test-unit <file>`, `just test-integration <file>`, `just e2e <spec>`, and `just points` after points or legality changes. Integration tests that need a database create their own on the Postgres server `DATABASE_URL` names, such as the one `just dev` writes to `data-dev/hosted/services.json`. `just check` runs formatting, lint, the database and catalogue checks, the build, typecheck and every Vitest and Python test; use it for broad changes. CI also runs the browser tests, points, catalogue coverage and the reference evaluation. Look at rendered changes in the running app.
 
 ## Pull requests and releases
 

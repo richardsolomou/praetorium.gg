@@ -15,7 +15,7 @@ import { sides } from '../../sides'
 import { PaintedBattle } from './battleColours'
 import { battleQuery, battlesQuery } from '../../queries'
 import { confirmedSeq, useCommand } from './useCommand'
-import { useSpacetimeLiveBattle } from '../../spacetimeLive'
+import { useLiveBattle } from '../../liveUpdates'
 import { setNativeBattleActive } from '../../nativeBridge'
 import { warmLocalRules } from '../../offline/construction'
 import type { openBattle } from '../../functions'
@@ -47,7 +47,7 @@ function WatchedBattle({
   token: string
   screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'spectator' }>
 }) {
-  useSpacetimeLiveBattle(token)
+  useLiveBattle(token)
   // Until it begins there is no score or turn to follow, only the table's answers.
   if (screen.view.status === 'setup')
     return <Setup view={screen.view} mission={screen.missions.find((entry) => entry.mission)?.mission ?? null} missions={screen.missions} />
@@ -55,7 +55,7 @@ function WatchedBattle({
 }
 
 function SeatedBattle({ token, screen }: { token: string; screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'battle' }> }) {
-  useSpacetimeLiveBattle(token)
+  useLiveBattle(token)
   // Taps are shown from the rules on this device, which take a moment to prepare.
   useEffect(() => warmLocalRules(), [])
   useEffect(() => {

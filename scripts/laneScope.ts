@@ -21,7 +21,7 @@ const everything = [
 ]
 const catalogueData = /^catalogue(?:\.json|\/)/
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
-const browserInputs = [/^(?:src|e2e|public|spacetimedb|drizzle-auth|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
+const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
 
 const lanes = {
   coverage: {

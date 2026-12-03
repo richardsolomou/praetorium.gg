@@ -12,9 +12,8 @@ import { opposingSide } from './battlePrimitives'
 import { copiedArmy } from './rosterCopies'
 
 /**
- * Each release already refolds every stored digest once, because its key holds the release revision, so a new field needs
- * no bump: make it optional instead. Raising this breaks every battle read during a rolling deploy, since the released
- * server refuses a digest from another version.
+ * Raise this whenever what a digest holds changes: stored digests are refolded only on a write to their battle or, after
+ * a server starts, when their version differs, and until then reads fold them again in memory.
  */
 export const BATTLE_DIGEST_VERSION = 1
 

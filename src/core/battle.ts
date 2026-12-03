@@ -9,6 +9,7 @@
  * No IO and no framework imports belong in this file.
  */
 
+import type { NonMatchedPlayKind } from './name'
 import { attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sameSide, sidePlayers } from './battlePrimitives'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
@@ -291,6 +292,8 @@ export type SubmittedUnit = {
   group?: UnitGroup
   warlord?: boolean
   warlordEligible?: boolean
+  /** Whether it was a Legends or Crucible copy as pricing read it, record first, or null for a matched-play one; absent on a list frozen before. */
+  nonMatchedPlay?: NonMatchedPlayKind | null
   wargear?: { name: string; count: number }[]
   enhancements?: string[]
   upgrades?: string[]

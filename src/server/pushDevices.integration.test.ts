@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { importAuthSqlite } from '../../scripts/nodeAuthSqlite'
 import { eq } from 'drizzle-orm'
 import { user } from '../db/authSchema'
+import { freshDatabase } from '../db/testDatabase'
 import { SIGN_IN_REQUIRED } from '../core/session'
-import { createSqliteAuth } from './sqliteAuth'
-import { localAuthDatabase } from './localAuthDatabase'
+import { createAuth } from './auth'
 
 const { instance } = vi.hoisted(() => {
   const current: { current: unknown } = { current: null }
@@ -22,9 +18,8 @@ const ORIGIN = 'http://localhost'
 const SERVER_FUNCTION = `${ORIGIN}/_serverFn/registerPushDevice`
 const DEVICE = { token: 'ExponentPushToken[webview-device]', platform: 'ios' as const }
 
-let directory: string
-let local: ReturnType<typeof localAuthDatabase>
-let auth: ReturnType<typeof createSqliteAuth>
+let local: Awaited<ReturnType<typeof freshDatabase>>
+let auth: ReturnType<typeof createAuth>
 let cookie: string
 let administrator: Headers
 let devices: Map<string, string>
@@ -44,54 +39,47 @@ function webViewHeaders(origin: string | null, sessionCookie = cookie) {
   return headers
 }
 
-beforeAll(async () => {
-  directory = await mkdtemp(path.join(tmpdir(), 'praetorium-push-devices-'))
-  const file = path.join(directory, 'auth.sqlite')
-  await importAuthSqlite(path.resolve('drizzle-auth/0000_curly_gambit.sql'), file)
-  local = localAuthDatabase(file)
-  auth = createSqliteAuth(local.database, 'praetorium-push-device-test-secret', {
-    environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off', SPACETIME_AUDIENCE: 'praetorium-push-device-test' },
-    deleteUserData: async () => {},
-    revokeSessionAccess: async () => {},
-    storeSocialAvatar: async () => null,
-    updateProfile: async (data) => ({ ok: true, data }),
+describe.skipIf(!process.env.DATABASE_URL)('push device registration from the WebView', () => {
+  beforeAll(async () => {
+    local = await freshDatabase()
+    auth = createAuth(local.database, 'praetorium-push-device-test-secret', {
+      environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
+      deleteUserData: async () => {},
+      storeSocialAvatar: async () => null,
+      updateProfile: async (data) => ({ ok: true, data }),
+    })
+    const credentials = { email: `admin-${randomUUID()}@example.com`, password: 'password1234' }
+    const admin = await auth.api.signUpEmail({ body: { ...credentials, name: 'Admin' } })
+    await local.database.update(user).set({ role: 'admin' }).where(eq(user.id, admin.user.id))
+    administrator = (await auth.api.signInEmail({ body: credentials, returnHeaders: true })).headers
   })
-  const credentials = { email: `admin-${randomUUID()}@example.com`, password: 'password1234' }
-  const admin = await auth.api.signUpEmail({ body: { ...credentials, name: 'Admin' } })
-  await local.database.update(user).set({ role: 'admin' }).where(eq(user.id, admin.user.id))
-  administrator = (await auth.api.signInEmail({ body: credentials, returnHeaders: true })).headers
-})
 
-afterAll(async () => {
-  local?.client.close()
-  if (directory) await rm(directory, { recursive: true, force: true })
-})
+  afterAll(() => local?.close())
 
-beforeEach(async () => {
-  devices = new Map()
-  instance.current = {
-    auth,
-    service: {
-      preferencesService: {
-        registerPushDevice: async (userId: string, device: typeof DEVICE) => {
-          devices.set(device.token, userId)
+  beforeEach(async () => {
+    devices = new Map()
+    instance.current = {
+      auth,
+      service: {
+        preferencesService: {
+          registerPushDevice: async (userId: string, device: typeof DEVICE) => {
+            devices.set(device.token, userId)
+          },
         },
       },
-    },
-    repository: {
-      unregisterPushToken: async (userId: string, token: string) => {
-        if (devices.get(token) === userId) devices.delete(token)
+      repository: {
+        unregisterPushToken: async (userId: string, token: string) => {
+          if (devices.get(token) === userId) devices.delete(token)
+        },
       },
-    },
-  }
-  const signedUp = await auth.api.signUpEmail({
-    body: { email: `native-${randomUUID()}@example.com`, password: 'password1234', name: 'Native' },
-    returnHeaders: true,
+    }
+    const signedUp = await auth.api.signUpEmail({
+      body: { email: `native-${randomUUID()}@example.com`, password: 'password1234', name: 'Native' },
+      returnHeaders: true,
+    })
+    cookie = cookieOf(signedUp.headers)
   })
-  cookie = cookieOf(signedUp.headers)
-})
 
-describe('push device registration from the WebView', () => {
   it('registers the device for the signed-in account', async () => {
     await registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }), DEVICE)
     expect([...devices.keys()]).toEqual([DEVICE.token])
