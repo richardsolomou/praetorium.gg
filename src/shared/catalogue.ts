@@ -958,7 +958,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const displayedValues = weapon
       ? withShownWeaponChanges(
           addGrantedWeaponAbilities(characteristicValues, profileType, grantedWeaponAbilities),
-          { type: profileType, names: [profile.name, ...(equipmentName ? [equipmentName] : [])], carriers: carriedBy.get(profile.id) },
+          {
+            type: profileType,
+            names: [profile.name, ...(equipmentName ? [equipmentName] : [])],
+            // A weapon no model carries yet, as one an option offers, is any model's that could take it.
+            carriers: carriedBy.get(profile.id) ?? new Set(unitLineNames),
+          },
           shownChanges,
         )
       : characteristicValues
@@ -1795,6 +1800,9 @@ type ShownChanges = {
   weapons: readonly WeaponChange[]
   stats: readonly StatChange[]
   bearers: readonly string[] | null
+  /** The models only some of which bear what brings it, whose bearers a line of their own prints, and that piece's name. */
+  someBearers: readonly string[]
+  piece: string
   /** Whether a model, by name, answers a change's model keywords. */
   answers: (model: string, change: Pick<WeaponChange, 'modelKeywords' | 'excludedModelKeywords'>) => boolean
 }
@@ -1857,13 +1865,10 @@ function vsShownChanges(
       (change) => change.scope === 'own' && holds(change) && fielded(change) && !(carried && printed(change, facts?.characteristics ?? [])),
     )
     if (!weapons.length && !stats.length) return []
-    const bearers = carried
-      ? holding
-          .bearers(ability)
-          .filter((group) => group.bearers === group.models)
-          .map((group) => group.model)
-      : lone
-    return [{ source: name, ability, weapons, stats, bearers, answers }]
+    const groups = carried ? holding.bearers(ability) : []
+    const bearers = carried ? groups.filter((group) => group.bearers === group.models).map((group) => group.model) : lone
+    const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
+    return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
   const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
   const detachments = definitionsInSelections(
@@ -1881,7 +1886,9 @@ function vsShownChanges(
     const stats = (facts?.statChanges ?? []).filter(
       (change) => change.scope === 'army' && !change.option && reaches(change.units) && fielded(change),
     )
-    return weapons.length || stats.length ? [{ source: name, ability: id, weapons, stats, bearers: lone, answers }] : []
+    return weapons.length || stats.length
+      ? [{ source: name, ability: id, weapons, stats, bearers: lone, someBearers: [], piece: name, answers }]
+      : []
   })
   return [...held, ...army]
 }
@@ -1891,29 +1898,29 @@ function vsShownChanges(
  * their keywords or as its bearers, lands on the lines of those models alone.
  */
 function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly string[]): GrantedCharacteristics[] {
-  return shown.flatMap(({ source, ability, stats, bearers, answers }) =>
-    stats.map((change) => {
+  return shown.flatMap(({ source, ability, stats, bearers, someBearers, piece, answers }) => {
+    // The changes a rule makes on the same models are one grant, so a bearer's line of its own prints all of them.
+    const grants = new Map<string, GrantedCharacteristics>()
+    for (const change of stats) {
       const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)
       const bearing = (line: string) =>
         answers(line, change) && (!change.bearerOnly || bearers === null || bearers.some((bearer) => sameModel(bearer, line)))
-      return {
-        source,
-        changes: [
-          {
-            kind: change.kind,
-            ...(change.add !== undefined ? { add: change.add } : {}),
-            ...(change.set !== undefined ? { set: change.set } : {}),
-            ...(limited ? { bearerOnly: true as const } : {}),
-          },
-        ],
-        bearers: limited ? lines.filter(bearing) : [],
-        someBearers: [],
-        ability,
-        piece: source,
-        displacedBy: [],
+      const on = limited ? lines.filter(bearing) : []
+      // A bearer's change some of a line's models take prints on a line of their own (`bearerLinesOf`).
+      const some = change.bearerOnly ? someBearers : []
+      const made = {
+        kind: change.kind,
+        ...(change.add !== undefined ? { add: change.add } : {}),
+        ...(change.set !== undefined ? { set: change.set } : {}),
+        ...(limited ? { bearerOnly: true as const } : {}),
       }
-    }),
-  )
+      const key = JSON.stringify([limited, on, some])
+      const grant = grants.get(key)
+      if (grant) grants.set(key, { ...grant, changes: [...grant.changes, made] })
+      else grants.set(key, { source, changes: [made], bearers: on, someBearers: some, ability, piece, displacedBy: [] })
+    }
+    return [...grants.values()]
+  })
 }
 
 /** A weapon profile's name as a rule names the weapon: without the mode a profile of several prints after it. */
@@ -1926,12 +1933,12 @@ const weaponNameKey = (name: string) =>
 
 /**
  * A weapon profile's values with the changes `vsShownChanges` finds made: those for its type, its weapon and the
- * abilities it has, on a weapon every model carrying it takes them for, by their keywords and as bearers. A weapon no
- * model carries takes only a change for every model.
+ * abilities it has, on a weapon every model carrying it takes them for, by their keywords and as bearers; `carriers`
+ * names the models that could take a weapon none carries.
  */
 function withShownWeaponChanges(
   values: Datasheet['profiles'][number]['values'],
-  weapon: { type: string; names: readonly string[]; carriers: ReadonlySet<string> | undefined },
+  weapon: { type: string; names: readonly string[]; carriers: ReadonlySet<string> },
   shown: readonly ShownChanges[],
 ) {
   let current = values
@@ -1950,7 +1957,7 @@ function withShownWeaponChanges(
     const takes = (model: string) =>
       rule.answers(model, change) &&
       (!change.bearerOnly || rule.bearers === null || rule.bearers.some((bearer) => sameModel(bearer, model)))
-    if (limited && !(weapon.carriers?.size && [...weapon.carriers].every(takes))) continue
+    if (limited && !(weapon.carriers.size && [...weapon.carriers].every(takes))) continue
     const { keyword, characteristic } = change
     if (keyword && !weaponKeywords().has(keyword.toLowerCase()))
       current = addGrantedWeaponAbilities(current, weapon.type, [{ keyword, source: rule.source, profileTypes: [weapon.type] }])
