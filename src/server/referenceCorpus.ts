@@ -2,6 +2,7 @@ import { stratagemWindowsLabel } from '../core/reminders'
 import { costConditions } from '../core/datasheet'
 import { hash } from 'node:crypto'
 import { currentMissionId } from '../core/legacyIds'
+import { currentRulePage } from '../core/legacyRuleIds'
 import { awardsOnce } from '../core/scoring'
 import { hasTextTokens, textPointersIn, type TextLocations } from '../core/sourceText'
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
@@ -49,10 +50,23 @@ export type ReferenceSources = {
   summaries?: VsDataSummaries | null
 }
 
-/** A reference document by its id, or by the id it had when it named a mission, deployment or layout by its Game Datacards ID. */
+/**
+ * A reference document by its id, or by the id it had when it named a mission, deployment or layout by its Game Datacards
+ * ID, or a rule's document by the Game Datacards id that document had, so every surface answers an old id alike.
+ */
 export function referenceDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
   const at = id.lastIndexOf(':')
-  return corpus.byId.get(id) ?? corpus.byId.get(`${id.slice(0, at + 1)}${currentMissionId(id.slice(at + 1))}`)
+  return (
+    corpus.byId.get(id) ?? corpus.byId.get(`${id.slice(0, at + 1)}${currentMissionId(id.slice(at + 1))}`) ?? formerRuleDocument(corpus, id)
+  )
+}
+
+/** A `rule:` id naming its document by the Game Datacards id it had (`rule-pages.json`), by the document's slug now. */
+function formerRuleDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
+  const [kind, document, ...anchor] = id.split(':')
+  if (kind !== 'rule' || !document || !anchor.length) return undefined
+  const slug = currentRulePage(document).split('/')[0]!
+  return slug === document ? undefined : corpus.byId.get(`rule:${slug}:${anchor.join(':')}`)
 }
 
 export type ReferenceCorpus = {
@@ -829,6 +843,13 @@ function ruleDocument(
   }
 }
 
+/** What a summary was checked against, for an agent reading Markdown: the official source, or that it has none yet. */
+function summaryProvenance({ source, provisional }: NonNullable<ReferenceSection['ruleSummary']>) {
+  if (provisional) return 'Provisional: VS Data has not checked this summary against an official source yet.'
+  if (!source) return null
+  return `Checked against: ${source.title}${source.page ? `, page ${source.page}` : ''}${source.url ? ` (${source.url})` : ''}`
+}
+
 export function referenceDocumentMarkdown(document: ReferenceDocument): string {
   const context = [document.faction, document.kind].filter(Boolean).join(' · ')
   const sections = document.sections
@@ -837,6 +858,7 @@ export function referenceDocumentMarkdown(document: ReferenceDocument): string {
       const body = [
         entry.text,
         entry.ruleSummary ? `Summary in Praetorium’s own words:\n\n${entry.ruleSummary.text}` : null,
+        entry.ruleSummary ? summaryProvenance(entry.ruleSummary) : null,
         upstream.length ? `Rules text upstream:\n${upstream.join('\n')}` : null,
       ]
       return `## ${entry.title}\n\n${body.filter(Boolean).join('\n\n')}`

@@ -41,9 +41,28 @@ export const ruleSummarySchema = z
     target: z.string().optional(),
     effect: z.string().optional(),
     restrictions: z.string().optional(),
+    source: z
+      .object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
+      .optional()
+      .describe('The official source the summary was checked against: its title, and its page and address where it has them.'),
+    citations: z
+      .array(
+        z.object({
+          type: z.string(),
+          title: z.string(),
+          url: z.string().optional(),
+          page: z.string().optional(),
+          appVersion: z.string().optional(),
+          dataBuild: z.number().optional(),
+          releaseDate: z.string().optional(),
+        }),
+      )
+      .optional()
+      .describe('The official publications the summary cites: the app, by its version and data build, or a publisher’s document.'),
+    provisional: z.literal(true).optional().describe('Present where VS Data has not checked the summary against an official source yet.'),
   })
   .describe(
-    'Praetorium’s own wording of the rule, in Markdown: a summary written for Praetorium, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart.',
+    'Praetorium’s own wording of the rule, in Markdown: a summary written for Praetorium, not the official text. A Stratagem’s summary written in parts also gives its when, target, effect and restrictions apart. Credit it by its source and citations.',
   )
 
 export const referenceSectionSchema = z.object({
