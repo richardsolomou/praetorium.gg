@@ -66,6 +66,8 @@ export const rosterCards = (
           upgrades: unit.upgrades ?? [],
         },
         unavailable: false as const,
+        // A fielded list is not checked again, so none of its cards says its army may not take it.
+        refused: false,
       }))
     : unitsByPick(units, picks.length).flatMap((unit, index): (PricedCard | UnavailableCard)[] => {
         const pick = picks[index]!
