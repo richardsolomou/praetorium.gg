@@ -95,13 +95,8 @@ export function useBattleDetail() {
   return (battle: Battle) =>
     [
       ...(battle.status === 'playing' ? [`Live · Round ${battle.round}`] : battle.status === 'setup' ? [battleStage('setup').name] : []),
-      ...(battle.settings.manual
-        ? []
-        : battle.mission
-          ? [battle.mission.name]
-          : battle.settings.limit
-            ? [pointsLabel(battle.settings.limit)]
-            : []),
+      // The battle size, not a mission: each side plays its own primary.
+      ...(!battle.settings.manual && battle.settings.limit ? [pointsLabel(battle.settings.limit)] : []),
       date(battle.lastActivity),
     ].join(' · ')
 }

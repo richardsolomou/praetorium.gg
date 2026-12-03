@@ -10,6 +10,7 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SOURCE } from '../../projectLinks'
 import { AppBand } from './HomeApps'
 import { nameColour } from '../../playerName'
+import { pointsLabel } from '../../../core/battle'
 
 /**
  * The one full-bleed moment on the page, for somebody who has never been here.
@@ -101,7 +102,11 @@ function HeroBattle({ battle }: { battle: Battle }) {
           <Eye className="size-3.5" aria-hidden /> {stage.name}
         </span>
         <span className="truncate text-xs text-faint">
-          {battle.status === 'playing' ? `Round ${battle.round} · ${battle.phase} phase` : (battle.mission?.name ?? 'Casual battle')}
+          {battle.status === 'playing'
+            ? `Round ${battle.round} · ${battle.phase} phase`
+            : battle.settings.limit
+              ? pointsLabel(battle.settings.limit)
+              : 'Casual battle'}
         </span>
       </span>
       <HeroSide sideSummary={ours} score={a} side="a" />

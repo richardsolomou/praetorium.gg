@@ -85,12 +85,13 @@ export function BattleShelf({
           const stage = viewerStage(battle, viewerId)
           const battlefield = deploymentName(battle.deploymentId, deployments)
           // A row says only where the game is: the round and phase while it is played, otherwise what was played.
+          // Never the mission: each side plays its own primary, so one name would speak for one player only.
           const detail =
             battle.status === 'playing'
               ? `Round ${battle.round} · ${battle.phase.charAt(0).toUpperCase()}${battle.phase.slice(1)}`
               : [
                   ...(label ? [label(battle)] : []),
-                  ...(battle.settings.manual ? ['Manual tracking'] : battle.mission ? [battle.mission.name] : []),
+                  ...(battle.settings.manual ? ['Manual tracking'] : battle.settings.limit ? [pointsLabel(battle.settings.limit)] : []),
                   ...[battleEnding(battle.result?.reason)].filter((ending) => ending !== undefined),
                 ].join(' · ')
           const colours = battleColours(
@@ -132,7 +133,7 @@ export function BattleShelf({
                     idle={idle}
                     setting={[
                       ...(label ? [label(battle)] : []),
-                      ...(battle.settings.limit && battle.mission && !battle.settings.manual ? [pointsLabel(battle.settings.limit)] : []),
+                      ...(battle.settings.limit ? [pointsLabel(battle.settings.limit)] : []),
                       ...(battle.settings.manual ? ['Manual tracking'] : []),
                       ...(battlefield ? [battlefield] : []),
                       ...[battleEnding(battle.result?.reason)].filter((ending) => ending !== undefined),
@@ -247,15 +248,13 @@ function Plate({
   reserveMenu: boolean
 }) {
   const [left, right] = sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : [sides[0], sides[1]]
-  const headline =
-    !battle.settings.manual && battle.mission ? battle.mission.name : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
   const playing = battle.status === 'playing'
   return (
     <Link to="/battles/$token" params={{ token: battle.token }} className="@container block min-w-0">
       <span className="grid min-w-0 grid-cols-2 items-center gap-x-4 gap-y-4 px-5 py-5 @2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @2xl:gap-x-8 @2xl:px-8 @2xl:py-6">
         <span className="col-span-2 flex min-w-0 flex-col items-center gap-1.5 text-center @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">
           <span data-battle-status={battle.status} className={`eyebrow max-w-full truncate ${playing ? '' : 'text-discarded'}`}>
-            {[viewerStage(battle, viewerId).name, headline].filter(Boolean).join(' · ')}
+            {viewerStage(battle, viewerId).name}
           </span>
           <span className="figure text-6xl leading-none whitespace-nowrap @2xl:text-[5.5rem]">
             {battle.status === 'setup' ? (

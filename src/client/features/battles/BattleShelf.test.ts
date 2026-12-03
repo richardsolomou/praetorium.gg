@@ -50,8 +50,7 @@ function render(overrides: Partial<Battle> = {}, loaded = true, lead = false) {
 }
 
 // The lead plate carries the game's full setting; a row keeps to where the game is.
-const mission = { name: 'Take and Hold' } as Battle['mission']
-const plate = (overrides: Partial<Battle> = {}, loaded = true) => render({ mission, ...overrides }, loaded, true)
+const plate = (overrides: Partial<Battle> = {}, loaded = true) => render(overrides, loaded, true)
 
 describe('lead plate battlefield label', () => {
   it('shows the published name for a UUID', () => {
