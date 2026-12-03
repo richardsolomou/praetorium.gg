@@ -5,8 +5,13 @@ import { gzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
 import { savedLists } from './vsDataRosterParity'
 
-it('reads a copied roster saved before a retained rules cutoff on that rules version', async () => {
-  const savedAt = { $u64: String(1792067002000 - 1) }
+const beforeCutoff = 1792067002000 - 1
+
+it.each([
+  ['a u64 column', { $u64: String(beforeCutoff) }],
+  ['a number', beforeCutoff],
+  ['a decimal string', String(beforeCutoff)],
+])('reads a roster dated by %s before a retained rules cutoff on that rules version', async (_, savedAt) => {
   const roster = {
     id: 'roster',
     catalogueId: '1f19-6509-d906-ca10',
