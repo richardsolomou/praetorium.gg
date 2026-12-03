@@ -38,8 +38,7 @@ const detachmentsOffered = (catalogueId: string) =>
     .catalogueFor(catalogueId)
     ?.detachments.get(catalogueId)
     ?.options.map((option) => option.id) ?? []
-const retired = (catalogueId: string) =>
-  Boolean(catalogueEditionId(catalogueId)) && editions.catalogueFor(catalogueId)?.edition?.status !== 'preview'
+const retired = (catalogueId: string) => editions.catalogueFor(catalogueId)?.edition?.status === 'retired'
 
 const counts = new Map<string, number>()
 const count = (label: string, by = 1) => counts.set(label, (counts.get(label) ?? 0) + by)

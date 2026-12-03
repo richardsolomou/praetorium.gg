@@ -4,6 +4,7 @@ import { catalogueEditionId } from '../../src/core/catalogueEdition'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
 import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../../src/core/roster'
+import type { RosterConversionRecord } from '../../src/core/rosterConversions'
 import { picksAfterSetupChange } from '../../src/core/rosterSetup'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
@@ -12,21 +13,6 @@ type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
 type PricedUnit = Price['units'][number]
 
 export type StoredList = Parameters<typeof savedRosterPriceInput>[0]
-
-/** What the converted list's notice names: every unit, Enhancement and Detachment the player has to choose again. */
-export type ConversionRecord = {
-  pointsBefore: number
-  pointsAfter: number
-  dispositionBefore: string | null
-  dispositionAfter: string | null
-  repick: {
-    /** A unit the converted list cannot field has no card to open, so only its name is kept. */
-    units: { name: string }[]
-    enhancements: { pick: number; name: string }[]
-    detachments: { id: string; name: string }[]
-    warlord: { pick: number; name: string } | null
-  }
-}
 
 /** A stored Enhancement option, by rules version and option ID, to the VS Data Enhancement it is. */
 const vsEnhancementOf = new Map(
@@ -44,12 +30,14 @@ for (const [id, vsId] of vsDetachmentIds)
 
 /**
  * A stored Detachment on a retired rules version, read as the one the current book offers that is the same VS Data
- * Detachment; one the map cannot place keeps its stored ID, for pricing to report.
+ * Detachment; one the map cannot place keeps its stored ID, for pricing to report. The map keys a retired ID under its own
+ * rules version, another retired one, or bare, so all of them count when its own version has none.
  */
 function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
-  const vsId = vsDetachmentIds.find(([key]) => key === `${edition}~${id}`)?.[1]
-  const current = (vsId ? (currentDetachmentsOf.get(vsId) ?? []) : []).filter((key) => offered.has(key))
-  return current.length === 1 ? current[0]! : id
+  const own = vsDetachmentIds.find(([key]) => key === `${edition}~${id}`)?.[1]
+  const vsIds = own ? [own] : vsDetachmentIds.flatMap(([key, vsId]) => (key === id || key.endsWith(`~${id}`) ? [vsId] : []))
+  const current = new Set(vsIds.flatMap((vsId) => currentDetachmentsOf.get(vsId) ?? []).filter((key) => offered.has(key)))
+  return current.size === 1 ? [...current][0]! : id
 }
 
 /**
@@ -92,10 +80,13 @@ function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
 
-/** The stored Warlord, set on the current rules' own Warlord toggle when its key changed; the stored key stays. */
-function withWarlord(pick: RosterPick, unit: PricedUnit | undefined): RosterPick {
+/** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
+function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {
+  const stored = before?.toggles.find((candidate) => candidate.name === 'Warlord' && candidate.selected)
   const toggle = unit?.toggles.find((candidate) => candidate.name === 'Warlord')
-  return !toggle || toggle.selected ? pick : { ...pick, toggles: { ...pick.toggles, [toggle.key]: 1 } }
+  if (!stored || !toggle || toggle.key === stored.key) return pick
+  const { [stored.key]: _stored, ...toggles } = pick.toggles ?? {}
+  return { ...pick, toggles: { ...toggles, [toggle.key]: 1 } }
 }
 
 /**
@@ -127,7 +118,7 @@ export function convertRetiredList<T extends StoredList>(
   const bridged = moved.map((pick, index) => {
     const unit = firstPrice.units.find((candidate) => candidate.key === index)
     const kept = bridgedEnhancements(pick, edition, unit)
-    return index === warlordKey ? withWarlord(kept, unit) : kept
+    return index === warlordKey ? withWarlord(kept, beforeUnits[index], unit) : kept
   })
   const bridgedPrice = price({ ...first, picks: bridged })!
   const unavailable = unavailablePicks(bridgedPrice, bridged)
@@ -145,7 +136,7 @@ export function convertRetiredList<T extends StoredList>(
   })
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
-  const record: ConversionRecord = {
+  const record: RosterConversionRecord = {
     pointsBefore: before.points,
     pointsAfter: final.points,
     dispositionBefore: stored.disposition,
