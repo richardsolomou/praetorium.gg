@@ -113,6 +113,9 @@ export function compareRosterAudits(current: readonly AuditIdentity[], previous?
 
 export const MAX_ROSTER_SNAPSHOT_BYTES = 64 * 1024 * 1024
 
+/** A u64 column as a local production copy writes it, `{ $u64: "…" }`, or as a number or decimal string. */
+export const u64 = (field: unknown) => Number(typeof field === 'object' && field !== null ? (field as { $u64: string }).$u64 : field)
+
 /** A saved roster as it reads once the deploy's product data migration has rewritten its stored row. */
 export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][number]) {
   const row = migrateStoredRoster({

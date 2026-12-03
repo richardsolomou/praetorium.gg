@@ -85,7 +85,7 @@ export const sqlIn =
   (directory: string) =>
   async <T extends Record<string, unknown> = Record<string, unknown>>(parts: TemplateStringsArray, ...values: Value[]): Promise<T[]> => {
     const rows = [...(await (await stackDatabase(directory)).$client<T[]>(parts, ...values))]
-    if (!/^\s*SELECT\b/i.test(parts[0]!)) await (await stackCache(directory)).invalidate(SHARED_SCOPES)
+    if (!/^\s*SELECT\b/i.test(parts[0])) await (await stackCache(directory)).invalidate(SHARED_SCOPES)
     return rows
   }
 

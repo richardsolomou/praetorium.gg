@@ -65,7 +65,7 @@ export class ProductClient {
     }
     const run = () => withServerSpan(`product.${name}`, () => callProduct(this.database, this.publish, name, arguments_))
     const scopes = this.cache && SHARED_READS[name]?.(arguments_)
-    return scopes ? this.cache!.read(`${name}:${JSON.stringify(arguments_)}`, scopes, SHARED_ANSWER_SECONDS, run) : run()
+    return scopes ? this.cache.read(`${name}:${JSON.stringify(arguments_)}`, scopes, SHARED_ANSWER_SECONDS, run) : run()
   }
 }
 
