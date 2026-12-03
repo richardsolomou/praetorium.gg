@@ -6,14 +6,14 @@ import { keywordName } from '../core/text'
 
 /**
  * The stored Detachments a list buys: on the current rules version only those its book offers, so one the offer leaves
- * out, as a Titan army holding a Chaos Daemons Detachment, stays stored for the player to remove, as one the catalogue no
- * longer has does. An earlier rules version keeps the catalogue's, so a list read there prices as it was built.
+ * out, as a Titan army holding a Chaos Daemons Detachment, or one of another book entirely, stays stored for the player
+ * to remove, as one the catalogue no longer has does. An earlier rules version keeps the catalogue's, so a list read
+ * there prices as it was built.
  */
 export function boughtDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   if (!loaded.vs) return detachmentIds
-  const options = new Set((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => option.id))
   const offered = offeredDetachmentIds(loaded, catalogueId)
-  const bought = detachmentIds.filter((id) => offered.has(id) || !options.has(id))
+  const bought = detachmentIds.filter((id) => offered.has(id))
   return bought.length === detachmentIds.length ? detachmentIds : bought
 }
 

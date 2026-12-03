@@ -19,8 +19,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  // A Titan army takes no Detachment, so it buys none it holds, and a VS Data pick names its Enhancement itself.
-  it('pays for no Enhancement of it on a VS Data pick, which resets without it', { timeout: 60_000 }, () => {
+  // A Titan army takes no Detachment, so it buys none it holds, and a VS Data pick names its Enhancement itself, even one a
+  // copy or conversion stamped with the rules version it came from.
+  it('pays for no Enhancement of it on a VS Data pick, stamped or not, which resets without it', { timeout: 60_000 }, () => {
     const titans = book('Chaos - Titanicus Traitoris')
     const bloodLegion = loaded.detachments.get(titans)!.options.find((option) => option.name === 'Blood Legion')!.id
     const reaver = pickerUnitsFor(loaded, rules, titans, '').find((unit) => unit.name === 'Reaver Titan')!.id
@@ -35,10 +36,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     }
     const without = calculateRosterPrice({ ...list, detachmentIds: [], units: [{ entryId: reaver, vs }] }, loaded, rules)!
     const price = calculateRosterPrice(list, loaded, rules)!
-    expect([price.points, price.units[0]?.enhancements, unavailablePriceSelections(list, loaded)]).toEqual([
+    const stamped = calculateRosterPrice(
+      { ...list, units: [{ entryId: reaver, rulesVersion: 'current-rosters', vs: held }] },
+      loaded,
+      rules,
+    )!
+    expect([price.points, price.units[0]?.enhancements, unavailablePriceSelections(list, loaded), stamped.points]).toEqual([
       without.points,
       [],
       [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }],
+      without.points,
     ])
   })
 })

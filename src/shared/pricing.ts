@@ -97,6 +97,7 @@ import {
   vsDataPlaces,
   vsDataWithoutDetachments,
   vsPickErrors,
+  vsRosterDefinitions,
   vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
@@ -655,9 +656,18 @@ function boughtList(loaded: LoadedCatalogue, list: PriceInput): PriceInput {
       .flatMap((id) => loaded.vsRoster?.detachments[id] ?? []),
   )
   const definitions = vsDefinitionsOf(loaded)
+  // A pick a copy or conversion stamped with its source rules version is built in the current release first, so it is
+  // read there first too, then in its own; under a Detachment the list doesn't buy no pick takes the Enhancement.
+  const detachmentOf = (rulesVersion: string | undefined, enhancement: string) => {
+    const there = rulesVersion ? loaded.vsRosterIn?.(rulesVersion) : null
+    return (
+      definitions?.get('enhancement', enhancement)?.data.detachment ??
+      (there ? vsRosterDefinitions(there).get('enhancement', enhancement)?.data.detachment : undefined)
+    )
+  }
   const units = list.units.map((pick) => {
-    const enhancement = !pick.rulesVersion && pick.vs?.enhancement
-    if (!enhancement || !unbought.has(definitions?.get('enhancement', enhancement)?.data.detachment ?? '')) return pick
+    const enhancement = pick.vs?.enhancement
+    if (!enhancement || !unbought.has(detachmentOf(pick.rulesVersion, enhancement) ?? '')) return pick
     const { enhancement: _dropped, ...vs } = pick.vs!
     return { ...pick, vs }
   })
@@ -941,8 +951,11 @@ function calculateRoster(
     ? 'This roster uses a replaced faction catalogue. Choose a current faction and detachment.'
     : chosen.length !== stored.detachmentIds.length
       ? withoutDetachments
-        ? // A Titan army takes none, so there is no current one to choose; the setup dialog says it in these words.
-          `This roster has ${stored.detachmentIds.length - chosen.length === 1 ? 'a detachment' : 'detachments'}, which this army cannot take.`
+        ? // A Titan army takes none, so there is no current one to choose; the setup dialog says it in these words, where
+          // VS Data's checker, which reads the list as stored, doesn't already say it takes no Detachment.
+          vsDataPlaces(loaded.vsRoster, stored)
+          ? null
+          : `This roster has ${stored.detachmentIds.length - chosen.length === 1 ? 'a detachment' : 'detachments'}, which this army cannot take.`
         : 'This roster has a detachment that is no longer available. Choose a current detachment.'
       : detachmentPointsError(purchased, budget, data.waivedRules)
 
@@ -1028,7 +1041,12 @@ function calculateRoster(
     vs: unit.vs && !unit.vs.rulesVersion ? unit.vs.unit : undefined,
     points: unitPoints.get(unit.key) ?? 0,
   }))
-  const vsChecked = vsDataCheck(loaded.vsRoster, { ...data, detachmentIds: stored.detachmentIds }, checkedUnits)
+  // Legality reads the list as stored, so a Detachment it holds but doesn't buy, borrowed or not, is refused.
+  const vsChecked = vsDataCheck(
+    loaded.vsRoster,
+    { ...data, detachmentIds: stored.detachmentIds, borrowedDetachmentId: stored.borrowedDetachmentId ?? null },
+    checkedUnits,
+  )
   const vsData = vsChecked?.errors ?? null
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
   // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, both
