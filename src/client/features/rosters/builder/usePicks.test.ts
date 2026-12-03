@@ -433,6 +433,10 @@ it('names the unit that unlocks a datasheet the roster cannot take yet', () => {
   )
 })
 
+it('explains a copy of a unit the roster’s army no longer offers', () => {
+  expect(unitLimitMessage('stranger', 1, new Map([['squad', 3]]))).toBe('This roster’s army does not include that unit.')
+})
+
 describe('unit nicknames and notes', () => {
   function annotated(run: (edit: Edit) => void) {
     const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium', nickname: 'Alpha', note: 'Hold home.' }], {

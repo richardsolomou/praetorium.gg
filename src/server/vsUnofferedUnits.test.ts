@@ -1,11 +1,14 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { listedDatasheets } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
 import type { PriceInput } from '../contracts/schemas'
+import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { points, shelfOf } from './catalogue.fixtures'
+import type { ReferenceCorpus } from './referenceCorpus'
+import { ruleSummaryFinder } from './referenceSummaries'
 
 // Real IDs, since the rules version's list of units no list may take is the shipped one.
 const SKYCLAWS = 'space-wolves.skyclaws'
@@ -81,4 +84,46 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
 // The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.
 it('still counts a saved pick of such a datasheet towards the list’s points', () => {
   expect(calculateRosterPrice(saved, loaded, rules)?.points).toBe(80)
+})
+
+it('offers a list no copy of such a datasheet to add', () => {
+  const limits = calculateRosterPrice({ ...saved, units: [], includeUnitLimits: true }, loaded, rules)?.unitLimits?.map(({ id }) => id)
+  expect(limits).toContain('grenadiers')
+  expect(limits).not.toContain('skyclaws')
+})
+
+it('tells a list holding such a datasheet only that it is no longer available', () => {
+  const errors = calculateRosterPrice({ ...saved, units: [{ entryId: 'skyclaws', models: 60 }] }, loaded, rules)?.errors
+  expect(errors?.filter((error) => error.entryId === 'skyclaws').map((error) => error.message)).toEqual([
+    'this saved datasheet is no longer available; choose a current unit',
+  ])
+})
+
+const sheet = (id: string, name: string) => ({
+  id,
+  slug: id,
+  name,
+  catalogueId: 'cat',
+  faction: 'Space Wolves',
+  referenceRoute: { catalogueId: 'space-wolves', slug: id },
+})
+const corpus = {
+  catalogue: {
+    datasheets: [sheet('skyclaws', 'Skyclaws [Legends]'), sheet('grenadiers', 'Death Korps Grenadier Squad [Legends]')],
+    detachments: [],
+    ruleDocuments: [],
+  } as unknown as CanonicalCatalogue,
+  documents: [],
+  byId: new Map(),
+  revision: 'snapshot',
+  summaries: ruleSummaryFinder(null),
+} as unknown as ReferenceCorpus
+vi.mock('./referenceApi', () => ({ activeReferenceCorpus: async () => corpus, currentFactionIds: async () => new Set(['cat']) }))
+vi.mock('./app', () => ({ app: () => ({ catalogueFor: async () => loaded, rulesFor: async () => rules }) }))
+vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
+
+it('refuses an assistant the options of such a datasheet, as list_units leaves it out', async () => {
+  const { unitOptionsFor } = await import('./rosterTools')
+  const result = await unitOptionsFor({ faction: 'cat', units: [{ unit: 'skyclaws' }], battleSize: 2_000 })
+  expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Skyclaws [Legends] is not offered') }] })
 })
