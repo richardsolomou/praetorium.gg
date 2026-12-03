@@ -48,7 +48,7 @@ const PHASE = String.raw`(Command|Movement|Shooting|Charge|Fight)`
 /** A keyword phrase in capitals, as NECRONS or NECRONS INFANTRY/NECRONS MOUNTED; any other naming is left unread. */
 const KEYWORDS = String.raw`([A-Z][A-Z0-9 '/-]*?)`
 
-const RECOVERS = /\bheals?\b|\bregains?\b.*\blost wounds?\b|\bresurrects?\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
+const RECOVERS = /\bheals?\b|\bregains?\b.*\bwounds?\b|\bresurrects?\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
 
 const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecovery | null }[] = [
   {
@@ -136,7 +136,7 @@ function reach(to: 'selected' | 'aura', keywords: string | undefined, inches: st
 const MOMENTS: RecoveryMoment['phase'][] = ['any', 'command', 'movement', 'shooting', 'charge', 'fight']
 
 export type CombatRecovered = {
-  /** The chance of each number of wounds lost, from the target's full wounds, once recovery resolves. */
+  /** The chance of each number of wounds lost, from the state the target starts in, once recovery resolves. */
   lost: number[]
   meanWounds: number
   meanModels: number
@@ -144,9 +144,12 @@ export type CombatRecovered = {
 
 /**
  * A unit's state once the recovery in `recovery` resolves between two enemy turns, each heal once, from the exact chance of
- * each number of wounds it lost to the first (`CombatResult.damage`, by wounds lost from `target`'s full wounds). Wounds
- * lost follow `target`'s allocation order, so the model a heal restores and the one it returns are the ones attacks reach
- * next. A destroyed unit recovers nothing. A caller applies a once-per-battle heal in one gap alone.
+ * each number of wounds it lost to the first (`CombatResult.damage`, by wounds lost from the state `target` starts in),
+ * so no heal takes it past that state. Wounds lost follow `target`'s allocation order, so the model a heal restores and
+ * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
+ * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
+ * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it. A
+ * caller applies a once-per-battle heal in one gap alone.
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -157,14 +160,16 @@ export function recoverBetweenTurns(
   const heals = recovery
     .filter((effect): effect is CombatHeal => 'heals' in effect)
     .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
-  const full = (at: number) => layout.remaining[at] === target.groups[layout.group[at]!]!.wounds
+  const groupAt = (at: number) => target.groups[layout.group[at]!]!
+  const full = (at: number) => layout.remaining[at] === groupAt(at).wounds
   // How far a heal can take each state: one model regains only the wounds the current model lost, and a unit returns the
-  // models allocation reaches before it one at a time, stopping at a CHARACTER, which never returns.
+  // models allocation reaches before it one at a time. A CHARACTER never returns, and once allocation has reached one
+  // unharmed, every model ahead of it is destroyed and its Bodyguard unit gone.
   const floor = (kind: CombatHeal['heals'], at: number) => {
     if (at >= layout.total) return at
-    if (kind === 'model') return at - target.groups[layout.group[at]!]!.wounds + layout.remaining[at]!
+    if (kind === 'model') return Math.max(0, at - groupAt(at).wounds + layout.remaining[at]!)
     let to = at
-    while (to > 0 && (!full(to) || !target.groups[layout.group[to - 1]!]!.character)) to--
+    while (to > 0 && (!full(to) || !(groupAt(to).character || groupAt(to - 1).character))) to--
     return to
   }
   let state = [...lost]

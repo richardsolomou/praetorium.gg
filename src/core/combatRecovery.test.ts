@@ -43,11 +43,22 @@ describe('recovery between turns', () => {
     expect(recoverBetweenTurns(warriors, lostExactly(4, 10), [unitHeal(1, 3), beam]).meanModels).toBeCloseTo(6 + 32 / 9)
   })
 
-  it('heals a damaged leader before returning a bodyguard with one wound left', () => {
+  it('returns Bodyguard models while one stands, and none once only its Leader is left', () => {
     const led = target(group(3, 3), group(1, 4, true))
-    // The three bodyguards are destroyed and the leader has lost 2 of its 4 wounds: three wounds heal 2, then return one.
-    const recovered = recoverBetweenTurns(led, lostExactly(11, 13), [unitHeal(0, 3, 3)])
-    expect([recovered.meanModels, recovered.meanWounds]).toEqual([2, 5])
+    const healed = (wounds: number) => {
+      const recovered = recoverBetweenTurns(led, lostExactly(wounds, 13), [unitHeal(0, 3, 3)])
+      return [recovered.meanModels, recovered.meanWounds]
+    }
+    // Two bodyguards are destroyed and the third has 1 wound left: it regains 2, then one returns with 1 wound.
+    expect(healed(8)).toEqual([3, 8])
+    // Every bodyguard is destroyed and the Leader, now a unit of its own, regains the 2 wounds it lost and nothing more.
+    expect(healed(11)).toEqual([1, 4])
+  })
+
+  it('heals a unit that started the turn damaged no further than it started', () => {
+    const wounded = { ...target(group(1, 5)), damage: 2 }
+    const step: CombatRecovery = { ...unitHeal(0, 3, 3), heals: 'model' }
+    expect(recoverBetweenTurns(wounded, lostExactly(1, 3), [step]).lost).toEqual([1, 0, 0, 0])
   })
 
   it('returns no model through a heal of one model alone', () => {
