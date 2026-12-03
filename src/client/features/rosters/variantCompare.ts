@@ -8,15 +8,49 @@ import {
   unitsOn,
 } from '../../../core/variantComparison'
 import { extraOf } from '../../../core/rosterDifferences'
+import { renamedVariant } from '../../../core/rosterVariants'
+import type { SummaryPart } from '../../../core/variantSummary'
 import type { UnitGroup } from '../../../core/unitGroups'
 import type { rosterVariantComparison } from '../../functions'
 import { countLabel } from '../../text'
+import type { RosterVariant } from './RosterVariantMenu'
 
 export type Comparison = NonNullable<Awaited<ReturnType<typeof rosterVariantComparison>>>
 export type Member = Comparison['members'][number]
 
 /** What a list is called in its group: the base, or a variant by its place. */
 export const memberLabel = (index: number) => (index ? `Variant ${index + 1}` : 'Base')
+
+/**
+ * A name two lists share also gives each one's place, again until no two read alike, since a list may itself be named like
+ * another's label with its place, so the picker never offers two lists alike.
+ */
+export function distinctLabels(names: readonly string[]) {
+  let labels = [...names]
+  for (let pass = 0; pass < names.length; pass++) {
+    const seen = new Map<string, number>()
+    for (const label of labels) seen.set(label, (seen.get(label) ?? 0) + 1)
+    if (labels.every((label) => seen.get(label) === 1)) break
+    labels = labels.map((label, index) => (seen.get(label)! > 1 ? `${label} (${memberLabel(index)})` : label))
+  }
+  return labels
+}
+
+const labelled = new WeakMap<readonly RosterVariant[], string[]>()
+
+/**
+ * What the editor calls each list of its group: its own name once renamed, or else its place, as the library names its rows.
+ * Each reads every name before it, so a group's names are worked out once and shared by the Variants panel and the picker.
+ */
+export function variantLabels(group: readonly RosterVariant[]) {
+  let labels = labelled.get(group)
+  if (!labels) {
+    const named = group.map((variant, index) => (renamedVariant(group, index) ? variant.name || 'Unnamed roster' : memberLabel(index)))
+    labels = distinctLabels(named)
+    labelled.set(group, labels)
+  }
+  return labels
+}
 
 const wargearText = ({ name, count }: { name: string; count: number }) => (count > 1 ? `${count}x ${name}` : name)
 
@@ -129,23 +163,39 @@ function setupParts(member: Member, base: Member) {
   return member.setup.map((change) => said[change])
 }
 
-export type SummaryPart = { tone: 'added' | 'removed' | 'changed'; text: string }
-
-/** A list's changes from the base in a few words each, in the order its roster reads. */
+/** A list's changes from the base in a few words each, in the order its roster reads, each unit part with how many units. */
 export function summaryOf(comparison: Comparison, member: Member, base: Member): SummaryPart[] {
   const parts: SummaryPart[] = setupParts(member, base).map((text) => ({ tone: 'changed', text }))
   for (const { datasheet, name } of comparison.datasheets) {
     const { units, removed } = compareCell(unitsOn(member.units, datasheet), unitsOn(base.units, datasheet))
     const added = units.filter((marked) => marked.mark === 'added').length
-    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}` })
-    if (removed.length) parts.push({ tone: 'removed', text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}` })
-    for (const marked of units)
-      if (marked.mark === 'changed') {
-        const { models } = marked.change
-        const [first] = changedParts(marked.from, marked.unit, marked.change)
-        const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
-        parts.push({ tone: 'changed', text: `${name} ${text}`.trim() })
-      }
+    if (added) parts.push({ tone: 'added', text: `+ ${name}${added > 1 ? ` ×${added}` : ''}`, units: added, datasheet: name })
+    if (removed.length)
+      parts.push({
+        tone: 'removed',
+        text: `− ${name}${removed.length > 1 ? ` ×${removed.length}` : ''}`,
+        units: removed.length,
+        datasheet: name,
+      })
+    // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line;
+    // each unit's change is still said in full.
+    const changed = units.flatMap((marked) => {
+      if (marked.mark !== 'changed') return []
+      const { models } = marked.change
+      const [first] = changedParts(marked.from, marked.unit, marked.change)
+      const text = models ? `${models.from} → ${models.to} models` : first ? `${first.was || 'none'} → ${first.now || 'none'}` : ''
+      return [`${name} ${text}`.trim()]
+    })
+    if (changed.length > 1)
+      parts.push({
+        tone: 'changed',
+        text: `${name} ×${changed.length}`,
+        said: changed.join(', '),
+        detail: changed.join(', '),
+        units: changed.length,
+        datasheet: name,
+      })
+    else if (changed.length) parts.push({ tone: 'changed', text: changed[0]!, units: 1, datasheet: name })
   }
   return parts
 }

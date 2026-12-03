@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ComparedUnit } from '../../../core/variantComparison'
-import { type Comparison, type Member, rosterMarks, summaryOf } from './variantCompare'
+import { type Comparison, distinctLabels, type Member, rosterMarks, summaryOf } from './variantCompare'
 
 const unit = (position: number, models: number): ComparedUnit => ({
   models,
@@ -37,6 +37,41 @@ describe('what the panel says a list changes from the base', () => {
     const comparison: Comparison = { total: 2, datasheets: [], members: [base, variant] }
     expect(summaryOf(comparison, variant, base)).toEqual([
       { tone: 'changed', text: 'Detachment: + Annihilation Legion, − Hypercrypt Legion (borrowed)' },
+    ])
+  })
+
+  it("names a datasheet's changed squads as one part, saying each change", () => {
+    const member = (id: string, models: number): Member => ({
+      id,
+      points: 2000,
+      budget: 2000,
+      detachments: [],
+      setup: [],
+      units: { ':warriors': [unit(0, models), unit(1, models)] },
+    })
+    const base = member('base', 10)
+    const variant = member('variant', 20)
+    const comparison: Comparison = { total: 2, datasheets, members: [base, variant] }
+    expect(summaryOf(comparison, variant, base)).toEqual([
+      {
+        tone: 'changed',
+        text: 'Necron Warriors ×2',
+        said: 'Necron Warriors 10 → 20 models, Necron Warriors 10 → 20 models',
+        detail: 'Necron Warriors 10 → 20 models, Necron Warriors 10 → 20 models',
+        units: 2,
+        datasheet: 'Necron Warriors',
+      },
+    ])
+  })
+})
+
+describe('what the editor calls each list of a group', () => {
+  it('tells apart lists whose names read alike, even one named like another with its place', () => {
+    expect(distinctLabels(['Base', 'Raid', 'Raid', 'Raid (Variant 2)'])).toEqual([
+      'Base',
+      'Raid (Variant 2) (Variant 2)',
+      'Raid (Variant 3)',
+      'Raid (Variant 2) (Variant 4)',
     ])
   })
 })
