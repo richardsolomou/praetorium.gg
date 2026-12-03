@@ -54,6 +54,7 @@ it('reads a profile the catalogue names apart from VS Data: by article, mode spe
         [`${unit}.axe`]: record('The Axe', {}),
         [`${unit}.fist`]: record('Fist', {}),
         [`${unit}.gauntlets`]: record('Gauntlets', {}),
+        [`${unit}.pistol`]: record('Pistol', {}),
       },
       'weapon-profile': {
         [`${unit}.axe`]: record('The Axe', { unit, wargear: `${unit}.axe`, ...melee, strength: 1 }),
@@ -63,6 +64,7 @@ it('reads a profile the catalogue names apart from VS Data: by article, mode spe
         [`${unit}.close`]: record('Close Quarters', { unit, wargear: `${unit}.gauntlets`, ...RIFLE, strength: 5 }),
         [`${unit}.standard`]: record('Standard', { unit, wargear: `${unit}.rifle`, ...RIFLE }),
         [`${unit}.overcharge`]: record('Overcharge', { unit, wargear: `${unit}.rifle`, ...RIFLE, strength: 6 }),
+        [`${unit}.supercharge`]: record('Supercharge', { unit, wargear: `${unit}.pistol`, ...RIFLE, strength: 7 }),
       },
     },
     'Ynnari Squad',
@@ -73,9 +75,32 @@ it('reads a profile the catalogue names apart from VS Data: by article, mode spe
     printed('➤ Fist - Hunter: Vehicle', 'Melee Weapons'),
     printed('➤ Gauntlets', 'Ranged Weapons'),
     printed('➤ Rifle - overcharged', 'Ranged Weapons'),
+    printed('➤ Pistol (Supercharge)', 'Ranged Weapons'),
     printed('Squad', 'Unit'),
   ])
-  expect(lines.map((line) => line?.strength ?? line?.toughness)).toEqual(['1', '2', '3', '4', '6', '9'])
+  expect(lines.map((line) => line?.strength ?? line?.toughness)).toEqual(['1', '2', '3', '4', '6', '7', '9'])
+})
+
+it('leaves to the catalogue a profile an alias gives two lines, or a line another profile reads', () => {
+  const melee = { ...RIFLE, range: 'melee' }
+  const index = indexOf(
+    {
+      'unit-profile': { [unit]: record('Ynnari Squad', { unit, ...STATS }) },
+      wargear: { [`${unit}.axe`]: record('The Axe', {}), [`${unit}.great-axe`]: record('The Axe', {}) },
+      'weapon-profile': {
+        [`${unit}.axe`]: record('The Axe', { unit, wargear: `${unit}.axe`, ...melee, strength: 1 }),
+        [`${unit}.great-axe`]: record('The Axe', { unit, wargear: `${unit}.great-axe`, ...melee, strength: 2 }),
+      },
+    },
+    'Ynnari Squad',
+  )
+  expect(
+    vsStatLinesOf(index, 'book', 'entry', 'Ynnari Squad', [
+      printed('The Axe', 'Melee Weapons'),
+      printed('Squad', 'Unit'),
+      printed('Ynnari', 'Unit'),
+    ]),
+  ).toEqual([null, null, null])
 })
 
 const CRUCIBLE = 'Squad [Crucible]'

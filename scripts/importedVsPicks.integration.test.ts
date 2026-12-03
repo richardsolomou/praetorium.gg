@@ -186,4 +186,62 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       options: {},
     })
   })
+
+  // Spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`) never reach an import, which reads `SPELLINGS` alone.
+  const listed = (army: string, detachment: string, unit: string) =>
+    importRosterFile(
+      {
+        file: `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
+      },
+      loaded,
+      undefined,
+      rules,
+      undefined,
+      undefined,
+      importVsMaps(),
+    )
+
+  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Defiler’s Pyraflux magma cutter or a Knight’s Icarus autocannons', () => {
+    const defiler = listed(
+      'Thousand Sons',
+      'Grand Coven (3 Detachment Points)',
+      [
+        'Defiler (310 Points)',
+        '  • 1x Ectoplasma destructor',
+        '  • 2x Pyraflux magma cutter',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Shearing claws',
+      ].join('\n'),
+    )
+    const preceptor = listed(
+      'Imperial Knights',
+      'Valourstrike Lance (3 Detachment Points)',
+      [
+        'Knight Preceptor (365 Points)',
+        '  • 1x Icarus autocannons',
+        '  • 1x Las-impulsor',
+        '  • 1x Meltagun',
+        '  • 1x Thunderstrike gauntlet',
+      ].join('\n'),
+    )
+    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs]).toEqual([undefined, undefined])
+  })
+
+  it('still reports a piece only a profile spelling names, as a Cultist Champion’s Novitiate autopistol', () => {
+    const mob = listed(
+      'Chaos Space Marines',
+      'Chaos Cult (3 Detachment Points)',
+      [
+        'Cultist Mob (50 Points)',
+        '  • 1x Cultist Champion',
+        '     ◦ 1x Novitiate autopistol',
+        '     ◦ 1x Brutal assault weapon',
+        '  • 9x Chaos Cultist',
+        '     ◦ 9x Autopistol',
+        '     ◦ 9x Brutal assault weapon',
+      ].join('\n'),
+    )
+    expect(mob.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Novitiate autopistol'])
+  })
 })
