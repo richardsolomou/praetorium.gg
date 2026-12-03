@@ -1760,6 +1760,21 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
         if (holding.held().some((held) => held.ability === ability)) continue
         saves.push({ value: facts.invulnerableSave, source: name, originIds: [], models: holding.modelNames(), modelIds: holding.models() })
       }
+  // A save a shown reading gives against every attack that no save block types, as one held only while its model leads,
+  // is every model's: of the rule's own unit, and of the unit its leader leads.
+  if (holding) {
+    const leading = (context.companions?.length ?? 0) > 0
+    const every = (change: StatChange) => change.kind === 'invulnerable-save' && !change.option && !change.units && !change.bearerOnly
+    const given = (name: string, change: StatChange) =>
+      saves.push({ value: `${change.set}+`, source: name, originIds: [], models: holding.modelNames(), modelIds: holding.models() })
+    for (const { name, facts } of holding.held())
+      for (const change of facts?.statChanges ?? [])
+        if (change.scope === 'own' && every(change) && (!change.whileLeading || leading)) given(name, change)
+    for (const companion of context.companions ?? [])
+      for (const { ability, name, facts } of vsHoldingAt(loaded, context, companion)?.held() ?? [])
+        if (!holding.held().some((held) => held.ability === ability))
+          for (const change of facts?.statChanges ?? []) if (change.scope === 'leading' && every(change)) given(name, change)
+  }
   return saves
 }
 
@@ -1838,12 +1853,17 @@ function vsShownChanges(
   if (!picked || !holding) return []
   const unitKeys = keywords.map(combatTextKey)
   const has = (keys: readonly string[]) => (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
-  const reaches = (units: readonly UnitKeywordPath[] | undefined) =>
-    !units || units.some((path) => path.has.every(has(unitKeys)) && !path.lacks.some(has(unitKeys)))
+  const reachesWith = (keys: readonly string[]) => (units: readonly UnitKeywordPath[] | undefined) =>
+    !units || units.some((path) => path.has.every(has(keys)) && !path.lacks.some(has(keys)))
+  const reaches = reachesWith(unitKeys)
+  // A rule held only while its model leads holds where the pick stands with the unit it leads.
+  const leading = (context.companions?.length ?? 0) > 0
   // An option a rule names, as Daemonic Allegiance's KHORNE, holds where the pick's allegiance is the one so named.
   const allegiance = picked.allegiance ? vsDefinitionsOf(loaded)?.get('allegiance', picked.allegiance)?.name : undefined
   const holds = (change: WeaponChange | StatChange) =>
-    (!change.option || (allegiance !== undefined && sameModel(change.option, allegiance))) && reaches(change.units)
+    (!change.option || (allegiance !== undefined && sameModel(change.option, allegiance))) &&
+    (!change.whileLeading || leading) &&
+    reaches(change.units)
   // A unit's keywords include those only some of its models have, which are each model's own.
   const partial = new Set((modelKeywords ?? []).flatMap((group) => group.keywords.map(combatTextKey)))
   const answers: ShownChanges['answers'] = (model, change) => {
@@ -1900,6 +1920,11 @@ function vsShownChanges(
       ? [{ source: name, ability: id, weapons, stats, bearers: lone, someBearers: [], piece: name, answers }]
       : []
   })
+  const companionKeys = (companion: number) => {
+    const unit = context.vsAtSelection?.[companion]?.unit
+    const record = unit ? vsDefinitionsOf(loaded)?.get('unit', unit) : undefined
+    return record ? [...(record.data.keywords ?? []), record.name].map(combatTextKey) : []
+  }
   // What a leader brings the unit it leads (`leading` readings), on every model of that unit and on the simulator's sheet
   // too, credited to the rule, which the simulator then counts as made (`combatRuleProjected`), as it did the catalogue's
   // modifiers. A rule the unit holds itself is made once.
@@ -1907,10 +1932,12 @@ function vsShownChanges(
   const led = (context.companions ?? []).flatMap((companion) =>
     (vsHoldingAt(loaded, context, companion)?.held() ?? []).flatMap(({ ability, name, facts }) => {
       if (own.has(ability)) return []
-      const leading = (change: WeaponChange | StatChange) =>
-        change.scope === 'leading' && !change.option && !change.bearerOnly && reaches(change.units)
-      const weapons = (facts?.weaponChanges ?? []).filter(leading)
-      const stats = (facts?.statChanges ?? []).filter(leading)
+      // Its questions are of the unit the two make, as whether it holds the leader's own name.
+      const together = reachesWith([...unitKeys, ...companionKeys(companion)])
+      const brought = (change: WeaponChange | StatChange) =>
+        change.scope === 'leading' && !change.option && !change.bearerOnly && together(change.units)
+      const weapons = (facts?.weaponChanges ?? []).filter(brought)
+      const stats = (facts?.statChanges ?? []).filter(brought)
       return weapons.length || stats.length
         ? [{ source: name, ability, weapons, stats, bearers: null, someBearers: [], piece: name, answers }]
         : []
@@ -1929,6 +1956,8 @@ function shownCharacteristics(shown: readonly ShownChanges[], lines: readonly st
     // The changes a rule makes on the same models are one grant, so a bearer's line of its own prints all of them.
     const grants = new Map<string, GrantedCharacteristics>()
     for (const change of stats) {
+      // A save is placed as the granted saves are (`invulnerableSavesInSelectedUnit`).
+      if (change.kind === 'invulnerable-save') continue
       const limited = Boolean(change.bearerOnly || change.modelKeywords || change.excludedModelKeywords)
       const bearing = (line: string) =>
         answers(line, change) && (!change.bearerOnly || bearers === null || bearers.some((bearer) => sameModel(bearer, line)))

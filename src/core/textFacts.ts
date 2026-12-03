@@ -40,6 +40,8 @@ type ShownChangeScope = {
   scope: 'own' | 'leading' | 'army'
   /** The rule's named option the change holds under, as its combat choices name it; none where it always holds. */
   option?: string
+  /** Holds only while the rule's model leads a unit. */
+  whileLeading?: true
   /** Only models with one of these keywords, or none of the excluded ones, take the change. */
   modelKeywords?: string[]
   excludedModelKeywords?: string[]
@@ -68,7 +70,8 @@ export type WeaponChange = ShownChangeScope & {
 
 /** A change a rule makes to a characteristic of the models it reaches, as the reading VS Data shows on a datasheet states it. */
 export type StatChange = ShownChangeScope & {
-  kind: CharacteristicChange['kind']
+  /** An invulnerable save is the one a line prints, which the sheet places as it places a granted save. */
+  kind: CharacteristicChange['kind'] | 'invulnerable-save'
   add?: number
   set?: number
   /** A change the simulator makes from the rule's combat reading, as a Toughness the attack is rolled against. */

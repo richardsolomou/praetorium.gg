@@ -741,6 +741,10 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
           ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
           : []),
         ...(effect.save !== undefined ? [{ ...scoped, kind: 'save' as const, set: effect.save, inCombat: true as const }] : []),
+        // An invulnerable save against every attack, which a line prints; one against some attacks alone it cannot.
+        ...(effect.invulnerable !== undefined && effect.attacks.includes('ranged') && effect.attacks.includes('melee')
+          ? [{ ...scoped, kind: 'invulnerable-save' as const, set: effect.invulnerable, inCombat: true as const }]
+          : []),
       ],
     }
   }
@@ -805,15 +809,22 @@ function shownChangesOf(combat: z.infer<typeof combatSchema>) {
     for (const { reading, path } of tree ? pathsOf(tree) : []) {
       const read = combat.readings[reading]
       const shown = read?.shown === undefined ? read && { choices: read.choices, default: read.default } : read.shown
-      // A choice under no condition holds where it is the reading's default, as none does until the player picks one.
+      // A choice under no condition holds where it is the reading's default, as none does until the player picks one; one
+      // only while the rule's model leads a unit holds whenever it does.
+      const leadingOnly = (choice: z.infer<typeof choiceSchema>) =>
+        choice.conditions.length > 0 && choice.conditions.every((condition) => condition.kind === 'leading')
       const held = (shown?.choices ?? []).filter(
         (choice, at) =>
           (!choice.conditions.length && shown?.default === at + 1) ||
-          (choice.option && choice.conditions.every((condition) => condition.kind === 'option')),
+          (choice.option && choice.conditions.every((condition) => condition.kind === 'option')) ||
+          leadingOnly(choice),
       )
       for (const choice of held)
         for (const effect of choice.effects) {
-          const change = shownChangeOf(effect, { scope, ...(choice.conditions.length ? { option: choice.option! } : {}) })
+          const change = shownChangeOf(effect, {
+            scope,
+            ...(leadingOnly(choice) ? { whileLeading: true as const } : choice.conditions.length ? { option: choice.option! } : {}),
+          })
           if (change.weapon) keep(weapons, change.weapon, path)
           for (const stat of change.stats) keep(stats, stat, path)
         }
