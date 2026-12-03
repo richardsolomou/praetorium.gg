@@ -10,6 +10,9 @@ type Conversion = RosterConversionRecord & { convertedAt: number }
 /** A run of the line, and the pick whose card it selects. */
 type Part = { text: string; pick?: number }
 
+/** A unit's name as its owner: a plural name such as Custodian Wardens takes the apostrophe alone. */
+const possessive = (name: string) => (name.endsWith('s') ? `${name}’` : `${name}’s`)
+
 /** The line speaks for the list as the move left it, so a save since then retires it. */
 export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, savedAt: number | undefined) =>
   savedAt === undefined || savedAt <= conversion.convertedAt
@@ -31,12 +34,12 @@ export function conversionLine(
   const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
-    return holder ? { text: `${holder}’s ${name}`, pick } : { text: name }
+    return holder ? { text: `${possessive(holder)} ${name}`, pick } : { text: name }
   }
   const repick: Part[] = [
     ...units.map(({ name }) => ({ text: name })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
-    ...wargear.map(({ pick, name }) => onCard(pick, `${unitName(pick) ?? name}’s wargear`)),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${possessive(unitName(pick) ?? name)} wargear`)),
     ...detachments.map(({ name }) => ({ text: name })),
     ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
   ]

@@ -10,7 +10,7 @@ const record = {
   repick: {
     units: [{ name: 'Sagittarum Custodians' }],
     enhancements: [{ pick: 0, name: 'Auric Mantle' }],
-    wargear: [{ pick: 1, name: 'Custodian Guard' }],
+    wargear: [{ pick: 2, name: 'Custodian Wardens' }],
     detachments: [{ id: 'shield-host', name: 'Shield Host' }],
     warlord: { pick: 0, name: 'Shield-Captain', cause: 'not-eligible' as const },
   },
@@ -20,7 +20,7 @@ const record = {
   ],
   carried: [{ pick: 1, name: 'Custodian Guard Sodality' }],
 }
-const names = ['Shield-Captain', 'Custodian Guard Sodality']
+const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens']
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
@@ -39,7 +39,7 @@ const only = (repick: Partial<typeof record.repick>, points: typeof record.point
 
 it('says what to pick again first, then the force disposition, by name', () => {
   expect(text(conversionLine({ ...record, points: [] }, context))).toBe(
-    'Moved to MFM 1.6. Re-pick: Sagittarum Custodians, Shield-Captain’s Auric Mantle, Custodian Guard Sodality’s wargear, ' +
+    'Moved to MFM 1.6. Re-pick: Sagittarum Custodians, Shield-Captain’s Auric Mantle, Custodian Wardens’ wargear, ' +
       'Shield Host, Warlord (Shield-Captain). Force disposition: Take and Hold → none.',
   )
 })
@@ -53,7 +53,7 @@ it('names each kept unit whose points changed, after what to pick again', () => 
 
 it('opens the unit holding an Enhancement, wargear or the Warlord, but not a unit no longer available', () => {
   const picks = conversionLine({ ...record, points: [] }, context).flatMap((part) => (part.pick === undefined ? [] : [part.pick]))
-  expect(picks).toEqual([0, 1, 0])
+  expect(picks).toEqual([0, 2, 0])
 })
 
 it('counts what is past five, across what to pick again and the points', () => {
