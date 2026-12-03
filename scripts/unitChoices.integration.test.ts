@@ -6,6 +6,7 @@ import { buildUnit, type RosterPick } from '../src/core/roster'
 import { wargearOf } from '../src/core/wargear'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import type { LoadedRules } from '../src/shared/rules'
+import { combatLoadoutCandidates } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
 import { vsShellIn, vsShellUnmapped } from '../src/shared/vsDataShell'
@@ -130,5 +131,43 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
         )?.units[0]?.points
       expect(pointsOf(lascannonAndElectroscourge)).toBe(pointsOf({}))
     })
+
+    // The loadout search judges each candidate's legality on the tree pricing builds; a slot an unfiled Electroscourge
+    // empties in the simulated tree must not rule a candidate out.
+    it("offers every way of filling a Defiler's two replaceable slots that its loadout search offers by the catalogue's build", async () => {
+      const data = {
+        catalogueId: 'c8da-e875-58f7-f6d6',
+        detachmentIds: [],
+        limit: 2000,
+        pickIndex: 0,
+        picks: [defilerTaking(lascannonAndElectroscourge)],
+      }
+      const slots = new Set<string>()
+      for await (const batch of combatLoadoutCandidates(loaded, data, new AbortController().signal, rules))
+        for (const candidate of batch.candidates) {
+          const slot = (option: string) =>
+            (candidate.wargear?.[`0:${defiler}.${option}`] ?? '').replace(`${defiler}.`, '').replace(/x1$/, '')
+          slots.add(
+            `${slot('defiler-heavy-baleflamer') || 'heavy baleflamer'} / ${slot('defiler-heavy-missile-launcher') || 'heavy missile launcher'}`,
+          )
+        }
+      expect([...slots].toSorted()).toEqual(
+        [
+          'electroscourge / hades-lascannon',
+          'electroscourge / heavy missile launcher',
+          'electroscourge / heavy-reaper-autocannon',
+          'hades-lascannon / hades-lascannon',
+          'hades-lascannon / heavy missile launcher',
+          'hades-lascannon / heavy-reaper-autocannon',
+          'heavy baleflamer / electroscourge',
+          'heavy baleflamer / hades-lascannon',
+          'heavy baleflamer / heavy missile launcher',
+          'heavy baleflamer / heavy-reaper-autocannon',
+          'heavy-reaper-autocannon / hades-lascannon',
+          'heavy-reaper-autocannon / heavy missile launcher',
+          'heavy-reaper-autocannon / heavy-reaper-autocannon',
+        ].toSorted(),
+      )
+    }, 300_000)
   })
 })
