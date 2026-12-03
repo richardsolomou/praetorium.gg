@@ -47,6 +47,11 @@ const problemOf = (text: string) =>
   )
 
 describe('roster exchange codes', () => {
+  it('keeps a code on a rules version that folded into the current one on its own rules version, for its reader to refuse', async () => {
+    const folded = { ...roster, catalogueId: 'current-rosters~2261-79a5-19d9-1668' }
+    expect((await decodeRosterExchange(await encodeRosterExchange(folded))).catalogueId).toBe(folded.catalogueId)
+  })
+
   it('round-trips a roster with equipment, attachments, Warlord, allies and setup', async () => {
     expect(await decodeRosterExchange(await encodeRosterExchange(roster))).toEqual(roster)
   })

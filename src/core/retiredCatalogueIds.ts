@@ -211,6 +211,13 @@ export function currentRosterIds<
 type RosterIds = Parameters<typeof currentRosterIds>[0]
 
 /**
+ * A list sent to the server or shared by code, read against current IDs. One on a rules version that folded into
+ * another keeps its ID, which nothing serves now, so its reader refuses it rather than guess where its picks moved.
+ */
+export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
+  onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
+
+/**
  * A list a battle or sealed event froze, read on the rules version it was fielded under while that version is
  * served; one that folded into another reads there. A plain book ID is dated by `fieldedAt`, as a roster saved
  * then would be; without it, it means the current rules.
