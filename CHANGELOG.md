@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.12 (2026-12-03)
+
+### Patch Changes
+
+- 40705ef: [rosters] A saved unit the current rules no longer have shows the name it was saved under, or "A retired unit", instead of a code.
+
 ## 0.291.11 (2026-12-03)
 
 ### Patch Changes
