@@ -721,5 +721,6 @@ describe('the best loadout', () => {
       Array.from({ length: 10 }, () => optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })),
     )
     expect(burst.map((result) => ('isError' in result ? result.content : 'answered'))).toEqual(Array(10).fill('answered'))
-  })
+    // Two searches run at once, so ten take five rounds of a search each.
+  }, 20_000)
 })

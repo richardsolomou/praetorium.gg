@@ -25,6 +25,35 @@ export function workSlots(running: number) {
   return { acquire, release }
 }
 
+type TimedWork = { running: number; longestMs: number; shortestMs: number; answerMs: number }
+
+/**
+ * Lets `running` time-limited pieces of work run at once and queues the rest in arrival order. `acquire` resolves to the
+ * milliseconds the work may run, shared out among the waiting work so each is answered within `answerMs` of arriving,
+ * or to null when even `shortestMs` each would not fit; a burst of agent calls is answered instead of refused at a count.
+ */
+export function timedWorkSlots({ running, longestMs, shortestMs, answerMs }: TimedWork) {
+  const capacity = running * Math.floor((answerMs - longestMs) / shortestMs)
+  let active = 0
+  const waiting: { due: number; start: (ms: number) => void }[] = []
+  const share = (due: number) => Math.min(longestMs, Math.max(shortestMs, (due - Date.now()) / (1 + Math.floor(waiting.length / running))))
+  const acquire = async (): Promise<number | null> => {
+    if (active < running && !waiting.length) {
+      active++
+      return longestMs
+    }
+    if (waiting.length >= capacity) return null
+    const due = Date.now() + answerMs
+    return new Promise((start) => waiting.push({ due, start }))
+  }
+  const release = () => {
+    const next = waiting.shift()
+    if (next) next.start(share(next.due))
+    else active--
+  }
+  return { acquire, release }
+}
+
 // Anonymous agents share the calculation workers with the site's simulator and grades; this caps how many of their
 // roster-wide runs hold the pool at once, so they can never fill its queue ahead of the site.
 const poolSlots = workSlots(2)
