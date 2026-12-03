@@ -316,7 +316,20 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await entries.first().click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
   await expect(strip).toBeVisible()
-  await page.getByRole('button', { name: 'Done' }).click()
+  // So does opening one from the Variants menu, still against the list chosen in the strip.
+  await retryUntilVisible(menuEntry(/^Variant 3/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await menuEntry(/^Variant 3/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
+  await expect(against).toContainText('Variant 2')
+  // Stop comparing in the menu ends comparing and stays on the open list.
+  const stopComparing = page.getByRole('menuitem', { name: 'Stop comparing' })
+  await retryUntilVisible(stopComparing, () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await stopComparing.click()
+  await expect(strip).toBeHidden()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
+  await retryUntilVisible(menuEntry(/^Base/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await menuEntry(/^Base/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
   await screenshot(page, 'roster-base-refreshed.png')
 
   await page.goto('/rosters')
