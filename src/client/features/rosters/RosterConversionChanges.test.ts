@@ -116,6 +116,14 @@ it('shows a stored name as it is, and names what the writer could not from the p
   )
 })
 
+it('says a retired unit in its own words where the price could only call it retired', () => {
+  // Pricing names a datasheet nothing names any more with a placeholder, written to start an error, not to sit mid-line.
+  const retiredName = (entryId: string) => ({ forgotten: 'A retired unit' })[entryId]
+  expect(
+    text(conversionLine(only({ units: [{ entryId: 'forgotten' }, { name: 'Sagittarum Custodians' }] }), { ...context, retiredName })),
+  ).toBe('Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians.')
+})
+
 it('names each kept unit whose points changed, after what to pick again', () => {
   expect(text(conversionLine(only({ units: [{ name: 'Sagittarum Custodians' }] }, record.points), context))).toBe(
     'Moved to MFM 1.6. Re-pick: Sagittarum Custodians. ' +
