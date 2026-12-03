@@ -37,7 +37,7 @@ type PhotoRepository = Pick<
 
 /**
  * Collection photos live in the private bucket and are served through the app, so revoking one takes effect on the next read.
- * The product module records every dropped photo in the same transaction as its row; `drainDeletions` removes those objects.
+ * The product database records every dropped photo in the same transaction as its row; `drainDeletions` removes those objects.
  */
 export function collectionPhotoStore(
   repository: PhotoRepository,

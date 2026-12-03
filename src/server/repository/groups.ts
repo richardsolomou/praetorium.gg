@@ -3,9 +3,6 @@ import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sea
 import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-/** A module released before sides were held answers a departure that unsealed an ally with who it unsealed. */
-const departed = <W extends string>(word: W) => z.object({ resealed: z.array(z.unknown()) }).transform(() => word)
-
 /** Groups, their members and their leagues. */
 export function withGroups<B extends RepositoryBase>(Base: B) {
   return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders'])(Base) {
@@ -45,7 +42,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
     }
 
     leaveGroup(token: string, userId: string) {
-      return this.product.groupCommand({ op: 'leave', token, userId }, z.union([departed('left'), z.enum(['left', 'missing', 'owner'])]))
+      return this.product.groupCommand({ op: 'leave', token, userId }, z.enum(['left', 'missing', 'owner']))
     }
 
     moderateGroupMember(token: string, actorId: string, userId: string, accept: boolean) {
@@ -56,10 +53,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
     }
 
     removeGroupMember(token: string, actorId: string, userId: string) {
-      return this.product.groupCommand(
-        { op: 'remove', token, actorId, userId },
-        z.union([departed('removed'), z.enum(['removed', 'missing', 'forbidden'])]),
-      )
+      return this.product.groupCommand({ op: 'remove', token, actorId, userId }, z.enum(['removed', 'missing', 'forbidden']))
     }
 
     joinGroupLeague(token: string, userId: string, now: number) {

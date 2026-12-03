@@ -197,7 +197,7 @@ export class StandingsService {
   }
 
   /**
-   * What a player has earned, from their stored battle results and the facts the module reads.
+   * What a player has earned, from their stored battle results and the facts the product database reads.
    *
    * A tournament's winner is the top of the table its results page shows, read as an entrant so a private one counts.
    */

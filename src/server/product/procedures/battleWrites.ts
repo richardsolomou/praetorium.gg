@@ -59,6 +59,7 @@ import {
   safeNumber,
   seatExternalPlayer,
   swissTable,
+  signalBattle,
   touchAdmin,
   touchBattle,
   touchBattleSeats,
@@ -219,7 +220,7 @@ export async function insertBattle(
       at: BigInt(at),
       body: JSON.stringify(command),
     })
-    ctx.signals.battles.set(id, (ctx.signals.battles.get(id) ?? new Set()).add('log'))
+    signalBattle(ctx, id, 'log', seq)
     log.push({ seq, by, at, command })
   }
 }

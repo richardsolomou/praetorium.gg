@@ -12,6 +12,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  signalBattle,
   acceptFriendInviteIn,
   acceptFriendIn,
   battleGroupIds,
@@ -105,7 +106,7 @@ export const submitBattle = procedure(
       at,
       body: JSON.stringify({ ...parsed.data, ...(sync ? { $sync: sync } : {}) }),
     })
-    tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('log'))
+    signalBattle(tx, input.battleId, 'log', seq)
     for (const seat of seats) await touchProduct(tx, seat.id, 'battles')
     await touchBattle(tx, input.battleId)
     // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
@@ -462,7 +463,7 @@ export const removeCalendarFeed = procedure({ userId: t.string() }, async (tx, {
 /**
  * The dates a calendar feed lists for its player: each round deadline of a published league they still play in, and the
  * play day and roster deadline of each tournament they run or entered and still play in. Only these dates and the names
- * the player already sees leave the module, never another player's entry or availability.
+ * the player already sees leave the server, never another player's entry or availability.
  */
 export const calendarFeed = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid calendar feed')
@@ -593,7 +594,7 @@ export const freezeArmyRules = procedure({ battleId: t.string(), seq: t.u32(), f
   // A stored command the schema refuses drops out of its battle's log, so one that would is never written.
   if (!commandSchema.safeParse(frozen).success) throw new SenderError('Frozen army does not fit its battle')
   await tx.db.commands.key.update({ ...row, body: JSON.stringify(frozen) })
-  tx.signals.battles.set(input.battleId, (tx.signals.battles.get(input.battleId) ?? new Set()).add('rules'))
+  signalBattle(tx, input.battleId, 'rules')
   await touchBattleSeats(tx, input.battleId)
   await touchBattle(tx, input.battleId)
   return { changed: true }

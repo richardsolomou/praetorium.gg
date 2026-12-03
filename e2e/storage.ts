@@ -82,8 +82,7 @@ export async function nativeSignInProof(userId: string, asked: { challenge: stri
   const sql = sqlIn(directory)
   const [session] = await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${userId} ORDER BY "createdAt" DESC LIMIT 1`
   if (!session) throw new Error('The fixture account has no session to hand to the shell.')
-  const now = new Date()
-  await sql`INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${`native-auth:${id}:${hash('sha256', token, 'base64url')}`}, ${JSON.stringify({ action: 'sign-in', ...asked, sessionToken: session.token, userId })}, ${new Date(now.getTime() + 180_000)}, ${now}, ${now})`
+  await sql`INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${`native-auth:${id}:${hash('sha256', token, 'base64url')}`}, ${JSON.stringify({ action: 'sign-in', ...asked, sessionToken: session.token, userId })}, now() + interval '3 minutes', now(), now())`
   return { id, token }
 }
 
@@ -151,18 +150,24 @@ export async function battleCommands(battleId: string) {
     .map((row) => ({ seq: row.seq, by: row.user_id, body: JSON.parse(row.body) as Command }))
 }
 
-/** Appends a command after whatever the log ends on now, reading the last seq again when an open battle page takes it first. */
+/**
+ * Appends a command after whatever the log ends on now, unchecked so a journey can write a game no rules would accept,
+ * then refolds the battle's summary and hands it to the standings as a player's command would.
+ */
 export async function appendCommand(battleId: string, by: string, body: object) {
   for (let attempt = 1; ; attempt += 1) {
     const seq =
       Math.max(...(await productSql<{ seq: number }>`SELECT seq FROM commands WHERE battle_id = ${battleId}`).map((row) => row.seq)) + 1
     try {
       await productSql`INSERT INTO commands (key, battle_id, seq, user_id, at, body) VALUES (${JSON.stringify([battleId, seq])}, ${battleId}, ${seq}, ${by}, ${Date.now() + seq}, ${JSON.stringify(body)})`
-      return
+      break
     } catch (error) {
       if (attempt >= 5 || !String(error).includes('duplicate key value')) throw error
     }
   }
+  await productSql`DELETE FROM battle_summaries WHERE battle_id = ${battleId}`
+  await productSql`WITH last AS (SELECT coalesce(max(revision), 0) + 1 AS revision FROM battle_changes) INSERT INTO battle_changes (battle_id, revision) SELECT ${battleId}, revision FROM last ON CONFLICT (battle_id) DO UPDATE SET revision = excluded.revision`
+  await (await productOperator()).refreshBattleSummaries()
 }
 
 /** Appends commands to the open battle's log, for journeys that only need to reach a later state. */

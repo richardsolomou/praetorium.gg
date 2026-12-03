@@ -11,6 +11,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
+import { user } from '../../../db/authSchema'
 import {
   battleDrafts,
   battles,
@@ -23,6 +24,7 @@ import {
 } from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
+  signalBattle,
   acceptedFriendIds,
   battleInviteIn,
   createBattleIn,
@@ -44,10 +46,6 @@ import {
   touchPublic,
   type BattleSync,
 } from '.'
-
-function signalBattle(ctx: Context, battleId: string, change: 'log' | 'drafts' | 'rules') {
-  ctx.signals.battles.set(battleId, (ctx.signals.battles.get(battleId) ?? new Set()).add(change))
-}
 
 type SeatRow = RowOf<typeof schema.battleUsers>
 
@@ -146,7 +144,7 @@ export async function appendOrganizerCommand(
     at: nowMs(ctx),
     body: JSON.stringify(command),
   })
-  signalBattle(ctx, battleId, 'log')
+  signalBattle(ctx, battleId, 'log', seq)
   for (const seat of seats) await touchProduct(ctx, seat.id, 'battles')
   await touchBattle(ctx, battleId)
   await dropScoringDrafts(ctx, battleId)
@@ -325,7 +323,8 @@ export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.stri
     battleId: input.battleId,
     playerId: draft.playerId,
     body: JSON.stringify(draft),
-    updatedAt: tx.timestamp.microsSinceUnixEpoch,
+    // Kept in microseconds, the unit players' saved drafts already carry.
+    updatedAt: tx.now * 1_000n,
   }
   if (await tx.db.scoringDrafts.key.find(key)) await tx.db.scoringDrafts.key.update(row)
   else await tx.db.scoringDrafts.insert(row)
@@ -552,12 +551,9 @@ export const battleChanges = procedure({ after: t.u64() }, async (tx, { after })
   const battleIds: string[] = []
   // A reader from zero holds nothing to evict, so it skips the markers deleted battles leave.
   const revision = await battleChangesRevision(tx)
-  // A battle's row holds the revision it last changed at, so a short way behind reads each revision since; far behind, the whole table.
-  const rows: RowOf<typeof schema.battleChanges>[] = []
-  if (revision - after > BigInt(CHANGES_SCANNED_BY_REVISION))
-    rows.push(...(await tx.db.battleChanges.iter()).filter((row) => row.revision > after))
-  else for (let at = after + 1n; at <= revision; at++) rows.push(...(await tx.db.battleChanges.revision.filter(at)))
-  for (const row of rows) if (after > 0n || (await tx.db.battles.id.find(row.battleId))) battleIds.push(row.battleId)
+  // A battle's row holds the revision it last changed at.
+  for (const row of await tx.db.battleChanges.revision.from(after + 1n))
+    if (after > 0n || (await tx.db.battles.id.find(row.battleId))) battleIds.push(row.battleId)
   return { cursor: revision, battleIds }
 })
 
@@ -587,30 +583,6 @@ export const ACHIEVEMENTS = 'achievements'
 export const STANDINGS_HOLD_MS = 120_000n
 /** How long ratings another catalogue's armies named are left alone, so two releases serving through a deploy do not take turns replaying. */
 export const VERSIONS_SETTLE_MS = 600_000n
-export const DAY_MS = 86_400_000n
-/** Past this many revisions or days, reading a table whole is cheaper than looking each one up. */
-export const CHANGES_SCANNED_BY_REVISION = 5_000
-export const DAYS_SCANNED_BY_DAY = 400
-
-export const finishedDay = (at: bigint) => Number(at / DAY_MS)
-
-/**
- * Rows that finished at or after `from`, read day by day from its day to tomorrow's, or the whole table when that is
- * further back than `DAYS_SCANNED_BY_DAY`. A range scan would read them in one go, but the module test host cannot run one.
- */
-export async function finishedSince<T extends { finishedAt: bigint }>(
-  ctx: Context,
-  byDay: { filter(day: number): Promise<T[]> },
-  all: () => Promise<T[]>,
-  from: bigint,
-) {
-  const first = finishedDay(from)
-  const last = finishedDay(nowMs(ctx)) + 1
-  const rows: T[] = []
-  if (last - first > DAYS_SCANNED_BY_DAY) rows.push(...(await all()))
-  else for (let day = first; day <= last; day++) rows.push(...(await byDay.filter(day)))
-  return rows.filter((row) => row.finishedAt >= from)
-}
 export const RESULTS_PER_WRITE = 500
 export const STEPS_PER_WRITE = 2_000
 
@@ -634,7 +606,7 @@ export async function derivedState(ctx: Context, name: string) {
 }
 
 export function nowMs(ctx: Context) {
-  return ctx.timestamp.microsSinceUnixEpoch / 1_000n
+  return ctx.now
 }
 
 /** The standings state, refusing a server that no longer holds the refresh, and holding it a while longer for one that does. */
@@ -672,12 +644,21 @@ export async function practiceChanged(ctx: Context, userId: string) {
   }
 }
 
+/** The accounts among `ids`, or every account. */
+async function accountIds(ctx: Context, ids?: readonly string[]) {
+  const rows = await ctx.sql
+    .select({ id: user.id })
+    .from(user)
+    .where(ids && inArray(user.id, [...ids]))
+  return rows.map((row) => row.id)
+}
+
 /**
  * A write that could change what this player has earned; `signal` tells their devices to look, for writes no other signal
- * reports. A player with no revisions is a guest or a deleted account, which nobody reads medals for.
+ * reports. Guests and deleted accounts have no account to read medals for.
  */
 export async function recheckAchievements(ctx: Context, userId: string, signal = false) {
-  if (isGuestSeat(userId) || !(await ctx.db.productRevisions.userId.filter(userId))[0]) return
+  if (isGuestSeat(userId) || !(await accountIds(ctx, [userId])).length) return
   const check = await ctx.db.achievementChecks.userId.find(userId)
   if (check) await ctx.db.achievementChecks.userId.update({ ...check, revision: check.revision + 1n })
   else await ctx.db.achievementChecks.insert({ userId, revision: 1n, checked: 0n, quiet: false })
@@ -749,7 +730,7 @@ export async function settleStanding(ctx: Context, holder: string) {
   if (latest) await ctx.db.standings.insert(standingOf(latest))
 }
 
-export function standingOf({ key: _key, change: _change, finishedDay: _day, ...step }: RatingStep) {
+export function standingOf({ key: _key, change: _change, ...step }: RatingStep) {
   return step
 }
 
@@ -833,7 +814,7 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
   }
   for (const { battleId, finishedAt: at, result } of input.results) {
     const before = (await tx.db.battleResults.battleId.find(battleId)) ?? null
-    const after = { battleId, finishedAt: BigInt(at), finishedDay: finishedDay(BigInt(at)), result }
+    const after = { battleId, finishedAt: BigInt(at), result }
     if (before) await tx.db.battleResults.battleId.update(after)
     else await tx.db.battleResults.insert(after)
     await changed(battleId, before, after)
@@ -851,7 +832,7 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
 /** Stored results that finished after the one named, oldest first, a page at a time; an empty id starts at `afterAt` itself. */
 export const battleResultsAfter = readProcedure({ afterAt: t.u64(), afterId: t.string(), limit: t.u32() }, async (tx, input) => {
   const after = { finishedAt: input.afterAt, battleId: input.afterId }
-  const rows = (await finishedSince(tx, tx.db.battleResults.finishedDay, () => tx.db.battleResults.iter(), input.afterAt))
+  const rows = (await tx.db.battleResults.finishedAt.from(input.afterAt))
     .filter((row) => laterStep(row, after))
     .sort((one, other) => (laterStep(one, other) ? 1 : -1))
     .slice(0, Math.min(input.limit, 5_000))
@@ -880,7 +861,7 @@ export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { p
   await heldStandings(tx, input.holder)
   if (input.first) {
     const holders = new Set<string>()
-    for (const step of await finishedSince(tx, tx.db.ratingSteps.finishedDay, () => tx.db.ratingSteps.iter(), BigInt(input.from))) {
+    for (const step of await tx.db.ratingSteps.finishedAt.from(BigInt(input.from))) {
       await tx.db.ratingSteps.key.delete(step.key)
       holders.add(step.holder)
     }
@@ -894,7 +875,6 @@ export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { p
       key: JSON.stringify([step.table, step.playerId, step.battleId]),
       holder,
       finishedAt: at,
-      finishedDay: finishedDay(at),
     }
     await tx.db.ratingSteps.key.delete(row.key)
     await tx.db.ratingSteps.insert(row)
@@ -1122,16 +1102,11 @@ export const markAchievementsSeen = procedure({ userId: t.string(), achievementI
   return moved
 })
 
-/**
- * Has every player checked again, quietly, when the medals on offer change, and answers whether they had. Every player
- * who has done anything has a revision row, so those are the players to check.
- */
+/** Has every player checked again, quietly, when the medals on offer change, and answers whether they had. */
 export const syncAchievementDefinitions = procedure({ version: t.string() }, async (tx, { version }) => {
   const state = await derivedState(tx, ACHIEVEMENTS)
   if (state.version === version) return false
-  const users = new Set((await tx.db.productRevisions.iter()).map((row) => row.userId))
-  for (const check of await tx.db.achievementChecks.iter()) users.add(check.userId)
-  for (const userId of users) {
+  for (const userId of await accountIds(tx)) {
     await recheckAchievements(tx, userId)
     await tx.db.achievementChecks.userId.update({ ...(await tx.db.achievementChecks.userId.find(userId))!, quiet: true })
   }

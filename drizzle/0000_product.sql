@@ -47,7 +47,6 @@ CREATE TABLE "battle_invites" (
 CREATE TABLE "battle_results" (
 	"battle_id" text PRIMARY KEY NOT NULL,
 	"finished_at" bigint NOT NULL,
-	"finished_day" integer NOT NULL,
 	"result" text NOT NULL
 );
 --> statement-breakpoint
@@ -331,13 +330,6 @@ CREATE TABLE "practice_opponents" (
 	"user_id" text PRIMARY KEY NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "product_revisions" (
-	"key" text PRIMARY KEY NOT NULL,
-	"user_id" text NOT NULL,
-	"scope" text NOT NULL,
-	"revision" bigint NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "public_revisions" (
 	"scope" text PRIMARY KEY NOT NULL,
 	"revision" bigint NOT NULL
@@ -364,7 +356,6 @@ CREATE TABLE "rating_steps" (
 	"holder" text NOT NULL,
 	"table" text NOT NULL,
 	"finished_at" bigint NOT NULL,
-	"finished_day" integer NOT NULL,
 	"mu" double precision NOT NULL,
 	"sigma" double precision NOT NULL,
 	"rating" integer NOT NULL,
@@ -893,7 +884,7 @@ CREATE INDEX "ability_reminders_user_id_idx" ON "ability_reminders" USING btree 
 CREATE INDEX "battle_changes_revision_idx" ON "battle_changes" USING btree ("revision");--> statement-breakpoint
 CREATE INDEX "battle_choices_user_id_idx" ON "battle_choices" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "battle_drafts_user_id_idx" ON "battle_drafts" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "battle_results_finished_day_idx" ON "battle_results" USING btree ("finished_day");--> statement-breakpoint
+CREATE INDEX "battle_results_finished_at_idx" ON "battle_results" USING btree ("finished_at");--> statement-breakpoint
 CREATE INDEX "battle_summaries_at_idx" ON "battle_summaries" USING btree ("at","battle_id");--> statement-breakpoint
 CREATE INDEX "battle_users_battle_id_idx" ON "battle_users" USING btree ("battle_id");--> statement-breakpoint
 CREATE INDEX "battle_users_user_id_idx" ON "battle_users" USING btree ("user_id");--> statement-breakpoint
@@ -930,12 +921,11 @@ CREATE INDEX "imported_seats_player_idx" ON "imported_seats" USING btree ("playe
 CREATE INDEX "list_filter_preferences_user_id_idx" ON "list_filter_preferences" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "notices_user_id_idx" ON "notices" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "past_group_leagues_group_id_idx" ON "past_group_leagues" USING btree ("group_id");--> statement-breakpoint
-CREATE INDEX "product_revisions_user_id_idx" ON "product_revisions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "push_tokens_user_id_idx" ON "push_tokens" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "rating_steps_battle_id_idx" ON "rating_steps" USING btree ("battle_id");--> statement-breakpoint
 CREATE INDEX "rating_steps_player_id_idx" ON "rating_steps" USING btree ("player_id");--> statement-breakpoint
 CREATE INDEX "rating_steps_holder_idx" ON "rating_steps" USING btree ("holder");--> statement-breakpoint
-CREATE INDEX "rating_steps_finished_day_idx" ON "rating_steps" USING btree ("finished_day");--> statement-breakpoint
+CREATE INDEX "rating_steps_finished_at_idx" ON "rating_steps" USING btree ("finished_at");--> statement-breakpoint
 CREATE INDEX "recent_matchups_user_id_idx" ON "recent_matchups" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "roster_conversions_user_id_idx" ON "roster_conversions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "roster_engagement_list_key_idx" ON "roster_engagement" USING btree ("list_key");--> statement-breakpoint

@@ -63,7 +63,7 @@
         "src/server/database.integration.test.ts": "src/server/database.integration.test.ts"
       },
       "notes": [
-        "src/db/schema.ts is the product schema, ported column for column from the former SpacetimeDB module with its text keys and JSON-as-text columns; drizzle/ holds it together with the auth and OAuth tables (drizzle.config.ts lists all three schema files, and the drift test checks all three).",
+        "src/db/schema.ts is the product schema, with text keys and JSON-as-text columns; drizzle/ holds it together with the auth and OAuth tables (drizzle.config.ts lists all three schema files, and the drift test checks all three).",
         "app().database is a plain pool, not a promise: scripts/nodeServer.ts migrates with openDatabase before the application starts (and seeds an empty preview), so app() stays synchronous and app().auth needs no await at its call sites; a failed migration stops the server before it reports healthy.",
         "/api/health keeps one database round trip through the product store, as it did before the move.",
         "src/db/database.ts imports ./schema.ts with its extension, because the server entry loads it under Node's type stripping.",

@@ -28,4 +28,7 @@ jobs:
         uses: devcontainers/ci@v0.3
         with:
           push: never
-          runCmd: just dev || { tail -n 200 data-dev/dev.log; exit 1; }
+          # The docker-in-docker feature starts its daemon in the background, and `just dev` needs it for Postgres and Centrifugo.
+          runCmd: |
+            timeout 90 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done' || { tail -n 100 /tmp/dockerd.log; exit 1; }
+            just dev || { tail -n 200 data-dev/dev.log; exit 1; }

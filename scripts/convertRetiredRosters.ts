@@ -74,9 +74,6 @@ const retired = (catalogueId: string) => editions.catalogueFor(catalogueId)?.edi
 // A book on a named rules version that does not load cannot be told retired or not, so it blocks sending.
 const unloaded = (catalogueId: string) => Boolean(catalogueEditionId(catalogueId)) && !editions.catalogueFor(catalogueId)
 
-// The copy writes a u64 column as `{ $u64: "…" }`.
-const u64 = (field: unknown) => Number((field as { $u64: string }).$u64)
-
 const conversions: RosterConversions = []
 const counts = new Map<string, number>()
 const count = (label: string, by = 1) => counts.set(label, (counts.get(label) ?? 0) + by)
@@ -88,20 +85,20 @@ for await (const line of lines) {
   for (const row of entry.rows ?? []) {
     if (entry.product === 'unitLoadouts') {
       const picks = [JSON.parse(row.pick as string) as RosterPick]
-      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: u64(row.createdAt) })
+      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: Number(row.createdAt) })
       if (retired(read.catalogueId)) count('loadouts on a retired rules version')
       if (unloaded(read.catalogueId)) count('UNLOADED: loadout on a book that does not load')
       continue
     }
     if (entry.product !== 'rosters') continue
-    const updatedAt = u64(row.updatedAt)
+    const updatedAt = Number(row.updatedAt)
     const rulesVersion = catalogueEditionId(row.catalogueId as string)
     // The conversion moves the list's version past the copy the translations read, so, as every other write does, each
     // pick first keeps the translation its owner is served as its own `vs`.
     const served =
       rulesVersion && translatesSavedAt(savedPicksPin.copiedAt, updatedAt)
         ? withVsPicks(
-            rosterFromRow({ ...row, createdAt: u64(row.createdAt), updatedAt } as unknown as Parameters<typeof rosterFromRow>[0]),
+            rosterFromRow({ ...row, createdAt: Number(row.createdAt), updatedAt } as unknown as Parameters<typeof rosterFromRow>[0]),
             rulesVersion,
             translationOf,
           )

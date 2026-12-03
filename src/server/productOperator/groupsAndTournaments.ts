@@ -22,7 +22,7 @@ const tournament = z.object({
   createdAt: z.number().int(),
   adminIds: z.array(z.string()),
 })
-// Absent from a module released before events set points per army.
+// Empty columns read as absent, so each optional field below parses absent as its empty value.
 const eventPoints = z.number().int().nullable()
 const eventSharedPoints = z
   .boolean()
@@ -50,7 +50,6 @@ const sealedEvent = z.object({
     .nullable()
     .transform((value) => value ?? false),
   roundEndsAt: z.number().int().nullable(),
-  // Absent from a module released before organizers set a chess clock.
   clockLimitMinutes: z
     .number()
     .int()
@@ -59,7 +58,6 @@ const sealedEvent = z.object({
   playsAt: z.number().int().nullable(),
   sealBy: z.number().int().nullable(),
   remindedAt: z.number().int().nullable(),
-  // Absent from a module released before team tournaments.
   teamSize: z
     .union(SQUAD_SIZES.map((size) => z.literal(size)))
     .nullish()
@@ -106,7 +104,7 @@ const sealedEventEntry = z.object({
 })
 const sealedEventRecord = z.object({
   ...eventHost,
-  // The only readers of a private group's game; absent from a module released before it said so.
+  // The only readers of a private group's game.
   privateTo: z
     .array(z.string())
     .nullish()
@@ -116,7 +114,6 @@ const sealedEventRecord = z.object({
   teams: z.array(z.object({ teamId: z.string(), disposition: z.string() })),
   teamWarlords: z.array(z.object({ teamId: z.string(), userId: z.string() })),
   pairings: z.array(sealedEventPairing),
-  // Absent from a module released before team tournaments.
   squads: z
     .array(z.object({ id: z.string(), name: z.string(), memberIds: z.array(z.string()) }))
     .nullish()
@@ -204,7 +201,7 @@ const hiddenListGame = z.object({
   playing: z.array(z.string()),
   played: z.array(z.tuple([z.string(), z.string()])),
 })
-/** A league's sealed lists; absent from a module released before leagues sealed them. */
+/** A league's sealed lists, absent for a league that seals none. */
 const leagueGame = z
   .object({
     token: z.string(),
@@ -221,7 +218,6 @@ const groupLeague = z.object({
   createdAt: z.number().int(),
   publishedAt: z.number().int().nullable(),
   deadlines: z.array(z.number().int().nullable()),
-  // Absent from a module released before organizers set a chess clock.
   clockLimitMinutes: z
     .number()
     .int()

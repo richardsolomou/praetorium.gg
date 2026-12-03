@@ -21,6 +21,8 @@ export interface Index<Row, Value> {
   filter(value: Value): Promise<Row[]>
   /** Every row whose column equals one of `values`. */
   filterAny(values: readonly Value[]): Promise<Row[]>
+  /** Every row whose column is at least `value`. */
+  from(value: Value): Promise<Row[]>
   /** Deletes every row whose column equals `value`, returning whether any did. */
   delete(value: Value): Promise<boolean>
   /** Replaces the row whose column equals the row's own value; the row must exist. */
@@ -95,7 +97,7 @@ function compiled(tableKey: keyof Tables, table: PgTable, without: readonly stri
   const entries = Object.entries(getTableColumns(table) as Record<string, PgColumn>).filter(([key]) => !without.includes(key))
   const columns = Object.fromEntries(entries)
   const select = `select ${entries.map(([, column]) => `"${column.name}"`).join(', ')} from "${name}"`
-  const reads = new Map<string, { column: PgColumn; one: string; all: string; any: string }>()
+  const reads = new Map<string, { column: PgColumn; one: string; all: string; any: string; from: string }>()
   return {
     table,
     name,
@@ -118,7 +120,13 @@ function compiled(tableKey: keyof Tables, table: PgTable, without: readonly stri
         const column = columns[key]
         if (!column) throw new Error(`No column ${key} on ${name}`)
         const where = `${select} where "${column.name}"`
-        found = { column, one: `${where} = $1 limit 1`, all: `${where} = $1`, any: `${where} = any($1::${column.getSQLType()}[])` }
+        found = {
+          column,
+          one: `${where} = $1 limit 1`,
+          all: `${where} = $1`,
+          any: `${where} = any($1::${column.getSQLType()}[])`,
+          from: `${where} >= $1`,
+        }
         reads.set(key, found)
       }
       return found
@@ -141,11 +149,12 @@ function tableApi(
     (await raw.unsafe(text, parameters as never[], { prepare: true })).map((row) => decode(row as Record<string, unknown>))
   const written = async (rows: Promise<Record<string, unknown>[]>) => (await rows).map(fromDatabase)
   const index = (key: string) => {
-    const { column, one, all, any } = readsOf(key)
+    const { column, one, all, any, from } = readsOf(key)
     return {
       find: async (value: unknown) => (await query(one, [column.mapToDriverValue(value)]))[0] ?? null,
       filter: (value: unknown) => query(all, [column.mapToDriverValue(value)]),
       filterAny: async (values: unknown[]) => (values.length ? query(any, [values.map((value) => column.mapToDriverValue(value))]) : []),
+      from: (value: unknown) => query(from, [column.mapToDriverValue(value)]),
       delete: async (value: unknown) => (await sql.delete(table).where(eq(column, value)).returning()).length > 0,
       update: async (row: Record<string, unknown>) => {
         const [updated] = await written(
@@ -244,13 +253,16 @@ export type Signals = {
   admin: boolean
   /** Battles whose log, scoring drafts or frozen rules changed. */
   battles: Map<string, Set<'log' | 'drafts' | 'rules'>>
+  /** The command each battle's log now ends on, or null when the call changed it other than by appending. */
+  seqs: Map<string, number | null>
 }
 
-const emptySignals = (): Signals => ({ users: new Map(), public: new Set(), admin: false, battles: new Map() })
+const emptySignals = (): Signals => ({ users: new Map(), public: new Set(), admin: false, battles: new Map(), seqs: new Map() })
 
 export type Context = {
   db: Db
-  timestamp: { microsSinceUnixEpoch: bigint }
+  /** When the call began, in milliseconds since the epoch, one value for every row it writes. */
+  now: bigint
   signals: Signals
   /** The transaction itself, for the few reads that need SQL the table API cannot express. */
   sql: Transaction
@@ -287,8 +299,7 @@ export async function inTransaction<T>(database: AppDatabase, run: (tx: Context)
         // Drizzle reads the pool's type parsers from `client.options`, which a transaction handle does not carry.
         const sql = drizzle({ client: Object.assign(raw, { options: database.$client.options }) as unknown as Sql })
         const beforeCommit = new Map<string, () => Promise<void>>()
-        const timestamp = { microsSinceUnixEpoch: BigInt(Date.now()) * 1000n }
-        const result = await run({ db: tableDatabase(raw, sql), timestamp, signals, sql, beforeCommit })
+        const result = await run({ db: tableDatabase(raw, sql), now: BigInt(Date.now()), signals, sql, beforeCommit })
         for (const finish of beforeCommit.values()) await finish()
         return result
       })

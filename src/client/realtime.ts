@@ -1,4 +1,4 @@
-import { Centrifuge, UnauthorizedError } from 'centrifuge'
+import { Centrifuge, State, UnauthorizedError } from 'centrifuge'
 import { posthog } from 'posthog-js'
 
 /**
@@ -44,7 +44,7 @@ export function holdRealtimeClient({ signedIn }: { signedIn?: boolean } = {}) {
     held.client.setToken('')
   }
   if (signedIn !== undefined) held.signedIn = signedIn
-  if (held.client.state === 'disconnected') held.client.connect()
+  if (held.client.state === State.Disconnected) held.client.connect()
   let released = false
   return {
     client: held.client,

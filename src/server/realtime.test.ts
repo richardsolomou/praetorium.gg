@@ -88,14 +88,22 @@ describe('signal publications', () => {
       users: new Map([['player-1', new Set(['rosters', 'friends'] as const)]]),
       public: new Set(['battles', 'discover-activity'] as const),
       admin: true,
-      battles: new Map([['battle-1', new Set(['log', 'drafts'] as const)]]),
+      battles: new Map([
+        ['battle-1', new Set(['log', 'drafts'] as const)],
+        ['battle-2', new Set(['log'] as const)],
+      ]),
+      seqs: new Map([
+        ['battle-1', 8],
+        ['battle-2', null],
+      ]),
     })
     expect(publications.map(({ channel, data }) => [channel, data])).toEqual([
       ['user:player-1', { scopes: ['rosters', 'friends'] }],
       ['admin:users', { scope: 'admin-users' }],
       ['public:signals', { scope: 'battles' }],
       ['public:discover', {}],
-      ['battle:battle-1', { changes: ['log', 'drafts'] }],
+      ['battle:battle-1', { changes: ['log', 'drafts'], seq: 8 }],
+      ['battle:battle-2', { changes: ['log'] }],
     ])
   })
 })

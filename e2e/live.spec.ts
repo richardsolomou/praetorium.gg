@@ -2,14 +2,18 @@ import type { WebSocketRoute } from '@playwright/test'
 import { expect, test, type Page } from './test'
 import { takeTheTurn, PHONE, twoPlayerBattle } from './account'
 import { screenshot } from './screenshots'
+import { listen } from './realtime'
 
 test('a battle stays in step across two devices', async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage()
   const bob = await (await browser.newContext()).newPage()
+  const socket = listen(bob)
   const { aliceName, bobName } = await twoPlayerBattle(alice, bob)
 
   await takeTheTurn(alice)
   await expect(panel(bob, 'Death Guard').locator('[data-stat="cp"]')).toHaveText('1')
+  // Bob's screen followed the battle's channel rather than its five-second poll, told which command the log reached.
+  expect(socket.heard(/^battle:/).some(({ data }) => typeof data.seq === 'number')).toBe(true)
   await bob.getByRole('button', { name: 'End the command phase' }).click()
   await expect(bob.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await expect(panel(bob, 'Necrons').locator('[data-stat="cp"]')).toHaveText('1')

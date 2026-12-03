@@ -1,6 +1,6 @@
 import type { AppDatabase } from '../../db/database'
-import * as module from './module'
-import { productValue } from './module'
+import * as procedures from './procedures'
+import { productValue } from './procedures'
 import { decodeArguments, isProcedure, SenderError, type Procedure, type Signals } from './runtime'
 
 /** A product call the caller got wrong, such as a refused action; `status` is the HTTP status it answers with. */
@@ -18,7 +18,7 @@ const snakeCase = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${lette
 
 /** Every exported procedure, by the snake_case name callers and stored offline actions use. */
 export const procedures: ReadonlyMap<string, Procedure> = new Map(
-  Object.entries(module).flatMap(([name, value]) => (isProcedure(value) ? [[snakeCase(name), value] as const] : [])),
+  Object.entries(procedures).flatMap(([name, value]) => (isProcedure(value) ? [[snakeCase(name), value] as const] : [])),
 )
 
 /**

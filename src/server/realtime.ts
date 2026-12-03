@@ -45,7 +45,7 @@ export function signalPublications(signals: Signals): Publication[] {
     ),
     ...Array.from(signals.battles, ([battleId, changes]) => ({
       channel: `battle:${battleId}`,
-      data: { changes: [...changes] },
+      data: { changes: [...changes], ...(typeof signals.seqs.get(battleId) === 'number' && { seq: signals.seqs.get(battleId) }) },
       options: separate,
     })),
   ]

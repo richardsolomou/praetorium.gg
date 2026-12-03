@@ -26,8 +26,21 @@ type Table = { name: string; columns: Column[] }
 type Value = unknown
 
 const EXPORT_TIMEOUT_MS = 600_000
-/** The module's battle caches, which `battle_summaries` replaces; the server folds every summary after it starts. */
-const DERIVED_TABLES = new Set(['battleActivity', 'battleDigests', 'battleFeedOrder', 'battleFeedState', 'battleFinishes', 'battleStarts'])
+/**
+ * Source tables Postgres does not keep: battle caches `battle_summaries` replaces (the server folds every summary after
+ * it starts), and the per-scope revisions clients once caught up from, which Centrifugo's history replaces.
+ */
+const SKIPPED_TABLES = new Set([
+  'battleActivity',
+  'battleDigests',
+  'battleFeedOrder',
+  'battleFeedState',
+  'battleFinishes',
+  'battleStarts',
+  'productRevisions',
+])
+/** Source fields Postgres does not keep: day buckets that stood in for range scans over `finishedAt`. */
+const SKIPPED_FIELDS = new Set(['battleResults.finishedDay', 'ratingSteps.finishedDay'])
 
 /**
  * A source value as the Postgres column holds it. The export tags u64 as `{ $u64 }` and leaves absent options out;
@@ -181,7 +194,7 @@ async function* exportedPages(file: string) {
   for await (const line of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) {
     if (!line) continue
     const page = JSON.parse(line) as { table: string; rows: Record<string, unknown>[] }
-    if (!DERIVED_TABLES.has(page.table)) yield page
+    if (!SKIPPED_TABLES.has(page.table)) yield page
   }
 }
 
@@ -195,7 +208,7 @@ export function receiptResult(stored: string) {
 }
 
 function productRow(table: string, row: Record<string, unknown>, fields: { field: string; column: Column }[]) {
-  const unknown = Object.keys(row).filter((key) => !fields.some(({ field }) => field === key))
+  const unknown = Object.keys(row).filter((key) => !SKIPPED_FIELDS.has(`${table}.${key}`) && !fields.some(({ field }) => field === key))
   if (unknown.length) throw new Error(`${table} has fields Postgres lacks: ${unknown.join(', ')}`)
   return fields.map(({ field, column }) => {
     try {

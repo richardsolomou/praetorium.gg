@@ -82,13 +82,7 @@ export async function touchProduct(ctx: Context, userId: string, ...scopes: Prod
   if (isGuestSeat(userId)) return
   const signalled = ctx.signals.users.get(userId) ?? new Set()
   ctx.signals.users.set(userId, signalled)
-  for (const scope of scopes) {
-    signalled.add(scope)
-    const key = JSON.stringify([userId, scope])
-    const current = await ctx.db.productRevisions.key.find(key)
-    if (current) await ctx.db.productRevisions.key.update({ ...current, revision: current.revision + 1n })
-    else await ctx.db.productRevisions.insert({ key, userId, scope, revision: 1n })
-  }
+  for (const scope of scopes) signalled.add(scope)
   if (scopes.some((scope) => ACHIEVEMENT_SCOPES.has(scope))) await recheckAchievements(ctx, userId)
 }
 
@@ -161,6 +155,17 @@ export const rankedRosterActivity = readProcedure({ before: t.string() }, async 
     cursor,
   )
 })
+
+/**
+ * Tells a battle's open screens what changed. `seq` is the command an append ends the log on, so a screen already holding
+ * it skips the refetch; a change without one (a deleted command or battle) always refetches.
+ */
+export function signalBattle(ctx: Context, battleId: string, change: 'log' | 'drafts' | 'rules', seq?: number) {
+  ctx.signals.battles.set(battleId, (ctx.signals.battles.get(battleId) ?? new Set()).add(change))
+  if (change !== 'log') return
+  const held = ctx.signals.seqs.get(battleId)
+  ctx.signals.seqs.set(battleId, seq === undefined || held === null ? null : Math.max(seq, held ?? 0))
+}
 
 /** A battle's log or seats changed: its feeds refetch, and `battleChanges` hands it to the leaderboard again. */
 export async function touchBattle(ctx: Context, battleId: string) {
@@ -301,7 +306,7 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   if (eventBattle) await touchEventById(ctx, eventBattle.eventId)
   await dropScoringDrafts(ctx, battleId)
   for (const row of await ctx.db.commands.battleId.filter(battleId)) await ctx.db.commands.key.delete(row.key)
-  ctx.signals.battles.set(battleId, (ctx.signals.battles.get(battleId) ?? new Set()).add('log'))
+  signalBattle(ctx, battleId, 'log')
   for (const seat of seats) await ctx.db.battleUsers.key.delete(seat.key)
   for (const row of await ctx.db.guestSeats.battleId.filter(battleId)) await ctx.db.guestSeats.seatId.delete(row.seatId)
   // A deleted table battle frees its pairing, so the two players can start it again.
@@ -687,7 +692,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   }
   for (const row of await ctx.db.commands.userId.filter(userId)) {
     await ctx.db.commands.key.delete(row.key)
-    ctx.signals.battles.set(row.battleId, (ctx.signals.battles.get(row.battleId) ?? new Set()).add('log'))
+    signalBattle(ctx, row.battleId, 'log')
     await touchBattle(ctx, row.battleId)
     await touchPublic(ctx, 'standings')
   }
@@ -723,7 +728,6 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   }
   for (const row of await ctx.db.syncReceipts.owner.filter(userId)) await ctx.db.syncReceipts.id.delete(row.id)
   for (const row of await ctx.db.rosterSync.userId.filter(userId)) await ctx.db.rosterSync.id.delete(row.id)
-  for (const row of await ctx.db.productRevisions.userId.filter(userId)) await ctx.db.productRevisions.key.delete(row.key)
   for (const row of await ctx.db.earnedAchievements.userId.filter(userId)) await ctx.db.earnedAchievements.key.delete(row.key)
   await ctx.db.achievementChecks.userId.delete(userId)
 })

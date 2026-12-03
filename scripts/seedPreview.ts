@@ -428,7 +428,6 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
   await product.health()
   await service.standingsService.syncAchievementDefinitions()
   await service.standingsService.standings()
-  // Released servers still read these individual views while the module rolls out.
   const [firstUser] = userIds
   if (firstUser) {
     await repository.playerStandings(firstUser, 0)

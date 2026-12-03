@@ -17,7 +17,7 @@ type RosterColumns = {
   borrowedDetachmentId?: string | null
   baseRosterId?: string | null
   copiedFromRosterId?: string | null
-  /** Sent by code that starts a choice on its printed default; without it the module keeps each unit on its cheapest. */
+  /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: true
 }
 

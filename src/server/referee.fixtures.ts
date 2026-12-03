@@ -1,6 +1,6 @@
 /**
  * A group with an organizer, two members they referee, and a product database that validates and appends battle
- * commands as the module does. Imported only by tests.
+ * commands as the server does. Imported only by tests.
  */
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { battleFoldArgs } from '../core/offlineBattle'
@@ -15,7 +15,7 @@ export const DAN = 'dan'
 const NAMED = new Map([REFEREE, ANNA, BEN, CARA, DAN, 'member', 'stranger'].map((id) => [id, { id, name: id.toUpperCase(), image: null }]))
 
 /**
- * A product database for one group, which validates and appends commands as the module does: by the sender the service
+ * A product database for one group, which validates and appends commands as the server does: by the sender the service
  * names, refusing anything `validate` refuses for that sender.
  */
 export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, CARA, DAN, 'member'] } = {}) {

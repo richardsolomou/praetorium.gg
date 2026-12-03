@@ -524,11 +524,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
     chooseSealedEventSide(token: string, ownerId: string, side: SealedEventSide | null, now: number, eventToken?: string) {
       return this.product.sealedEventCommand(
         { op: 'set-side', token, ownerId, side, now, eventToken: eventToken ?? '' },
-        z.union([
-          // A module released before sides were held answers a change that unsealed an ally with who it unsealed.
-          z.object({ resealIds: z.array(z.string()) }).transform(() => 'updated' as const),
-          z.enum(['updated', 'missing', 'forbidden', 'closed', 'wrong-format', 'full', 'members-only', 'side-locked']),
-        ]),
+        z.enum(['updated', 'missing', 'forbidden', 'closed', 'wrong-format', 'full', 'members-only', 'side-locked']),
       )
     }
 

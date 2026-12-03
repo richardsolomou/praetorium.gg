@@ -7,8 +7,6 @@ import { rosterConversionRecordSchema } from '../../core/rosterConversions'
 import type { ProductBase } from './client'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
-// Module results drop fields this build does not know, so a replica still on the previous build keeps
-// reading after a newer module appends a column or result field.
 const rosterRow = z.object({
   id: z.string(),
   userId: z.string(),
@@ -79,7 +77,7 @@ type SaveRosterInput = {
   borrowedDetachmentId?: string | null
   baseRosterId?: string | null
   copiedFromRosterId?: string | null
-  /** Sent by code that starts a choice on its printed default; without it the module keeps each unit on its cheapest. */
+  /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
   visibility: RosterVisibility
   source: RosterSource
@@ -134,7 +132,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
         [JSON.stringify(query)],
         z.object({
           rows: z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
-          // A module published before the count was added answers without it.
           total: z.number().int().nonnegative(),
           nextCursor: rosterDiscoveryCursorSchema.nullable(),
           groups: z

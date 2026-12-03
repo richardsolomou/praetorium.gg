@@ -35,11 +35,6 @@ export function readLocalDevPreview(file: string): LocalDevPreview | undefined {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
     throw invalid(error)
   }
-  if (value && typeof value === 'object' && 'spacetimePort' in value) {
-    throw new Error(
-      'This development data was made for SpacetimeDB. Stop its runner from the branch that started it, then delete data-dev/hosted and data-dev/active-preview.json.',
-    )
-  }
   const result = localDevPreviewSchema.safeParse(value)
   if (!result.success) throw invalid(result.error)
   return result.data

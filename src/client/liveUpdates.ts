@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { UnauthorizedError, type Subscription } from 'centrifuge'
+import { State, UnauthorizedError, type Subscription } from 'centrifuge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { battleQuery, battlesQuery } from './queries'
 import {
@@ -25,13 +25,23 @@ export function useLiveBattle(token: string) {
   const queryClient = useQueryClient()
   const [subscribed, setSubscribed] = useState(false)
   const refresh = useCallback(
-    function refreshBattle(waited = false) {
+    function refreshBattle(seq?: number, waited = false) {
       // This device's own command signals before its answer arrives, so the answer is awaited rather than fetched twice;
       // a send has no timeout, so one that hangs stops holding back other players' moves after a few seconds.
       const sending = waited ? undefined : battleCommandsSettled(token)
       if (sending) {
-        void Promise.race([sending, new Promise((resolve) => setTimeout(resolve, COMMAND_ANSWER_WAIT_MS))]).then(() => refreshBattle(true))
+        void Promise.race([sending, new Promise((resolve) => setTimeout(resolve, COMMAND_ANSWER_WAIT_MS))]).then(() =>
+          refreshBattle(seq, true),
+        )
         return
+      }
+      if (seq !== undefined) {
+        const held = queryClient.getQueryData<{ kind?: string; view?: { seq?: number } }>(battleQuery(token).queryKey)
+        if (held?.kind === 'battle' && typeof held.view?.seq === 'number' && held.view.seq >= seq) {
+          void queryClient.invalidateQueries({ queryKey: battlesQuery().queryKey })
+          void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
+          return
+        }
       }
       void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
       void queryClient.invalidateQueries({ queryKey: battlesQuery().queryKey })
@@ -59,10 +69,10 @@ export function useLiveBattle(token: string) {
             token: first,
             getToken: async () => (await realtimeToken({ battle: token })).token,
           })
-          opened.on('publication', ({ data }: { data: { changes?: string[] } }) => {
+          opened.on('publication', ({ data }: { data: { changes?: string[]; seq?: number } }) => {
             const changes = data.changes ?? []
             if (changes.includes('rules')) refreshAll()
-            else if (changes.includes('log')) refresh()
+            else if (changes.includes('log')) refresh(data.seq)
             else if (changes.includes('drafts')) void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
           })
           // Each subscribe follows a gap the battle may have moved in; a recovered one replays the latest publication itself.
@@ -100,6 +110,12 @@ export function useLiveBattle(token: string) {
 
 /** The shortest gap between two refetches of one signal scope. */
 const SIGNAL_WINDOW_MS = 10_000
+/**
+ * How long after its session ends a page waits to read who is signed in. A session replaced by a sign-in step such as
+ * two-factor setup is revoked before the response carrying its successor's cookie arrives, and reading sooner would
+ * sign the page out.
+ */
+const SESSION_SETTLE_MS = 5_000
 
 /** Keeps every page's product queries current from the page's realtime connection, or by polling while it is down. */
 export function LiveProduct({ signedIn }: { signedIn: boolean }) {
@@ -141,6 +157,7 @@ export function useLiveProduct(signedIn: boolean) {
     const { client, release } = holdRealtimeClient({ signedIn })
     let synced = false
     let resyncing = false
+    let settling: ReturnType<typeof setTimeout> | undefined
     // Every server-side channel reports its failed recovery separately, and one refetch covers them all.
     const resync = () => {
       if (resyncing) return
@@ -159,7 +176,9 @@ export function useLiveProduct(signedIn: boolean) {
     const lost = ({ code }: { code: number }) => {
       setConnected(false)
       // The session behind this connection ended or changed, so the page reads who is signed in again.
-      if (code === STATE_INVALIDATED || code >= 3500) void queryClient.invalidateQueries({ queryKey: meKey() })
+      if (code !== STATE_INVALIDATED && code < 3500) return
+      clearTimeout(settling)
+      settling = setTimeout(() => void queryClient.invalidateQueries({ queryKey: meKey() }), SESSION_SETTLE_MS)
     }
     const subscribed = ({ wasRecovering, recovered }: { wasRecovering: boolean; recovered: boolean }) => {
       if (wasRecovering && !recovered) resync()
@@ -170,7 +189,7 @@ export function useLiveProduct(signedIn: boolean) {
       else if (channel === 'public:signals') refreshPublic(data.scope)
       else if (channel === 'public:discover') refreshActivity()
     }
-    if (client.state === 'connected') joined()
+    if (client.state === State.Connected) joined()
     client.on('connected', joined)
     client.on('connecting', lost)
     client.on('disconnected', lost)
@@ -182,6 +201,7 @@ export function useLiveProduct(signedIn: boolean) {
       client.off('disconnected', lost)
       client.off('subscribed', subscribed)
       client.off('publication', publication)
+      clearTimeout(settling)
       setConnected(false)
       release()
     }

@@ -1,8 +1,7 @@
 import { bigint, boolean, doublePrecision, index, integer, pgTable, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core'
 
-// Product data, column for column the tables the SpacetimeDB module kept, keys included, so the ported procedures in
-// `src/server/product/` read and write the same rows. JSON documents stay text because every reader parses them through
-// its zod schema, and `u64` columns read as bigints as they did there.
+// Product data, read and written by the procedures in `src/server/product/`. JSON documents stay text because every
+// reader parses them through its zod schema, and bigint columns read as bigints.
 
 export const userOnboarding = pgTable('user_onboarding', {
   userId: text('user_id').primaryKey(),
@@ -602,10 +601,9 @@ export const battleResults = pgTable(
   {
     battleId: text('battle_id').primaryKey(),
     finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
-    finishedDay: integer('finished_day').notNull(),
     result: text('result').notNull(),
   },
-  (table) => [index('battle_results_finished_day_idx').on(table.finishedDay)],
+  (table) => [index('battle_results_finished_at_idx').on(table.finishedAt)],
 )
 
 export const ratingSteps = pgTable(
@@ -617,7 +615,6 @@ export const ratingSteps = pgTable(
     holder: text('holder').notNull(),
     table: text('table').notNull(),
     finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
-    finishedDay: integer('finished_day').notNull(),
     mu: doublePrecision('mu').notNull(),
     sigma: doublePrecision('sigma').notNull(),
     rating: integer('rating').notNull(),
@@ -632,7 +629,7 @@ export const ratingSteps = pgTable(
     index('rating_steps_battle_id_idx').on(table.battleId),
     index('rating_steps_player_id_idx').on(table.playerId),
     index('rating_steps_holder_idx').on(table.holder),
-    index('rating_steps_finished_day_idx').on(table.finishedDay),
+    index('rating_steps_finished_at_idx').on(table.finishedAt),
   ],
 )
 
@@ -815,17 +812,6 @@ export const abilityReminders = pgTable(
     updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
   },
   (table) => [index('ability_reminders_user_id_idx').on(table.userId)],
-)
-
-export const productRevisions = pgTable(
-  'product_revisions',
-  {
-    key: text('key').primaryKey(),
-    userId: text('user_id').notNull(),
-    scope: text('scope').notNull(),
-    revision: bigint('revision', { mode: 'bigint' }).notNull(),
-  },
-  (table) => [index('product_revisions_user_id_idx').on(table.userId)],
 )
 
 export const publicRevisions = pgTable('public_revisions', {
