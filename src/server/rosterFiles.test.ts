@@ -1,5 +1,6 @@
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
+import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
@@ -2962,13 +2963,17 @@ describe('readable roster export', () => {
       omittedSelectionCount: 0,
     })
   })
-  it('writes a roster file for Tabletop Simulator that leaves out no catalogue entry', () => {
+  it('writes a well-formed roster file for Tabletop Simulator with a selection for each unit', () => {
     const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
       'Disruption',
     ])
-    const selected = [...file.text.matchAll(/<selection [^>]*entryId="([^"]+)"/g)].map((match) => match[1])
-    expect([structuredRosterFile(file.text), file.leftOutOfFile]).toEqual(['ros', []])
-    expect(selected).toEqual(expect.arrayContaining(data.units.map((unit) => unit.entryId)))
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      format: structuredRosterFile(file.text),
+      error: roster.querySelector('parsererror')?.textContent ?? null,
+      units: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ format: 'ros', error: null, units: data.units.map((unit) => unit.entryId), leftOutOfFile: [] })
   })
   it('exports under rules a download from an earlier release saved without the official app’s names', () => {
     const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
