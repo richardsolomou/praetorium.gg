@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { emailFeedback, findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
+import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster, sendImportReport } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
@@ -18,7 +18,7 @@ import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
-import { importFailureReport } from '../feedback/feedback'
+import { importFailureReport, importReportEntries } from '../feedback/feedback'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
@@ -45,17 +45,21 @@ const LINK_SITES = new Map([
 
 type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
 
-/** Emails the administrators the failure with the exact input, so it can be reproduced. */
+/** Sends the failure with the exact input to error tracking and the administrators, so it can be reproduced. */
 export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
   const sessionId = posthog.get_session_id()
-  void emailFeedback({
+  const distinctId = posthog.get_distinct_id()
+  void sendImportReport({
     data: {
       message: importFailureReport(report),
       pageUrl: `${window.location.origin}${window.location.pathname}`,
+      reason: report.reason,
+      entries: importReportEntries(report),
       ...(sessionId ? { sessionId } : {}),
+      ...(distinctId ? { distinctId } : {}),
     },
   }).catch(() => {
-    // The server reports a failed delivery itself, and the import's own event already counts the failure.
+    // The server reports a failed request itself, and the import's own event already counts the failure.
   })
 }
 

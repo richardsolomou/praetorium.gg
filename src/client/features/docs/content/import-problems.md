@@ -50,6 +50,6 @@ The Praetorium text names a rules version that's no longer offered. Ask for an e
 - Text exports don't carry rule waivers, optional rules or allied detachments. Set those in the builder.
 - Nothing is guessed. A unit or choice that doesn't match is reported, never swapped for a similar one.
 - Your notes, preparation and reminders don't transfer in either direction. The one exception is unit notes in a 40k.app export, which become your private unit notes.
-- When an import fails or needs review, its text is emailed to Praetorium's administrators automatically so the importer can be fixed.
+- When an import fails or needs review, its text is sent to Praetorium automatically, and kept with your account in its error tracking, so the importer can be fixed.
 
 Compare model counts and wargear against the original export before you rely on the list.
