@@ -1,4 +1,4 @@
-import { formatList } from './text'
+import { formatList } from './text.ts'
 
 type UnitKey = string | number
 type Attached<Key extends UnitKey> = { key: Key; attachedTo?: Key }

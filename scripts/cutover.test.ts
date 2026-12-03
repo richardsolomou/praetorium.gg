@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { copyText, receiptResult, toPostgres } from './cutover'
 
@@ -41,4 +42,10 @@ describe('receiptResult', () => {
   it('keeps a result stored once', () => {
     expect(receiptResult('true')).toBe('true')
   })
+})
+
+// The release image runs it with plain `node`, which resolves only imports that name their `.ts` file.
+it('loads under plain node, as the release image runs it', () => {
+  const run = spawnSync(process.execPath, ['scripts/cutover.ts'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+  expect(run.stderr).toContain('DATABASE_URL is required')
 })
