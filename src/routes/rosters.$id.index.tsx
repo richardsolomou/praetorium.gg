@@ -15,6 +15,9 @@ export const Route = createFileRoute('/rosters/$id/')({
   // Its own, not the root's: a match that only a parent shows as missing stays a success without data, which the router
   // shows again on the way back while it reloads, and the page then reads data it never had.
   notFoundComponent: NotFoundPage,
+  // Only the page is split off, so the missing page ships with the route as the root's does. A list missing on a reload
+  // is first drawn as one kept on this device, and a route recovery can finish on that before a split chunk loads.
+  codeSplitGroupings: [['component']],
   // A battle token is what lets an entitled battle reader open a list that is otherwise private.
   validateSearch: (
     search: Record<string, unknown>,

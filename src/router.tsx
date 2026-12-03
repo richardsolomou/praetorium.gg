@@ -55,7 +55,7 @@ export function getRouter() {
       // A missing page is drawn by its own component, which loads separately.
       const components = matches.map((match) => {
         const options = router.routesById[match.routeId]?.options
-        // Typed without `preload`, though code splitting gives it one as it does every route component.
+        // Typed without `preload`, which code splitting gives it when a route splits its missing page off.
         return match.status === 'notFound' ? (options?.notFoundComponent as RouteComponent | undefined) : options?.component
       })
       // SSR can commit before its lazy import settles; an unsuccessful import retains its preload function.
