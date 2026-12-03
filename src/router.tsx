@@ -61,7 +61,8 @@ export function getRouter() {
             if (
               router.state.location.href !== location ||
               document.querySelector('[data-route-error]') ||
-              matches.some((match) => match.status !== 'success') ||
+              // A missing page is where the address leads, so the recovery has finished there too.
+              matches.some((match) => match.status !== 'success' && match.status !== 'notFound') ||
               components.some((component) => component?.preload)
             )
               return

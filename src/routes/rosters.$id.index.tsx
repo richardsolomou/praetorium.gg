@@ -38,6 +38,8 @@ export const Route = createFileRoute('/rosters/$id/')({
     compactLoadout: keptCompactLoadout(requestCookie(ROSTER_LOADOUT_COOKIE)),
   }),
   head: ({ loaderData, match, params }) => {
+    // A roster that has gone missing since keeps its last loader data, which must not name it any more.
+    if (match.status === 'notFound') return {}
     const preview = loaderData?.preview
     const exposure = loaderData?.exposure
     if (!preview || !exposure)
