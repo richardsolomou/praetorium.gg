@@ -76,17 +76,6 @@
         "dd70-8ed8-309c-1bf": "black-templars.crusader-squad.neophyte"
       }
     },
-    "d8d3-d93e-4ead-3e95": {
-      "unit": "space-wolves.wolf-scouts",
-      "models": {
-        "49-ecb-8274-59a0": "space-wolves.wolf-scouts.wolf-scout",
-        "5fbf-9493-68c6-4fdb": "space-wolves.wolf-scouts.wolf-scout",
-        "735a-75bd-e152-7ee3": "space-wolves.wolf-scouts.wolf-scout",
-        "7511-baa-331-5214": "space-wolves.wolf-scouts.wolf-scout",
-        "7724-9eef-c9c8-ddad": "space-wolves.wolf-scouts.wolf-scout",
-        "ded1-6c16-f6a1-bf93": "space-wolves.wolf-scouts.wolf-scout"
-      }
-    },
     "eaf6-1117-17df-7fbf": {
       "unit": "aeldari.corsair-voidscarred",
       "models": {

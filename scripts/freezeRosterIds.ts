@@ -93,6 +93,7 @@ const detachmentSchema = z.object({ data: z.object({ faction: z.string(), enhanc
 const unitSchema = z.object({
   data: z.object({
     legends: z.boolean().optional(),
+    crucible: z.boolean().optional(),
     allegiances: z
       .array(z.object({ choices: z.array(z.string()), required: z.boolean().optional(), detachment: z.string().optional() }))
       .optional(),
@@ -170,6 +171,7 @@ function readRelease(directory: string) {
     .filter((record) => record.kind === 'unit')
     .map((record) => [record.id, unitSchema.parse(read(record.path)).data] as const)
   const legends = new Set(unitRecords.flatMap(([id, unit]) => (unit.legends ? [id] : [])))
+  const crucible = new Set(unitRecords.flatMap(([id, unit]) => (unit.crucible ? [id] : [])))
   const allegiances = new Map(
     // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
     unitRecords.map(
@@ -223,6 +225,7 @@ function readRelease(directory: string) {
     allegiances,
     armies,
     legends,
+    crucible,
   }
 }
 
@@ -341,7 +344,13 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
     for (const datasheet of index.datasheets.get(book.id) ?? []) {
       const definition = index.definitions.get(datasheet)!
       const target = targetOf(definition, index.definitions)
-      const unit = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(nameOf(definition, index.definitions), target.id)
+      const name = nameOf(definition, index.definitions)
+      const found = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
+      // A Legends or Crucible datasheet is never the current datasheet of its name, even where VS Data aliases it there.
+      const unit =
+        found && (!/\[legends\]/i.test(name) || vs.legends.has(found)) && (!/\[crucible\]/i.test(name) || vs.crucible.has(found))
+          ? found
+          : undefined
       if (unit) {
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
@@ -361,7 +370,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           const impliedHere = impliedAllegiance(datasheet, scoped)
           if (impliedHere) allegiances.set(`${bookId}/${datasheet}`, impliedHere)
         }
-      } else missing.add(`${entry.edition.id} unit ${datasheet} ${nameOf(definition, index.definitions)}`)
+      } else missing.add(`${entry.edition.id} unit ${datasheet} ${name}${found ? ` (not ${found})` : ''}`)
     }
     // Only a book a list can be saved for in this rules version holds Detachments and Enhancements a list can name.
     if (!entry.base && !entry.edition.catalogueIds.includes(bookId)) continue
