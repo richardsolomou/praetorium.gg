@@ -155,7 +155,9 @@ describe('a VS pick holding a rule that lets it join units', () => {
             points: [],
             definitions: {
               faction: { host: record('Host', {}) },
-              unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }) },
+              unit: {
+                'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
+              },
               model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
               wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
             },
@@ -167,12 +169,19 @@ describe('a VS pick holding a rule that lets it join units', () => {
         facts: { 'ability:host.mob.ride': textFactsOfVsData({ attachment }) },
       },
     } as unknown as LoadedCatalogue
-    const vs = buildPick(loaded, { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } }, { catalogueId: 'bs-host', detachmentIds: [] }, {})!.vs!
+    const vs = buildPick(
+      loaded,
+      { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
+      { catalogueId: 'bs-host', detachmentIds: [] },
+      {},
+    )!.vs!
     return vsOwnSelections(loaded, 'bs-mob', vs)?.claims?.()
   }
 
   it('claims the units a supports rule names in the support role', () =>
-    expect(holding({ units: ['Ember Drones'], role: 'supports' })).toEqual([{ kind: 'support', claim: { names: ['Ember Drones'], kind: 'support' } }]))
+    expect(holding({ units: ['Ember Drones'], role: 'supports' })).toEqual([
+      { kind: 'support', claim: { names: ['Ember Drones'], kind: 'support' } },
+    ]))
 
   it('claims the units a leads rule names as their Leader', () =>
     expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([{ claim: { names: ['Ember Drones'] } }]))

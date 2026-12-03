@@ -52,7 +52,7 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
   const enhanced = enhancement ? [definitions.get('enhancement', enhancement)?.name ?? enhancement] : []
   const claims = [...vsHeldAbilities(definitions, vs.unit)].flatMap((ability) => {
     const claim = vsRecordFactsOf(version, `ability:${ability}`)?.attachment
-    return claim ? [{ claim }] : []
+    return claim ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim }] : []
   })
   return ownByName(definition, loaded.index, [...sworn, ...enhanced], vs.size.models, claims)
 }

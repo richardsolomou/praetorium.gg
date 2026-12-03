@@ -295,6 +295,8 @@ const attachmentSchema = z.strictObject({
   substitutes: z.array(z.string().min(1)).min(1).optional(),
   replaces: z.literal(true).optional(),
   bearerKeywords: selectors.optional(),
+  // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
+  role: z.enum(['leads', 'supports']).optional(),
 })
 const allowanceSchema = z
   .strictObject({
@@ -873,6 +875,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
             ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
             ...(attachment.replaces ? { replaces: true } : {}),
             ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
+            ...(attachment.role === 'supports' ? { kind: 'support' as const } : {}),
           },
         }
       : {}),
