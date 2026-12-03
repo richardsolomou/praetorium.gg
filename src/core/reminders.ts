@@ -104,7 +104,8 @@ export function fieldedReminders(
   }))
   return remindersForDetachments(settings, roster.detachmentIds)
     .flatMap((setting) => {
-      const holders = units.filter((unit) => unit.abilities.includes(setting.key))
+      // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
+      const holders = units.filter((unit) => unit.abilities.some((key) => savedAbilityReminder(settings, key)?.key === setting.key))
       const kind = reminderKind(setting.key)
       if (kind === 'detachment' || (kind === 'faction' && holders.length)) return [{ ...setting, key: `${setting.key}:army` }]
       if (kind === 'faction') return []
@@ -119,9 +120,18 @@ export const ABILITY_REMINDERS_FULL = `You can keep up to ${ABILITY_REMINDERS_MA
 export const abilityReminderFits = (settings: readonly { key: string }[], key: string) =>
   settings.length < ABILITY_REMINDERS_MAX || settings.some((setting) => setting.key === key)
 
-/** Red-first stub: replaced by the implementation. */
+/**
+ * A core ability's alert key without the value its name prints, as `core:feel-no-pain` for "Feel No Pain 5+": VS Data's
+ * typed values can rename a datasheet's core ability, as Deadly Demise D3 that reads D6, and an alert set under the value
+ * it showed before still means that rule.
+ */
+const coreRuleKey = (key: string) => key.replace(/(?:-(?:\d*d\d+|\d+))+$/, '')
+const sameCoreRule = (saved: string, shown: string) =>
+  reminderKind(saved) === 'core' && reminderKind(shown) === 'core' && coreRuleKey(saved) === coreRuleKey(shown)
+
+/** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
 export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
-  settings.find((setting) => setting.key === key)
+  settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
 
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>

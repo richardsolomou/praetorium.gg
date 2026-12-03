@@ -7,7 +7,14 @@ import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
-import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedCombatRule } from '../core/combatRules'
+import {
+  type CombatRule,
+  type CombatRuleJudge,
+  combatRuleChoices,
+  combatRuleProjected,
+  judgedCombatRule,
+  woundsRemainingRange,
+} from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
@@ -499,7 +506,7 @@ function rosterCombatRules(
       return
     }
     const judged = judgedCombatRule(placed, placement, recorded === undefined ? undefined : recordedCombatText(recorded))
-    if (judged) candidates.push(judged)
+    if (judged) candidates.push(namedForItsRange(judged))
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -647,4 +654,22 @@ function rosterCombatRules(
     }
   }
   return [...byId(candidates).values()]
+}
+
+/**
+ * A Damaged bracket named for the wounds its calculated choice holds for, where the printed name gives another range, as
+ * Be'lakor's record reads its "1-6 wounds remaining" for 1-7: the simulator names a rule as it calculates it.
+ */
+function namedForItsRange(rule: CombatRule): CombatRule {
+  const printed = /(\d+)[-–](\d+)( wounds remaining)$/i.exec(rule.name)
+  if (!printed) return rule
+  const ranges = new Set(
+    combatRuleChoices(rule).flatMap(({ label }) => {
+      const range = woundsRemainingRange(label)
+      return range ? [`${range.min}-${range.max}`] : []
+    }),
+  )
+  const [range] = ranges
+  if (ranges.size !== 1 || range === `${printed[1]}-${printed[2]}`) return rule
+  return { ...rule, name: `${rule.name.slice(0, printed.index)}${range}${printed[3]}` }
 }
