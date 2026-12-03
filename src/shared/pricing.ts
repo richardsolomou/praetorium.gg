@@ -24,12 +24,13 @@ import {
   keywordsBySelection,
   pointCapErrors,
   type Selection,
+  unknownSelectionNote,
 } from '../core/evaluate'
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
-import { unavailableRosterSelections } from '../core/rosterSelections'
+import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
@@ -448,7 +449,10 @@ function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalog
   return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
-function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue) {
+/** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
+type SavedChange = { entryId: string; entryName: string; message: string; unavailable?: UnavailableSelection[] }
+
+function savedSelectionErrors(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue): SavedChange[] {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   const unavailable = new Set(problems.map((problem) => problem.pickIndex))
@@ -1045,7 +1049,7 @@ function calculateRoster(
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
-  const savedChanges = [
+  const savedChanges: SavedChange[] = [
     ...savedSelectionErrors(data, picked, loaded),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
@@ -1147,6 +1151,15 @@ function calculateRoster(
       }),
       (pick) => pick.rule,
     )
+  // A saved selection the data no longer defines is reported once, with its reset, rather than again as a rule not checked.
+  const resetNotes = new Set(
+    savedChanges.flatMap((change) =>
+      (change.unavailable ?? []).flatMap((problem) =>
+        [problem.optionId, problem.key?.split('/').at(-1)].flatMap((id) => (id ? [unknownSelectionNote(id)] : [])),
+      ),
+    ),
+  )
+  const unreset = (note: string) => !resetNotes.has(note)
   return {
     kind: 'full' as const,
     unitLimits: data.includeUnitLimits
@@ -1182,8 +1195,8 @@ function calculateRoster(
     points,
     errors,
     unhandled: [
-      ...whole.unhandled,
-      ...pointCapResult.unhandled.filter((note) => !whole.unhandled.includes(note)),
+      ...whole.unhandled.filter(unreset),
+      ...pointCapResult.unhandled.filter((note) => unreset(note) && !whole.unhandled.includes(note)),
       ...savedVersionNotes(loaded, picked),
       ...(forceSelections.size > 1 ? ['allied-force eligibility is not present in the synced catalogue data'] : []),
     ],

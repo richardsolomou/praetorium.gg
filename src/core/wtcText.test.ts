@@ -94,6 +94,18 @@ describe('WTC text import', () => {
     })
   })
 
+  it('reads the model line each piece of wargear is indented under', () => {
+    const parsed = fromWtcText(`+ FACTION KEYWORD: Chaos - World Eaters
+
+Khorne Berzerkers (180 pts)
+• 1x Khorne Berzerker Champion
+    • 1x Chainblade
+• 9x Khorne Berzerker
+    • 9x Chainblade
+    • Icon of Khorne`)
+    expect(parsed?.units[0]?.selections.find((selection) => selection.name === 'Icon of Khorne')?.model).toBe('Khorne Berzerker')
+  })
+
   it("reads Warmind's tournament layout, both detachments, and a named battle size", () => {
     const parsed = fromWtcText(warmindWtc)
     expect(parsed).toMatchObject({

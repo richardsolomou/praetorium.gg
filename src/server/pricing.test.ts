@@ -1416,6 +1416,22 @@ describe('King of the Colosseum army construction', () => {
     expect(price?.errors.map((error) => error.message)).toContain('needs a Warlord')
   })
 
+  it('leaves a saved toggle the catalogue no longer has to its reset, not the unchecked rules', () => {
+    const loaded = bookOf({ selectionEntries: [cappedLord('lord', 'Lord')] })
+    const price = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 600,
+        units: [{ entryId: 'lord', toggles: { invented: 1 } }],
+      },
+      loaded,
+      rulesWithout,
+    )
+    expect(price?.unhandled.filter((note) => note.includes('invented'))).toEqual([])
+  })
+
   it('judges a Toughness 9 unit by its datasheet, whatever leads it', () => {
     const datasheet = (id: string, toughness: number, keywords: string[]) => ({
       id,
