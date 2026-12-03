@@ -6,7 +6,7 @@ it('reads every item a printed loadout lists, split on semicolons and commas, wi
     loadoutItemsIn(
       '**The Sergeant is equipped with:** 1 The Executioner’s Axe; bolt pistol.\nThis model is equipped with: 1 Armoured Tracks, 2 Storm Bolters.',
     ),
-  ).toEqual(['executionersaxe', 'boltpistol', 'armouredtracks', 'stormbolters'])
+  ).toEqual([{ item: 'executionersaxe' }, { item: 'boltpistol' }, { item: 'armouredtracks' }, { item: 'stormbolters', count: 2 }])
 })
 
 it('reads a list broken across lines after a separator to its full stop, or to the card’s end', () => {
@@ -14,8 +14,8 @@ it('reads a list broken across lines after a separator to its full stop, or to t
     loadoutItemsIn('Every model is equipped with: rifle;\nplasma gun.'),
     loadoutItemsIn('Every model is equipped with: rifle; plasma gun'),
   ]).toEqual([
-    ['rifle', 'plasmagun'],
-    ['rifle', 'plasmagun'],
+    [{ item: 'rifle' }, { item: 'plasmagun' }],
+    [{ item: 'rifle' }, { item: 'plasmagun' }],
   ])
 })
 
@@ -28,10 +28,13 @@ it('reads only an explicit nothing as no items, and any list that does not read 
   ]).toEqual([[], null, null, null])
 })
 
-it('holds an item only by its exact label, never a plural by a singular', () => {
+it('holds an item by its exact label, and a counted plural only by an item VS Data gives the same count of', () => {
   expect([
-    holdsLoadout(['boltpistol'], ['Bolt Pistol']),
-    holdsLoadout(['heavybolters'], ['Heavy bolter']),
-    holdsLoadout(['atlas'], ['Atla']),
-  ]).toEqual([true, false, false])
+    holdsLoadout([{ item: 'boltpistol' }], [['Bolt Pistol', 1]]),
+    holdsLoadout([{ item: 'lascannons', count: 2 }], [['Lascannon', 2]]),
+    holdsLoadout([{ item: 'heavyflamers', count: 2 }], [['Heavy flamer', 2]]),
+    holdsLoadout([{ item: 'heavybolters' }], [['Heavy bolter', 2]]),
+    holdsLoadout([{ item: 'lascannons', count: 2 }], [['Lascannon', 1]]),
+    holdsLoadout([{ item: 'atlas', count: 2 }], [['Atla', 1]]),
+  ]).toEqual([true, true, true, false, false, false])
 })

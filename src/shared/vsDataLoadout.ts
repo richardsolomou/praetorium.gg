@@ -43,9 +43,6 @@ export function vsLoadoutOf(
   const lines = unit ? loadoutLines(unit) : []
   if (!unit || !lines.length) return null
   if (!card?.loadout) return lines.join('\n')
-  const names = [
-    ...unit.models.flatMap((model) => model.wargear.map(([name]) => name)),
-    ...unit.options.flatMap((option) => (option.defaults ?? []).map(([name]) => name)),
-  ]
-  return card.loadoutItems && holdsLoadout(card.loadoutItems, names) ? lines.join('\n') : null
+  const held = [...unit.models.flatMap((model) => model.wargear), ...unit.options.flatMap((option) => option.defaults ?? [])]
+  return card.loadoutItems && holdsLoadout(card.loadoutItems, held) ? lines.join('\n') : null
 }
