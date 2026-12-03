@@ -264,6 +264,28 @@ describe('a choice labelled with its place on the model', () => {
     expect([viewed.slotOf('Plasma weapon (Pistol)'), viewed.slotOf('Plasma weapon (Gun)')]).toEqual([undefined, undefined])
   })
 
+  it('says no place before weapons whose pieces differ only by a mode-like suffix', () => {
+    // As a hull cannon and a turret cannon, whose piece names read alike once shortened.
+    const taken = (key: string, name: string, slotLabel: string): LoadoutChoice => ({
+      ...choice([{ ...option(name, 1, 1), name }], 1, true),
+      key,
+      ownSlot: true,
+      addsOnly: true,
+      slotLabel,
+    })
+    const choices = [taken('hull', 'Hull - Cannon', 'Hull'), taken('turret', 'Turret - Cannon', 'Turret')]
+    const model: LoadoutModel = {
+      name: 'Tank',
+      fixed: [],
+      members: [{ id: 'tank', choiceKey: null, baseCount: 1 }],
+      rows: choices.map((one) => ({ name: one.options[0]!.name, choiceKey: one.key, optionId: one.options[0]!.id })),
+    }
+    const cannons = ['Hull - Cannon', 'Turret - Cannon'].map((name) => ({ ...weapon(name, 'Ranged Weapons'), equipmentName: name }))
+    const viewed = viewedWeapons({ models: [model], choices, size: { min: 1, max: 1, models: 1, resizable: false } }, cannons, cannons)
+
+    expect([viewed.slotOf('Hull - Cannon'), viewed.slotOf('Turret - Cannon')]).toEqual([undefined, undefined])
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))

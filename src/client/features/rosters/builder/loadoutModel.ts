@@ -953,8 +953,9 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
 type SlotTally = Map<string, { held: number; placed: number; labels: string[]; owners: string[] }>
 
 function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
-  // A profile owned by a named piece, as a plasma pistol's "Plasma weapon (Pistol)", is that piece's row.
-  const owner = profile.equipmentName ? wargearKey(profile.equipmentName) : ''
+  // A profile owned by a named piece, as a plasma pistol's "Plasma weapon (Pistol)", is that piece's row. Owners compare
+  // by their whole name, as a hull cannon's and a turret cannon's read alike once shortened to a key.
+  const owner = profile.equipmentName?.trim().toLowerCase() ?? ''
   for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
     const now = slots.get(key) ?? { held: 0, placed: 0, labels: [], owners: [] }
     slots.set(key, {
