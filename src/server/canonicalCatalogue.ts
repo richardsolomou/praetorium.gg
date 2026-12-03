@@ -276,9 +276,11 @@ const nameKey = (name: string) =>
  */
 export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
   if (!record) return detail
-  // Until the display names settle (P12b), a name VS Data spells in other letter case only, as "KEYWORDS", keeps the card's.
+  // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
+  // "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
+  const spelling = (name: string) => name.toLowerCase().replaceAll('’', "'")
   const named = (card: { name: string } | undefined, ref: { name: string }) =>
-    card && card.name.toLowerCase() === ref.name.toLowerCase() ? card.name : ref.name
+    card && spelling(card.name) === spelling(ref.name) ? card.name : ref.name
   const claimed = new Set<object>()
   const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
     const card = cards.find((candidate) =>
