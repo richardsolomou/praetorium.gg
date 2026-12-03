@@ -4,7 +4,7 @@ import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsResized } from '../core/vsDataUnit'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
-import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
@@ -180,6 +180,13 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
   try {
     const named = await Promise.all(units.map((wanted) => namedUnit(corpus, faction, wanted.unit)))
     const { faction: found, loaded, rules } = named[0]!
+    // list_units leaves out what this rules version offers no list, so its options aren't given either.
+    const unoffered = named.filter((entry) => !isOfferedToLists(loaded, found.id, entry.unit.id)).map((entry) => entry.unit.name)
+    if (unoffered.length)
+      return toolError(
+        'refused',
+        `${unoffered.join(', ')} ${unoffered.length > 1 ? 'are' : 'is'} not offered to lists in this rules version; list_units leaves ${unoffered.length > 1 ? 'them' : 'it'} out. A list that already holds one shows it as no longer available.`,
+      )
     const detachmentIds = detachment ? [detachmentId(loaded, found.id, detachment)] : []
     const list = { catalogueId: found.id, detachmentIds }
     const definitions = vsDefinitionsOf(loaded)

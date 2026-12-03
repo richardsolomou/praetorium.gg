@@ -17,3 +17,5 @@ The picker shows every datasheet your faction and detachments allow, as the offi
 ## Legends and Crucible
 
 Turn on **Legends** or **Crucible** to show those datasheets. The builder doesn't check whether your event allows them, and they have no printed composition or default loadout.
+
+A few Legends and Crucible datasheets aren't offered yet, because Praetorium can't build them exactly. A list that already holds one shows it as no longer available, so you can choose another unit.

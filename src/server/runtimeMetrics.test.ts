@@ -4,16 +4,28 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 let cpuMs = 0
 let reported: Map<string, number[]>
 let stop: () => void
+let clockMs: number
+let stalls: number[]
 
 beforeEach(() => {
   vi.useFakeTimers()
   cpuMs = 0
   reported = new Map()
-  stop = reportRuntimeMetrics((name, value) => reported.set(name, [...(reported.get(name) ?? []), value]), { instance: 'test' }, 3_000, {
-    cpuUsage: () => ({ user: cpuMs * 1_000, system: 0 }),
-    memoryUsage: () => process.memoryUsage(),
-    now: () => Date.now(),
-  })
+  clockMs = 0
+  stalls = []
+  stop = reportRuntimeMetrics(
+    (name, value) => reported.set(name, [...(reported.get(name) ?? []), value]),
+    { instance: 'test' },
+    {
+      intervalMs: 3_000,
+      probes: {
+        cpuUsage: () => ({ user: cpuMs * 1_000, system: 0 }),
+        memoryUsage: () => process.memoryUsage(),
+        now: () => clockMs,
+      },
+      onStall: (ms) => stalls.push(ms),
+    },
+  )
 })
 
 afterEach(() => {
@@ -37,6 +49,7 @@ it('reports external allocations and array buffers separately from the JavaScrip
 function busySeconds(...shares: number[]) {
   for (const share of shares) {
     cpuMs += share * 1_000
+    clockMs += 1_000
     vi.advanceTimersByTime(1_000)
   }
 }
@@ -60,4 +73,16 @@ it('stops reporting when stopped', () => {
   stop()
   busySeconds(0.5, 0.5, 0.5)
   expect(reported.size).toBe(0)
+})
+
+it('reports how long the event loop stalled', () => {
+  clockMs += 6_000
+  busySeconds(1)
+  expect(stalls).toEqual([6_000])
+})
+
+it('leaves a punctual second unreported as a stall', () => {
+  clockMs += 500
+  busySeconds(1)
+  expect(stalls).toEqual([])
 })

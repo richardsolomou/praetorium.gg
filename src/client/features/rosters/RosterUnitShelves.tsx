@@ -1,4 +1,4 @@
-import { type ComponentProps, memo } from 'react'
+import { type ComponentProps, Fragment, memo, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import type { AttachmentRow } from '../../../core/attachmentRows'
 import { remember } from '../../../core/collections'
@@ -17,8 +17,9 @@ import type { FrozenRoster } from './ListBuilder'
 import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
+import { type CarrierCheck, cardCheck } from './carrierCheck'
 import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
-import type { KeyedPick } from './rosterPicks'
+import { type KeyedPick, unitsByPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
 import { MarkedRow, MarkedUnit, RemovedUnit } from './UnitMarks'
 import type { RosterMarks } from './variantCompare'
@@ -31,11 +32,16 @@ const NO_ROWS: AttachmentRow[] = []
 const ROLE_ROWS = new WeakMap<readonly AttachmentRow[], AttachmentRow[]>()
 const roleRowsOf = (joined: readonly AttachmentRow[]) => remember(ROLE_ROWS, joined, () => unitRoleRows(joined))
 
-/** A card for each unit on the list: the fielded ones of a frozen list, or the priced ones of a list being built. */
+/**
+ * A card for each unit on the list: the fielded ones of a frozen list, or the priced ones of a list being built, each at its
+ * own pick. A saved pick the price could not build keeps its card, named as the price names it, once the price is settled.
+ */
 export const rosterCards = (
   frozen: FrozenRoster | undefined,
   units: ReturnType<typeof useRosterPrice>['units'],
   picks: readonly KeyedPick[],
+  /** The settled price's errors, or null while the list is being priced. */
+  errors: readonly { entryId: string; entryName: string }[] | null,
 ) =>
   frozen
     ? frozen.units.map((unit, index) => ({
@@ -58,19 +64,62 @@ export const rosterCards = (
           enhancements: unit.enhancements ?? [],
           upgrades: unit.upgrades ?? [],
         },
+        unavailable: false as const,
       }))
-    : units.map((unit, index) => ({
-        index,
-        key: picks[index]?.key ?? index,
-        attachedTo: picks[index]?.attachedTo,
-        attaches: unit.attachment?.kind,
-        name: unit.name,
-        group: unit.group,
-        warlord: hasWarlordToggle(unit.toggles),
-        models: unit.size.models,
-        joined: NO_JOINED,
-        unit,
-      }))
+    : unitsByPick(units, picks.length).flatMap((unit, index): (PricedCard | UnavailableCard)[] => {
+        const pick = picks[index]!
+        if (unit)
+          return [
+            {
+              index,
+              key: pick.key,
+              attachedTo: pick.attachedTo,
+              attaches: unit.attachment?.kind,
+              name: unit.name,
+              group: unit.group,
+              warlord: hasWarlordToggle(unit.toggles),
+              models: unit.size.models,
+              joined: NO_JOINED,
+              unit,
+              unavailable: false,
+            },
+          ]
+        const error = errors?.find((candidate) => candidate.entryId === pick.entryId)
+        return error ? [unavailableCard(index, pick.key, error.entryName)] : []
+      })
+
+type PricedUnit = ReturnType<typeof useRosterPrice>['units'][number]
+type PricedCard = {
+  index: number
+  key: number
+  attachedTo?: number
+  attaches?: NonNullable<PricedUnit['attachment']>['kind']
+  name: string
+  group: PricedUnit['group']
+  warlord: boolean
+  models: number
+  joined: typeof NO_JOINED
+  unit: PricedUnit
+  unavailable: false
+}
+/** A saved pick the settled price could not build: named, unpriced, and only ever deleted. */
+type UnavailableCard = Omit<PricedCard, 'unit' | 'unavailable' | 'group'> & {
+  group: 'other'
+  unit: { entryId: string; name: string; points: number; wargear: []; attachment: null; enhancements: string[]; upgrades: string[] }
+  unavailable: true
+}
+
+const unavailableCard = (index: number, key: number, name: string): UnavailableCard => ({
+  index,
+  key,
+  name,
+  group: 'other',
+  warlord: false,
+  models: 0,
+  joined: NO_JOINED,
+  unit: { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
+  unavailable: true,
+})
 
 type RosterCard = ReturnType<typeof rosterCards>[number]
 
@@ -86,6 +135,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   frozen,
   frozenEmbarks,
   picks,
+  checks,
   units,
   catalogueId,
   factions,
@@ -119,6 +169,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   frozen?: FrozenRoster
   frozenEmbarks: ReadonlyMap<number, EmbarkCard> | null
   picks: readonly KeyedPick[]
+  /** What the owner should check on each unit, by its position. */
+  checks: readonly (CarrierCheck | undefined)[]
   units: ReturnType<typeof useRosterPrice>['units']
   catalogueId: string
   factions?: readonly (NonNullable<ComponentProps<typeof BuilderUnitCard>['alliedFaction']> & { id: string })[]
@@ -156,29 +208,53 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   })
   const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
   const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
-  const listRow = (members: RosterCard[]) => (
-    <MarkedRow
-      key={members[0]!.key}
-      // One unit's row is marked as its card is; several drawn together each name their own mark.
-      members={members.map((member) => ({ key: member.key, name: members.length > 1 ? member.name : '', mark: markOf(member) }))}
-    >
-      <RosterListRow
+  // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.
+  const listRow = (members: RosterCard[]): ReactNode =>
+    members[0]!.unavailable ? (
+      <Fragment key={members[0]!.key}>
+        {renderCard(members[0]!)}
+        {members.length > 1 ? listRow(members.slice(1)) : null}
+      </Fragment>
+    ) : (
+      <MarkedRow
         key={members[0]!.key}
-        members={members.map(({ index, name, models, warlord, unit }) => ({
-          index,
-          name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
-          models,
-          warlord,
-          specials: [...unit.enhancements, ...unit.upgrades],
-        }))}
-        points={members.reduce((total, member) => total + member.unit.points, 0)}
-        ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
-        selected={selected}
-        onSelect={loadoutAvailable ? onSelect : undefined}
-      />
-    </MarkedRow>
-  )
-  const renderCard = ({ unit, index, joined, warlord, models }: RosterCard, inUnit = false) => {
+        // One unit's row is marked as its card is; several drawn together each name their own mark.
+        members={members.map((member) => ({ key: member.key, name: members.length > 1 ? member.name : '', mark: markOf(member) }))}
+      >
+        <RosterListRow
+          key={members[0]!.key}
+          members={members.map(({ index, name, models, warlord, unit }) => ({
+            index,
+            name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
+            models,
+            warlord,
+            specials: [...unit.enhancements, ...unit.upgrades],
+            check: checks[index]?.item,
+          }))}
+          points={members.reduce((total, member) => total + member.unit.points, 0)}
+          ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
+          selected={selected}
+          onSelect={loadoutAvailable ? onSelect : undefined}
+        />
+      </MarkedRow>
+    )
+  const renderCard = (card: RosterCard, inUnit = false) => {
+    const { unit, index, joined, warlord, models } = card
+    if (card.unavailable)
+      return (
+        <UnitCard
+          key={card.key}
+          unit={{ ...unit, points: undefined }}
+          nickname={picks[index]?.nickname}
+          note={picks[index]?.note}
+          selected={false}
+          onRemove={() => onRemove(index)}
+          canDuplicate={false}
+          duplicateLimit="This datasheet is no longer available."
+          status={<span className="text-xs text-discarded">No longer available. Choose a current unit.</span>}
+          editable={building}
+        />
+      )
     if (frozen)
       return (
         <UnitCard
@@ -200,6 +276,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         />
       )
     const cardRelationships = relationships.get(picks[index]?.key ?? -1)
+    const check = checks[index]
     return (
       <MarkedUnit key={picks[index]?.key ?? unit.entryId} mark={marks?.byKey.get(picks[index]?.key ?? -1)}>
         <BuilderUnitCard
@@ -208,6 +285,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          check={check && cardCheck(check)}
           index={index}
           joined={
             cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS

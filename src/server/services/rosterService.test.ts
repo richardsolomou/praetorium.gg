@@ -325,3 +325,14 @@ describe('saved unit loadouts', () => {
     expect(error instanceof Response && error.status).toBe(404)
   })
 })
+
+it('refuses to save a unit loadout on an archived rules version', async () => {
+  const saveUnitLoadout = vi.fn()
+  const service = new RosterService(
+    { saveUnitLoadout } as unknown as RepositoryPort,
+    () => 0,
+    async () => true,
+  )
+  const loadout = { id: 'loadout-1', name: 'Spear', catalogueId: 'retired~faction', pick: { entryId: 'captain' } }
+  await expect(service.saveUnitLoadout('user-1', loadout)).rejects.toMatchObject({ status: 409 })
+})

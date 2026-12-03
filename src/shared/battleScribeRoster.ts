@@ -8,7 +8,7 @@ import { textNickname } from '../core/textRoster'
 import { selectedDatasheetIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
 import type { LoadedRules } from './rules'
@@ -31,11 +31,13 @@ export function battleScribeRoster(
   const { index } = loaded
   const roster = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: data.units }
   const prepared = rosterDatasheetSelections(loaded, roster)
-  // A pick built as a VS Data pick is written from VS Data; any other from the catalogue's tree of it.
+  // A pick built as a VS Data pick is written from VS Data; any other from the catalogue's tree of it. A pick with no
+  // catalogue tree is left out of the file.
+  const placed = new Set(placedUnits(prepared.unitSelections).map((unit) => unit.pickIndex))
   const vsUnits = new Map(
     priced.units.flatMap((unit) => {
       const vs = prepared.vsUnits[unit.key]
-      return vs ? [[unit.key, vs.unit] as const] : []
+      return vs && placed.has(unit.key) ? [[unit.key, vs.unit] as const] : []
     }),
   )
   const definitions = vsUnits.size ? vsDefinitionsOf(loaded) : null

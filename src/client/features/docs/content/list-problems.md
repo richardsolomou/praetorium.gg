@@ -26,6 +26,10 @@ Press **Try again** once you're back online.
 
 Unlock it from the roster menu, or create a variant. The longer message "This roster is locked. Unlock it to change it, or keep your changes as a new roster." has the same fix.
 
+### "Check which model carries…"
+
+Some older lists recorded an item such as an Icon of Khorne, a Helix Gauntlet or a Chaos Icon for the unit without saying which model carries it. Praetorium put it on one of the unit's models and says so: the list header names the item and the unit, and the unit and its loadout name the model it went on. If another model carries it, change the unit's loadout. If it's right, choose **keep it there**. Either way the note goes, and changing anything else in that unit's loadout or size clears it too.
+
 ### A points value or datasheet looks wrong
 
 Choose **Something wrong?** on the datasheet page, or in the unit's menu in the builder. Feedback opens with the datasheet, faction and rules version filled in, so you only need to say what looks wrong and what your source says. Nothing else from your roster is sent.

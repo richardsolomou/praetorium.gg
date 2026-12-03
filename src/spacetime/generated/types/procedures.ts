@@ -40,6 +40,7 @@ import * as CollectionPhotoForAdminProcedure from '../collection_photo_for_admin
 import * as CollectionPhotoIdsProcedure from '../collection_photo_ids_procedure'
 import * as CollectionProfileProcedure from '../collection_profile_procedure'
 import * as CollectionWishesByUserProcedure from '../collection_wishes_by_user_procedure'
+import * as ConvertRetiredRostersProcedure from '../convert_retired_rosters_procedure'
 import * as CreateBattleProcedure from '../create_battle_procedure'
 import * as CurrentStandingsViewProcedure from '../current_standings_view_procedure'
 import * as DatasheetPhotosProcedure from '../datasheet_photos_procedure'
@@ -55,6 +56,7 @@ import * as FavouriteDatasheetsByUserProcedure from '../favourite_datasheets_by_
 import * as FavouriteDetachmentsByUserProcedure from '../favourite_detachments_by_user_procedure'
 import * as FavouriteFactionsByUserProcedure from '../favourite_factions_by_user_procedure'
 import * as FinishStandingsRefreshProcedure from '../finish_standings_refresh_procedure'
+import * as FreezeArmyRulesProcedure from '../freeze_army_rules_procedure'
 import * as FriendInviteByInviterProcedure from '../friend_invite_by_inviter_procedure'
 import * as FriendInviteByTokenProcedure from '../friend_invite_by_token_procedure'
 import * as FriendSealedEventRostersProcedure from '../friend_sealed_event_rosters_procedure'
@@ -104,6 +106,7 @@ import * as ReplaceGuestInviteProcedure from '../replace_guest_invite_procedure'
 import * as ReplaceRosterPointsMarksProcedure from '../replace_roster_points_marks_procedure'
 import * as RequestFriendProcedure from '../request_friend_procedure'
 import * as RosterByIdProcedure from '../roster_by_id_procedure'
+import * as RosterConversionForProcedure from '../roster_conversion_for_procedure'
 import * as RosterEngagementCountsProcedure from '../roster_engagement_counts_procedure'
 import * as RosterFoldersByUserProcedure from '../roster_folders_by_user_procedure'
 import * as RosterGroupByUserProcedure from '../roster_group_by_user_procedure'
@@ -219,6 +222,8 @@ export type CollectionProfileArgs = __Infer<typeof CollectionProfileProcedure.pa
 export type CollectionProfileResult = __Infer<typeof CollectionProfileProcedure.returnType>
 export type CollectionWishesByUserArgs = __Infer<typeof CollectionWishesByUserProcedure.params>
 export type CollectionWishesByUserResult = __Infer<typeof CollectionWishesByUserProcedure.returnType>
+export type ConvertRetiredRostersArgs = __Infer<typeof ConvertRetiredRostersProcedure.params>
+export type ConvertRetiredRostersResult = __Infer<typeof ConvertRetiredRostersProcedure.returnType>
 export type CreateBattleArgs = __Infer<typeof CreateBattleProcedure.params>
 export type CreateBattleResult = __Infer<typeof CreateBattleProcedure.returnType>
 export type CurrentStandingsViewArgs = __Infer<typeof CurrentStandingsViewProcedure.params>
@@ -249,6 +254,8 @@ export type FavouriteFactionsByUserArgs = __Infer<typeof FavouriteFactionsByUser
 export type FavouriteFactionsByUserResult = __Infer<typeof FavouriteFactionsByUserProcedure.returnType>
 export type FinishStandingsRefreshArgs = __Infer<typeof FinishStandingsRefreshProcedure.params>
 export type FinishStandingsRefreshResult = __Infer<typeof FinishStandingsRefreshProcedure.returnType>
+export type FreezeArmyRulesArgs = __Infer<typeof FreezeArmyRulesProcedure.params>
+export type FreezeArmyRulesResult = __Infer<typeof FreezeArmyRulesProcedure.returnType>
 export type FriendInviteByInviterArgs = __Infer<typeof FriendInviteByInviterProcedure.params>
 export type FriendInviteByInviterResult = __Infer<typeof FriendInviteByInviterProcedure.returnType>
 export type FriendInviteByTokenArgs = __Infer<typeof FriendInviteByTokenProcedure.params>
@@ -347,6 +354,8 @@ export type RequestFriendArgs = __Infer<typeof RequestFriendProcedure.params>
 export type RequestFriendResult = __Infer<typeof RequestFriendProcedure.returnType>
 export type RosterByIdArgs = __Infer<typeof RosterByIdProcedure.params>
 export type RosterByIdResult = __Infer<typeof RosterByIdProcedure.returnType>
+export type RosterConversionForArgs = __Infer<typeof RosterConversionForProcedure.params>
+export type RosterConversionForResult = __Infer<typeof RosterConversionForProcedure.returnType>
 export type RosterEngagementCountsArgs = __Infer<typeof RosterEngagementCountsProcedure.params>
 export type RosterEngagementCountsResult = __Infer<typeof RosterEngagementCountsProcedure.returnType>
 export type RosterFoldersByUserArgs = __Infer<typeof RosterFoldersByUserProcedure.params>

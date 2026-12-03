@@ -1,14 +1,14 @@
 import { sameMissionId } from '../../../../core/legacyIds'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Secondary, SecondaryMode } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
 import { asSecondary, FIXED_SECONDARIES, isKotcLimit, SECONDARY_MODES } from '../../../../core/battle'
-import { detachmentRulesQuery, gameReferencesQuery } from '../../../queries'
+import { gameReferencesQuery } from '../../../queries'
 import { primaryCards, secondaryCards } from '../missionDeck'
-import { armyRulesRequest } from '../sideRules'
+import { armyRulesRequest, useArmyRules } from '../sideRules'
 import { sideStratagems } from '../../../../core/sideStratagems'
 import { canWritePrep } from '../../../sides'
 import type { SendCommand } from '../useCommand'
@@ -40,7 +40,7 @@ export function Prep({ view, side, send, pending }: Props) {
   const writes = canWritePrep(view)
   const requests = side.armies.map((army) => armyRulesRequest(army.roster))
   const { data: references } = useQuery(gameReferencesQuery())
-  const results = useQueries({ queries: requests.map((request) => detachmentRulesQuery(request.catalogueId, request.detachmentNames)) })
+  const results = useArmyRules(side.armies.map((army) => army.roster))
   // The cards and the mission text are the instance's rather than
   // any one army's, so the first army to answer settles them for the side.
   const rules = results.map((result) => result.data).find((data) => data) ?? null

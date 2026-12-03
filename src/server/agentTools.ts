@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { withTextPointers, withoutTexts } from '../core/sourceText'
 import { publishedTextLocations } from './publishedTextFiles'
 import { answerRuleSummary } from './servedVsData'
+import { trackWork } from './workInFlight'
 import { absoluteAgentLinks, absoluteAgentText, rewriteJsonText } from './agentLinks'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
@@ -162,7 +163,7 @@ export class AgentTools {
             },
           },
           async (input) => {
-            const result = await published(await mcpResult(async () => execute(input)))
+            const result = await published(await mcpResult(() => trackWork(`mcp ${name}`, () => execute(input))))
             const unauthorized = result.isError && result._meta?.[TOOL_ERROR_TYPE_META] === 'unauthorized'
             return {
               ...result,

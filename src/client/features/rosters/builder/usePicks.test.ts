@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { KeyedPick } from '../rosterPicks'
+import { type KeyedPick, unitsByPick } from '../rosterPicks'
 import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 import { withHeldVs } from '../../../../core/savedPicks'
+import { VS_ENHANCEMENT } from '../../../../core/unitChoices'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -433,6 +434,10 @@ it('names the unit that unlocks a datasheet the roster cannot take yet', () => {
   )
 })
 
+it('explains a copy of a unit the roster’s army no longer offers', () => {
+  expect(unitLimitMessage('stranger', 1, new Map([['squad', 3]]))).toBe('This roster’s army does not include that unit.')
+})
+
 describe('unit nicknames and notes', () => {
   function annotated(run: (edit: Edit) => void) {
     const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium', nickname: 'Alpha', note: 'Hold home.' }], {
@@ -686,6 +691,18 @@ describe('a VS Data pick', () => {
       edit.annotate(0, 'nickname', 'Gore Hounds')
       expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
     })
+
+    it('keeps the guess when the player gives the unit an Enhancement', () => {
+      const { edit, picks } = guessedEditor([{ key: VS_ENHANCEMENT, options: [{ id: 'host.vanguard.banner', count: 0 }] }])
+      edit.choose(0, VS_ENHANCEMENT, 'host.vanguard.banner')
+      expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('drops the guess and keeps the loadout once the player keeps the item where it went', () => {
+      const { edit, picks } = guessedEditor()
+      edit.keepCarrier(0)
+      expect(picks()[0]?.vs).toEqual(squad)
+    })
   })
 
   it('keeps reading a served translation while another pick is edited', () => {
@@ -765,5 +782,23 @@ describe('a VS Data swap pressed step by step', () => {
         ],
       ),
     ).toBe(true)
+  })
+})
+
+describe('a saved pick the price could not build', () => {
+  const picks = [
+    { key: 10, entryId: 'retired' },
+    { key: 11, entryId: 'lord' },
+  ]
+  const lord = { key: 1, size: { models: 1, min: 1, max: 3 }, choices: [], toggles: [{ key: 'warlord', name: 'Warlord' }] }
+
+  it('leaves each priced unit to the edits of its own pick', () => {
+    const { edit, picks: after } = editor(picks, { catalogueId: 'cat', units: unitsByPick([lord], picks.length) })
+    edit.resize(1, (models) => models + 1)
+    expect(after()[1]?.models).toBe(2)
+  })
+
+  it('settles the Warlord on the pick its unit stands for', () => {
+    expect(settledWarlord(picks, unitsByPick([lord], picks.length), true)?.index).toBe(1)
   })
 })

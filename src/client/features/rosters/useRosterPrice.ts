@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
-import { samePriceContext, survivingUnits } from './builder/pricePlaceholder'
+import { keptUnits, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
 import { settledWarlord, withWarlord } from './builder/usePicks'
-import type { KeyedPick } from './rosterPicks'
+import { type KeyedPick, unitsByPick } from './rosterPicks'
 
 const NO_UNITS = [] as const
 
@@ -56,14 +56,8 @@ export function useRosterPrice({
       if (!previous || !samePriceContext(previousQuery?.queryKey, priceRequest.queryKey)) return undefined
       const kept = survivingUnits(previousQuery?.queryKey.at(-1), positioned)
       if (!kept) return undefined
-      if (kept.length === previous.units.length && kept.every((at, index) => at === index)) return previous
-      const units = []
-      for (const at of kept) {
-        const unit = previous.units[at]
-        if (!unit) break
-        units.push(unit)
-      }
-      return { ...previous, units }
+      const units = keptUnits(previous.units, kept)
+      return units === previous.units ? previous : { ...previous, units: [...units] }
     },
   })
   const evaluatedPicks = useRef(new Map(picks.map((pick) => [pick.key, pick])))
@@ -77,12 +71,13 @@ export function useRosterPrice({
     evaluatedAt.current = Math.max(evaluatedAt.current, pricedAt)
     evaluatedFor.current = priced
     evaluatedPicks.current = new Map(picks.map((pick) => [pick.key, pick]))
-    const warlord = editable ? settledWarlord(picks, priced.units, regrouped) : null
+    const placed = unitsByPick(priced.units, picks.length)
+    const warlord = editable ? settledWarlord(picks, placed, regrouped) : null
     if (warlord)
       setPicks((current) =>
         current.map((pick, at) => {
-          const toggle = priced.units[at]?.toggles.find((candidate) => candidate.name === 'Warlord')
-          return toggle ? withWarlord(pick, priced.units[at], toggle.key, at === warlord.index) : pick
+          const toggle = placed[at]?.toggles.find((candidate) => candidate.name === 'Warlord')
+          return toggle ? withWarlord(pick, placed[at], toggle.key, at === warlord.index) : pick
         }),
       )
   }, [editable, picks, pricePending, priced, pricedAt, setPicks])
@@ -97,6 +92,8 @@ export function useRosterPrice({
     [priceFailed, priced?.unitLimits],
   )
   const units = priced?.units ?? NO_UNITS
+  /** The priced units by pick, with a gap at a pick the price could not build. */
+  const pickUnits = useMemo(() => unitsByPick(units, picks.length), [units, picks.length])
 
   // What each datasheet the builder fields by VS Data starts as when added.
   const firstPicks = useMemo(
@@ -107,6 +104,7 @@ export function useRosterPrice({
     priceRequest,
     priced,
     units,
+    pickUnits,
     pricePending,
     priceLoading,
     priceFailed,
