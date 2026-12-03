@@ -151,6 +151,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(pick?.carrierGuessed).toEqual({ item: `${chosen}.chaos-icon`, kind: `${chosen}.chosen-champion` })
   })
 
+  it('guesses the Aspiring Champion carries the Chaos Icon a Legionaries list prints on no model', () => {
+    const unit = [
+      'Legionaries (90 Points)',
+      '  • 1x Aspiring Champion',
+      '     ◦ 1x Astartes chainsword',
+      '     ◦ 1x Bolt pistol',
+      '  • 4x Legionary',
+      '     ◦ 4x Bolt pistol',
+      '     ◦ 4x Boltgun',
+      '     ◦ 4x Close combat weapon',
+      '  • 1x Chaos icon',
+    ]
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const legionaries = 'chaos-space-marines.legionaries'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${legionaries}.chaos-icon`, kind: `${legionaries}.aspiring-champion` })
+  })
+
   it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
     const lance = 'tau-empire.the-twin-lance'
     const rider = (name: string, gun: string) => [
