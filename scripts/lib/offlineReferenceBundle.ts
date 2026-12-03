@@ -170,6 +170,11 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
         )
     }
   }
+  // A battle's army may name its book by an ID no offered faction carries, as a plain ID the current rules version
+  // offers under its own; the service answers it, so the download holds its answer too.
+  for (const faction of versions.battleFactions())
+    if (!queued.has(faction.id))
+      put(['faction', faction.id], { ...faction, icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null })
   const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
