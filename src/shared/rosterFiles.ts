@@ -86,7 +86,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
+import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -150,11 +150,15 @@ function parsedImport(file: string) {
   return lastRead.found
 }
 
-/** A list whose footer gives the official app's data version, as the app's and Warscribe's do, or that Praetorium wrote, as spelled in the app's names. */
+/**
+ * A list whose footer gives the official app's data version, as the app's and Warscribe's do, or that Praetorium wrote,
+ * as spelled in the app's names; one NewRecruit wrote as spelled in BSData's.
+ */
 function spelledBy(found: ReturnType<typeof readImport>) {
-  return found && (found.parsed.dataVersion !== undefined || found.format === 'praetorium')
-    ? { ...found, parsed: { ...found.parsed, spelling: 'app' as const } }
-    : found
+  if (found && (found.parsed.dataVersion !== undefined || found.format === 'praetorium'))
+    return { ...found, parsed: { ...found.parsed, spelling: 'app' as const } }
+  if (found?.format === 'newrecruit') return { ...found, parsed: { ...found.parsed, spelling: 'newrecruit' as const } }
+  return found
 }
 
 /**
@@ -352,7 +356,7 @@ export function importParsedRoster(
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
 ) {
-  const { keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
+  const { prints, keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
     factionNames,
     translations,
     removed,
@@ -390,16 +394,87 @@ export function importParsedRoster(
           keptSizes,
         )
       : built
-  const currentPoints = (units === built ? priced : price(units))?.points ?? null
+  const final = units === built ? priced : price(units)
+  // An export from other app data prints that data's points, so only one from the build the pinned VS Data release was
+  // converted from (`appDataBuild`, which moves with each pin) is checked.
+  const pointsCurrent = Boolean(parsed.dataVersion && rules?.appDataBuild && parsed.dataVersion === rules.appDataBuild)
   return {
     ...result,
     units,
+    unplaced:
+      loaded && final && result.catalogueId
+        ? withPrintNotes(
+            result.unplaced,
+            prints,
+            units,
+            final,
+            loaded,
+            { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
+            pointsCurrent,
+            keptSizes,
+          )
+        : result.unplaced,
     source: savedSource(format),
     format,
     reportedPoints: parsed.reportedPoints ?? null,
-    currentPoints,
+    currentPoints: final?.points ?? null,
     sourceUnitCount: parsed.units.length,
   }
+}
+
+/**
+ * A text unit as its list prints it, kept beside the pick it came in as for `withPrintNotes`; `read` where its wargear
+ * is checked against the print: a list in the app's names prints every piece, and a NewRecruit list, read in BSData's
+ * names (`bsData`), the pieces a model takes beyond what it always carries.
+ */
+type PrintedUnit = { label: string; unit: TextRosterUnit; read?: { bsData?: BsDataNames } }
+
+/**
+ * An import's notes with each unit whose wargear came in apart from what its list prints and, where `pointsCurrent`,
+ * each whose points did. A size the datasheet no longer fields (`keptSizes`) has no price of its own to check.
+ */
+function withPrintNotes(
+  unplaced: readonly UnplacedChoices[],
+  prints: readonly PrintedUnit[],
+  picks: readonly RosterPick[],
+  priced: NonNullable<ReturnType<typeof calculateRosterPrice>>,
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  pointsCurrent: boolean,
+  keptSizes: ReadonlySet<number>,
+) {
+  const notes = new Map(unplaced.map((entry) => [entry.unit, entry.choices]))
+  const built = new Map(priced.units.map((unit) => [unit.key, unit]))
+  // A later copy of a datasheet, or an Enhancement two detachments offer at different costs, costs more on one copy than
+  // another, and the app's print need not order the copies as it counted them; so a datasheet's copies are checked by
+  // their total, and not at all where one of them prints or prices no points.
+  const totals = new Map<string, { printed: number; current: number; copies: number }>()
+  for (const [key, pick] of picks.entries()) {
+    const total = totals.get(pick.entryId) ?? { printed: 0, current: 0, copies: 0 }
+    totals.set(pick.entryId, {
+      printed: total.printed + (prints[key]?.unit.points ?? Number.NaN),
+      current: total.current + (keptSizes.has(key) ? Number.NaN : (built.get(key)?.points ?? Number.NaN)),
+      copies: total.copies + 1,
+    })
+  }
+  const unchecked = (entryId: string) => {
+    const total = totals.get(entryId)!
+    return Number.isNaN(total.printed + total.current) || (total.copies > 1 && total.printed === total.current)
+  }
+  for (const [key, pick] of picks.entries()) {
+    const unit = built.get(key)
+    const print = prints[key]
+    if (!unit || !print) continue
+    const { points } = print.unit
+    const found = [
+      print.read ? printedWargearNote(loaded, list, print.unit, pick, print.read.bsData) : undefined,
+      pointsCurrent && points !== undefined && points !== unit.points && !unchecked(pick.entryId)
+        ? { name: `${points} points`, reason: `it came in at ${unit.points} points` }
+        : undefined,
+    ].filter((choice) => choice !== undefined)
+    if (found.length) notes.set(print.label, [...(notes.get(print.label) ?? []), ...found])
+  }
+  return [...notes].map(([unit, choices]) => ({ unit, choices }))
 }
 
 type PricedUnits = {
@@ -591,6 +666,7 @@ function importTextRoster(
       units: [],
       unknown: [{ name: parsed.faction, reason: unmatchedFactionReason(parsed.faction, factionNames) }],
       unplaced: [],
+      prints: [],
       keptSizes: new Set<number>(),
     }
   }
@@ -642,6 +718,7 @@ function importTextRoster(
   const sourceToImported = new Map<number, number>()
   const keptSizes = new Set<number>()
   const unplaced = new Map<number, Map<string, string>>()
+  const prints: PrintedUnit[] = []
   const label = (unit: TextRosterUnit, at: number) =>
     parsed.units.filter((other) => normalized(other.name) === normalized(unit.name)).length > 1
       ? `${unit.name} (entry ${at + 1})`
@@ -732,6 +809,11 @@ function importTextRoster(
     const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
     const vs =
       !guessed && (app || bsData) ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
+    prints.push({
+      label: label(listed, sourceIndex),
+      unit: split,
+      ...(guessed ? {} : app ? { read: {} } : parsed.spelling === 'newrecruit' && bsData ? { read: { bsData } } : {}),
+    })
     if (vs)
       return [
         {
@@ -818,6 +900,7 @@ function importTextRoster(
       choices: [...choices].map(([name, reason]) => ({ name, reason })),
     })),
     olderData,
+    prints,
     keptSizes,
   }
 }

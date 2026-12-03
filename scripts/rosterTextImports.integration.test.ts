@@ -557,7 +557,7 @@ Created with newrecruit.eu v36.47`,
     )
   })
 
-  const officialApp = (faction: string, unit: string) => `Imported (2,000 Points)
+  const officialApp = (faction: string, unit: string, dataVersion = 995) => `Imported (2,000 Points)
 
 ${faction}
 Strike Force (2,000 Points)
@@ -566,7 +566,7 @@ OTHER DATASHEETS
 
 ${unit}
 
-Exported with App Version: v2.8.1 (1), Data Version: v995`
+Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 
   // Lists that placed at tournaments, each placing wargear where the catalogue nests or shares it.
   it.each([
@@ -802,14 +802,63 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
     for (const piece of pieces) expect(held).toContain(piece)
   })
 
-  // The official app prints every model, so the size an export prints is the one it fields, read as the server reads it.
+  // Lists that placed at tournaments, whose wargear the catalogue reads another way than the app prints it, read as the
+  // server reads them, through the frozen per-choice map.
   const onServer = (file: string) => importRosterFile({ file }, catalogue, undefined, rules, undefined, undefined, importVsMaps())
-  const custodes = (unit: string) =>
-    `Imported (2,000 Points)\n\nAdeptus Custodes\nLions of the Emperor (3 Detachment Points)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.7.1 (146), Data Version: v972`
-  const wardens = custodes(`Custodian Wardens (210 points)
+
+  const appExport = (detachment: string, unit: string, dataVersion: number) =>
+    `Imported (2,000 Points)\n\nSpace Marines\nBlood Angels\n${detachment} (1 Detachment Point)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
+  const terminators = (points: number) => `Terminator Squad (${points} Points)
+• Enhancements: Furious Assault (Upgrade)
+• 9x Terminator
+◦ 2x Assault Cannon
+◦ 9x Chainfist
+◦ 7x Storm Bolter
+• 1x Terminator Sergeant
+◦ 1x Chainfist
+◦ 1x Storm Bolter`
+
+  it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
+    expect(onServer(appExport('Assault Brethren', terminators(390), rules!.appDataBuild!)).unplaced).toEqual([
+      { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
+    ])
+  })
+
+  it('reports a unit that came in at other points than an export from the current app data prints', () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 390 points' })
+  })
+
+  it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
+    const bullgryns = (points: number) => `Bullgryn Squad (${points} Points)
+  • 1x Bullgryn Bone ’ead
+     ◦ 1x Brute Shield
+     ◦ 1x Bullgryn maul
+  • 5x Bullgryn
+     ◦ 5x Brute Shield
+     ◦ 5x Bullgryn maul`
+    const notes = imported(officialApp('Astra Militarum', [230, 200, 200].map(bullgryns).join('\n\n'), rules!.appDataBuild)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
+  })
+
+  it("leaves the points of an export from older app data to that data's own prices", () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  it("leaves the points of an export from newer app data to that data's own prices", () => {
+    const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
+  })
+
+  // The official app prints every model, so the size an export prints is the one it fields.
+  const custodes = (unit: string, dataVersion = 972) =>
+    `Imported (2,000 Points)\n\nAdeptus Custodes\nLions of the Emperor (3 Detachment Points)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.7.1 (146), Data Version: v${dataVersion}`
+  const fourWardens = `Custodian Wardens (210 points)
   • 4x Custodian Warden
     • 4x Guardian spear
-      1x Vexilla`)
+      1x Vexilla`
+  const wardens = custodes(fourWardens)
 
   it('keeps the four Custodian Wardens an export from older app data prints, for the list check to refuse', () => {
     expect(onServer(wardens).units[0]!.models).toBe(4)
@@ -820,6 +869,11 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
       unit: 'Custodian Wardens',
       choices: [{ name: '4 models', reason: 'this datasheet fields 2 or 3 models' }],
     })
+  })
+
+  it('leaves the points of a size the datasheet no longer fields, which no current price covers', () => {
+    const notes = onServer(custodes(fourWardens, rules!.appDataBuild)).unplaced
+    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('210 points')
   })
 
   it('says the Custodian Guard datasheet fields three when a list prints four', () => {
@@ -1073,7 +1127,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
   it('reads a Grey Knights Ancient as the model carrying the banner', () => {
     const file = officialApp(
       'Grey Knights',
-      `Brotherhood Terminator Squad (140 Points)
+      `Brotherhood Terminator Squad (150 Points)
   • 1x Justicar
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
@@ -1086,7 +1140,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
 
-Paladin Squad (215 Points)
+Paladin Squad (230 Points)
   • 1x Paragon
      ◦ 1x Nemesis force weapon
      ◦ 1x Storm bolter
@@ -1153,6 +1207,18 @@ Created with newrecruit.eu v36.47`
     expect(wargear(file, 'Crisis Starscythe Battlesuits')).toEqual(
       expect.arrayContaining(['3x twin pulse carbine', '2x shield drone', '1x marker drone']),
     )
+  })
+
+  it('reports a Crisis squad that came in with fewer of the Shield Drones New Recruit lists', () => {
+    const file = newRecruit(
+      "Xenos - T'au Empire",
+      `3x Crisis Sunforge Battlesuits (125 pts)
+• 1x Crisis Sunforge Shas’vre: Marker Drone, Shield Drone, 2x Fusion blaster, Battlesuit fists
+• 2x Crisis Sunforge Shas’ui: 2 with Gun Drone, Shield Drone, Battlesuit fists, 2x Fusion blaster`,
+    )
+    expect(onServer(file).unplaced).toEqual([
+      { unit: 'Crisis Sunforge Battlesuits', choices: [{ name: '3x Shield Drone', reason: 'it came in as 2x Shield Drone' }] },
+    ])
   })
 
   it('gives each Harlequin Player only their own weapons', () => {
@@ -1263,7 +1329,7 @@ Force de Frappe (2 000 Points)
 
 AUTRES FICHES TECHNIQUES
 
-Frimeurs (230 Points)
+Frimeurs (110 Points)
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`,
       'Flash Gitz',
