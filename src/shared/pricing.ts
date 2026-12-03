@@ -103,7 +103,7 @@ import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
-import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
+import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -1185,8 +1185,12 @@ function calculateRoster(
       data.detachmentIds,
     ),
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
-    ...(vsData?.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')) ??
-      vsDataRefusedUnits(loaded, data, picked)),
+    ...(vsData
+      ? [
+          ...vsData.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')),
+          ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
+        ]
+      : vsDataRefusedUnits(loaded, data, picked)),
     ...(isKotcLimit(data.limit)
       ? kotcViolations(chosen.length, constructionUnits, data.limit, data.waivedRules ?? [], enhancementsHeld)
       : []),

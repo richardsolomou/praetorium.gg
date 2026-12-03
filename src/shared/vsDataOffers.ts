@@ -16,6 +16,16 @@ type VsDataOffer = {
   refused: ReadonlySet<string>
   /** Each datasheet VS Data places, with the book an allied one is borrowed from, or null for the army's own. */
   allies: ReadonlyMap<string, string | null>
+  /**
+   * On the current rules version, where the faction record's ally entries alone decide the allies, each allied book's
+   * place in the order the record lists them; null on an earlier one, which keeps the catalogue's order.
+   */
+  alliedOrder: ReadonlyMap<string, number> | null
+  /**
+   * On the current rules version, the datasheets the catalogue borrows as allies that the record's ally entries leave
+   * out, which VS Data's checks would leave to the catalogue; they are among `refused`.
+   */
+  unofferedAllies: ReadonlySet<string>
   /** The VS Data unit each datasheet VS Data checks is read as. */
   units: ReadonlyMap<string, string>
   /** The book's Detachments VS Data refuses its lists: another faction's, one it excludes, or one its release lacks. */
@@ -36,6 +46,7 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
   const placed = vsDataBook(data, catalogueId)
   if (!data || !placed) return null
   const { definitions, record, own } = placed
+  const current = Boolean(loaded.vs)
   const excluded = new Set(record.excludedUnits ?? [])
   const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units))
   const refused = new Set<string>()
@@ -53,6 +64,18 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
     if (!ownUnit && !allied.has(id)) refused.add(entryId)
     else allies.set(entryId, own.has(faction) ? null : bookOf(loaded, faction))
   }
+  // The record's ally entries are the whole of what the current rules version allies: a datasheet the catalogue borrows
+  // that VS Data's checks leave to it, as a Crucible daemon a Legion's god-locked entries leave out, is refused instead.
+  const borrowed = current ? [...(loaded.index.alliedDatasheets.get(catalogueId)?.keys() ?? [])] : []
+  const unofferedAllies = new Set(borrowed.filter((entryId) => !units.has(entryId)))
+  for (const entryId of unofferedAllies) refused.add(entryId)
+  const alliedOrder = current ? new Map<string, number>() : null
+  if (alliedOrder)
+    for (const unit of (record.allies ?? []).flatMap((ally) => ally.units)) {
+      const faction = definitions.get('unit', unit)?.data.faction
+      const book = faction && !own.has(faction) ? bookOf(loaded, faction) : undefined
+      if (book && !alliedOrder.has(book)) alliedOrder.set(book, alliedOrder.size)
+    }
   const excludedDetachments = new Set(record.excludedDetachments ?? [])
   const refusedDetachments = new Set(
     (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) => {
@@ -64,7 +87,7 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
       return excludedDetachments.has(id) || !own.has(faction) ? [option.id] : []
     }),
   )
-  return { refused, allies, units, refusedDetachments }
+  return { refused, allies, alliedOrder, unofferedAllies, units, refusedDetachments }
 }
 
 /** A VS Data unit's name as a list shows it, a Warhammer Legends unit's marked as the catalogue marks one. */
@@ -114,14 +137,15 @@ function bookOf(loaded: LoadedCatalogue, faction: string) {
 
 /**
  * The book an allied datasheet of a book's list is borrowed from, or undefined for one of its own: allied where VS Data
- * files it under another faction, and named as the catalogue names its source wherever the catalogue borrows it too.
+ * files it under another faction, and named by the book of that faction on the current rules version, else as the
+ * catalogue names its source wherever the catalogue borrows it too.
  */
 export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const catalogue = loaded.index.alliedDatasheets.get(catalogueId)?.get(entryId)?.name
   const placed = vsDataOffer(loaded, catalogueId)?.allies
   if (!placed?.has(entryId)) return catalogue
   const source = placed.get(entryId)
-  return source === null ? undefined : (catalogue ?? source)
+  return source === null ? undefined : loaded.vs ? source : (catalogue ?? source)
 }
 
 /**
@@ -165,5 +189,16 @@ export function vsDataRefusedUnits(
   const refused = vsDataRefused(loaded, list.catalogueId, list.detachmentIds)
   return units.flatMap((unit) =>
     refused.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: 'cannot be taken by this army' }] : [],
+  )
+}
+
+/**
+ * The list's allied units the current rules version's faction record leaves out, in the words VS Data's checker gives, for
+ * a list that checker checks whole: it leaves such a datasheet to the catalogue, which still borrows it.
+ */
+export function vsDataUnofferedAllies(loaded: LoadedCatalogue, catalogueId: string, units: readonly { entryId: string; name: string }[]) {
+  const unoffered = vsDataOffer(loaded, catalogueId)?.unofferedAllies
+  return units.flatMap((unit) =>
+    unoffered?.has(unit.entryId) ? [{ entryId: unit.entryId, entryName: unit.name, message: 'cannot be taken by this army' }] : [],
   )
 }
