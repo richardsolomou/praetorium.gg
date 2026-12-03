@@ -11,6 +11,7 @@ import type { TerrainLayout, TerrainTemplate } from '../../contracts/terrain'
 import type { LoadedRules } from '../../shared/rules'
 import { sideDisposition, type BattleState } from '../../core/battle'
 import { catalogueEditionId } from '../../core/catalogueEdition'
+import { untilAborted } from '../../lib/untilAborted'
 
 /** Whether the device holds construction data, which every saved download carries, without decoding any. */
 export const hasLocalConstruction = () => Boolean(referenceData())
@@ -159,15 +160,5 @@ export function constructionRead<K extends ConstructionReadName, T>(
   return untilAborted(device as Promise<T>, signal).catch(() => {
     signal?.throwIfAborted()
     return remote()
-  })
-}
-
-function untilAborted<T>(answer: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return answer
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason)
-    if (signal.aborted) return abort()
-    signal.addEventListener('abort', abort, { once: true })
-    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }

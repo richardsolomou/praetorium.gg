@@ -4,6 +4,7 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { pickerConstruction, pickerUnitsFor } from '../shared/pickerUnits'
 import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
 import { ability, bookOf, categories, offered, points, PTS, shelfOf, withCards } from './catalogue.fixtures'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 describe('the shelf a datasheet is filed under', () => {
   const shelfOfTitan = (links: { id: string; targetId: string; name: string; primary?: boolean }[]) =>
@@ -497,6 +498,60 @@ describe('the picker', () => {
       'Plague Walker',
       'Tomb Stalker [Legends]',
     ])
+  })
+
+  describe('a faction page where VS Data places the book', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const unit = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
+    const names: Record<string, string> = { walker: 'Plague Walker', sentinel: 'Tomb Sentinel', friend: 'Friend' }
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', { allies: [{ units: ['other.friend'] }] }), other: record('Other', {}) },
+          detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+          unit: {
+            'host.walker': record('Plague Walker', unit('host')),
+            'host.sentinel': record('Tomb Sentinel', unit('host')),
+            'other.friend': record('Friend', unit('other')),
+          },
+        },
+      },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: { walker: 'host.walker', sentinel: 'host.sentinel', friend: 'other.friend' },
+        enhancements: {},
+      },
+      null,
+      (id) => names[id],
+    )
+    const shelf = shelfOf(
+      {
+        selectionEntries: [
+          { id: 'walker', name: 'Plague Walker', type: 'unit', costs: points(100), categoryLinks: categories('Faction: Test catalogue') },
+          { id: 'sentinel', name: 'Tomb Sentinel', type: 'unit', costs: points(120), categoryLinks: categories('Faction: Test catalogue') },
+        ],
+        catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
+      },
+      {
+        selectionEntries: [{ id: 'friend', name: 'Friend', type: 'unit', costs: points(30), categoryLinks: categories('Faction: Book 1') }],
+      },
+    )
+    shelf.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers']))
+    shelf.factionContents.set('book-1', withCards('Book 1', ['Friend']))
+    const page = () => unitsIn({ ...shelf, vsRoster }, 'cat', '', { factionCards: true }).map((listed) => listed.name)
+
+    it('leaves out an allied datasheet whose card is in the ally’s file', () => {
+      expect(page()).not.toContain('Friend')
+    })
+
+    it('lists a datasheet VS Data files under the book’s faction though no card prints it', () => {
+      expect(page()).toContain('Tomb Sentinel')
+    })
   })
 
   it('lists the whole book when the faction has no cards', () => {

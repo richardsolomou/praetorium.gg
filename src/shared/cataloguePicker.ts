@@ -145,10 +145,19 @@ export type UnitListOptions = {
   nonMatchedPlay?: boolean
 }
 
-/** A faction page lists what its cards list, where it has cards at all. */
-function hasFactionCards(loaded: LoadedCatalogue, catalogueId: string, factionCards = false) {
+/** Whether a faction page narrows the book to its own faction: where VS Data places the book, or else where it has cards. */
+function narrowsToFaction(loaded: LoadedCatalogue, catalogueId: string, factionCards = false) {
   const book = loaded.index.catalogues.get(catalogueId)
-  return Boolean(factionCards && book && factionContentOf(loaded, book.name))
+  return Boolean(factionCards && book && (vsDataOffer(loaded, catalogueId) || factionContentOf(loaded, book.name)))
+}
+
+/**
+ * Whether a faction page lists a matched-play datasheet: one VS Data files under the book's own faction where it places
+ * the book, so an ally such as an Imperial Knight is left to the builder's allies; else one whose card is in the book's
+ * file or its ally source's.
+ */
+function isFactionDatasheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, offer: ReturnType<typeof vsDataOffer>) {
+  return offer ? offer.allies.get(entryId) === null : Boolean(datacardOf(loaded, catalogueId, entryId)?.own)
 }
 
 /** The datasheets a book's list holds before pricing, so a count of them matches the list. */
@@ -157,15 +166,15 @@ export function listedDatasheets(
   catalogueId: string,
   { factionCards, nonMatchedPlay = false }: Pick<UnitListOptions, 'factionCards' | 'nonMatchedPlay'> = {},
 ) {
-  const included = hasFactionCards(loaded, catalogueId, factionCards)
+  const included = narrowsToFaction(loaded, catalogueId, factionCards)
   const allied = loaded.index.alliedDatasheets.get(catalogueId)
-  const refused = vsDataOffer(loaded, catalogueId)?.refused
+  const offer = vsDataOffer(loaded, catalogueId)
   return [...datasheetsOf(loaded.index, catalogueId)].flatMap((id) => {
     const entry = loaded.index.definitions.get(id)
-    if (!entry || refused?.has(id) || !isOfferedDatasheet(loaded.index, entry, nonMatchedPlay)) return []
+    if (!entry || offer?.refused.has(id) || !isOfferedDatasheet(loaded.index, entry, nonMatchedPlay)) return []
     const name = nameOf(entry, loaded.index.definitions)
-    // No Game Datacards export prints Legends or Crucible cards, so the faction's cards cannot list them.
-    if (included && !isNonMatchedPlayName(name) && !datacardOf(loaded, catalogueId, id)?.own) return []
+    // Legends and Crucible datasheets stay listed: no Game Datacards export prints their cards.
+    if (included && !isNonMatchedPlayName(name) && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
     // Unaligned Forces is the shared shelf for Legends fortifications and
     // mission-only battlefield assets. A few assets (including Sentry Gun) lack
     // the suffix even though they are not matched-play roster choices.
@@ -233,7 +242,7 @@ function listOptions(
   catalogueId: string,
   { factionCards, battleSize, waivedRules = [], detachmentIds = [], nonMatchedPlay = false }: UnitListOptions,
 ): ListOptions {
-  const included = hasFactionCards(loaded, catalogueId, factionCards)
+  const included = narrowsToFaction(loaded, catalogueId, factionCards)
   const detachments = rosterDetachments(loaded, catalogueId, detachmentIds)
   return { included, battleSize, waivedRules, detachments, nonMatchedPlay }
 }

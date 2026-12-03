@@ -92,6 +92,18 @@ describe.skipIf(!loaded)('translating saved picks', () => {
         ],
       },
       {
+        id: 'berzerkers',
+        catalogueId: 'df9a-59b2-f464-59ad',
+        detachmentIds: ['3490-ec82-70b3-c5cf'],
+        picks: [{ entryId: 'b250-a2f9-7098-353d', choices: { '9586-5e8f-645b-973d': '9586-5e8f-645b-973d' } }],
+      },
+      {
+        id: 'bikers',
+        catalogueId: 'c8da-e875-58f7-f6d6',
+        detachmentIds: ['1c30-e099-1aca-8708'],
+        picks: [{ entryId: '90c7-ee07-eb33-7df4', choices: { '69bf-4fb8-f1a5-ceae': '69bf-4fb8-f1a5-ceae' } }],
+      },
+      {
         id: 'wulfen',
         catalogueId: '94bb-3284-ee14-57a1',
         detachmentIds: ['98ed-f58a-3e6e-63a6'],
@@ -173,6 +185,38 @@ describe.skipIf(!loaded)('translating saved picks', () => {
 
     it('leaves a Wulfen pack without the death totem its options only swap untranslated', () => {
       expect(row('wulfen')?.reason).toBe('no-equal-wargear')
+    })
+  })
+
+  describe('whose one unit-level item BSData records on no model', () => {
+    const unit = 'world-eaters.khorne-berzerkers'
+
+    it('translates Khorne Berzerkers holding an icon of Khorne', () => {
+      expect(row('berzerkers')?.outcome).toBe('translated')
+    })
+
+    it('gives the icon to a Khorne Berzerker rather than the Champion', () => {
+      expect(row('berzerkers')?.selections).toEqual({ [`${unit}.khorne-berzerker-wargear`]: { [`${unit}.icon-of-khorne`]: 1 } })
+    })
+
+    it('records which model it placed the icon on', () => {
+      expect((frozen[row('berzerkers')?.key ?? ''] as { carrierGuessed?: unknown } | undefined)?.carrierGuessed).toEqual({
+        item: `${unit}.icon-of-khorne`,
+        kind: `${unit}.khorne-berzerker`,
+      })
+    })
+
+    const bikers = 'chaos-space-marines.chaos-bikers'
+
+    it("gives Chaos Bikers' Chaos Icon to the Biker Champion", () => {
+      expect(row('bikers')?.selections).toEqual({ [`${bikers}.biker-champion-wargear`]: { [`${bikers}.chaos-icon`]: 1 } })
+    })
+
+    it('records the Biker Champion as the guessed carrier', () => {
+      expect((frozen[row('bikers')?.key ?? ''] as { carrierGuessed?: unknown } | undefined)?.carrierGuessed).toEqual({
+        item: `${bikers}.chaos-icon`,
+        kind: `${bikers}.biker-champion`,
+      })
     })
   })
 

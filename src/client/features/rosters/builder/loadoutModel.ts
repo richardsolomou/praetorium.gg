@@ -42,6 +42,8 @@ export type LoadoutChoice = {
   addsOnly?: true
   /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
+  /** The place on the model, or the role in the squad, every option of the choice fills, as Sponsons. */
+  slotLabel?: string
   replaces?: { name: string; count: number; points: number }[]
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
   /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
@@ -944,23 +946,67 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
   return piece ? modelRowPieceCount(row, piece) : 1
 }
 
+/**
+ * How many of each weapon a kind of model holds, by its name's wargear key, how many of those have a place, the places,
+ * and the pieces of wargear whose profiles read as that name.
+ */
+type SlotTally = Map<string, { held: number; placed: number; labels: string[]; owners: string[] }>
+
+function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
+  // A profile owned by a named piece, as a plasma pistol's "Plasma weapon (Pistol)", is that piece's row. Owners compare
+  // by their whole name, as a hull cannon's and a turret cannon's read alike once shortened to a key.
+  const owner = profile.equipmentName?.trim().toLowerCase() ?? ''
+  for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
+    const now = slots.get(key) ?? { held: 0, placed: 0, labels: [], owners: [] }
+    slots.set(key, {
+      held: now.held + count,
+      placed: now.placed + (labels.length ? count : 0),
+      labels: [...new Set([...now.labels, ...labels])],
+      owners: [...new Set([...now.owners, owner])],
+    })
+  }
+}
+
+/**
+ * The places a weapon is in, said after its name and count, only where every copy was taken through a labelled choice,
+ * so a place never stands beside copies that are elsewhere, as those a model starts with; and only where its name reads
+ * as one piece of wargear, so rows whose names read alike never share their places.
+ */
+const slotsOf =
+  (...tallies: SlotTally[]) =>
+  (name: string) => {
+    const found = tallies.flatMap((slots) => slots.get(wargearKey(name)) ?? [])
+    const labels = [...new Set(found.flatMap((one) => one.labels))]
+    const held = found.reduce((total, one) => total + one.held, 0)
+    const pieces = new Set(found.flatMap((one) => one.owners))
+    return labels.length && pieces.size === 1 && found.reduce((total, one) => total + one.placed, 0) === held
+      ? labels.join(', ')
+      : undefined
+  }
+
 /** Each kind of model with the weapons its card shows it carrying, profiled as the list modifies them. */
 function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available: readonly WeaponProfileData[]) {
   return unit.models.flatMap((model) => {
     const count = modelCount(model, unit.choices)
     if (!count) return []
+    const slots: SlotTally = new Map()
     const weapons = weaponTotals(
       orderedModelWargear(model, unit.choices, available).flatMap((entry) => {
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => ({
-          ...profile,
-          count: carried * ('row' in entry ? rowHolds(entry.row, profile) : 1),
-        }))
+        // A taken option is in its own choice's place, where every source taking it has one. A weapon the model starts with
+        // has none: its place waits on the fixed-wargear positions.
+        const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
+        const labels = taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
+        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
+          const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
+          tally(slots, profile, held, labels)
+          return { ...profile, count: held }
+        })
       }),
     )
-    return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons }]
+    return [{ key: model.members.map((member) => member.id).join('/'), name: model.name, count, weapons, slots }]
   })
 }
 
@@ -978,15 +1024,18 @@ export function viewedWeapons(
   unit: Pick<LoadoutUnit, 'models' | 'choices' | 'size'>,
   available: readonly WeaponProfileData[],
   equipped: readonly WeaponProfileData[],
+  /** `slotLabels: false` says no place at all, as a battle's loadout, whose counts are its survivors'. */
+  { slotLabels = true }: { slotLabels?: boolean } = {},
 ) {
   const kinds = carriedByModel(unit, available)
   const placed = new Set(kinds.flatMap((kind) => kind.weapons.flatMap(weaponProfileNames)).map((name) => wargearKey(name)))
   const unplaced = weaponTotals(equipped).filter((profile) => !weaponProfileNames(profile).some((name) => placed.has(wargearKey(name))))
   const carried = kinds.length ? weaponTotals([...kinds.flatMap((kind) => kind.weapons), ...unplaced]) : weaponTotals(equipped)
-  const whole = { key: 'unit', name: '', count: unit.size.models, weapons: carried.filter(isMeleeProfile) }
+  const slotOf = slotLabels ? slotsOf(...kinds.map((kind) => kind.slots)) : slotsOf()
+  const whole = { key: 'unit', name: '', count: unit.size.models, weapons: carried.filter(isMeleeProfile), slotOf }
   const meleeKinds = kinds.flatMap((kind) => {
     const weapons = kind.weapons.filter(isMeleeProfile)
-    return weapons.length ? [{ ...kind, weapons }] : []
+    return weapons.length ? [{ ...kind, weapons, slotOf: slotLabels ? slotsOf(kind.slots) : slotsOf() }] : []
   })
   const unplacedMelee = unplaced.filter(isMeleeProfile)
   const [only, ...others] = meleeKinds
@@ -996,11 +1045,13 @@ export function viewedWeapons(
       ? meleeKinds
       : only && !others.length
         ? [{ ...only, weapons: [...only.weapons, ...unplacedMelee] }]
-        : [...meleeKinds, { key: 'unplaced', name: '', count: 0, weapons: unplacedMelee }]
+        : [...meleeKinds, { key: 'unplaced', name: '', count: 0, weapons: unplacedMelee, slotOf: slotsOf() }]
   const answered = groups.map((group) => ({ ...group, choose: group.count > 0 && meleeHeld(group.weapons) > group.count }))
   return {
     ranged: carried.filter(isRanged),
     melee: answered.some((group) => group.choose) ? answered : [{ ...whole, choose: false }],
+    /** The places a weapon was taken for across the unit; each melee group says its own kind of model's. */
+    slotOf,
   }
 }
 

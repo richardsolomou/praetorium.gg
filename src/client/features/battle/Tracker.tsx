@@ -1,5 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { deleteBattle } from '../../functions'
 import { deploymentFor } from '../../battleSummary'
-import { battleQuery, deploymentsQuery, detachmentRulesQuery, forgetBattle, gameReferencesQuery } from '../../queries'
+import { battleQuery, deploymentsQuery, forgetBattle, gameReferencesQuery } from '../../queries'
 import { missionCardsByKey, primaryCards, secondaryCards } from './missionDeck'
 import { currentMissionId, sameMissionId } from '../../../core/legacyIds'
 import {
@@ -33,7 +33,7 @@ import {
   type ReminderDismissalScope,
 } from './reminderDismissals'
 import { parseSeenMoment, passedMoments, reminderMomentStorageKey, sameSeenMoment, type SeenMoment } from './reminderMoments'
-import { armyRulesRequest, writtenStratagem } from './sideRules'
+import { armyRulesRequest, useArmyRules, writtenStratagem } from './sideRules'
 import { formatName, lostMissionCards, sideName, type Side, type SideMission, sides } from '../../sides'
 import { asSecondary, battleSizeText } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
@@ -234,14 +234,12 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
       table.flatMap((side) =>
         side.armies.flatMap((army) => {
           const request = armyRulesRequest(army.roster)
-          return request.catalogueId ? [{ side: side.index, ...request }] : []
+          return request.catalogueId ? [{ side: side.index, roster: army.roster, ...request }] : []
         }),
       ),
     [table],
   )
-  const ruleResults = useQueries({
-    queries: ruleRequests.map((request) => detachmentRulesQuery(request.catalogueId, request.detachmentNames)),
-  })
+  const ruleResults = useArmyRules(ruleRequests.map((request) => request.roster))
   const { data: deployments } = useQuery(deploymentsQuery())
   const referencesQuery = useQuery(gameReferencesQuery())
   const references = referencesQuery.data

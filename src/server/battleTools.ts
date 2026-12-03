@@ -22,6 +22,7 @@ import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { createBattleSchema, submitSchema, tokenSchema } from '../contracts/schemas'
 import { selectedBattleDetachmentData } from '../shared/battleDetachmentData'
+import { frozenDetachmentRules } from '../shared/frozenArmyRules'
 import { setupReferenceError } from '../shared/battleRules'
 import { gameReferencesFor } from '../shared/gameReferences'
 import type { LoadedRules } from '../shared/rules'
@@ -285,6 +286,7 @@ async function sidePool(view: BattleView, side: number) {
       .map(async ({ roster }) => {
         const built = roster!.built!
         const detachments = builtDetachments(built).map((detachment) => detachment.name)
+        if (roster!.frozenRules) return { detachments, rules: frozenDetachmentRules(roster!.frozenRules) }
         const data = await app().battleDetachmentDataFor(built.catalogueId)
         return { detachments, rules: data && selectedBattleDetachmentData(data, detachments) }
       }),

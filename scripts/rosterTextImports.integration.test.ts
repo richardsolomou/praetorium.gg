@@ -1087,8 +1087,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     })
   })
 
-  // The icon may go on the Champion or a Khorne Berzerker, and the list says neither.
-  it('keeps a Khorne Berzerkers icon the list prints on no model as a catalogue pick', () => {
+  // The icon may go on the Champion or a Khorne Berzerker, and the list says neither: the reviewed guess places it.
+  it('guesses a Khorne Berzerker carries the icon the list prints on no model', () => {
     const berzerkers = officialApp(
       'World Eaters',
       [
@@ -1102,7 +1102,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
         '     ◦ 9x Chainblade',
       ].join('\n'),
     )
-    expect(imported(berzerkers).units[0]!.vs).toBeUndefined()
+    const unit = 'world-eaters.khorne-berzerkers'
+    expect(imported(berzerkers).units[0]!.vs?.carrierGuessed).toEqual({ item: `${unit}.icon-of-khorne`, kind: `${unit}.khorne-berzerker` })
   })
 
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {

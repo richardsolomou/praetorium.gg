@@ -1,5 +1,50 @@
 # praetorium
 
+## 0.291.3 (2026-12-03)
+
+### Patch Changes
+
+- a8cf2be: [rosters] An imported list that prints a unit's icon or helix gauntlet on no model now places it as a saved list would, on the Champion for Chaos Space Marine Legionaries, Chosen and Chaos Bikers, and asks you to check it.
+- a8cf2be: [rosters] Importing a NewRecruit list now reads its Chaos Bikers, which it names Bikers, with the wargear each model carries.
+- a8cf2be: [rosters] Importing a NewRecruit list in the WTC layout now keeps which model carries each piece of wargear it prints under a model, such as a Khorne Berzerker's icon.
+- 6692d76: [rosters] A saved choice the current rules no longer have shows only with its Reset options, not again as an unknown ID under Could not check every rule.
+- 6692d76: [rosters] A unit the current rules no longer have keeps its card in your list, marked no longer available, so you can see it and choose a current unit.
+
+## 0.291.2 (2026-12-03)
+
+### Patch Changes
+
+- b6acd4b: [rosters] A saved list that never said which model carries a unit's icon or helix gauntlet now names the model it went on, so you can change it or keep it there.
+- 7fca0e9: [reference] Faction pages list only the faction's own matched-play datasheets, and allied units appear in the roster builder's allies section.
+- 63f11b5: [battles] An army whose rules version retired shows its roster as the list's text, and its faction without a link to pages that left with that version.
+- 4cbe9aa: [battles] A battle played on a rules version that has since retired still shows its armies' factions, Detachments and Stratagems as they were played.
+
+## 0.291.1 (2026-12-03)
+
+### Patch Changes
+
+- 239417a: [app] Grading a list again shows its grades at once, and the first grade after an update no longer waits several seconds.
+- ecd7ae0: [app] Grading a large army no longer pauses the site for everyone else while it runs.
+- c70c46e: [simulator] A matchup that was already simulated now shows its result at once after an update.
+
+## 0.291.0 (2026-12-03)
+
+### Minor Changes
+
+- a119747: [rosters] A wargear choice that fills a named place or role, such as a tank's sponsons, now says it beside the choice's heading, and a read loadout says it after each weapon taken there.
+
+## 0.290.10 (2026-12-03)
+
+### Patch Changes
+
+- 9d7aad8: [rosters] Guardian, Storm Guardian, Windrider, Corsair and Ynnari units no longer take a second Leader when a Warlock Conclave, Warlock Skyrunners, or Yvraine with the Visarch is attached to them.
+
+## 0.290.9 (2026-12-03)
+
+### Patch Changes
+
+- 87ffa38: [assistant] An assistant checking a list no longer suggests a second free item a unit can take only once, such as a Legionaries squad's Chaos Icon.
+
 ## 0.290.8 (2026-12-03)
 
 ### Patch Changes

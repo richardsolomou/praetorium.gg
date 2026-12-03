@@ -24,6 +24,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
 import { catalogueUnitErrors, combinedWargear, legacyIds, modelKinds, modelsByName, specialOf, withSingles } from './lib/vsDataRosters'
+import { carrierGuess } from '../src/shared/carrierGuess'
 import { placeModelKinds, vsModels } from '../src/shared/importedVsPicks'
 import { modelsNamed, same, words } from '../src/shared/vsDataModelNames'
 import { leaves, vsModelCount, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
@@ -471,6 +472,11 @@ function translate({
         reason = 'tie-alike'
       }
     }
+    const carrier = kept.length > 1 ? carrierGuess(definitions, unit, models, kept, each, bs) : undefined
+    if (carrier) {
+      kept = [carrier.selections]
+      reason = 'tie-carrier-guessed'
+    }
     const [only] = kept
     if (kept.length !== 1) return { outcome: 'ambiguous', reason, guess }
     const agrees = guessed && sorted(guessed) === sorted(only!) ? ', agrees' : ''
@@ -489,6 +495,7 @@ function translate({
       ...(special.enhancement ? { enhancement: special.enhancement } : {}),
       ...(allegiance ? { allegiance } : {}),
       ...(warlord ? { warlord } : {}),
+      ...(carrier ? { carrierGuessed: carrier.guessed } : {}),
     }
     // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments and battle size.
     const said = (candidate: VsRosterUnit) =>

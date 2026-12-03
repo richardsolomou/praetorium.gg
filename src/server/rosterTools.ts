@@ -45,15 +45,16 @@ export async function rosterSummary(roster: SummarisedRoster) {
     ],
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
-    freeWargearLeftOut: priced.units.flatMap((unit) =>
-      freeWargear(unit, vsDefinitionsOf(loaded))
-        .filter((option) => !option.count)
-        .map((option) => ({
-          unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
-          entry: unit.key + 1,
-          wargear: option.name,
-        })),
-    ),
+    freeWargearLeftOut: priced.units.flatMap((unit) => {
+      // Options can share a limit on one item, as a Legionaries unit's champion and legionaries do on its one Chaos Icon,
+      // so an item is named once, and not where its limit leaves no room.
+      const open = freeWargear(unit, vsDefinitionsOf(loaded)).filter((option) => !option.count && option.max > 0)
+      return [...new Map(open.map((option) => [option.id, option])).values()].map((option) => ({
+        unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
+        entry: unit.key + 1,
+        wargear: option.name,
+      }))
+    }),
   }
 }
 

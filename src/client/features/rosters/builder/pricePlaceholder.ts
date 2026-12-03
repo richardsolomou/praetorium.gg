@@ -40,3 +40,16 @@ export function survivingUnits(previous: unknown, current: readonly RosterPick[]
   }
   return kept
 }
+
+/**
+ * The old priced units the kept picks stand for, each keyed by its pick's place now, or the old units themselves when no
+ * pick moved; a saved pick the old price could not build had no unit, so keys rather than positions say which is which.
+ */
+export function keptUnits<T extends { key: number }>(units: readonly T[], kept: readonly number[]): readonly T[] {
+  if (kept.length === units.length && kept.every((at, index) => at === index) && units.every((unit) => unit.key < kept.length)) return units
+  const byKey = new Map(units.map((unit) => [unit.key, unit]))
+  return kept.flatMap((at, index) => {
+    const unit = byKey.get(at)
+    return unit ? [{ ...unit, key: index }] : []
+  })
+}
