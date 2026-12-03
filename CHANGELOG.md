@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.14 (2026-12-03)
+
+### Patch Changes
+
+- ac878f3: [app] Dialogs share the page's background, and their pickers, link boxes and paste boxes look like every other field.
+
 ## 0.291.13 (2026-12-03)
 
 ### Patch Changes
