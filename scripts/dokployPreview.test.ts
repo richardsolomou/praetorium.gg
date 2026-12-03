@@ -5,6 +5,7 @@ import {
   prepareApplication,
   previewDatabase,
   previewDatabaseStatements,
+  stagingDatabaseScript,
   previewImageRevision,
   previewNumbers,
 } from './dokployPreview'
@@ -97,4 +98,10 @@ it('stops the longest-standing running previews so the deploying one is the seco
   ])
   await makeRoomForPreview(client, 'praetorium', 'praetorium-pr-5')
   expect(stopped).toEqual(['praetorium-pr-1', 'praetorium-pr-3'])
+})
+
+it('refuses a staging Postgres name that could leave the preview database script', () => {
+  expect(() =>
+    stagingDatabaseScript([], { appName: 'postgres; rm -rf /', databaseUser: 'praetorium', databaseName: 'praetorium' }),
+  ).toThrow('Unexpected staging Postgres name')
 })

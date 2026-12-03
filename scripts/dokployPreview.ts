@@ -18,7 +18,7 @@ import { ensureValkey } from './valkey.ts'
 const execFile = promisify(execFileCallback)
 // The catalogue bucket's read-only key, so a preview starts from the snapshot CI tested instead of building one from sources.
 const snapshotKey = ['SNAPSHOT_R2_ACCOUNT_ID', 'SNAPSHOT_R2_ACCESS_KEY_ID', 'SNAPSHOT_R2_SECRET_ACCESS_KEY']
-const allowedSecrets = ['STAGING_POSTGRES_HOST', 'DOKPLOY_STAGING_WEB_APP_ID', 'DOKPLOY_STAGING_VALKEY_ID', ...snapshotKey]
+const allowedSecrets = ['DOKPLOY_STAGING_POSTGRES_ID', 'DOKPLOY_STAGING_VALKEY_ID', ...snapshotKey]
 
 export function previewDatabase(number: string) {
   return `praetorium_pr_${pullRequestNumber(number)}`
@@ -49,27 +49,36 @@ export function previewDatabaseStatements(number: string, password?: string) {
   ]
 }
 
+type StagingPostgres = { appName: string; databaseUser: string; databaseName: string }
+
 /**
- * A shell command that runs `statements` on `DATABASE_URL` from the staging web container, the one place on hera that holds
- * the staging server's owner credentials. Base64 keeps the program clear of the shell's quoting.
+ * A host script that runs `statements` as the owner of staging's Postgres, inside its own container, since nothing outside
+ * hera's network reaches it. Base64 keeps the statements clear of the shell's quoting.
  */
-export function stagingDatabaseCommand(statements: readonly string[]) {
-  const program = `const sql = require('postgres').default(process.env.DATABASE_URL, { max: 1, onnotice: false });
-(async () => { for (const statement of ${JSON.stringify(statements)}) await sql.unsafe(statement) })()
-  .finally(() => sql.end({ timeout: 5 }))
-  .catch((error) => { console.error(error.message); process.exitCode = 1 })`
-  return `node -e "eval(Buffer.from('${Buffer.from(program).toString('base64')}', 'base64').toString())"`
+export function stagingDatabaseScript(statements: readonly string[], postgres: StagingPostgres) {
+  const { appName, databaseUser, databaseName } = postgres
+  for (const value of [appName, databaseUser, databaseName])
+    if (!/^[a-z0-9_-]+$/.test(value)) throw new Error('Unexpected staging Postgres name')
+  const sql = Buffer.from(statements.map((statement) => `${statement};\n`).join('')).toString('base64')
+  return [
+    'set -euo pipefail',
+    `container=$(docker ps --quiet --filter name=^${appName}\\. | head -n 1)`,
+    `printf %s ${sql} | base64 -d | docker exec -i "$container" psql -v ON_ERROR_STOP=1 --no-psqlrc --quiet -U ${databaseUser} -d ${databaseName}`,
+  ].join('\n')
 }
 
-/** Runs `statements` through a one-off Dokploy schedule in the staging web container, which Dokploy runs and waits for. */
-async function runOnStagingDatabase(client: DokployClient, number: string, statements: readonly string[]) {
-  const applicationId = requiredEnv('DOKPLOY_STAGING_WEB_APP_ID')
+const stagingPostgres = (client: DokployClient) =>
+  client.api<StagingPostgres>('postgres.one', { query: { postgresId: requiredEnv('DOKPLOY_STAGING_POSTGRES_ID') } })
+
+/** Runs `statements` through a one-off Dokploy host schedule, which Dokploy runs and waits for. */
+async function runOnStagingDatabase(client: DokployClient, postgres: StagingPostgres, number: string, statements: readonly string[]) {
+  const name = `preview database pr-${pullRequestNumber(number)}`
   const schedule = await client.api<{ scheduleId?: string }>('schedule.create', {
     body: {
-      name: `preview database pr-${pullRequestNumber(number)}`,
-      applicationId,
-      scheduleType: 'application',
-      command: stagingDatabaseCommand(statements),
+      name,
+      scheduleType: 'dokploy-server',
+      command: name,
+      script: stagingDatabaseScript(statements, postgres),
       cronExpression: '0 0 1 1 *',
       shellType: 'bash',
       timezone: 'UTC',
@@ -138,7 +147,7 @@ async function removeCentrifugo(client: DokployClient, prefix: string, number: s
 
 async function removePreviewData(client: DokployClient, prefix: string, number: string) {
   await removeCentrifugo(client, prefix, number)
-  await runOnStagingDatabase(client, number, previewDatabaseStatements(number))
+  await runOnStagingDatabase(client, await stagingPostgres(client), number, previewDatabaseStatements(number))
 }
 
 // Every image creates /data for the server user, so the volume is writable from whichever preview mounts it first.
@@ -205,7 +214,8 @@ async function deploy() {
   const name = previewDatabase(number)
   const password = randomBytes(32).toString('hex')
   // Each deploy starts from an empty database, which the server migrates and seeds before it serves.
-  await runOnStagingDatabase(client, number, previewDatabaseStatements(number, password))
+  const postgres = await stagingPostgres(client)
+  await runOnStagingDatabase(client, postgres, number, previewDatabaseStatements(number, password))
   const realtimeSecret = randomBytes(32).toString('hex')
   const realtimeApi = await deployCentrifugo(client, config.applicationPrefix, number, host, realtimeSecret)
   const valkey = await ensureValkey(
@@ -220,7 +230,7 @@ async function deploy() {
     // Fixed rather than derived from the container limit (about 1.7 GiB at 3 GiB): main's server holds about 1 GiB after four
     // reference pages, and the remaining GiB covers native memory.
     'NODE_OPTIONS=--max-old-space-size=2048',
-    `DATABASE_URL=postgres://${name}:${password}@${requiredEnv('STAGING_POSTGRES_HOST')}:5432/${name}`,
+    `DATABASE_URL=postgres://${name}:${password}@${postgres.appName}:5432/${name}`,
     `REALTIME_SECRET=${realtimeSecret}`,
     `REALTIME_API_URL=${realtimeApi}`,
     // Previews share staging's Valkey, each deploy under keys of its own, since its database starts over.
