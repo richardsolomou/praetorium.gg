@@ -159,14 +159,16 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
 
 /**
  * Whether VS Data lets the unit `joiner` join the unit `host` in some roster: true or false where VS Data decides, undefined
- * where the catalogue's reading stands, as for a joiner with no record, a host VS Data neither fields nor names, or a
- * record that does not list every host (where only its ruled refusals decide). A host taken by keyword is judged by its
- * own keywords and its models', as the view reads them.
+ * where the catalogue's reading stands, as for a joiner with no record, a host VS Data neither fields nor names, a record
+ * that does not list every host, one that both leads and supports, whose role in an army it doesn't say, or one that names
+ * no host, as a stand-in's (where only its ruled refusals decide). These are the records the served index leaves to the
+ * catalogue. A host taken by keyword is judged by its own keywords and its models', as the view reads them.
  */
 export function vsDecidesUnitHost(definitions: VsDataDefinitions, joiner: string, host: string): boolean | undefined {
   const attachment = vsAttachmentView(definitions)(joiner)
   if (!attachment) return undefined
-  if (!attachment.complete) return attachment.refused.includes(host) ? false : undefined
+  const namesNone = !attachment.joins && !attachment.hosts.length && !attachment.conditional.length
+  if (!attachment.complete || attachment.bothRoles || namesNone) return attachment.refused.includes(host) ? false : undefined
   const fielded = !definitions.unavailable.has(host) && Boolean(definitions.get('unit', host))
   const named =
     attachment.hosts.includes(host) ||
