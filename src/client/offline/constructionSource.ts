@@ -62,7 +62,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
-    ...(vsRoster?.rulesVersion && !saved.edition ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // A download published before its roster data carried the release's construction has no definitions to read.
+    ...(vsRoster?.construction && vsRoster.rulesVersion && !saved.edition ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
