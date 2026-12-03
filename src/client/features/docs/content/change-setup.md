@@ -12,4 +12,4 @@ A saved list keeps its rules version when a balance update or codex arrives, so 
 
 To move a list to another version, change **Rules version** in **Edit roster setup**, or use **Convert rules version** beside that notice. You get the same review. Your units and choices are kept, and anything no longer allowed stays until you replace it. Turn on **Keep the original** to leave this list alone and save the converted one as a variant.
 
-A moved list then says what changed under its name: what to pick again (units no longer available, Enhancements, Detachments or a Warlord), a force disposition that was cleared, and its points before and after. Select an Enhancement or Warlord there to open the unit holding it. The note goes the next time you open the list after changing it.
+A list moved off a retired version then says what changed under its name: what to pick again (units no longer available, Enhancements, wargear, Detachments or a Warlord), a force disposition that was cleared, and each unit whose points changed. Select an Enhancement, wargear or Warlord there to open the unit holding it. The note goes the next time you open the list after changing it.

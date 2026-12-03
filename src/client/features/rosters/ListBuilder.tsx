@@ -840,6 +840,7 @@ export function ListBuilder({
             detachmentError={priced?.detachmentError}
             savedAt={initial.updatedAt}
             unitName={(pick) => units.find((unit) => unit.key === pick)?.name}
+            dispositionName={(id) => factionDisposition(faction, id)?.name ?? id}
             onSelectUnit={selectUnit}
             carrierChecks={cards.flatMap((card) => {
               const check = checks[card.index]

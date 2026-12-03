@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Fragment } from 'react'
 import type { RosterConversionRecord } from '../../../core/rosterConversions'
 import { rosterConversionQuery } from '../../queries'
+import { countLabel } from '../../text'
 
 const NAMED = 5
 
@@ -14,17 +15,20 @@ export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, sav
   savedAt === undefined || savedAt <= conversion.convertedAt
 
 /**
- * What the move changed, things to choose again first: units no longer available by name, as they have no card to open,
- * and an Enhancement or the Warlord by the card of the unit that holds it.
+ * What the move changed: things to choose again, a cleared force disposition, then each kept unit whose points changed.
+ * A unit no longer available is named only, as it has no card to open; an Enhancement, wargear or the Warlord opens the
+ * card of the unit holding it. Units that kept the loadout they were built with (`carried`) are left out.
  */
 export function conversionLine(
   conversion: Conversion,
   {
     rulesVersion,
     unitName,
+    dispositionName,
   }: { rulesVersion: string; unitName: (pick: number) => string | undefined; dispositionName: (id: string) => string },
 ): Part[] {
-  const { units, enhancements, detachments, warlord } = conversion.repick
+  const { units, enhancements, wargear, detachments, warlord } = conversion.repick
+  const onCard = (pick: number, text: string): Part => (unitName(pick) ? { text, pick } : { text })
   const held = (pick: number, name: string) => {
     const holder = unitName(pick)
     return holder ? { text: `${holder}’s ${name}`, pick } : { text: name }
@@ -32,21 +36,28 @@ export function conversionLine(
   const repick: Part[] = [
     ...units.map(({ name }) => ({ text: name })),
     ...enhancements.map(({ pick, name }) => held(pick, name)),
+    ...wargear.map(({ pick, name }) => onCard(pick, `${unitName(pick) ?? name}’s wargear`)),
     ...detachments.map(({ name }) => ({ text: name })),
-    ...(warlord ? [{ text: `Warlord (${warlord.name})`, ...(unitName(warlord.pick) ? { pick: warlord.pick } : {}) }] : []),
+    ...(warlord ? [onCard(warlord.pick, `Warlord (${warlord.name})`)] : []),
   ]
-  const named = repick.slice(0, NAMED)
-  const more = repick.length - named.length
-  const { dispositionBefore, dispositionAfter, pointsBefore, pointsAfter } = conversion
+  const points = conversion.points.map(
+    ({ name, models, before, after }) => `${name} ${countLabel(models, 'model')} ${before} → ${after} pts`,
+  )
+  // One cap across both lists: what to pick again comes first, and the count follows whatever was named last.
+  const namedRepick = repick.slice(0, NAMED)
+  const namedPoints = points.slice(0, NAMED - namedRepick.length)
+  const more = repick.length + points.length - namedRepick.length - namedPoints.length
+  const { dispositionBefore, dispositionAfter } = conversion
+  const disposition = (id: string | null) => (id ? dispositionName(id) : 'none')
   const line: Part[] = [{ text: `Moved to ${rulesVersion}.` }]
-  if (named.length) {
+  if (namedRepick.length) {
     line.push({ text: ' Re-pick: ' })
-    named.forEach((part, at) => line.push(...(at ? [{ text: ', ' }] : []), part))
-    line.push({ text: more > 0 ? `, and ${more} more.` : '.' })
+    namedRepick.forEach((part, at) => line.push(...(at ? [{ text: ', ' }] : []), part))
+    line.push({ text: more > 0 && !namedPoints.length ? `, and ${more} more.` : '.' })
   }
   if (dispositionBefore !== dispositionAfter)
-    line.push({ text: ` Force disposition: ${dispositionBefore ?? 'none'} → ${dispositionAfter ?? 'none'}.` })
-  if (pointsBefore !== pointsAfter) line.push({ text: ` Points: ${pointsBefore} → ${pointsAfter}.` })
+    line.push({ text: ` Force disposition: ${disposition(dispositionBefore)} → ${disposition(dispositionAfter)}.` })
+  if (namedPoints.length) line.push({ text: ` ${namedPoints.join('; ')}${more > 0 ? `; and ${more} more` : ''}.` })
   return line.length > 1 ? line : []
 }
 
@@ -56,6 +67,7 @@ export function RosterConversionChanges({
   savedAt,
   rulesVersion,
   unitName,
+  dispositionName,
   onSelectUnit,
 }: {
   rosterId: string
@@ -63,16 +75,20 @@ export function RosterConversionChanges({
   savedAt: number | undefined
   rulesVersion: string
   unitName: (pick: number) => string | undefined
+  /** A force disposition's name, from the ID the list stores. */
+  dispositionName: (id: string) => string
   onSelectUnit: (pick: number) => void
 }) {
   const { data: conversion } = useQuery(rosterConversionQuery(rosterId))
   if (!conversion || !conversionShown(conversion, savedAt)) return null
-  const line = conversionLine(conversion, { rulesVersion, unitName, dispositionName: (id) => id })
+  const line = conversionLine(conversion, { rulesVersion, unitName, dispositionName })
   if (!line.length) return null
+  // Each run is keyed by where it starts in the line's text, as separators repeat.
+  const starts = line.map((_part, at) => line.slice(0, at).reduce((length, before) => length + before.text.length, 0))
   return (
     <p data-roster-conversion className="mt-1 text-xs text-discarded">
       {line.map((part, at) => (
-        <Fragment key={at}>
+        <Fragment key={starts[at]}>
           {part.pick === undefined ? (
             part.text
           ) : (

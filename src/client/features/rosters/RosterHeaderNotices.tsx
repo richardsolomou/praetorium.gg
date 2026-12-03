@@ -32,6 +32,7 @@ export function RosterHeaderNotices({
   detachmentError,
   savedAt,
   unitName,
+  dispositionName,
   onSelectUnit,
   carrierChecks,
 }: {
@@ -52,6 +53,8 @@ export function RosterHeaderNotices({
   savedAt?: number
   /** The name of the unit at a pick, while the list holds one there. */
   unitName: (pick: number) => string | undefined
+  /** A force disposition's name, from the ID the list stores. */
+  dispositionName: (id: string) => string
   onSelectUnit: (pick: number) => void
   /** Units whose item a translation put on a model the list never named, for their owner to check. */
   carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
@@ -106,6 +109,7 @@ export function RosterHeaderNotices({
           savedAt={savedAt}
           rulesVersion={edition?.name ?? 'the current rules'}
           unitName={unitName}
+          dispositionName={dispositionName}
           onSelectUnit={onSelectUnit}
         />
       ) : null}
