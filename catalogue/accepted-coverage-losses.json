@@ -1323,5 +1323,12 @@
       "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma pistol - standard (Tempestor Prime)",
       "astra-militarum / Militarum Tempestus Command Squad profiles: Ranged Weapons: ➤ Plasma pistol - supercharge (Tempestor Prime)"
     ]
+  },
+  {
+    "reason": "VS Data's attachment records don't let the Crucible Exalted and Sorcerous Champions lead a Drukhari Raider, and the app's data agrees; the catalogue offered it, so their pages no longer list the Raider as a host.",
+    "entries": [
+      "chaos-space-marines / Exalted Champion [Crucible] attachments: Raider",
+      "chaos-space-marines / Sorcerous Champion [Crucible] attachments: Raider"
+    ]
   }
 ]
