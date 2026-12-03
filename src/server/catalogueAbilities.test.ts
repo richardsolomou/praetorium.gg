@@ -1261,7 +1261,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
               'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
               'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
-              'host.herald.herald': record('Herald', { unit: 'host.herald', min: 1, max: 1, wargear: {} }),
+              'host.herald.herald': record('Herald', { unit: 'host.herald', min: 1, max: 1, wargear: {}, keywords: ['DEMAGOGUE'] }),
               'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: { 'host.chief.sword': 1 } }),
               'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
               'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
@@ -1381,8 +1381,13 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
                 default: 1,
                 roles: ['defender'],
               },
+              { choices: [], default: 0 },
             ],
-            trees: [[{ reading: 0 }], [{ reading: 1 }]],
+            // Asked of the unit, which a model of the herald's answers, as a Dark Commune's Cult Demagogue does.
+            trees: [
+              [{ ask: { unitHas: 'DEMAGOGUE' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 2 }],
+              [{ ask: { unitHas: 'DEMAGOGUE' }, yes: 1, no: 2 }, { reading: 1 }, { reading: 2 }],
+            ],
             contexts: { 'own.many.known': 0, 'leading.many.known': 1 },
           },
         }),
