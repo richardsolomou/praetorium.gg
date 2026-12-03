@@ -154,11 +154,13 @@ export function vsAttachmentsIndex(
     // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
     const incomplete = !definitions.get('unit', unit) || record.data.gaps?.some((gap) => HOST_FIELDS.has(gap.field))
     const refused = [...new Set((RULED_REFUSALS[unit]?.hosts ?? []).flatMap(namesOf))]
+    const unraised = record.data.gaps?.some((gap) => gap.field === 'withAnotherLeader')
     if (found)
       attachments[entryId] = {
         ...found,
         ...(incomplete ? { catalogueHosts: true as const } : {}),
         ...(refused.length ? { refused } : {}),
+        ...(unraised ? { catalogueRaises: true as const } : {}),
       }
   }
   return attachments

@@ -9,7 +9,7 @@ import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { datasheetViewsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { rosterDetachments } from './rosterDetachments'
 import { attachedUnit } from '../core/attachedUnits'
 import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
@@ -288,7 +288,7 @@ export async function* combatLoadoutCandidates(
   const estimated = units.reduce((states, unit) => states * loadoutStates(unit.choices, Boolean(unit.vs)), 1)
   const local = estimated > EXHAUSTIVE_STATES || data.walk !== undefined
   const start = data.walk ? walked(data.walk) : { picks, units }
-  const memberSelections = indexes.map((pickIndex) => context.unitSelections.find((unit) => unit.pickIndex === pickIndex))
+  const memberSelections = indexes.map((pickIndex) => placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex))
   if (memberSelections.some((unit) => !unit)) throw new Error('The attached unit could not be loaded.')
   const memberSelectionIndexes = new Set(memberSelections.map((unit) => unit!.selectionIndex))
   // Read once per search: only the members' wargear changes, and reading every other unit per candidate makes a
@@ -298,6 +298,7 @@ export async function* combatLoadoutCandidates(
   const prepared = (built: BuiltUnit[]) => {
     const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
     return {
+      detachments: context.detachments,
       selections: context.selections.map((selection, at) => {
         const member = replaced.get(at)
         return member?.selection ?? selection
@@ -312,7 +313,7 @@ export async function* combatLoadoutCandidates(
         ),
       },
       unitSelections: context.unitSelections.map((unit) => {
-        const member = replaced.get(unit.selectionIndex)
+        const member = unit.selectionIndex === undefined ? undefined : replaced.get(unit.selectionIndex)
         // A VS pick fights with what VS Data fields for this candidate, not what the requested loadout carried.
         return member
           ? { ...unit, models: member.size.models, ...(member.vs ? { carriers: member.vs.carriers, vs: member.vs } : {}) }
@@ -607,6 +608,9 @@ function withCatalogueEdit(resolved: RosterPick, { choice, counts }: ChoiceEdit,
 /** A VS pick with one of its VS Data options set to new counts, as the builder sets it (`vsWithSpread`). */
 function withVsEdit(definitions: VsDataDefinitions, unit: string, resolved: RosterPick & { vs: VsPick }, { choice, counts }: ChoiceEdit) {
   const current = Object.fromEntries(choice.options.map((option) => [option.id, option.count]))
-  const { unit: _unit, size: _size, ...vs } = vsWithSpread(definitions, { unit, ...resolved.vs }, choice.key, current, counts)
-  return { ...resolved, vs: { ...resolved.vs, ...vs } }
+  // Rearming the unit settles a carrier a translation guessed, as the builder's edits do.
+  const { carrierGuessed, ...held } = resolved.vs
+  const { unit: _unit, size: _size, ...vs } = vsWithSpread(definitions, { unit, ...held }, choice.key, current, counts)
+  const kept = Object.keys({ ...current, ...counts }).every((id) => (current[id] ?? 0) === (counts[id] ?? 0))
+  return { ...resolved, vs: { ...held, ...vs, ...(kept && carrierGuessed ? { carrierGuessed } : {}) } }
 }
