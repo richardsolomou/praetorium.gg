@@ -231,7 +231,7 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
     expect(rules.attachments.inquisitor?.conditional?.[0]?.targets).not.toContain('Chaplain')
   })
 
-  // Praetorium's ruling: a joining unit with nothing to join takes no part in the battle, whatever VS Data's `required`.
+  // VS Data's documentation: a `required` join with nothing to join leaves the unit out of the battle and the roster legal, unchecked.
   it('lets a unit whose join VS Data marks required stand alone', () => {
     const index = {
       ...buildIndex(
