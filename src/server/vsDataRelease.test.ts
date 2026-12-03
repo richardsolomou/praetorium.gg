@@ -62,6 +62,32 @@ it('keeps the credit each adapted record names, once', () => {
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).attributions).toEqual([credit])
 })
 
+it('keeps the official source and citations each record names, and whether it is provisional', () => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([record, { ...record, id: 'necrons.test.copied', data: { provisional: true } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const kept = (JSON.parse(fs.readFileSync(file, 'utf8')) as { records: Record<string, unknown>[] }).records.map(
+    ({ id, source, citations, provisional }) => ({ id, source, citations, provisional }),
+  )
+  kept.sort((left, right) => String(left.id).localeCompare(String(right.id)))
+  const citations = [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }]
+  expect(kept).toEqual([
+    { id: 'necrons.test.copied', source: { title: 'An app build' }, citations, provisional: true },
+    { id: 'necrons.test.phase-shift', source: { title: 'An app build' }, citations, provisional: undefined },
+  ])
+})
+
+// Praetorium never credits BattleBase, BSData or Wahapedia for a summary, so a release whose provenance names one is refused.
+it.each([
+  ['citations', { data: { citations: [{ type: 'publisher', title: 'Rules from Wahapedia', url: 'https://wahapedia.ru/wh40k10ed' }] } }],
+  ['attribution', { attribution: { credit: 'BSData', url: 'https://github.com/BSData/wh40k-10e', licence: 'https://example.com' } }],
+])('refuses a summary whose %s credits a source Praetorium never credits', (_field, extra) => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, ...extra }]))
+  expect(() => compactVsDataRelease(directory, `${directory}.json`)).toThrow('ability:necrons.test.phase-shift')
+})
+
 it('keeps each Stratagem’s typed facts, naming the Detachment it references', () => {
   fs.rmSync(directory, { recursive: true })
   const stratagem = {
@@ -513,10 +539,13 @@ it('keeps each invulnerable save a unit’s profiles print, a model’s own by i
     compact.units['drukhari.wyches'].invulnerableSaves,
     compact.units['adepta-sororitas.repentia-squad'].invulnerableSaves,
     compact.records.find((kept: { kind: string }) => kept.kind === 'unit-profile')?.summary,
+    // A condition's summary keeps the official source its profile was checked against.
+    compact.records.find((kept: { kind: string }) => kept.kind === 'unit-profile')?.source,
   ]).toEqual([
     [{ profile: 'drukhari.wyches', roll: 6, against: 'ranged', conditional: true, condition: 'drukhari.wyches' }],
     [{ profile: 'adepta-sororitas.repentia-squad.repentia-superior', model: 'Repentia Superior', roll: 6 }],
     'Against melee attacks, this save is 4+.',
+    { title: 'An app build' },
   ])
 })
 

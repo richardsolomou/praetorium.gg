@@ -313,6 +313,45 @@ function agrees(profiles: readonly PrintedProfile[], found: readonly (VsStatValu
   })
 }
 
+/** The VS Data line each printed profile stands for (`candidateOf`), or null where VS Data prints no lines for the datasheet. */
+function linesFound(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  datasheetName: string,
+  profiles: readonly PrintedProfile[],
+) {
+  const unit = inBook(index?.units, catalogueId, entryId)
+  const lines = unit ? index?.lines[unit] : undefined
+  if (!lines) return null
+  const claimed = new Set(
+    profiles.flatMap((profile) =>
+      profile.type === 'Unit' ? lines.unit.filter((line) => line.models && same(line.name) === same(profile.name)) : [],
+    ),
+  )
+  return profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+}
+
+/**
+ * The VS Data line each printed Unit profile takes (`vsStatLinesOf`): the models it stands for, by ID, `'every'` for a
+ * line every model of the unit stands on, whether it prints an invulnerable save, and the values it prints, which the
+ * profile may not take where the catalogue prints its models apart; null for a profile that takes none.
+ */
+export function vsStatLineModelsOf(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  datasheetName: string,
+  profiles: readonly PrintedProfile[],
+): ({ models: readonly string[] | 'every' | null; saved: boolean; values: VsStatValues } | null)[] {
+  const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
+  return profiles.map((profile, at) => {
+    const line = profile.type === 'Unit' ? found?.[at] : null
+    if (!line || !('saves' in line)) return null
+    return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0, values: line.values }
+  })
+}
+
 /**
  * The VS Data stat line each of a datasheet's profiles stands for, or null where VS Data has none for its datasheet or
  * the profile names no single one: a model's by its name, else by the models the carrier rule reads it as
@@ -328,15 +367,8 @@ export function vsStatLinesOf(
   datasheetName: string,
   profiles: readonly PrintedProfile[],
 ): (VsStatValues | null)[] {
-  const unit = inBook(index?.units, catalogueId, entryId)
-  const lines = unit ? index?.lines[unit] : undefined
-  if (!lines) return profiles.map(() => null)
-  const claimed = new Set(
-    profiles.flatMap((profile) =>
-      profile.type === 'Unit' ? lines.unit.filter((line) => line.models && same(line.name) === same(profile.name)) : [],
-    ),
-  )
-  const found = profiles.map((profile) => candidateOf(lines, datasheetName, profile, claimed))
+  const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
+  if (!found) return profiles.map(() => null)
   const printed = (at: number, line: { values: VsStatValues }) =>
     JSON.stringify(Object.keys(line.values).map((kind) => profiles[at]!.values[kind as DatasheetCharacteristicKind] ?? null))
   const values = found.map((line, at) => {
