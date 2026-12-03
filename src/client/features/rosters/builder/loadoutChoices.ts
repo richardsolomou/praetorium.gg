@@ -331,9 +331,17 @@ export function standingPlaces(model: LoadoutModel, choices: readonly LoadoutCho
       const placing = taken ? [] : entry.box.groups.filter(covers)
       const named =
         placing.length && placing.every(({ choice }) => choice.slotLabel) ? placing.map(({ choice }) => choice.slotLabel!) : null
-      for (const key of pieces.map((piece) => wargearKey(piece))) {
+      // The copies of a piece standing here: a set's count of sets times what one set holds of it.
+      const here = (piece: string) =>
+        standing.count *
+        (pieces.length > 1 ? (entry.box.groups[0]?.choice.replaces?.find((gone) => sameWargear(gone.name, piece))?.count ?? 1) : 1)
+      // Every copy of the name the model holds has to stand here, so a second record of it elsewhere keeps the label off.
+      const held = (piece: string) =>
+        model.fixed.filter((one) => sameWargear(one.name, piece)).reduce((total, one) => total + loadoutFixedCount(model, one, choices), 0)
+      for (const piece of pieces) {
+        const key = wargearKey(piece)
         const now = places.get(key)
-        places.set(key, now === null || !named ? null : [...new Set([...(now ?? []), ...named])])
+        places.set(key, now === null || !named || held(piece) > here(piece) ? null : [...new Set([...(now ?? []), ...named])])
       }
     }
   }

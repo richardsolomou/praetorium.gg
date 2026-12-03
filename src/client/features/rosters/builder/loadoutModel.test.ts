@@ -426,6 +426,14 @@ describe('a choice labelled with its place on the model', () => {
     expect(viewedWeapons({ ...unit, models, choices }, profiles, equipped('Cannon', 'Flamer')).slotOf('Cannon')).toBeUndefined()
   })
 
+  it('says no place before a weapon the model also carries as another record of the same name', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    // Two separate cannons, and a hull swap for one of them.
+    const models = unit.models.map((model) => ({ ...model, fixed: [{ name: 'Cannon' }, { name: 'Cannon' }] }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
+  })
+
   it('says no place before a weapon no box touches', () => {
     const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
     const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
