@@ -7,6 +7,7 @@ import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { combatUnitTarget } from '../core/combatUnit'
 
@@ -1048,6 +1049,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const vanes = 'host.blade.vanes'
   const bladeVanes = 'host.tombs.vanes'
   const ankh = 'host.lord.ankh'
+  const helm = 'host.chief.helm'
+  const precision = 'host.chief.precision'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
     name,
@@ -1065,6 +1068,11 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         ],
       },
     ],
+  })
+  /** A weapon every model of its kind carries, which a built pick selects. */
+  const held = (weapon: ReturnType<typeof weaponOf>) => ({
+    ...weapon,
+    constraints: [{ id: `${weapon.id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
   })
   const modelOf = (id: string, name: string, weapons: ReturnType<typeof weaponOf>[], keywords: string[] = []) => ({
     id,
@@ -1114,6 +1122,20 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         type: 'unit',
         categoryLinks: [{ id: 'suit-battlesuit', targetId: 'keyword-battlesuit', name: 'battlesuit' }],
         selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
+      },
+      {
+        id: 'guard',
+        name: 'Guard',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('guard-model', 'Guard', [held(weaponOf('guard-rifle', 'Guard rifle', 'Ranged Weapons', 'Rapid Fire 1'))]),
+        ],
+      },
+      {
+        id: 'chief',
+        name: 'Chief',
+        type: 'unit',
+        selectionEntries: [modelOf('chief-model', 'Chief', [held(weaponOf('chief-sword', 'Chief sword', 'Melee Weapons', ''))])],
       },
       {
         id: 'tombs',
@@ -1207,6 +1229,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
               'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
               'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision] }),
               'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
               'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
               'host.blade': record('Blade', { faction: 'host', keywords: [], sizes: [1] }),
@@ -1218,6 +1242,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
               'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: {} }),
+              'host.chief.chief': record('Chief', { unit: 'host.chief', min: 1, max: 1, wargear: {} }),
               'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
               'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
               'host.blade.blade': record('Blade', { unit: 'host.blade', min: 1, max: 1, wargear: { [vanes]: 1 } }),
@@ -1265,6 +1291,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             jet: 'host.jet',
             blade: 'host.blade',
             tombs: 'host.tombs',
+            guard: 'host.guard',
+            chief: 'host.chief',
             lord: 'host.lord',
           },
           enhancements: {},
@@ -1295,6 +1323,35 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           },
         },
         [`ability:${field}`]: { invulnerableSave: '5+' },
+        // As VS Data's effect blocks state them: a leader's save reaching the unit it leads, and a weapon ability it gives it.
+        [`ability:${helm}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4 },
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        [`ability:${precision}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'LETHAL HITS' }] }],
+                default: 1,
+                roles: ['attacker'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'leading.many.known': 0 },
+          },
+        }),
         // As VS Data's effect blocks state them: what only the bearer of each gains.
         [`ability:${bladeVanes}`]: textFactsOfVsData({
           combat: {
@@ -1391,6 +1448,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [vanes]: 'Shieldvanes',
           [bladeVanes]: 'Shieldvanes',
           [ankh]: 'Destroyer Ankh',
+          [helm]: 'Lion Helm',
+          [precision]: 'Tactical Precision',
         },
       },
     },
@@ -1489,6 +1548,30 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       ['Lord blade', 'Range Melee, A 6, S 4'],
       ['Scythe', 'Range Melee, A 5, S 4'],
     ]))
+
+  const led = {
+    catalogueId: 'cat',
+    detachmentIds: [],
+    picks: [
+      { entryId: 'guard', vs: { models: { 'host.guard.guard': 5 }, options: {} } },
+      { entryId: 'chief', vs: { models: { 'host.chief.chief': 1 }, options: {} }, attachedTo: 0 },
+    ],
+  }
+
+  it('gives a unit the save and weapon abilities the leader leading it brings', () => {
+    const sheet = datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...led, pickIndex: 0 }))
+    expect(sheet?.profiles.map(({ name, values }) => [name, values.map((value) => `${value.name} ${value.value}`).join(', ')])).toEqual([
+      ['Guard', 'T 5, InSv 4+'],
+      ['Guard rifle', 'Range 18", A 3, S 4, Keywords Rapid Fire 1, Lethal Hits'],
+    ])
+  })
+
+  it('keeps the weapon abilities a leader brings on the profile the simulator fields for the unit it leads', () =>
+    expect(
+      rosterCombatant(loaded, null, { ...led, pickIndex: 0 })
+        ?.selected.profiles.find((profile) => profile.name === 'Guard rifle')
+        ?.values.find((value) => value.name === 'Keywords'),
+    ).toEqual({ name: 'Keywords', value: 'Rapid Fire 1, Lethal Hits', baseValue: 'Rapid Fire 1', modifiers: ['Tactical Precision'] }))
 
   it('sets the Save its carried wargear shows', () =>
     expect(profilesOf('blade', { models: { 'host.blade.blade': 1 } }, [{ id: 'blade' }])).toEqual([['Blade', 'Sv 3+']]))
