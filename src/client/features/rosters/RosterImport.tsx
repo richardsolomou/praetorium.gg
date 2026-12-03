@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
+import { emailFeedback, findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
@@ -19,7 +19,6 @@ import { structuredRosterFile, type StructuredRosterFile } from '../../../core/s
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { importFailureReport } from '../feedback/feedback'
-import { sendFeedback } from '../feedback/sendFeedback'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
@@ -46,10 +45,18 @@ const LINK_SITES = new Map([
 
 type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
 
-/** Files the failure as an automatic feedback response carrying the exact input, so it can be reproduced. */
+/** Emails the administrators the failure with the exact input, so it can be reproduced. */
 export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
-  const { message, ...response } = importFailureReport(report)
-  sendFeedback(response, { message })
+  const sessionId = posthog.get_session_id()
+  void emailFeedback({
+    data: {
+      message: importFailureReport(report),
+      pageUrl: `${window.location.origin}${window.location.pathname}`,
+      ...(sessionId ? { sessionId } : {}),
+    },
+  }).catch(() => {
+    // The server reports a failed delivery itself, and the import's own event already counts the failure.
+  })
 }
 
 /** Counts a structured roster file without its contents, so demand for reading one is measured before it is built. */

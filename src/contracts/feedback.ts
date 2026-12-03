@@ -94,7 +94,7 @@ export const messagePreview = (content: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** The SDK cuts any string property at 65,535 characters; the message is sent twice, well inside the 1 MB event limit. */
+/** Bounds an automatic import report, which the email then cuts to what one plain-text body holds. */
 export const IMPORT_REPORT_MAX_LENGTH = 60_000
 
 export const FEEDBACK_SCREENSHOT_MAX_BYTES = 5_000_000

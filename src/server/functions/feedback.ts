@@ -22,7 +22,7 @@ export const uploadFeedbackScreenshot = createServerFn({ method: 'POST' })
     }),
   )
 
-/** Emails every administrator an import report PostHog has already accepted; a no-op where this instance sends no email. */
+/** Emails every administrator an automatic import report; a no-op where this instance sends no email. */
 export const emailFeedback = createServerFn({ method: 'POST' })
   .validator(feedbackEmailSchema)
   .handler(({ data }) =>

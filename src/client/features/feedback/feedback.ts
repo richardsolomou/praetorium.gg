@@ -1,30 +1,4 @@
-import { SurveyEventName, SurveyEventProperties } from 'posthog-js'
-import { IMPORT_REPORT_MAX_LENGTH, type FeedbackKind } from '../../../contracts/feedback'
-
-/** The launched API survey “App feedback” in PostHog, which keeps automatic import reports; question ids key its stored responses. */
-export const FEEDBACK_SURVEY = {
-  id: '01a14042-306c-0000-f070-c4fc0aadccf2',
-  name: 'App feedback',
-  questions: {
-    kind: { id: '38c2962f-d6ad-4daf-95b9-1a7b540d24ed', question: 'What kind of feedback?' },
-    message: { id: '1e9261de-1a9e-4465-b2a6-cc43acd873f4', question: 'Message' },
-  },
-} as const
-
-export function feedbackSurveyEvent({ kind, message }: { kind: FeedbackKind; message: string }) {
-  const answers = { kind, message: message.trim() }
-  const questions = Object.entries(FEEDBACK_SURVEY.questions) as [keyof typeof answers, { id: string; question: string }][]
-  return {
-    event: SurveyEventName.SENT,
-    properties: {
-      [SurveyEventProperties.SURVEY_ID]: FEEDBACK_SURVEY.id,
-      [SurveyEventProperties.SURVEY_NAME]: FEEDBACK_SURVEY.name,
-      [SurveyEventProperties.SURVEY_COMPLETED]: true,
-      [SurveyEventProperties.SURVEY_QUESTIONS]: questions.map(([key, { id, question }]) => ({ id, question, response: answers[key] })),
-      ...Object.fromEntries(questions.map(([key, { id }]) => [`${SurveyEventProperties.SURVEY_RESPONSE}_${id}`, answers[key]])),
-    },
-  }
-}
+import { IMPORT_REPORT_MAX_LENGTH } from '../../../contracts/feedback'
 
 const IMPORT_FAILURES = {
   request: 'roster import failed (the request did not complete)',
@@ -33,7 +7,7 @@ const IMPORT_FAILURES = {
 } as const
 const INPUT_KINDS = { text: 'pasted text', 'exchange-code': 'exchange code', 'newrecruit-link': 'a New Recruit share link' } as const
 
-/** A feedback response the import files by itself, carrying the exact input so the failure can be reproduced. */
+/** The report an import emails the administrators by itself, carrying the exact input so the failure can be reproduced. */
 export function importFailureReport({
   reason,
   inputKind,
@@ -60,7 +34,5 @@ export function importFailureReport({
     '',
   ].join('\n')
   const room = Math.max(0, IMPORT_REPORT_MAX_LENGTH - header.length)
-  const message = header + (input.length > room ? `${input.slice(0, room)}\n[truncated ${input.length - room} characters]` : input)
-  const { event, properties } = feedbackSurveyEvent({ kind: 'Problem', message })
-  return { event, properties: { ...properties, automatic: true, source: 'import_failure' }, message }
+  return header + (input.length > room ? `${input.slice(0, room)}\n[truncated ${input.length - room} characters]` : input)
 }

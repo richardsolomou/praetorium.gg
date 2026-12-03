@@ -7,35 +7,7 @@ import {
   ticketSubject,
 } from '../../../contracts/feedback'
 import { version } from '../../../../package.json'
-import { FEEDBACK_SURVEY, feedbackSurveyEvent, importFailureReport } from './feedback'
-
-const { kind, message } = FEEDBACK_SURVEY.questions
-
-describe('feedbackSurveyEvent', () => {
-  it('sends a survey response PostHog attributes to the feedback survey', () => {
-    expect(feedbackSurveyEvent({ kind: 'Problem', message: 'Import failed' })).toEqual({
-      event: 'survey sent',
-      properties: {
-        $survey_id: FEEDBACK_SURVEY.id,
-        $survey_name: 'App feedback',
-        $survey_completed: true,
-        $survey_questions: [
-          { id: kind.id, question: kind.question, response: 'Problem' },
-          { id: message.id, question: message.question, response: 'Import failed' },
-        ],
-        [`$survey_response_${kind.id}`]: 'Problem',
-        [`$survey_response_${message.id}`]: 'Import failed',
-      },
-    })
-  })
-
-  it('trims the message', () => {
-    expect(feedbackSurveyEvent({ kind: 'Problem', message: '  Broken  ' }).properties).toHaveProperty(
-      `$survey_response_${message.id}`,
-      'Broken',
-    )
-  })
-})
+import { importFailureReport } from './feedback'
 
 describe('feedbackTicketMessage', () => {
   it('follows the trimmed message with its kind and the running version', () => {
@@ -154,7 +126,7 @@ describe('importFailureReport', () => {
       unknown: [{ name: 'Gretchin', reason: 'no such datasheet' }],
       unplaced: [{ unit: 'Boyz', choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
       input,
-    }).properties.$survey_questions[1]!.response
+    })
 
   it('files a problem led by what went wrong and followed by the exact input', () => {
     expect(report('++ Orks ++\nBoyz')).toBe(
@@ -180,11 +152,5 @@ describe('importFailureReport', () => {
   it('fills the report up to its limit before the truncation marker', () => {
     const sent = report('x'.repeat(IMPORT_REPORT_MAX_LENGTH))
     expect(sent.lastIndexOf('\n[truncated')).toBe(IMPORT_REPORT_MAX_LENGTH)
-  })
-
-  it('marks the response as automatic', () => {
-    expect(
-      importFailureReport({ reason: 'request', inputKind: 'exchange-code', unknown: [], unplaced: [], input: 'CODE' }).properties,
-    ).toMatchObject({ automatic: true, source: 'import_failure', [`$survey_response_${kind.id}`]: 'Problem' })
   })
 })
