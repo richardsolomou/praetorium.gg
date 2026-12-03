@@ -154,8 +154,8 @@ const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.
 
 /**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
- * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none, and so, like their
- * prices, do Warhammer Legends datasheets; battles read a Crucible datasheet's only through it (`battleFromDatasheet`).
+ * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
+ * Legends or Crucible datasheet's only through it (`battleFromDatasheet`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -234,13 +234,13 @@ export function vsProfilesIndex(
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) && !definition.data.legends && kind !== 'legends'
-        ? (lines[unit] ?? linesOf(unit))
-        : undefined
+      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) ? (lines[unit] ?? linesOf(unit)) : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
-      if (kind) battleFromDatasheet[entryId] = true
+      // A Legends or Crucible datasheet's battles read the lines it prints, which keep the catalogue's for a profile no
+      // line stands for, as a Legends variant VS Data prints as one.
+      if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
   return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
