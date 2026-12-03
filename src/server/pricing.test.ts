@@ -2367,3 +2367,114 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
     expect(price(2)?.errors.some((error) => error.entryId === 'squad')).toBe(true)
   })
 })
+
+describe('a unit’s own piece named as one of its Detachment’s Enhancements', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const weapon = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    constraints: [
+      { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+    ],
+    profiles: [
+      {
+        id: `${id}-profile`,
+        name,
+        typeId: 'ranged',
+        typeName: 'Ranged Weapons',
+        characteristics: [{ name: 'Range', typeId: 'range', $text: '12"' }],
+      },
+    ],
+  })
+  // As Yvraine's Storm of Whispers, a weapon of hers, beside Devoted of Ynnead's Enhancement of that name that only a
+  // WARLOCK may take: the frozen maps file the Enhancement's own option, never her weapon.
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'ynnead', name: 'Devoted of Ynnead', type: 'upgrade' }] },
+          ],
+        },
+        {
+          id: 'herald',
+          name: 'Herald',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'herald-model',
+              name: 'Herald',
+              type: 'model',
+              constraints: [
+                { id: 'herald-model-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'herald-model-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [weapon('whispers', 'Storm of Whispers'), weapon('fan', 'Fan')],
+            },
+          ],
+        },
+      ],
+    }),
+    vsPoints: {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        ynnead: {
+          faction: 'host',
+          name: 'Devoted of Ynnead',
+          dp: 1,
+          enhancements: [{ name: 'Storm of Whispers', points: 10, id: 'host.ynnead.storm' }],
+          enhancementIds: { 'storm-option': 'host.ynnead.storm' },
+        },
+      },
+    } satisfies VsPointsIndex,
+    vsRoster: vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: { 'host.ynnead': record('Devoted of Ynnead', { faction: 'host' }) },
+          enhancement: {
+            'host.ynnead.storm': record('Storm of Whispers', {
+              detachment: 'host.ynnead',
+              type: 'model',
+              eligibility: { anyOf: [{ keywords: ['WARLOCK'] }] },
+            }),
+          },
+        },
+      },
+      { books: {}, detachments: { ynnead: 'host.ynnead' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+  }
+
+  it('is the unit’s wargear, not an Enhancement it is forced to take', () => {
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['ynnead'],
+        disposition: null,
+        waivedRules: ['warlord'],
+        limit: 2000,
+        units: [{ entryId: 'herald' }],
+      },
+      loaded,
+      rulesWithout,
+    )?.units[0]
+    expect({
+      enhancements: unit?.enhancements,
+      wargear: unit?.wargear.map((piece) => piece.name),
+      fixedEnhancements: unit?.fixedEnhancements ?? [],
+    }).toEqual({ enhancements: [], wargear: ['Storm of Whispers', 'Fan'], fixedEnhancements: [] })
+  })
+})
