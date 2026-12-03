@@ -1,6 +1,6 @@
 import { cachedIn } from './collections'
 import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
-import { costRowFor, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -310,11 +310,12 @@ export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster):
             `enhancement:${enhancement.id}`,
           )
         : 0) +
-      // A priced item costs for every one the unit carries, by default or through a bundle as much as by its own choice.
+      // A priced item costs for every one the unit carries, by default or through a bundle as much as by its own choice,
+      // but for those `freeDefaultWargear` leaves free.
       [...carried(definitions, picked)].reduce((sum, [item, n]) => {
         if (!(n > 0)) return sum
         const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-        return sum + (found.ok ? n * found.points : 0)
+        return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
       }, 0)
     unpriced.push(...missing)
     return { points, unpriced: missing }
