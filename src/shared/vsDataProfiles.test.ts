@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { bookOf } from '../server/catalogue.fixtures'
 import { datasheetIn } from './catalogue'
-import { type PrintedProfile, vsProfilesIndex, vsStatLinesOf, vsUnitOf } from './vsDataProfiles'
+import { type PrintedProfile, vsProfilesIndex, vsStatLineModelsOf, vsStatLinesOf, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data })
@@ -194,4 +194,37 @@ it('explains a keyword VS Data prints on a weapon by its ability, where the cata
   })
   const sheet = datasheetIn({ ...book, vsProfiles, keywords: ['CLOSE-QUARTERS'] }, 'cat', 'entry')!
   expect(sheet.keywordRules).toEqual([{ name: 'CLOSE-QUARTERS', description: '' }])
+})
+
+const SQUAD = { movement: '6"', toughness: '4', save: '3+', wounds: '2', leadership: '6+', 'objective-control': '2' } as const
+
+// A Move VS Data states as none, which Threats and grades would read as 0", leaves the profile the catalogue's, and its
+// models and save with it.
+it('hands nothing from a line the readers can’t take, its save neither', () => {
+  const index = indexOf({ 'unit-profile': { [unit]: record('Squad', { unit, ...STATS, movement: null }) } })
+  const profiles = [printed('Squad', 'Unit', SQUAD)]
+  expect([
+    vsStatLinesOf(index, 'book', 'entry', 'Squad', profiles)[0],
+    vsStatLineModelsOf(index, 'book', 'entry', 'Squad', profiles)[0],
+  ]).toEqual([null, null])
+})
+
+// Combat refuses an ability it can't parse wherever it's printed, so a VS Data line holding one never stands in.
+it('keeps the catalogue’s weapon where combat would refuse an ability of VS Data’s', () => {
+  const index = indexOf({
+    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['HARPOONED'] }) },
+  })
+  expect(
+    vsStatLinesOf(index, 'book', 'entry', 'Squad', [
+      printed('Rifle', 'Ranged Weapons', {
+        range: '24"',
+        attacks: '2',
+        'ballistic-skill': '3+',
+        strength: '4',
+        'armour-penetration': '0',
+        damage: '1',
+        keywords: 'Harpooned',
+      }),
+    ])[0],
+  ).toBeNull()
 })
