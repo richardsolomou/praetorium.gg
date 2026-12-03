@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { conversionLine, conversionShown } from './RosterConversionChanges'
+import { conversionLine, conversionPick, conversionShown } from './RosterConversionChanges'
 
 const record = {
   convertedAt: 100,
@@ -24,8 +24,9 @@ const names = ['Shield-Captain', 'Custodian Guard Sodality', 'Custodian Wardens'
 const context = {
   rulesVersion: 'MFM 1.6',
   unitName: (pick: number) => names[pick],
-  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe' })[id] ?? id,
-  appliedDisposition: null,
+  dispositionName: (id: string) => ({ 'take-and-hold': 'Take and Hold', 'purge-the-foe': 'Purge the Foe' })[id],
+  retiredName: (entryId: string) => ({ 'a6f7-e352-b6b3-dfe8': 'Sagittarum Custodians' })[entryId],
+  playing: { disposition: null, choices: [] },
 }
 const text = (line: ReturnType<typeof conversionLine>) => line.map((part) => part.text).join('')
 const named = (count: number) => Array.from({ length: count }, (_, at) => ({ name: `Unit ${at + 1}` }))
@@ -45,12 +46,35 @@ it('says what to pick again first, then the force disposition, by name', () => {
   )
 })
 
-it('says the force disposition the list plays now where the move left its Detachment only one', () => {
+it('reads the force disposition the list plays now as its header does', () => {
   const cleared = { ...only({}), dispositionBefore: 'purge-the-foe' }
+  const playing = (disposition: string | null, choices: string[]) => ({ ...context, playing: { disposition, choices } })
   expect([
-    text(conversionLine(cleared, { ...context, appliedDisposition: 'take-and-hold' })),
-    text(conversionLine(cleared, { ...context, appliedDisposition: 'purge-the-foe' })),
-  ]).toEqual(['Moved to MFM 1.6. Force disposition: Purge the Foe → Take and Hold.', ''])
+    text(conversionLine(cleared, playing('take-and-hold', ['take-and-hold']))),
+    text(conversionLine(cleared, playing(null, ['take-and-hold', 'disruption']))),
+    text(conversionLine(cleared, playing('purge-the-foe', ['purge-the-foe']))),
+    // Both stored sides empty: the record holds no change, whatever either version played by default.
+    text(conversionLine(only({}), playing('take-and-hold', ['take-and-hold']))),
+  ]).toEqual([
+    'Moved to MFM 1.6. Force disposition: Purge the Foe → Take and Hold.',
+    'Moved to MFM 1.6. Force disposition: Purge the Foe → none chosen.',
+    '',
+    '',
+  ])
+})
+
+it('never shows an ID the record holds for a name: the price’s name for it, else what it was', () => {
+  const retired = {
+    ...only({
+      units: [{ name: 'retired-datasheet' }, { name: 'a6f7-e352-b6b3-dfe8' }],
+      detachments: [{ id: 'profile-detachment-option-4029', name: 'profile-detachment-option-4029' }],
+    }),
+    dispositionBefore: 'retired-disposition',
+  }
+  expect(text(conversionLine(retired, { ...context, playing: { disposition: 'take-and-hold', choices: ['take-and-hold'] } }))).toBe(
+    'Moved to MFM 1.6. Re-pick: a retired unit, Sagittarum Custodians, a retired Detachment. ' +
+      'Force disposition: a retired force disposition → Take and Hold.',
+  )
 })
 
 it('names each kept unit whose points changed, after what to pick again', () => {
@@ -63,6 +87,12 @@ it('names each kept unit whose points changed, after what to pick again', () => 
 it('opens the unit holding an Enhancement, wargear or the Warlord, but not a unit no longer available', () => {
   const picks = conversionLine({ ...record, points: [] }, context).flatMap((part) => (part.pick === undefined ? [] : [part.pick]))
   expect(picks).toEqual([0, 2, 0])
+})
+
+it('finds a recorded unit by the pick it was when the list opened, until the list is replaced whole', () => {
+  // The list opened with picks keyed 0, 1 and 2; the player has since removed the second.
+  const picks = [{ key: 0 }, { key: 2 }]
+  expect([conversionPick(picks, 2, 0), conversionPick(picks, 1, 0), conversionPick(picks, 2, 1)]).toEqual([1, undefined, undefined])
 })
 
 it('counts what is past five, across what to pick again and the points', () => {
