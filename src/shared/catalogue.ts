@@ -1764,7 +1764,12 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   // is every model's: of the rule's own unit, and of the unit its leader leads.
   if (holding) {
     const leading = (context.companions?.length ?? 0) > 0
-    const every = (change: StatChange) => change.kind === 'invulnerable-save' && !change.option && !change.units && !change.bearerOnly
+    // Its questions are of the unit the characters standing together make, as whether one of its models is a Cult Demagogue.
+    const keys = [unitSelectionIndex, ...(context.companions ?? [])].flatMap((at) => vsUnitKeys(loaded, context.vsAtSelection?.[at]?.unit))
+    const has = (keyword: string) => combatKeywordPhraseMatches(combatTextKey(keyword), keys)
+    const reaches = (units: StatChange['units']) => !units || units.some((path) => path.has.every(has) && !path.lacks.some(has))
+    const every = (change: StatChange) =>
+      change.kind === 'invulnerable-save' && !change.option && !change.bearerOnly && reaches(change.units)
     const given = (name: string, change: StatChange) =>
       saves.push({ value: `${change.set}+`, source: name, originIds: [], models: holding.modelNames(), modelIds: holding.models() })
     for (const { name, facts } of holding.held())
@@ -1776,6 +1781,18 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
           for (const change of facts?.statChanges ?? []) if (change.scope === 'leading' && every(change)) given(name, change)
   }
   return saves
+}
+
+/** A VS Data unit's keywords and its models', with their names, as a rule's questions about the unit read them. */
+function vsUnitKeys(loaded: LoadedCatalogue, unit: string | undefined) {
+  const definitions = unit ? vsDefinitionsOf(loaded) : null
+  const record = unit ? definitions?.get('unit', unit) : undefined
+  if (!unit || !definitions || !record) return []
+  return [
+    ...(record.data.keywords ?? []),
+    record.name,
+    ...definitions.modelsOf(unit).flatMap((model) => [...((model.data as { keywords?: string[] }).keywords ?? []), model.name]),
+  ].map(combatTextKey)
 }
 
 /**
@@ -1920,11 +1937,7 @@ function vsShownChanges(
       ? [{ source: name, ability: id, weapons, stats, bearers: lone, someBearers: [], piece: name, answers }]
       : []
   })
-  const companionKeys = (companion: number) => {
-    const unit = context.vsAtSelection?.[companion]?.unit
-    const record = unit ? vsDefinitionsOf(loaded)?.get('unit', unit) : undefined
-    return record ? [...(record.data.keywords ?? []), record.name].map(combatTextKey) : []
-  }
+  const companionKeys = (companion: number) => vsUnitKeys(loaded, context.vsAtSelection?.[companion]?.unit)
   // What a leader brings the unit it leads (`leading` readings), on every model of that unit and on the simulator's sheet
   // too, credited to the rule, which the simulator then counts as made (`combatRuleProjected`), as it did the catalogue's
   // modifiers. A rule the unit holds itself is made once.
