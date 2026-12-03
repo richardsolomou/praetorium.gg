@@ -465,6 +465,7 @@ export function rosterGrades(
   {
     tournament = null,
     entries = [],
+    disposition = null,
   }: {
     tournament?: TournamentComparison | null
     /** Every roster entry, so the grade can name those no unit covers. */
@@ -600,6 +601,8 @@ export function rosterGrades(
       points: unit.points,
       models: unit.models,
       jobs: jobsOf(unit, limit),
+      shares: sharesOf(unit),
+      ...(per100Points(unit) ? { per100Points: per100Points(unit) } : {}),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
       ...(unit.rules ? { rules: unit.rules } : {}),
       ...(unit.entries ? { entries: unit.entries } : {}),
@@ -609,6 +612,7 @@ export function rosterGrades(
     calibration: { lists: size === 2000 ? 'tournament' : 'drawn', since: CALIBRATED.since, until: CALIBRATED.until },
     tournament,
     ...notGradedIn(units, entries),
+    ...(disposition ? { disposition: { name: disposition, missionFit: 'not scored' as const } } : {}),
   }
 }
 
@@ -623,8 +627,17 @@ function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: num
 const moveSource = ({ moveFrom }: GradedUnit) =>
   moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
-/** The rows that credit a unit by name: holding, screening and each target it takes half of alone, and carrying units for a transport. */
+/** A unit taking this share of a target in a turn helps another unit finish it, short of the half that names it alone. */
+export const HELP_SHARE = 0.2
+/** A unit more likely than not to make its charge by round two is credited with charging. */
+const CHARGE_CHANCE = 0.5
+
+/**
+ * The jobs a unit is credited with: holding, screening, carrying units for a transport, each target it takes half of
+ * alone and each it helps with, the ways it deploys early, and charging by round two.
+ */
 function jobsOf(unit: GradedUnit, limit: number) {
+  const helps = (key: ReferenceTargetKey) => !takesHalf(unit, key) && (unit.removes[key] ?? 0) >= HELP_SHARE
   return [
     ...(holds(unit) ? [HOLD_LABEL] : []),
     ...(isCheap(unit) ? [SCREENS_LABEL] : []),
@@ -632,15 +645,41 @@ function jobsOf(unit: GradedUnit, limit: number) {
     ...gradedTargets(limit)
       .filter((target) => takesHalf(unit, target.key))
       .map((target) => target.label),
+    ...gradedTargets(limit)
+      .filter((target) => helps(target.key))
+      .map((target) => `Helps with ${target.target}`),
+    ...(unit.deepStrike ? ['Deep strike'] : []),
+    ...(unit.infiltrators ? ['Infiltrate'] : []),
+    ...(unit.scouts ? [`Scout ${unit.scouts}″`] : []),
+    ...(reachChance(unit, deploymentGap(limit)) > CHARGE_CHANCE ? ['Charge by round two'] : []),
   ]
+}
+
+/** Each measured target's share, to two places. */
+const sharesOf = (unit: GradedUnit) =>
+  Object.fromEntries(Object.entries(unit.removes).map(([key, value]) => [key, value === null ? null : share(value)])) as Partial<
+    Record<ReferenceTargetKey, number | null>
+  >
+
+/** What a unit's points buy: each target's share it removes, and the volleys it takes to remove it, per 100 points. */
+function per100Points(unit: GradedUnit) {
+  if (!unit.points) return undefined
+  const per = (value: number) => share((value * 100) / unit.points)
+  const removes = Object.fromEntries(
+    Object.entries(unit.removes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, per(value)]])),
+  ) as Partial<Record<ReferenceTargetKey, number>>
+  return { removes, volleysToRemove: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
 }
 
 const share = (value: number) => Math.round(value * 100) / 100
 
 /** Each attached unit's part in its unit's damage, for the targets where leaving it out changes what the unit takes. */
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
-  return (unit.without ?? []).map(({ name, removes }) => ({
+  return (unit.without ?? []).map(({ name, removes, volleyLoss }) => ({
     name,
+    ...(unit.volleyLoss !== null && volleyLoss !== null && volleyLoss !== undefined
+      ? { volley: { with: share(unit.volleyLoss), without: share(volleyLoss) } }
+      : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
       const alone = removes[target.key]
