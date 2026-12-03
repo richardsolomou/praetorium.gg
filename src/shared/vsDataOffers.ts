@@ -4,7 +4,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import { unitCostRows } from '../core/vsDataPoints'
 import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { inBook, isVsOnlyEntry } from './vsDataPoints'
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
@@ -117,10 +117,13 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const placed = vsDataBook(data, catalogueId)
   if (!data || !placed) return []
   const { definitions, own, record } = placed
-  // On the current rules version, an ally the faction record names that none of the book's datasheets reads as is held
-  // under its own ID in the book, as `vsRosterData` keys it.
+  // On the current rules version, an ally the faction record names that none of the book's datasheets reads as is offered
+  // under its own ID in the book, as `vsRosterData` keys every ally; one a datasheet reads as is offered by that datasheet.
   const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
-  const allied = new Set(loaded.vs ? (record.allies ?? []).flatMap((ally) => ally.units) : [])
+  const read = new Set(
+    [...(loaded.index.datasheets.get(catalogueId) ?? [])].flatMap((entryId) => inBook(data.units, catalogueId, entryId) ?? []),
+  )
+  const allied = new Set(loaded.vs ? (record.allies ?? []).flatMap((ally) => ally.units).filter((unit) => !read.has(unit)) : [])
   return Object.entries(data.units).flatMap(([key, id]) => {
     const entryId = key.startsWith(scoped) ? key.slice(scoped.length) : key
     const unit = isVsOnlyEntry(entryId) && id ? definitions.get('unit', id) : undefined

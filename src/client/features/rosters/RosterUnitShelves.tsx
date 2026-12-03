@@ -232,13 +232,14 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       >
         <RosterListRow
           key={members[0]!.key}
-          members={members.map(({ index, name, models, warlord, unit }) => ({
+          members={members.map(({ index, name, models, warlord, unit, refused }) => ({
             index,
             name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
             models,
             warlord,
             specials: [...unit.enhancements, ...unit.upgrades],
             check: checks[index]?.item,
+            refused,
           }))}
           points={members.reduce((total, member) => total + member.unit.points, 0)}
           ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}

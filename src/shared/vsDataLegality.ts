@@ -114,7 +114,7 @@ export function vsRosterData(
   const mapped = new Set(Object.values(units))
   for (const unit of definitions.all('unit')) if (!mapped.has(unit.id)) units[`${VS_ONLY_ENTRY}${unit.id}`] = unit.id
   const books = Object.fromEntries(idsIn(ids.books, edition))
-  shadowedAllies(definitions, units, books)
+  alliedUnits(definitions, units, books)
   return {
     construction,
     books,
@@ -127,25 +127,15 @@ export function vsRosterData(
 }
 
 /**
- * Holds, under its own ID in that book alone (`<book>/vs:<unit>`), each unit a book's faction record offers as an ally that
- * no datasheet of the book reads as: one whose datasheet the book's own key reads as a unit of its own of the same name,
+ * Holds, under its own ID in that book alone (`<book>/vs:<unit>`), every unit a book's faction record offers as an ally,
+ * so a list that saved one by that ID always reads it back. The picker offers it that way only where no datasheet of the
+ * book reads as it (`vsOnlyUnitsIn`): one whose datasheet the book's own key reads as a unit of its own of the same name,
  * as an Adepta Sororitas list reads the Ministorum Priest as its own, never the Agents of the Imperium one its allies name.
  */
-function shadowedAllies(definitions: VsDataDefinitions, units: VsRosterData['units'], books: Readonly<Record<string, string>>) {
-  const keys = Object.entries(units)
-  for (const [book, faction] of Object.entries(books)) {
-    const allies = definitions.get('faction', faction)?.data.allies ?? []
-    if (!allies.length) continue
-    const scoped = `${book}/`
-    const read = new Set(
-      keys.flatMap(([key, unit]) => {
-        if (key.startsWith(scoped)) return unit && !key.startsWith(`${scoped}${VS_ONLY_ENTRY}`) ? [unit] : []
-        return key.includes('/') || key.startsWith(VS_ONLY_ENTRY) || `${scoped}${key}` in units || !unit ? [] : [unit]
-      }),
-    )
-    for (const unit of new Set(allies.flatMap((ally) => ally.units)))
-      if (!read.has(unit) && definitions.get('unit', unit)) units[`${scoped}${VS_ONLY_ENTRY}${unit}`] = unit
-  }
+function alliedUnits(definitions: VsDataDefinitions, units: VsRosterData['units'], books: Readonly<Record<string, string>>) {
+  for (const [book, faction] of Object.entries(books))
+    for (const ally of definitions.get('faction', faction)?.data.allies ?? [])
+      for (const unit of ally.units) if (definitions.get('unit', unit)) units[`${book}/${VS_ONLY_ENTRY}${unit}`] = unit
 }
 
 const definitionsOf = new WeakMap<VsRosterData, VsDataDefinitions>()
@@ -410,14 +400,17 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
   if (!faction || !record) return null
   const own: ReadonlySet<string | undefined> = new Set([faction, record.parent])
   const without = record.withoutDetachments
-  // A book key says what a datasheet is in that book alone, so it counts only for its own book.
+  // A book key says what a datasheet is in that book alone, so it counts only for its own book; one holding an ally the
+  // book's faction record names says nothing of the book's own datasheets.
   const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
   const byBook = remember(ownedFactions, data, () => new Map<string, Set<string>>())
   const owned =
     byBook.get(book) ??
     new Set(
       Object.entries(data.units).flatMap(([key, id]) =>
-        id && (!key.includes('/') || key.startsWith(`${book}/`)) ? (definitions.get('unit', id)?.data.faction ?? []) : [],
+        id && (!key.includes('/') || (key.startsWith(`${book}/`) && !key.startsWith(`${book}/${VS_ONLY_ENTRY}`)))
+          ? (definitions.get('unit', id)?.data.faction ?? [])
+          : [],
       ),
     )
   byBook.set(book, owned)

@@ -127,3 +127,20 @@ it('says on its card that the army cannot take a unit the price refuses, and on 
   ])
   await unmount()
 })
+
+it('says beside its row of the list layout that the army cannot take a unit the price refuses, and beside no other', async () => {
+  const shown = [pricedUnit(0, 'ally', 'Ally', null), pricedUnit(1, 'own', 'Own', null)] as unknown as Units
+  const refusal = [{ entryId: 'ally', entryName: 'Ally', message: ARMY_REFUSAL }]
+  const { host, unmount } = await shelves(
+    shown,
+    [
+      { key: 0, entryId: 'ally' },
+      { key: 1, entryId: 'own' },
+    ],
+    refusal,
+  )
+  expect(
+    ['Ally', 'Own'].map((name) => host.querySelector(`[data-roster-row="${name}"]`)?.textContent?.includes('cannot be taken by this army')),
+  ).toEqual([true, false])
+  await unmount()
+})
