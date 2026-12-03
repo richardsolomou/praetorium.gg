@@ -48,7 +48,6 @@ import {
   vsPickShelfReadFor,
   vsUnitIdOf,
   vsPickPrices,
-  withBoughtEnhancements,
 } from './vsDataBuild'
 import {
   contextualAbilityNamesIn,
@@ -78,7 +77,7 @@ import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
-import { unboughtEnhancementNeeds } from './boughtEnhancements'
+import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
   choiceOptionsForPricing,
   mfmOptionAdjustment,
@@ -529,7 +528,7 @@ function savedSelectionErrors(
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const problems = selectionProblems(data, picked, loaded)
   // A choice dropped because the list doesn't buy its Detachment says which Detachment it needs, not to reselect it.
-  const needsByProblem = new Map(unboughtSelections(loaded, data).map(({ problem, needs }) => [problemKey(problem), needs]))
+  const needsByProblem = new Map(unboughtSelections(loaded, data, picked).map(({ problem, needs }) => [problemKey(problem), needs]))
   const needsOf = (problem: (typeof problems)[number]) => needsByProblem.get(problemKey(problem)) ?? null
   const unavailable = new Set(problems.flatMap((problem) => (needsOf(problem) ? [] : [problem.pickIndex])))
   // Copies of one datasheet may each be named by the rules version they were saved in: each name is said once, with the
@@ -658,52 +657,58 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const vs = vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
-  const unbought = unboughtSelections(loaded, data).map(({ problem }) => problem)
-  return uniqueBy(
-    [
-      ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
-        const unit = byKey.get(key)
-        return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
-      }),
-      ...lost,
-      ...unbought,
-    ],
-    problemKey,
-  )
+  const found = [
+    ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
+      const unit = byKey.get(key)
+      return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
+    }),
+    ...lost,
+  ]
+  // Each Enhancement or Upgrade built without because the list doesn't buy it is its own problem, beside any other.
+  const said = new Set(found.map(problemKey))
+  return [...found, ...unboughtSelections(loaded, data, picked).flatMap(({ problem }) => (said.has(problemKey(problem)) ? [] : [problem]))]
 }
 
-const problemKey = (problem: { pickIndex: number; kind: string; key?: string }) =>
-  JSON.stringify([problem.pickIndex, problem.kind, problem.key ?? null])
+/** A problem by its pick and what of it: the choice or spread group and option, so no two collide. */
+const problemKey = (problem: { pickIndex: number; kind: string; key?: string; optionId?: string }) =>
+  JSON.stringify([problem.pickIndex, problem.kind, problem.key ?? null, problem.optionId ?? null])
 
 /**
- * Each Enhancement or Upgrade a pick is built without because its list doesn't buy its Detachment (`withBoughtEnhancements`),
- * with what it needs in the records' words: a VS Data pick resets to the pick without it, and a catalogue pick drops that
- * choice.
+ * Each Enhancement or Upgrade a pick is built without because its list doesn't buy its Detachment (`boughtEnhancements`),
+ * with what it needs in the records' words: a catalogue choice or spread drops it, and a VS Data pick, read in the release
+ * that built it, resets to the pick without it.
  */
-function unboughtSelections(loaded: LoadedCatalogue, data: PriceInput) {
+function unboughtSelections(loaded: LoadedCatalogue, data: PriceInput, picked: ReturnType<typeof rosterForces>['picked']) {
+  const bought = boughtEnhancements(loaded, data)
+  const current = loaded.vsRoster
+  if (!bought || !current) return []
+  const byKey = new Map(picked.map((unit) => [unit.key, unit]))
+  const optionNeeds = (option: string) => unboughtEnhancementNeeds(current, { option })
   return data.units.flatMap((pick, pickIndex) => {
-    const built = withBoughtEnhancements(loaded, data, pick)
-    if (built === pick) return []
-    const vs =
-      pick.vs?.enhancement && !built.vs?.enhancement
-        ? [
-            {
-              problem: { pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs: built.vs! },
-              needs: unboughtEnhancementNeeds(loaded, pick),
-            },
-          ]
-        : []
+    const kept = withBoughtChoices(bought, pick)
     const choices = Object.entries(pick.choices ?? {}).flatMap(([key, optionId]) =>
-      built.choices?.[key] === optionId
+      kept.choices?.[key] === optionId
         ? []
-        : [
-            {
-              problem: { pickIndex, entryId: pick.entryId, kind: 'choice' as const, key, optionId },
-              needs: unboughtEnhancementNeeds(loaded, pick, optionId),
-            },
-          ],
+        : [{ problem: { pickIndex, entryId: pick.entryId, kind: 'choice' as const, key, optionId }, needs: optionNeeds(optionId) }],
     )
-    return [...vs, ...choices]
+    const spreads = Object.entries(pick.spreads ?? {}).flatMap(([key, options]) =>
+      Object.keys(options).flatMap((optionId) =>
+        kept.spreads?.[key]?.[optionId] !== undefined
+          ? []
+          : [{ problem: { pickIndex, entryId: pick.entryId, kind: 'spread' as const, key, optionId }, needs: optionNeeds(optionId) }],
+      ),
+    )
+    const unit = byKey.get(pickIndex)
+    const enhancement = pick.vs?.enhancement
+    const release = unit?.vs && (unit.vs.rulesVersion ? loaded.vsRosterIn?.(unit.vs.rulesVersion) : current)
+    if (!enhancement || !unit?.vs || unit.vs.unit.enhancement || !release || bought.vs(release, enhancement))
+      return [...choices, ...spreads]
+    const { enhancement: _dropped, ...vs } = pick.vs!
+    return [
+      { problem: { pickIndex, entryId: pick.entryId, kind: 'vs' as const, vs }, needs: unboughtEnhancementNeeds(release, { enhancement }) },
+      ...choices,
+      ...spreads,
+    ]
   })
 }
 

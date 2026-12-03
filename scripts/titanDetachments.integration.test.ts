@@ -6,6 +6,8 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, unavailablePriceSelections } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { savedVersionOf } from '../src/shared/vsDataBuild'
+import type { RosterPick } from '../src/core/roster'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -19,9 +21,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  // A Titan army takes no Detachment, so it buys none it holds, and a VS Data pick names its Enhancement itself, even one a
-  // copy or conversion stamped with the rules version it came from.
-  it('pays for no Enhancement of it on a VS Data pick, stamped or not, which resets without it', { timeout: 60_000 }, () => {
+  // A Titan army takes no Detachment, so it buys none it holds, and a VS Data pick names its Enhancement itself.
+  it('pays for no Enhancement of it on a VS Data pick, which resets without it', { timeout: 60_000 }, () => {
     const titans = book('Chaos - Titanicus Traitoris')
     const bloodLegion = loaded.detachments.get(titans)!.options.find((option) => option.name === 'Blood Legion')!.id
     const reaver = pickerUnitsFor(loaded, rules, titans, '').find((unit) => unit.name === 'Reaver Titan')!.id
@@ -36,34 +37,91 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     }
     const without = calculateRosterPrice({ ...list, detachmentIds: [], units: [{ entryId: reaver, vs }] }, loaded, rules)!
     const price = calculateRosterPrice(list, loaded, rules)!
-    const stamped = calculateRosterPrice(
-      { ...list, units: [{ entryId: reaver, rulesVersion: 'current-rosters', vs: held }] },
-      loaded,
-      rules,
-    )!
     expect([
       price.points,
       price.units[0]?.enhancements,
       unavailablePriceSelections(list, loaded),
-      stamped.points,
-      stamped.units[0]?.enhancements,
       // It says which Detachment the Enhancement needs, by the records' names, rather than to reselect it.
       price.errors.filter((error) => error.entryId === reaver).map((error) => error.message),
-    ]).toEqual([
-      without.points,
-      [],
-      [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }],
-      without.points,
-      [],
-      ['Brazenmaw needs the Blood Legion Detachment'],
-    ])
+    ]).toEqual([without.points, [], [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }], ['Brazenmaw needs the Blood Legion Detachment']])
   })
 
-  // The Ultramarines' Gladius Task Force, another chapter's copy of it, which the frozen maps read as the same VS Data
-  // Detachment, and a Chaos Daemons Detachment, none of them the book's to offer but the first.
+  // Blade Imperator is an Auric Champions Enhancement only the earlier release knows, so a pick stamped with it is built
+  // there, and read there: its Detachment isn't one the list buys.
+  it('reads a stamped VS Data pick’s Enhancement in the release that builds it', { timeout: 60_000 }, () => {
+    const custodes = book('Imperium - Adeptus Custodes')
+    const aquilan = loaded.detachments.get(custodes)!.options.find((option) => option.name === 'Aquilan Shield')!.id
+    const shieldCaptain = pickerUnitsFor(loaded, rules, custodes, '').find((unit) => unit.name === 'Shield-Captain')!.id
+    const vs = vsFirstPickOf(loaded, { catalogueId: custodes, detachmentIds: [aquilan] }, shieldCaptain)!
+    const list = { catalogueId: custodes, detachmentIds: [aquilan], disposition: null, limit: 2000 }
+    const stamped = calculateRosterPrice(
+      {
+        ...list,
+        units: [
+          {
+            entryId: shieldCaptain,
+            rulesVersion: 'current-rosters',
+            vs: { ...vs, enhancement: 'adeptus-custodes.auric-champions.blade-imperator' },
+          },
+        ],
+      },
+      loaded,
+      rules,
+    )!
+    const inThatRelease = calculateRosterPrice(
+      { ...list, units: [{ entryId: shieldCaptain, vs }] },
+      savedVersionOf(loaded, 'current-rosters'),
+      rules,
+    )!
+    expect([
+      stamped.points,
+      stamped.units[0]?.enhancements,
+      stamped.errors.filter((error) => error.entryId === shieldCaptain).map((error) => error.message),
+    ]).toEqual([inThatRelease.points, [], ['Blade Imperator needs the Auric Champions Detachment']])
+  })
+
+  // A Dark Angels list's Deathwing Knights with Furious Assault, which only Assault Brethren files, beside Gladius.
+  it(
+    'drops an Upgrade of a Detachment the list doesn’t hold from a spread, and says so beside a retired choice',
+    { timeout: 60_000 },
+    () => {
+      const darkAngels = book('Imperium - Adeptus Astartes - Dark Angels')
+      const option = (name: string) => loaded.detachments.get(darkAngels)!.options.find((candidate) => candidate.name === name)!.id
+      const knights = 'f474-4b0b-6292-38aa'
+      const furiousAssault = 'b681-8092-2465-7ba0'
+      const priced = (detachment: string, pick: Omit<RosterPick, 'entryId'>) =>
+        calculateRosterPrice(
+          {
+            catalogueId: darkAngels,
+            detachmentIds: [option(detachment)],
+            disposition: null,
+            limit: 2000,
+            units: [{ entryId: knights, ...pick }],
+          },
+          loaded,
+          rules,
+        )!
+      const group = priced('Assault Brethren', {}).units[0]!.choices.find((choice) =>
+        choice.options.some((held) => held.id === furiousAssault),
+      )!.key
+      const messages = (pick: Omit<RosterPick, 'entryId'>) => priced('Gladius Task Force', pick).errors.map((error) => error.message)
+      expect([
+        messages({ spreads: { [group]: { [furiousAssault]: 1 } } }),
+        messages({ choices: { [group]: furiousAssault, 'retired-group': 'retired-option' } }),
+      ]).toEqual([
+        ['Furious Assault (Upgrade) needs the Assault Brethren Detachment'],
+        [
+          'a saved choice is no longer available; reselect this unit’s options',
+          'Furious Assault (Upgrade) needs the Assault Brethren Detachment',
+        ],
+      ])
+    },
+  )
+
+  // The Ultramarines' Gladius Task Force and another chapter's copy of it, which the frozen maps read as the same VS Data
+  // Detachment and the book doesn't offer.
   const gladius = 'd2dc-693e-b491-b16d'
   const otherChaptersGladius = 'profile-detachment-option-14f0-2e5f-1ef8-7d6a-f367-3240-47c1-7e1a'
-  const bloodLegion = '21b4-7a36-fec6-b7ea'
   const captainWith = (detachmentIds: string[], enhancement?: string) => {
     const ultramarines = book('Imperium - Adeptus Astartes - Ultramarines')
     const captain = pickerUnitsFor(loaded, rules, ultramarines, '', 2000, [], [gladius]).find(
@@ -80,13 +138,20 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
     return calculateRosterPrice(list, loaded, rules)!
   }
 
-  it('keeps an Enhancement of a Detachment the list buys, beside another copy of it the book does not offer', { timeout: 60_000 }, () => {
+  const offered = (price: ReturnType<typeof captainWith>) =>
+    price.units[0]!.choices.filter((choice) => choice.key === 'enhancement').flatMap((choice) => choice.options.map((held) => held.name))
+
+  it('keeps and offers an Enhancement of a Detachment the list buys, and of no copy the book doesn’t offer', { timeout: 60_000 }, () => {
     const standard = 'space-marines.gladius-task-force.standard-of-the-emperor-ascendant'
-    expect(captainWith([gladius, otherChaptersGladius], standard).units[0]?.enhancements).toEqual(['Standard of the Emperor Ascendant'])
+    expect([
+      captainWith([gladius, otherChaptersGladius], standard).units[0]?.enhancements,
+      offered(captainWith([gladius])).includes('Artificer Armour'),
+      offered(captainWith([otherChaptersGladius])),
+    ]).toEqual([['Standard of the Emperor Ascendant'], true, []])
   })
 
-  it('neither charges for nor builds the Enhancement of another book’s Detachment a list holds', { timeout: 60_000 }, () => {
-    const foreign = captainWith([gladius, bloodLegion], 'chaos-daemons.blood-legion.brazenmaw')
-    expect([foreign.points, foreign.units[0]?.enhancements]).toEqual([captainWith([gladius]).points, []])
+  it('neither charges for nor builds the Enhancement of a Detachment the list doesn’t hold', { timeout: 60_000 }, () => {
+    const elsewhere = captainWith([gladius], 'chaos-daemons.blood-legion.brazenmaw')
+    expect([elsewhere.points, elsewhere.units[0]?.enhancements]).toEqual([captainWith([gladius]).points, []])
   })
 })
