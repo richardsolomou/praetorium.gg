@@ -199,8 +199,8 @@ const data = vsRosterData(
       'bs-walker': 'Walker',
       'bs-squad': 'Squad',
       'bs-chariot': 'Chariot',
-      'bs-agent': 'Agent [Crucible]',
-      'bs-envoy': 'Envoy',
+      'bs-agent': 'Agent',
+      'bs-envoy': 'Envoy [Crucible]',
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
       'bs-seer': 'Seer',
@@ -290,7 +290,8 @@ describe('vsDataErrors', () => {
   })
 
   it('leaves a Crucible datasheet VS Data files under a faction the army does not ally with to the catalogue', () => {
-    expect(errors([unit({ entryId: 'bs-agent', name: 'Agent [Crucible]' })])).toEqual([])
+    // The record marks it Crucible; its name says nothing.
+    expect(errors([unit({ entryId: 'bs-agent', name: 'Agent' })])).toEqual([])
   })
 
   it('leaves a Titan VS Data files under a faction the army does not ally with to the catalogue', () => {
@@ -298,8 +299,9 @@ describe('vsDataErrors', () => {
   })
 
   it('refuses a datasheet of a faction the army does not ally with', () => {
-    expect(errors([unit({ entryId: 'bs-envoy', name: 'Envoy' })])).toEqual([
-      { entryId: 'bs-envoy', entryName: 'Envoy', message: 'cannot be taken by this army' },
+    // Its name claims Crucible; its record does not, so it is refused as any other faction's datasheet.
+    expect(errors([unit({ entryId: 'bs-envoy', name: 'Envoy [Crucible]' })])).toEqual([
+      { entryId: 'bs-envoy', entryName: 'Envoy [Crucible]', message: 'cannot be taken by this army' },
     ])
   })
 

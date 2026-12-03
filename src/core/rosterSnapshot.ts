@@ -15,6 +15,7 @@ import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import { nicknamedUnit } from './unitNotes'
 import type { UnitGroup } from './unitGroups'
+import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { hasWarlordToggle } from './unitChoices'
 
@@ -54,6 +55,8 @@ type PricedRoster = {
     keywords: readonly string[]
     toggles: readonly { name: string; selected: boolean }[]
     size: { models: number; resizable: boolean }
+    /** Whether it is a Legends or Crucible copy, record first, or null for a matched-play one. */
+    nonMatchedPlay?: NonMatchedPlayKind | null
     modelLines?: readonly ModelLine[]
     /**
      * Its fielded models' wounds as its datasheet holding its wargear reads them, null where each model line names its

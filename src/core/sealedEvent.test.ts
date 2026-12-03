@@ -735,6 +735,17 @@ describe('what an event allows', () => {
     )
   })
 
+  it('refuses a datasheet its list froze as Crucible, though its name carries no suffix', () => {
+    const champion = { ...unit, name: 'Champion', nonMatchedPlay: 'crucible' as const }
+    expect(sealedEventAllowanceRefusal(roster({ units: [champion] }), ['legends'])).toBe(
+      'This event doesn’t allow Crucible datasheets, such as Champion. Remove them, then seal again.',
+    )
+  })
+
+  it('seals a datasheet its list froze as matched play, though its name carries a suffix', () => {
+    expect(sealedEventAllowanceRefusal(roster({ units: [{ ...unit, nonMatchedPlay: null }] }), [])).toBeNull()
+  })
+
   it('seals a Legends datasheet the event allows', () => {
     expect(sealedEventAllowanceRefusal(roster({ units: [unit] }), ['legends'])).toBeNull()
   })
