@@ -749,18 +749,25 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
       enhancement: {
         'host.guard.banner': record('Banner', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
         'host.wall.banner': record('Banner', { detachment: 'host.wall', type: 'model', eligibility: { anyOf: [{}] } }),
+        'host.guard.pending': record('Pending', { detachment: 'host.guard', type: 'model', eligibility: { anyOf: [{}] } }),
       },
       unit: {
         'host.tank': record('Tank', { faction: 'host', keywords: [], sizes: [1] }),
         'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
         'host.pack': record('Pack', { faction: 'host', keywords: [], sizes: [3, 6] }),
+        'host.gunship': record('Gunship', { faction: 'host', keywords: [], sizes: [1] }),
         [valiant]: record('Gladiator Valiant', { faction: 'black-templars', keywords: [], sizes: [1] }),
       },
       model: {
         'host.pack.hunter': record('Hunter', { unit: 'host.pack', min: 3, max: 6, wargear: {} }),
         'host.pack.hound': record('Hound', { unit: 'host.pack', min: 0, max: 3, wargear: {} }),
       },
-      wargear: { 'host.tank.multi-melta': record('Multi-melta', {}), [`${valiant}.multi-melta`]: record('Multi-melta', {}) },
+      wargear: {
+        'host.tank.multi-melta': record('Multi-melta', {}),
+        'host.gunship.multi-melta': record('Multi-melta', {}),
+        'host.gunship.mounted-multi-melta': record('Multi melta', {}),
+        [`${valiant}.multi-melta`]: record('Multi-melta', {}),
+      },
     },
     points: [
       {
@@ -769,7 +776,16 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
           {
             id: 'host',
             detachments: [
-              { id: 'host.guard', dp: 1, enhancements: [{ id: 'host.guard.banner', points: 10 }] },
+              {
+                id: 'host.guard',
+                dp: 1,
+                enhancements: [
+                  { id: 'host.guard.banner', points: 10 },
+                  // A price whose record is missing, and a record whose price is not settled.
+                  { id: 'host.guard.ghost', points: 10 },
+                  { id: 'host.guard.pending', points: { unresolved: 'not yet priced' } },
+                ],
+              },
               { id: 'host.wall', dp: 1, enhancements: [{ id: 'host.wall.banner', points: 25 }] },
             ],
             units: [
@@ -790,6 +806,15 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
                 wargear: [{ item: 'host.tank.multi-melta', points: 10 }],
               },
               { id: 'host.hero', name: 'Hero', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] },
+              {
+                id: 'host.gunship',
+                name: 'Gunship',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }],
+                wargear: [
+                  { item: 'host.gunship.multi-melta', points: 10 },
+                  { item: 'host.gunship.mounted-multi-melta', points: { unresolved: 'not yet priced' } },
+                ],
+              },
               {
                 id: 'host.pack',
                 name: 'Pack',
@@ -825,17 +850,27 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
   const ids = {
     books: { cat: 'host', other: 'rival' },
     detachments: { 'bs-guard': 'host.guard', 'bs-wall': 'host.wall' },
-    units: { tank: 'host.tank', hero: 'host.hero', pack: 'host.pack', valiant, 'armed-valiant': valiant },
-    enhancements: { 'host.guard/bs-banner': 'host.guard.banner', 'host.wall/bs-wall-banner': 'host.wall.banner' },
+    units: { tank: 'host.tank', hero: 'host.hero', pack: 'host.pack', gunship: 'host.gunship', valiant, 'armed-valiant': valiant },
+    enhancements: {
+      'host.guard/bs-banner': 'host.guard.banner',
+      'host.wall/bs-wall-banner': 'host.wall.banner',
+      'host.guard/bs-ghost': 'host.guard.ghost',
+      'host.guard/bs-lost': 'host.guard.lost',
+      'host.guard/bs-pending': 'host.guard.pending',
+    },
   }
   const names: Record<string, string> = {
     tank: 'Tank',
     hero: 'Hero',
     pack: 'Pack',
+    gunship: 'Gunship',
     valiant: 'Gladiator Valiant',
     'armed-valiant': 'Armed Gladiator Valiant',
     'bs-banner': 'Banner',
     'bs-wall-banner': 'Banner',
+    'bs-ghost': 'Ghost',
+    'bs-lost': 'Lost',
+    'bs-pending': 'Pending',
   }
   const nameOf = (id: string) => names[id]
   const multiMeltas = (min: number, max: number) => ({
@@ -852,6 +887,7 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     ...bookOf({
       selectionEntries: [
         { id: 'tank', name: 'Tank', type: 'model', costs: points(100), selectionEntries: [multiMeltas(0, 1)] },
+        { id: 'gunship', name: 'Gunship', type: 'model', costs: points(100), selectionEntries: [multiMeltas(1, 1)] },
         { id: 'valiant', name: 'Gladiator Valiant', type: 'model', costs: points(200), selectionEntries: [multiMeltas(2, 2)] },
         { id: 'armed-valiant', name: 'Armed Gladiator Valiant', type: 'model', costs: points(200), selectionEntries: [multiMeltas(3, 3)] },
         {
@@ -864,7 +900,12 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
               id: 'enhancements',
               name: 'Enhancements',
               constraints: [{ id: 'enhancements-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
-              selectionEntries: [{ id: 'bs-banner', name: 'Banner', type: 'upgrade', costs: points(15) }],
+              selectionEntries: ['Banner', 'Ghost', 'Lost', 'Pending'].map((name) => ({
+                id: `bs-${name.toLowerCase()}`,
+                name,
+                type: 'upgrade' as const,
+                costs: points(15),
+              })),
             },
           ],
         },
@@ -908,6 +949,7 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     ['leaving free the items VS Data’s price leaves out', 'valiant', {}, 200],
     ['charging an item past those VS Data’s price leaves out', 'armed-valiant', {}, 215],
     ['at a size no mix of models decides', 'pack', { models: 3 }, 60],
+    ['matching an item only among those VS Data prices', 'gunship', {}, 110],
   ])('prices it %s', (_, entryId, context, expected) => {
     expect(price(entryId, context)).toBe(expected)
   })
@@ -918,5 +960,14 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
 
   it('prices an Enhancement by the VS Data record its option is filed as, though another Detachment names one alike', () => {
     expect(price('hero', { detachments: ['bs-guard', 'bs-wall'], choices: { enhancements: 'bs-banner' } })).toBe(90)
+  })
+
+  // The saved-pick translator tolerates a filed Enhancement VS Data can't price yet, so the pick keeps the price it lists.
+  it.each([
+    ['whose record is missing, at the price the Detachment lists', 'bs-ghost', 90],
+    ['with neither a record nor a price, at its catalogue option’s price', 'bs-lost', 95],
+    ['whose price is not settled, at its catalogue option’s price', 'bs-pending', 95],
+  ])('prices an Enhancement filed %s', (_, option, expected) => {
+    expect(price('hero', { detachments: ['bs-guard'], choices: { enhancements: option } })).toBe(expected)
   })
 })
