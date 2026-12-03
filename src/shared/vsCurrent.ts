@@ -14,8 +14,11 @@ export type VsSavedIds = {
   faction(catalogueId: string): string | undefined
   /** The Detachment a list's Detachment option reads as. */
   detachment(id: string): string | undefined
-  /** The Enhancement a saved Enhancement option reads as. */
-  enhancement(id: string): string | undefined
+  /**
+   * The Enhancement a saved Enhancement option reads as, taken under the VS Data Detachment `detachment`: the frozen map
+   * files each option under its Detachment, and one option ID can stand for a different record in each.
+   */
+  enhancement(detachment: string, optionId: string): string | undefined
 }
 
 /**
@@ -45,7 +48,7 @@ export function vsCurrentOf(roster: VsRosterData, rulesVersion: string): VsCurre
       unit: (catalogueId, entryId) => inBook(roster.units, catalogueId, entryId),
       faction: (catalogueId) => roster.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
       detachment: (id) => roster.detachments[id],
-      enhancement: (id) => roster.enhancements[id],
+      enhancement: (detachment, optionId) => roster.enhancements[`${detachment}/${optionId}`],
     },
   }
 }

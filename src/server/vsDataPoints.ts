@@ -75,11 +75,12 @@ export function vsCurrentIn(directory: string): VsCurrent | null {
   return roster && rulesVersion ? vsCurrentOf(roster, rulesVersion) : null
 }
 
-/** Whether a rules version the loader reads is the current one, the snapshot's base. */
+/**
+ * Whether a rules version the loader reads is the current one, the snapshot's base: a load naming no rules version, or
+ * one naming the base, as a list's book ID prefixed with it does.
+ */
 export function isCurrentRulesVersion(snapshotDirectory: string, edition?: { id: string }): boolean {
-  // Not read yet: only a load with no rules version named.
-  void snapshotDirectory
-  return !edition
+  return !edition || edition.id === baseRulesVersionIn(snapshotDirectory)
 }
 
 /** A BSData entry's name in a rules version, or undefined where it names none. */

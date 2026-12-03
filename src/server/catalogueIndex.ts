@@ -23,7 +23,7 @@ import { type FactionContent, type LoadedDatacards } from '../shared/datacards'
 import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
-import { baseRulesVersionIn, frozenNameIn, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
+import { baseRulesVersionIn, frozenNameIn, isCurrentRulesVersion, vsPointsIn, vsProfilesIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
 import { readSharedJson } from './sharedJson'
@@ -188,7 +188,9 @@ export function* loadCatalogueSteps(
     ...(vsPoints ? { vsPoints } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     // The current rules version by VS Data's own IDs, sharing its roster definitions; no reader moves to it yet.
-    ...(vsRoster?.rulesVersion && !edition ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    ...(vsRoster?.rulesVersion && isCurrentRulesVersion(snapshotDirectory, edition)
+      ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) }
+      : {}),
     // The current rules read a pick saved in an earlier rules version there, by that version's own release.
     ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
   }

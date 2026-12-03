@@ -62,8 +62,9 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.vsPoints ? { vsPoints: unpackRuntimeData<NonNullable<LoadedCatalogue['vsPoints']>>(saved.vsPoints) } : {}),
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
-    // A download published before its roster data carried the release's construction has no definitions to read.
-    ...(vsRoster?.construction && vsRoster.rulesVersion && !saved.edition ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // The current rules version, whether a list names it or not; a download published before its roster data carried the
+    // release's construction has no definitions to read.
+    ...(vsRoster?.construction && vsRoster.rulesVersion && isBase(saved, data) ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
     ...(data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}),
   }
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
@@ -77,6 +78,10 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
 }
 
 /** A download published before each release named its rules version reads as the version it was built for. */
+/** Whether a download is the base rules version's: one naming no rules version, or naming the one the download marks as base. */
+const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData | undefined) =>
+  !saved.edition || Boolean(data?.editions?.some((entry) => 'base' in entry && entry.edition?.id === saved.edition!.id))
+
 const withRulesVersion = (vsRoster: NonNullable<LoadedCatalogue['vsRoster']>, rulesVersion: string | undefined) =>
   vsRoster.rulesVersion || !rulesVersion ? vsRoster : { ...vsRoster, rulesVersion }
 
