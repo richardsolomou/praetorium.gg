@@ -299,9 +299,12 @@ const attachmentSchema = z
     // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
     role: z.enum(['leads', 'supports']).optional(),
   })
-  // A role names the role of `units`, so VS Data gives it only beside them. Attachment legality places a role only on a
-  // list that adds hosts, so one that replaces the bearer's or holds for some bearers is refused rather than misread.
-  .refine((attachment) => !attachment.role || (attachment.units !== undefined && !attachment.replaces && !attachment.bearerKeywords))
+  // A role names the role of `units`, and attachment legality places it only on a list of units alone (vs-data#292), so a
+  // role beside any other field is refused rather than misread; compaction stops the release on it.
+  .refine(
+    (attachment) =>
+      !attachment.role || (attachment.units !== undefined && Object.keys(attachment).every((key) => key === 'units' || key === 'role')),
+  )
 const allowanceSchema = z
   .strictObject({
     options: z.string().min(1),
