@@ -16,13 +16,15 @@ import { heldWargear } from '../shared/heldWargear'
 import { deploymentRules } from '../shared/rosterDeployment'
 import { isCatalogueSelfContradiction, kotcViolations } from '../shared/formatRestrictions'
 import { descriptionKey } from '../shared/datacards'
-import { vsRosterData } from '../shared/vsDataLegality'
+import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { RosterPick } from '../core/roster'
-import type { VsPointsIndex } from '../shared/vsDataPoints'
+import { type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { routeSlug } from '../core/slug'
 import { normalisePicks } from '../client/features/rosters/rosterPicks'
 
 const cappedLord = (id: string, name: string) => ({
@@ -756,6 +758,77 @@ describe('force disposition', () => {
     ).toMatchObject({ disposition: null, dispositions: [] })
   })
 
+  describe('a Detachment VS Data gives its force dispositions', () => {
+    const loaded = bookOf({
+      name: 'Death Guard',
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'choices',
+              name: 'Detachment',
+              selectionEntries: [
+                {
+                  id: 'flyblown-host',
+                  name: 'Flyblown Host',
+                  type: 'upgrade',
+                  categoryLinks: [{ id: 'disruption', name: 'Disruption', targetId: 'disruption' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    loaded.vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { dg: { name: 'Death Guard', data: { formatVersion: 2 } } },
+          detachment: {
+            'dg.flyblown': {
+              name: 'Flyblown Host',
+              data: { formatVersion: 2, faction: 'dg', dispositions: ['pack.take-and-hold', 'pack.reconnaissance'] },
+            },
+          },
+        },
+      },
+      { books: { cat: 'dg' }, detachments: { 'flyblown-host': 'dg.flyblown' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const rules = {
+      factionKeys: new Map([['death-guard', 'death-guard']]),
+      detachmentReferences: new Map([
+        [
+          'death-guard',
+          new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: ['purge-the-foe'] }]]),
+        ],
+      ]),
+      detachmentDetails: new Map(),
+    } as Partial<LoadedRules> as LoadedRules
+    const dispositions = (edition: LoadedCatalogue['edition']) =>
+      calculateRosterPrice(
+        { catalogueId: 'cat', detachmentIds: ['flyblown-host'], disposition: null, limit: 2_000, units: [] },
+        { ...loaded, edition },
+        rules,
+      )?.dispositions
+
+    it("plays VS Data's on the current rules version", () => {
+      expect(dispositions(undefined)).toEqual(['take-and-hold', 'reconnaissance'])
+    })
+
+    it("plays its card's on an earlier rules version", () => {
+      expect(dispositions({ id: 'legacy', default: false } as LoadedCatalogue['edition'])).toEqual(['purge-the-foe'])
+    })
+  })
+
   it('reads compact catalogue detachment names from their rules references, priced by VS Data', () => {
     const loaded = bookOf({
       name: 'Adeptus Mechanicus',
@@ -995,6 +1068,322 @@ describe('enhancement descriptions', () => {
     const descriptions = new Map([[descriptionKey('Awakened Dynasty', 'Phasal Subjugator (Aura)'), 'Improve nearby attacks.']])
 
     expect(findEnhancementDescription(descriptions, [{ name: 'Awakened Dynasty' }], 'Phasal Subjugator')).toBe('Improve nearby attacks.')
+  })
+})
+
+describe('an Enhancement option the frozen maps file under a VS Data record', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  /** The cards of the book's Detachments, each printing the Enhancements and upgrades named, by Detachment name. */
+  const cardsOf = (cards: Record<string, { enhancements?: string[]; upgrades?: string[] }>) => {
+    const printed = (name: string) => ({ name, points: 10, description: `${name}.`, eligibility: { anyOf: [[]], excluded: [] } })
+    const details = Object.entries(cards).map(([name, card]) => ({
+      id: routeSlug(name),
+      name,
+      points: 1,
+      dispositions: [],
+      rules: [],
+      enhancements: (card.enhancements ?? []).map(printed),
+      upgrades: (card.upgrades ?? []).map(printed),
+      stratagems: [],
+    }))
+    return {
+      factionKeys: new Map([['test-catalogue', 'test-catalogue']]),
+      detachmentReferences: new Map(),
+      detachmentDetails: new Map([['test-catalogue', new Map(details.map((detail) => [detail.id, detail]))]]),
+    } as Partial<LoadedRules> as LoadedRules
+  }
+  /**
+   * A captain offered one Enhancement option in the Assault Brethren Detachment, which the frozen maps file under the
+   * VS Data record `filed` names, of `type`; the card prints `card` as an Enhancement or an upgrade.
+   */
+  const priced = ({
+    option,
+    filed,
+    card,
+    edition,
+  }: {
+    option: { id: string; name: string }
+    filed?: { id: string; type: 'model' | 'unit' | 'upgrade'; indexName: string }
+    card: { enhancements?: string[]; upgrades?: string[] }
+    edition?: { default: boolean }
+  }) => {
+    const vsDataId = filed && `host.assault.${filed.id}`
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }] },
+            ],
+          },
+          {
+            id: 'captain',
+            name: 'Captain',
+            type: 'unit',
+            selectionEntryGroups: [
+              {
+                id: 'enhancements',
+                name: 'Enhancements',
+                constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+                selectionEntries: [{ ...option, type: 'upgrade', costs: pointsCost(10) }],
+              },
+            ],
+          },
+        ],
+      }),
+      ...(edition
+        ? {
+            edition: {
+              id: 'legacy',
+              name: 'Legacy',
+              status: 'released' as const,
+              default: edition.default,
+              catalogueIds: ['cat'],
+              releases: [{ at: 1, status: 'released' as const }],
+            },
+          }
+        : {}),
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: {
+          assault: {
+            faction: 'host',
+            name: 'Assault Brethren',
+            dp: 1,
+            enhancements: filed && vsDataId ? [{ name: filed.indexName, points: 10, id: vsDataId }] : [],
+            enhancementIds: vsDataId ? { [option.id]: vsDataId } : {},
+          },
+        },
+      } satisfies VsPointsIndex,
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.assault': record('Assault Brethren', { faction: 'host' }) },
+            enhancement:
+              filed && vsDataId
+                ? { [vsDataId]: record(filed.indexName, { detachment: 'host.assault', type: filed.type, eligibility: { anyOf: [{}] } }) }
+                : {},
+          },
+        },
+        { books: {}, detachments: { assault: 'host.assault' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+    }
+    const rules = cardsOf({ 'Assault Brethren': card })
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['assault'],
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId: 'captain', choices: { enhancements: option.id } }],
+      },
+      loaded,
+      rules,
+    )?.units[0]
+    return unit?.choices.find((candidate) => candidate.key === 'enhancements')
+  }
+  const cardUpgradeFiledAsEnhancement = {
+    option: { id: 'furious', name: 'Furious Assault' },
+    filed: { id: 'furious-assault', type: 'unit' as const, indexName: 'Furious Assault' },
+    card: { upgrades: ['Furious Assault'] },
+  }
+
+  it('is an Enhancement when VS Data says so, though the card prints an upgrade of its name', () => {
+    expect(priced(cardUpgradeFiledAsEnhancement)?.kind).toBe('enhancement')
+  })
+
+  it('is an upgrade when VS Data says so, though no card or index name matches', () => {
+    expect(
+      priced({
+        option: { id: 'banner', name: 'Rallying Banner' },
+        filed: { id: 'rally-banner', type: 'upgrade', indexName: 'Rally Banner (Upgrade)' },
+        card: { upgrades: ['Rally Banner'] },
+      })?.kind,
+    ).toBe('upgrade')
+  })
+
+  it('names no Detachment for an option filed under none, though a chosen card prints its name', () => {
+    expect(priced({ option: { id: 'will', name: 'Iron Will' }, card: { enhancements: ['Iron Will'] } })?.options[0]).not.toHaveProperty(
+      'detachment',
+    )
+  })
+
+  it('keeps the card’s word in an earlier rules version', () => {
+    expect(priced({ ...cardUpgradeFiledAsEnhancement, edition: { default: false } })?.kind).toBe('upgrade')
+  })
+
+  it('names the Detachment the entry is filed under where the frozen maps file it under two chosen ones', () => {
+    const detachments = { talons: 'Dread Talons', hunt: 'Nightmare Hunt' }
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              {
+                id: 'detachments',
+                name: 'Detachment',
+                selectionEntries: Object.entries(detachments).map(([id, name]) => ({ id, name, type: 'upgrade' as const })),
+              },
+            ],
+          },
+          {
+            id: 'lord',
+            name: 'Lord',
+            type: 'unit',
+            selectionEntryGroups: [
+              {
+                id: 'enhancements',
+                name: 'Enhancements',
+                constraints: [{ id: 'enhancement-max', field: 'selections', scope: 'self', type: 'max', value: 1 }],
+                selectionEntries: [
+                  { id: 'thrusters', name: 'Warp Thrusters', type: 'upgrade', comment: 'Nightmare Hunt', costs: pointsCost(10) },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: Object.fromEntries(
+          Object.entries(detachments).map(([id, name]) => [
+            id,
+            {
+              faction: 'host',
+              name,
+              dp: 1,
+              enhancements: [{ name: 'Warp Thrusters', points: 10, id: `host.${id}.thrusters` }],
+              enhancementIds: { thrusters: `host.${id}.thrusters` },
+            },
+          ]),
+        ),
+      } satisfies VsPointsIndex,
+      vsRoster: vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: Object.fromEntries(
+              Object.entries(detachments).map(([id, name]) => [`host.${id}`, record(name, { faction: 'host' })]),
+            ),
+            enhancement: Object.fromEntries(
+              Object.keys(detachments).map((id) => [
+                `host.${id}.thrusters`,
+                record('Warp Thrusters', { detachment: `host.${id}`, type: 'unit', eligibility: { anyOf: [{}] } }),
+              ]),
+            ),
+          },
+        },
+        { books: {}, detachments: { talons: 'host.talons', hunt: 'host.hunt' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+    }
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['talons', 'hunt'],
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId: 'lord', choices: { enhancements: 'thrusters' } }],
+      },
+      loaded,
+      cardsOf({ 'Dread Talons': { enhancements: ['Warp Thrusters'] }, 'Nightmare Hunt': { enhancements: ['Warp Thrusters'] } }),
+    )?.units[0]
+    expect(unit?.choices.find((candidate) => candidate.key === 'enhancements')?.options[0]).toMatchObject({ detachment: 'hunt' })
+  })
+
+  it('leaves a VS pick’s upgrade, whose options are VS Data’s own, an upgrade of its Detachment', () => {
+    const construction = {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [
+                { id: 'host.outcasts', dp: 1, enhancements: [{ id: 'host.outcasts.eye', upgrade: true as const, points: 10 }] },
+              ],
+              units: [{ id: 'host.rangers', name: 'Rangers', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 75 }] }] }],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.outcasts': record('Outcasts', { faction: 'host' }) },
+        unit: { 'host.rangers': record('Rangers', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: { 'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 1, max: 1, wargear: {} }) },
+        enhancement: {
+          'host.outcasts.eye': record('Hunter’s Eye', { detachment: 'host.outcasts', type: 'upgrade', eligibility: { anyOf: [{}] } }),
+        },
+      },
+    }
+    const ids = {
+      books: { cat: 'host' },
+      detachments: { outcasts: 'host.outcasts' },
+      units: { rangers: 'host.rangers' },
+      enhancements: { 'host.outcasts/eye': 'host.outcasts.eye' },
+    }
+    const nameOf = (id: string) => (id === 'rangers' ? 'Rangers' : id === 'eye' ? 'Hunter’s Eye' : undefined)
+    const vsRoster = vsRosterData(construction, ids, null, nameOf)
+    const loaded = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'outcasts', name: 'Outcasts', type: 'upgrade' }] },
+            ],
+          },
+          { id: 'rangers', name: 'Rangers', type: 'unit', costs: pointsCost(75) },
+        ],
+      }),
+      vsRoster,
+      vsPoints: vsPointsIndex(vsRosterDefinitions(vsRoster), ids, null, nameOf),
+    }
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['outcasts'],
+        disposition: null,
+        waivedRules: ['warlord'],
+        limit: 2000,
+        units: [{ entryId: 'rangers', vs: { models: { 'host.rangers.ranger': 1 }, options: {}, enhancement: 'host.outcasts.eye' } }],
+      },
+      loaded,
+      cardsOf({ Outcasts: { upgrades: ['Hunter’s Eye'] } }),
+    )?.units[0]
+    const choice = unit?.choices.find((candidate) => candidate.name === 'Upgrades')
+    expect({ kind: choice?.kind, option: choice?.options[0] }).toMatchObject({
+      kind: 'upgrade',
+      option: { detachment: 'outcasts', vsDataId: 'host.outcasts.eye' },
+    })
   })
 })
 
@@ -2064,6 +2453,117 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
 
   it('is checked by its saved rules version', () => {
     expect(price(2)?.errors.some((error) => error.entryId === 'squad')).toBe(true)
+  })
+})
+
+describe('a unit’s own piece named as one of its Detachment’s Enhancements', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const weapon = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    constraints: [
+      { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+    ],
+    profiles: [
+      {
+        id: `${id}-profile`,
+        name,
+        typeId: 'ranged',
+        typeName: 'Ranged Weapons',
+        characteristics: [{ name: 'Range', typeId: 'range', $text: '12"' }],
+      },
+    ],
+  })
+  // As Yvraine's Storm of Whispers, a weapon of hers, beside Devoted of Ynnead's Enhancement of that name that only a
+  // WARLOCK may take: the frozen maps file the Enhancement's own option, never her weapon.
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'ynnead', name: 'Devoted of Ynnead', type: 'upgrade' }] },
+          ],
+        },
+        {
+          id: 'herald',
+          name: 'Herald',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'herald-model',
+              name: 'Herald',
+              type: 'model',
+              constraints: [
+                { id: 'herald-model-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                { id: 'herald-model-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [weapon('whispers', 'Storm of Whispers'), weapon('fan', 'Fan')],
+            },
+          ],
+        },
+      ],
+    }),
+    vsPoints: {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        ynnead: {
+          faction: 'host',
+          name: 'Devoted of Ynnead',
+          dp: 1,
+          enhancements: [{ name: 'Storm of Whispers', points: 10, id: 'host.ynnead.storm' }],
+          enhancementIds: { 'storm-option': 'host.ynnead.storm' },
+        },
+      },
+    } satisfies VsPointsIndex,
+    vsRoster: vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: { 'host.ynnead': record('Devoted of Ynnead', { faction: 'host' }) },
+          enhancement: {
+            'host.ynnead.storm': record('Storm of Whispers', {
+              detachment: 'host.ynnead',
+              type: 'model',
+              eligibility: { anyOf: [{ keywords: ['WARLOCK'] }] },
+            }),
+          },
+        },
+      },
+      { books: {}, detachments: { ynnead: 'host.ynnead' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+  }
+
+  it('is the unit’s wargear, not an Enhancement it is forced to take', () => {
+    const unit = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['ynnead'],
+        disposition: null,
+        waivedRules: ['warlord'],
+        limit: 2000,
+        units: [{ entryId: 'herald' }],
+      },
+      loaded,
+      rulesWithout,
+    )?.units[0]
+    expect({
+      enhancements: unit?.enhancements,
+      wargear: unit?.wargear.map((piece) => piece.name),
+      fixedEnhancements: unit?.fixedEnhancements ?? [],
+    }).toEqual({ enhancements: [], wargear: ['Storm of Whispers', 'Fan'], fixedEnhancements: [] })
   })
 })
 
