@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] Importing a list now keeps a Ministorum Priest, Watch Master or Watch Captain Artemis attached to a squad it can lead.
+[rosters] When an imported list groups a Ministorum Priest, Watch Master or Watch Captain Artemis with units without saying which one it joins, it now joins the squad it can lead.
