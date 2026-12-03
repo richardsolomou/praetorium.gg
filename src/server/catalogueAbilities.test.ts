@@ -5,9 +5,12 @@ import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { combatUnitTarget } from '../core/combatUnit'
+import type { RosterPick } from '../core/roster'
 
 describe('the abilities and wargear a datasheet lists', () => {
   it('resolves a faction ability linked to a rule declared at the catalogue root', () => {
@@ -1011,22 +1014,785 @@ describe('the characteristics a VS pick’s wargear changes', () => {
       ),
     ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
 
-  it('leaves a change the catalogue already makes for the piece, spelt otherwise, as printed', () =>
+  const catalogueShield = bookWith({
+    selectionEntries: [
+      {
+        id: 'shield-entry',
+        name: 'Relic shield',
+        type: 'upgrade',
+        modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+      },
+    ],
+  })
+
+  it('changes a VS pick’s characteristic as VS Data states, never by the catalogue’s modifier for the piece', () =>
+    expect(captainLine(catalogueShield, [{ id: 'captain', selections: [{ id: 'shield-entry' }] }])).toEqual([
+      { name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] },
+    ]))
+
+  it('changes a catalogue pick’s characteristic by the catalogue’s modifier', () =>
     expect(
-      captainLine(
-        bookWith({
-          selectionEntries: [
+      datasheetIn(catalogueShield, 'cat', 'captain', {
+        selections: [{ id: 'captain', selections: [{ id: 'shield-entry' }] }] as never,
+        unitSelectionIndex: 0,
+      })?.profiles.find((profile) => profile.type === 'Unit')?.values,
+    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+})
+
+describe('the weapon and characteristic changes VS Data shows for a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const icon = 'host.squad.icon'
+  const allegiance = 'host.prince.allegiance'
+  const craft = 'host.cadre.craft'
+  const mistshield = 'host.band.mistshield'
+  const rage = 'host.spawn.rage'
+  const field = 'host.jet.field'
+  const vanes = 'host.blade.vanes'
+  const bladeVanes = 'host.tombs.vanes'
+  const ankh = 'host.lord.ankh'
+  const helm = 'host.chief.helm'
+  const precision = 'host.chief.precision'
+  const blessed = 'host.herald.blessed'
+  const wrath = 'host.chief.wrath'
+  const oath = 'host.chief.oath'
+  const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    profiles: [
+      {
+        id: `${id}-profile`,
+        name,
+        typeName,
+        characteristics: [
+          { name: 'Range', typeId: 'range', $text: typeName === 'Melee Weapons' ? 'Melee' : '18"' },
+          { name: 'A', typeId: 'a', $text: attacks },
+          { name: 'S', typeId: 's', $text: '4' },
+          { name: 'Keywords', typeId: 'keywords', $text: keywords },
+        ],
+      },
+    ],
+  })
+  /** A weapon every model of its kind carries, which a built pick selects. */
+  const held = (weapon: ReturnType<typeof weaponOf>) => ({
+    ...weapon,
+    constraints: [{ id: `${weapon.id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+  })
+  const modelOf = (id: string, name: string, weapons: ReturnType<typeof weaponOf>[], keywords: string[] = []) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+    categoryLinks: keywords.map((keyword) => ({ id: `${id}-${keyword}`, targetId: `keyword-${keyword}`, name: keyword })),
+    profiles: [{ id: `${id}-line`, name, typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '5' }] }],
+    selectionEntries: weapons,
+  })
+  const book = bookOf({
+    categoryEntries: ['character', 'battlesuit'].map((keyword) => ({ id: `keyword-${keyword}`, name: keyword })),
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cadre', name: 'Prototype Cadre', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('marine', 'Marine', [weaponOf('boltgun', 'Boltgun', 'Ranged Weapons', 'Rapid Fire 1')]),
+          modelOf('sorcerer', 'Sorcerer', [weaponOf('pistol', 'Pistol', 'Ranged Weapons', 'Pistol')], ['character']),
+        ],
+      },
+      {
+        id: 'prince',
+        name: 'Prince',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('prince-model', 'Prince', [
+            weaponOf('blades', '➤ Hellforged blades - strike', 'Melee Weapons', ''),
+            weaponOf('cannon', 'Cannon', 'Ranged Weapons', ''),
+          ]),
+        ],
+      },
+      {
+        id: 'suit',
+        name: 'Suit',
+        type: 'unit',
+        categoryLinks: [{ id: 'suit-battlesuit', targetId: 'keyword-battlesuit', name: 'battlesuit' }],
+        selectionEntries: [modelOf('suit-model', 'Suit', [weaponOf('burst', 'Burst cannon', 'Ranged Weapons', '')])],
+      },
+      {
+        id: 'guard',
+        name: 'Guard',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('guard-model', 'Guard', [held(weaponOf('guard-rifle', 'Guard rifle', 'Ranged Weapons', 'Sustained Hits 2'))]),
+        ],
+      },
+      {
+        // A leader the catalogue builds, as a saved list still fields some, whose save reaches the unit it is attached to.
+        id: 'warden',
+        name: 'Warden',
+        type: 'unit',
+        modifiers: [{ type: 'set' as const, field: 'insv', value: '4+', affects: 'self.entries.group.recursive.profiles.Unit' }],
+        selectionEntries: [modelOf('warden-model', 'Warden', [])],
+      },
+      {
+        id: 'mob',
+        name: 'Mob',
+        type: 'unit',
+        profiles: [{ id: 'mob-line', name: 'Mob', typeName: 'Unit', characteristics: [{ name: 'InSv', typeId: 'insv', $text: '5+' }] }],
+      },
+      {
+        id: 'herald',
+        name: 'Herald',
+        type: 'unit',
+        profiles: [
+          { id: 'herald-line', name: 'Herald', typeName: 'Unit', characteristics: [{ name: 'InSv', typeId: 'insv', $text: '5+' }] },
+        ],
+      },
+      {
+        id: 'chief',
+        name: 'Chief',
+        type: 'unit',
+        selectionEntries: [modelOf('chief-model', 'Chief', [held(weaponOf('chief-sword', 'Chief sword', 'Melee Weapons', ''))])],
+      },
+      {
+        id: 'tombs',
+        name: 'Tombs',
+        type: 'unit',
+        profiles: [
+          {
+            id: 'tombs-line',
+            name: 'Tomb Blade',
+            typeName: 'Unit',
+            characteristics: [
+              { name: 'M', typeId: 'm', $text: '12"' },
+              { name: 'Sv', typeId: 'sv', $text: '4+' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'lord',
+        name: 'Lord',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('lord-model', 'Lord', [
+            weaponOf('lord-blade', 'Lord blade', 'Melee Weapons', '', '4'),
+            // A weapon the lord could take in place of its blade, which the pick does not hold.
+            weaponOf('lord-scythe', 'Scythe', 'Melee Weapons', '', '3'),
+          ]),
+        ],
+      },
+      {
+        id: 'blade',
+        name: 'Blade',
+        type: 'unit',
+        profiles: [{ id: 'blade-line', name: 'Blade', typeName: 'Unit', characteristics: [{ name: 'Sv', typeId: 'sv', $text: '4+' }] }],
+      },
+      {
+        id: 'jet',
+        name: 'Jet',
+        type: 'unit',
+        profiles: [
+          {
+            id: 'jet-line',
+            name: 'Jet',
+            typeName: 'Unit',
+            characteristics: [
+              { name: 'T', typeId: 't', $text: '9' },
+              { name: 'InSv', typeId: 'insv', $text: '6+' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'spawn',
+        name: 'Spawn',
+        type: 'unit',
+        selectionEntries: [
+          modelOf('spawn-model', 'Spawn', [
+            weaponOf('mutations', 'Hideous mutations', 'Melee Weapons', '', 'D6+4'),
+            weaponOf('maws', 'Gaping maws', 'Melee Weapons', '', '2D6'),
+            weaponOf('barbs', 'Barbs', 'Melee Weapons', 'Sustained Hits 1', '2'),
+          ]),
+        ],
+      },
+      {
+        id: 'band',
+        name: 'Band',
+        type: 'unit',
+        // One line the catalogue prints for every model, as the Corsair Voidreavers'.
+        profiles: [{ id: 'band-line', name: 'Band', typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '3' }] }],
+        selectionEntries: [
+          { id: 'reaver', name: 'Reaver', type: 'model' as const },
+          { id: 'felarch', name: 'Felarch', type: 'model' as const },
+        ],
+      },
+    ],
+  })
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            detachment: { 'host.cadre': record('Prototype Cadre', { faction: 'host', rules: [craft] }) },
+            allegiance: { 'host.khorne': record('Khorne', {}), 'host.nurgle': record('Nurgle', {}) },
+            unit: {
+              'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.prince': record('Prince', { faction: 'host', keywords: [], sizes: [1], abilities: [allegiance] }),
+              'host.suit': record('Suit', { faction: 'host', keywords: ['BATTLESUIT'], sizes: [1] }),
+              'host.band': record('Band', { faction: 'host', keywords: [], sizes: [5] }),
+              // A Guard sworn to Khorne is a CHARACTER, as an allegiance makes a unit one.
+              'host.guard': record('Guard', {
+                faction: 'host',
+                keywords: [],
+                sizes: [5],
+                conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.khorne' } }],
+                allegiances: [{ choices: ['host.khorne'] }],
+              }),
+              'host.mob': record('Mob', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.herald': record('Herald', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [blessed] }),
+              'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision, oath] }),
+              'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
+              'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
+              'host.blade': record('Blade', { faction: 'host', keywords: [], sizes: [1] }),
+              'host.jet': record('Jet', { faction: 'host', keywords: [], sizes: [1] }),
+              'host.spawn': record('Spawn', { faction: 'host', keywords: [], sizes: [1], abilities: [rage] }),
+            },
+            model: {
+              'host.squad.marine': record('Marine', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.boltgun': 1 } }),
+              'host.squad.sorcerer': record('Sorcerer', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.pistol': 1 } }),
+              'host.prince.prince': record('Prince', { unit: 'host.prince', min: 1, max: 1, wargear: {} }),
+              'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
+              'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
+              'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
+              'host.herald.herald': record('Herald', { unit: 'host.herald', min: 1, max: 1, wargear: {}, keywords: ['DEMAGOGUE'] }),
+              'host.chief.chief': record('Chief', {
+                unit: 'host.chief',
+                min: 1,
+                max: 1,
+                wargear: { 'host.chief.sword': 1, 'host.chief.banner': 1 },
+              }),
+              'host.tombs.blade': record('Tomb Blade', { unit: 'host.tombs', min: 3, max: 3, wargear: {} }),
+              'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
+              'host.blade.blade': record('Blade', { unit: 'host.blade', min: 1, max: 1, wargear: { [vanes]: 1 } }),
+              'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: { [field]: 1 } }),
+              'host.spawn.spawn': record('Spawn', { unit: 'host.spawn', min: 1, max: 1, wargear: {} }),
+              'host.band.reaver': record('Reaver', { unit: 'host.band', min: 4, max: 4, wargear: {} }),
+              'host.band.felarch': record('Felarch', { unit: 'host.band', min: 1, max: 1, wargear: { [mistshield]: 1 } }),
+            },
+            wargear: {
+              'host.squad.boltgun': record('Boltgun', {}),
+              'host.squad.pistol': record('Pistol', {}),
+              [icon]: record('Icon', { rules: [icon] }),
+              [mistshield]: record('Mistshield', { rules: [mistshield] }),
+              [field]: record('Force Field', { rules: [field] }),
+              'host.guard.rifle': record('Guard rifle', {}),
+              'host.chief.sword': record('Chief sword', {}),
+              // A banner whose rule the catalogue prints no profile for, which the sheet adds as the chief's.
+              'host.chief.banner': record('Banner', { rules: [wrath] }),
+              [vanes]: record('Shieldvanes', { rules: [vanes] }),
+              [bladeVanes]: record('Shieldvanes', { rules: [bladeVanes] }),
+            },
+            'roster-option': {
+              'host.tombs.vanes-option': record('Shieldvanes', {
+                unit: 'host.tombs',
+                carrier: 'host.tombs.blade',
+                choices: [bladeVanes],
+                choose: { min: 0, max: 3 },
+                per: 'unit',
+              }),
+              'host.squad.icon-option': record('Icon', {
+                unit: 'host.squad',
+                carrier: 'host.squad.marine',
+                choices: [icon],
+                choose: { min: 0, max: 1 },
+                per: 'unit',
+              }),
+            },
+          },
+        },
+        {
+          books: { cat: 'host' },
+          detachments: { cadre: 'host.cadre' },
+          units: {
+            squad: 'host.squad',
+            prince: 'host.prince',
+            suit: 'host.suit',
+            band: 'host.band',
+            spawn: 'host.spawn',
+            jet: 'host.jet',
+            blade: 'host.blade',
+            tombs: 'host.tombs',
+            guard: 'host.guard',
+            chief: 'host.chief',
+            mob: 'host.mob',
+            herald: 'host.herald',
+            lord: 'host.lord',
+          },
+          enhancements: {},
+        },
+        null,
+        // Every datasheet is VS Data's, so a pick of one builds as VS Data fields it.
+        () => 'Unit',
+      ),
+      facts: {
+        // A save VS Data's combat reading gives the shield's bearer alone.
+        [`ability:${mistshield}`]: {
+          invulnerableSave: '4+',
+          combat: {
+            judging: { target: null },
+            readings: {},
+            leaves: [
+              {
+                compiled: {
+                  choices: [
+                    { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: 4, bearerOnly: true }] },
+                  ],
+                  defaultChoice: 1,
+                },
+                legacy: [],
+                legacyDefault: 0,
+                roles: ['defender'],
+              },
+            ],
+          },
+        },
+        [`ability:${field}`]: { invulnerableSave: '5+' },
+        // As VS Data's effect blocks state them: a leader's save reaching the unit it leads, and a weapon ability it gives it.
+        [`ability:${helm}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4 },
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        // A rule that asks whether every model of the unit is a CHARACTER, as a leader's own may.
+        [`ability:${oath}`]: textFactsOfVsData({
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'PRECISION' }] }],
+                default: 1,
+              },
+              { choices: [], default: 0 },
+            ],
+            trees: [[{ ask: { everyModelHas: 'CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        [`ability:${wrath}`]: textFactsOfVsData({
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [
+                  {
+                    conditions: [],
+                    effects: [{ role: 'attacker', attacks: ['ranged', 'melee'], characteristic: { name: 'attacks', add: 1 } }],
+                  },
+                ],
+                default: 1,
+                roles: ['attacker'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        // As VS Data states a save a leader and the unit it leads hold only while it leads, which no save block types.
+        [`ability:${blessed}`]: textFactsOfVsData({
+          invulnerableSave: { roll: 4, conditional: true },
+          combat: {
+            applies: { leading: true, reachesAttached: true },
+            readings: [
+              {
+                choices: [
+                  { conditions: [{ kind: 'leading' }], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] },
+                ],
+                default: 0,
+                roles: ['defender'],
+              },
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }] }],
+                default: 1,
+                roles: ['defender'],
+              },
+              { choices: [], default: 0 },
+            ],
+            // Asked of the unit, which a model of the herald's answers, as a Dark Commune's Cult Demagogue does.
+            trees: [
+              [{ ask: { unitHas: 'DEMAGOGUE' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 2 }],
+              [{ ask: { unitHas: 'DEMAGOGUE' }, yes: 1, no: 2 }, { reading: 1 }, { reading: 2 }],
+            ],
+            contexts: { 'own.many.known': 0, 'leading.many.known': 1 },
+          },
+        }),
+        [`ability:${precision}`]: textFactsOfVsData({
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [
+                  {
+                    conditions: [],
+                    effects: [
+                      {
+                        role: 'attacker',
+                        attacks: ['ranged', 'melee'],
+                        weaponAbility: 'LETHAL HITS',
+                        excludedTargetKeywords: ['MONSTER', 'VEHICLE'],
+                      },
+                      { role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'SUSTAINED HITS 1' },
+                    ],
+                  },
+                ],
+                default: 1,
+                roles: ['attacker'],
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        // As VS Data's effect blocks state them: what only the bearer of each gains.
+        [`ability:${bladeVanes}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              {
+                choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, save: 3 }] }],
+                default: 1,
+                shown: {
+                  choices: [
+                    {
+                      conditions: [],
+                      effects: [
+                        { role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, save: 3 },
+                        { role: 'defender', attacks: ['ranged', 'melee'], bearerOnly: true, unitStat: { kind: 'movement', set: 8 } },
+                      ],
+                    },
+                  ],
+                  default: 1,
+                },
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
+        [`ability:${ankh}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              {
+                choices: [
+                  {
+                    conditions: [],
+                    effects: [{ role: 'attacker', attacks: ['melee'], bearerOnly: true, characteristic: { name: 'attacks', add: 2 } }],
+                  },
+                ],
+                default: 1,
+              },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
+        // As VS Data's effect blocks state it: a Save the rule always sets on its own unit.
+        [`ability:${vanes}`]: textFactsOfVsData({
+          combat: {
+            readings: [
+              { choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], save: 3 }] }], default: 1 },
+            ],
+            trees: [[{ reading: 0 }]],
+            contexts: { 'own.many.known': 0 },
+          },
+        }),
+        [`ability:${rage}`]: {
+          weaponChanges: [
+            { scope: 'own', profileTypes: ['Melee Weapons'], characteristic: { kind: 'attacks', add: 1 } },
+            // A weaker then a stronger Sustained Hits, which leaves the stronger alone whatever the weapon prints.
+            { scope: 'own', profileTypes: ['Melee Weapons'], keyword: 'Sustained Hits 1', weapon: 'barbs' },
+            { scope: 'own', profileTypes: ['Melee Weapons'], keyword: 'Sustained Hits 2', weapon: 'barbs' },
+          ],
+        },
+        [`ability:${icon}`]: {
+          weaponChanges: [
+            { scope: 'own', excludedModelKeywords: ['CHARACTER'], profileTypes: ['Ranged Weapons'], keyword: 'Ignores Cover' },
+          ],
+        },
+        [`ability:${allegiance}`]: {
+          weaponChanges: [
             {
-              id: 'shield-entry',
-              name: 'Relic shield',
-              type: 'upgrade',
-              modifiers: [{ type: 'increment' as const, value: 1, field: 'w', scope: 'parent', affects: 'self.profiles.Unit' }],
+              scope: 'own',
+              option: 'KHORNE',
+              bearerOnly: true,
+              profileTypes: ['Melee Weapons'],
+              characteristic: { kind: 'strength', add: 2 },
+              weapon: 'hellforged blades',
             },
           ],
-        }),
-        [{ id: 'captain', selections: [{ id: 'shield-entry' }] }],
+          statChanges: [{ scope: 'own', option: 'NURGLE', bearerOnly: true, kind: 'toughness', add: 1, inCombat: true }],
+        },
+        [`ability:${craft}`]: {
+          weaponChanges: [
+            {
+              scope: 'army',
+              profileTypes: ['Ranged Weapons'],
+              characteristic: { kind: 'range', add: 6 },
+              units: [{ has: ['BATTLESUIT'], lacks: [] }],
+            },
+          ],
+        },
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: {
+          [icon]: 'Icon of Flame',
+          [allegiance]: 'Daemonic Allegiance',
+          [craft]: 'Superior Craftsmanship',
+          [mistshield]: 'Mistshield',
+          [rage]: 'Relentless Rage',
+          [field]: 'Force Field',
+          [vanes]: 'Shieldvanes',
+          [bladeVanes]: 'Shieldvanes',
+          [ankh]: 'Destroyer Ankh',
+          [helm]: 'Lion Helm',
+          [precision]: 'Tactical Precision',
+          [blessed]: 'Blessed by the Plague God',
+          [wrath]: 'Crusade of Wrath',
+          [oath]: 'Oath',
+        },
+      },
+    },
+    // VS Data's one line for every model of the band, which prints no save.
+    vsProfiles: {
+      units: { band: 'host.band', jet: 'host.jet', mob: 'host.mob', herald: 'host.herald' },
+      lines: {
+        'host.band': { models: [], unit: [{ id: 'host.band.line', name: 'Band', values: { toughness: '3' }, saves: [] }], weapons: [] },
+        'host.jet': {
+          models: [],
+          unit: [{ id: 'host.jet.line', name: 'Jet', values: { toughness: '9' }, saves: [{ roll: 6 }] }],
+          weapons: [],
+        },
+        'host.mob': { models: [], unit: [{ id: 'host.mob.line', name: 'Mob', values: {}, saves: [{ roll: 5 }] }], weapons: [] },
+        'host.herald': { models: [], unit: [{ id: 'host.herald.line', name: 'Herald', values: {}, saves: [{ roll: 5 }] }], weapons: [] },
+      },
+    },
+  } as typeof book
+  const profilesOf = (
+    entryId: string,
+    picked: Record<string, unknown>,
+    selections: unknown[] = [{ id: entryId }],
+    extra: Record<string, unknown> = {},
+  ) =>
+    datasheetIn(loaded, 'cat', entryId, {
+      selections: selections as never,
+      unitSelectionIndex: selections.length - 1,
+      vsAtSelection: { [selections.length - 1]: { unit: `host.${entryId}`, models: {}, options: {}, ...picked } },
+      ...extra,
+    })?.profiles.map(
+      ({ name, values }) => [name, values.map(({ name: characteristic, value }) => `${characteristic} ${value}`).join(', ')] as const,
+    )
+  const squad = [
+    {
+      id: 'squad',
+      selections: [
+        { id: 'marine', selections: [{ id: 'boltgun' }] },
+        { id: 'sorcerer', selections: [{ id: 'pistol' }] },
+      ],
+    },
+  ]
+  const withIcon = {
+    models: { 'host.squad.marine': 4, 'host.squad.sorcerer': 1 },
+    options: { 'host.squad.icon-option': { [icon]: 1 } },
+  }
+
+  it('gives the weapons of the models its carried wargear reaches the weapon ability it shows, not those of a model it leaves out', () =>
+    expect(profilesOf('squad', withIcon, squad)?.filter(([, values]) => values.startsWith('Range'))).toEqual([
+      ['Boltgun', 'Range 18", A 3, S 4, Keywords Rapid Fire 1, Ignores Cover'],
+      ['Pistol', 'Range 18", A 3, S 4, Keywords Pistol'],
+    ]))
+
+  const prince = [{ id: 'prince', selections: [{ id: 'prince-model', selections: [{ id: 'blades' }, { id: 'cannon' }] }] }]
+
+  it('changes the weapon a rule names only under the option the pick’s allegiance takes', () =>
+    expect(profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.khorne' }, prince)).toEqual([
+      ['Prince', 'T 5'],
+      ['➤ Hellforged blades - strike', 'Range Melee, A 3, S 6'],
+      ['Cannon', 'Range 18", A 3, S 4'],
+    ]))
+
+  it('changes the characteristic a rule shows under the option the pick’s allegiance takes', () =>
+    expect(profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince)?.[0]).toEqual([
+      'Prince',
+      'T 6',
+    ]))
+
+  it('leaves the weapon changes the simulator makes from a rule’s combat reading off the sheet it fields', () =>
+    expect(profilesOf('squad', withIcon, squad, { forCombat: true })?.find(([name]) => name === 'Boltgun')).toEqual([
+      'Boltgun',
+      'Range 18", A 3, S 4, Keywords Rapid Fire 1',
+    ]))
+
+  it('keeps a change under the option the pick’s allegiance takes on the sheet the simulator fields', () =>
+    expect(
+      profilesOf('prince', { models: { 'host.prince.prince': 1 }, allegiance: 'host.nurgle' }, prince, { forCombat: true })?.[0],
+    ).toEqual(['Prince', 'T 6']))
+
+  it('prints the changes a piece only one of a line’s models carries makes on a line of its own', () =>
+    expect(
+      profilesOf('tombs', { models: { 'host.tombs.blade': 3 }, options: { 'host.tombs.vanes-option': { [bladeVanes]: 1 } } }, [
+        { id: 'tombs' },
+      ]),
+    ).toEqual([
+      ['Tomb Blade', 'M 12", Sv 4+'],
+      ['Tomb Blade (Shieldvanes)', 'M 8", Sv 3+'],
+    ]))
+
+  it('changes a weapon the bearer of an Enhancement could take as well as the one it holds', () =>
+    expect(
+      profilesOf(
+        'lord',
+        { models: { 'host.lord.lord': 1 }, enhancement: ankh },
+        [{ id: 'lord', selections: [{ id: 'lord-model', selections: [{ id: 'lord-blade' }] }] }],
+        { everyWeapon: true },
+      )?.slice(1),
+    ).toEqual([
+      ['Lord blade', 'Range Melee, A 6, S 4'],
+      ['Scythe', 'Range Melee, A 5, S 4'],
+    ]))
+
+  type List = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] }
+  const led: List = {
+    catalogueId: 'cat',
+    detachmentIds: [],
+    picks: [
+      { entryId: 'guard', vs: { models: { 'host.guard.guard': 5 }, options: {} } },
+      { entryId: 'chief', vs: { models: { 'host.chief.chief': 1 }, options: {} }, attachedTo: 0 },
+    ],
+  }
+
+  // A Lieutenant's Lethal Hits holds against all but MONSTER and VEHICLE units, and a weaker Sustained Hits adds nothing.
+  it('gives a unit the save and weapon abilities the leader leading it brings', () => {
+    const sheet = datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...led, pickIndex: 0 }))
+    expect(sheet?.profiles.map(({ name, values }) => [name, values.map((value) => `${value.name} ${value.value}`).join(', ')])).toEqual([
+      ['Guard', 'T 5, InSv 4+'],
+      ['Guard rifle', 'Range 18", A 4, S 4, Keywords Sustained Hits 2, Lethal Hits: Non-Monster/Vehicle'],
+    ])
+  })
+
+  it('gives a leader and the unit it leads the save its rule gives them only while it leads', () => {
+    const plagued: List = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [
+        { entryId: 'mob', vs: { models: { 'host.mob.mob': 5 }, options: {} } },
+        { entryId: 'herald', vs: { models: { 'host.herald.herald': 1 }, options: {} }, attachedTo: 0 },
+      ],
+    }
+    const insv = (entryId: string, pickIndex: number) =>
+      datasheetIn(loaded, 'cat', entryId, rosterDatasheetContext(loaded, { ...plagued, pickIndex }))?.profiles[0]?.values.find(
+        (value) => value.name === 'InSv',
+      )?.value
+    expect([insv('mob', 0), insv('herald', 1)]).toEqual(['4+', '4+'])
+  })
+
+  it('answers whether every model holds a keyword by every model the characters standing together field', () => {
+    const alone: List = { catalogueId: 'cat', detachmentIds: [], picks: [led.picks[1]!] }
+    const keywordsOf = (list: List, pickIndex: number, entryId: string, weapon: string) =>
+      datasheetIn(loaded, 'cat', entryId, rosterDatasheetContext(loaded, { ...list, pickIndex }))
+        ?.profiles.find((profile) => profile.name === weapon)
+        ?.values.find((value) => value.name === 'Keywords')?.value
+    expect([
+      keywordsOf({ ...alone, picks: [{ ...alone.picks[0]!, attachedTo: undefined }] }, 0, 'chief', 'Chief sword')?.includes('Precision'),
+      keywordsOf(led, 0, 'guard', 'Guard rifle')?.includes('Precision'),
+      keywordsOf(led, 1, 'chief', 'Chief sword')?.includes('Precision') ?? false,
+    ]).toEqual([true, false, false])
+  })
+
+  it('answers whether every model holds a keyword by the keywords an allegiance gives a unit', () => {
+    const sworn: List = { ...led, picks: [{ ...led.picks[0]!, vs: { ...led.picks[0]!.vs!, allegiance: 'host.khorne' } }, led.picks[1]!] }
+    expect(
+      datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...sworn, pickIndex: 0 }))
+        ?.profiles.find((profile) => profile.name === 'Guard rifle')
+        ?.values.find((value) => value.name === 'Keywords')
+        ?.value?.includes('Precision'),
+    ).toBe(true)
+  })
+
+  it('gives a unit the save a leader the catalogue builds brings it', () => {
+    const mixed: List = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [
+        { entryId: 'guard', vs: { models: { 'host.guard.guard': 5 }, options: {} } },
+        { entryId: 'warden', attachedTo: 0 },
+      ],
+    }
+    expect(
+      datasheetIn(loaded, 'cat', 'guard', rosterDatasheetContext(loaded, { ...mixed, pickIndex: 0 }))?.profiles[0]?.values.find(
+        (value) => value.name === 'InSv',
       ),
-    ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+    ).toEqual({ name: 'InSv', value: '4+', baseValue: '', modifiers: ['Warden'] })
+  })
+
+  it('sets the Save its carried wargear shows', () =>
+    expect(profilesOf('blade', { models: { 'host.blade.blade': 1 } }, [{ id: 'blade' }])).toEqual([['Blade', 'Sv 3+']]))
+
+  it('gives a line the better save its wargear grants over the one it prints', () =>
+    expect(profilesOf('jet', { models: { 'host.jet.jet': 1 } }, [{ id: 'jet' }])).toEqual([['Jet', 'T 9, InSv 5+']]))
+
+  it('adds to the bonus of an Attacks roll, as the simulator does', () =>
+    expect(
+      profilesOf('spawn', { models: { 'host.spawn.spawn': 1 } }, [
+        { id: 'spawn', selections: [{ id: 'spawn-model', selections: [{ id: 'mutations' }, { id: 'maws' }, { id: 'barbs' }] }] },
+      ])?.slice(1),
+    ).toEqual([
+      ['Hideous mutations', 'Range Melee, A D6+5, S 4'],
+      ['Gaping maws', 'Range Melee, A 2D6+1, S 4'],
+      // The strongest Sustained Hits alone, whichever came first.
+      ['Barbs', 'Range Melee, A 3, S 4, Keywords Sustained Hits 2'],
+    ]))
+
+  it('shows a lone bearer’s save once, for its model, where its line is every model’s', () => {
+    const sheet = datasheetIn(loaded, 'cat', 'band', {
+      selections: [{ id: 'band', selections: [{ id: 'reaver', count: 4 }, { id: 'felarch' }] }] as never,
+      unitSelectionIndex: 0,
+      vsAtSelection: { 0: { unit: 'host.band', models: { 'host.band.reaver': 4, 'host.band.felarch': 1 }, options: {} } },
+    })
+    expect({ line: sheet?.profiles.find((profile) => profile.name === 'Band')?.values, bearerSaves: sheet?.bearerSaves }).toEqual({
+      line: [{ name: 'T', value: '3' }],
+      bearerSaves: [{ model: 'Felarch', bearers: 1, value: '4+', source: 'Mistshield' }],
+    })
+  })
+
+  it('changes the weapons of a unit a Detachment rule reaches by its keywords', () =>
+    expect(
+      profilesOf('suit', {}, [{ id: 'cadre' }, { id: 'suit', selections: [{ id: 'suit-model', selections: [{ id: 'burst' }] }] }])?.[1],
+    ).toEqual(['Burst cannon', 'Range 24", A 3, S 4']))
 })
 
 it('offers a wargear rule the sheet prints once, whichever apostrophe VS Data spells its name with', () => {
@@ -1175,6 +1941,68 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
     expect(unitLines(shelfWith('Veteran', 'Shas’ui', { [`ability:${halo}`]: { invulnerableSave: '4+' } }), 0, true)).toEqual([
       {
         name: 'Shas’ui',
+        values: [
+          { name: 'W', value: '4' },
+          { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Iron Halo'] },
+        ],
+      },
+    ]))
+
+  /** A save VS Data's combat reading gives the models bearing what brings it alone. */
+  const bearerSave = (roll: number) => ({
+    invulnerableSave: `${roll}+`,
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [
+        {
+          compiled: {
+            choices: [
+              { label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: roll, bearerOnly: true }] },
+            ],
+            defaultChoice: 1,
+          },
+          legacy: [],
+          legacyDefault: 0,
+          roles: ['defender'],
+        },
+      ],
+    },
+  })
+
+  it('puts a save only some of a model’s bearers hold on the line the catalogue prints for them', () =>
+    expect(unitLines(shelfWith('Shas’ui', undefined, { [`ability:${drone}`]: bearerSave(4) }, true), 1, false, true)).toEqual([
+      { name: 'Shas’ui', values: [{ name: 'W', value: '4' }] },
+      {
+        name: 'Shield Drone bearer',
+        values: [
+          { name: 'W', value: '5' },
+          { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Shield Drone'] },
+        ],
+      },
+    ]))
+
+  it('gives a bearer’s save to the line standing for its VS Data model, whatever the line is named', () =>
+    expect(
+      unitLines(
+        {
+          ...shelfWith('Team', undefined, { [`ability:${halo}`]: bearerSave(4) }),
+          vsProfiles: {
+            units: { team: 'host.team' },
+            lines: {
+              'host.team': {
+                models: [],
+                unit: [{ id: 'host.team.shasui', name: 'Shas’ui', values: { wounds: '4' }, saves: [] }],
+                weapons: [],
+              },
+            },
+          },
+        },
+        0,
+      ),
+    ).toEqual([
+      {
+        name: 'Team',
         values: [
           { name: 'W', value: '4' },
           { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Iron Halo'] },

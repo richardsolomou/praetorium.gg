@@ -952,13 +952,14 @@ test('a player can enter through the roster library and browse the product', asy
     .getByRole('button', { name: /^Lokhust Destroyers/ })
     .first()
     .click()
+  // VS Data credits the Detachment rule that makes the change, Cold Fervour, rather than the Detachment.
   const modifiedStrength = page.getByRole('button', {
-    name: 'S 7, modified from 5 by Cursed Legion',
+    name: 'S 7, modified from 5 by Cold Fervour',
   })
   await expect(modifiedStrength).toBeVisible()
   await modifiedStrength.hover()
   await expect(page.getByRole('tooltip')).toContainText('5 → 7')
-  await expect(page.getByRole('tooltip')).toContainText('Cursed Legion')
+  await expect(page.getByRole('tooltip')).toContainText('Cold Fervour')
   await screenshot(page, 'contextual-datasheet-modifier.png', { fullPage: true })
   await add(page, 'Skorpekh Lord')
   await add(page, 'Immortals')
@@ -966,7 +967,7 @@ test('a player can enter through the roster library and browse the product', asy
   const immortalsWeapons = page.locator('aside[aria-label="Loadout"]')
   const gauss = immortalsWeapons.getByRole('listitem', { name: 'Gauss blaster', exact: true })
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /modified from 5 by Cursed Legion/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
   await screenshot(page, 'cursed-immortals-base-strength.png', { fullPage: true })
   // An unnamed list goes by the name its placeholder shows.
   const listName = page.getByLabel('List name')
