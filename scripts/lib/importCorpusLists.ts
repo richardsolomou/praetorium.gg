@@ -4,6 +4,7 @@ import { liveCatalogueRevision } from '../../src/server/liveCatalogue'
 import { loadCatalogueHistory } from '../../src/server/catalogueHistory'
 import { removedNamesOf } from '../../src/shared/importMismatch'
 import { loadCatalogueTranslations } from '../../src/server/catalogueTranslations'
+import type { ImportFallback } from '../../src/shared/importedVsPicks'
 import { importRosterFile } from '../../src/shared/rosterFiles'
 import { importVsMaps } from '../../src/server/importVsMaps'
 import { loadSnapshot } from './catalogueSnapshotLoad'
@@ -55,11 +56,19 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
   const { catalogue, rules } = loadSnapshot(catalogueDirectory)
   const translations = loadCatalogueTranslations(catalogueDirectory)
   const removed = removedNamesOf(loadCatalogueHistory(catalogueDirectory) ?? [])
-  const lists = files.map(({ listing, file }) => ({
-    listing,
-    /** The data version the official app prints in its export's footer, which tells a list built on older data from an importer bug; other builders print their own. */
-    dataVersion: Number(file.match(/^Exported with App Version: v[\d.]+ \(\d+\), Data Version: v(\d+)/m)?.[1]) || null,
-    imported: importRosterFile({ file }, catalogue, undefined, rules, translations, removed, importVsMaps()),
-  }))
+  const lists = files.map(({ listing, file }) => {
+    // Why each unit that stays a catalogue pick does, as the importer reads it (`ImportFallback`).
+    const fallbacks: { entryId: string; fallback: ImportFallback }[] = []
+    const imported = importRosterFile({ file }, catalogue, undefined, rules, translations, removed, importVsMaps(), (entryId, fallback) =>
+      fallbacks.push({ entryId, fallback }),
+    )
+    return {
+      listing,
+      /** The data version the official app prints in its export's footer, which tells a list built on older data from an importer bug; other builders print their own. */
+      dataVersion: Number(file.match(/^Exported with App Version: v[\d.]+ \(\d+\), Data Version: v(\d+)/m)?.[1]) || null,
+      imported,
+      fallbacks,
+    }
+  })
   return { catalogue, rules, lists }
 }

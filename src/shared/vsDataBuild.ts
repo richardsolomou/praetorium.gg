@@ -4,7 +4,15 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { carried, countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withKeywordChanges } from '../core/vsDataRoster'
+import {
+  carried,
+  countedKeywordsOf,
+  keywordsOf,
+  priceVsRoster,
+  type VsRoster,
+  vsHeldAbilities,
+  withKeywordChanges,
+} from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
@@ -52,7 +60,10 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
   const enhanced = enhancement ? [definitions.get('enhancement', enhancement)?.name ?? enhancement] : []
   const claims = [...vsHeldAbilities(definitions, vs.unit)].flatMap((ability) => {
     const claim = vsRecordFactsOf(version, `ability:${ability}`)?.attachment
-    return claim ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim }] : []
+    // The selected Enhancement's rule is the one whose added hosts the unit joins (`attachmentOf`).
+    return claim
+      ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim, ...(ability === vs.unit.enhancement ? { enhancement: true as const } : {}) }]
+      : []
   })
   // The wargear it carries once its options apply, by the names its catalogue selections give it.
   const carrying = [...carried(definitions, vs.unit).entries()].flatMap(([id, count]) =>
@@ -263,6 +274,33 @@ export function vsPickKeywordsFor(
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
     return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+  }
+}
+
+/**
+ * What each VS pick in a list is shelved by: the release that built it, its unit there, and its own keywords in the
+ * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there.
+ */
+export function vsPickShelfReadFor(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
+  const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
+  return (position) => {
+    const built = units[position]?.vs
+    if (!built) return null
+    const version = built.rulesVersion ?? ''
+    if (!rosters.has(version)) {
+      const release = (built.rulesVersion && savedVersionOf(loaded, built.rulesVersion)) || loaded
+      const definitions = vsDefinitionsOf(release)
+      // A pick read in another release is a roster of that release's picks alone, as `vsPickPrices` prices it.
+      const own = units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
+      rosters.set(version, definitions ? { definitions, roster: vsRosterOf(release, definitions, list, own).roster } : null)
+    }
+    const read = rosters.get(version)
+    if (!read?.definitions.get('unit', built.unit.unit)) return null
+    return { definitions: read.definitions, unit: built.unit.unit, keywords: keywordsOf(read.definitions, read.roster, built.unit) }
   }
 }
 

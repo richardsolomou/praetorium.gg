@@ -21,6 +21,8 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
 import { calculateRosterPrice } from '../shared/pricing'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 const faction: CatalogueFile = {
@@ -3458,6 +3460,102 @@ Created with WarOrgan ()`,
   )
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, undefined])
   expect([imported.format, imported.source]).toEqual(['warorgan', 'roster-file'])
+})
+
+it("doesn't count a group's unit as joining another of its own datasheet when it infers the group's bodyguard", () => {
+  // A Daemonic Herald leads INFANTRY DAEMON units, which it is itself. Counted as able to join each other, its two copies
+  // would loop and leave the whole group unattached; as VS Data reads it, a unit never joins its own datasheet, so the
+  // group's one bodyguard is the Riders the Rider Lord leads, and legality then judges the Heralds.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const entries: Record<string, [string, string]> = {
+    riders: ['test.riders', 'Riders'],
+    'rider-lord': ['test.rider-lord', 'Rider Lord'],
+    herald: ['test.herald', 'Daemonic Herald'],
+  }
+  const keywords: Record<string, string[]> = {
+    riders: ['MOUNTED', 'DAEMON'],
+    'rider-lord': ['MOUNTED', 'CHARACTER', 'DAEMON'],
+    herald: ['INFANTRY', 'CHARACTER', 'DAEMON'],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { test: record('Daemons', {}) },
+        unit: Object.fromEntries(
+          Object.entries(entries).map(([key, [id, name]]) => [id, record(name, { faction: 'test', keywords: keywords[key], sizes: [1] })]),
+        ),
+        model: Object.fromEntries(
+          Object.values(entries).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+        ),
+        attachment: {
+          'test.rider-lord': { name: 'Rider Lord', data: { unit: 'test.rider-lord', leads: ['test.riders'] } },
+          'test.herald': {
+            name: 'Daemonic Herald',
+            data: { unit: 'test.herald', conditional: [{ role: 'leads', keywords: ['INFANTRY', 'DAEMON'] }] },
+          },
+        },
+      },
+    },
+    {
+      books: { daemons: 'test' },
+      detachments: {},
+      units: Object.fromEntries(Object.entries(entries).map(([key, [id]]) => [key, id])),
+      enhancements: {},
+    },
+    null,
+    (id) => entries[id]?.[1],
+  )
+  const daemons: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'daemons',
+            name: 'Chaos - Chaos Daemons',
+            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name: name, type: 'unit' as const })),
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'daemons', name: 'Chaos - Chaos Daemons', references: [] }],
+    detachments: new Map(),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  }
+  const imported = importRosterFile(
+    {
+      file: `Daemons [0 points]
+Chaos Daemons
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Daemonic Incursion (1/3 Detachment Points)
+
+Attached Unit
+
+  Riders (0 points)
+    • 3 Riders
+
+  Rider Lord (0 points)
+    • Warlord
+
+  Daemonic Herald (0 points)
+    • 1 Daemonic Herald
+
+  Daemonic Herald (0 points)
+    • 1 Daemonic Herald
+
+Created with WarOrgan ()`,
+    },
+    daemons,
+  )
+  expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, 0, 0])
 })
 
 describe('a Warlord a list leaves unnamed', () => {
