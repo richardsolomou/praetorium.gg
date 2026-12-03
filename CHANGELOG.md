@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.20 (2026-12-03)
+
+### Patch Changes
+
+- 6a37a03: [rosters] When an imported list groups units without saying which one is the bodyguard, a Crucible Daemonic Herald or Daemonic Charioteer is no longer counted as able to join another of the same unit.
+- 6a37a03: [rosters] When an imported list groups a Ministorum Priest, Watch Master or Watch Captain Artemis with units without saying which one it joins, it now joins the squad it can lead.
+
 ## 0.291.19 (2026-12-03)
 
 ### Patch Changes
