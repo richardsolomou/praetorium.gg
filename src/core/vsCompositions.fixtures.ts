@@ -13,9 +13,12 @@ export const grenadierSquad = {
   sergeant: 'astra-militarum.death-korps-grenadier-squad.grenadier-sergeant',
   grenadiers: 'astra-militarum.death-korps-grenadier-squad.grenadiers',
   team: 'astra-militarum.death-korps-grenadier-squad.heavy-weapons-team',
+  specials: 'astra-militarum.death-korps-grenadier-squad.grenadiers-hot-shot-lasgun',
+  plasmaGun: 'astra-militarum.death-korps-grenadier-squad.plasma-gun',
+  meltagun: 'astra-militarum.death-korps-grenadier-squad.meltagun',
 } as const
 
-const { unit, sergeant, grenadiers, team } = grenadierSquad
+const { unit, sergeant, grenadiers, team, specials, plasmaGun, meltagun } = grenadierSquad
 const wargear = (name: string) => `${unit}.${name}`
 
 export const grenadierRecords: VsDataConstruction['definitions'] = {
@@ -36,7 +39,20 @@ export const grenadierRecords: VsDataConstruction['definitions'] = {
     [grenadiers]: record('Grenadiers', { unit, min: 7, max: 9, wargear: { [wargear('hot-shot-lasgun')]: 1 } }),
     [team]: record('Heavy Weapons Team', { unit, min: 0, max: 1, wargear: { [wargear('heavy-flamer')]: 1 } }),
   },
+  'roster-option': {
+    [specials]: record('Grenadiers Hot-shot lasgun', {
+      unit,
+      carrier: grenadiers,
+      per: 'carrier',
+      choose: { min: 0, max: 1 },
+      replaces: { [wargear('hot-shot-lasgun')]: 1 },
+      choices: [meltagun, plasmaGun],
+      caps: [{ choices: [meltagun, plasmaGun], max: 2 }],
+    }),
+  },
   wargear: {
+    [meltagun]: record('Meltagun'),
+    [plasmaGun]: record('Plasma gun'),
     [wargear('sergeants-pistol')]: record('Sergeant’s pistol'),
     [wargear('hot-shot-lasgun')]: record('Hot-shot lasgun'),
     [wargear('heavy-flamer')]: record('Heavy flamer'),

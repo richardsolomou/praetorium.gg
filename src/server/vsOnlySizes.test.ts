@@ -33,11 +33,11 @@ describe('a VS pick whose compositions decide how it fields its models', () => {
     expect(fielded(vsResized(definitions, grown, 9))).toEqual(nine)
   })
 
-  it('takes, of two compositions as near, one its models’ own bounds allow', () => {
-    // Two leaders and two followers are as far from one and three as from three and one, but no fewer than two lead.
-    const pack = 'space-wolves.test-pack'
-    const [leader, follower] = [`${pack}.leader`, `${pack}.follower`]
-    const read = vsDefinitionsOf(
+  /** A pack of four: one leader and three followers, or three and one, though no fewer than two lead. */
+  const pack = 'space-wolves.test-pack'
+  const [leader, follower] = [`${pack}.leader`, `${pack}.follower`]
+  const packRead = (defaultModels: Record<string, number>) =>
+    vsDefinitionsOf(
       vsOnlyLoaded({
         definitions: {
           faction: { 'space-wolves': record('Space Wolves') },
@@ -46,7 +46,7 @@ describe('a VS pick whose compositions decide how it fields its models', () => {
               faction: 'space-wolves',
               keywords: ['INFANTRY'],
               sizes: [4],
-              defaultModels: { [follower]: 2 },
+              defaultModels,
               compositions: [
                 { [leader]: { min: 1, max: 1 }, [follower]: { min: 3, max: 3 } },
                 { [leader]: { min: 3, max: 3 }, [follower]: { min: 1, max: 1 } },
@@ -60,6 +60,16 @@ describe('a VS pick whose compositions decide how it fields its models', () => {
         },
       }),
     )!
-    expect(fielded(vsFirstPick(read, pack), read)).toEqual({ size: 4, models: { [leader]: 3, [follower]: 1 }, problems: [] })
+  const legal = { size: 4, models: { [leader]: 3, [follower]: 1 }, problems: [] }
+
+  it('takes, of two compositions as near, one its models’ own bounds allow', () => {
+    // Two leaders and two followers are as far from one and three as from three and one.
+    const read = packRead({ [follower]: 2 })
+    expect(fielded(vsFirstPick(read, pack), read)).toEqual(legal)
+  })
+
+  it('moves counts a composition holds but its models’ own bounds rule out', () => {
+    const read = packRead({ [leader]: 1, [follower]: 3 })
+    expect(fielded(vsFirstPick(read, pack), read)).toEqual(legal)
   })
 })

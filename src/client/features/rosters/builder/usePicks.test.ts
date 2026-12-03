@@ -733,7 +733,7 @@ describe('a VS Data pick', () => {
 })
 
 describe('a VS Data pick its compositions size', () => {
-  const { unit: id, sergeant, grenadiers, team } = grenadierSquad
+  const { unit: id, sergeant, grenadiers, team, specials, plasmaGun } = grenadierSquad
   const grenadierDefinitions = vsDataDefinitions({
     release: 'test',
     rulesVersion: { edition: '11th', update: 'test' },
@@ -762,6 +762,22 @@ describe('a VS Data pick its compositions size', () => {
     const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
     edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
     expect(picks()[0]).toEqual(served)
+  })
+
+  it('refuses a models press none of its compositions fields even where it trims wargear past its cap', () => {
+    // Three plasma guns where two are allowed, as a list saved through the API may hold: the press would trade that problem
+    // for the composition's, leaving as many problems as before.
+    const overCap = {
+      ...served,
+      translatedVs: {
+        ...nine,
+        options: { [specials]: { [plasmaGun]: 3 } },
+        carrierGuessed: { item: plasmaGun, kind: grenadiers },
+      },
+    }
+    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]).toEqual(overCap)
   })
 
   it('resizes into the composition the new size fields', () => {
