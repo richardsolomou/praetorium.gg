@@ -35,7 +35,7 @@ import { readRevisions } from './catalogueSources'
 import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
-import type { VsDetachmentRecord } from '../shared/detachmentRecords'
+import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
 export const CANONICAL_CATALOGUE_COMPILER_VERSION = 60 as const
@@ -257,8 +257,57 @@ const canonicalCatalogueSchema = z.object({
 })
 
 type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
-/** Red-first stub: replaced by the implementation. */
-export const withVsDetachmentRecord = <T extends DetachmentLists>(detail: T, _record: VsDetachmentRecord | null): T => detail
+/** A rule's name as matched across sources: its apostrophes, spacing and case, and an "(Upgrade)" or "(Aura)" mark, aside. */
+const nameKey = (name: string) =>
+  name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\s*\((?:upgrade|aura)\)\s*$/, '')
+    .replaceAll(/[’']/g, "'")
+    .replaceAll(/[^a-z0-9']+/g, ' ')
+    .trim()
+
+/**
+ * A Detachment's rules, Enhancements and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has, and their ids
+ * and names, with each card's text, points and type where a card prints it. A card the record does not list stays, so
+ * nothing an agent read before goes until VS Data's record says so; the upgrades VS Data lists among its Enhancements stay
+ * the cards' upgrades.
+ */
+export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
+  if (!record) return detail
+  const claimed = new Set<object>()
+  const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
+    const card = cards.find((candidate) =>
+      claimed.has(candidate) ? false : candidate.vsDataId ? candidate.vsDataId === ref.id : nameKey(candidate.name) === nameKey(ref.name),
+    )
+    if (card) claimed.add(card)
+    return card
+  }
+  const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
+  const rules = record.rules.map((ref) => {
+    const card = claim(detail.rules, ref)
+    return card ? { ...card, name: ref.name, vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+  })
+  const upgrade = (ref: { id: string; name: string }) => Boolean(claim(detail.upgrades, ref))
+  const enhancements = record.enhancements.flatMap((ref) => {
+    if (upgrade(ref)) return []
+    const card = claim(detail.enhancements, ref)
+    return [card ? { ...card, name: ref.name, vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id }]
+  })
+  const stratagems = record.stratagems.map((ref) => {
+    const card = detail.stratagems.find((candidate) => candidate.id === ref.id)
+    if (card) claimed.add(card)
+    return card
+      ? { ...card, name: ref.name }
+      : { id: ref.id, name: ref.name, cp: ref.cp ?? null, type: null, phases: ref.phases ?? [], turn: ref.turn ?? null, description: null }
+  })
+  return {
+    ...detail,
+    rules: [...rules, ...unclaimed(detail.rules)],
+    enhancements: [...enhancements, ...unclaimed(detail.enhancements)].toSorted((left, right) => left.name.localeCompare(right.name)),
+    stratagems: [...stratagems, ...unclaimed(detail.stratagems)],
+  }
+}
 
 export function compileCanonicalDetachments(
   loaded: LoadedCatalogue,
@@ -270,8 +319,10 @@ export function compileCanonicalDetachments(
     .factions.flatMap((faction) =>
       faction.detachments.flatMap((detachment) => {
         if (!faction.referenceDetachmentIds.includes(detachment.id)) return []
-        const detail = detachmentReference(loaded, rules, faction.id, detachment.slug)
-        if (!detail) return []
+        const reference = detachmentReference(loaded, rules, faction.id, detachment.slug)
+        if (!reference) return []
+        // Agents read which rules, Enhancements and Stratagems the Detachment has from VS Data's record, by id.
+        const detail = withVsDetachmentRecord(reference, vsDetachmentRecord(loaded, rules, detachment.id))
         return [
           {
             ...detail,
