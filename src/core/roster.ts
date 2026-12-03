@@ -71,6 +71,11 @@ export type VsPick = {
   enhancement?: string
   allegiance?: string
   warlord?: string
+  /**
+   * The wargear (`item`) a translation placed on a kind of model (`kind`) where the saved pick named no carrier, for the
+   * player to check; editing the unit drops it.
+   */
+  carrierGuessed?: { item: string; kind: string }
 }
 
 type BuildContext = ChoiceOptions & {
