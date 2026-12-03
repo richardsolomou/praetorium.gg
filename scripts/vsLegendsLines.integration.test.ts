@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { combatKeyword } from '../src/core/combatKeywords'
+import { splitWeaponKeywords } from '../src/core/ruleReference'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
@@ -45,10 +47,38 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends 
     ]).toEqual([wounds, wounds])
   })
 
-  it('prints a dash where VS Data states no Move or Objective Control', () => {
-    // Hell Blade: entry 4e6e-8389-352e-65e3, whose line VS Data prints with neither.
+  // VS Data states a Hell Blade's Move and Objective Control as none, which the readers would take as 0", so the line
+  // stays the catalogue's until a reader can take a dash.
+  it('keeps the catalogue’s line where VS Data’s gives a value the readers can’t take', () => {
     const sheet = datasheetIn(loaded, bookOf('4e6e-8389-352e-65e3'), '4e6e-8389-352e-65e3')
-    expect([valueOf(sheet?.profiles, 'Hell Blade', 'M'), valueOf(sheet?.profiles, 'Hell Blade', 'OC')]).toEqual(['-', '-'])
+    const numbers = ['M', 'OC'].map((characteristic) =>
+      Number.isFinite(Number.parseInt(valueOf(sheet?.profiles, 'Hell Blade', characteristic) ?? '', 10)),
+    )
+    expect(numbers).toEqual([true, true])
+  })
+
+  it('reads no line of a current unit its Legends namesake shares a name with', () => {
+    // Captain on Bike [Legends]: entry 3497-256c-f286-a424, which VS Data holds no Legends unit for; the current Captain
+    // on Bike is another datasheet.
+    const sheet = datasheetIn(loaded, bookOf('3497-256c-f286-a424'), '3497-256c-f286-a424')
+    const toughness = sheet?.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'T')?.value
+    expect(toughness).toBeDefined()
+    expect(toughness).not.toBe(String(lineOf('space-marines.captain-on-bike').toughness))
+  })
+
+  it('keeps a weapon the simulator can read', () => {
+    // Indomitor Kill Team: entry 004b-58d3-10ef-f969, whose Assault bolters VS Data spells an ability of in a way the
+    // combat parser refuses.
+    const entryId = '004b-58d3-10ef-f969'
+    const catalogueId = bookOf(entryId)
+    const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
+    const combatant = rosterCombatant(loaded, rules, { ...list, picks: [{ entryId }], pickIndex: 0 }, undefined, {
+      attachmentChoices: false,
+    })
+    const bolters = combatant?.selected.profiles.find((profile) => profile.name === 'Assault bolters')
+    const keywords = splitWeaponKeywords(bolters?.values.find((value) => value.name === 'Keywords')?.value)
+    expect(keywords.length).toBeGreaterThan(0)
+    expect(keywords.filter((keyword) => combatKeyword(keyword) === null)).toEqual([])
   })
 
   // VS Data prints the Indomitor Kill Team as one line, its jump packs a wargear ability; the catalogue's jump-pack line,
