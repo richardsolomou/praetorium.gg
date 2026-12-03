@@ -70,17 +70,24 @@ export function vsProfilesIn(
  * `directory` and the frozen ID and name maps alone, building no catalogue; null where the snapshot has none.
  */
 export function vsCurrentIn(directory: string): VsCurrent | null {
-  const rulesVersion = baseRulesVersionIn(directory)
+  const rulesVersion = releasedBaseIn(directory)
   const roster = rulesVersion ? vsRosterDefinitionsIn(directory, frozenNameIn(rulesVersion)) : null
   return roster && rulesVersion ? vsCurrentOf(roster, rulesVersion) : null
 }
 
 /**
- * Whether a rules version the loader reads is the current one, the snapshot's base: a load naming no rules version, or
- * one naming the base, as a list's book ID prefixed with it does.
+ * Whether a rules version the loader reads is the current one, the snapshot's released base: a load naming no rules
+ * version, or one naming the base, as a list's book ID prefixed with it does. A base still in preview is no current one.
  */
 export function isCurrentRulesVersion(snapshotDirectory: string, edition?: { id: string }): boolean {
-  return !edition || edition.id === baseRulesVersionIn(snapshotDirectory)
+  const base = releasedBaseIn(snapshotDirectory)
+  return base !== undefined && (!edition || edition.id === base)
+}
+
+/** The ID of the snapshot's base rules version where it is released; undefined while it is in preview, or has none. */
+const releasedBaseIn = (directory: string) => {
+  const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
+  return base?.edition.status === 'released' ? base.edition.id : undefined
 }
 
 /** A BSData entry's name in a rules version, or undefined where it names none. */

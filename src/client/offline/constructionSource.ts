@@ -78,9 +78,14 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
 }
 
 /** A download published before each release named its rules version reads as the version it was built for. */
-/** Whether a download is the base rules version's: one naming no rules version, or naming the one the download marks as base. */
-const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData | undefined) =>
-  !saved.edition || Boolean(data?.editions?.some((entry) => 'base' in entry && entry.edition?.id === saved.edition!.id))
+/**
+ * Whether a download is the released base rules version's: one naming no rules version, or naming the one the download
+ * marks as base, where that base is released. A base still in preview, or a download that marks none, is no current one.
+ */
+const isBase = (saved: OfflineConstructionSource, data: OfflineConstructionData | undefined) => {
+  const base = data?.editions?.find((entry) => 'base' in entry)?.edition
+  return base?.status === 'released' && (!saved.edition || saved.edition.id === base.id)
+}
 
 const withRulesVersion = (vsRoster: NonNullable<LoadedCatalogue['vsRoster']>, rulesVersion: string | undefined) =>
   vsRoster.rulesVersion || !rulesVersion ? vsRoster : { ...vsRoster, rulesVersion }
