@@ -1,5 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
+import { hasTextTokens } from './sourceText'
 import { plainQuotes } from './text'
 import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
@@ -235,6 +236,37 @@ export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scop
  * unit's ability or a condition), and those the simulator recognises but cannot model.
  */
 export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
+
+/**
+ * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
+ * the profile, and it offers no choice to apply.
+ */
+export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly CombatRuleEffect['role'][]) =>
+  !rule.included &&
+  !rule.appliedDefences?.length &&
+  !combatRuleChoices(rule).length &&
+  (ruleRoles(rule).some((role) => roles.includes(role)) ||
+    // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
+    (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
+
+/**
+ * The record of `rules` measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
+ * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
+ * active with nothing chosen, or where its profile already counts it.
+ */
+export function combatRuleRecord(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
+  const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
+  const active = new Set(activeCombatRules(rules, choices).map((rule) => rule.name))
+  for (const rule of rules) {
+    if (rule.included || rule.appliedDefences?.length || active.has(rule.name)) record.applied.add(rule.name)
+    else if (combatRuleChoices(rule).length) record.off.add(`${rule.name} (${offBecause(rule)})`)
+    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) record.unsupported.add(rule.name)
+  }
+  return { applied: [...record.applied], off: [...record.off], unsupported: [...record.unsupported] }
+}
+
+const offBecause = (rule: CombatRule) =>
+  rule.scope === 'stratagem' ? 'stratagem' : rule.scope === 'nearby' ? `from ${rule.source}` : 'conditional'
 
 /** Each rule once by source, with the player's choice by rule id or its default, as the matchup applies it. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {

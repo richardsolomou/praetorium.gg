@@ -452,7 +452,7 @@ export function rosterGrades(
   limit: number,
   catalogueName: string,
   tournament: TournamentComparison | null = null,
-  _entries: readonly { entry: number; name: string }[] = [],
+  entries: readonly { entry: number; name: string }[] = [],
 ): RosterGrades {
   const size = calibratedSize(limit)
   const { peers, label: peerLabel } = peerGroup(size, catalogueName)
@@ -526,7 +526,8 @@ export function rosterGrades(
       'Normal moves help reach objectives without charging. Conditional moves are listed, not scored or assumed to happen. Terrain, transports and later repositioning are not measured.',
       {
         units: units.map(
-          (unit) => `${unit.name}: ${unit.move}″ normal move${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
+          (unit) =>
+            `${unit.name}: ${unit.move}″ normal move${moveSource(unit)}${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
         ),
       },
     ),
@@ -581,12 +582,27 @@ export function rosterGrades(
       models: unit.models,
       jobs: jobsOf(unit, limit),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
+      ...(unit.rules ? { rules: unit.rules } : {}),
+      ...(unit.entries ? { entries: unit.entries } : {}),
+      ...(unit.wargearLeftOut?.length ? { wargearLeftOut: unit.wargearLeftOut } : {}),
     })),
     comparedWith: peerLabel,
     calibration: { lists: size === 2000 ? 'tournament' : 'drawn', since: CALIBRATED.since, until: CALIBRATED.until },
     tournament,
+    ...notGradedIn(units, entries),
   }
 }
+
+/** The entries of `priced` that no unit's entries cover, when the units say which entries they grade. */
+function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: number; name: string }[]) {
+  const graded = new Set(units.flatMap((unit) => (unit.entries ?? []).map(({ entry }) => entry)))
+  const notGraded = priced.filter(({ entry }) => !graded.has(entry)).map(({ entry, name }) => ({ entry, name }))
+  return notGraded.length ? { notGraded } : {}
+}
+
+/** Where a unit's Move comes from, when a rule changes the slowest model's printed Move. */
+const moveSource = ({ moveFrom }: GradedUnit) =>
+  moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
 /** The rows that credit a unit by name: holding, screening and each target it takes half of alone, and carrying units for a transport. */
 function jobsOf(unit: GradedUnit, limit: number) {

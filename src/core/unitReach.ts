@@ -19,6 +19,20 @@ export const unitMove = (unit: ReachMember) =>
     }),
   )
 
+/** Where the slowest model's Move comes from, or null when no model prints one. */
+export function unitMoveFrom(unit: ReachMember): MoveSource | null {
+  let slowest: { inches: number; source: MoveSource } | null = null
+  for (const member of members(unit))
+    for (const profile of datasheetProfilesByKind(member.sheet).unit) {
+      const value = profile.values.find((candidate) => candidate.kind === 'movement')
+      const inches = Number.parseInt(value?.value ?? '', 10)
+      if (!value || !Number.isFinite(inches) || (slowest && slowest.inches <= inches)) continue
+      const base = Number.parseInt(value.baseValue ?? value.value, 10)
+      slowest = { inches, source: { model: profile.name, base: Number.isFinite(base) ? base : inches, modifiers: value.modifiers ?? [] } }
+    }
+  return slowest?.source ?? null
+}
+
 /** The longest range any ranged weapon in the unit or its attachments prints; null when none prints a number. */
 export function unitRange(unit: ReachMember): number | null {
   const ranges = members(unit).flatMap((member) =>
