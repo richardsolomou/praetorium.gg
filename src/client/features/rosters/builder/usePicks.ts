@@ -616,7 +616,12 @@ export function pickEditor(
       }),
 
     /** The player confirming the model a translation put an item on. */
-    keepCarrier: (index: number) => editAt(index, (pick) => pick),
+    keepCarrier: (index: number) =>
+      editAt(index, (pick) => {
+        if (!pick.vs?.carrierGuessed) return pick
+        const { carrierGuessed: _kept, ...vs } = pick.vs
+        return { ...pick, vs }
+      }),
 
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */
     resetUnavailable: (unavailable: readonly UnavailableSelection[]) =>

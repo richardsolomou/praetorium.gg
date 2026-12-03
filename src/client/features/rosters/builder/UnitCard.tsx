@@ -100,6 +100,7 @@ export function UnitCard({
   warlord,
   nickname,
   note,
+  check,
   alliedFaction,
   selected,
   onSelect,
@@ -240,6 +241,13 @@ export function UnitCard({
           ) : null}
         </span>
       </div>
+
+      {check ? (
+        <div className={`${ROW} pointer-events-none items-start gap-2`} data-unit-check>
+          <span className="eyebrow shrink-0 text-discarded">Check</span>
+          <span className="min-w-0 flex-1 text-xs break-words">{check}</span>
+        </div>
+      ) : null}
 
       {note ? (
         <div className={`${ROW} ph-no-capture pointer-events-none items-start gap-2`} data-unit-note>

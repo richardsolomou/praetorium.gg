@@ -90,6 +90,7 @@ function Member({ member, selected, onSelect }: { member: ListMember; selected: 
         <span className={selected ? 'text-parchment' : undefined}>{label}</span>
       )}
       {member.specials.length ? <span className="text-xs text-achieved"> ({member.specials.join(', ')})</span> : null}
+      {member.check ? <span className="text-xs text-discarded"> · check who carries the {member.check}</span> : null}
     </>
   )
 }
