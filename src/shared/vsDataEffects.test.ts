@@ -190,6 +190,15 @@ it('refuses a role VS Data does not name, or one without units', () => {
   ]).toEqual([undefined, undefined])
 })
 
+it('refuses a role beside a replacing or bearer-limited list, which attachment legality cannot place yet', () => {
+  const read = (attachment: Record<string, unknown>) => textFactsOfVsData({ attachment }).attachment
+  expect([
+    read({ units: ['DESTROYERS'], role: 'supports', replaces: true }),
+    read({ units: ['DESTROYERS'], role: 'supports', bearerKeywords: ['INFANTRY'] }),
+    read({ units: ['DESTROYERS'], role: 'supports' })?.names,
+  ]).toEqual([undefined, undefined, ['DESTROYERS']])
+})
+
 it('reads an Order allowance that holds only while leading', () => {
   const facts = textFactsOfVsData({ options: { allowances: [{ options: 'Orders', limit: 2, whileLeading: true }] } })
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])
