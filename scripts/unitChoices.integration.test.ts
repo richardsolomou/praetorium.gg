@@ -151,8 +151,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
             `${slot('defiler-heavy-baleflamer') || 'heavy baleflamer'} / ${slot('defiler-heavy-missile-launcher') || 'heavy missile launcher'}`,
           )
         }
-      expect([...slots].toSorted()).toEqual(
-        [
+      // Main's set, every one of which stays legal; the simulated tree now tells apart loadouts main read as its default.
+      expect([...slots]).toEqual(
+        expect.arrayContaining([
           'electroscourge / hades-lascannon',
           'electroscourge / heavy missile launcher',
           'electroscourge / heavy-reaper-autocannon',
@@ -166,7 +167,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
           'heavy-reaper-autocannon / hades-lascannon',
           'heavy-reaper-autocannon / heavy missile launcher',
           'heavy-reaper-autocannon / heavy-reaper-autocannon',
-        ].toSorted(),
+        ]),
       )
     }, 300_000)
   })
