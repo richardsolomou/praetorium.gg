@@ -1,6 +1,6 @@
 import type { Attachment } from '../core/attach'
 import { nameOf } from '../core/catalogue'
-import { cachedIn, uniqueBy } from '../core/collections'
+import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { type PrintedTransport, vsTransport } from '../core/transport'
 import { listsEveryHost } from './vsAttachmentView'
@@ -9,6 +9,7 @@ import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 const ROLE = { leads: 'leader', supports: 'support' } as const
 
 const namesCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, readonly string[]>>>()
+const everyNameCache = new WeakMap<LoadedCatalogue, ReadonlyMap<string, readonly string[]>>()
 
 /** Each VS Data unit's datasheet names in one book, as the book's own keys name its datasheets (`vs.saved.unit`). */
 const bookNamesOf = (loaded: LoadedCatalogue, catalogueId: string) =>
@@ -23,8 +24,22 @@ const bookNamesOf = (loaded: LoadedCatalogue, catalogueId: string) =>
   })
 
 /**
+ * Each VS Data unit's datasheet names in every book, as the served attachment index names a host: by the catalogue's
+ * datasheets keyed without a book, Legends and Crucible marks included.
+ */
+const everyNameOf = (loaded: LoadedCatalogue) =>
+  remember(everyNameCache, loaded, () => {
+    const names = new Map<string, string[]>()
+    for (const [key, unit] of Object.entries(loaded.vsRoster?.units ?? {})) {
+      const definition = !key.includes('/') && unit ? loaded.index.definitions.get(key) : undefined
+      if (definition) names.set(unit!, [...(names.get(unit!) ?? []), nameOf(definition, loaded.index.definitions)])
+    }
+    return names
+  })
+
+/**
  * Who a datasheet joins in the current rules version, read from its VS Data unit as its book names it, with each host
- * named as the book's datasheets of that unit are, or failing that as VS Data names it. Undefined where the catalogue's
+ * named as the datasheets of that unit are (`named`). Undefined where the catalogue's
  * reading stands: no current rules version, no VS Data unit or record, a record that doesn't say who the unit joins
  * (`listsEveryHost`), and, for now, a unit that joins others as part of them or takes another role in some armies.
  */
@@ -35,7 +50,12 @@ export function vsDatasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: st
   if (!vs || !read || !listsEveryHost(read) || read.joins || !read.role) return undefined
   if (read.conditional.some((entry) => entry.role !== read.role)) return undefined
   const names = bookNamesOf(loaded, catalogueId)
-  const named = (host: string) => names.get(host) ?? [vs.definitions.get('unit', host)?.name ?? host]
+  const everyName = everyNameOf(loaded)
+  // A host is named as this book's datasheets of it are, then as every book's are, then as VS Data names it.
+  const named = (host: string) => {
+    const found = [...(names.get(host) ?? []), ...(everyName.get(host) ?? [])]
+    return found.length ? found : [vs.definitions.get('unit', host)?.name ?? host]
+  }
   const hosts = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units)]
   return { kind: ROLE[read.role], targets: uniqueBy(hosts.flatMap(named), normalizedName) }
 }
