@@ -46,7 +46,11 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
       {isError || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} reason={isError ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
+        <FieldedUnit
+          unit={unit}
+          // A frozen army's rules version is gone for good, so its failed read says so rather than inviting a retry.
+          reason={isError && !army.roster?.frozenRules ? 'failed' : vsOnly ? 'vs-only' : 'retired'}
+        />
       ) : (
         <div className="min-w-0">
           <Loadout

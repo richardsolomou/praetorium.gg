@@ -59,7 +59,14 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {isError ? <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem> : null}
+            {isError ? (
+              // A frozen army's rules version is gone for good, so no later try can load its datasheets.
+              army.roster?.frozenRules ? (
+                <p className="mb-2 text-xs text-dim">The datasheets for this army's retired rules version are no longer available.</p>
+              ) : (
+                <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
+              )
+            ) : null}
             <table className="w-full border-collapse border-y border-edge text-sm">
               <thead>
                 <tr className="border-b border-edge text-left text-xs text-dim">

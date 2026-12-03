@@ -475,7 +475,10 @@ export function CombatantCard({
           />
         </div>
       ) : null}
-      {failed ? (
+      {failed && combatant.frozenFaction ? (
+        // A battle's army on a retired rules version can't load again, so it gets no retry.
+        <p className="mt-2 text-sm text-dim">Unit data isn't available for battles on a retired rules version.</p>
+      ) : failed ? (
         <Problem className="mt-2">
           Unit data could not load.{' '}
           <Button
