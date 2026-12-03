@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.290.9 (2026-12-03)
+
+### Patch Changes
+
+- 87ffa38: [assistant] An assistant checking a list no longer suggests a second free item a unit can take only once, such as a Legionaries squad's Chaos Icon.
+
 ## 0.290.8 (2026-12-03)
 
 ### Patch Changes

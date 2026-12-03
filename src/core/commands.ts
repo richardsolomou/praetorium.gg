@@ -54,6 +54,7 @@ export const vsPickSchema = z.object({
   enhancement: vsId.optional(),
   allegiance: vsId.optional(),
   warlord: vsId.optional(),
+  carrierGuessed: z.strictObject({ item: vsId, kind: vsId }).optional(),
 })
 // Descriptions are for agents, who build picks from get_unit_options without seeing the builder.
 const grantPickSchema = z.object({
