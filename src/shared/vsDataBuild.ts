@@ -4,7 +4,7 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
-import { countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withKeywordChanges } from '../core/vsDataRoster'
+import { carried, countedKeywordsOf, priceVsRoster, type VsRoster, vsHeldAbilities, withKeywordChanges } from '../core/vsDataRoster'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
@@ -52,9 +52,13 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
   const enhanced = enhancement ? [definitions.get('enhancement', enhancement)?.name ?? enhancement] : []
   const claims = [...vsHeldAbilities(definitions, vs.unit)].flatMap((ability) => {
     const claim = vsRecordFactsOf(version, `ability:${ability}`)?.attachment
-    return claim ? [{ claim }] : []
+    return claim ? [{ ...(claim.kind ? { kind: claim.kind } : {}), claim }] : []
   })
-  return ownByName(definition, loaded.index, [...sworn, ...enhanced], vs.size.models, claims)
+  // The wargear it carries once its options apply, by the names its catalogue selections give it.
+  const carrying = [...carried(definitions, vs.unit).entries()].flatMap(([id, count]) =>
+    count > 0 ? [definitions.get('wargear', id)?.name ?? id] : [],
+  )
+  return ownByName(definition, loaded.index, [...sworn, ...enhanced], vs.size.models, claims, carrying)
 }
 
 /** The VS Data IDs a list of `catalogueId` with `detachmentIds` reads as, the IDs VS Data does not know left out. */
