@@ -87,13 +87,19 @@ export function RosterVariantMenu({
                 if (current) return event.preventDefault()
                 const compare = comparing ? compareFor(variant.id) : undefined
                 if (compare) onOpenOther(variant.id, compare)
-                if (!isOffline()) return
+                // A modified click opens the link as the browser does, wherever it lands.
+                if (!isOffline() || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                 // Offline a list opens only from the copy this device keeps, so one it never saved stays put and says why.
                 event.preventDefault()
-                void localDocument(`roster:${variant.id}`).then((saved) =>
-                  saved
-                    ? navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
-                    : toast.error('Opening this list needs a connection.'),
+                const from = window.location.pathname
+                void localDocument(`roster:${variant.id}`).then(
+                  (saved) => {
+                    // A read that lands after the player moved on leaves them where they went.
+                    if (window.location.pathname !== from) return
+                    if (saved) void navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
+                    else toast.error('Opening this list needs a connection.')
+                  },
+                  () => toast.error("Couldn't open this list. Try again."),
                 )
               }}
               className={cn('items-start', current && 'text-bone')}
