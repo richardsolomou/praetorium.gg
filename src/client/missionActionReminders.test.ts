@@ -31,6 +31,8 @@ describe('mission action reminders', () => {
           ],
         },
         (key) => references.get(key),
+        1,
+        'shooting',
       ),
     ).toEqual([
       expect.objectContaining({ key: 'mission-action:primary:0', ability: 'Primary: Raise the Banner' }),
@@ -41,21 +43,34 @@ describe('mission action reminders', () => {
 
   it('uses a shooting-phase start timing on the player turn', () => {
     expect(
-      missionActionReminders({ primaryCard: { key: 'primary', name: 'Primary' }, secondaries: [] }, (key) => references.get(key))[0]
-        ?.timings,
+      missionActionReminders(
+        { primaryCard: { key: 'primary', name: 'Primary' }, secondaries: [] },
+        (key) => references.get(key),
+        1,
+        'shooting',
+      )[0]?.timings,
     ).toEqual([{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }])
   })
 
   it('does not repeat an action with the same name as its card', () => {
     expect(
-      missionActionReminders({ primaryCard: { key: 'same', name: 'Cleanse' }, secondaries: [] }, (key) => references.get(key))[0]?.ability,
+      missionActionReminders(
+        { primaryCard: { key: 'same', name: 'Cleanse' }, secondaries: [] },
+        (key) => references.get(key),
+        1,
+        'shooting',
+      )[0]?.ability,
     ).toBe('Cleanse')
   })
 
   it('describes the action by its VS Data ID', () => {
     expect(
-      missionActionReminders({ primaryCard: { key: 'primary', name: 'Primary' }, secondaries: [] }, (key) => references.get(key))[0]
-        ?.description,
+      missionActionReminders(
+        { primaryCard: { key: 'primary', name: 'Primary' }, secondaries: [] },
+        (key) => references.get(key),
+        1,
+        'shooting',
+      )[0]?.description,
     ).toBe('raise the banner')
   })
 
@@ -64,7 +79,36 @@ describe('mission action reminders', () => {
       missionActionReminders(
         { primaryCard: { key: 'missing', name: 'Missing' }, secondaries: [{ key: 'active', name: 'Active', status: 'active' }] },
         () => undefined,
+        1,
+        'shooting',
       ),
+    ).toEqual([])
+  })
+
+  it('waits for the round an action can first be started in', () => {
+    const late = new Map([
+      ['late', { actions: [{ ...action('Signal'), starts: { phase: 'shooting' as const, turn: 'own' as const, fromRound: 2 } }] }],
+    ])
+    const due = (round: number) =>
+      missionActionReminders({ primaryCard: { key: 'late', name: 'Late' }, secondaries: [] }, (key) => late.get(key), round, 'shooting')
+    expect([due(1).length, due(2).length]).toEqual([0, 1])
+  })
+
+  it('reminds of an action at the start of the phase its pack starts it in', () => {
+    const command = new Map([['card', { actions: [{ ...action('Dig In'), starts: { phase: 'command' as const, turn: 'own' as const } }] }]])
+    const due = (phase: 'command' | 'shooting') =>
+      missionActionReminders({ primaryCard: { key: 'card', name: 'Card' }, secondaries: [] }, (key) => command.get(key), 1, phase).map(
+        (reminder) => reminder.timings,
+      )
+    expect([due('command'), due('shooting')]).toEqual([[[{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }]], []])
+  })
+
+  it('leaves out an action its pack starts in the opponent’s turn, which the active player cannot start', () => {
+    const theirs = new Map([
+      ['card', { actions: [{ ...action('Intercept'), starts: { phase: 'shooting' as const, turn: 'opponent' as const } }] }],
+    ])
+    expect(
+      missionActionReminders({ primaryCard: { key: 'card', name: 'Card' }, secondaries: [] }, (key) => theirs.get(key), 1, 'shooting'),
     ).toEqual([])
   })
 })

@@ -75,9 +75,10 @@ export function CombatantCard({
   // Exact root catalogue IDs are absent from the faction index, so a roster saved with one reads its own faction.
   const rosterFaction = useQuery({
     ...factionQuery(combatant.faction),
-    enabled: combatant.roster && factions.isSuccess && !indexedFaction,
+    enabled: combatant.roster && factions.isSuccess && !indexedFaction && !combatant.frozenFaction,
   })
-  const selectedFaction = indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
+  // A frozen army is named as its battle played it, ahead of whatever the index now files under its ID.
+  const selectedFaction = combatant.frozenFaction ?? indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
   const battleSizes = useBattleSizes(combatant.faction)
   const factionIcon = (catalogueId: string | undefined) => {
     const faction =

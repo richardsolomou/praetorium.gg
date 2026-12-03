@@ -263,62 +263,101 @@ function armiesOf(definitions: VsDataDefinitions, faction: string) {
   return [faction, ...(parent ? [parent] : [])].flatMap((id) => [id.replaceAll('-', ' '), definitions.get('faction', id)?.name ?? id])
 }
 
+/**
+ * One unit as VS Data prices it: its model count, and each model's where it is read by its models rather than by its
+ * size alone; which copy of its datasheet the roster holds it as; the Enhancements it takes; and how many of each item
+ * it carries, by default, through a bundle or by its own choice.
+ */
+export type VsPricedUnit = {
+  unit: string
+  models: number
+  counts?: ReadonlyMap<string, number>
+  copy: number
+  enhancements: readonly string[]
+  carried: ReadonlyMap<string, number>
+}
+
+/**
+ * What one unit costs in a roster of `roster.faction` with `roster.detachments`, under the rules version's points
+ * snapshots: the calculation every current price runs, a VS pick's in `priceVsRoster` and a catalogue pick's read into
+ * VS Data IDs alike. A size with several cost rows takes the one `costRowFor` gives the roster, and the mix its model
+ * counts are where it has them; read by its size alone, a size priced by its mix of models is left unpriced.
+ */
+export function priceVsUnit(
+  definitions: VsDataDefinitions,
+  roster: Pick<VsRoster, 'faction' | 'detachments'>,
+  priced: VsPricedUnit,
+): { points: number; unpriced: string[] } {
+  const unit = definitions.get('unit', priced.unit)
+  if (!unit) return { points: 0, unpriced: [`unit:${priced.unit} (missing-definition)`] }
+  const missing: string[] = []
+  const price = (ref: PointsRef, label: string) => {
+    const found = pointsAt(definitions.points, ref)
+    if (found.ok) return found.points
+    missing.push(`${label} (${found.reason})`)
+    return 0
+  }
+  const { models: total, counts, copy } = priced
+  const rows = (unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []).filter((row) => row.models === total)
+  const row =
+    rows.length > 1
+      ? costRowFor(rows, {
+          detachments: roster.detachments.map((id) => definitions.get('detachment', id)?.name ?? id),
+          armies: armiesOf(definitions, roster.faction),
+          ...(counts
+            ? {
+                mix: Object.fromEntries(counts),
+                models: definitions
+                  .modelsOf(unit.id)
+                  .map((model) => `${counts.get(model.id) ?? 0} ${model.name}`)
+                  .join(', '),
+              }
+            : {}),
+        })
+      : undefined
+  const unitPoints =
+    rows.length > 1
+      ? typeof row?.points === 'number'
+        ? row.points
+        : (missing.push(`unit:${unit.id} at ${total} (ambiguous-size)`), 0)
+      : price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`)
+  const enhancementPoints = priced.enhancements.reduce((sum, id) => {
+    const enhancement = definitions.get('enhancement', id)
+    if (!enhancement) return sum
+    const faction = definitions.get('detachment', enhancement.data.detachment)?.data.faction ?? ''
+    return (
+      sum +
+      price({ kind: 'enhancement', faction, detachment: enhancement.data.detachment, enhancement: id }, `enhancement:${enhancement.id}`)
+    )
+  }, 0)
+  // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
+  const wargearPoints = [...priced.carried].reduce((sum, [item, n]) => {
+    if (!(n > 0)) return sum
+    const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
+    return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
+  }, 0)
+  return { points: unitPoints + enhancementPoints + wargearPoints, unpriced: missing }
+}
+
 /** The price of every unit and the roster's Detachments under the rules version's points snapshots. */
 export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster): VsRosterPrice {
   const copies = new Map<string, number>()
   const unpriced: string[] = []
   const units = roster.units.map((picked) => {
-    const missing: string[] = []
-    const price = (ref: PointsRef, label: string) => {
-      const found = pointsAt(definitions.points, ref)
-      if (found.ok) return found.points
-      missing.push(`${label} (${found.reason})`)
-      return 0
-    }
     const unit = definitions.get('unit', picked.unit)
     if (!unit) return { points: 0, unpriced: [`unit:${picked.unit} (missing-definition)`] }
     copies.set(unit.id, (copies.get(unit.id) ?? 0) + 1)
-    const copy = copies.get(unit.id)!
-    const total = [...modelCounts(definitions, picked).values()].reduce((sum, n) => sum + n, 0)
     const counts = modelCounts(definitions, picked)
-    const rows = (unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []).filter((row) => row.models === total)
-    const row =
-      rows.length > 1
-        ? costRowFor(rows, {
-            detachments: roster.detachments.map((id) => definitions.get('detachment', id)?.name ?? id),
-            armies: armiesOf(definitions, roster.faction),
-            mix: Object.fromEntries(counts),
-            models: definitions
-              .modelsOf(unit.id)
-              .map((model) => `${counts.get(model.id) ?? 0} ${model.name}`)
-              .join(', '),
-          })
-        : undefined
-    const unitPoints =
-      rows.length > 1
-        ? typeof row?.points === 'number'
-          ? row.points
-          : (missing.push(`unit:${unit.id} at ${total} (ambiguous-size)`), 0)
-        : price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`)
-    const enhancement = picked.enhancement ? definitions.get('enhancement', picked.enhancement) : undefined
-    const enhancementFaction = enhancement ? (definitions.get('detachment', enhancement.data.detachment)?.data.faction ?? '') : ''
-    const points =
-      unitPoints +
-      (enhancement
-        ? price(
-            { kind: 'enhancement', faction: enhancementFaction, detachment: enhancement.data.detachment, enhancement: enhancement.id },
-            `enhancement:${enhancement.id}`,
-          )
-        : 0) +
-      // A priced item costs for every one the unit carries, by default or through a bundle as much as by its own choice,
-      // but for those `freeDefaultWargear` leaves free.
-      [...carried(definitions, picked)].reduce((sum, [item, n]) => {
-        if (!(n > 0)) return sum
-        const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
-        return sum + (found.ok ? Math.max(0, n - freeDefaultWargear(unit.id, item)) * found.points : 0)
-      }, 0)
-    unpriced.push(...missing)
-    return { points, unpriced: missing }
+    const priced = priceVsUnit(definitions, roster, {
+      unit: unit.id,
+      models: [...counts.values()].reduce((sum, n) => sum + n, 0),
+      counts,
+      copy: copies.get(unit.id)!,
+      enhancements: picked.enhancement ? [picked.enhancement] : [],
+      carried: carried(definitions, picked),
+    })
+    unpriced.push(...priced.unpriced)
+    return priced
   })
   const detachmentPoints = roster.detachments.reduce((sum, id) => {
     const detachment = definitions.get('detachment', id)
