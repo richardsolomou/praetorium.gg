@@ -468,7 +468,8 @@ CREATE TABLE "rosters" (
 	"copied_from_roster_id" text,
 	"archived" boolean,
 	"sharing_declined" boolean,
-	"printed_defaults" boolean
+	"printed_defaults" boolean,
+	"unit_count" integer NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "round_pairings" (

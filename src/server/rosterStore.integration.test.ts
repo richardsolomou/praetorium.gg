@@ -12,6 +12,33 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
   afterAll(() => fresh?.close())
 
+  it('counts a list summary from the picks of its latest save', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const input = {
+      id,
+      userId,
+      name: 'Counted',
+      catalogueId: 'catalogue-proof',
+      detachmentId: null,
+      disposition: null,
+      limit: 1_000,
+      picks: '[{"entryId":"a"}]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      visibility: 'private' as const,
+      source: 'editable' as const,
+      now: Date.now(),
+    }
+    await store.saveRoster(input)
+    await store.saveRoster({ ...input, picks: '[{"entryId":"a"},{"entryId":"b"},{"entryId":"c","attachedTo":0}]', now: input.now + 1 })
+    expect((await store.rosterSummariesByUser(userId))[0]?.unitCount).toBe(2)
+  })
+
   it('keeps roster writes atomic and owned', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()
@@ -303,11 +330,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const kept = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
     /** Runs against a fresh locked list, so a write that skipped the lock shows, given the list as read. */
     async function held(
-      run: (
-        store: ProductOperator,
-        input: ReturnType<typeof lockedInput>,
-        read: { picks: string; updatedAt: number },
-      ) => Promise<unknown>,
+      run: (store: ProductOperator, input: ReturnType<typeof lockedInput>, read: { picks: string; updatedAt: number }) => Promise<unknown>,
     ) {
       const store = new ProductOperator(fresh.database)
       const input = lockedInput(randomUUID())

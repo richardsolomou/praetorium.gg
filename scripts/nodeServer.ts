@@ -79,8 +79,8 @@ async function migrateAndSeed() {
   const database = await openDatabase(databaseUrl())
   try {
     if (process.env.PRAETORIUM_SEED_PREVIEW !== 'true') return
-    const [{ players }] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`)
-    if (players > 0) return
+    const [counted] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`)
+    if (counted && counted.players > 0) return
     const seed = await execFile(process.execPath, [path.join(nodeBuildDirectory(), 'server/seed-preview.mjs')], {
       env: process.env,
       maxBuffer: 4_000_000,

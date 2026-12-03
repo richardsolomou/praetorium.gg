@@ -83,6 +83,9 @@ const byPosition = (picks: readonly { attachedTo?: number }[]) => picks.map(({ a
 /** How many units a list fields, its picks named by position. */
 export const listUnitCount = (picks: readonly { attachedTo?: number }[]) => attachedUnitCount(byPosition(picks))
 
+/** How many units a saved list fields, from its stored picks. */
+export const savedListUnitCount = (picks: string) => listUnitCount(JSON.parse(picks) as { attachedTo?: number }[])
+
 /**
  * The other units in the list that are the same unit as this one, by position.
  *

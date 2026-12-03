@@ -2,6 +2,7 @@ import { eq, getTableColumns, getTableName, is, type Column } from 'drizzle-orm'
 import { PgTable, type PgColumn } from 'drizzle-orm/pg-core'
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { Sql, TransactionSql } from 'postgres'
+import { savedListUnitCount } from '../../core/attachedUnits'
 import type { AppDatabase } from '../../db/database'
 import * as schema from '../../db/schema'
 
@@ -11,7 +12,9 @@ import * as schema from '../../db/schema'
 type Tables = { [K in keyof typeof schema as (typeof schema)[K] extends PgTable ? K : never]: (typeof schema)[K] }
 type Optional<T> = { [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K] }
 export type RowOf<T extends PgTable> = Optional<T['$inferSelect']>
-type InsertOf<T extends PgTable> = Optional<T['$inferInsert']>
+// Columns the table API derives on every write, so callers never pass them.
+type Derived = 'unitCount'
+type InsertOf<T extends PgTable> = Omit<Optional<T['$inferInsert']>, Derived>
 
 export interface Index<Row, Value> {
   find(value: Value): Promise<Row | null>
@@ -51,7 +54,18 @@ function fromDatabase(row: Record<string, unknown>) {
   return row
 }
 
-function toDatabase(columns: Record<string, Column>, row: Record<string, unknown>, inserting: boolean) {
+// Stored so list reads never parse picks, and derived here on every write so none can leave it stale.
+const derivedColumns: Partial<Record<keyof Tables, (row: Record<string, unknown>) => Record<string, unknown>>> = {
+  rosters: (row) => ({ unitCount: savedListUnitCount(row.picks as string) }),
+}
+
+function toDatabase(
+  columns: Record<string, Column>,
+  input: Record<string, unknown>,
+  inserting: boolean,
+  derive?: (row: Record<string, unknown>) => Record<string, unknown>,
+) {
+  const row = derive ? { ...input, ...derive(input) } : input
   const values: Record<string, unknown> = {}
   for (const [key, column] of Object.entries(columns)) {
     const value = row[key]
@@ -67,7 +81,7 @@ function toDatabase(columns: Record<string, Column>, row: Record<string, unknown
  * A table's reads, compiled once: procedures make hundreds of single-row lookups, and building each through Drizzle's
  * query builder cost more than the query. Rows decode through Drizzle's own column mappers, so they read as its selects do.
  */
-function compiled(table: PgTable) {
+function compiled(tableKey: keyof Tables, table: PgTable) {
   const name = getTableName(table)
   const columns = getTableColumns(table) as Record<string, PgColumn>
   const entries = Object.entries(columns)
@@ -77,6 +91,7 @@ function compiled(table: PgTable) {
     table,
     name,
     columns,
+    derive: derivedColumns[tableKey],
     primary: entries.find(([, column]) => column.primary)?.[0],
     select,
     count: `select count(*) as rows from "${name}"`,
@@ -102,12 +117,12 @@ function compiled(table: PgTable) {
   }
 }
 
-const compiledTables = new Map(tableEntries.map(([name, table]) => [name as string, compiled(table)]))
+const compiledTables = new Map(tableEntries.map(([name, table]) => [name as string, compiled(name, table)]))
 
 function tableApi(
   raw: TransactionSql,
   sql: Transaction,
-  { table, name, columns, primary, select, count, decode, readsOf }: ReturnType<typeof compiled>,
+  { table, name, columns, primary, select, count, decode, readsOf, derive }: ReturnType<typeof compiled>,
   aliases: Record<string, string> = {},
 ) {
   const query = async (text: string, parameters: unknown[] = []) =>
@@ -124,7 +139,7 @@ function tableApi(
         const [updated] = await written(
           sql
             .update(table)
-            .set(toDatabase(columns, row, false))
+            .set(toDatabase(columns, row, false, derive))
             .where(eq(column, row[key]))
             .returning(),
         )
@@ -139,7 +154,7 @@ function tableApi(
         await written(
           sql
             .insert(table)
-            .values(toDatabase(columns, row, true))
+            .values(toDatabase(columns, row, true, derive))
             .returning(),
         )
       )[0],

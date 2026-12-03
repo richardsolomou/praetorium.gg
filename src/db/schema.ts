@@ -250,6 +250,8 @@ export const rosters = pgTable(
     archived: boolean('archived'),
     sharingDeclined: boolean('sharing_declined'),
     printedDefaults: boolean('printed_defaults'),
+    /** Derived from `picks` on every write, so lists read without parsing them. */
+    unitCount: integer('unit_count').notNull(),
   },
   (table) => [index('rosters_user_id_idx').on(table.userId), index('rosters_visibility_idx').on(table.visibility)],
 )

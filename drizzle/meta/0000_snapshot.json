@@ -1,5 +1,5 @@
 {
-  "id": "7db060f8-2916-45b2-936e-38f1ac772162",
+  "id": "bf65fff7-e3ae-4f3a-82e0-ca38805dcde6",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -3453,6 +3453,12 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": false
+        },
+        "unit_count": {
+          "name": "unit_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {

@@ -11,6 +11,7 @@ import { PgTable } from 'drizzle-orm/pg-core'
 import postgres from 'postgres'
 import { databaseUrl, openDatabase } from '../src/db/database.ts'
 import * as productSchema from '../src/db/schema.ts'
+import { savedListUnitCount } from '../src/core/attachedUnits.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 
 /**
@@ -199,6 +200,7 @@ function productRow(table: string, row: Record<string, unknown>, fields: { field
   return fields.map(({ field, column }) => {
     try {
       if (table === 'syncReceipts' && field === 'result') return receiptResult(row[field] as string)
+      if (table === 'rosters' && field === 'unitCount') return savedListUnitCount(row.picks as string)
       return toPostgres(row[field], column.type, 'spacetime')
     } catch (error) {
       throw new Error(`${table}.${field}: ${(error as Error).message}`, { cause: error })

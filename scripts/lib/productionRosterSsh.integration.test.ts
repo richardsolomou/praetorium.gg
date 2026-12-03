@@ -29,8 +29,9 @@ describe.skipIf(!process.env.DATABASE_URL)('the production roster scripts', () =
     createdAt: 1n,
     updatedAt: 10n,
     locked: false,
+    unitCount: 1,
   }
-  const request = { id: 'roster', updatedAt: 10, expected: { ...fields, picks }, write: { ...fields, picks: rewritten } }
+  const request = { id: 'roster', updatedAt: 10, expected: { ...fields, picks }, write: { ...fields, picks: rewritten }, unitCount: 1 }
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
 
   beforeAll(async () => {

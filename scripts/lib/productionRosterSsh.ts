@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { z } from 'zod'
+import { listUnitCount } from '../../src/core/attachedUnits'
 import { productionRosterSnapshotSchema, MAX_ROSTER_SNAPSHOT_BYTES, type NormalisedRoster } from './productionRosters'
 
 function checkTarget(host: string, webService: string) {
@@ -99,9 +100,9 @@ const report = (id, outcome, reason) => process.stdout.write(JSON.stringify({ id
     if (Number(row.updated_at) !== roster.updatedAt || !same(saved, roster.expected)) { report(roster.id, 'skipped', 'changed since the snapshot'); continue; }
     const detachmentId = same(saved.detachmentIds, roster.write.detachmentIds) ? row.detachment_id : JSON.stringify(roster.write.detachmentIds);
     const written = await sql.unsafe(
-      'UPDATE rosters SET catalogue_id = $2, detachment_id = $3, picks = $4, borrowed_detachment_id = $5, updated_at = updated_at + 1 ' +
+      'UPDATE rosters SET catalogue_id = $2, detachment_id = $3, picks = $4, borrowed_detachment_id = $5, unit_count = $7, updated_at = updated_at + 1 ' +
         'WHERE id = $1 AND updated_at = $6 AND locked IS NOT TRUE RETURNING id',
-      [roster.id, roster.write.catalogueId, detachmentId, JSON.stringify(roster.write.picks), roster.write.borrowedDetachmentId, roster.updatedAt],
+      [roster.id, roster.write.catalogueId, detachmentId, JSON.stringify(roster.write.picks), roster.write.borrowedDetachmentId, roster.updatedAt, roster.unitCount],
     );
     if (written.length) report(roster.id, 'written', null);
     else report(roster.id, 'skipped', 'changed while writing');
@@ -118,6 +119,8 @@ export type RosterWriteOutcome = z.infer<typeof writeOutcomeSchema>
 
 type RosterWrite = NonNullable<NormalisedRoster['write']>
 type NormalisedRosterWrite = { id: string; updatedAt: number; expected: RosterWrite; write: RosterWrite }
+// The remote script has no app code to count units with, so each write carries its list's count.
+export type CountedRosterWrite = NormalisedRosterWrite & { unitCount: number }
 
 export async function writeNormalisedRostersOverSsh(
   host: string,
@@ -128,7 +131,8 @@ export async function writeNormalisedRostersOverSsh(
 ) {
   checkTarget(host, webService)
   if (JSON.stringify({ revision, rosters }).length > MAX_ROSTER_SNAPSHOT_BYTES) throw new Error('Roster rewrites exceed 64 MiB')
-  const script = inProductionWebContainer(normalisedRosterWriter, JSON.stringify({ revision, rosters }))
+  const counted: CountedRosterWrite[] = rosters.map((roster) => ({ ...roster, unitCount: listUnitCount(roster.write.picks) }))
+  const script = inProductionWebContainer(normalisedRosterWriter, JSON.stringify({ revision, rosters: counted }))
   const { stdout, failure } = await runOverSsh(host, webService, script)
   const outcomes = stdout
     .split('\n')
