@@ -1,6 +1,7 @@
 import type { RpcErrorContext } from './rpc'
 import { currentServerFunction } from './serverFunction'
 import { requestContext, type Telemetry } from './telemetry'
+import { trackWork } from './workInFlight'
 
 /**
  * Runs a server function's work inside one server span, linked to the browser's trace and session, and records its
@@ -27,7 +28,7 @@ export async function observeServerFunction<T>(
       if (identity) span.setAttributes({ 'code.function.name': identity.name, 'code.file.path': identity.filename })
       let outcome = 'error'
       try {
-        const value = await work()
+        const value = await trackWork(identity?.name ?? 'server_function', work)
         outcome = 'success'
         return { value }
       } catch (error) {
@@ -48,9 +49,12 @@ export async function observeServerFunction<T>(
   return settled.value
 }
 
+const ERROR_MESSAGE_LIMIT = 200
+
 /**
  * Reports a server function failure to the server log and to PostHog as an exception and an error log, carrying only
- * the request method and path, the function name, and a thrown `Response`'s status.
+ * the request method and path, the function name, and a thrown `Response`'s status. The error log also names the
+ * error, whose message the exception already carries, so an alert on the log says what broke.
  */
 export function reportServerFunctionFailure(telemetry: Telemetry, error: unknown, context: RpcErrorContext) {
   console.error({ event: 'server_function_failed', ...context, error })
@@ -60,9 +64,13 @@ export function reportServerFunctionFailure(telemetry: Telemetry, error: unknown
     ...(context.function ? { server_function: context.function } : {}),
     ...(context.status === undefined ? {} : { response_status: context.status }),
   }
+  const named =
+    error instanceof Error
+      ? { error_type: error.name, error_message: error.message.slice(0, ERROR_MESSAGE_LIMIT) }
+      : { error_type: typeof error }
   try {
     telemetry.posthog.captureException(error, { properties })
-    telemetry.log('error', 'server function failed', properties)
+    telemetry.log('error', 'server function failed', { ...properties, ...named })
   } catch (telemetryError) {
     // The application's failure is the one the caller must see.
     console.error({ event: 'telemetry_failed', error: telemetryError })

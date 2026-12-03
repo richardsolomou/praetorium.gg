@@ -9,18 +9,24 @@ type RuntimeProbes = {
 }
 
 const SECOND_MS = 1_000
+// Shorter stalls are routine while a replica warms up or collects garbage.
+const STALL_MS = 2_000
 
 /**
  * Reports process memory, CPU, event-loop delay and garbage-collection pauses once per interval.
  *
  * CPU counts every thread, including V8's background collector, as a share of one core; the busiest second shows
- * short spikes that a per-interval average hides.
+ * short spikes that a per-interval average hides. `onStall` hears each time the per-second sample arrives two seconds
+ * or more late, as soon as the loop runs again, so the caller can name the work then in flight.
  */
 export function reportRuntimeMetrics(
   gauge: Gauge,
   attributes: Record<string, string>,
-  intervalMs = 60_000,
-  probes: RuntimeProbes = { cpuUsage: () => process.cpuUsage(), memoryUsage: () => process.memoryUsage(), now: () => performance.now() },
+  {
+    intervalMs = 60_000,
+    probes = { cpuUsage: () => process.cpuUsage(), memoryUsage: () => process.memoryUsage(), now: () => performance.now() },
+    onStall = () => undefined,
+  }: { intervalMs?: number; probes?: RuntimeProbes; onStall?: (stalledMs: number) => void } = {},
 ) {
   const delay = monitorEventLoopDelay({ resolution: 20 })
   delay.enable()
@@ -40,6 +46,8 @@ export function reportRuntimeMetrics(
   let busiestSecond = 0
   const sampleSecond = () => {
     const sample = { at: probes.now(), cpu: cpuMs(probes.cpuUsage()) }
+    const stalledMs = sample.at - secondStart.at - SECOND_MS
+    if (stalledMs >= STALL_MS) onStall(stalledMs)
     busiestSecond = Math.max(busiestSecond, (sample.cpu - secondStart.cpu) / Math.max(1, sample.at - secondStart.at))
     secondStart = sample
   }
