@@ -129,11 +129,7 @@ export function vsDataTextFacts(
   const joins = new Map<string, VsDataJoin>()
   const facts = new Map<string, TextFacts>()
   const join = (key: string) => remember(joins, key, () => joinOf(key))
-  const factsOf = (record: string) =>
-    remember(facts, record, () => {
-      const read = named(record, effects[record]!)
-      return textFactsOfVsData(record === FEEL_NO_PAIN && read.combat ? { ...read, combat: asDefenders(read.combat) } : read)
-    })
+  const factsOf = (record: string) => remember(facts, record, () => textFactsOfVsData(named(record, effects[record]!)))
   return {
     join,
     records: () => Object.fromEntries(Object.keys(effects).map((record) => [record, factsOf(record)])),
@@ -178,16 +174,6 @@ function named(record: string, blocks: VsDataEffectsFile['effects'][string]) {
   return references.some((reference) => ruleId(reference) === record.slice(CORE.length))
     ? blocks
     : { ...blocks, references: [...references, name.replace(/^./, (first) => first.toUpperCase())] }
-}
-
-/**
- * Feel No Pain's core record reads no roll, which only the ability's name gives, as "Feel No Pain 4+", and the simulator
- * applies from that name: the record stays a defender's rule it lists, as the ability is.
- */
-const FEEL_NO_PAIN = 'core-ability:feel-no-pain'
-const asDefenders = (combat: unknown) => {
-  const block = combat as { readings: Record<string, unknown>[] }
-  return { ...block, readings: block.readings.map((reading) => ({ ...reading, roles: reading.roles ?? ['defender'] })) }
 }
 
 /** A block as it reads wherever a Leader can join its unit or not. */

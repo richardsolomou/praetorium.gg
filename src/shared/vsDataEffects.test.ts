@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -432,4 +432,26 @@ it('holds back a Battle-shock test or clear that names no trigger, or more than 
       { clears: [{ to: 'unit' }] },
     ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
   ).toEqual([undefined, undefined, undefined])
+})
+
+describe('heldRecordCombat', () => {
+  const calculated = () => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 })).combat!
+
+  // Words two records print alike join one of them; a rule whose own record states no combat block must not take the other's calculation.
+  it('reads a rule its own record states no combat block for as not calculated, though the words it shares with another record calculate', () => {
+    const held = heldRecordCombat(textFactsOfVsData({ references: ['Save Rolls'] }), calculated())!
+    expect(held.leaves.map((leaf) => ({ compiled: leaf.compiled, legacy: leaf.legacy, roles: leaf.roles.length > 0 }))).toEqual(
+      calculated().leaves.map(() => ({ compiled: null, legacy: [], roles: true })),
+    )
+  })
+
+  it("reads a rule by its own record's combat block, whatever its words join", () => {
+    const own = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 }))
+    expect(heldRecordCombat(own, null)).toBe(own.combat)
+  })
+
+  it('reads a rule with no record of its own by its words', () => {
+    const read = calculated()
+    expect(heldRecordCombat(undefined, read)).toBe(read)
+  })
 })

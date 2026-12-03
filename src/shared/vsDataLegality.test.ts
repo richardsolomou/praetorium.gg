@@ -7,8 +7,12 @@ import {
   vsDataWithoutDetachments,
   vsPickErrors,
   vsRosterDefinitions,
+  vsRuleCombatOf,
   type CheckedUnit,
 } from './vsDataLegality'
+import { factsKey } from '../core/textFacts'
+import { textToken } from '../core/sourceText'
+import { textFactsOfVsData } from './vsDataEffects'
 import { keywordsOf } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -471,5 +475,41 @@ describe('the keywords a rule a unit holds grants', () => {
 
   it('keeps off a keyword the rule grants only under a condition', () => {
     expect(keywords({ conditional: true })).not.toContain('SMOKE')
+  })
+})
+
+// A Detachment card or an Enhancement option the rules know by its VS Data ID reads its combat by that record, as a
+// datasheet's rule does (`heldRecordCombat`): words it prints alike with another record never bring that record's calculation.
+describe('vsRuleCombatOf', () => {
+  const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
+  const calculated = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }] }], default: 1 },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.many.known': 0, 'aura.many.known': 0 },
+    },
+  }).combat!
+  const loaded = (own: Record<string, unknown>) => ({
+    vsRoster: { facts: { 'ability:own': textFactsOfVsData(own) } } as never,
+    index: { textFacts: new Map([[factsKey(words), { combat: calculated }]]) },
+  })
+  const calculates = (combat: ReturnType<typeof vsRuleCombatOf>) =>
+    Boolean(combat?.leaves.some((leaf) => leaf.compiled?.choices.some((choice) => choice.effects.length)))
+
+  it('gives a Detachment card whose own record states no combat block no calculation its shared words join', () => {
+    expect(calculates(vsRuleCombatOf(loaded({ references: ['Save Rolls'] }), 'ability:own', words))).toBe(false)
+  })
+
+  it('gives an Enhancement option known by its VS Data ID no calculation another record its words join, though its words alone would', () => {
+    const own = loaded({ invulnerableSave: { conditional: true, roll: 3 } })
+    expect({
+      known: calculates(vsRuleCombatOf(own, 'ability:own', words)),
+      unknown: calculates(vsRuleCombatOf(own, undefined, words)),
+    }).toEqual({
+      known: false,
+      unknown: true,
+    })
   })
 })
