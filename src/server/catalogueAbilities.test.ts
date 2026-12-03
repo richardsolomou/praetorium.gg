@@ -1516,7 +1516,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
     },
     // VS Data's one line for every model of the band, which prints no save.
     vsProfiles: {
-      units: { band: 'host.band', jet: 'host.jet' },
+      units: { band: 'host.band', jet: 'host.jet', mob: 'host.mob', herald: 'host.herald' },
       lines: {
         'host.band': { models: [], unit: [{ id: 'host.band.line', name: 'Band', values: { toughness: '3' }, saves: [] }], weapons: [] },
         'host.jet': {
@@ -1524,6 +1524,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           unit: [{ id: 'host.jet.line', name: 'Jet', values: { toughness: '9' }, saves: [{ roll: 6 }] }],
           weapons: [],
         },
+        'host.mob': { models: [], unit: [{ id: 'host.mob.line', name: 'Mob', values: {}, saves: [{ roll: 5 }] }], weapons: [] },
+        'host.herald': { models: [], unit: [{ id: 'host.herald.line', name: 'Herald', values: {}, saves: [{ roll: 5 }] }], weapons: [] },
       },
     },
   } as typeof book
