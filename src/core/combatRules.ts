@@ -230,6 +230,12 @@ function effectsTogether(options: readonly CombatRuleChoice[], at: number, names
 /** A defence another attached member shares that the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
 
+/**
+ * What a measurement did with a unit's rules: those it applied, those it left off with why (a stratagem, another
+ * unit's ability or a condition), and those the simulator recognises but cannot model.
+ */
+export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
+
 /** Each rule once by source, with the player's choice by rule id or its default, as the matchup applies it. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)

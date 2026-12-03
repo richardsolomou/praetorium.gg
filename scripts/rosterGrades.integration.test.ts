@@ -1,9 +1,12 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
+import type { PriceInput } from '../src/contracts/schemas'
 import { nameOf } from '../src/core/catalogue'
+import { rosterGrades } from '../src/core/rosterGrades'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { measureRosterUnits } from '../src/shared/rosterGradeMeasures'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { NECRON_DESTROYER_LIST, NECRON_SKORPEKH_LIST } from './rosterGradeLists.fixtures'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -61,5 +64,78 @@ describe.skipIf(!fs.existsSync(directory))('roster grade facts read from the cat
     })!
     const talons = projection.selected.profiles.find((profile) => profile.name === 'Hormagaunt talons')!
     expect(talons.values.find((value) => value.name === 'Keywords')?.value).toBe(keywords)
+  })
+})
+
+describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded', () => {
+  let snapshot: ReturnType<typeof sharedSnapshot>
+
+  beforeAll(() => {
+    snapshot = sharedSnapshot(directory)
+  }, 180_000)
+
+  // With no reference units there is nothing to simulate, which leaves what the grade reads from the units' own rules.
+  const grades = async (data: PriceInput) =>
+    rosterGrades(
+      await measureRosterUnits({
+        loaded: snapshot.catalogue,
+        rules: snapshot.rules,
+        data,
+        references: { targets: {}, attackers: [] },
+        calculate: async () => [],
+      }),
+      data.limit,
+      '',
+    )
+  const graded = async (data: PriceInput) => (await grades(data)).units
+  const movementRows = async (data: PriceInput) =>
+    (await grades(data)).categories.flatMap((category) => category.rows).find((row) => row.key === 'movement')?.units ?? []
+  const unitNamed = async (data: PriceInput, name: string) => (await graded(data)).find((unit) => unit.name === name)!
+
+  it('lists the detachment rule and the leader’s rule a Destroyer unit is measured with as applied', async () => {
+    const { rules } = await unitNamed(NECRON_DESTROYER_LIST, 'Lokhust Destroyers + Lokhust Lord')
+    expect(rules?.applied).toEqual(expect.arrayContaining(['Cold Fervour', 'Destroyer Cult']))
+  })
+
+  it('lists the Destroyer Ankh as applied to the Lychguard it joins', async () => {
+    const { rules } = await unitNamed(NECRON_DESTROYER_LIST, 'Lychguard + Overlord with Translocation Shroud')
+    expect(rules?.applied).toContain('Destroyer Ankh')
+  })
+
+  it('says why it leaves stratagems, other units’ abilities and conditional rules off', async () => {
+    const { rules } = await unitNamed(NECRON_DESTROYER_LIST, 'Lokhust Destroyers + Lokhust Lord')
+    expect(rules?.off).toEqual(
+      expect.arrayContaining([
+        'Methodical Murder (stratagem)',
+        'Prophet of Destruction (from Nekrosor Ammentar)',
+        'Driven by Hatred (conditional)',
+      ]),
+    )
+  })
+
+  it('names the Technomancer’s repairs as a rule the simulator cannot model, rather than leaving them out', async () => {
+    const { rules } = await unitNamed(NECRON_DESTROYER_LIST, 'Canoptek Wraiths + Technomancer')
+    expect(rules?.unsupported).toContain('Technomancer')
+  })
+
+  it('gives the Lychguard’s Move as their printed 5″ changed by the Destroyer Ankh', async () =>
+    expect(await movementRows(NECRON_DESTROYER_LIST)).toContain(
+      'Lychguard + Overlord with Translocation Shroud: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)',
+    ))
+
+  it('notes the Shieldvanes the Tomb Blades leave off, with the Move and save they trade', async () => {
+    const { wargearLeftOut } = await unitNamed(NECRON_DESTROYER_LIST, 'Tomb Blades')
+    expect(wargearLeftOut).toEqual([{ wargear: 'Shieldvanes', changes: ['M 12" → 8"', 'Sv 4+ → 3+'] }])
+  })
+
+  it('reads the surge the Cursed Circlet gives the Skorpekh Lord who carries it', async () => {
+    const skorpekhs = (await movementRows(NECRON_SKORPEKH_LIST)).filter((row) => row.startsWith('Skorpekh Destroyers + Skorpekh Lord:'))
+    expect(skorpekhs.map((row) => /surge/i.test(row))).toEqual([true, false])
+  })
+
+  it('flags an entry graded at its datasheet’s default loadout', async () => {
+    const tombBlades = NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
+    const [bare, saved] = await graded({ ...NECRON_DESTROYER_LIST, units: [{ entryId: tombBlades.entryId }, tombBlades] })
+    expect([bare?.entries?.[0]?.defaultLoadout, saved?.entries?.[0]?.defaultLoadout]).toEqual([true, undefined])
   })
 })
