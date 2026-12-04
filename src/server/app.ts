@@ -553,6 +553,7 @@ export function app(): App {
         useCatalogueLoaders(instance, next)
         catalogueDataDirectory = next
         startup.warm()
+        repriceRosters()
       },
       collectionPhotos,
       photoScreening: screening,
@@ -574,6 +575,31 @@ export function app(): App {
     const swap = () => {
       useCatalogueLoaders(instance, catalogueDataDirectory)
       startup.warm()
+      repriceRosters()
+    }
+    // A stored price answers only under the revision it was priced at, so each start and catalogue swap prices the lists
+    // left without one, one run at a time; a swap during a run starts the next once it stops. A browser-test stack skips
+    // it, since pricing every faction starves the browsers sharing its runner.
+    let repricing = false
+    let repriceAgain = false
+    function repriceRosters() {
+      if (process.env.LOCAL_TEST_MODE === 'true') return
+      if (repricing) {
+        repriceAgain = true
+        return
+      }
+      repricing = true
+      void startup
+        .ready()
+        .then(() => import('./storedRosterPrices'))
+        .then(({ refillRosterPrices }) => refillRosterPrices())
+        .catch((error: unknown) => reportServerFailure({ event: 'roster_prices_refill_failed', error }, 'warn'))
+        .finally(() => {
+          repricing = false
+          if (!repriceAgain) return
+          repriceAgain = false
+          repriceRosters()
+        })
     }
     sync.begin(catalogueDataDirectory, swap, instance.catalogue)
     const catalogueRefresh = setInterval(() => sync.begin(catalogueDataDirectory, swap, instance.catalogue), 60 * 60 * 1000)
@@ -652,6 +678,7 @@ export function app(): App {
         },
       )
     if (sync.state.status === 'ready') startup.warm()
+    repriceRosters()
     void startup.ready().then(remindLeagueDeadlines)
     void startup
       .ready()

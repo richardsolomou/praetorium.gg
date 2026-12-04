@@ -267,6 +267,26 @@ export const rosterPointsMarks = pgTable(
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
 )
 
+/**
+ * Each saved roster's points and legality as last priced (`src/server/storedRosterPrices.ts`), so a display reads them
+ * rather than pricing the list. A row answers only while `updatedAt` is the roster's version and `revision` what its
+ * rules version prices from now (`priceRevisionFor`); any other row counts as unpriced.
+ */
+export const rosterPrices = pgTable(
+  'roster_prices',
+  {
+    rosterId: text('roster_id').primaryKey(),
+    userId: text('user_id').notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
+    /** The catalogue it priced on, after any fold of a retired rules version (`pricingCatalogueId`). */
+    catalogueId: text('catalogue_id').notNull(),
+    revision: text('revision').notNull(),
+    points: integer('points'),
+    problem: text('problem'),
+  },
+  (table) => [index('roster_prices_user_id_idx').on(table.userId)],
+)
+
 /** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */
 export const armySummaries = pgTable(
   'army_summaries',

@@ -1,8 +1,16 @@
+import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, ROSTER_DISCOVERY_MAX_REQUEST, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import {
+  type PriceRevisions,
+  ROSTER_PRICES_MAX,
+  rosterPriceLookupSchema,
+  storedRosterPriceSchema,
+  unpricedRostersSchema,
+} from '../../../core/storedRosterPrices'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
@@ -10,6 +18,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import type * as schema from '../../../db/schema'
+import { rosterPrices, rosters } from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   ROSTER_LOANS_PER_ROSTER,
@@ -69,21 +78,140 @@ export const rostersByUser = readProcedure(
 )
 
 export const discoverRosters = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
-  if (payload.length > ROSTER_DISCOVERY_MAX_REQUEST) throw new SenderError('Invalid roster discovery')
+  if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
-  const { audience, viewerId } = query
+  const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
-  const rows = (await tx.db.rosterHeaders.visibility.filter('public')).map((row) => ({
-    ...row,
-    createdAt: safeNumber(row.createdAt),
-    updatedAt: safeNumber(row.updatedAt),
-  }))
+  const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
+  const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
+    .filter((row) => !outside?.has(row.id))
+    .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
     tx,
     page.rows.map((row) => row.id),
   )
   return { ...page, rows: full.map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) })) }
+})
+
+/** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */
+const currentRevision = (revisions: PriceRevisions) =>
+  eq(rosterPrices.revision, sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`)
+
+/**
+ * The public rosters whose stored price answers for their current version under their catalogue's current revision and
+ * falls outside the points range Discover shows (`spendsItsPoints`, in the same tenths): under 90% or over 110% of their
+ * points cap, or unpriceable. A roster with no such price is not here, so its reader prices it and checks it itself.
+ */
+async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
+  const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})`
+  const found = await tx.sql
+    .select({ id: rosterPrices.rosterId })
+    .from(rosterPrices)
+    .innerJoin(rosters, and(eq(rosters.id, rosterPrices.rosterId), eq(rosters.updatedAt, rosterPrices.updatedAt)))
+    .where(
+      and(
+        eq(rosters.visibility, 'public'),
+        currentRevision(revisions),
+        or(isNull(rosterPrices.points), sql`${rosterPrices.points} * 10 < ${cap} * 9`, sql`${rosterPrices.points} * 10 > ${cap} * 11`),
+      ),
+    )
+  return new Set(found.map((row) => row.id))
+}
+
+/**
+ * The stored prices of these rosters priced at each one's current version: of public rosters for anybody, and of a
+ * signed-in reader's own at any visibility. The reader checks each one's revision, which only it can read.
+ */
+export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (tx, input) => {
+  const { ids, viewerId } = decodePayload(rosterPriceLookupSchema, input.lookup, 'Invalid roster prices')
+  if (!ids.length) return []
+  const readable = viewerId ? or(eq(rosters.visibility, 'public'), eq(rosters.userId, viewerId)) : eq(rosters.visibility, 'public')
+  return tx.sql
+    .select({
+      rosterId: rosterPrices.rosterId,
+      userId: rosterPrices.userId,
+      updatedAt: rosterPrices.updatedAt,
+      catalogueId: rosterPrices.catalogueId,
+      revision: rosterPrices.revision,
+      points: rosterPrices.points,
+      problem: rosterPrices.problem,
+    })
+    .from(rosterPrices)
+    .innerJoin(
+      rosters,
+      and(eq(rosters.id, rosterPrices.rosterId), eq(rosters.userId, rosterPrices.userId), eq(rosters.updatedAt, rosterPrices.updatedAt)),
+    )
+    .where(and(inArray(rosterPrices.rosterId, ids), readable))
+})
+
+/**
+ * Stores each price whose roster is still its owner's at the version it was priced at; one deleted or saved since is
+ * left out. The rosters are read for share, so a delete racing this write waits for it and then deletes what it wrote.
+ */
+export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(storedRosterPriceSchema.array().max(ROSTER_PRICES_MAX), input.rows, 'Invalid roster prices')
+  if (!rows.length) return
+  const held = await tx.sql
+    .select({ id: rosters.id, userId: rosters.userId, updatedAt: rosters.updatedAt })
+    .from(rosters)
+    .where(
+      inArray(
+        rosters.id,
+        rows.map((row) => row.rosterId),
+      ),
+    )
+    .for('share')
+  const versions = new Map(held.map((roster) => [roster.id, roster]))
+  // One row per roster, since one statement cannot write a row twice.
+  const kept = new Map(
+    rows.flatMap((row) => {
+      const roster = versions.get(row.rosterId)
+      return roster?.userId === row.userId && roster.updatedAt === BigInt(row.updatedAt)
+        ? [[row.rosterId, { ...row, updatedAt: BigInt(row.updatedAt) }] as const]
+        : []
+    }),
+  )
+  if (!kept.size) return
+  await tx.sql
+    .insert(rosterPrices)
+    .values([...kept.values()])
+    .onConflictDoUpdate({
+      target: rosterPrices.rosterId,
+      set: {
+        userId: sql`excluded.user_id`,
+        updatedAt: sql`excluded.updated_at`,
+        catalogueId: sql`excluded.catalogue_id`,
+        revision: sql`excluded.revision`,
+        points: sql`excluded.points`,
+        problem: sql`excluded.problem`,
+      },
+    })
+})
+
+/**
+ * Up to `limit` rosters after `after` by ID, public ones or every other, with no stored price at their version, or one
+ * priced on a catalogue whose revision in `revisions` has moved since, for the background repricing to price. A price
+ * on a catalogue `revisions` does not name is left as it is.
+ */
+export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
+  const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
+  const current = sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
+  const found = await tx.sql
+    .select({ id: rosters.id })
+    .from(rosters)
+    .leftJoin(rosterPrices, and(eq(rosterPrices.rosterId, rosters.id), eq(rosterPrices.updatedAt, rosters.updatedAt)))
+    .where(
+      and(
+        or(isNull(rosterPrices.rosterId), and(isNotNull(current), ne(rosterPrices.revision, current))),
+        publicOnly ? eq(rosters.visibility, 'public') : ne(rosters.visibility, 'public'),
+        gt(rosters.id, after),
+      ),
+    )
+    .orderBy(rosters.id)
+    .limit(limit)
+  const ids = found.map((row) => row.id)
+  return { rows: await rostersInOrder(tx, ids), next: ids.length === limit ? ids.at(-1)! : null }
 })
 
 export function rosterSummary(row: Omit<StoredRoster, 'picks' | 'prep' | 'tags'>) {
@@ -185,6 +313,8 @@ export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
   await ctx.db.rosters.id.delete(roster.id)
+  // After the roster, so a price write that read it for share has committed (`storeRosterPrices`).
+  await ctx.db.rosterPrices.rosterId.delete(roster.id)
   await touchProduct(ctx, roster.userId, 'rosters', 'onboarding')
   if (roster.visibility !== 'private') await touchPublic(ctx, 'rosters')
   touchAdmin(ctx)
@@ -391,6 +521,7 @@ export const keepRosterTranslations = procedure(
     await tx.db.rosters.id.update({ ...current, picks })
     // The picks priced differently at the same version, so the summary priced at it no longer holds.
     await tx.db.armySummaries.key.delete(id)
+    await tx.db.rosterPrices.rosterId.delete(id)
     await touchProduct(tx, userId, 'rosters')
     return true
   },
@@ -428,14 +559,14 @@ export const changeRosters = procedure(
     const known = ROSTER_BATCH_ACTIONS.find((candidate) => candidate === action)
     if (!known || !ids.length || ids.length > ROSTER_BATCH_MAX || new Set(ids).size !== ids.length || !ids.every(validId))
       throw new SenderError('Invalid roster batch')
-    const rosters: StoredRoster[] = []
+    const owned: StoredRoster[] = []
     for (const id of ids) {
       const roster = await ownedRoster(tx, id, userId)
-      if (roster) rosters.push(roster)
+      if (roster) owned.push(roster)
     }
-    if (rosters.length !== ids.length) return null
+    if (owned.length !== ids.length) return null
     const changed: { id: string; updatedAt: bigint }[] = []
-    for (const roster of rosters) {
+    for (const roster of owned) {
       if (known === 'delete') {
         await deleteRosterRow(tx, roster)
         changed.push({ id: roster.id, updatedAt: nextVersion(roster, now) })

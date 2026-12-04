@@ -15,6 +15,13 @@
       "when": 1796357480832,
       "tag": "0001_army_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796382565170,
+      "tag": "0002_roster_prices",
+      "breakpoints": true
     }
   ]
 }

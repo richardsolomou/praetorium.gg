@@ -1,4 +1,4 @@
-import { fieldsLoadout } from '../core/fieldedUnits'
+import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import type { z } from 'zod'
 import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
@@ -12,6 +12,7 @@ import { app } from './app'
 import { saveRosterEngagement, signRosterActivityKey } from './rosterEngagement'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
+import { rosterPricesFor } from './storedRosterPrices'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 
 type RosterComposition = { catalogueId: string; picks: readonly RosterPick[] }
@@ -76,11 +77,14 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
             !roster.detachmentIds.some((id) => named?.namedDetachmentIds?.includes(id)))
         )
           return null
-        const { points, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
-        const problem = verdict.problem
+        // A loadout filter reads each unit's loadout, which only pricing gives.
+        const loadouts = loadoutFilterActive(community)
+        const { points, problem, assessment } = (
+          await rosterPricesFor([{ ...priceable, userId: owner.id }], viewerId, (_roster, stored) => loadouts || !stored)
+        )[0]!
         return spendsItsPoints(points, roster) &&
           matchesRosterAssessment(community, { points, problem }) &&
-          fieldsLoadout(community, fielded)
+          (!loadouts || fieldsLoadout(community, assessment!.fielded))
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }

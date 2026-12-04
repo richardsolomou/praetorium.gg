@@ -5,6 +5,13 @@ import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryCursorSchema, type Roste
 import type { RosterPointsMark } from '../../core/rosterPointsMarks'
 import { type ArmySummaryLookup, storedArmySummarySchema, type StoredArmySummary } from '../../core/armySummaries'
 import { rosterConversionRecordSchema } from '../../core/rosterConversions'
+import {
+  ROSTER_PRICES_MAX,
+  type RosterPriceLookup,
+  storedRosterPriceSchema,
+  type StoredRosterPrice,
+  type UnpricedRostersQuery,
+} from '../../core/storedRosterPrices'
 import type { ProductBase } from './client'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
@@ -305,6 +312,25 @@ export function withRosters<B extends ProductBase>(Base: B) {
 
     async storeArmySummaries(rows: readonly StoredArmySummary[]) {
       if (rows.length) await this.call('store_army_summaries', [JSON.stringify(rows)])
+    }
+
+    /** The stored prices of these rosters priced at their current version, whatever revision they were priced under. */
+    async rosterPrices(lookup: RosterPriceLookup) {
+      if (!lookup.ids.length) return []
+      return this.read('look_up_roster_prices', [JSON.stringify(lookup)], z.array(storedRosterPriceSchema).max(ROSTER_PRICES_MAX))
+    }
+
+    async storeRosterPrices(rows: readonly StoredRosterPrice[]) {
+      if (rows.length) await this.call('store_roster_prices', [JSON.stringify(rows)])
+    }
+
+    /** A page of rosters with no stored price at their version, or one priced under a revision that has moved since. */
+    async unpricedRosters(query: UnpricedRostersQuery) {
+      return this.read(
+        'unpriced_rosters',
+        [JSON.stringify(query)],
+        z.object({ rows: z.array(rosterRow).max(query.limit), next: z.string().nullable() }),
+      )
     }
 
     async replaceRosterPointsMarks(catalogueRevision: string, marks: readonly RosterPointsMark[]) {

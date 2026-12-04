@@ -174,6 +174,96 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await discovered()).toEqual([])
   })
 
+  it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const catalogueId = `catalogue-${randomUUID()}`
+    const now = Date.now()
+    const save = async (
+      name: string,
+      at = now,
+      rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {},
+    ) => {
+      const id = rest.visibility === 'private' ? `${name}-${randomUUID()}` : name
+      await store.saveRoster({
+        id,
+        userId,
+        name,
+        catalogueId,
+        detachmentId: null,
+        disposition: null,
+        limit: rest.limit ?? 1_000,
+        pointsBudget: rest.pointsBudget,
+        picks: '[]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: rest.visibility ?? 'public',
+        source: 'editable',
+        now: at,
+      })
+      return id
+    }
+    const price = (rosterId: string, points: number | null, revision = 'current') => ({
+      rosterId,
+      userId,
+      updatedAt: now,
+      catalogueId,
+      revision,
+      points,
+      problem: null,
+    })
+    const suffix = randomUUID()
+    const named = (name: string) => `${name}-${suffix}`
+    for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved'].map(named))
+      await save(name, now, name === named('budget') ? { limit: 2_000, pointsBudget: 1_500 } : {})
+    await store.storeRosterPrices([
+      price(named('short'), 899),
+      price(named('floor'), 900),
+      price(named('ceiling'), 1_100),
+      price(named('over'), 1_101),
+      price(named('unpriceable'), null),
+      // In range of its 2,000-point size, but not of the 1,500 points it may spend.
+      price(named('budget'), 2_000),
+      price(named('stale'), 10, 'earlier'),
+      price(named('resaved'), 10),
+    ])
+    await save(named('resaved'), now + 1)
+    const discovered = async (inPointsRangeUnder?: Record<string, string>) =>
+      (
+        await store.discoverRosters({
+          audience: 'public',
+          viewerId: null,
+          sort: 'updated-desc',
+          catalogueIds: [catalogueId],
+          detachmentIds: null,
+          before: null,
+          limit: 50,
+          inPointsRangeUnder,
+        })
+      ).rows
+        .map((row) => row.id)
+        .sort()
+    expect(await discovered({ [catalogueId]: 'current' })).toEqual(['ceiling', 'floor', 'resaved', 'stale', 'unpriced'].map(named).sort())
+    expect(await discovered({})).toHaveLength(9)
+    expect(await discovered()).toHaveLength(9)
+
+    // A price is read only at its roster's version, and of a private roster only by its owner; nobody else's write sticks.
+    const hidden = await save('hidden', now, { visibility: 'private' })
+    await store.storeRosterPrices([price(hidden, 1_000), { ...price(named('unpriced'), 1_000), userId: randomUUID() }])
+    const read = async (viewerId: string | null) =>
+      (await store.rosterPrices({ ids: [hidden, named('floor'), named('resaved'), named('unpriced')], viewerId }))
+        .map((row) => row.rosterId)
+        .sort()
+    expect(await read(null)).toEqual([named('floor')])
+    expect(await read(userId)).toEqual([hidden, named('floor')].sort())
+    await store.deleteRoster(hidden, userId)
+    await store.storeRosterPrices([price(hidden, 1_000)])
+    expect(await read(userId)).toEqual([named('floor')])
+  })
+
   it('keeps roster variants in one flat group owned by one player', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
