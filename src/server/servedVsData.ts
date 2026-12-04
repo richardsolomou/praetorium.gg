@@ -1,8 +1,8 @@
 import { app } from './app'
-import { memoUntilSnapshotChanges } from './snapshotMemo'
+import { heldUntilSnapshotChanges, memoUntilSnapshotChanges } from './snapshotMemo'
 import { catalogueDirectory } from './catalogueIndex'
 import { completeStepsCooperatively } from './canonicalCatalogue'
-import { vsDataSummariesSteps } from './vsDataSummaries'
+import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { type TextLocations, textTokensIn } from '../core/sourceText'
 import { textHomeOf } from './publishedTextFiles'
@@ -16,6 +16,12 @@ export const servedVsDataSummaries = () =>
     const documents = canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []
     return completeStepsCooperatively(vsDataSummariesSteps(catalogueDirectory(), documents))
   })
+
+/** Drops a rules version's summaries as it unloads, so they hold nothing of it until it is read again. */
+export const forgetVsDataVersion = (edition: string) =>
+  void heldUntilSnapshotChanges<VsDataSummaries | null>('vs-data-summaries', null)
+    ?.then((summaries) => summaries?.forget(edition))
+    .catch(() => undefined)
 
 /** What VS Data says of the units of a catalogue's rules version, as datasheets and combatants read it. */
 export const servedVsDataUnits = async (catalogueId: string) => {

@@ -76,6 +76,8 @@ export type VsDataSummaries = {
   summariesIn: (file: string) => RuleSummaries
   /** Every Game Datacards record of one rules version, once each, for the coverage report. */
   joins: (edition: string) => VsDataJoin[]
+  /** Drops what was read of one rules version, which reads again when next asked for. */
+  forget: (edition: string) => void
   /**
    * The current rules version's summaries of the weapon and core abilities, by `kind:id`, which a keyword's tooltip
    * and a summary naming the ability show.
@@ -260,6 +262,10 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
       return card && version
         ? remember(answers, id, () => summariesFor(recordsIn(card.file, card.edition), version.index, version.summaries))
         : NO_RULE_SUMMARIES
+    },
+    forget: (edition) => {
+      versions.delete(edition)
+      faqs.delete(edition)
     },
     joins: (edition) => {
       const joins = new Map<string, VsDataJoin>()
