@@ -78,8 +78,8 @@ const SELF_REPORTED = new Set(['rules-text'])
 const UNREPORTED_WHEN_DISCONNECTED = new Set(['release'])
 
 /**
- * Reads counted as failing that have not loaded since. While realtime is down every page refetches all its product
- * reads every 20 seconds, so an outage would otherwise count each read once per refetch, in every open tab.
+ * Reads whose failure PostHog accepted and that have not loaded since. While realtime is down every page refetches all
+ * its product reads every 20 seconds, so an outage would otherwise count each read once per refetch, in every open tab.
  */
 const failing = new WeakSet<Pick<Query, 'queryKey'>>()
 
@@ -94,8 +94,7 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
   const reason = isFetchNetworkFailure(error) ? 'network' : isTimeout(error) ? 'timeout' : 'error'
   if (reason === 'network' && typeof name === 'string' && UNREPORTED_WHEN_DISCONNECTED.has(name)) return
   if (failing.has(query)) return
-  failing.add(query)
-  posthog.capture('query_load_failed', {
+  const captured = posthog.capture('query_load_failed', {
     query: queryEventName(query.queryKey),
     reason,
     // Without a status, the class tells a malformed answer (SyntaxError, ZodError) from an unrecognised engine failure (TypeError); the message could carry data.
@@ -106,4 +105,6 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
         : {}),
     offline: !navigator.onLine,
   })
+  // The SDK drops an event it rate-limits or filters, and the next failure tries again.
+  if (captured) failing.add(query)
 }

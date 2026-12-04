@@ -4,7 +4,8 @@ import { writeAppSnapshot } from './offline/appStorage'
 import { SIGN_IN_REQUIRED } from '../core/session'
 import { CONNECTION_LOST_MESSAGE, HttpStatusError } from './networkErrors'
 
-const capture = vi.hoisted(() => vi.fn())
+// Like the SDK, capture answers with the event it accepted.
+const capture = vi.hoisted(() => vi.fn(() => ({})))
 vi.mock('posthog-js', () => ({ posthog: { capture } }))
 
 vi.mock('./offline/appStorage', () => ({ writeAppSnapshot: vi.fn().mockResolvedValue(undefined) }))
@@ -108,20 +109,22 @@ it('counts a refused response with its status', async () => {
   })
 })
 
-it('counts a read that keeps failing once, until it loads again', async () => {
+it('counts a read that keeps failing once PostHog accepts it, until it loads again', async () => {
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: true })
   const client = createQueryClient()
   const read = (answer: () => Promise<string>) =>
     client.query({ queryKey: ['notifications'], queryFn: answer, retry: false, staleTime: 0 }).catch(() => {})
   const refused = () => Promise.reject(new HttpStatusError('Notifications unavailable', 502))
+  // PostHog drops the first report, as its rate limit does.
+  capture.mockReturnValueOnce(undefined as never)
   await read(refused)
   await read(refused)
-  await read(refused)
-  expect(capture).toHaveBeenCalledOnce()
-  await read(() => Promise.resolve('loaded'))
   await read(refused)
   expect(capture).toHaveBeenCalledTimes(2)
+  await read(() => Promise.resolve('loaded'))
+  await read(refused)
+  expect(capture).toHaveBeenCalledTimes(3)
   client.clear()
 })
 
