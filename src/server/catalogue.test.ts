@@ -629,6 +629,20 @@ describe('a datasheet', () => {
         },
       ],
     })
+    // A book whose VS Data roster holds only an options map: no unit, so nothing else reads a VS Data record.
+    const withShell = (book: LoadedCatalogue, shell: object): LoadedCatalogue => ({
+      ...book,
+      vsRoster: {
+        construction: { definitions: {} },
+        books: {},
+        detachments: {},
+        units: {},
+        enhancements: {},
+        attachments: {},
+        attachmentHosts: [],
+        shell,
+      } as unknown as LoadedCatalogue['vsRoster'],
+    })
     const shown = (views: ReturnType<typeof datasheetViewsIn>) => views.selected?.profiles.map((profile) => [profile.name, profile.count])
 
     it('shows the weapons VS Data fields, not the default loadout', () => {
@@ -647,14 +661,14 @@ describe('a datasheet', () => {
     it("keeps the tree's weapons where the options map places the pick's choices", () => {
       // The map files the swap under a catalogue option, so the tree holds what the pick takes.
       const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
-      const book = { ...bookOf({ selectionEntries: [captain()] }), vsRoster: { shell } as unknown as LoadedCatalogue['vsRoster'] }
+      const book = withShell(bookOf({ selectionEntries: [captain()] }), shell)
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Flamer', 1]])
     })
 
     it('shows the VS weapons of a pick read in an earlier rules version, whatever the current options map places', () => {
       // The pick's tree was built from its own release, which the current map says nothing about.
       const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
-      const book = { ...bookOf({ selectionEntries: [captain()] }), vsRoster: { shell } as unknown as LoadedCatalogue['vsRoster'] }
+      const book = withShell(bookOf({ selectionEntries: [captain()] }), shell)
       const context = fielding([{ name: 'Volley gun', count: 1 }])
       Object.assign(context.unitSelections[0]!.vs, { rulesVersion: 'earlier' })
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([['Volley gun', 1]])
