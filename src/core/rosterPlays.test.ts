@@ -29,6 +29,15 @@ it('counts an older battle for the one list with its name and army', () => {
   expect(hypercrypt!.plays).toMatchObject({ played: 1, won: 1 })
 })
 
+it('counts an older battle fielded on a rules version folded since for the list of its name in the current book', () => {
+  // The early MFM 1.5 Ultramarines book, which edition-migrations.json folds and retired-ids.json replaces.
+  const battle = played([{ id: 'me', side: 0, score: 80, name: 'Strike Force' }, them], {
+    built: [{ catalogueId: 'legacy-profiles~a603-5039-f08d-e841' }, { catalogueId: 'necrons' }],
+  })
+  const [plays] = rosterPlayHistory('me', [battle], [{ id: 'u', name: 'Strike Force', catalogueId: '4029-9237-e8db-af55' }])
+  expect(plays!.plays).toMatchObject({ played: 1, won: 1 })
+})
+
 it('counts an older battle for no list when two share its name', () => {
   const plays = rosterPlayHistory('me', [played([{ id: 'me', side: 0, score: 80, name: 'Silent King' }, them])], lists)
   expect(plays.every((list) => list.plays === null)).toBe(true)

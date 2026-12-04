@@ -73,3 +73,10 @@ it('leaves out armies the player has archived every roster for', async () => {
     ),
   ).toEqual([{ entryId: 'boyz', battles: 1 }])
 })
+
+it('reads a datasheet fielded on a rules version folded since as the current one, so a collection matches it', async () => {
+  // Marneus Calgar on the early MFM 1.5 Ultramarines book: edition-migrations.json folds the book into the current one,
+  // and retired-ids.json replaces the datasheet ID with the current one.
+  const calgar = army(['profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9'], 'legacy-profiles~a603-5039-f08d-e841')
+  expect(await fielded([battle('one', [ALICE, calgar])])).toEqual([{ entryId: '984d-c25b-86dd-9970', battles: 1 }])
+})

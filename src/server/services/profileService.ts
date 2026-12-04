@@ -13,7 +13,7 @@ import {
 } from '../../core/serviceRecord'
 import { routeSlug } from '../../core/slug'
 import { archivedArmies } from '../../core/archivedArmies'
-import { currentCatalogueFamilyId } from '../../core/retiredCatalogueIds'
+import { currentFielded, fieldedFamilyId } from '../../core/rosterCopies'
 import type { BattlesCursor } from '../../contracts/battles'
 import { battleFactionOf, battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import { matchupMission } from '../../shared/battleRules'
@@ -95,8 +95,10 @@ export class ProfileService {
     const uses = countBy(
       seated.flatMap((history) => {
         const seat = history.digest.seats.find((candidate) => candidate.id === userId)
-        if (seat?.built && archived.has(currentCatalogueFamilyId(seat.built.catalogueId))) return []
-        return seat?.fielded ?? []
+        if (!seat?.built) return seat?.fielded ?? []
+        // History: the book and datasheets the battle stored, read as current ones, so a collection matches them.
+        if (archived.has(fieldedFamilyId(seat.built.catalogueId))) return []
+        return currentFielded(seat.built.catalogueId, seat.fielded)
       }),
       (entryId) => entryId,
     )
