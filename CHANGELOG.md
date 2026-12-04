@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.296.0 (2026-12-04)
+
+### Minor Changes
+
+- 032dbef: [app] Shared links to battles, lists, players and reference pages now show a bolder preview picture: battles and players in their own colours, and rules, missions, docs and faction pages with their own title instead of the general site card.
+
 ## 0.295.7 (2026-12-04)
 
 ### Patch Changes
