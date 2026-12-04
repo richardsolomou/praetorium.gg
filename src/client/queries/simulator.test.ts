@@ -48,14 +48,19 @@ it('reads a battle army again from the server once a device that answered it off
       battle: { token: 'token', playerId: 'bob', rosterSeq: 3 },
     }),
   )
+  // As the app's provider does: only a mounted client hears the connection come back.
+  client.mount()
   const unsubscribe = observer.subscribe(() => {})
   try {
-    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    // The device's answer has landed, and gone stale at once, before the connection drops and comes back.
+    await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true))
+    expect(read).toHaveBeenCalledTimes(1)
     onlineManager.setOnline(false)
     onlineManager.setOnline(true)
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   } finally {
     unsubscribe()
+    client.unmount()
     client.clear()
   }
 })
