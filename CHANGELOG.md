@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.291.26 (2026-12-04)
+
+### Patch Changes
+
+- 28f82e3: [rosters] Variants in the roster editor opens a menu of the lists in the group again, with each list's points and what it changes from the base, so you can open one with a tap; comparing starts only when you choose Compare changes.
+
+## 0.291.25 (2026-12-04)
+
+### Patch Changes
+
+- 606f988: [reference] Links to a faction's retired rules versions, such as an older Space Marines or Custodes codex, open the current rules again instead of a missing page.
+
+## 0.291.24 (2026-12-04)
+
+### Patch Changes
+
+- f986af1: [rosters] A Titan Legions or Chaos Titan Legions list that still holds a detachment no longer pays for it or gets its rules, and says the army can't take it until you remove it.
+
 ## 0.291.23 (2026-12-04)
 
 ### Patch Changes
