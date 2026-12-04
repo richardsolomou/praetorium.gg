@@ -5,20 +5,20 @@ import { createGunzip } from 'node:zlib'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { ROSTER_CONVERSIONS_MAX, rosterIdRewritesSchema } from '../src/core/rosterConversions'
-import type { RosterPick } from '../src/core/roster'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { callProduct } from '../src/server/product/dispatch'
-import { detachmentIds, rosterFromRow } from '../src/server/rosterPersistence'
+import type { rosterFromRow } from '../src/server/rosterPersistence'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { connect, databaseUrl } from '../src/db/database'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
+import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/rosterIdRewrite'
 
 /**
- * Rewrites every stored roster, variant and archived list whose read moves an ID (the edition folds, the retired-ID map
- * and the roster migrations) to the IDs that read gives, so nothing a read of it gives changes: only the book, the
- * Detachments, the borrowed Detachment and each pick's mapped fields (`MAPPED`) change, and the rest of each stored pick
- * stays as stored, unknown fields and key order included.
+ * Rewrites every stored roster, variant and archived list holding an ID the edition folds, the retired-ID map or the
+ * roster migrations move to the IDs they give it (`rosterIdRewriteOf`, through `currentRosterIds` whatever the read path
+ * does), so nothing a read of it gives changes: only the book, the Detachments, the borrowed Detachment and each pick's
+ * mapped fields change, and the rest of each stored pick stays as stored, unknown fields and key order included.
  *
  * `--copy` reads a local production copy (`scripts/fetchProductionCopy.ts`) and prints counts only, never a list, player
  * or ID: each rewritten list must read, price, check and build exactly as before, and a second rewrite must change
@@ -43,40 +43,12 @@ const editions = catalogueEditionLoaders(
   () => rules,
 )
 
-/** The fields of a pick the ID maps move: its allied book, datasheet, choices, spreads and toggles. */
-const MAPPED = ['catalogueId', 'entryId', 'choices', 'spreads', 'toggles'] as const
 type Row = Parameters<typeof rosterFromRow>[0]
-type Read = ReturnType<typeof rosterFromRow>
 
-/** A stored pick with its mapped fields taken from its read; every other field, and the order they are stored in, stays. */
-function withMappedFields(stored: Record<string, unknown>, read: RosterPick) {
-  const next = { ...stored }
-  for (const field of MAPPED) {
-    const value = read[field]
-    if (value === undefined) delete next[field]
-    else if (JSON.stringify(next[field]) !== JSON.stringify(value)) next[field] = value
-  }
-  return next
-}
-
-const mapped = (pick: RosterPick) => JSON.stringify(MAPPED.map((field) => pick[field] ?? null))
-
-/** Whether a stored row's read moves one of its IDs, comparing the mapped fields alone. */
-function moves(row: Row, read: Read) {
-  const stored = JSON.parse(row.picks) as RosterPick[]
-  return (
-    read.catalogueId !== row.catalogueId ||
-    JSON.stringify(read.detachmentIds) !== JSON.stringify(detachmentIds(row.detachmentId)) ||
-    (read.borrowedDetachmentId ?? null) !== (row.borrowedDetachmentId ?? null) ||
-    read.picks.length !== stored.length ||
-    read.picks.some((pick, at) => mapped(pick) !== mapped(stored[at]!))
-  )
-}
-
-const priced = (list: Read) => {
+const priced = (list: RosterRead) => {
   const loaded = editions.catalogueFor(list.catalogueId)
   const price = loaded && calculateRosterPrice(savedRosterPriceInput(list), loaded, editions.rulesFor(list.catalogueId))
-  return price && JSON.stringify({ points: price.points, errors: price.errors, units: price.units })
+  return price ? JSON.stringify({ points: price.points, errors: price.errors, units: price.units }) : 'unpriced'
 }
 
 const counts = new Map<string, number>()
@@ -99,31 +71,18 @@ for (const raw of rosters) {
   try {
     const row = { ...raw, createdAt: u64(raw.createdAt), updatedAt: u64(raw.updatedAt) } as unknown as Row
     count('lists')
-    const read = rosterFromRow(row)
-    if (!moves(row, read)) continue
+    // A row is chosen and a sealed source set aside before anything is priced, so neither can fail the gate.
+    const candidate = rosterIdCandidateOf(row)
+    if (!candidate) continue
     if (sealedSources.has(row.id)) {
       count('sealed source, skipped')
       continue
     }
-    const kind = row.archived ? 'archived' : row.baseRosterId ? 'variant' : 'roster'
-    count(`rewritten: ${kind}`)
-    const stored = JSON.parse(row.picks) as Record<string, unknown>[]
-    if (read.catalogueId !== row.catalogueId) count('rewritten field: book')
-    if (JSON.stringify(read.detachmentIds) !== JSON.stringify(detachmentIds(row.detachmentId))) count('rewritten field: Detachments')
-    if ((read.borrowedDetachmentId ?? null) !== (row.borrowedDetachmentId ?? null)) count('rewritten field: borrowed Detachment')
-    if (read.picks.some((pick, at) => mapped(pick) !== mapped(stored[at] as RosterPick))) count('rewritten field: picks')
-    const rewritten: Row = {
-      ...row,
-      catalogueId: read.catalogueId,
-      detachmentId: JSON.stringify(read.detachmentIds),
-      borrowedDetachmentId: read.borrowedDetachmentId ?? null,
-      picks: JSON.stringify(stored.map((pick, at) => withMappedFields(pick, read.picks[at]!))),
-    }
-    const reread = rosterFromRow(rewritten)
-    if (JSON.stringify(reread) !== JSON.stringify(read)) count('READ DIFFERENCE: the rewritten row reads otherwise')
-    if (priced(reread) !== priced(read)) count('PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise')
-    // The rewritten row must read as the IDs it now stores: one a map moves again would need a second run.
-    if (moves(rewritten, reread)) count('CHAIN: a rewritten ID reads as another')
+    const found = rosterIdRewriteOf(row, candidate, priced)
+    const { rewritten, fields, failures } = found
+    count(`rewritten: ${row.archived ? 'archived' : row.baseRosterId ? 'variant' : 'roster'}`)
+    for (const field of fields) count(`rewritten field: ${field}`)
+    for (const failure of failures) count(failure)
     rewrites.push({
       rosterId: row.id,
       userId: row.userId,
@@ -135,7 +94,7 @@ for (const raw of rosters) {
         picks: row.picks,
       },
       catalogueId: rewritten.catalogueId,
-      detachmentIds: read.detachmentIds,
+      detachmentIds: found.target.detachmentIds,
       borrowedDetachmentId: rewritten.borrowedDetachmentId,
       picks: rewritten.picks,
     })

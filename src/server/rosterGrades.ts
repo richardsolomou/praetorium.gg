@@ -59,11 +59,20 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   // An older rules version's catalogue is the same book behind a prefix.
   const book =
     loaded.index.catalogues.get(data.catalogueId) ?? loaded.index.catalogues.get(data.catalogueId.slice(data.catalogueId.indexOf('~') + 1))
-  // Staples of another battle size would name units a list of this size has no room for.
-  const winning = instance.winningLists.unitCounts(data.catalogueId, data.limit)
+  // Staples of another battle size would name units a list of this size has no room for, and another detachment's
+  // staples units it has no use for.
+  const winning = instance.winningLists.cohortUnitCounts(data.catalogueId, data.limit, data.detachmentIds)
   const picks = price?.units ?? []
   const tournament = winning
     ? tournamentComparison(picks, winning, (entryId) => loaded.index.definitions.get(entryId)?.name ?? entryId)
     : null
-  return rosterGrades(units, data.limit, book?.name ?? '', tournament)
+  // Every pick, priced or not, so one pricing drops still shows as not graded.
+  const entries = data.units.map((pick, at) => ({
+    entry: at + 1,
+    name: picks.find((unit) => unit.key === at)?.name ?? loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
+  }))
+  // Pricing resolves the disposition against the list's detachments, so a stale saved one is never named as its choice.
+  const resolved = price && 'disposition' in price ? price.disposition : null
+  const disposition = resolved ? (rules?.dispositions.get(resolved) ?? resolved) : null
+  return rosterGrades(units, data.limit, book?.name ?? '', { tournament, entries, disposition })
 }

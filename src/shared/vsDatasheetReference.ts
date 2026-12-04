@@ -1,4 +1,12 @@
-import { type Attachment, looseName, referenceAttachmentOf, referenceHostsOf, referenceReadingOf, referenceTargetsOf } from '../core/attach'
+import {
+  type Attachment,
+  catalogueHostNames,
+  looseName,
+  referenceAttachmentOf,
+  referenceHostsOf,
+  referenceReadingOf,
+  referenceTargetsOf,
+} from '../core/attach'
 import { type CatalogueIndex, type Definition, nameOf } from '../core/catalogue'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import { normalizedName } from '../core/name'
@@ -106,17 +114,14 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
   const granted = new Set(read.plain.map(normalizedName))
   // In the served reading's order (`withVsData`): the catalogue's hosts as its datasheets print them, those VS Data
   // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
-  // Each catalogue host is judged by the name the catalogue's reading gives it, before the page names it as its datasheet
-  // is: VANGUARD VETERAN SQUAD, printed for a Vanguard Veteran Squad [Legends], is no host VS Data defines, so the page
-  // keeps it, as the served reading does. So a catalogue host the unit's complete VS Data record leaves out stays while
-  // the served reading keeps it, as Ferren Areios [Legends] keeps Vanguard Veteran Squad [Legends], until list legality
-  // reads hosts by VS Data ID (P08 PR 3, #2801), which drops such a host from the page and the list together.
+  // Each catalogue host is judged as list legality judges it, by the name it prints and the datasheet that name names
+  // (`catalogueHostNames`): VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends], a unit VS Data defines, so
+  // Ferren Areios [Legends]'s complete record, which leaves it out, drops it from the page as from the list.
+  const decides = (host: string, names: ReadonlySet<string>) => catalogueHostNames(host, loaded.index).some((name) => names.has(name))
   const kept = own
     ? referenceTargetsOf(
         own,
-        referenceHostsOf(own).filter(
-          (host) => (!defined.has(normalizedName(host)) || granted.has(normalizedName(host))) && !read.refused.has(looseName(host)),
-        ),
+        referenceHostsOf(own).filter((host) => (!decides(host, defined) || decides(host, granted)) && !read.refused.has(looseName(host))),
         loaded.index,
       )
     : []

@@ -40,9 +40,11 @@ Locking, **Make its own roster** and changing several lists at once all need a c
 
 ## Folders
 
-**New folder** in the library makes a folder where you are, and a folder can hold folders of its own, up to five deep. Click a folder to open it, or right-click it to rename, move or delete it, and use the path above its lists to go back up. Drag a roster onto a folder to move it there, or choose **Move to folder…** in its menu. Drag a folder onto another to put it inside, or choose **Move folder…** in its menu. A variant always goes with its base list and stays in its folder when it becomes its own roster, and a duplicate stays in the same folder as the list it came from.
+Your folders sit as a row of chips above your rosters. **All** lists every roster, with each one's folder named on its row. A folder's chip lists everything in it, including the folders inside it, and **Not in a folder** lists the rosters you haven't filed. Opening a folder that holds folders of its own adds a row of their chips beneath, up to five deep.
 
-Deleting a folder deletes the folders inside it too, and every roster in them moves up to where the folder was; no roster is deleted. A search or filter narrows every folder: each level shows its own matching rosters, and only the folders that hold a match, with how many.
+**New folder** at the end of a row makes a folder at that level, and **New folder inside…** in a folder's menu makes one inside it. Open a folder and use the menu beside its name, or right-click its chip, to rename, move or delete it. Drag a roster onto a chip to move it there, or choose **Move to folder…** in its menu. Choose **Move folder…** in a folder's menu to put it inside another folder or back at the top level. A variant always goes with its base list and stays in its folder when it becomes its own roster, and a duplicate stays in the same folder as the list it came from.
+
+Deleting a folder deletes the folders inside it too, and every roster in them moves up to where the folder was; no roster is deleted. A search or filter narrows whichever folder is open, and each chip counts its matches.
 
 ## Change several lists at once
 
