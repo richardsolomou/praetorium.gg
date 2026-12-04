@@ -36,6 +36,17 @@ const limitGeneration = fixedWindowRateLimit('Too many roster assessments. Try a
 
 const reviews = new RecentlyUsed<string, RosterReview>(CACHE_SIZE)
 const pending = new Map<string, Promise<RosterReview>>()
+/**
+ * Reviews made without their grade because it ran past its budget, by review key, with whether the grade has landed in
+ * the cache since. Once it has, the next open makes the review again with it, once: a refreshed key never waits again.
+ */
+const provisional = new Map<string, { landed: boolean }>()
+const refreshed = new Set<string>()
+const refreshDue = (key: string) => provisional.get(key)?.landed === true
+const remember = <T>(collection: Set<T> | Map<T, unknown>, key: T) => {
+  if (collection.size > CACHE_SIZE) collection.delete(collection.keys().next().value as T)
+  return key
+}
 let budget = { day: 0, used: 0, addresses: new Map<string, number>() }
 
 function dailyBudget() {
@@ -97,7 +108,10 @@ export async function rosterAssessmentStatus(source: AssessmentSource, request?:
   const current = await assessmentInput(source)
   if (!current) return null
   const review = current.matches ? (reviews.get(current.key) ?? null) : null
-  return { review, current: review !== null, waitingForSave: !current.matches, quotaSpent: quotaSpent(request) }
+  const spent = quotaSpent(request)
+  // A review made without its grade stays current until the grade lands, then asks for its one refresh.
+  const due = review !== null && refreshDue(current.key) && !spent
+  return { review, current: review !== null && !due, waitingForSave: !current.matches, quotaSpent: spent }
 }
 
 const summaryText = (summary: Parameters<typeof servedRuleSummary>[0] | null | undefined) =>
@@ -110,25 +124,30 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
   ),
 })
 
+const OUT_OF_TIME = Symbol('out of time')
+
 /**
  * The roster's measured grade, or null when it fails or takes longer than its budget, so the grade never fails or
  * holds up the review: a busy pool can take far longer than the review should wait. The measurement itself keeps
- * running into the shared cache, so the next review of the list reads it at once.
+ * running into the shared cache, and `landing` settles with it when the budget ran out first.
  */
-async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
+async function measuredGrade({
+  pointsBudget: _pointsBudget,
+  ...input
+}: PriceInput & { pointsBudget: number | null }): Promise<{ grades: RosterGrades | null; landing?: Promise<RosterGrades | null> }> {
   const measured = (async () => calculateRosterGrades(input, new AbortController().signal))().catch((error: unknown) => {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
   })
   let timer: ReturnType<typeof setTimeout> | undefined
-  const outOfTime = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      console.warn({ event: 'roster_assessment_grade_failed', reason: 'budget' })
-      resolve(null)
-    }, GRADE_BUDGET_MS)
+  const outOfTime = new Promise<typeof OUT_OF_TIME>((resolve) => {
+    timer = setTimeout(() => resolve(OUT_OF_TIME), GRADE_BUDGET_MS)
   })
   try {
-    return await Promise.race([measured, outOfTime])
+    const first = await Promise.race([measured, outOfTime])
+    if (first !== OUT_OF_TIME) return { grades: first }
+    console.warn({ event: 'roster_assessment_grade_failed', reason: 'budget' })
+    return { grades: null, landing: measured }
   } finally {
     clearTimeout(timer)
   }
@@ -182,7 +201,7 @@ function gradeEvidence(grades: RosterGrades, compact: boolean) {
 async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof assessmentInput>>>['input']) {
   const { units, ...setup } = input
   const instance = app()
-  const [roster, corpus, loaded, rules, factions, faction, defences, grades] = await Promise.all([
+  const [roster, corpus, loaded, rules, factions, faction, defences, measured] = await Promise.all([
     rosterSummary({ ...setup, picks: units, name: '' }),
     activeReferenceCorpus(input.catalogueId),
     instance.catalogueFor(input.catalogueId),
@@ -193,6 +212,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     measuredGrade(input),
   ])
   if (!roster || !loaded || !corpus) throw new Response('Roster evidence is unavailable right now.', { status: 503 })
+  const { grades, landing } = measured
 
   const currentIds = currentFactionIdsOf(factions?.factions ?? [])
   const factionOwner = faction && { catalogueId: input.catalogueId, subject: `@${routeSlug(faction.displayName)}` }
@@ -318,7 +338,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   )
   for (const candidate of candidates) {
     const text = canonicalJson(candidate)
-    if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate) }
+    if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate), landing }
   }
   throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
 }
@@ -343,6 +363,12 @@ async function generate(
     }
   })
   reviews.set(current.key, review)
+  provisional.delete(current.key)
+  if (evidence.landing && !refreshed.has(current.key)) {
+    const mark = { landed: false }
+    provisional.set(remember(provisional, current.key), mark)
+    void evidence.landing.then((grades) => (mark.landed = grades !== null))
+  }
   return review
 }
 
@@ -354,15 +380,25 @@ export async function generateRosterAssessment(source: AssessmentSource, request
   if (!config || !current) throw new Response('This roster is unavailable for assessment.', { status: 404 })
   if (!current.matches) throw saveMismatch()
   const cached = reviews.get(current.key)
-  if (cached) return { review: cached, current: true, waitingForSave: false, quotaSpent: quotaSpent(request) }
+  const refresh = cached !== undefined && refreshDue(current.key)
+  if (cached && !refresh) return { review: cached, current: true, waitingForSave: false, quotaSpent: quotaSpent(request) }
   const workKey = canonicalJson([source.source, source.id, current.key])
   let work = pending.get(workKey)
   // Waiting on an assessment that is already running costs nothing, so reopening the dialog meanwhile is never refused.
   if (!work) {
-    if (limitGeneration(request)) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
-    if (pending.size >= 2) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
+    const limited = limitGeneration(request)
+    const busy = pending.size >= 2
+    // A refresh the limits refuse keeps serving the review it would have replaced.
+    if (cached && (limited || busy || quotaSpent(request)))
+      return { review: cached, current: true, waitingForSave: false, quotaSpent: quotaSpent(request) }
+    if (limited) throw new Response('Too many roster assessments. Try again in a minute.', { status: 429 })
+    if (busy) throw new Response('Roster assessments are busy. Try again in a moment.', { status: 429 })
     const address = clientAddress(request) || 'unknown'
     checkBudget(address)
+    if (refresh) {
+      provisional.delete(current.key)
+      refreshed.add(remember(refreshed, current.key))
+    }
     work = generate(source, current, config, address).finally(() => pending.delete(workKey))
     pending.set(workKey, work)
   }
