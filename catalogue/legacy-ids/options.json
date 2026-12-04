@@ -6935,6 +6935,13 @@
             }
           }
         },
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c": {
+          "options": {
+            "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
+              "space-marines.relic-contemptor-dreadnought.kheres-pattern-assault-cannon": 1
+            }
+          }
+        },
         "4d61-e042-9733-433c/e754-76fe-e133-138b|ea98-3ab3-daf2-3ce0": {
           "options": {
             "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
@@ -6964,8 +6971,7 @@
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7eac-8778-74b6-8c60",
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7f55-b7f4-d0a3-e5ec",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|7cc3-265c-130-198f",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c"
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689"
       ]
     },
     "29d9-6934-367c-d2de": {
@@ -7132,6 +7138,13 @@
     },
     "2a95-aeda-e244-35f4": {
       "choices": {
+        "c260-f7aa-690e-fd7e/4884-4b5b-9235-1fe9|5a63-99ab-ac2c-d112": {
+          "options": {
+            "thousand-sons.defiler.defiler-excruciator-cannon": {
+              "thousand-sons.defiler.2-pyraflux-magma-cutters": 1
+            }
+          }
+        },
         "c260-f7aa-690e-fd7e/4884-4b5b-9235-1fe9|c089-546a-0546-3537": {
           "options": {}
         },
@@ -7182,7 +7195,6 @@
       },
       "unit": "thousand-sons.defiler",
       "unmatched": [
-        "c260-f7aa-690e-fd7e/4884-4b5b-9235-1fe9|5a63-99ab-ac2c-d112",
         "c260-f7aa-690e-fd7e/b7e6-a5ef-3dcd-4d13|c34c-7e2b-9758-f473",
         "c260-f7aa-690e-fd7e/c318-ba99-2ff2-3dc2|4c8c-e513-b25e-ed23"
       ]
@@ -8102,6 +8114,13 @@
             }
           }
         },
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c": {
+          "options": {
+            "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
+              "space-marines.relic-contemptor-dreadnought.kheres-pattern-assault-cannon": 1
+            }
+          }
+        },
         "4d61-e042-9733-433c/e754-76fe-e133-138b|ea98-3ab3-daf2-3ce0": {
           "options": {
             "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
@@ -8131,8 +8150,7 @@
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7eac-8778-74b6-8c60",
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7f55-b7f4-d0a3-e5ec",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|7cc3-265c-130-198f",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c"
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689"
       ]
     },
     "2c9c-869f-d3a9-a264": {
@@ -8499,6 +8517,13 @@
             }
           }
         },
+        "e3a1-7846-4673-022e/945e-eecd-2e07-e291|8e60-6419-38cb-253f": {
+          "options": {
+            "astra-militarum.carnodon.carnodon-autocannon": {
+              "astra-militarum.carnodon.2-militarum-multi-laser": 1
+            }
+          }
+        },
         "e3a1-7846-4673-022e|be2e-577b-f01f-b4b2": {
           "options": {
             "astra-militarum.carnodon.carnodon-wargear": {
@@ -8508,7 +8533,7 @@
         }
       },
       "unit": "astra-militarum.carnodon",
-      "unmatched": ["e3a1-7846-4673-022e/945e-eecd-2e07-e291|8e60-6419-38cb-253f"]
+      "unmatched": []
     },
     "2e24-116d-87cb-1d8d": {
       "choices": {
@@ -13107,12 +13132,19 @@
             }
           }
         },
+        "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c": {
+          "options": {
+            "chaos-space-marines.chaos-thunderhawk.chaos-thunderhawk-thunderhawk-cluster-bombs": {
+              "chaos-space-marines.chaos-thunderhawk.hellstrike-missile-battery": 1
+            }
+          }
+        },
         "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|bd95-b3c3-733e-1dd1": {
           "options": {}
         }
       },
       "unit": "chaos-space-marines.chaos-thunderhawk",
-      "unmatched": ["34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c"]
+      "unmatched": []
     },
     "4071-d276-4b66-b186": {
       "choices": {
@@ -18626,6 +18658,13 @@
             }
           }
         },
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c": {
+          "options": {
+            "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
+              "space-marines.relic-contemptor-dreadnought.kheres-pattern-assault-cannon": 1
+            }
+          }
+        },
         "4d61-e042-9733-433c/e754-76fe-e133-138b|ea98-3ab3-daf2-3ce0": {
           "options": {
             "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
@@ -18656,7 +18695,6 @@
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7f55-b7f4-d0a3-e5ec",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|7cc3-265c-130-198f",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c",
         "8db2-f86c-1097-8228|3bb3-78e-db85-353b",
         "8db2-f86c-1097-8228|a689-a7b8-9b47-1362",
         "8db2-f86c-1097-8228|cb13-6792-cb2e-4702",
@@ -22091,6 +22129,13 @@
             }
           }
         },
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c": {
+          "options": {
+            "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
+              "space-marines.relic-contemptor-dreadnought.kheres-pattern-assault-cannon": 1
+            }
+          }
+        },
         "4d61-e042-9733-433c/e754-76fe-e133-138b|ea98-3ab3-daf2-3ce0": {
           "options": {
             "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
@@ -22120,8 +22165,7 @@
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7eac-8778-74b6-8c60",
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7f55-b7f4-d0a3-e5ec",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|7cc3-265c-130-198f",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c"
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689"
       ]
     },
     "6a6e-8288-4a70-3633": {
@@ -28451,12 +28495,19 @@
             }
           }
         },
+        "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c": {
+          "options": {
+            "chaos-space-marines.chaos-thunderhawk.chaos-thunderhawk-thunderhawk-cluster-bombs": {
+              "chaos-space-marines.chaos-thunderhawk.hellstrike-missile-battery": 1
+            }
+          }
+        },
         "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|bd95-b3c3-733e-1dd1": {
           "options": {}
         }
       },
       "unit": "chaos-space-marines.chaos-thunderhawk",
-      "unmatched": ["34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c"]
+      "unmatched": []
     },
     "8948-9f32-ab71-f41e": {
       "choices": {},
@@ -33830,6 +33881,13 @@
             }
           }
         },
+        "e3a1-7846-4673-022e/945e-eecd-2e07-e291|8e60-6419-38cb-253f": {
+          "options": {
+            "astra-militarum.carnodon.carnodon-autocannon": {
+              "astra-militarum.carnodon.2-militarum-multi-laser": 1
+            }
+          }
+        },
         "e3a1-7846-4673-022e|be2e-577b-f01f-b4b2": {
           "options": {
             "astra-militarum.carnodon.carnodon-wargear": {
@@ -33839,7 +33897,7 @@
         }
       },
       "unit": "astra-militarum.carnodon",
-      "unmatched": ["e3a1-7846-4673-022e/945e-eecd-2e07-e291|8e60-6419-38cb-253f"]
+      "unmatched": []
     },
     "a59-50b-2a6b-98ee": {
       "choices": {
@@ -34648,13 +34706,19 @@
             }
           }
         },
+        "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c": {
+          "options": {
+            "chaos-space-marines.chaos-thunderhawk.chaos-thunderhawk-thunderhawk-cluster-bombs": {
+              "chaos-space-marines.chaos-thunderhawk.hellstrike-missile-battery": 1
+            }
+          }
+        },
         "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|bd95-b3c3-733e-1dd1": {
           "options": {}
         }
       },
       "unit": "chaos-space-marines.chaos-thunderhawk",
       "unmatched": [
-        "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c",
         "c10a-676c-7bc7-cbaf|3bb3-78e-db85-353b",
         "c10a-676c-7bc7-cbaf|a689-a7b8-9b47-1362",
         "c10a-676c-7bc7-cbaf|cb13-6792-cb2e-4702",
@@ -39698,6 +39762,13 @@
             }
           }
         },
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c": {
+          "options": {
+            "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
+              "space-marines.relic-contemptor-dreadnought.kheres-pattern-assault-cannon": 1
+            }
+          }
+        },
         "4d61-e042-9733-433c/e754-76fe-e133-138b|ea98-3ab3-daf2-3ce0": {
           "options": {
             "space-marines.relic-contemptor-dreadnought.relic-contemptor-dreadnought-heavy-plasma-cannon": {
@@ -39727,8 +39798,7 @@
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7eac-8778-74b6-8c60",
         "4d61-e042-9733-433c/c625-a8be-d1b8-7594|7f55-b7f4-d0a3-e5ec",
         "4d61-e042-9733-433c/e754-76fe-e133-138b|7cc3-265c-130-198f",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689",
-        "4d61-e042-9733-433c/e754-76fe-e133-138b|9a59-36d-319-123c"
+        "4d61-e042-9733-433c/e754-76fe-e133-138b|9358-b81e-526b-a689"
       ]
     },
     "c3c8-5dc4-bb03-3687": {
@@ -50824,12 +50894,19 @@
             }
           }
         },
+        "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c": {
+          "options": {
+            "chaos-space-marines.chaos-thunderhawk.chaos-thunderhawk-thunderhawk-cluster-bombs": {
+              "chaos-space-marines.chaos-thunderhawk.hellstrike-missile-battery": 1
+            }
+          }
+        },
         "34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|bd95-b3c3-733e-1dd1": {
           "options": {}
         }
       },
       "unit": "chaos-space-marines.chaos-thunderhawk",
-      "unmatched": ["34dc-913b-e1c6-0609/6c09-34f2-7a24-ca8b|1f9f-bcbe-c870-3b9c"]
+      "unmatched": []
     },
     "f809-4387-ed6f-16ef": {
       "choices": {},
