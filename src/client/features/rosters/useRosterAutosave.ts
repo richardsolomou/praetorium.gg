@@ -143,6 +143,9 @@ export function useRosterAutosave({
       remindersPending ||
       settledPicks !== annotated ||
       settledListName !== listName ||
+      // Read at render on purpose: every write to it comes with a render, as a save settling, the adopted row's reload,
+      // or the save that calls `markSaved`, so it is never stale here.
+      // eslint-disable-next-line react/refs
       (editable && currentDraftKey !== lastApplied.current))
 
   return { draft, storedPrep, save, saving, applied, markSaved }

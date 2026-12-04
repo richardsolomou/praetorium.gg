@@ -142,6 +142,9 @@ function UnitLikeBuilder({
   const startable = Boolean(empty.data)
   useEffect(() => {
     resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+    // Reset as the unit's first picks arrive from the empty list's query, beside the picks' own store, which render can't
+    // reset; keying the dialog instead would remount it.
+    // eslint-disable-next-line react/set-state-in-effect
     setDropped(new Set())
     setSizeAsked({})
     setAlone(false)
@@ -242,6 +245,8 @@ function UnitLikeBuilder({
     // Size first, since it sets how much wargear a unit has room for.
     if (restoring.models !== undefined) {
       const models = restoring.models
+      // Each step of the restore runs once the price of the last has settled, an async query this effect waits on.
+      // eslint-disable-next-line react/set-state-in-effect
       setSizeAsked((asked) => ({ ...asked, 0: true }))
       if (unit.size.models !== models) edit.resize(0, () => models)
       setRestoring({ ...restoring, models: undefined })
