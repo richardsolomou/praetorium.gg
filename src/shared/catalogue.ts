@@ -1242,7 +1242,8 @@ function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId:
   const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []
   const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
   const choices = vs?.unit.options ?? {}
-  const unfollowed = Object.keys(choices).length > 0 && !vsShellSpreads(vsShellIn(loaded, entryId), choices)
+  const takes = Object.values(choices).some((option) => Object.values(option).some((count) => count > 0))
+  const unfollowed = takes && !vsShellSpreads(vsShellIn(loaded, entryId), choices)
   return { catalogue, carriers: vs && unfollowed ? vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) : undefined }
 }
 
