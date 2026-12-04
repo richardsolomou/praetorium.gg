@@ -267,6 +267,25 @@ export const rosterPointsMarks = pgTable(
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
 )
 
+/**
+ * What the simulator reads of a fielded army whose fielding command holds no freeze (`frozenCombatIn`), written after the
+ * command is appended, off the player's click. A derived cache beside the log for the simulator's battle read alone
+ * (`fieldedCombat`): no fold reads it, it holds no score, phase, round or mission, and the command's own `frozenCombat`
+ * always wins over it.
+ */
+export const battleCombatFreezes = pgTable(
+  'battle_combat_freezes',
+  {
+    /** The fielding command's key, `[battleId, rosterSeq]`. */
+    key: text('key').primaryKey(),
+    battleId: text('battle_id').notNull(),
+    rosterSeq: integer('roster_seq').notNull(),
+    /** The `FrozenCombat`, serialized. */
+    body: text('body').notNull(),
+  },
+  (table) => [index('battle_combat_freezes_battle_id_idx').on(table.battleId)],
+)
+
 /** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */
 export const armySummaries = pgTable(
   'army_summaries',

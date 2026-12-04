@@ -62,7 +62,8 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
+import { combatFreezeQueue } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -457,6 +458,8 @@ export function app(): App {
     })
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
+    // Armies fielded without a freeze freeze one battle at a time, off the player's click.
+    const freezeLater = combatFreezeQueue(freezeFieldedLater)
     const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, (sponsors) =>
       accounts.replaceGithubSponsors(sponsors),
     )
@@ -544,6 +547,7 @@ export function app(): App {
         },
         unheldRulesVersion,
         freezeFieldedRoster,
+        freezeLater,
       ),
       auth,
       email,
@@ -620,6 +624,13 @@ export function app(): App {
         .remindLeagueDeadlines()
         .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
+    // A restart drops the freezes still queued off the click; the battles still being played that hold one go back in the queue.
+    const sweepUnfrozen = () =>
+      void repository
+        .unfrozenFieldings()
+        .then((battleIds) => battleIds.forEach((battleId) => freezeLater(battleId)))
+        .catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_sweep_failed', error }))
+    setInterval(sweepUnfrozen, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false
     const maintainPhotos = async () => {

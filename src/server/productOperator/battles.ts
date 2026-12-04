@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { IMPORT_SOURCES, type ImportSource } from '../../core/importSources'
 import { commandRefusal, reduceBattle, type Command, type LoggedCommand, type Refusal, type SubmitResult } from '../../core/battle'
-import { commandSchema } from '../../core/commands'
+import { commandSchema, frozenCombatSchema, type FrozenCombat } from '../../core/commands'
 import { battleFoldArgs } from '../../core/offlineBattle'
 import { type ScoringDraft, scoringDraftSchema } from '../../core/scoringDraft'
 import { BATTLE_DIGEST_VERSION, type BattleDigest } from '../../core/battleDigest'
@@ -130,6 +130,22 @@ export function withBattles<B extends ProductBase>(Base: B) {
           z.object({ outcome: z.literal('stale') }),
         ]),
       )
+    }
+
+    /** Stores the freeze cache's copy of an army fielded without a freeze; see `store_combat_freeze`. */
+    async storeCombatFreeze(battleId: string, rosterSeq: number, frozen: FrozenCombat) {
+      return this.read('store_combat_freeze', [battleId, rosterSeq, JSON.stringify(frozen)], z.enum(['stored', 'skipped', 'over-budget']))
+    }
+
+    /** Battles still being played holding a fielded list with no freeze, of its own or cached; see `unfrozen_fieldings`. */
+    async unfrozenFieldings() {
+      return this.read('unfrozen_fieldings', [], z.array(z.string()))
+    }
+
+    /** The freeze cache's copy of the army fielded at `rosterSeq`, or null. */
+    async combatFreeze(battleId: string, rosterSeq: number) {
+      const body = await this.read('combat_freeze', [battleId, rosterSeq], z.string().nullable())
+      return body === null ? null : frozenCombatSchema.parse(JSON.parse(body))
     }
 
     async scoringDrafts(battleId: string) {

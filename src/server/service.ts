@@ -148,9 +148,11 @@ export class PraetoriumService {
     archived: (catalogueId: string) => Promise<boolean> = async () => false,
     unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
     freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** Freezes, off the click, an army a battle fielded without a freeze (`freezeFieldedLater` through `combatFreezeQueue`). */
+    private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded)
+    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded, freezeLater)
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)
@@ -630,7 +632,11 @@ export class PraetoriumService {
     const command = entry?.command
     if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
     const picks = command.roster.built && fieldedPicks(command.roster.built)
-    return command.roster.frozenCombat && picks ? { frozen: command.roster.frozenCombat, picks } : null
+    if (!picks) return null
+    // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
+    // click, from the battle's freeze cache (`battle_combat_freezes`).
+    const frozen = command.roster.frozenCombat ?? (await this.repository.combatFreeze(history.battle.id, rosterSeq))
+    return frozen ? { frozen, picks } : null
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */
@@ -851,6 +857,9 @@ export class PraetoriumService {
         return { ...submitted, secondaries }
       },
     )
+    // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the click.
+    if (result.outcome === 'appended' && command.kind === 'attach-roster' && command.roster.built)
+      this.freezeLater(history.battle.id, result.seq)
     return {
       result,
       previous: history,

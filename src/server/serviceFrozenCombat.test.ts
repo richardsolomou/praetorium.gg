@@ -85,3 +85,38 @@ it('keeps what a battle froze for the simulator off every screen and device', as
   expect(sent).toContain('Bob army')
   expect(sent).not.toContain('frozenCombat')
 })
+
+it('answers a list fielded without a freeze from the battle’s freeze cache, and a list’s own freeze over it', async () => {
+  const { history, repository, service } = fixture()
+  const bare = history.log[1]!.command as Extract<Command, { kind: 'attach-roster' }>
+  const { frozenCombat: _own, ...roster } = bare.roster
+  history.log[1] = { ...history.log[1]!, command: { ...bare, roster } }
+  repository.combatFreeze = vi.fn().mockResolvedValue(frozenOf('cached'))
+  expect([
+    frozenName(await service.fieldedCombat('token', ALICE, BOB, 2)),
+    frozenName(await service.fieldedCombat('token', ALICE, ALICE, 1)),
+  ]).toEqual(['cached', 'Alice army'])
+})
+
+it('queues the freeze of a list the append stored without one, off the click', async () => {
+  const { history, repository } = fixture()
+  const appended = { seq: history.log.length + 1, by: ALICE, at: 0, command: fielded('Late army') }
+  Object.assign(repository, {
+    battleByToken: vi.fn().mockResolvedValue(history),
+    submit: vi.fn().mockResolvedValue({ result: { outcome: 'appended', seq: appended.seq }, log: [...history.log, appended] }),
+  })
+  const freezeLater = vi.fn()
+  const service = new PraetoriumService(
+    repository,
+    () => 10,
+    () => 0,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    freezeLater,
+  )
+  await service.submit('token', ALICE, history.log.length, fielded('Late army'))
+  expect(freezeLater).toHaveBeenCalledWith('battle', appended.seq)
+})

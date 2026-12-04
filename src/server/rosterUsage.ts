@@ -10,7 +10,8 @@ import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { FreezeRefused, frozenCombatIn } from '../shared/frozenCombat'
+import { BACKGROUND_FREEZE, FreezeRefused, frozenCombatIn, frozenCombatInTurns, type FrozenCombatant } from '../shared/frozenCombat'
+import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits } from './servedVsData'
@@ -73,26 +74,66 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
   const { frozenCombat: _stale, ...list } = snapshot
-  const built = list.built
-  const picks = built && fieldedPicks(built)
-  if (!built || !picks?.length) return list as T
+  const frozenCombat = list.built && (await frozenCombatOf(list.built, catalogue, rules, 'fielding'))
+  return (frozenCombat ? { ...list, frozenCombat } : list) as T
+}
+
+/**
+ * What the simulator reads of a built list's units, frozen as fielding freezes it (`frozenCombatIn`, within its limits) or
+ * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps); null for a list it
+ * can't freeze whole, which is logged.
+ */
+async function frozenCombatOf(
+  built: NonNullable<Roster['built']>,
+  catalogue: LoadedCatalogue,
+  rules: LoadedRules | null,
+  when: 'fielding' | 'background',
+): Promise<FrozenCombat | null> {
+  const picks = fieldedPicks(built)
+  if (!picks.length) return null
   try {
     const units = await servedVsDataUnits(built.catalogueId)
     const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
-    const frozenCombat = frozenCombatIn(
-      catalogue,
-      rules,
-      { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
-      (combatant) => withVsDataSaves(combatant, units),
-    )
-    return { ...list, frozenCombat } as T
+    const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
+    const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
+    return when === 'fielding'
+      ? frozenCombatIn(catalogue, rules, list, decorate)
+      : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
   } catch (error) {
     console.error({
       event: error instanceof FreezeRefused ? 'combat_freeze_refused' : 'combat_freeze_failed',
       catalogueId: built.catalogueId,
+      when,
       error,
     })
-    return list as T
+    return null
+  }
+}
+
+/**
+ * Freezes, off the player's click, the armies a battle fielded without a freeze (the one at `rosterSeq`, or every one), into
+ * the battle's freeze cache the simulator's battle read joins (`storeCombatFreeze`), skipping one the cache already holds.
+ * It reads only the catalogue a list was fielded on, so it never freezes a later one: once the served catalogue has moved
+ * past the list's revision, the army keeps reading the catalogue, as before, and the skip is logged.
+ */
+export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
+  const instance = app()
+  const [history] = await instance.repository.battlesByIds([battleId])
+  for (const { seq, command } of history?.log ?? []) {
+    if (rosterSeq !== undefined && seq !== rosterSeq) continue
+    if (command.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) continue
+    if (await instance.repository.combatFreeze(battleId, seq)) continue
+    const built = command.roster.built
+    const catalogue = await instance.catalogueFor(built.catalogueId)
+    if (catalogue?.index.revision !== built.revision) {
+      console.error({ event: 'combat_freeze_skipped', catalogueId: built.catalogueId, error: 'the catalogue moved past the fielded list' })
+      continue
+    }
+    const frozen = await frozenCombatOf(built, catalogue, await instance.rulesFor(built.catalogueId), 'background')
+    if (!frozen) continue
+    const stored = await instance.repository.storeCombatFreeze(battleId, seq, frozen)
+    if (stored !== 'stored')
+      console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
   }
 }
 

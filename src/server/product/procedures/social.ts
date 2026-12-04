@@ -1,10 +1,16 @@
-import { loggedFrozenBytes, withinBattleFreeze } from '../../../shared/frozenCombatBudget'
+import {
+  FROZEN_ARMY_BYTES,
+  FROZEN_BATTLE_BYTES,
+  frozenCombatBytes,
+  loggedFrozenBytes,
+  withinBattleFreeze,
+} from '../../../shared/frozenCombatBudget'
 import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { scoringMoment } from '../../../core/scoringDraft'
-import { commandSchema, frozenArmyRulesSchema } from '../../../core/commands'
+import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES } from '../../../core/importSources'
@@ -59,6 +65,45 @@ export const deleteBattleForOperator = procedure({ battleId: t.string() }, async
   return true
 })
 
+/** What a battle's freeze cache holds of frozen armies, serialized as the log's are counted, less the row keyed `except`. */
+async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string) {
+  const encoder = new TextEncoder()
+  let total = 0
+  for (const row of await ctx.db.battleCombatFreezes.battleId.filter(battleId))
+    if (row.key !== except) total += encoder.encode(row.body).length
+  return total
+}
+
+/**
+ * Stores what the simulator reads of an army its fielding command holds no freeze of (`battle_combat_freezes`), for the
+ * server's background freeze alone (`combatFreezeQueue`). It writes only while the command at `rosterSeq` still fields a
+ * built list with no freeze of its own, which always wins over this cache, and only within an army's budget and the
+ * battle's, counting what the log and the cache already hold.
+ */
+export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32(), body: t.string() }, async (tx, input) => {
+  if (input.body.length > 1_000_000) throw new SenderError('Frozen army is too large')
+  const frozen = decodePayload(frozenCombatSchema, input.body, 'Invalid frozen army')
+  const key = JSON.stringify([input.battleId, input.rosterSeq])
+  const stored = await tx.db.commands.key.find(key)
+  const command = stored ? commandSchema.safeParse(JSON.parse(stored.body)) : null
+  if (!command?.success || command.data.kind !== 'attach-roster' || !command.data.roster.built || command.data.roster.frozenCombat)
+    return 'skipped'
+  const bytes = frozenCombatBytes(frozen)
+  const { log } = await battleState(tx, input.battleId)
+  const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, input.battleId, key))
+  if (bytes > FROZEN_ARMY_BYTES || held + bytes > FROZEN_BATTLE_BYTES) return 'over-budget'
+  const row = { key, battleId: input.battleId, rosterSeq: input.rosterSeq, body: JSON.stringify(frozen) }
+  if (await tx.db.battleCombatFreezes.key.find(key)) await tx.db.battleCombatFreezes.key.update(row)
+  else await tx.db.battleCombatFreezes.insert(row)
+  return 'stored'
+})
+
+/** The freeze cache's copy of an army its fielding command holds no freeze of (`storeCombatFreeze`), serialized, or null. */
+export const combatFreeze = readProcedure({ battleId: t.string(), rosterSeq: t.u32() }, async (tx, { battleId, rosterSeq }) => {
+  const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
+  return row?.body ?? null
+})
+
 export const submitBattle = procedure(
   { battleId: t.string(), userId: t.string(), expectedSeq: t.u32(), body: t.string(), now: t.u64(), externalRefusal: t.string() },
   async (tx, input) => {
@@ -98,10 +143,14 @@ export const submitBattle = procedure(
       if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
       return { result: { outcome: 'refused', reason: input.externalRefusal }, log, ...appliedReport }
     }
-    // A list's freeze is weighed against every freeze the log already holds here, where the sequence is settled.
+    // A list's freeze is weighed against every freeze the log and the battle's freeze cache already hold here, where the
+    // sequence is settled.
     const appended =
       parsed.data.kind === 'attach-roster' && parsed.data.roster.frozenCombat
-        ? { ...parsed.data, roster: withinBattleFreeze(parsed.data.roster, loggedFrozenBytes(log)) }
+        ? {
+            ...parsed.data,
+            roster: withinBattleFreeze(parsed.data.roster, loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, input.battleId))),
+          }
         : parsed.data
     const seq = state.seq + 1
     const at = sync ? BigInt(Math.max(log.at(-1)?.at ?? 0, Math.min(sync.at, safeNumber(input.now)))) : input.now
