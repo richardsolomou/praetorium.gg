@@ -162,7 +162,9 @@ jobs:
           base_sheets=$(jq '[.[].datasheets | length] | add // 0' base.json)
           head_sheets=$(jq '[.[].datasheets | length] | add // 0' head.json)
           echo "datasheets: base $base_sheets, head $head_sheets"
-          test "$base_sheets" -ge 1500 && test "$head_sheets" -ge 1500
+          # One command each: `set -e` ignores a failure on the left of `&&`.
+          test "$base_sheets" -ge 1500
+          test "$head_sheets" -ge 1500
           lost=$(sed -n 's/^## lost (\([0-9]*\)).*/\1/p' coverage.txt)
           echo "lost: ${lost:-unknown}"
           test "${lost:-1}" -eq 0
