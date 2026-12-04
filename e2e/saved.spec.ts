@@ -175,7 +175,7 @@ test('automatic roster names are saved with edits and a player can override or r
 })
 
 test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ browser, page }) => {
-  await signUp(page, 'Folders')
+  const account = await signUp(page, 'Folders')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
 
@@ -195,6 +195,20 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
+
+  // A folder saved with the id `unfiled`, as the assistant's folder tool may choose, opens as itself, not as Not in a folder.
+  const product = await productOperator()
+  await product.changeRosterFolders(
+    await userIdFor(account.email),
+    { kind: 'add', id: 'unfiled', name: 'Odd id', parentId: null },
+    Date.now(),
+  )
+  await page.reload()
+  await strip.getByRole('link', { name: 'Folder Odd id, 0 rosters', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Odd id' })).toBeVisible()
+  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
+  await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
 
   await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
