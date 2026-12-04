@@ -57,6 +57,23 @@ export const legacyOptionsSchema = z.object({
         z.union([z.object({ options: z.record(z.string(), z.record(z.string(), z.number())) }), z.object({ allegiance: z.string() })]),
       ),
       unmatched: z.array(z.string()),
+      /**
+       * VS Data option → choice → the catalogue choices made together that build it, where no one key stands for it, as a
+       * Kill Tank's Deff rolla and three Kannons: single picks by choice key, and each divided group's counts. Only the
+       * trees the readers take arm from it; pricing never does.
+       */
+      bundles: z
+        .record(
+          z.string(),
+          z.record(
+            z.string(),
+            z.object({
+              choices: z.record(z.string(), z.string()).optional(),
+              spreads: z.record(z.string(), z.record(z.string(), z.number())).optional(),
+            }),
+          ),
+        )
+        .optional(),
     }),
   ),
 })

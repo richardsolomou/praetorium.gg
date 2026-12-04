@@ -189,8 +189,11 @@ function vsBase(release: Release, unit: VsUnit, total: number) {
 const MOST = 4
 
 /** How many keys a bundle may take at most, counting each one more of a group's option, and how many units it reads. */
-const BUNDLE_DEPTH = Number(process.env.BUNDLE_DEPTH ?? 6)
-const BUNDLE_STATES = Number(process.env.BUNDLE_STATES ?? 4000)
+const BUNDLE_DEPTH = Number(process.env.BUNDLE_DEPTH ?? 8)
+const BUNDLE_STATES = Number(process.env.BUNDLE_STATES ?? 1200)
+/** Each datasheet's bundles by entry, unit and the keys it maps, which every book holding it reads alike. */
+const bundleTimes = new Map<string, number>()
+const bundlesSearched = new Map<string, Record<string, Record<string, Bundle>>>()
 
 /** Whether one key stands for a VS Data choice alone, as the shell reads a key: its one gain, taken once. */
 const standsAlone = (choices: Readonly<Record<string, { options: Record<string, Counts> } | { allegiance: string }>>, target: string) =>
@@ -363,10 +366,12 @@ type UnitOptions = {
   base?: { options: Record<string, Counts> } | 'unmatched'
   floor?: Record<string, string | Counts>
   choices: Record<string, Translation>
-  /** VS Data option → choice → the keys several BSData choices set together to build it, each group's counts. */
-  bundles?: Record<string, Record<string, Record<string, Counts>>>
+  /** VS Data option → choice → what several BSData choices made together build it with. */
+  bundles?: Record<string, Record<string, Bundle>>
   unmatched: string[]
 }
+/** Several BSData choices made together: single picks by choice key, and each divided group's counts. */
+type Bundle = { choices?: Record<string, string>; spreads?: Record<string, Counts> }
 /** The choices and spreads a unit is built with. */
 type State = { choices: Readonly<Record<string, string>>; spreads: Readonly<Record<string, Readonly<Counts>>> }
 type Option = Pick<UnitChoice['options'][number], 'id' | 'name' | 'count' | 'min' | 'max' | 'default' | 'profile'>
@@ -399,14 +404,27 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     tally.datasheets++
     const vsKeys = vsKeysOf(release, unit)
-    const bagOf = (built: CatalogueUnit) => bsdataBag(built, index, vsKeys, enhancementIds, unitId)
+    const bags = new WeakMap<CatalogueUnit, Bag>()
+    const bagOf = (built: CatalogueUnit) => {
+      if (!bags.has(built)) bags.set(built, bsdataBag(built, index, vsKeys, enhancementIds, unitId))
+      return bags.get(built)!
+    }
     /** Whether an option is a model, named for the loadout it carries, as Plague Marine w/ meltagun. */
     const isModel = (id: string) => {
       const definition = index.definitions.get(id)
       return definition !== undefined && resolve(definition, index).type === 'model'
     }
-    const build = (state: State, models?: number) =>
-      buildUnit(entryId, index, models, state.choices, Object.keys(state.spreads).length ? { spreads: state.spreads } : undefined)
+    // Each unit is built once: the readings and the bundle search below take many of the same.
+    const builds = new Map<string, CatalogueUnit | null>()
+    const build = (state: State, models?: number) => {
+      const key = `${models ?? ''}\t${JSON.stringify(sorted(state))}`
+      if (!builds.has(key))
+        builds.set(
+          key,
+          buildUnit(entryId, index, models, state.choices, Object.keys(state.spreads).length ? { spreads: state.spreads } : undefined),
+        )
+      return builds.get(key)!
+    }
     // The sizes BSData fields the unit at and VS Data can too, where every translation is checked.
     const sizes = sizesOf(base).filter((total) => vsCounts(unit, total))
     const problemsAt = (selections: Readonly<Record<string, Counts>>, total: number) => {
@@ -474,50 +492,64 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         },
       }
     }
-    /** The keys a bundle sets, each group's counts as the unit the bundle builds holds them, a single pick's as one. */
-    const bundleOf = (from: CatalogueUnit, state: State): Record<string, Counts> => ({
-      ...Object.fromEntries(Object.entries(state.choices).map(([key, id]) => [key, { [id]: 1 }])),
-      ...Object.fromEntries(
-        Object.keys(state.spreads).map((key) => [
-          key,
-          Object.fromEntries((from.choices.find((choice) => choice.key === key)?.options ?? []).map(({ id, count }) => [id, count])),
-        ]),
-      ),
+    /** What a bundle sets: its single picks, and each group it divides with the counts the unit it builds holds. */
+    const bundleOf = (from: CatalogueUnit, state: State): Bundle => ({
+      ...(Object.keys(state.choices).length ? { choices: { ...state.choices } } : {}),
+      ...(Object.keys(state.spreads).length
+        ? {
+            spreads: Object.fromEntries(
+              Object.keys(state.spreads).map((key) => [
+                key,
+                Object.fromEntries((from.choices.find((choice) => choice.key === key)?.options ?? []).map(({ id, count }) => [id, count])),
+              ]),
+            ),
+          }
+        : {}),
     })
     const bundlesFor = (
       from: CatalogueUnit,
       mapped: (choice: string) => boolean,
-    ): Record<string, Record<string, Record<string, Counts>>> => {
+    ): Record<string, Record<string, Bundle>> => {
       const wanted = new Map<string, { option: string; choice: string }[]>()
       for (const option of unit.options)
         for (const choice of option.choices) {
           if (mapped(`${option.id}|${choice}`)) continue
+          // Only wargear of two or more items can be what several keys build.
+          const items: Bag = new Map()
+          release.leaves(choice, 1, items)
+          if ([...items.values()].reduce((total, n) => total + n, 0) < 2) continue
           const change: Bag = new Map()
           release.leaves(choice, 1, change)
           for (const [id, n] of Object.entries(option.replaces)) release.leaves(id, -n, change)
-          if (!change.size) continue
+          if (![...change.values()].some((n) => n > 0)) continue
           const key = JSON.stringify(sorted(Object.fromEntries(change)))
           wanted.set(key, [...(wanted.get(key) ?? []), { option: option.id, choice }])
         }
-      const found: Record<string, Record<string, Record<string, Counts>>> = {}
+      const found: Record<string, Record<string, Bundle>> = {}
       if (!wanted.size) return found
-      if (process.env.BUNDLE_TRACE === unitId) for (const [key, hits] of wanted) debug.push(`TARGET\t${key}\t${hits.map((hit) => hit.choice).join(',')}`)
       const first = bagOf(from)
+      const gained = new Set([...wanted.keys()].flatMap((key) => Object.entries(JSON.parse(key) as Counts).flatMap(([item, n]) => (n > 0 ? [item] : []))))
+      // What each key changes on the first fielding: a key gaining anything no target gains is never taken deeper, as it
+      // could only be undone. One beneath another key, unknown here, is always tried.
+      const marginal = new Map<string, Bag>()
+      const useful = (key: string) => {
+        const change = marginal.get(key)
+        return !change || ([...change].some(([, n]) => n > 0) && [...change].every(([item, n]) => n < 0 || gained.has(item)))
+      }
       const empty: State = { choices: {}, spreads: {} }
       const queue: { state: State; built: CatalogueUnit; depth: number }[] = [{ state: empty, built: from, depth: 0 }]
       const visited = new Set([JSON.stringify(sorted(empty))])
       for (let at = 0; at < queue.length && wanted.size && visited.size < BUNDLE_STATES; at++) {
         const { state, built, depth } = queue[at]!
-        if (process.env.BUNDLE_TRACE === unitId && depth <= 2) debug.push(`STATE\t${depth}\t${JSON.stringify(sorted(Object.fromEntries(difference(bagOf(built), bagOf(from)))))}\t${JSON.stringify(state)}`)
         if (depth >= 2) {
           const key = JSON.stringify(sorted(Object.fromEntries(difference(bagOf(built), first))))
           const hits = wanted.get(key)
           if (hits) {
             wanted.delete(key)
             const bundle = bundleOf(built, state)
-            // The shell applies a bundle as spreads alone, so it must build the same wargear that way.
-            const spread = buildUnit(entryId, index, undefined, {}, { spreads: bundle })
-            if (spread && JSON.stringify(sorted(Object.fromEntries(difference(bagOf(spread), first)))) === key)
+            // The shell arms the tree with the bundle as written, so it must build the same wargear that way.
+            const rebuilt = build({ choices: bundle.choices ?? {}, spreads: bundle.spreads ?? {} })
+            if (rebuilt && JSON.stringify(sorted(Object.fromEntries(difference(bagOf(rebuilt), first)))) === key)
               for (const { option, choice } of hits) ((found[option] ??= {})[choice] = bundle)
             else if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\tbundle not spread-built\t${JSON.stringify(hits)}`)
           }
@@ -527,12 +559,17 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           if (isUnitCompositionChoice(choice)) continue
           for (const option of choice.options) {
             if (enhancementIds.has(option.id) || ordinary(built, choice, option) || option.count >= option.max) continue
+            const edit = `${choice.key}|${option.id}`
+            if (depth && !useful(edit)) continue
             const next = taking(built, state, choice, option)
             const seenKey = JSON.stringify(sorted(next))
             if (visited.has(seenKey)) continue
             visited.add(seenKey)
             const made = build(next)
-            if (made && made.size.models === from.size.models) queue.push({ state: next, built: made, depth: depth + 1 })
+            if (!made || made.size.models !== from.size.models) continue
+            if (!depth) marginal.set(edit, difference(bagOf(made), first))
+            if (!useful(edit)) continue
+            queue.push({ state: next, built: made, depth: depth + 1 })
           }
         }
       }
@@ -827,7 +864,12 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     // three Kannons are its Deff rolla option and three Kannons beneath it: the fewest keys, two or more, each one more
     // choice made on the unit the last made, whose wargear changes equal exactly the choice's. Read on the first fielding
     // only, as the shell arms the tree the readers take with it (`bundles` in `legacyOptionsSchema`).
-    const bundles = bundlesFor(base, (choice) => standsAlone(result.choices, choice))
+    // Each book holding the datasheet reads it alike, so it is searched once.
+    const searched = `${entryId}\t${unitId}\t${JSON.stringify(sorted(result.choices))}`
+    const bundleStart = performance.now()
+    const bundles = bundlesSearched.get(searched) ?? bundlesFor(base, (choice) => standsAlone(result.choices, choice))
+    if (process.env.BUNDLE_TIMES) bundleTimes.set(unitId, (bundleTimes.get(unitId) ?? 0) + performance.now() - bundleStart)
+    bundlesSearched.set(searched, bundles)
     if (Object.keys(bundles).length) result.bundles = bundles
     out[mapKey] = result
   }
@@ -836,6 +878,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
 console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegiances + tally.unmatched })
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
 if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
+if (process.env.BUNDLE_TIMES) fs.writeFileSync(process.env.BUNDLE_TIMES, [...bundleTimes].toSorted((a, b) => b[1] - a[1]).map(([unit, ms]) => `${Math.round(ms)}\t${unit}`).join('\n'))
 if (process.env.BUNDLES_OUT)
   fs.writeFileSync(process.env.BUNDLES_OUT, JSON.stringify(Object.fromEntries(Object.entries(out).flatMap(([key, found]) => (found.bundles ? [[key, { unit: found.unit, bundles: found.bundles }]] : [])))))
 // Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
