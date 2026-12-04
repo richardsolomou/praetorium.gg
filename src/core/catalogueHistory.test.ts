@@ -175,7 +175,7 @@ describe('the factions whose points changed', () => {
     changes: [{ kind: 'datasheet-added' as const, id: 'new', name: 'New unit' }],
   })
 
-  const plainBooks = currentCatalogueIn(null)
+  const plainBooks = currentCatalogueIn([])
 
   it('names each current faction repriced in the span, with its latest update', () => {
     const history = [
@@ -208,14 +208,17 @@ describe('the factions whose points changed', () => {
   })
 
   it("names the default rules version's books once, by the faction's own name", () => {
-    const current = currentCatalogueIn({ id: 'mfm-1-6', catalogueIds: ['marines'], base: true })
+    const current = currentCatalogueIn([{ id: 'mfm-1-6', catalogueIds: ['marines'], base: true }])
     const history = [update(20, [repriced('marines', 'Space Marines'), repriced('mfm-1-6~marines', 'Space Marines · MFM 1.6')])]
 
     expect(factionPointsChanges(history, { from: 0, current }).factions).toEqual([{ faction: 'Space Marines', recordedAt: 20 }])
   })
 
-  it('leaves out a plain book a default rules version with its own data replaces', () => {
-    const current = currentCatalogueIn({ id: 'codex', catalogueIds: ['custodes'], base: false })
+  it('leaves out a plain book a default rules version with its own data replaces, whichever faction it serves', () => {
+    const current = currentCatalogueIn([
+      { id: 'mfm-1-6', catalogueIds: ['marines'], base: true },
+      { id: 'codex', catalogueIds: ['custodes'], base: false },
+    ])
     const history = [
       update(20, [repriced('custodes', 'Adeptus Custodes')]),
       update(30, [repriced('codex~custodes', 'Adeptus Custodes · Codex')]),

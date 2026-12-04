@@ -196,14 +196,14 @@ export function factionPointsChanges(
 }
 
 /**
- * Whether a history entry's catalogue is one the server serves now: a book of the default rules version, or a plain
- * book that no default rules version with data of its own replaces. One that aliases the base records the same changes
- * under both ids.
+ * Whether a history entry's catalogue is one the server serves now: a book of a default rules version, or a plain book
+ * no default rules version with data of its own replaces. One that aliases the base records the same changes under
+ * both ids. Each faction can have its own default rules version.
  */
-export function currentCatalogueIn(defaultEdition: { id: string; catalogueIds: readonly string[]; base: boolean } | null) {
+export function currentCatalogueIn(defaults: readonly { id: string; catalogueIds: readonly string[]; base: boolean }[]) {
   return (catalogueId: string) => {
     const edition = catalogueEditionId(catalogueId)
-    if (edition !== null) return edition === defaultEdition?.id
-    return !defaultEdition || defaultEdition.base || !defaultEdition.catalogueIds.includes(catalogueId)
+    if (edition !== null) return defaults.some((entry) => entry.id === edition)
+    return !defaults.some((entry) => !entry.base && entry.catalogueIds.includes(catalogueId))
   }
 }
