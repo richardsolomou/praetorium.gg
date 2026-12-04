@@ -36,11 +36,10 @@ export function WhatsNewNotice() {
 function Notice({ since, changes, releases }: { since: number; changes: readonly string[]; releases: number }) {
   const { date } = useDateFormatting()
   const counts = { releases, changes: changes.length }
+  // Counted once per showing: the counts cannot change while it is up.
   useEffect(() => {
-    posthog.capture('whats_new_notice_shown', counts)
-    // Counted once per showing; the counts cannot change while it is up.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    posthog.capture('whats_new_notice_shown', { releases, changes: changes.length })
+  }, [releases, changes.length])
   const acknowledge = (action: 'opened' | 'dismissed') => {
     posthog.capture(`whats_new_notice_${action}`, counts)
     markReleaseSeen()
