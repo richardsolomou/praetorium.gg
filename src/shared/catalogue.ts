@@ -1239,6 +1239,14 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   const unread = (weapon: CombatCarrier['weapons'][number]) =>
     weapon.profileIds?.length ? weapon.profileIds.length > 1 && !oneEntry(weapon.profileIds) : isWeapon(weapon)
   if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
+  // Two models may carry one weapon the datasheet prints once for each, as a Reavers' Arena Champion's Splinter Rifle and
+  // a Reaver's; counted apart, each row reads one, and the sheet keeps one of two rows it prints alike (`uniqueProfiles`).
+  const printedAs = new Map(
+    weapons.map((profile) => [profile.id, JSON.stringify([profile.name.toLowerCase(), profile.type, profile.values])]),
+  )
+  const carried = new Set(firing.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
+  const printings = [...carried].map((id) => printedAs.get(id) ?? id)
+  if (new Set(printings).size < printings.length) return undefined
   return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
 
@@ -1255,19 +1263,30 @@ function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId:
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
   const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []
   const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
-  const choices = vs?.unit.options ?? {}
+  return {
+    catalogue,
+    carriers: vs && !vsTreeFollows(loaded, entryId, vs) ? vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) : undefined,
+  }
+}
+
+/**
+ * Whether a VS pick's catalogue tree holds what the pick takes: it takes no option, or the options map places every
+ * choice it takes (`vsShellSpreads`). A pick read in an earlier rules version was built from that release, which the
+ * current map says nothing about.
+ */
+export function vsTreeFollows(loaded: LoadedCatalogue, entryId: string, vs: Pick<VsBuiltUnit, 'unit' | 'rulesVersion'>) {
+  const choices = vs.unit.options ?? {}
   const takes = Object.values(choices).some((option) => Object.values(option).some((count) => count > 0))
-  // A pick read in an earlier rules version was built from that release, which the current options map says nothing about.
-  const unfollowed = takes && (vs?.rulesVersion !== undefined || !vsShellSpreads(vsShellIn(loaded, entryId), choices))
-  return { catalogue, carriers: vs && unfollowed ? vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) : undefined }
+  return !takes || (vs.rulesVersion === undefined && Boolean(vsShellSpreads(vsShellIn(loaded, entryId), choices)))
 }
 
 export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
   const { catalogue, carriers } = rosterCarriersIn(loaded, catalogueId, entryId, context)
-  const shared = { ...withProfileModifiers(loaded, catalogueId, entryId, context), ...(carriers ? { carriers } : {}) }
+  const shared = withProfileModifiers(loaded, catalogueId, entryId, context)
   return {
     carriers: catalogue,
-    selected: datasheetIn(loaded, catalogueId, entryId, shared),
+    selected: datasheetIn(loaded, catalogueId, entryId, carriers ? { ...shared, carriers } : shared),
+    // Every weapon the unit could take, which the combat loadout search reads, as the tree prints it.
     available: datasheetIn(loaded, catalogueId, entryId, { ...shared, everyWeapon: true, everyWargearAbility: true }),
   }
 }

@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] A unit's datasheet in your list now shows the weapons you gave it, not its default weapons.
+[rosters] A unit whose wargear choices the catalogue can't follow now shows the weapons you gave it in its loadout and battle reference pack, not its default weapons.
