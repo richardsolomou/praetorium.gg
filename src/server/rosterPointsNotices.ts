@@ -47,11 +47,14 @@ export async function noticeRosterPointsChanges(
   let after: string | null = ''
   while (after !== null) {
     const page = await repository.pushRosters(after, PLAYERS_PER_PAGE)
-    const marked = new Map(page.marks.map((mark) => [mark.rosterId, mark.revision]))
+    const marked = new Map(page.marks.map((mark) => [mark.rosterId, mark]))
     const lists = page.rosters.flatMap((row) => {
       const roster = { ...rosterFromRow(row), userId: row.userId }
       const prices = reads.pricesRevision(roster.catalogueId)
-      if (earlier(roster.catalogueId) && (prices === null || marked.get(roster.id) === prices)) return []
+      const mark = marked.get(roster.id)
+      // An earlier version's list saved since its mark is priced too, so its mark speaks for the list as it is now.
+      const current = mark?.revision === prices && mark.updatedAt === roster.updatedAt
+      if (earlier(roster.catalogueId) && (prices === null || current)) return []
       return [{ roster, revision: prices ?? revision }]
     })
     const assessments = await reads.assess(lists.map(({ roster }) => roster))

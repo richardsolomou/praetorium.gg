@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { RosterPointsMark } from '../core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
 
 const priced = vi.hoisted(() => [] as string[])
@@ -26,32 +27,66 @@ vi.mock('./rosterPrices', () => ({
   },
 }))
 
-it('reprices a list on an earlier rules version only once a correction moved its prices revision past its mark', async () => {
-  const rows = [
-    { id: 'current', catalogueId: 'marines', userId: 'u', name: 'Current' },
-    { id: 'older', catalogueId: 'older~marines', userId: 'u', name: 'Older' },
-    { id: 'steady', catalogueId: 'steady~marines', userId: 'u', name: 'Steady' },
-    { id: 'next', catalogueId: 'next~marines', userId: 'u', name: 'Next' },
-  ]
-  const marks = [
-    { rosterId: 'older', revision: 'older-before' },
-    { rosterId: 'steady', revision: 'steady-prices' },
-  ]
-  const stored: { rosterId: string; revision: string }[] = []
+const list = (id: string, catalogueId: string) => ({ id, catalogueId, userId: 'u', name: id })
+const mark = (rosterId: string, revision: string, points = 1_000, updatedAt = 1): RosterPointsMark => ({
+  rosterId,
+  userId: 'u',
+  revision,
+  updatedAt,
+  points,
+})
+
+/** The marks store as `replace_roster_points_marks` keeps it, and each run's notices. */
+function store(rows: ReturnType<typeof list>[], marks: RosterPointsMark[]) {
+  const held = new Map(marks.map((stored) => [stored.rosterId, stored]))
   const repository = {
-    pushRosters: async () => ({ rosters: rows, marks, next: null }),
-    replaceRosterPointsMarks: async (_revision: string, replaced: { rosterId: string; revision: string }[]) => {
-      stored.push(...replaced.map(({ rosterId, revision }) => ({ rosterId, revision })))
-      return []
-    },
+    pushRosters: async () => ({ rosters: rows, marks: [...held.values()], next: null }),
+    replaceRosterPointsMarks: async (_revision: string, replaced: RosterPointsMark[]) =>
+      replaced.flatMap((next) => {
+        const previous = held.get(next.rosterId)
+        held.set(next.rosterId, next)
+        return previous ? [previous] : []
+      }),
   }
-  await noticeRosterPointsChanges(repository as never, { notify: () => {} })
-  expect({ priced, stored }).toEqual({
+  const run = async () => {
+    let notices = 0
+    await noticeRosterPointsChanges(repository as never, { notify: (sent) => (notices += sent.length) })
+    return notices
+  }
+  return { held, run }
+}
+
+beforeEach(() => {
+  priced.length = 0
+})
+
+it('reprices a list on an earlier rules version only once a correction moved its prices revision past its mark', async () => {
+  const rows = [list('current', 'marines'), list('older', 'older~marines'), list('steady', 'steady~marines'), list('next', 'next~marines')]
+  const { held, run } = store(rows, [mark('older', 'older-before'), mark('steady', 'steady-prices')])
+  await run()
+  expect({ priced, marks: [...held.values()].map(({ rosterId, revision }) => [rosterId, revision]) }).toEqual({
     priced: ['marines', 'older~marines', 'next~marines'],
-    stored: [
-      { rosterId: 'current', revision: 'current-prices' },
-      { rosterId: 'older', revision: 'older-corrected' },
-      { rosterId: 'next', revision: 'next-prices' },
+    marks: [
+      ['older', 'older-corrected'],
+      ['steady', 'steady-prices'],
+      ['current', 'current-prices'],
+      ['next', 'next-prices'],
     ],
   })
+})
+
+it('reprices a list on an earlier rules version saved since its mark', async () => {
+  const { run } = store([list('steady', 'steady~marines')], [mark('steady', 'steady-prices', 1_000, 0)])
+  await run()
+  expect(priced).toEqual(['steady~marines'])
+})
+
+it('tells a player once that a correction repriced their list on an earlier rules version', async () => {
+  const { run } = store([list('older', 'older~marines')], [mark('older', 'older-before', 990)])
+  expect([await run(), await run()]).toEqual([1, 0])
+})
+
+it('says nothing when a mark from before prices revisions holds the same total', async () => {
+  const { run } = store([list('current', 'marines')], [mark('current', 'r0')])
+  expect(await run()).toBe(0)
 })

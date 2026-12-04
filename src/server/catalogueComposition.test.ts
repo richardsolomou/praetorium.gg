@@ -240,29 +240,47 @@ it('keeps a historical snapshot independent of current source pins', () => {
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
 })
 
-/** A snapshot root holding two rules versions' VS Data releases, and the revisions an older one was built from. */
+/** A snapshot root with an earlier rules version's own data and two releases, and frozen ID maps beside it. */
 function pricedSnapshot() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-revision-'))
-  fs.mkdirSync(path.join(directory, 'summaries'))
-  const release = (name: string, points: number) =>
-    fs.writeFileSync(path.join(directory, 'summaries', `${name}.construction.json`), JSON.stringify({ points }))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-revision-'))
+  const directory = path.join(root, 'snapshot')
+  const legacyIds = path.join(root, 'legacy-ids')
+  const write = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify(value))
+  }
+  const release = (name: string, points: number) => write(path.join(directory, 'summaries', `${name}.construction.json`), { points })
+  const units = (ids: Record<string, string>) => write(path.join(legacyIds, 'units.json'), { format: 'praetorium.legacy-ids.v1', ids })
   release('custodes-codex', 100)
   release('mfm-1-6', 200)
-  const revisions = { definitions: 'd', points: 'p', datacards: 'c', icons: 'i', translations: 't', summaries: 's' }
-  return { directory, release, revisions, entry: composition().editions[0]! }
+  units({ 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-guard', 'mfm-1-6~guard': 'custodian-guard' })
+  write(path.join(directory, 'editions', 'custodes-codex', 'definitions', 'Custodes.json'), { points: 100 })
+  write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'icon')
+  write(path.join(directory, 'translations', 'de.json'), { guard: 'Wache' })
+  const entry = composition().editions[0]!
+  return { revision: () => pricesRevisionOf(directory, entry, legacyIds), directory, release, units, write }
 }
 
 it("moves a rules version's prices revision with a correction to its own release", () => {
-  const { directory, release, revisions, entry } = pricedSnapshot()
-  const before = pricesRevisionOf(directory, entry, revisions)
+  const { revision, release } = pricedSnapshot()
+  const before = revision()
   release('custodes-codex', 110)
-  expect(pricesRevisionOf(directory, entry, revisions)).not.toBe(before)
+  expect(revision()).not.toBe(before)
 })
 
-it("keeps a rules version's prices revision through an icons, translations or other version's release", () => {
-  const { directory, release, revisions, entry } = pricedSnapshot()
-  const before = pricesRevisionOf(directory, entry, revisions)
+it("moves a rules version's prices revision with a change to its own entry in the frozen unit map", () => {
+  const { revision, units } = pricedSnapshot()
+  const before = revision()
+  units({ 'custodes-codex~guard': 'custodian-wardens', guard: 'custodian-guard', 'mfm-1-6~guard': 'custodian-guard' })
+  expect(revision()).not.toBe(before)
+})
+
+it("keeps a rules version's prices revision through an icons, translations or other version's change", () => {
+  const { revision, directory, release, units, write } = pricedSnapshot()
+  const before = revision()
   release('mfm-1-6', 210)
-  const after = { ...revisions, icons: 'i2', translations: 't2', datacards: 'c2', summaries: 's2' }
-  expect(pricesRevisionOf(directory, entry, after)).toBe(before)
+  units({ 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-wardens', 'mfm-1-6~guard': 'custodian-wardens' })
+  write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'new icon')
+  write(path.join(directory, 'translations', 'de.json'), { guard: 'Garde' })
+  expect(revision()).toBe(before)
 })

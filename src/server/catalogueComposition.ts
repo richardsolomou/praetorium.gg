@@ -1,4 +1,4 @@
-import { hash } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -82,20 +82,52 @@ export const CATALOGUE_COMPOSITION_FILE = 'composition.json'
  */
 export const PRICES_FILE = 'prices.json'
 
+/** Sources no price or verdict reads, left out of every prices revision. */
+const UNPRICED = new Set(['icons', 'translations', 'battlemaster', 'images'])
 /**
- * What a rules version prices from: its definitions and points pins, and its own VS Data release files or those of the
- * release it reads under `summaries`, in the snapshot's root `directory`, where every version's release lives.
+ * What a snapshot's root holds beside the base rules version's own data: the other versions, every version's release
+ * (each version's added back by name) and what is derived from or describes the sources.
  */
-export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], revisions: Record<string, string>) {
-  const releases = [...new Set([entry.edition.id, entry.summaries ?? entry.edition.id])].flatMap((name) => [
-    `${name}.json`,
-    `${name}.construction.json`,
-  ])
-  const files = releases.map((file) => {
-    const target = path.join(directory, 'summaries', file)
-    return [file, fs.existsSync(target) ? hash('sha256', fs.readFileSync(target)) : null]
-  })
-  return hash('sha256', JSON.stringify({ definitions: revisions.definitions ?? null, points: revisions.points ?? null, files }))
+const SNAPSHOT_ONLY = new Set(['editions', 'summaries', 'canonical', 'changes', 'revision.json', 'provenance.json', CATALOGUE_COMPOSITION_FILE, PRICES_FILE])
+
+function* filesUnder(directory: string, relative = ''): Generator<string> {
+  const target = path.join(directory, relative)
+  if (!fs.statSync(target).isDirectory()) {
+    yield relative
+    return
+  }
+  for (const name of fs.readdirSync(target).sort()) yield* filesUnder(directory, path.join(relative, name))
+}
+
+/** Every `[path, value]` under `value` whose key `keep` takes, so a version's entries are hashed apart from the rest. */
+function entriesKept(value: unknown, keep: (key: string) => boolean, at: string[] = []): [string[], unknown][] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return []
+  return Object.entries(value).flatMap(([key, held]) => (keep(key) ? [[[...at, key], held]] : entriesKept(held, keep, [...at, key])))
+}
+
+/**
+ * A hash of what a rules version prices and is judged from: the bytes of every file in its own data under the snapshot
+ * root `directory` but sources no price reads (`UNPRICED`), its VS Data release files and those of the release its
+ * `summaries` names, and the frozen ID maps' entries for it in `legacyIds` (`catalogue/legacy-ids`): those keyed by its
+ * ID, and for the base version the bare keys too. Anything else, as another version's release, leaves it as it was.
+ */
+export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], legacyIds: string) {
+  const digest = createHash('sha256')
+  const add = (name: string, bytes: Uint8Array | string) => digest.update(name).update('\0').update(bytes).update('\0')
+  const own = editionDirectory(directory, entry)
+  for (const top of fs.existsSync(own) ? fs.readdirSync(own).sort() : []) {
+    // A dotfile is the build's own, as the Git directory patches apply in or a snapshot's install record.
+    if (top.startsWith('.') || UNPRICED.has(top) || top === 'revision.json' || (entry.base && SNAPSHOT_ONLY.has(top))) continue
+    for (const file of filesUnder(own, top)) add(file, fs.readFileSync(path.join(own, file)))
+  }
+  const releases = new Set([entry.edition.id, entry.summaries ?? entry.edition.id])
+  const summaries = path.join(directory, 'summaries')
+  for (const file of fs.existsSync(summaries) ? fs.readdirSync(summaries).sort() : [])
+    if (releases.has(file.split('.')[0]!)) add(`summaries/${file}`, fs.readFileSync(path.join(summaries, file)))
+  const scoped = (key: string) => key.startsWith(`${entry.edition.id}~`) || (Boolean(entry.base) && !key.includes('~'))
+  for (const file of fs.existsSync(legacyIds) ? fs.readdirSync(legacyIds).filter((name) => name.endsWith('.json')).sort() : [])
+    add(`legacy-ids/${file}`, JSON.stringify(entriesKept(JSON.parse(fs.readFileSync(path.join(legacyIds, file), 'utf8')), scoped)))
+  return digest.digest('hex')
 }
 
 export function readPricesRevisions(directory: string): Record<string, string> | null {

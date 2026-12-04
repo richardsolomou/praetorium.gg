@@ -130,10 +130,9 @@ export async function composeCatalogue(
       })
     }
     fs.writeFileSync(path.join(directory, 'revision.json'), `${JSON.stringify(rootRevisions, null, 2)}\n`)
-    const prices = composition.editions.map((entry) => [
-      entry.edition.id,
-      pricesRevisionOf(directory, entry, editionRevisionsById[entry.edition.id]!),
-    ])
+    // The frozen ID maps sit beside the patches, in the checkout whose configuration this composes.
+    const legacyIds = path.join(patches, '..', 'legacy-ids')
+    const prices = composition.editions.map((entry) => [entry.edition.id, pricesRevisionOf(directory, entry, legacyIds)])
     fs.writeFileSync(path.join(directory, PRICES_FILE), `${JSON.stringify(Object.fromEntries(prices), null, 2)}\n`)
     fs.writeFileSync(
       path.join(directory, CATALOGUE_COMPOSITION_FILE),
