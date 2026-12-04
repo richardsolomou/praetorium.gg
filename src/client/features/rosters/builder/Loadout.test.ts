@@ -385,12 +385,13 @@ it("reads an allied unit's battle choices with its list's book, as the simulator
   }
   const picks = [{ entryId: 'ally', catalogueId: 'ally-book' }]
   const sheet = datasheetFixture({ id: 'ally', slug: 'ally', name: 'Ally', points: 60, profiles: [] })
-  queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, {
+  const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
     selected: { ...sheet, detachments: [], attribution: null },
     available: { ...sheet, detachments: [], attribution: null },
     carriers: [],
     datacardJoin: 'missing',
-  })
+  }
+  queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
   const stances = {
     id: 'army:stances',
     name: 'Battle Stances',
