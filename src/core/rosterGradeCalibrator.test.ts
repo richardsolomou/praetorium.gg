@@ -31,26 +31,6 @@ describe('calibrate', () => {
     for (const list of drawn) expect(list.units.reduce((total, member) => total + member.points, 0)).toBeLessThanOrEqual(list.size)
   })
 
-  it('measures a drawn list without nearby auras, which the whole list chose the units of', () => {
-    const reanimator = { ...unit(1), name: 'Canoptek Reanimator', points: 75, supports: ['Immortals'] }
-    const immortals = {
-      ...unit(2),
-      name: 'Immortals',
-      points: 100,
-      sustainedLoss: 0.2,
-      recovery: ['Reanimation Protocols', 'Nanoscarab Reanimation Beam'],
-      supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3 }],
-    }
-    const drawn = calibrationLists([{ id: 'list', catalogueName: 'Xenos - Necrons', units: [reanimator, immortals] }])
-    const at = (size: number) => drawn.find((list) => list.size === size)!.units.find((member) => member.name === 'Immortals')
-    expect([at(2000)?.sustainedLoss, at(600)?.sustainedLoss, at(600)?.recovery, at(600)?.supportedBy]).toEqual([
-      0.2,
-      0.3,
-      ['Reanimation Protocols'],
-      undefined,
-    ])
-  })
-
   it(`keys a catalogue or parent only once it has ${MIN_PEERS} lists, so a chapter with fewer is placed among every chapter`, () => {
     const { peers } = calibrate(
       calibrationLists([

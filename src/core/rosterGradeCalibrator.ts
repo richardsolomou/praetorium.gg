@@ -52,24 +52,6 @@ function drawnList(units: readonly GradedUnit[], limit: number, random: () => nu
 }
 
 /**
- * The units of a drawn list, each measured without a nearby unit's aura: which unit an aura serves is chosen for the
- * whole list, so a draw keeps no aura's credit rather than guess which drawn unit it would serve.
- */
-function withoutNearbySupport(units: readonly GradedUnit[]): GradedUnit[] {
-  return units.map((unit) => {
-    const [support] = unit.supportedBy ?? []
-    if (!support) return unit
-    const { supportedBy: _supportedBy, ...rest } = unit
-    return {
-      ...rest,
-      sustainedLoss: support.sustainedLoss,
-      recovery: unit.recovery?.filter((rule) => rule !== support.rule),
-      ...(unit.rules ? { rules: { ...unit.rules, applied: unit.rules.applied.filter((rule) => rule !== support.rule) } } : {}),
-    }
-  })
-}
-
-/**
  * Every size's lists from the 2,000-point tournament lists: each list itself, a draw of it at 600 and 1,000
  * points, and, for Onslaught, the list with a 1,000-point draw from another list of its faction.
  */
@@ -81,16 +63,10 @@ export function calibrationLists(lists: readonly { id: string; catalogueName: st
     const partner = others[Math.floor(random() * others.length)]
     return [
       { catalogueName: list.catalogueName, size: 2000, units: list.units },
-      { catalogueName: list.catalogueName, size: 1000, units: withoutNearbySupport(drawnList(list.units, 1000, random)) },
-      { catalogueName: list.catalogueName, size: 600, units: withoutNearbySupport(drawnList(list.units, 600, random)) },
+      { catalogueName: list.catalogueName, size: 1000, units: drawnList(list.units, 1000, random) },
+      { catalogueName: list.catalogueName, size: 600, units: drawnList(list.units, 600, random) },
       ...(partner
-        ? [
-            {
-              catalogueName: list.catalogueName,
-              size: 3000 as const,
-              units: [...list.units, ...withoutNearbySupport(drawnList(partner.units, 1000, random))],
-            },
-          ]
+        ? [{ catalogueName: list.catalogueName, size: 3000 as const, units: [...list.units, ...drawnList(partner.units, 1000, random)] }]
         : []),
     ]
   })

@@ -121,6 +121,15 @@ describe('two turns of the same attacks', () => {
     expect(twice([heal])).toBeCloseTo(5 / 6)
   })
 
+  it('resolves every phase of the turn in both turns', () => {
+    // Four attacks of 5/6 against three models: 10/3 lost, less the 625/1296 chance all four land past the third.
+    const melee = { ...shot(), options: { ...shot().options, phase: 'melee' as const } }
+    expect(
+      resolveCombatRequest({ ranged: shot(), melee, sustained: { phases: ['ranged', 'melee'], recovery: [] } }).sustained?.result
+        ?.meanDamage,
+    ).toBeCloseTo(10 / 3 - 625 / 1296)
+  })
+
   it('refuses two turns against a target whose losses the sequence cannot represent', () =>
     expect(
       resolveCombatRequest({
