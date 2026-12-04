@@ -54,6 +54,8 @@ export function useRosterFolders(signedIn: boolean) {
   return {
     folders,
     pending: signedIn && query.isPending,
+    /** The folders were read, from the server or a saved copy, so a scope can say which lists are filed. */
+    read: query.data !== undefined,
     /**
      * No folders were ever read, so no scope can say which rosters are filed where. A failed refresh keeps the last read,
      * and offline with no saved folders the library still opens, every list under All as before folders.

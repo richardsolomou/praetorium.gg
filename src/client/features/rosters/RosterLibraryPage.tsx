@@ -178,8 +178,13 @@ export function RosterLibraryPage({
   const folderActions = useRosterFolders(Boolean(me))
   const folders = folderActions.folders
   const folder = folders.folders.find((entry) => entry.id === search.folder) ?? null
-  // A folder another device deleted leaves the address naming nothing, which shows every list.
-  const scope: FolderScope = folder ? { kind: 'folder', folder } : search.unfiled ? { kind: 'unfiled' } : { kind: 'all' }
+  // A folder another device deleted leaves the address naming nothing, which shows every list; so does Not in a folder
+  // while no folders could be read, as offline without a saved copy, since it could not tell filed lists apart.
+  const scope: FolderScope = folder
+    ? { kind: 'folder', folder }
+    : search.unfiled && folderActions.read
+      ? { kind: 'unfiled' }
+      : { kind: 'all' }
   // Only a search, a period or a facet narrows the lists; the folder and the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
   // A variant is filed where its base is, including when a filter leaves the base out.
