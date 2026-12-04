@@ -94,3 +94,10 @@ it('keeps an army whose other roster still holds the book a rules version folded
     ),
   ).toEqual([{ entryId: 'warriors', battles: 1 }])
 })
+
+it('reads a datasheet fielded on a frozen book no fold covers as the current one', async () => {
+  // Assault Intercessors with Jump Packs on the Space Marines book of the early MFM 1.5 snapshot, which no fold covers:
+  // retired-ids.json replaces the datasheet ID, a dead one no served rules version uses.
+  const intercessors = army(['profile-unit-e0af-67df-9d63-8fb8-7648-0a7c-895d-1d9a'], 'legacy-profiles~e0af-67df-9d63-8fb8')
+  expect(await fielded([battle('one', [ALICE, intercessors])])).toEqual([{ entryId: 'ce90-be8f-9f47-6641', battles: 1 }])
+})
