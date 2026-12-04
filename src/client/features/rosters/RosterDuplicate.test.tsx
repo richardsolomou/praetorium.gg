@@ -2,16 +2,16 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { rosterAccessQuery } from '../../queries'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
 import { useRosterActions } from './useRosterActions'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-// The server: the copy is made once `copy` is let go; the open list is read once, and any read after it never answers,
-// as a slow refresh of the page being left.
-const server = vi.hoisted(() => ({ copy: () => {}, reads: 0 }))
+// The server: the copy is made once `copy` is let go, or refused once `refuse` is; the open list is read once, and any
+// read after it never answers, as a slow refresh of the page being left.
+const server = vi.hoisted(() => ({ copy: () => {}, refuse: () => {}, reads: 0 }))
 const navigate = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
@@ -20,7 +20,11 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  copyRoster: () => new Promise((resolve) => (server.copy = () => resolve({ id: 'copy' }))),
+  copyRoster: () =>
+    new Promise((resolve, reject) => {
+      server.copy = () => resolve({ id: 'copy' })
+      server.refuse = () => reject(new Error('The roster could not be copied.'))
+    }),
   rosterAccess: () => (server.reads++ === 0 ? Promise.resolve({ roster: { id: 'original' } }) : new Promise(() => {})),
 }))
 
@@ -74,32 +78,71 @@ function OpenRoster({ onActions }: { onActions: (actions: ReturnType<typeof useR
   )
 }
 
-it('says a duplicate is under way until the copy opens, and opens it without waiting on the lists to refresh', async () => {
+// React Query tells the page about a mutation on a zero-delay timer, so each step runs the clock out before reading it.
+beforeEach(() => {
+  vi.useFakeTimers()
+  server.reads = 0
+  navigate.mockClear()
+})
+afterEach(() => vi.useRealTimers())
+
+async function openRoster() {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   const client = new QueryClient()
   let actions!: ReturnType<typeof useRosterActions>
+  const step = (work: () => void) =>
+    act(async () => {
+      work()
+      await vi.runAllTimersAsync()
+    })
+  await step(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <OpenRoster onActions={(next) => (actions = next)} />
+      </QueryClientProvider>,
+    ),
+  )
+  return {
+    container,
+    step,
+    duplicate: () => step(() => actions.duplicateRoster.mutate()),
+    close: async () => {
+      await act(async () => root.unmount())
+      client.clear()
+      container.remove()
+    },
+  }
+}
+
+it('says a duplicate is under way until the copy opens, and opens it without waiting on the lists to refresh', async () => {
+  const page = await openRoster()
   try {
-    await act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <OpenRoster onActions={(next) => (actions = next)} />
-        </QueryClientProvider>,
-      ),
-    )
-    expect(container.textContent).not.toContain('Duplicating')
+    expect(page.container.textContent).not.toContain('Duplicating')
 
-    await act(async () => actions.duplicateRoster.mutate())
-    expect.soft(container.textContent).toContain('Duplicating roster…')
+    await page.duplicate()
+    expect.soft(page.container.textContent).toContain('Duplicating roster…')
 
-    // The page's refresh still hangs, yet the copy opens and the duplicate is over, so it holds up no save of the copy.
-    await act(async () => server.copy())
+    // The page's refresh starts and hangs, yet the copy opens and the duplicate is over, so it holds up no save of the copy.
+    await page.step(() => server.copy())
     expect(navigate).toHaveBeenCalledWith({ to: '/rosters/$id', params: { id: 'copy' } })
-    expect(container.textContent).not.toContain('Duplicating')
+    expect(server.reads).toBe(2)
+    expect(page.container.textContent).not.toContain('Duplicating')
   } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
+    await page.close()
+  }
+})
+
+it("tells the roster's owner when the copy fails", async () => {
+  const page = await openRoster()
+  try {
+    await page.duplicate()
+    await page.step(() => server.refuse())
+    expect(page.container.textContent).toContain('That roster could not be duplicated.')
+    expect(page.container.textContent).not.toContain('Duplicating')
+    expect(navigate).not.toHaveBeenCalled()
+  } finally {
+    await page.close()
   }
 })

@@ -115,6 +115,7 @@ export function useRosterActions({
       toast.success("You're editing the copy. The original is unchanged.")
       void invalidateSavedRosters(queryClient)
     },
+    onError: (error) => posthog.captureException(error, { operation: 'roster_duplicate' }),
   })
 
   // Queued behind the autosave, so the variant copies the row the page last sent.
