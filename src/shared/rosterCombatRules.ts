@@ -510,16 +510,21 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
-  // Each member of an attached unit holds its army's rule, which the unit they form activates once; another unit's rule
-  // is its own use, as two Resurrection Orbs are two.
-  const once = uniqueBy(rules, (rule) => JSON.stringify(rule.scope === 'nearby' ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery]))
+  // A rule every member holds, as the army's rule, is the unit's alone, and an aura or a once-a-turn repair reaches it
+  // once however many units bring it (22.01). Only a once-per-battle heal is a use of each unit that brings one.
+  const keyOf = (rule: (typeof rules)[number]) =>
+    JSON.stringify(
+      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle) ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery],
+    )
+  const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
+  // A rule one member of an attached unit brings lasts only while that member stands.
+  const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
   return {
-    // A leader's heal lasts only while the leader stands.
-    rules: once.map(({ pickIndex: _pickIndex, ...rule }) =>
-      rule.scope === 'attached'
-        ? { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
-        : rule,
-    ),
+    rules: uniqueBy(rules, keyOf).map((kept) => {
+      const { pickIndex: _pickIndex, ...rule } = kept
+      if (!alone(kept)) return rule
+      return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
+    }),
     unread: uniqueBy(unread, (rule) => rule.name),
   }
 }

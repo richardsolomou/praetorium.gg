@@ -51,7 +51,7 @@ const PHASE = String.raw`(Command|Movement|Shooting|Charge|Fight)`
 const KEYWORDS = String.raw`([A-Z][A-Z0-9 '/-]*?)`
 
 const RECOVERS =
-  /\bheals?\b|\bregains?\b.*\bwounds?\b|\bresurrects?\b|\breanimates?\b|\bregenerat\w*\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
+  /\bheals?\b|\bregains?\b.*\bwounds?\b|\bresurrects?\b|\breanimates?\b|\bregenerat\w*\b|\bactivat\w*\b[^.]*\b(?:roll|wounds?)\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
 
 const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecovery | null }[] = [
   {
