@@ -113,10 +113,7 @@ const answerKey = (state: string, code: unknown) =>
 const answeredIdentifier = (key: string) => `native-auth-answer:${key}`
 /** Marks a callback still asking the provider, so only a repeat of one waits for its answer. */
 const answeringIdentifier = (key: string) => `native-auth-answering:${key}`
-/**
- * One wait per callback on this server, however many times the browser repeats it. Each copy that joins moves the
- * deadline to its own five seconds, so a late copy is never cut short by an earlier one's wait.
- */
+/** The one poll per callback on this server, however many times the browser repeats it, and when it may stop. */
 const waits = new Map<string, { answer: Promise<string | null>; deadline: number }>()
 
 async function keptAnswer(context: GenericEndpointContext, key: string) {
@@ -143,24 +140,32 @@ async function awaitAnswer(context: GenericEndpointContext, key: string, deadlin
   }
 }
 
-function sharedWait(context: GenericEndpointContext, key: string) {
+/**
+ * Polls once per callback on this server and runs until the latest copy's deadline, while each copy stops at its own:
+ * at five seconds it takes one fresh read and ends, whatever later copies still wait for.
+ */
+async function waitForAnswer(context: GenericEndpointContext, key: string) {
   const deadline = Date.now() + ANSWER_WAIT_MS
-  const current = waits.get(key)
-  if (current) {
-    current.deadline = Math.max(current.deadline, deadline)
-    return current.answer
+  let wait = waits.get(key)
+  if (wait) wait.deadline = Math.max(wait.deadline, deadline)
+  else {
+    const started = { deadline, answer: Promise.resolve<string | null>(null) }
+    started.answer = awaitAnswer(context, key, () => started.deadline).finally(() => waits.delete(key))
+    waits.set(key, started)
+    wait = started
   }
-  const wait = { deadline, answer: Promise.resolve<string | null>(null) }
-  wait.answer = awaitAnswer(context, key, () => wait.deadline).finally(() => waits.delete(key))
-  waits.set(key, wait)
-  return wait.answer
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const ownDeadline = new Promise<'deadline'>((resolve) => (timer = setTimeout(() => resolve('deadline'), deadline - Date.now())))
+  const answer = await Promise.race([wait.answer, ownDeadline])
+  clearTimeout(timer)
+  return answer === 'deadline' ? keptAnswer(context, key) : answer
 }
 
 /** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
 async function repeatedAnswer(context: GenericEndpointContext, key: string | null, options: Options) {
   let answer: string | null = null
   if (key) {
-    answer = await sharedWait(context, key)
+    answer = await waitForAnswer(context, key)
   }
   try {
     await options.stateMissing?.(Boolean(answer))
