@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.291.31 (2026-12-04)
+
+### Patch Changes
+
+- 29e1c67: [battles] The army picker shows a roster's new points right after you edit it, instead of the total from before the edit.
+- f7ac29e: [reference] Warhammer Legends datasheets now print and play the profiles of their Legends PDFs.
+- 915f828: [assistant] An assistant that asks for many best-loadout searches at once now has up to 18 of them wait their turn, instead of being told the searches are busy from the seventh on.
+
 ## 0.291.30 (2026-12-04)
 
 ### Patch Changes
