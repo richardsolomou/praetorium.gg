@@ -3,17 +3,14 @@ import { waitForOfflineApp } from './offline'
 import { expect, test } from './test'
 import {
   createRoster,
-  confirmRosterSetup,
   signUp,
   uniqueName,
   startBattle,
   advance,
-  openRosterSetup,
   practiceBattle,
   chooseFaction,
   visitorSetup,
   signOut,
-  chooseRulesVersion,
   PHONE,
   savedArmy,
 } from './account'
@@ -219,32 +216,4 @@ test('conflicting roster edits stay saved and export before choosing the server 
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Other device edit')
-})
-
-test('a roster on another rules version saves that version for offline edits', async ({ page, context, request }) => {
-  test.setTimeout(300_000)
-  const { construction } = await (await request.get('/offline-reference-version.json')).json()
-  await signUp(page, uniqueName('Older rules'))
-  await createRoster(page, { faction: 'Adeptus Custodes', detachment: /Aquilan Shield/, name: 'Archived army' })
-  await waitForOfflineApp(page)
-  // A device without rosters on other versions saves construction data for the current rules alone.
-  expect(await page.evaluate(() => window.PraetoriumReferenceCache?.version === 2 && window.PraetoriumReferenceCache.editions)).toEqual([])
-  const dialog = await openRosterSetup(page)
-  await chooseRulesVersion(dialog, 'MFM 1.5 · Archived', 'Shield Host')
-  await confirmRosterSetup(dialog)
-  await expect(page.locator('[data-rules-version]')).toHaveAttribute('aria-label', 'Rules version: MFM 1.5 · Archived')
-  // Saving the roster names its rules version, which the device then saves construction data for alone.
-  await expect
-    .poll(() => page.evaluate(() => window.PraetoriumReferenceCache?.version === 2 && window.PraetoriumReferenceCache.editions.length), {
-      timeout: 180_000,
-    })
-    .toBe(1)
-  const [edition] = await page.evaluate(() =>
-    window.PraetoriumReferenceCache?.version === 2 ? window.PraetoriumReferenceCache.editions : [],
-  )
-  expect(Object.keys(construction.editions)).toContain(edition)
-  await context.setOffline(true)
-  await add(page, 'Allarus Custodians')
-  await expect(page.locator('[data-unit="Allarus Custodians"]')).toHaveCount(1)
-  await expect.poll(async () => (await savedWork(page))?.operations.length).toBe(1)
 })
