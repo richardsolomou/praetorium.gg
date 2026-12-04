@@ -162,11 +162,18 @@ it('fills a Discover page past a short points-range read, and continues from the
     .mockResolvedValueOnce({ rosters: following.map(inRange), total: following.length, nextCursor: null })
   const found = await discover({ data: { audience: 'public', sort: 'updated-desc', before: null, discover: true } as never })
   expect({
-    limits: mocks.discover.mock.calls.map(([query]) => (query as { limit: number }).limit),
+    reads: mocks.discover.mock.calls.map(([query]) => {
+      const { limit, before } = query as { limit: number; before: { id: string } | null }
+      return { limit, after: before?.id ?? null }
+    }),
     shown: found.rosters.map(({ roster }) => roster.id),
     next: found.nextCursor,
   }).toEqual({
-    limits: [ROSTER_DISCOVERY_PAGE_SIZE, ROSTER_DISCOVERY_MAX_PAGE_SIZE],
+    // The second read continues from where the first stopped.
+    reads: [
+      { limit: ROSTER_DISCOVERY_PAGE_SIZE, after: null },
+      { limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE, after: 'outside' },
+    ],
     shown: following.slice(0, ROSTER_DISCOVERY_PAGE_SIZE),
     // Every field the next request orders by, from the last list shown.
     next: {

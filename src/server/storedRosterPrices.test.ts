@@ -50,6 +50,7 @@ beforeEach(() => {
   reads.catalogue.mockReturnValue(null)
   reads.repository.deleteOrphanRosterPrices.mockResolvedValue(0)
   reads.repository.storeRosterPrices.mockResolvedValue(undefined)
+  reads.repository.rosterPrices.mockResolvedValue([])
   prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: unknown[]) =>
     lists.map(() => ({ points: 2_000, verdict: { problem: null }, fielded: [] })),
   )

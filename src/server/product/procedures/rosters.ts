@@ -217,7 +217,7 @@ export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
  * book folded into another rules version, for the background repricing to price.
  */
 export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
-  const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
+  const { revisions, publicOnly, everyRoster, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
   const current = sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
   const found = await tx.sql
     .select({ id: rosters.id })
@@ -225,7 +225,7 @@ export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, i
     .leftJoin(rosterPrices, and(eq(rosterPrices.rosterId, rosters.id), eq(rosterPrices.updatedAt, rosters.updatedAt)))
     .where(
       and(
-        or(isNull(rosterPrices.rosterId), isNull(current), ne(rosterPrices.revision, current)),
+        everyRoster ? undefined : or(isNull(rosterPrices.rosterId), isNull(current), ne(rosterPrices.revision, current)),
         publicOnly ? eq(rosters.visibility, 'public') : ne(rosters.visibility, 'public'),
         gt(rosters.id, after),
       ),

@@ -34,6 +34,8 @@ export type RosterPriceLookup = z.infer<typeof rosterPriceLookupSchema>
 export const unpricedRostersSchema = z.strictObject({
   revisions: priceRevisionsSchema,
   publicOnly: z.boolean(),
+  /** Every roster of the walk, priced or not, so the walk can check each stored price's input, which SQL cannot read. */
+  everyRoster: z.boolean().optional(),
   after: z.string().max(128),
   limit: z.number().int().min(1).max(ROSTER_PRICES_MAX),
 })
