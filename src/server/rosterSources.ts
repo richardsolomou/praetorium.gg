@@ -63,7 +63,8 @@ type Patch = z.output<typeof rosterPatchSchema>
 const NOT_FOUND =
   "No roster you can read has this id or link. Use a public or unlisted roster's id or link. For the player's own private roster, pass the roster get_my_roster returns, or its id when connected over MCP with read access."
 
-const ROSTER_PATH = /^\/rosters\/([^/]+)(?:\/edit)?\/?$/
+// A roster's page or editor, or a link shared before rosters lived under /rosters.
+const ROSTER_PATH = /^\/(?:rosters\/([^/]+)(?:\/edit)?|r\/([^/]+))\/?$/
 
 /** Praetorium's own addresses: the site, its previews, this deployment's `APP_URL`, and a local server. */
 function isPraetoriumHost(hostname: string) {
@@ -82,7 +83,8 @@ function rosterIdOf(reference: string) {
   // spaces around it, which an id keeps.
   if (!/^https?:\/\//i.test(reference.trim())) return reference
   const link = URL.parse(reference.trim())
-  const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
+  const named = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH) : null
+  const path = named?.[1] ?? named?.[2]
   if (!path) return null
   try {
     return decodeURIComponent(path)

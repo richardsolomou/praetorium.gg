@@ -30,8 +30,11 @@ vi.mock('./app', () => ({
     rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => null,
+    // A saved roster whose owner saves it again between any two reads: the gunner first, then the trooper.
+    service: { rosterService: { rosterAccess: async () => ({ roster: roster([saves++ ? 'trooper' : 'gunner']) }) } },
   }),
 }))
+let saves = 0
 // Calculations against the beast never finish, as a slow pairing would not before the table's time limit.
 vi.mock('./combatCalculationPool', () => ({
   combatCalculationPool: {
@@ -96,4 +99,16 @@ it('compares a roster with its patch applied', async () => {
   })
   const { attackers } = answer.structuredContent as { attackers: { name: string; entries: number[] }[] }
   expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'trooper', entries: [1] }])
+})
+
+it('reads a saved roster named by id on one side and by link on the other once', async () => {
+  const tools = new AgentTools()
+  registerRosterComparisonTools(tools)
+  const answer = await tools.execute('compare_rosters', {
+    attacker: 'saved-roster',
+    defender: 'https://praetorium.gg/r/saved-roster',
+    phases: ['shooting'],
+  })
+  const { attackers, defenders } = answer.structuredContent as { attackers: { name: string }[]; defenders: { name: string }[] }
+  expect([attackers.map(({ name }) => name), defenders.map(({ name }) => name)]).toEqual([['gunner'], ['gunner']])
 })
