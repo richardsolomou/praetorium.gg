@@ -1,3 +1,4 @@
+import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -29,7 +30,7 @@ import { normalizedName, normalizedNameVariants } from '../core/name'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
+import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
@@ -68,21 +69,25 @@ export const weaponAbilityRulesIn = (loaded: LoadedCatalogue) =>
  * One unit's combatant for its datasheet: a rule's option can give a weapon ability its weapons lack, so every weapon
  * ability's rule comes with it.
  */
-export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof rosterCombatant>):
-  | (NonNullable<ReturnType<typeof rosterCombatant>> & {
-      weaponAbilityRules?: ReturnType<typeof rulesNamed>
-      battleChoiceAllowances: BattleChoiceAllowance[]
-    })
-  | null {
-  const combatant = rosterCombatant(loaded, ...rest)
-  return (
-    combatant && {
-      ...readableCombatant(combatant),
-      weaponAbilityRules: weaponAbilityRulesIn(loaded),
-      battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
-    }
-  )
+export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof rosterCombatant>): DatasheetCombatant | null {
+  return datasheetReadOf(loaded, rosterCombatant(loaded, ...rest))
 }
+
+/** `datasheetCombatant` for one unit of a list already holding only the Detachments it buys, as `foughtCombatant` reads. */
+export function foughtDatasheetCombatant(...[loaded, ...rest]: Parameters<typeof foughtCombatant>): DatasheetCombatant | null {
+  return datasheetReadOf(loaded, foughtCombatant(loaded, ...rest))
+}
+
+type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
+  weaponAbilityRules?: ReturnType<typeof rulesNamed>
+  battleChoiceAllowances: BattleChoiceAllowance[]
+}
+const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null =>
+  combatant && {
+    ...readableCombatant(combatant),
+    weaponAbilityRules: weaponAbilityRulesIn(loaded),
+    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
+  }
 
 /**
  * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
@@ -222,6 +227,7 @@ function withVsKeywords(
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built) {
     // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
+    // Its unit keywords only, as the simulator has read them since #2852; its model keywords stay as the catalogue reads them.
     const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
     return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
   }
@@ -229,34 +235,6 @@ function withVsKeywords(
   const { modelKeywords: _catalogue, ...rest } = sheet
   const modelKeywords = vsPickModelKeywords(loaded, built)
   return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
-}
-
-const unmetByProjection = new WeakMap<object, ReturnType<typeof conditionalKeywordsUnmetIn>>()
-
-/**
- * The keywords the pick at `pickIndex` holds by its catalogue tree that its VS Data unit grants only under a condition the
- * list doesn't meet, as pricing reads them (`conditionalKeywordsUnmetIn`).
- */
-function unmetKeywordsAt(
-  loaded: LoadedCatalogue,
-  data: Parameters<typeof rosterDatasheetContext>[1],
-  context: Pick<Projection, 'unitSelections'>,
-  pickIndex: number,
-): ReadonlySet<string> {
-  const unmetIn = remember(unmetByProjection, context.unitSelections, () =>
-    conditionalKeywordsUnmetIn(
-      loaded,
-      data,
-      data.picks.map((pick, index) => {
-        const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
-        return (
-          unit && { entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId, vs: unit.vs, warlord: Boolean(unit.warlord) }
-        )
-      }),
-    ),
-  )
-  const pick = data.picks[pickIndex]
-  return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
 }
 
 /** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
@@ -279,22 +257,38 @@ function vsKeywordsAt(
   )
 }
 
+type RosterData = Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] }
+type CombatantOptions = {
+  /** The leaders and bodyguards that could join, which the simulator offers; a loadout search reads none of them. */
+  attachmentChoices?: boolean
+  cache?: RosterProjectionCache
+  /** Marks what the list's other units bring with the picks that bring it (`CombatRule['sourcePicks']`), as a freeze reads it. */
+  sourcePicks?: boolean
+}
+
+/**
+ * One unit of a list as the simulator fields it, under the Detachments the list buys alone (`foughtList`), its attachments
+ * checked under them too. Selections prepared for a list holding one it does not buy are built again; a caller fielding
+ * many units of one list takes `foughtCombatant`, with selections prepared from the fought list.
+ */
 export function rosterCombatant(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
-  data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
+  data: RosterData,
   prepared?: Parameters<typeof rosterDatasheetContext>[2],
-  {
-    attachmentChoices = true,
-    cache = rosterProjectionCache(),
-    sourcePicks = false,
-  }: {
-    /** The leaders and bodyguards that could join, which the simulator offers; a loadout search reads none of them. */
-    attachmentChoices?: boolean
-    cache?: RosterProjectionCache
-    /** Marks what the list's other units bring with the picks that bring it (`CombatRule['sourcePicks']`), as a freeze reads it. */
-    sourcePicks?: boolean
-  } = {},
+  options?: CombatantOptions,
+) {
+  const fought = foughtList(loaded, data)
+  return foughtCombatant(loaded, rules, fought, fought === data ? prepared : undefined, options)
+}
+
+/** `rosterCombatant` for a list already holding only the Detachments it buys, with any selections prepared from it. */
+export function foughtCombatant(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  data: FoughtList<RosterData>,
+  prepared?: Parameters<typeof rosterDatasheetContext>[2],
+  { attachmentChoices = true, cache = rosterProjectionCache(), sourcePicks = false }: CombatantOptions = {},
 ) {
   data = {
     ...data,

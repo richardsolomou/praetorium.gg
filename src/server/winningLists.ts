@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
-import { fieldedRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
+import { withCurrentFamily } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -129,7 +130,7 @@ function currentListIds(list: WinningList): WinningList {
   // Datasheets read with the book, through one fold-aware read: a book on a folded rules version is first read as the
   // plain one, under which the maps move its datasheets, where its own qualified ID would skip them.
   const datasheets = list.datasheets.map(({ id }) => ({ entryId: id }))
-  const read = fieldedRosterIds({
+  const read = historyList({
     catalogueId: list.catalogueId,
     detachmentIds: list.detachmentIds,
     picks: [...datasheets, ...list.fielded.map(({ entryId }) => ({ entryId }))],

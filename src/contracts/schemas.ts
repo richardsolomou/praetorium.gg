@@ -38,14 +38,8 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import {
-  currentCatalogueId,
-  currentEntryId,
-  currentRosterIds,
-  fieldedRosterIds,
-  sentRosterIds,
-  withCurrentFamily,
-} from '../core/retiredCatalogueIds'
+import { currentCatalogueId, currentEntryId, currentRosterIds, sentRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
@@ -474,7 +468,7 @@ export const fieldedAt = z.number().int().nonnegative().optional()
 export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
-): T => (roster.fielded ? fieldedRosterIds(roster, roster.fieldedAt) : currentRosterIds(roster))
+): T => (roster.fielded ? historyList(roster) : currentRosterIds(roster))
 
 export const unitsSchema = z.object({
   catalogueId,
@@ -500,6 +494,8 @@ export const globalSearchSchema = z.object({ query: z.string().trim().min(2).max
 export const datasheetSchema = z
   .object({
     catalogueId: id,
+    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+    listCatalogueId: id.optional(),
     entryId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
     picks: picksSchema.default([]),

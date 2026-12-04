@@ -32,6 +32,12 @@ const throughBucket = stringify({
 it('leaves assets to the replicas, keeping every other route, service and middleware', () => {
   expect(parse(withoutBucketAssetRoute(throughBucket, 'praetorium.gg'))).toEqual(replicas)
 })
+it('drops the middlewares map when only the asset middlewares were in it, since Traefik rejects an empty one', () => {
+  const onlyAssetMiddlewares = stringify({
+    http: { ...parse(throughBucket).http, middlewares: { 'web-assets-path': { replacePathRegex: {} } } },
+  })
+  expect(parse(withoutBucketAssetRoute(onlyAssetMiddlewares, 'praetorium.gg')).http).not.toHaveProperty('middlewares')
+})
 it('changes nothing once assets reach the replicas', () => {
   const source = stringify(replicas)
   expect(withoutBucketAssetRoute(source, 'praetorium.gg')).toBe(source)

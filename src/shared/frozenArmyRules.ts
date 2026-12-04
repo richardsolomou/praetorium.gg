@@ -2,7 +2,7 @@ import type { Stratagem } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import type { FrozenArmyRules } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
-import { fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import type { RosterPick } from '../core/roster'
 import type { selectedBattleDetachmentData } from './battleDetachmentData'
 import type { factionsFor } from './factionReferences'
@@ -73,10 +73,11 @@ export function fieldedArmyVersion(
   fieldedAt: number | undefined,
   editions: ReadonlyMap<string, 'retired' | 'served'>,
 ): { kind: 'retired'; catalogueId: string } | { kind: 'current' } | { kind: 'unknown' } {
-  const { catalogueId } = fieldedRosterIds(
-    { catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], ...(built.picks ? { picks: built.picks } : {}) },
-    fieldedAt,
-  )
+  const { catalogueId } = historyList({
+    catalogueId: built.catalogueId,
+    detachmentIds: built.detachmentIds ?? [],
+    ...(built.picks ? { picks: built.picks } : {}),
+  })
   const edition = catalogueEditionId(catalogueId)
   if (!edition) return { kind: 'current' }
   const status = editions.get(edition)

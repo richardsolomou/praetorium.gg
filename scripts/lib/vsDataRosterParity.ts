@@ -8,7 +8,8 @@ import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
 import { flooredPicks } from '../../src/core/printedDefaults'
-import { currentRosterIds, fieldedRosterIds } from '../../src/core/retiredCatalogueIds'
+import { currentRosterIds } from '../../src/core/retiredCatalogueIds'
+import { historyList } from '../../src/core/historyIds'
 import type { RosterPick } from '../../src/core/roster'
 import type { FormatRuleId } from '../../src/core/battle'
 import { deployedRosterIds, productionRosterSnapshotSchema, u64 } from './productionRosters'
@@ -57,17 +58,14 @@ export async function savedLists(file: string): Promise<SavedList[]> {
     return snapshot.rosters.map((stored) => ({ kind: 'roster', ...deployedRosterIds(stored) }))
   }
   const lists: SavedList[] = []
-  const fielded = (kind: 'battle' | 'sealed', id: string, built: Record<string, unknown>, at: number) => {
+  const fielded = (kind: 'battle' | 'sealed', id: string, built: Record<string, unknown>) => {
     const picks = (built.picks as RosterPick[] | undefined) ?? []
-    const read = fieldedRosterIds(
-      {
-        catalogueId: built.catalogueId as string,
-        detachmentIds: (built.detachmentIds as string[] | undefined) ?? [],
-        // A battle folds a list fielded before choices started on their printed default with the cheapest of each.
-        picks: kind === 'battle' && !built.printedDefaults ? flooredPicks(picks) : picks,
-      },
-      at,
-    )
+    const read = historyList({
+      catalogueId: built.catalogueId as string,
+      detachmentIds: (built.detachmentIds as string[] | undefined) ?? [],
+      // A battle folds a list fielded before choices started on their printed default with the cheapest of each.
+      picks: kind === 'battle' && !built.printedDefaults ? flooredPicks(picks) : picks,
+    })
     lists.push({
       kind,
       id,
@@ -106,11 +104,11 @@ export async function savedLists(file: string): Promise<SavedList[]> {
       if (entry.product === 'commands') {
         const body = JSON.parse(row.body as string) as { kind?: string; roster?: { built?: Record<string, unknown> } }
         if (body.kind === 'attach-roster' && body.roster?.built?.catalogueId)
-          fielded('battle', `${row.battleId as string}/${row.seq as number}`, body.roster.built, u64(row.at))
+          fielded('battle', `${row.battleId as string}/${row.seq as number}`, body.roster.built)
       }
       if (entry.product === 'sealedEventEntries' && row.rosterSnapshot) {
         const snapshot = JSON.parse(row.rosterSnapshot as string) as { built?: Record<string, unknown> }
-        if (snapshot.built?.catalogueId) fielded('sealed', row.key as string, snapshot.built, u64(row.submittedAt ?? row.joinedAt))
+        if (snapshot.built?.catalogueId) fielded('sealed', row.key as string, snapshot.built)
       }
     }
   }

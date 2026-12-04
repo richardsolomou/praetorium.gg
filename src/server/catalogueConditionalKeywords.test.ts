@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { shelfOf } from './catalogue.fixtures'
@@ -55,6 +57,7 @@ const vsRoster = vsRosterData(
         'host.webway': record('Ghosts of the Webway', { faction: 'host' }),
         'host.brood': record("Serpent's Brood", { faction: 'host' }),
         'other.shadow-legion': record('Shadow Legion', { faction: 'other' }),
+        'other.warband': record('Warband', { faction: 'other' }),
       },
       attachment: {
         'host.greyfax': {
@@ -66,7 +69,13 @@ const vsRoster = vsRosterData(
   },
   {
     books: { cat: 'host', 'cat-1': 'other' },
-    detachments: { bridgehead: 'host.bridgehead', webway: 'host.webway', brood: 'host.brood', 'shadow-legion': 'other.shadow-legion' },
+    detachments: {
+      bridgehead: 'host.bridgehead',
+      webway: 'host.webway',
+      brood: 'host.brood',
+      'shadow-legion': 'other.shadow-legion',
+      warband: 'other.warband',
+    },
     units: {
       scions: 'host.scions',
       command: 'host.command',
@@ -161,5 +170,49 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
       shows('Shadow Legion', [bloodletters], ['shadow-legion']),
       shows('Shadow Legion', [bloodletters], []),
     ]).toEqual([true, false, false])
+  })
+})
+
+describe('a catalogue pick holding a keyword its VS Data unit grants only conditionally, on its sheet and in the picker', () => {
+  it("shows the keyword on the builder's sheet and the print pack's only where the list meets the condition", () => {
+    // The builder and the print pack read a pick's sheet with the pick's own book, and name the list's book beside it.
+    const sheetShows = (listCatalogueId: string, picks: RosterPick[], detachmentIds: string[]) =>
+      rosterLoadoutDatasheets(
+        loaded,
+        { catalogueId: 'cat', listCatalogueId, entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 },
+        null,
+      ).selected?.keywords.includes('Shadow Legion')
+    // A pick the builder adds carries its list's own book; allied into Book 1's list, its own book beside Book 1's units.
+    const own = { entryId: 'bloodletters', catalogueId: 'cat' }
+    const allied = [own, { entryId: 'legionaries', catalogueId: 'cat-1' }]
+    expect([
+      // Allied into Book 1's list, judged by that list's Detachments: its Shadow Legion keeps the keyword, its Warband doesn't.
+      sheetShows('cat-1', allied, ['shadow-legion']),
+      sheetShows('cat-1', allied, ['warband']),
+      // A stale list of their own book storing Book 1's Shadow Legion, which their book doesn't buy.
+      sheetShows('cat', [own], ['shadow-legion']),
+      sheetShows('cat', [own], []),
+    ]).toEqual([true, false, false, false])
+  })
+
+  it("finds a datasheet by the keyword in the picker's search only where a list's Detachments meet a grant of it", () => {
+    const found = (entryId: string, keyword: string, detachmentIds: string[]) =>
+      pickerUnitsFor(loaded, null, 'cat', '', undefined, [], detachmentIds)
+        .find((picked) => picked.id === entryId)
+        ?.search?.keywords.includes(keyword)
+    expect([
+      found('troupe', 'Battleline', ['webway']),
+      found('troupe', 'Battleline', ['brood']),
+      found('troupe', 'Battleline', []),
+      // A grant asking for the Warlord as well may yet be met, as the picker reads no units, but its Detachment must be.
+      found('scions', 'Battleline', ['bridgehead']),
+      found('scions', 'Battleline', []),
+    ]).toEqual([true, true, false, true, false])
+  })
+
+  it("answers a picker query by the keywords the list's Detachments leave a datasheet", () => {
+    const matches = (detachmentIds: string[]) =>
+      pickerUnitsFor(loaded, null, 'cat', 'battleline', undefined, [], detachmentIds).some((picked) => picked.id === 'troupe')
+    expect([matches(['webway']), matches([])]).toEqual([true, false])
   })
 })

@@ -36,7 +36,8 @@ import type { SquadRule } from '../../core/squad'
 import { teamDisposition } from '../../core/teamDisposition'
 import type { SealedEventSide } from '../../contracts/schemas'
 import type { SealedEventSchedule, RepositoryPort } from '../productRepository'
-import { battleFactionOf, type BattleFaction } from '../../shared/battleSummary'
+import { type BattleFaction } from '../../shared/battleSummary'
+import { historyFaction } from '../../core/historyIds'
 import type { Notifier } from '../pushNotifier'
 import { rosterFromRow } from '../rosterPersistence'
 import { servedRoster, servedSealedRoster } from '../savedPicks'
@@ -204,7 +205,9 @@ export class SealedEventService {
       ...sealedEvent,
       organizer,
       entries: visibleSealedEventEntries(sealedEvent.entries, organizer, viewerId).map((entry) => {
-        const faction = entry.army?.catalogueId ? battleFactionOf(entry.army.catalogueId, factionsById) : undefined
+        const faction = entry.army?.catalogueId
+          ? historyFaction({ built: { catalogueId: entry.army.catalogueId }, copied: null }, factionsById)
+          : undefined
         return { ...entry, armyFaction: faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon } : null }
       }),
     }

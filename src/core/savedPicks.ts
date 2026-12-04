@@ -85,7 +85,7 @@ function fnv1a64(text: string) {
 
 /**
  * A stored pick's key: everything that decides how it builds, in its rules version, book and Detachments, and nothing a
- * player names, notes, attaches or embarks. Read it on the pick as `currentRosterIds` or `fieldedRosterIds` gives it.
+ * player names, notes, attaches or embarks. Read it on the pick as `currentRosterIds` or the history reader (`historyList`) gives it.
  */
 export function savedPickKey(context: PickContext, pick: RosterPick) {
   const book = bookOf(context.catalogueId)

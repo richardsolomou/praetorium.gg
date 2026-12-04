@@ -30,7 +30,7 @@ jobs:
       checks: write
       issues: write
       pull-requests: write
-    uses: richardsolomou/ras-stack/.github/workflows/build-dokploy-preview.yml@e4485fd0eddf67b197a5c2095012a956c784ff6e
+    uses: richardsolomou/ras-stack/.github/workflows/build-dokploy-preview.yml@97ec342a3f7bdaf993d7a2ba5e2c6612d590f74c # v6.0.3
     with:
       package: praetorium.gg
       local-image: praetorium-preview

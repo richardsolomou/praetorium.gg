@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.295.7 (2026-12-04)
+
+### Patch Changes
+
+- 2fd8775: [rosters] An allied unit's datasheet in the builder and the print pack no longer shows a keyword its army grants only with a Detachment the list doesn't have.
+- a00df59: [simulator] The simulator no longer gives a unit keywords, rules, saves or characteristics from a Detachment its army can't take.
+
+## 0.295.6 (2026-12-04)
+
+### Patch Changes
+
+- 7f7432d: [rosters] A unit's datasheet in the builder and the print pack, and the picker's search, no longer show a keyword its army grants only with a Detachment or Warlord the list doesn't have.
+
 ## 0.295.5 (2026-12-04)
 
 ### Patch Changes
