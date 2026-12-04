@@ -265,12 +265,13 @@ it.each([
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
 })
 
-it.each(['https://praetorium.gg/tournaments/sample', 'https://praetorium.gg/tournaments/%73ample?view=list'])(
-  'keeps the public sample tournament address %s',
-  (sample) => {
-    expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
-  },
-)
+it.each([
+  'https://praetorium.gg/tournaments/sample',
+  'https://praetorium.gg/tournaments/%73ample?view=list',
+  'https://praetorium.gg/sign-in?next=%2Ftournaments%2F%2573ample',
+])('keeps the public sample tournament address %s', (sample) => {
+  expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
+})
 
 it('masks a friend invite in the page addresses and navigation records of a replay', () => {
   const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 }, timestamp: 1 }

@@ -125,10 +125,13 @@ const paramValue = (depth: number, plain: string, codes: string) =>
  */
 const SEGMENT = `(?:[^%/?#&\\s"'\\\\]|%(?!(?:25){0,2}(?:2F|3F|23|26))[0-9A-F]{2})+`
 
-/** The word `sample`, any of its letters percent-escaped, as the router still reads it. */
+/**
+ * The word `sample`, any of its letters percent-escaped as the router still reads it, also inside an address another
+ * one carries, as the account menu's sign-in link does with the current page.
+ */
 const SAMPLE = 'sample'
   .split('')
-  .map((letter) => `(?:${letter}|%${letter.charCodeAt(0).toString(16)})`)
+  .map((letter) => `(?:${letter}|%(?:25){0,2}${letter.charCodeAt(0).toString(16)})`)
   .join('')
 
 const PRIVATE_URL_PART = new RegExp(
