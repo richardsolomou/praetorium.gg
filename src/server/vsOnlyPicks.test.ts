@@ -98,6 +98,13 @@ describe('the picker of a catalogue with no BSData definitions', () => {
         ],
       }),
     )
-    expect(unitIdsIn(withAdded, spaceMarines.catalogueId)).toEqual([intercessorSquad.entryId, `vs:${added}`])
+    const offered = unitIdsIn(withAdded, spaceMarines.catalogueId)
+    expect(offered).toEqual([intercessorSquad.entryId, `vs:${added}`])
+    // Each comes in as the builder adds it, a VS pick built from VS Data alone.
+    const built = offered.map((id) => {
+      const vs = vsFirstPickOf(withAdded, gladiusList, id)
+      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {})?.vs?.size.models
+    })
+    expect(built).toEqual([5, 5])
   })
 })
