@@ -16,7 +16,7 @@ vi.mock('posthog-js', () => ({ posthog: { capture: mocks.capture } }))
 let root: Root
 const alerts = () => [...document.body.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent)
 
-async function render(props: { error?: string }) {
+async function render(props: { error?: string; join?: boolean }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true })
   const container = document.createElement('div')
@@ -41,20 +41,26 @@ afterEach(async () => {
   document.body.replaceChildren()
 })
 
-it('offers a password reset to someone whose email already has an account', async () => {
-  await render({ error: 'account_not_linked' })
+const button = (name: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(name))
 
-  expect(alerts().join(' ')).toContain('Forgot password?')
-})
+it.each([{ join: false }, { join: true }])(
+  'offers a password reset to someone whose email already has an account (%o)',
+  async ({ join }) => {
+    await render({ error: 'account_not_linked', join })
+
+    expect(alerts().join(' ')).toContain('Forgot password?')
+    expect(button('Forgot password?')).toBeDefined()
+  },
+)
 
 it('says the connection dropped when a provider sign-in never reaches the server', async () => {
   mocks.social.mockRejectedValue(new TypeError('Load failed'))
   await render({})
 
-  const google = [...document.body.querySelectorAll('button')].find((button) => button.textContent?.includes('Continue with Google'))
-  await act(async () => google!.click())
+  await act(async () => button('Continue with Google')!.click())
 
   expect(alerts()).toContain(CONNECTION_LOST_MESSAGE)
+  expect(button('Continue with Google')!.disabled).toBe(false)
   expect(mocks.capture).toHaveBeenCalledWith(
     'account_authentication_failed',
     expect.objectContaining({ method: 'google', reason: 'network' }),
