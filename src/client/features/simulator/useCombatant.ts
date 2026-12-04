@@ -7,6 +7,7 @@ import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import { hasUnloadedMember } from './attachmentProblems'
+import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
 import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
 import type { RosterOwner } from './rosterOwners'
@@ -308,6 +309,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
     roster: Boolean(roster),
     rosterName: roster?.saved?.name,
     frozenFaction,
+    /** The battle's rules version retired and this device no longer holds it, so the unit cannot be shown. */
+    retired: price.error instanceof RetiredRulesVersion || sheets.error instanceof RetiredRulesVersion,
     detachmentIds,
     /** Undefined while the faction is loading. */
     detachmentOptions,
