@@ -472,7 +472,8 @@ export const vsDataEffectBlocksSchema = z.object({
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
   references: z.array(z.string().min(1)).optional(),
-  combat: orUnresolved(combatSchema).optional(),
+  /** Null where VS Data has read the rule and states it takes no part in combat. */
+  combat: orUnresolved(combatSchema).nullable().optional(),
 })
 export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
 
@@ -1150,7 +1151,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     }),
     (change) => JSON.stringify(change),
   )
-  const unreadCombat = blocks.combat !== undefined && !combat
+  // VS Data states a rule takes no part in combat by a null block; a missing one says nothing either way.
+  const statesNoCombat = blocks.combat === null
+  const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   const references = blockOf(blocks, 'references')
   const weaponGrants = weaponAbilities.flatMap((grant) =>
     grant.to === 'army'
@@ -1241,6 +1244,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(references ? { references } : {}),
+    ...(statesNoCombat ? { noCombat: true } : {}),
     combat: combat ? combatOf(combat) : unreadCombat ? UNREAD : null,
   }
 }
@@ -1258,16 +1262,17 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'movementTools',
   'keywordRemovals',
 ])
-const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder'])
+const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 'noCombat'])
 
 /**
  * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
  * list it as not calculated. A record stating no combat block is no proof the rule takes no part (`heldRecordCombat`),
- * but one VS Data marks as taking none (`combat: null`), or whose every effect is of a kind no fight reads, is. Any other
- * fact, and any kind this set does not know, keeps the rule listed as not calculated.
+ * and its facts read `combat: null` as one VS Data never read for combat does; one VS Data marks as taking none
+ * (`noCombat`, its own `combat: null`), or whose every effect is of a kind no fight reads, is. Any other fact, and any kind
+ * this set does not know, keeps the rule listed as not calculated.
  */
 export function actsOutsideCombat(facts: TextFacts): boolean {
-  if (facts.combat === null) return true
+  if (facts.noCombat) return true
   if (facts.combat) return false
   const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))
   return kinds.length > 0 && kinds.every((kind) => OUTSIDE_COMBAT.has(kind))

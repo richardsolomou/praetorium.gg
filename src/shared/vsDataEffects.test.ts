@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { actsOutsideCombat, combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -578,4 +578,15 @@ describe('heldRecordCombat', () => {
     const read = calculated()
     expect(heldRecordCombat(undefined, read)).toBe(read)
   })
+})
+
+// VS Data states a rule it has read takes no part in combat by a null combat block; one with no block states nothing.
+it('reads a null combat block as taking no part in combat, and a missing one as unstated', () => {
+  const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
+  const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
+  expect([
+    vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
+    [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
+    [unstated.combat, unstated.noCombat, actsOutsideCombat(unstated)],
+  ]).toEqual([true, [null, true, true], [null, undefined, false]])
 })

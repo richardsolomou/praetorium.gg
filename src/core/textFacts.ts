@@ -137,6 +137,11 @@ export type TextFacts = {
   recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
+  /**
+   * Set where VS Data itself states the rule takes no part in combat (its `combat: null`), which a missing combat block,
+   * also read as `combat: null` above, does not: only this lets the simulator leave the rule out as acting outside a fight.
+   */
+  noCombat?: true
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }

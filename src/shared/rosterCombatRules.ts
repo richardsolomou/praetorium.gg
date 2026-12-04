@@ -716,9 +716,13 @@ function rosterCombatRules(
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
     // read by its record's combat facts; a rule they record none for is listed as not calculated.
     // A record whose own facts place it wholly outside a fight is left out, as main's cards were (`actsOutsideCombat`).
+    // Its facts read a combat block VS Data never wrote as `combat: null`, which `add` takes as no combat, so only VS
+    // Data's own `combat: null` (`noCombat`) keeps it: any other record without a reading is listed as not calculated.
     const recorded = (id: string) => {
       const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-      return facts && actsOutsideCombat(facts) ? null : (facts ?? {})
+      if (!facts) return {}
+      if (actsOutsideCombat(facts)) return null
+      return facts.combat === null && !facts.noCombat ? { ...facts, combat: undefined } : facts
     }
     for (const rule of vsArmyRules(loaded, data.catalogueId)) {
       const facts = recorded(rule.id)
