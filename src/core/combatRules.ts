@@ -236,8 +236,6 @@ export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scop
  * unit's ability or a condition), and those the simulator recognises but cannot model.
  */
 export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
-/** The keywords of each unit a measurement attacks (`targets`) and defends against (`attackers`). */
-export type CombatRuleOpponents = { targets: readonly (readonly string[])[]; attackers: readonly (readonly string[])[] }
 
 /**
  * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
@@ -253,14 +251,10 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
 
 /**
  * The record of a unit's rules, one list per member, measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
- * defends against `opponents`, when given. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
+ * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
  * active with nothing chosen, or where its profile already counts it.
  */
-export function combatRuleRecord(
-  members: readonly (readonly CombatRule[])[],
-  choices: Readonly<Record<string, number>>,
-  opponents?: CombatRuleOpponents,
-): CombatRuleRecord {
+export function combatRuleRecord(members: readonly (readonly CombatRule[])[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
   const applied = new Set<string>()
   const unsupported = new Set<string>()
   // Each name left off with its reason, so a name another member applies can be dropped.
@@ -270,20 +264,10 @@ export function combatRuleRecord(
   const active = new Map<string, CombatRuleEffect[]>()
   for (const member of members)
     for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
-  // An active rule whose every effect needs a keyword no reference unit has, as Flak Battery needs FLY, changed nothing.
-  const qualifies = (effects: readonly CombatRuleEffect[]) =>
-    !opponents ||
-    effects.some((effect) => {
-      // The simulator applies a defence by phase alone, and the reference attackers only shoot.
-      if (effect.role === 'defender') return effect.phases.includes('ranged')
-      return !opponents.targets.length || opponents.targets.some((keywords) => combatEffectAppliesTo(effect, effect.role, keywords))
-    })
   for (const rule of rules) {
     const effects = active.get(rule.name)
     const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
-    if (rule.included || rule.appliedDefences?.length) applied.add(rule.name)
-    else if (effects && !qualifies(effects)) leaveOff('no reference unit qualifies')
-    else if (effects) applied.add(rule.name)
+    if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
     else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
     else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) unsupported.add(rule.name)
   }

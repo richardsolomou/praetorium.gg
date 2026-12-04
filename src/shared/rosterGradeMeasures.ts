@@ -2,8 +2,8 @@ import type { PriceInput } from '../contracts/schemas'
 import { attachedUnitList, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { combatMatchup, strongestWeaponPreferences, type CombatAnswer, type CombatantSnapshot } from '../core/combatMatchup'
-import { combatRuleRecord, combatRuleSelections, type CombatRuleOpponents } from '../core/combatRules'
-import { combatUnitKeywords, combatUnitTarget } from '../core/combatUnit'
+import { combatRuleRecord, combatRuleSelections } from '../core/combatRules'
+import { combatUnitTarget } from '../core/combatUnit'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { carrierModelProfiles } from '../core/combatLoadout'
 import type { RosterPick } from '../core/roster'
@@ -118,10 +118,10 @@ export function defaultSnapshot(projection: CombatProjection) {
   return combatantSnapshot(projection, passiveRules(projection))
 }
 
-/** The rules a unit's measures apply against `opponents`, leave off and cannot model, with only its passive rules switched on. */
-const ruleRecordOf = (projection: CombatProjection, opponents: CombatRuleOpponents) => {
+/** The rules a unit's measures apply, leave off and cannot model, with only its passive rules switched on. */
+const ruleRecordOf = (projection: CombatProjection) => {
   const selection = passiveRules(projection)
-  return combatRuleRecord([projection.rules, ...projection.companions.map((member) => member.rules)], selection.choices, opponents)
+  return combatRuleRecord([projection.rules, ...projection.companions.map((member) => member.rules)], selection.choices)
 }
 
 /** A pick that chose nothing, which grades as its datasheet's default loadout. */
@@ -368,10 +368,6 @@ export async function measureRosterUnits({
     }
     return removes
   }
-  const opponents: CombatRuleOpponents = {
-    targets: targets.map((target) => combatUnitKeywords(target.snapshot)),
-    attackers: references.attackers.map((attacker) => combatUnitKeywords(attacker.snapshot)),
-  }
   let offset = 0
   return hosts.map((host) => {
     const answered = answers.slice(offset, (offset += targets.length + references.attackers.length))
@@ -452,7 +448,7 @@ export async function measureRosterUnits({
         wounds !== null && losses.length && !losses.includes(null)
           ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length
           : null,
-      rules: ruleRecordOf(host.projection, opponents),
+      rules: ruleRecordOf(host.projection),
       ...(moveFrom ? { moveFrom } : {}),
       entries,
       ...(host.wargearLeftOut.length ? { wargearLeftOut: host.wargearLeftOut } : {}),
