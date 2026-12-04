@@ -29,6 +29,9 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   if (!loaded) throw new Error('This roster’s army data is unavailable.')
   const referenceUnits = await references(data.limit)
   const price = calculateRosterPrice(data, loaded, rules)
+  // A caller whose deadline passed while loading never starts a measurement nobody will read. Nothing awaits between
+  // here and `untilAborted`, so a started measurement always has a reader.
+  signal.throwIfAborted()
   // Agents grade the same list again after each small change, and its measures depend only on the list and the snapshot.
   // Callers share one measurement, so it runs to the pool's own timeouts rather than to whichever caller started it.
   const shared = new AbortController().signal

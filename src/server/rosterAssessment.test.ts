@@ -331,7 +331,7 @@ it('retries an invalid score, shares the result with simultaneous requests past 
 const grades: RosterGrades = {
   kind: 'coverage',
   weights: { categories: { damage: 1 }, measures: { horde: 1 }, overall: 'Each category counts equally.' },
-  score: 81,
+  score: 76,
   grade: 'B',
   categories: [
     {
@@ -348,7 +348,7 @@ const grades: RosterGrades = {
       name: 'Scouts',
       entries: [{ entry: 1, name: 'Scouts', wargear: ['Scout rifle'] }],
       points: 70,
-      models: 5,
+      models: 1,
       jobs: ['Screens and actions'],
       shares: { horde: 0.34 },
       rules: { applied: ['Scout rifle'], off: ['Test shield (once per battle)'], unsupported: [] },
@@ -403,7 +403,7 @@ it('gives the review the roster’s measured grade as evidence under its own key
   ).resolves.toMatchObject({ review: { categories: { damage: { evidence: 'grade' } } } })
   const withGrade = graded.mock.calls.map(scoring).find(Boolean)!
   expect(JSON.parse(withGrade.evidence).grade).toMatchObject({
-    score: 81,
+    score: 76,
     comparedWith: 'Army',
     peerLists: 'tournament',
     categories: [{ key: 'damage', score: 76, rows: [{ key: 'horde', score: 72 }] }],
@@ -437,4 +437,46 @@ it('reviews the roster without the grade when grading fails', async () => {
   const withoutGrade = ungraded.mock.calls.map(scoring).find(Boolean)!
   expect(JSON.parse(withoutGrade.evidence)).not.toHaveProperty('grade')
   expect(JSON.parse(withoutGrade.evidence)).toHaveProperty('unitRules')
+})
+
+it('reviews the roster without the grade once the grade misses its deadline', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', ungraded)
+  // The grade never settles; its deadline has already passed.
+  calculateRosterGrades.mockReturnValueOnce(new Promise(() => {}))
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')))
+  const slow = { ...roster, pointsBudget: 1985, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(slow)
+  try {
+    await expect(
+      generateRosterAssessment(
+        await assessmentRequest({ source: 'public', id: 'public-roster', roster: slow }),
+        new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.41' } }),
+      ),
+    ).resolves.toMatchObject({ current: true })
+  } finally {
+    timeout.mockRestore()
+  }
+  expect(JSON.parse(ungraded.mock.calls.map(scoring).find(Boolean)!.evidence)).not.toHaveProperty('grade')
+})
+
+it('leaves the grade out rather than any roster evidence that fits without it', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', ungraded)
+  // A grade too large for the prompt in either form, beside evidence that fits whole.
+  calculateRosterGrades.mockResolvedValueOnce({ ...grades, missing: ['a Rhino'.repeat(6_000)] })
+  const large = { ...roster, pointsBudget: 1980, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(large)
+  await generateRosterAssessment(
+    await assessmentRequest({ source: 'public', id: 'public-roster', roster: large }),
+    new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.42' } }),
+  )
+  const evidence = JSON.parse(ungraded.mock.calls.map(scoring).find(Boolean)!.evidence)
+  expect(evidence).not.toHaveProperty('grade')
+  expect(evidence).not.toHaveProperty('omitted')
+  expect(evidence.unitRules[0]).toHaveProperty('weapons')
 })
