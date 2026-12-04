@@ -271,6 +271,8 @@ export function combatRuleRecord(
   const qualifies = (effects: readonly CombatRuleEffect[]) =>
     !opponents ||
     effects.some((effect) => {
+      // The reference attackers only shoot, so a defence that only works in melee never meets them.
+      if (effect.role === 'defender' && !effect.phases.includes('ranged')) return false
       const units = effect.role === 'attacker' ? opponents.targets : opponents.attackers
       return !units.length || units.some((keywords) => combatEffectAppliesTo(effect, effect.role, keywords))
     })
