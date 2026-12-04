@@ -360,6 +360,16 @@ describe('staple cohort', () => {
       ]),
     ).toEqual({ lists: 11, units: { exact: 3, one: 8 }, cohort: 'detachment' }))
 
+  it('matches a roster kept on retired Ultramarines rules with lists naming its detachment by the retired or current ID', () => {
+    const ultramarines = 'a603-5039-f08d-e841'
+    const gladius = { retired: 'profile-detachment-option-a603-5039-f08d-e841-f367-3240-47c1-7e1a', current: 'd2dc-693e-b491-b16d' }
+    const imported = [
+      ...Array.from({ length: 5 }, (_, at) => list(`retired-${at}`, ultramarines, ['calgar'], { detachmentIds: [gladius.retired] })),
+      ...Array.from({ length: 5 }, (_, at) => list(`current-${at}`, ultramarines, ['calgar'], { detachmentIds: [gladius.current] })),
+    ]
+    expect(cohortUnitCounts(imported, `legacy-profiles~${ultramarines}`, 2000, [gladius.retired]).cohort).toBe('detachments')
+  })
+
   it('counts the whole faction when too few lists share a detachment', () =>
     expect(cohortUnitCounts([...lists(3, ['a'], 'one'), ...lists(8, ['c'], 'other')], faction, 2000, ['a'])).toMatchObject({
       lists: 11,
