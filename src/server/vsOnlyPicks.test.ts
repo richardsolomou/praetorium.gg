@@ -4,6 +4,7 @@ import type { CheckedUnit } from '../shared/vsDataLegality'
 import { vsDataCheck } from '../shared/vsDataLegality'
 import { buildPick, vsPickPrices } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { unitIdsIn } from '../shared/cataloguePicker'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
@@ -72,5 +73,38 @@ describe('a native VS pick with no BSData definitions', () => {
     const vs = vsFirstPickOf(priced, gladiusList, entryId)!
     const built = buildPick(priced, { entryId, vs }, gladiusList, {}, 'priced')!
     expect(vsPickPrices(priced, gladiusList, [{ entryId, vs: built.vs }]).get(0)).toBe(90)
+  })
+})
+
+describe('the picker of a catalogue with no BSData definitions', () => {
+  it('offers each unit by the entry ID saved lists hold, and one only VS Data defines by its unit', () => {
+    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+    // A squad VS Data adds that no catalogue datasheet stood for, so no frozen ID names it.
+    const added = 'space-marines.test-reivers'
+    const withAdded = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [added]: record('Test Reivers', { faction: spaceMarines.faction, keywords: ['INFANTRY', 'ADEPTUS ASTARTES'], sizes: [5] }),
+          },
+          model: { [`${added}.reiver`]: record('Reiver', { unit: added, min: 5, max: 5, wargear: {} }) },
+        },
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [],
+            units: [{ id: added, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] }],
+          },
+        ],
+      }),
+    )
+    const offered = unitIdsIn(withAdded, spaceMarines.catalogueId)
+    expect(offered).toEqual([intercessorSquad.entryId, `vs:${added}`])
+    // Each comes in as the builder adds it, a VS pick built from VS Data alone.
+    const built = offered.map((id) => {
+      const vs = vsFirstPickOf(withAdded, gladiusList, id)
+      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {}, 'priced')?.vs?.size.models
+    })
+    expect(built).toEqual([5, 5])
   })
 })
