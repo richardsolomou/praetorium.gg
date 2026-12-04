@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.295.4 (2026-12-04)
+
+### Patch Changes
+
+- 359562d: [rosters] A unit no longer shows or counts a keyword, such as Battleline or Shadow Legion, that its army grants only with a Detachment or Warlord the list doesn't have.
+- cb17739: [rosters] Your roster list no longer shows Clear filters with nothing filtered, or redraws itself, when it reopens after an app update.
+
 ## 0.295.3 (2026-12-04)
 
 ### Patch Changes
