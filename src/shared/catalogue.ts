@@ -82,6 +82,7 @@ import {
   vsLinkedAbilities,
 } from '../core/vsDataRoster'
 import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
+import { vsCarriedWeapons, vsCarriersWithEnhancement } from './vsCarriedWeapons'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -585,7 +586,28 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
 }
 
 /** The catalogue's own answer for a datasheet: what it prints and offers, as a list would see it. */
-function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context?: DatasheetContext, abilitiesOnly = false) {
+function walk(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  context?: DatasheetContext,
+  abilitiesOnly = false,
+  fromTree = false,
+): ReturnType<typeof walkOnce> {
+  const walked = walkOnce(loaded, catalogueId, entryId, context, abilitiesOnly, fromTree)
+  // A sheet that would print no row for a weapon VS Data's carriers hold, as one whose piece the datasheet hides, reads
+  // as its tree does rather than as a loadout missing it.
+  return walked?.unshownCarried ? walkOnce(loaded, catalogueId, entryId, context, abilitiesOnly, true) : walked
+}
+
+function walkOnce(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  context: DatasheetContext | undefined,
+  abilitiesOnly: boolean,
+  fromTree: boolean,
+) {
   if (!datasheetsOf(loaded.index, catalogueId).has(entryId)) return null
   const root = loaded.index.definitions.get(entryId)
   if (!root) return null
@@ -672,15 +694,19 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const key = wargearKey(name)
     wargearCounts.set(key, (wargearCounts.get(key) ?? 0) + count)
   }
-  const equippedCounts = new Map<string, number>()
-  // The models carrying each weapon profile, by name, which a change limited to some models reads.
-  const carriedBy = new Map<string, Set<string>>()
-  for (const carrier of selectedUnit
+  const treeCarriers = selectedUnit
     ? combatCarriers(selectedUnit, loaded.index, {
         primaryCatalogueId: catalogueId,
         roster: context?.selections.filter((entry) => entry !== selectedUnit),
       })
-    : []) {
+    : []
+  const carried = fromTree
+    ? undefined
+    : vsCarriersOffTree(loaded, entryId, context, selectedUnit && selectedUnit === requestedUnit ? treeCarriers : undefined)
+  const equippedCounts = new Map<string, number>()
+  // The models carrying each weapon profile, by name, which a change limited to some models reads.
+  const carriedBy = new Map<string, Set<string>>()
+  for (const carrier of carried ?? treeCarriers) {
     for (const weapon of carrier.weapons) {
       for (const id of weapon.profileIds ?? []) {
         equippedCounts.set(id, (equippedCounts.get(id) ?? 0) + weapon.count)
@@ -934,14 +960,15 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
     const intrinsic = owner.includes(root.id) || owner.includes(sheet.id)
     if (selectedUnit && weapon && !context?.everyWeapon && referenceOnlyWeapon(profile.name)) return []
     // A shared profile several options link is stored once, under the last path the walk took, which may be an
-    // unchosen option, so the carriers say whether a model holds it.
+    // unchosen option, so the carriers say whether a model holds it. VS Data's carriers alone say so where they stand in
+    // for a tree that holds choices the pick didn't make.
     if (
       selectedUnit &&
       weapon &&
       !context?.everyWeapon &&
       !intrinsic &&
       !equippedCounts.has(profile.id) &&
-      !owner.some((id) => selected.has(id))
+      (carried || !owner.some((id) => selected.has(id)))
     )
       return []
     const equipment = weapon
@@ -1051,7 +1078,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       }),
     ]
   })
+  const shown = new Set(displayProfiles.map((profile) => profile.id))
+  const unshownCarried = carried?.some((carrier) => carrier.weapons.some((piece) => !piece.profileIds?.some((id) => shown.has(id))))
   return {
+    ...(unshownCarried ? { unshownCarried } : {}),
     root,
     name,
     selection,
@@ -1065,6 +1095,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         bearersOf,
         vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
+      Boolean(carried),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn),
     // A core ability's value, as a Feel No Pain roll, is VS Data's where it types the unit's core abilities, from the
@@ -2584,15 +2615,48 @@ function addGrantedWeaponAbilities(
   return values.map((value) => (value === keywords ? changed : value))
 }
 
-function uniqueProfiles(profiles: Datasheet['profiles']) {
-  return uniqueBy(profiles, (profile) =>
+/**
+ * A sheet's profiles, each printed once. `summed` counts alike weapons as one row of them all, as the Arena Champion's
+ * and a Reaver's splinter rifles, which VS Data's carriers count model by model (`vsCarriersOffTree`); otherwise alike
+ * rows of different counts stay apart, as each model's share of a weapon its tree carries.
+ */
+function uniqueProfiles(profiles: Datasheet['profiles'], summed = false) {
+  const printed = (profile: Datasheet['profiles'][number], count = profile.count) =>
     JSON.stringify({
       name: profile.name.toLowerCase(),
       type: profile.type,
-      count: profile.count,
+      count,
       values: profile.values.map((value) => ({ ...value, value: comparableText(value.value) })),
-    }),
-  )
+    })
+  if (!summed) return uniqueBy(profiles, (profile) => printed(profile))
+  const rows = new Map<string, Datasheet['profiles'][number]>()
+  for (const profile of profiles) {
+    const key = printed(profile, undefined)
+    const row = rows.get(key)
+    if (!row) rows.set(key, profile)
+    else if (row.count !== undefined && profile.count !== undefined) rows.set(key, { ...row, count: row.count + profile.count })
+  }
+  return [...rows.values()]
+}
+
+/**
+ * The carriers a roster read counts a VS pick's weapons from where its catalogue tree doesn't hold its loadout
+ * (`VsBuiltUnit.offTree`): VS Data's, armed with its Enhancement's weapons, each weapon on one piece of the datasheet's
+ * wargear (`vsCarriedWeapons`). Undefined for any other read, which counts from the tree (`tree`): every other pick, the
+ * every-weapon view, the simulator's, which fields VS Data's carriers itself (`vsFielding`), and a pick a weapon of
+ * which the datasheet can't place.
+ */
+function vsCarriersOffTree(
+  loaded: LoadedCatalogue,
+  entryId: string,
+  context: DatasheetContext | undefined,
+  tree: readonly CombatCarrier[] | undefined,
+) {
+  if (!context || !tree || context.everyWeapon || context.forCombat) return undefined
+  const vs = context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
+  if (!vs?.offTree) return undefined
+  const armed = vsCarriersWithEnhancement(loaded, vs.unit.enhancement, tree, vs.carriers).carriers
+  return vsCarriedWeapons(loaded.index, entryId, armed, tree) ?? undefined
 }
 
 /**

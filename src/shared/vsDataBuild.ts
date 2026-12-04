@@ -21,7 +21,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsShellIn, vsShellLoadout, vsShellSpreads } from './vsDataShell'
+import { vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -224,9 +224,12 @@ function builtVsPick(
     if (!built?.vs) return built
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
     const roster = { roster: { faction: faction ?? '', detachments }, warlordElsewhere: context.warlordElsewhere, offered }
+    // A choice the map files under no catalogue option leaves the tree without the pick's loadout, in either tree.
+    const offTree = !own && vsShellUnmapped(shell, vs.options).length > 0
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
+      ...(offTree ? { vs: { ...built.vs, offTree: true as const } } : {}),
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }

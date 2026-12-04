@@ -661,6 +661,13 @@ describe('a datasheet', () => {
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
     })
 
+    it("keeps the tree's weapons where the datasheet hides the piece a VS weapon is", () => {
+      const lance = weapon('lance', 'Hot-shot lance')
+      const hidden = { ...lance, profiles: lance.profiles!.map((profile) => ({ ...profile, hidden: true })) }
+      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Hot-shot lance', count: 1 }] }
+      expect(read(aquilons([hidden]), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
+    })
+
     it("keeps the tree's weapons where a VS weapon's name is pieces that print otherwise, none of its model", () => {
       const unit: SelectionEntry = {
         id: 'squad',
