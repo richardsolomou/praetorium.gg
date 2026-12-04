@@ -3,7 +3,7 @@ import './client/translationGuard'
 import { StrictMode, startTransition } from 'react'
 import { StartClient } from '@tanstack/react-start/client'
 import { readAppSnapshot } from './client/offline/appStorage'
-import { hydrate } from './client/hydrate'
+import { hydrate } from './client/posthog'
 
 void readAppSnapshot()
   .catch(() => null)
