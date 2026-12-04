@@ -5,7 +5,8 @@ import { vsDataCheck } from '../shared/vsDataLegality'
 import { buildPick, vsPickPrices } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { unitIdsIn } from '../shared/cataloguePicker'
-import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { gladiusList, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const { entryId } = intercessorSquad
@@ -106,5 +107,31 @@ describe('the picker of a catalogue with no BSData definitions', () => {
       return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {})?.vs?.size.models
     })
     expect(built).toEqual([5, 5])
+  })
+
+  it('offers an ally its frozen datasheet stands for once, by that datasheet', () => {
+    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+    // The Space Marines book offered the Exaction Squad as an ally under its own datasheet, which the frozen maps keep.
+    const ally = 'imperial-agents.exaction-squad'
+    const allied = vsOnlyLoaded({
+      definitions: {
+        faction: {
+          [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [ally] }] }),
+          'imperial-agents': record('Imperial Agents'),
+        },
+        unit: { [ally]: record('Exaction Squad', { faction: 'imperial-agents', keywords: ['INFANTRY'], sizes: [10] }) },
+        model: { [`${ally}.arbitrator`]: record('Arbitrator', { unit: ally, min: 10, max: 10, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: 'imperial-agents',
+          detachments: [],
+          units: [{ id: ally, name: 'Exaction Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 90 }] }] }],
+        },
+      ],
+    })
+    // On the current rules version, where an ally no datasheet of the book stands for is offered as `vs:<unit>`.
+    const current = { ...vsOnlyCatalogue(allied), vs: vsCurrentOf(allied.vsRoster, VS_ONLY_RULES_VERSION) }
+    expect(unitIdsIn(current, spaceMarines.catalogueId)).toEqual([intercessorSquad.entryId, '12bb-705b-ca74-329a'])
   })
 })
