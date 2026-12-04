@@ -109,6 +109,8 @@ type Version = {
   edition: string
   index: ReturnType<typeof vsDataIndex>
   summaries: Map<string, RuleSummary>
+  /** The record each retired key reads as (`redirects`), which only summary lookups by key consult. */
+  redirects: Readonly<Record<string, string>>
   units: VsDataUnits
   records: VsDataRecords
 }
@@ -205,7 +207,14 @@ export function* vsDataSummariesSteps(
           ),
         ),
       }
-      return { edition, index, units, records: { ...units, abilities: abilitiesBy(([key]) => key) }, summaries }
+      return {
+        edition,
+        index,
+        units,
+        records: { ...units, abilities: abilitiesBy(([key]) => key) },
+        summaries,
+        redirects: file.redirects ?? {},
+      }
     })
   }
   const filesOf = (entry: (typeof held)[number]) => editionTextFiles(directory, entry.base ? null : entry.edition.id)
@@ -254,8 +263,10 @@ export function* vsDataSummariesSteps(
     ],
     summariesByKey: (edition, keys) => {
       const id = edition ?? held[0]!.edition.id
-      const summaries = held.some((entry) => entry.edition.id === id) ? versionOf(id)?.summaries : undefined
-      return Object.fromEntries(keys.map((key) => [key, summaries?.get(key) ?? null]))
+      const version = held.some((entry) => entry.edition.id === id) ? versionOf(id) : undefined
+      // An active record's key reads first; a retired one's reads the record replacing it.
+      const summaryOfKey = (key: string) => version?.summaries.get(key) ?? version?.summaries.get(version.redirects[key] ?? '') ?? null
+      return Object.fromEntries(keys.map((key) => [key, summaryOfKey(key)]))
     },
     unitsIn: (edition) => {
       const id = edition ?? held[0]!.edition.id
