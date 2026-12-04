@@ -12,10 +12,10 @@ export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
 
 /**
- * Whether a community roster or played army spends its points closely enough to show on Discover: from 90% of its points
- * cap, so half-built lists stay out, to 10% over it, so lists today's points have pushed far past their size stay out too.
- * Tournament lists skip this, since every data update since their event has repriced them. A list today's data cannot
- * price is left out.
+ * Whether a community roster spends its points closely enough to show on Discover: from 90% of its points cap, so
+ * half-built lists stay out, to 10% over it, so lists today's points have pushed far past their size stay out too.
+ * Tournament lists skip this, since every data update since their event has repriced them, and so do fielded armies,
+ * which were played as they stood. A list today's data cannot price whole is left out.
  */
 export function spendsItsPoints(points: number | null, army: { limit: number; pointsBudget?: number | null }) {
   if (points === null) return false

@@ -2,11 +2,11 @@ import type { z } from 'zod'
 import { app } from './app'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import type { playedArmiesSchema } from '../contracts/schemas'
-import { fieldsUnits, matchesRosterAssessment, spendsItsPoints } from '../core/rosterDiscovery'
+import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
 import { facetActive } from '../core/listFilter'
-import { fieldsLoadout } from '../core/fieldedUnits'
+import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
-import { matchesPlayedArmy } from '../core/playedArmies'
+import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
 import type { RosterPick } from '../core/roster'
 import { byId } from '../core/collections'
@@ -55,34 +55,34 @@ export async function playedArmiesPage(
     viewerId,
     before,
     battleFactions,
-    // Every scan is priced, since Discover shows only armies that spend their points.
-    async (armies) => {
-      const scoped = armies.filter(
-        (army) =>
-          inDiscoveryScope(army.copied, filter, indexed) &&
-          matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
-      )
-      // Picks are only in each battle's log, so they are read for the armies everything else kept.
-      const fielded = facetActive(filter.unit) ? await instance.service.battleFeedService.playedArmyPicks(scoped) : []
-      const fit = facetActive(filter.unit)
-        ? scoped.filter((army, index) =>
-            fieldsUnits(
-              filter.unit,
-              army.copied.catalogueId,
-              fielded[index]!.picks.map((pick) => pick.entryId),
-            ),
+    playedArmyFilterActive(filter)
+      ? async (armies) => {
+          const scoped = armies.filter(
+            (army) =>
+              inDiscoveryScope(army.copied, filter, indexed) &&
+              matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
           )
-        : scoped
-      const assessments = await assess(fit)
-      return fit.filter((army, index) => {
-        const { points, verdict, fielded: built } = assessments[index]!
-        return (
-          spendsItsPoints(points, army) &&
-          matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
-          fieldsLoadout(filter, army.copied.catalogueId, built)
-        )
-      })
-    },
+          // Picks are only in each battle's log, so they are read for the armies everything else kept.
+          const fielded = facetActive(filter.unit) ? await instance.service.battleFeedService.playedArmyPicks(scoped) : []
+          const fit = facetActive(filter.unit)
+            ? scoped.filter((army, index) =>
+                fieldsUnits(
+                  filter.unit,
+                  army.copied.catalogueId,
+                  fielded[index]!.picks.map((pick) => pick.entryId),
+                ),
+              )
+            : scoped
+          if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
+          const assessments = await assess(fit)
+          return fit.filter((army, index) => {
+            const { points, verdict, fielded: built } = assessments[index]!
+            return (
+              matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, army.copied.catalogueId, built)
+            )
+          })
+        }
+      : undefined,
   )
   const assessments = await assess(page.armies)
   const armies = page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
