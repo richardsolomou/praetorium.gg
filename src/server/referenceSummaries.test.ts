@@ -153,5 +153,6 @@ it('never serves a summary that repeats the official text', () => {
 it('finds a rule by the words it prints where its owner holds no rule of its name', () => {
   const { finder, text } = agentAnswer('Your unit hits more often this phase.', undefined, 'necrons.focused-fire')
   const found = finder.rule(text, { name: 'Unprinted Name', owner: { catalogueId: 'necrons', subject: 'necrons-unit' } })
-  expect(found).toEqual({ blocks: [{ paragraph: [{ text: 'Your unit hits more often this phase.' }] }], questions: [] })
+  // Only the words matter here; the summary also carries its source and citations.
+  expect(found).toMatchObject({ blocks: [{ paragraph: [{ text: 'Your unit hits more often this phase.' }] }] })
 })
