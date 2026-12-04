@@ -352,15 +352,7 @@ export function vsDataCheck(
       }
     // The builder offers a unit only the catalogue's options, so an allegiance none of them names cannot be asked of it.
     const offersAllegiance = unit.choices.some((choice) => choice.options.some((option) => allegianceNamed(allegiances, option.name)))
-    if (hasWarlordToggle(unit.toggles)) {
-      // The Warlord is the unit's Character model, as a Company Heroes' Ancient is, else its one model of a kind.
-      const models = definitions.modelsOf(id)
-      read.warlord = (
-        models.find((model) => model.data.keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')) ??
-        models.find((model) => model.data.max === 1) ??
-        models[0]
-      )?.id
-    }
+    if (hasWarlordToggle(unit.toggles)) read.warlord = catalogueWarlordModel(definitions, id)
     return [{ unit, read, offersAllegiance }]
   })
   const roster = {
@@ -682,4 +674,17 @@ export function vsDataWithoutDetachments(data: VsRosterData | undefined, catalog
   const definitions = vsRosterDefinitions(data)
   const without = faction ? definitions.get('faction', faction)?.data.withoutDetachments : undefined
   return without ? (without.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1)) : null
+}
+
+/**
+ * The model of VS Data unit `unit` that holds the Warlord where a catalogue pick holds it, as the catalogue's toggle names
+ * no model: the unit's Character model, as a Company Heroes' Ancient is, else its one model of a kind.
+ */
+export function catalogueWarlordModel(definitions: VsDataDefinitions, unit: string): string | undefined {
+  const models = definitions.modelsOf(unit)
+  return (
+    models.find((model) => model.data.keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')) ??
+    models.find((model) => model.data.max === 1) ??
+    models[0]
+  )?.id
 }
