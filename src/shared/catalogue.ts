@@ -1202,17 +1202,25 @@ function withProfileModifiers(loaded: LoadedCatalogue, catalogueId: string, entr
 export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) =>
   datasheetIn(loaded, catalogueId, entryId, withProfileModifiers(loaded, catalogueId, entryId, context))
 
-const weaponEntryCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, ReadonlySet<string>>>>()
+type WeaponEntries = { holders: ReadonlyMap<string, ReadonlySet<string>>; printings: ReadonlyMap<string, string> }
+const weaponEntryCache = new WeakMap<LoadedCatalogue, Map<string, WeaponEntries>>()
 
-/** The entries of a datasheet that hold each weapon profile, by the profile's ID. */
+/**
+ * The entries of a datasheet that hold each weapon profile, by the profile's ID, and how each prints: its name, type and
+ * characteristics, which two profiles printing alike share.
+ */
 const weaponEntriesOf = (loaded: LoadedCatalogue, entryId: string) =>
-  cachedIn(weaponEntryCache, loaded, entryId, () => {
-    const held = new Map<string, Set<string>>()
+  cachedIn(weaponEntryCache, loaded, entryId, (): WeaponEntries => {
+    const holders = new Map<string, Set<string>>()
+    const printings = new Map<string, string>()
     eachDefinition([entryId], loaded.index, (definition, target) => {
-      for (const profile of weaponProfiles(definition, loaded.index))
-        held.set(profile.id, (held.get(profile.id) ?? new Set()).add(target.id))
+      for (const profile of weaponProfiles(definition, loaded.index)) {
+        holders.set(profile.id, (holders.get(profile.id) ?? new Set()).add(target.id))
+        const values = (profile.characteristics ?? []).map((value) => [value.name, comparableText(value.$text ?? '')])
+        printings.set(profile.id, JSON.stringify([(profile.name ?? '').toLowerCase(), profile.typeName, values]))
+      }
     })
-    return held
+    return { holders, printings }
   })
 
 /**
@@ -1233,7 +1241,7 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   // A weapon's modes are profiles of one entry, as a plasma blastgun's standard and supercharge; a name the datasheet
   // prints once for each kind of model is one entry's profile per model, as a Terminator Sergeant's Power weapon and his
   // squad's. A VS weapon read by name may reach several such, and nothing says which model's it is.
-  const holders = weaponEntriesOf(loaded, entryId)
+  const { holders, printings: printingOf } = weaponEntriesOf(loaded, entryId)
   const oneEntry = ([first, ...rest]: readonly string[]) =>
     [...(holders.get(first!) ?? [])].some((entry) => rest.every((id) => holders.get(id)?.has(entry)))
   const unread = (weapon: CombatCarrier['weapons'][number]) =>
@@ -1241,11 +1249,8 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
   // Two models may carry one weapon the datasheet prints once for each, as a Reavers' Arena Champion's Splinter Rifle and
   // a Reaver's; counted apart, each row reads one, and the sheet keeps one of two rows it prints alike (`uniqueProfiles`).
-  const printedAs = new Map(
-    weapons.map((profile) => [profile.id, JSON.stringify([profile.name.toLowerCase(), profile.type, profile.values])]),
-  )
   const carried = new Set(firing.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))
-  const printings = [...carried].map((id) => printedAs.get(id) ?? id)
+  const printings = [...carried].map((id) => printingOf.get(id) ?? id)
   if (new Set(printings).size < printings.length) return undefined
   return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
