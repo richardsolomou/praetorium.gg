@@ -1,7 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { workSlots } from './agentPoolWork'
+import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
 import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
@@ -765,15 +765,24 @@ type OptimizeLoadoutInput = z.infer<typeof optimizeLoadoutInputSchema>
 
 /** How long one search may run before it reports the best loadout found as unproven. */
 const OPTIMIZE_MS = 20_000
-/** Of that, how long climbs from random starts may keep looking once the unit has too many loadouts to visit them all. */
-const LOCAL_SEARCH_MS = 10_000
+/** Of a search's time, the share climbs from random starts may keep looking once the unit has too many loadouts to visit them all. */
+const LOCAL_SEARCH_SHARE = 0.5
 /** Loadouts sent to the worker in one message, which share its cache of results for weapons they field alike. */
 const SCORED_TOGETHER = 32
 const RESTARTS = 20
 const STALE_RESTARTS = 4
 const WALK_STEPS = 8
-/** Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. */
-const optimizationSlots = workSlots(2)
+/**
+ * How long after a call its search must end: inside the 30 seconds the site's browser assistant waits for a tool, with
+ * time left to price, describe and send the result. A search that waits for a slot runs only until then.
+ */
+const ANSWER_MS = 25_000
+/**
+ * Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. A burst waits
+ * its turn rather than being refused, and a search that could no longer run 5 seconds before its caller's deadline is.
+ */
+const SHORTEST_SEARCH_MS = 5_000
+export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: SHORTEST_SEARCH_MS })
 
 /** Workers one search scores on at once, started as it needs them; two searches at most run together. */
 const SCORING_WORKERS = 3
@@ -843,6 +852,7 @@ function loadoutScorer(signal: AbortSignal) {
  * never claim an optimum.
  */
 export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
+  const answerBy = performance.now() + ANSWER_MS
   const damaged = [input.attacker, ...(input.attacker.attached ?? [])].some((member) => member.modelsLost || member.woundsLost)
   if (damaged)
     return refused(['Optimization compares loadouts at full strength; leave out modelsLost and woundsLost for the attacker.'], 'validation')
@@ -877,9 +887,18 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
       phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
     })),
   }
-  if (!(await optimizationSlots.acquire())) return toolError('unavailable', 'Loadout searches are busy just now. Try again shortly.')
+  const busy = () => toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
+  const granted = await optimizationSlots.acquire(answerBy)
+  if (granted === null) return busy()
   const started = performance.now()
-  const signal = AbortSignal.timeout(OPTIMIZE_MS)
+  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline, and one left
+  // with less than the shortest search answers busy as the queue would have.
+  const searchMs = Math.min(granted, Math.floor(answerBy - started))
+  if (searchMs < SHORTEST_SEARCH_MS) {
+    optimizationSlots.release()
+    return busy()
+  }
+  const signal = AbortSignal.timeout(searchMs)
   const score = loadoutScorer(signal)
   let current: OptimizedLoadout | undefined
   // The first search's first candidate is the unit's own loadout, which every tie is kept closest to.
@@ -952,10 +971,11 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
   const notes: string[] = []
   let exhaustive = false
   try {
-    if (await climb()) {
+    const local = await climb()
+    if (local) {
       for (
         let seed = 1, stale = 0;
-        seed <= RESTARTS && stale < STALE_RESTARTS && !signal.aborted && performance.now() - started < LOCAL_SEARCH_MS;
+        seed <= RESTARTS && stale < STALE_RESTARTS && !signal.aborted && performance.now() - started < searchMs * LOCAL_SEARCH_SHARE;
         seed++
       ) {
         const before = best
@@ -968,6 +988,13 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
     } else if (cutShort) notes.push('The search could not finish in time, so a better loadout may exist.')
     // A loadout skipped for its rules or this server's work limit was never scored, so the best of the rest is not proven best.
     else exhaustive = skipped === 0
+    // Only time ending an unfinished search makes a longer one worth asking for; restarts that stopped finding better,
+    // or the work limit, do not.
+    const outOfTime = !exhaustive && (signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE))
+    if (outOfTime && searchMs < OPTIMIZE_MS)
+      notes.push(
+        `This search had ${Math.floor(searchMs / 1000)} of its usual ${OPTIMIZE_MS / 1000} seconds, so a longer search may find a better loadout; run it again when fewer searches are running.`,
+      )
   } catch (error) {
     if (error instanceof CombatRefusal) return refused(error.reasons, error.type)
     throw error
@@ -1145,7 +1172,7 @@ export function registerCombatTools(tools: AgentTools) {
     {
       title: 'Find the best loadout against a unit',
       description:
-        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat; the attacker's choices and spreads, or a unit's vs, are where the search starts, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds.",
+        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat; the attacker's choices and spreads, or a unit's vs, are where the search starts, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds. Searches sent together wait their turn and answer within about 25 seconds, searching for less time when they waited, which notes say; one that cannot start in time answers that searches are busy.",
       inputSchema: optimizeLoadoutInputSchema,
       annotations: READ_ONLY_TOOL,
     },

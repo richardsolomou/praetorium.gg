@@ -30,10 +30,16 @@ export function useNewBattle() {
       // Setup still offers both, so either failing here is only a step left to do there.
       if (rosterId) {
         const screen = await queryClient.query(battleQuery(draft.token))
-        if (screen?.kind === 'battle')
-          await submit({
+        if (screen?.kind === 'battle') {
+          const attached = await submit({
             data: { token: draft.token, expectedSeq: screen.view.seq, command: { kind: 'attach-saved-roster', rosterId } },
-          }).catch(() => posthog.capture('battle_roster_attach_failed', { reason: 'error' }))
+          }).catch(() => {
+            posthog.capture('battle_roster_attach_failed', { reason: 'error' })
+            return null
+          })
+          // The battle's page opens on the screen held here, so it holds the one with the army, not the empty table read above.
+          if (attached?.screen) queryClient.setQueryData(battleQuery(draft.token).queryKey, attached.screen)
+        }
       }
       if (friendId) await inviteToBattle({ data: { token: draft.token, friendId } }).catch(() => null)
       return draft

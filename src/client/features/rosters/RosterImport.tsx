@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster, sendImportReport } from '../../functions'
+import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
@@ -18,13 +18,13 @@ import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
-import { importFailureReport, importReportEntries } from '../feedback/feedback'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
 
@@ -44,22 +44,6 @@ const LINK_SITES = new Map([
 ])
 
 type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
-
-/** Sends the failure with the exact input to error tracking and the administrators, so it can be reproduced. */
-export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
-  const sessionId = posthog.get_session_id()
-  void sendImportReport({
-    data: {
-      message: importFailureReport(report),
-      pageUrl: `${window.location.origin}${window.location.pathname}`,
-      reason: report.reason,
-      entries: importReportEntries(report),
-      ...(sessionId ? { sessionId } : {}),
-    },
-  }).catch(() => {
-    // The server reports a failed request itself, and the import's own event already counts the failure.
-  })
-}
 
 /** Counts a structured roster file without its contents, so demand for reading one is measured before it is built. */
 function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') {

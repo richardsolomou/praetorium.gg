@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { hash } from 'node:crypto'
-import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
+import { catalogueEditionLoaders, EVERY_VERSION } from '../../src/server/catalogueEditions'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { editionCatalogueId } from '../../src/core/catalogueEdition'
@@ -23,6 +23,7 @@ export function writeCatalogueRuntime(directory: string, output: string) {
     () => catalogue,
     () => rules,
     null,
+    EVERY_VERSION,
   )
   const canonical = versions.canonicalCatalogue(
     referenceCatalogue(

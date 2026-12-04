@@ -2,7 +2,8 @@ import { expect, test } from './test'
 import { screenshot } from './screenshots'
 
 const cases = [
-  { faction: 'aeldari', sheet: 'warp-hunter-legends', ability: 'Twin Linked' },
+  // A Legends sheet prints its Legends line's keyword, which VS Data spells Twin-linked.
+  { faction: 'aeldari', sheet: 'warp-hunter-legends', ability: 'Twin-linked' },
   { faction: 'drukhari', sheet: 'venom', ability: 'Twin-linked' },
   { faction: 'aeldari', sheet: 'fire-prism', ability: 'Linked Fire' },
   { faction: 'tyranids', sheet: 'norn-assimilator', ability: 'Harpooned' },

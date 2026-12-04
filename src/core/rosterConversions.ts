@@ -60,3 +60,28 @@ export const rosterConversionsSchema = z
     }),
   )
   .max(ROSTER_CONVERSIONS_MAX)
+
+/**
+ * Stored rosters a script rewrites to the IDs every read of them already gives (`scripts/rewriteRosterIds.ts`): each
+ * written only while its row still stores, at the version `updatedAt` names, the book, Detachments, borrowed Detachment
+ * and picks the script read (`read`).
+ */
+export const rosterIdRewritesSchema = z
+  .array(
+    z.object({
+      rosterId: z.string().min(1).max(200),
+      userId: z.string().min(1).max(200),
+      updatedAt: z.number().int().nonnegative(),
+      read: z.object({
+        catalogueId: z.string().min(1).max(200),
+        detachmentId: z.string().max(5_000).nullable(),
+        borrowedDetachmentId: z.string().min(1).max(200).nullable(),
+        picks: z.string().max(1_000_000),
+      }),
+      catalogueId: z.string().min(1).max(200),
+      detachmentIds: z.array(z.string().min(1).max(200)).max(20),
+      borrowedDetachmentId: z.string().min(1).max(200).nullable(),
+      picks: z.string().max(1_000_000),
+    }),
+  )
+  .max(ROSTER_CONVERSIONS_MAX)

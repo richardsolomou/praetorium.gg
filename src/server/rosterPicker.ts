@@ -31,6 +31,8 @@ export async function preparePicker({ catalogueId, battleSize, waivedRules, deta
 export async function prepareRecentPickers(current: () => boolean) {
   for (const picker of [...pickersOpened().list()]) {
     if (!current()) return
+    // A rules version that is not the default loads only once a player reads it, so its pickers wait for that player.
+    if (app().loadsOnDemand(picker.catalogueId)) continue
     try {
       await preparePicker(picker)
     } catch (error) {

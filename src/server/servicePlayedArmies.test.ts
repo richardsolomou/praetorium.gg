@@ -26,7 +26,7 @@ function fixture({ finished = true }: { finished?: boolean } = {}) {
   }
   const repository = {
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
-    battlesByIds: vi.fn().mockResolvedValue([history]),
+    playedBattlesByIds: vi.fn().mockResolvedValue([history]),
     publicBattles: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
   } as unknown as RepositoryPort
   return {
@@ -53,9 +53,9 @@ it('reads armies only from the public feed, which leaves out the reader’s own 
 it('reads one log when pricing both sides’ played armies', async () => {
   const { service, repository } = fixture()
   const { armies } = await service.battleFeedService.playedArmies(null)
-  const picks = await service.battleFeedService.playedArmyPicks(armies)
-  expect({ reads: vi.mocked(repository.battlesByIds).mock.calls, entries: picks.map((army) => army.picks[0]?.entryId) }).toEqual({
-    reads: [[['battle']]],
+  const picks = await service.battleFeedService.playedArmyPicks(armies, null)
+  expect({ reads: vi.mocked(repository.playedBattlesByIds).mock.calls, entries: picks.map((army) => army?.picks[0]?.entryId) }).toEqual({
+    reads: [[['battle'], null]],
     entries: ['immortals', 'immortals'],
   })
 })
