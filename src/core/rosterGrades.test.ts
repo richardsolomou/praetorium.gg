@@ -20,8 +20,9 @@ const rowOf = (grades: ReturnType<typeof rosterGrades>, key: string) =>
   grades.categories.flatMap((category) => category.rows).find((row) => row.key === key)
 
 describe('reachChance', () => {
-  it('needs an 8 on two dice after two 6″ moves across 20″', () => {
-    expect(reachChance(unit(), 20)).toBeCloseTo(15 / 36)
+  // Each D6 Advance roll in round one, then a second 6″ move, leaves 7 to 2 for two dice across 20″.
+  it('Advances in round one before a charge in round two', () => {
+    expect(reachChance(unit(), 20)).toBeCloseTo((21 + 26 + 30 + 33 + 35 + 36) / 216)
   })
 
   it('charges 9″ from deep strike when walking would be slower', () => {
@@ -33,7 +34,18 @@ describe('reachChance', () => {
   })
 
   it('adds a charge bonus to the roll', () => {
-    expect(reachChance(unit({ chargeBonus: 1 }), 20)).toBeCloseTo(21 / 36)
+    expect(reachChance(unit({ chargeBonus: 1 }), 20)).toBeCloseTo((26 + 30 + 33 + 35 + 36 + 36) / 216)
+  })
+
+  it('Advances a fixed distance in place of the roll', () => {
+    expect(reachChance(unit({ move: 5, fixedAdvance: 6 }), 24)).toBeCloseTo(15 / 36)
+  })
+
+  it('Advances in the turn it charges, too, when it may charge after Advancing', () => {
+    expect([reachChance(unit({ fixedAdvance: 6, advanceAndCharge: true }), 24), reachChance(unit({ fixedAdvance: 6 }), 24)]).toEqual([
+      1,
+      26 / 36,
+    ])
   })
 })
 
@@ -79,9 +91,15 @@ describe('rosterGrades', () => {
     expect(categoryOf(grade([unit()], 600), 'mobility')?.label).toBe('Charge & deployment')
   })
 
-  it('shows normal movement separately from conditional movement', () => {
-    const grades = grade([unit({ name: 'Fast unit', move: 10, movementTools: ['Advance and charge'] })], 600)
-    expect(rowOf(grades, 'movement')?.units).toEqual(['Fast unit: 10″ normal move; Advance and charge'])
+  it("lists each unit's charge reach with the moves it comes from, in place of an unscored movement row", () => {
+    const grades = grade(
+      [unit({ name: 'Fast unit', move: 10, fixedAdvance: 6, advanceAndCharge: true, movementTools: ['Advance and charge'] })],
+      600,
+    )
+    expect([rowOf(grades, 'movement'), rowOf(grades, 'reach')?.units]).toEqual([
+      undefined,
+      ['Fast unit: 100% by round two; 10″ normal move; 6″ Advance; Advance and charge'],
+    ])
   })
 
   it("names the slowest model's printed Move and the rules that change it", () => {
@@ -89,7 +107,7 @@ describe('rosterGrades', () => {
       [unit({ name: 'Lychguard + Overlord', move: 7, moveFrom: { model: 'Lychguard', base: 5, modifiers: ['Destroyer Ankh'] } })],
       2000,
     )
-    expect(rowOf(grades, 'movement')?.units).toEqual(['Lychguard + Overlord: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)'])
+    expect(rowOf(grades, 'reach')?.units?.[0]).toMatch(/: \d+% by round two; 7″ normal move \(Lychguard 5″, changed by Destroyer Ankh\)$/)
   })
 
   it('names the roster entries no unit could be graded for', () => {
@@ -101,8 +119,53 @@ describe('rosterGrades', () => {
     expect(rosterGrades([graded], 2000, 'no-such-faction', { entries: priced }).notGraded).toEqual([{ entry: 2, name: 'Reanimator' }])
   })
 
-  it('does not treat conditional movement as guaranteed charge reach', () => {
-    expect(grade([unit({ movementTools: ['Advance and charge'] })], 600).score).toBe(grade([unit()], 600).score)
+  it('counts a standing Advance and charge in charge reach, but not a conditional move it lists', () => {
+    const reach = (overrides: Partial<GradedUnit>) => rowOf(grade([unit(overrides)], 2000), 'reach')?.score ?? 0
+    const surge = 'Up to D6″ surge after enemy shooting destroys a model'
+    expect([reach({ advanceAndCharge: true }) > reach({}), reach({ movementTools: [surge] })]).toEqual([true, reach({})])
+  })
+
+  // An M5 unit that Advances in round one charges in round two with a chance of 35 in 216.
+  it("counts a unit's fighting by its chance to charge by round two, and its shooting in full", () => {
+    const vehicles = (shooting: number) =>
+      rowOf(grade([unit({ move: 5, removes: { vehicle: 1 }, shooting: { vehicle: shooting } })], 2000), 'vehicle')?.detail
+    expect([vehicles(0), vehicles(0.5), vehicles(1)].map((detail) => /remove (\S+) Rhinos/.exec(detail ?? '')?.[1])).toEqual([
+      (35 / 216).toFixed(1),
+      (0.5 + (0.5 * 35) / 216).toFixed(1),
+      '1.0',
+    ])
+  })
+
+  it('counts a unit costing up to 5% of the battle size as a screen', () => {
+    const jobs = (points: number, limit: number) => grade([unit({ points })], limit).units[0]!.jobs.includes('Screens and actions')
+    expect([jobs(100, 2000), jobs(101, 2000), jobs(30, 600), jobs(40, 600), jobs(100, 1990)]).toEqual([true, false, true, false, false])
+  })
+
+  it("scores a list's screens by the units at 5% of the battle size or less", () => {
+    const screens = (points: number) =>
+      rowOf(grade([unit({ points: 300 }), ...Array.from({ length: 4 }, () => unit({ points }))], 2000), 'screens')?.score
+    expect(screens(100)).toBeGreaterThan(screens(150)!)
+  })
+
+  it('says how many targets count at King of the Colosseum beside what the list removes', () => {
+    const detail = rowOf(grade([unit({ removes: { vehicle: 3 } }), unit({ removes: { vehicle: 2 } })], 600), 'vehicle')?.detail
+    expect(detail).toContain(
+      'remove 5.0 Rhinos a turn, counting what they take in a fight by their chance to charge by round two; 2.0 count',
+    )
+  })
+
+  it('counts a unit shooting more than one vehicle at King of the Colosseum as one', () => {
+    const vehicles = (overrides: Partial<GradedUnit>) =>
+      rowOf(grade([unit({ removes: { vehicle: 1.5 }, ...overrides })], 600), 'vehicle')?.score
+    expect(vehicles({ shooting: { vehicle: 1.5 } })).toBe(vehicles({ removes: { vehicle: 1 }, shooting: { vehicle: 1 } }))
+  })
+
+  it('caps each unit at one vehicle at King of the Colosseum before weighting its fighting by reach', () => {
+    const fighter = unit({ move: 5, removes: { vehicle: 2 }, shooting: { vehicle: 0 } })
+    const cappedFirst = reachChance(fighter, 20)
+    expect(rowOf(grade([fighter], 600), 'vehicle')?.score).toBe(
+      rowOf(grade([unit({ removes: { vehicle: cappedFirst } })], 600), 'vehicle')?.score,
+    )
   })
 
   it('shows generated units separately from starting board presence', () => {
@@ -176,7 +239,7 @@ describe('rosterGrades', () => {
   })
 
   it("places a chapter with too few tournament lists among its parent's", () => {
-    expect(rosterGrades([unit()], 2000, 'Imperium - Adeptus Astartes - Black Templars').comparedWith).toBe('Adeptus Astartes')
+    expect(rosterGrades([unit()], 2000, 'Imperium - Adeptus Astartes - A Chapter With No Lists').comparedWith).toBe('Adeptus Astartes')
   })
 
   it('places an army with no tournament lists among every faction', () => {
@@ -269,7 +332,12 @@ describe('what each unit is credited with', () => {
 
   it('credits a unit that takes a fifth of a target with helping against it, short of the half that names it', () =>
     expect(
-      jobs({ objectiveControl: 2, move: 5, removes: { horde: 0.42, elite: 0.19, vehicle: 0.6, heavyVehicle: 0.2, monster: 0 } }),
+      jobs({
+        points: 150,
+        objectiveControl: 2,
+        move: 5,
+        removes: { horde: 0.42, elite: 0.19, vehicle: 0.6, heavyVehicle: 0.2, monster: 0 },
+      }),
     ).toEqual(['Kill vehicles', 'Helps with 20 Termagants', 'Helps with a Leman Russ Battle Tank']))
 
   it('credits deep strike, infiltrating and scouting as deployment jobs', () =>
@@ -308,7 +376,7 @@ describe('what a grade says about itself', () => {
   it('gives each category the same weight, and each scored measure the same weight within its category', () => {
     const { weights } = grade([unit()], 2000)
     expect(weights.categories).toEqual({ control: 0.25, mobility: 0.25, damage: 0.25, durability: 0.25 })
-    expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5, movement: 0 })
+    expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5 })
   })
 
   it('counts the units it graded without setting a number of objectives as the goal', () =>

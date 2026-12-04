@@ -5,6 +5,8 @@ import { catalogueEditionId, editionCatalogueId, editionLabel, rulesVersionLabel
 import { loadCatalogue, loadCatalogueSteps } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
+import { readPricesRevisions } from './pricesRevisions'
+import { pricingCatalogueId } from '../core/armySummaries'
 import { loadRules, loadRulesSteps } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { factionsFor } from '../shared/factionReferences'
@@ -36,8 +38,16 @@ import { vsShellDecisions } from '../shared/vsDataShell'
 export const ON_DEMAND_VERSIONS: OnDemandVersions = { capacity: 2, idleMs: 15 * 60_000 }
 /** For a build step that reads every rules version and keeps what it compiled from each. */
 export const EVERY_VERSION: OnDemandVersions = { capacity: Infinity, idleMs: Infinity }
-/** `unloaded` drops what other caches hold of a version as it unloads. */
-type OnDemandVersions = { capacity: number; idleMs: number; unloaded?: (editionId: string) => void }
+/**
+ * `unloaded` drops what other caches hold of a version as it unloads; `loaded` hears each load of a version that is not
+ * the default a read asked for.
+ */
+type OnDemandVersions = {
+  capacity: number
+  idleMs: number
+  unloaded?: (editionId: string) => void
+  loaded?: (editionId: string) => void
+}
 
 export function catalogueEditionLoaders(
   directory: string,
@@ -67,6 +77,7 @@ export function catalogueEditionLoaders(
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
+  let prices: Record<string, string> | null | undefined
   const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
@@ -126,6 +137,7 @@ export function catalogueEditionLoaders(
       stepwise(function* () {
         const result = yield* editionSteps(configuration)
         cache.set(editionId, result)
+        if (!configuration.edition.default) onDemand.loaded?.(editionId)
         read(editionId)
         return result
       })
@@ -376,6 +388,16 @@ export function catalogueEditionLoaders(
     loadsOnDemand: (catalogueId: string) => {
       const configuration = configured(catalogueEditionId(resolve(catalogueId)))
       return Boolean(configuration && !configuration.edition.default)
+    },
+    /**
+     * The prices revision of the rules version a list on `catalogueId` prices on, after any fold, read from the snapshot
+     * without loading that version: it changes only with what that version prices from. Null for a version this
+     * snapshot names no prices revision for.
+     */
+    pricesRevision: (catalogueId: string) => {
+      prices ??= readPricesRevisions(directory)
+      const editionId = catalogueEditionId(pricingCatalogueId(catalogueId)) ?? composition?.editions.find((entry) => entry.base)?.edition.id
+      return (editionId && prices?.[editionId]) || null
     },
     battleFactions: () => {
       const advertised = allFactions()?.factions ?? []

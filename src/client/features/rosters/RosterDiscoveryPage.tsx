@@ -478,9 +478,11 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
             )
           }
           summary={
-            (discover ? [result, playedResult, tournament, trendingRows] : [played ? playedResult : result]).some(
-              (query) => query.isPlaceholderData,
-            )
+            // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
+            (discover
+              ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+              : [played ? playedResult : result]
+            ).some((query) => query && query.isPlaceholderData)
               ? 'Updating…'
               : !discover && !played && active > 0 && total !== null
                 ? countLabel(total, 'roster')
@@ -749,8 +751,11 @@ function DiscoverResults({
   const fetching = rankFirst
     ? ranked.isFetching
     : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
-  // Rows still showing the last filters' results hold their place until the new ones arrive, so they load no more.
-  const updating = [community, battles, tournament, ranked].some((query) => query.isPlaceholderData)
+  // Rows still showing the last filters' results hold their place until the new ones arrive, so they load no more. A feed
+  // these filters leave out never fetches again and keeps its last results as a placeholder, so only the feeds read count.
+  const updating = [sources.community && community, sources.played && battles, sources.tournament && tournament, trending && ranked].some(
+    (query) => query && query.isPlaceholderData,
+  )
   const canFetch = !updating && (rankFirst ? ranked.hasNextPage : before !== -Infinity)
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
@@ -796,7 +801,7 @@ function DiscoverResults({
         </div>
       ))}
       {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
-      {pending || (!filled && !ordered.length) ? (
+      {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
         <div aria-busy="true" className={ROSTER_ROWS}>
           <output className="sr-only">Loading lists…</output>
           <DiscoveredRosterSkeleton />
@@ -856,14 +861,13 @@ function DiscoverResults({
       ) : !canFetch && !checking && !failures.length ? (
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
       ) : null}
-      {filled && canFetch ? (
-        next.isFetchNextPageError ? (
-          <Button variant="outline" onClick={loadMore}>
-            Retry loading more lists
-          </Button>
-        ) : (
-          <MoreLists loading={fetching} onLoad={loadMore} first={!ordered.length} />
-        )
+      {/* A read that failed offers a retry whether or not the screen filled, so an empty page never waits on it forever. */}
+      {canFetch && next.isFetchNextPageError ? (
+        <Button variant="outline" onClick={loadMore}>
+          Retry loading more lists
+        </Button>
+      ) : filled && canFetch ? (
+        <MoreLists loading={fetching} onLoad={loadMore} first={!ordered.length} />
       ) : null}
       {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
       {sources.tournament ? (

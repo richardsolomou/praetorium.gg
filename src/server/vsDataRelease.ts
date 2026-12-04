@@ -821,6 +821,7 @@ export function writeVsDataConstruction(directory: string, file: string) {
   const abilityWargear = new Map<string, string[]>()
   const unitAbilities = new Set<string>()
   const detachmentRules = new Map<string, string>()
+  const armyRules: string[] = []
   // An Enhancement is a rule summary whose typed `enhancement` facts say who may take it.
   for (const entry of manifest.categories.find((category) => category.name === 'rules-reference')?.records ?? []) {
     if (entry.kind !== 'ability') continue
@@ -833,6 +834,7 @@ export function writeVsDataConstruction(directory: string, file: string) {
       if (ruleType === 'unit-ability' && !provisional) unitAbilities.add(ruled.data.id)
       // A Detachment's rule names its Detachment as a Stratagem does (vs-data#233).
       if (ruleType === 'detachment-rule' && detachment) detachmentRules.set(ruled.data.id, detachment.id)
+      if (ruleType === 'army-rule') armyRules.push(ruled.data.id)
     }
     const stated = abilityWargearSchema.safeParse(raw)
     if (stated.success && stated.data.rulesVersion.update === manifest.rulesVersion.update && stated.data.data.wargear)
@@ -872,6 +874,11 @@ export function writeVsDataConstruction(directory: string, file: string) {
   for (const [rule, id] of detachmentRules) {
     const detachment = definitions.detachment?.[id]
     if (detachment) detachment.data = { ...detachment.data, rules: addSorted(detachment.data.rules, rule) }
+  }
+  // An army rule names no faction but by its id, which VS Data files under the faction's, as `necrons.reanimation-protocols`.
+  for (const rule of armyRules) {
+    const faction = definitions.faction?.[rule.slice(0, rule.indexOf('.'))]
+    if (faction) faction.data = { ...faction.data, armyRules: addSorted(faction.data.armyRules, rule) }
   }
   const construction: VsDataConstruction = {
     release: manifest.release,
