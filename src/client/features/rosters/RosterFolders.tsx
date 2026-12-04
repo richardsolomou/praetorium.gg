@@ -263,8 +263,13 @@ const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE, folde
 /** A dropped variant names the base it came from, so dropping it back on its own card does nothing. */
 export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'variant'; id: string; baseId: string }
 
-/** The folder being dragged, which a drag's data cannot tell a target until it drops. */
-let draggedFolder: string | null = null
+/**
+ * A dragged folder also names itself in a type of its own, since a target can read a drag's types while it hovers but its
+ * data only once it drops. Browsers lower-case types, so the name is lower case.
+ */
+const FOLDER_ID_TYPE = `${FOLDER_DRAG_TYPE}-id-`
+const draggedFolder = (event: DragEvent) =>
+  event.dataTransfer.types.find((type) => type.startsWith(FOLDER_ID_TYPE))?.slice(FOLDER_ID_TYPE.length) ?? null
 
 /**
  * Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. A
@@ -276,7 +281,7 @@ function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedIte
     kinds.find(
       (candidate) =>
         event.dataTransfer.types.includes(DRAG_TYPES[candidate]) &&
-        !(candidate === 'folder' && draggedFolder && takesFolder && !takesFolder(draggedFolder)),
+        !(candidate === 'folder' && takesFolder && !takesFolder(draggedFolder(event) ?? '')),
     ) ?? null
   return {
     over,
@@ -291,7 +296,6 @@ function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedIte
       onDrop: (event: DragEvent) => {
         setOver(false)
         const dropped = kind(event)
-        draggedFolder = null
         if (!dropped) return
         event.preventDefault()
         // A folder inside a tile or a card inside the list would otherwise hand the same drop on to the target around it.
@@ -464,13 +468,12 @@ function ScopeChip({
       onDragStart={
         folder
           ? (event) => {
-              draggedFolder = folder.id
               event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
+              event.dataTransfer.setData(`${FOLDER_ID_TYPE}${folder.id.toLowerCase()}`, folder.id)
               event.dataTransfer.effectAllowed = 'copyMove'
             }
           : undefined
       }
-      onDragEnd={() => (draggedFolder = null)}
       className={cn(
         buttonClass({ variant: 'outline', size: 'sm' }),
         CHIP,
@@ -527,20 +530,14 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
-  // A chip that moved away mid-drag never hears its drag end, so any drop or drag end in the page forgets the folder.
-  useEffect(() => {
-    const forget = () => (draggedFolder = null)
-    window.addEventListener('drop', forget)
-    window.addEventListener('dragend', forget)
-    return () => {
-      window.removeEventListener('drop', forget)
-      window.removeEventListener('dragend', forget)
-    }
-  }, [])
-  const takesFolderInto = (parentId: string | null) => (folderId: string) => folderMoveTargets(folders, folderId)(parentId)
+  /** Whether a chip takes the folder a drag names, in lower case; one this page does not know is checked when it drops. */
+  const takesFolderInto = (parentId: string | null) => (named: string) => {
+    const dragged = folders.find((entry) => entry.id.toLowerCase() === named)
+    return !dragged || folderMoveTargets(folders, dragged.id)(parentId)
+  }
   // A folder dragged from another tab is not known until it drops, so the drop checks it again.
   const dropInto = (parentId: string | null) => (item: DroppedItem) =>
-    (item.kind !== 'folder' || takesFolderInto(parentId)(item.id)) && onDrop(item, parentId)
+    (item.kind !== 'folder' || folderMoveTargets(folders, item.id)(parentId)) && onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <ScopeChip

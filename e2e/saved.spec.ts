@@ -207,6 +207,23 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
+
+  // A folder dragged onto another goes inside it and stays there, and the folder it holds will not take it back.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await strip.getByRole('button', { name: 'New folder' }).click()
+  await page.getByLabel('Folder name').fill('Events')
+  await page.getByRole('button', { name: 'Create folder' }).click()
+  const events = strip.getByRole('link', { name: /^Folder Events,/ })
+  await folder.dragTo(events)
+  const rows = strip.locator(':scope > div')
+  await expect(rows).toHaveCount(2)
+  await page.reload()
+  await expect(rows.nth(0).getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
+  await expect(rows.nth(1).getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
+  await events.dragTo(folder)
+  await page.reload()
+  await expect(rows.nth(0).getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
+  await expect(rows.nth(1).getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
