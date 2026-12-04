@@ -261,7 +261,10 @@ export function combatRuleRecord(
   choices: Readonly<Record<string, number>>,
   opponents?: CombatRuleOpponents,
 ): CombatRuleRecord {
-  const record: Record<keyof CombatRuleRecord, Set<string>> = { applied: new Set(), off: new Set(), unsupported: new Set() }
+  const applied = new Set<string>()
+  const unsupported = new Set<string>()
+  // Each name left off with its reason, so a name another member applies can be dropped.
+  const off = new Map<string, string>()
   const rules = uniqueBy(members.flat(), combatRuleKey)
   // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
   const active = new Map<string, CombatRuleEffect[]>()
@@ -271,20 +274,25 @@ export function combatRuleRecord(
   const qualifies = (effects: readonly CombatRuleEffect[]) =>
     !opponents ||
     effects.some((effect) => {
-      // The reference attackers only shoot, so a defence that only works in melee never meets them.
-      if (effect.role === 'defender' && !effect.phases.includes('ranged')) return false
-      const units = effect.role === 'attacker' ? opponents.targets : opponents.attackers
-      return !units.length || units.some((keywords) => combatEffectAppliesTo(effect, effect.role, keywords))
+      // The simulator applies a defence by phase alone, and the reference attackers only shoot.
+      if (effect.role === 'defender') return effect.phases.includes('ranged')
+      return !opponents.targets.length || opponents.targets.some((keywords) => combatEffectAppliesTo(effect, effect.role, keywords))
     })
   for (const rule of rules) {
     const effects = active.get(rule.name)
-    if (rule.included || rule.appliedDefences?.length) record.applied.add(rule.name)
-    else if (effects && !qualifies(effects)) record.off.add(`${rule.name} (no reference unit qualifies)`)
-    else if (effects) record.applied.add(rule.name)
-    else if (combatRuleChoices(rule).length) record.off.add(`${rule.name} (${offBecause(rule)})`)
-    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) record.unsupported.add(rule.name)
+    const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
+    if (rule.included || rule.appliedDefences?.length) applied.add(rule.name)
+    else if (effects && !qualifies(effects)) leaveOff('no reference unit qualifies')
+    else if (effects) applied.add(rule.name)
+    else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
+    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) unsupported.add(rule.name)
   }
-  return { applied: [...record.applied], off: [...record.off], unsupported: [...record.unsupported] }
+  // A name one member's rule applies, as a bodyguard's profile counting it, is applied however a namesake fares.
+  return {
+    applied: [...applied],
+    off: [...off].filter(([, name]) => !applied.has(name)).map(([entry]) => entry),
+    unsupported: [...unsupported],
+  }
 }
 
 const offBecause = (rule: CombatRule) =>
