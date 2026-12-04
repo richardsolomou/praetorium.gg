@@ -80,7 +80,14 @@ export const gradedTargets = (limit: number) => REFERENCE_TARGETS.filter((target
  * The units every list has to survive two turns of, named as the reference data names them: two shoot each turn, and one
  * shoots, charges and fights (`turn`).
  */
-export const REFERENCE_ATTACKERS = [
+export const REFERENCE_ATTACKERS: readonly {
+  key: string
+  label: string
+  faction: string
+  unit: string
+  models: number
+  turn: readonly CombatPhase[]
+}[] = [
   { key: 'intercessors', label: '10 Intercessors', faction: 'space-marines', unit: 'Intercessor Squad', models: 10, turn: ['ranged'] },
   {
     key: 'eradicators',
@@ -98,7 +105,7 @@ export const REFERENCE_ATTACKERS = [
     models: 10,
     turn: ['ranged', 'melee'],
   },
-] as const satisfies readonly { key: string; label: string; faction: string; unit: string; models: number; turn: readonly CombatPhase[] }[]
+]
 
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
@@ -792,10 +799,12 @@ const share = (value: number) => Math.round(value * 100) / 100
 
 /** Each attached unit's part in its unit's damage, for the targets where leaving it out changes what the unit takes. */
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
+  // Each unit is measured left out without nearby auras, so the share with it leaves them out too.
+  const lostWith = unit.supportedBy?.[0]?.sustainedLoss ?? unit.sustainedLoss
   return (unit.without ?? []).map(({ name, removes, sustainedLoss }) => ({
     name,
-    ...(unit.sustainedLoss !== null && sustainedLoss !== null && sustainedLoss !== undefined
-      ? { sustained: { lostWith: share(unit.sustainedLoss), lostWithout: share(sustainedLoss) } }
+    ...(lostWith !== null && sustainedLoss !== null && sustainedLoss !== undefined
+      ? { sustained: { lostWith: share(lostWith), lostWithout: share(sustainedLoss) } }
       : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
@@ -807,7 +816,7 @@ function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
 }
 
 /** The reference attackers as the durability row names them, saying which charges. */
-const formatAttackers = () =>
-  REFERENCE_ATTACKERS.map((attacker) =>
-    attacker.turn.includes('melee') ? `${attacker.label}, who charge and fight` : attacker.label,
-  ).join(' or ')
+const formatAttackers = () => {
+  const named = REFERENCE_ATTACKERS.map((attacker) => (attacker.turn.includes('melee') ? `${attacker.label} charging` : attacker.label))
+  return `${named.slice(0, -1).join(', ')} or ${named.at(-1)}`
+}

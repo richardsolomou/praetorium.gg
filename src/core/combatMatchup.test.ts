@@ -116,13 +116,13 @@ describe('two turns of the same attacks', () => {
     expect(twice([heal])).toBeCloseTo(5 / 6)
   })
 
-  it('refuses two turns against a target whose losses the sequence cannot represent', () =>
+  it('keeps shared defences for both turns where the sequence cannot end them, as each phase alone does', () =>
     expect(
       resolveCombatRequest({
         ranged: shot(),
         melee: null,
         sequenceError: 'Shared defence.',
         sustained: { phases: ['ranged'], recovery: [] },
-      }).sustained,
-    ).toEqual({ error: 'Shared defence.' }))
+      }).sustained?.result?.meanDamage,
+    ).toBeCloseTo(10 / 6))
 })

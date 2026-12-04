@@ -1336,8 +1336,9 @@ export function calculateCombatSequence(
   if ([...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some((input) => !sameStart(input.target, target)))
     throw new Error('Every phase must attack the same target with the same starting wounds.')
   const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
-  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
-  return uncapped ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
+  // which a step between phases, built for this target's allocation, cannot follow.
+  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
 }
 
 /** `attackModels` is the target size Blast and Cleave count, before this sequence's losses. */

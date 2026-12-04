@@ -365,6 +365,20 @@ describe('what each unit is credited with', () => {
         .attached,
     ).toEqual([{ name: 'Overlord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
 
+  it('leaves a nearby aura out of the share an attached unit is credited with, as it is measured left out without one', () =>
+    expect(
+      grade(
+        [
+          unit({
+            sustainedLoss: 0.15,
+            supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.2 }],
+            without: [{ name: 'Lokhust Lord', removes: unit().removes, sustainedLoss: 0.3 }],
+          }),
+        ],
+        2000,
+      ).units[0]!.attached,
+    ).toEqual([{ name: 'Lokhust Lord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
+
   it("gives the share of a unit's wounds two turns take with its recovery and without it", () =>
     expect(
       grade([unit({ sustainedLoss: 0.312, unrecoveredLoss: 0.4, recovery: ['Reanimation Protocols'] })], 2000).units[0]!.sustained,

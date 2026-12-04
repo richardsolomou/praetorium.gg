@@ -257,12 +257,21 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
     ],
   }
 
-  it('fields every reference attacker, the melee one included', () =>
-    expect(attackers.map((attacker) => attacker.snapshot.sheet.name)).toEqual([
-      'Intercessor Squad',
-      'Eradicator Squad with Melta Rifles',
-      'Khorne Berzerkers',
-    ]))
+  it('has the melee reference attacker shoot, charge and fight each turn, taking more than its pistols alone', async () => {
+    const fighting = attackers.find((attacker) => attacker.turn?.includes('melee'))!
+    const lost = async (attacker: ReferenceUnit) =>
+      (
+        await measureRosterUnits({
+          loaded: snapshot.catalogue,
+          rules: snapshot.rules,
+          data: NECRON_DESTROYER_LIST,
+          references: { targets: {}, attackers: [attacker] },
+          calculate: async (requests) => requests.map((request) => resolveCombatRequest(request)),
+        })
+      ).find((unit) => unit.name === 'Immortals')!.sustainedLoss!
+    expect(fighting.snapshot.sheet.name).toBe('Khorne Berzerkers')
+    expect(await lost(fighting)).toBeGreaterThan(await lost({ ...fighting, turn: ['ranged'] }))
+  })
 
   it('has every unit with Reanimation Protocols lose a smaller share over two turns than with recovery off', async () => {
     const units = (await graded(NECRON_DESTROYER_LIST)).filter((unit) => unit.sustained?.recovery?.includes('Reanimation Protocols'))

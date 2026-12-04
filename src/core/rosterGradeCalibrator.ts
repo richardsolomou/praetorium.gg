@@ -52,6 +52,20 @@ function drawnList(units: readonly GradedUnit[], limit: number, random: () => nu
 }
 
 /**
+ * The units of a drawn list, each measured with a nearby unit's aura measured without it again where no drawn unit
+ * brings that aura, as a list saved at that size would be.
+ */
+function withDrawnSupport(units: readonly GradedUnit[]): GradedUnit[] {
+  const supported = new Set(units.flatMap((unit) => unit.supports ?? []))
+  return units.map((unit) => {
+    const [support] = unit.supportedBy ?? []
+    if (!support || supported.has(unit.name)) return unit
+    const { supportedBy: _supportedBy, ...rest } = unit
+    return { ...rest, sustainedLoss: support.sustainedLoss, recovery: unit.recovery?.filter((rule) => rule !== support.rule) }
+  })
+}
+
+/**
  * Every size's lists from the 2,000-point tournament lists: each list itself, a draw of it at 600 and 1,000
  * points, and, for Onslaught, the list with a 1,000-point draw from another list of its faction.
  */
@@ -63,10 +77,16 @@ export function calibrationLists(lists: readonly { id: string; catalogueName: st
     const partner = others[Math.floor(random() * others.length)]
     return [
       { catalogueName: list.catalogueName, size: 2000, units: list.units },
-      { catalogueName: list.catalogueName, size: 1000, units: drawnList(list.units, 1000, random) },
-      { catalogueName: list.catalogueName, size: 600, units: drawnList(list.units, 600, random) },
+      { catalogueName: list.catalogueName, size: 1000, units: withDrawnSupport(drawnList(list.units, 1000, random)) },
+      { catalogueName: list.catalogueName, size: 600, units: withDrawnSupport(drawnList(list.units, 600, random)) },
       ...(partner
-        ? [{ catalogueName: list.catalogueName, size: 3000 as const, units: [...list.units, ...drawnList(partner.units, 1000, random)] }]
+        ? [
+            {
+              catalogueName: list.catalogueName,
+              size: 3000 as const,
+              units: [...list.units, ...withDrawnSupport(drawnList(partner.units, 1000, random))],
+            },
+          ]
         : []),
     ]
   })

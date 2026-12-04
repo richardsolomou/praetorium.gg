@@ -330,12 +330,15 @@ type Defence = { snapshot: CombatantSnapshot; asks: number[] }
 const unitName = (projection: CombatProjection) =>
   [projection.selected.name, ...projection.companions.map((member) => member.selected.name)].join(' + ')
 
+/** The recovery rules a unit applies between the two turns, by name, and their effects. */
+type Recovery = { names: string[]; effects: CombatRecovery[] }
+
 /**
  * The recovery a unit applies between the two turns: its own and its leaders' rules, one copy each as `rosterCombatant`
  * offers them, and only the first once-per-battle resurrection, as a player resurrects at most one unit a turn and the
  * only gap is where it is spent. Nearby units' auras are off, as their rules are.
  */
-function recoveryOf(projection: CombatProjection) {
+function recoveryOf(projection: CombatProjection): Recovery {
   let resurrects = false
   const rules = projection.recovery.rules
     .filter((rule) => rule.active)
@@ -431,7 +434,15 @@ export async function measureRosterUnits({
   const pause = slices()
   const prepared = rosterDatasheetSelections(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks })
   const cache = rosterProjectionCache()
-  const hosts = []
+  const hosts: {
+    projection: CombatProjection
+    pickIndex: number
+    snapshot: CombatantSnapshot
+    without: { name: string; snapshot: CombatantSnapshot; recovery: Recovery }[]
+    recovery: Recovery
+    points: number
+    wargearLeftOut: WargearLeftOut[]
+  }[] = []
   for (const [pickIndex] of picks.entries()) {
     await pause()
     if (attachmentHost(picks, pickIndex) !== pickIndex) continue
@@ -485,7 +496,14 @@ export async function measureRosterUnits({
   const asked = new Map<string, number>()
   const ask = (matchup: number, turns?: { turn: readonly CombatPhase[]; recovery: CombatRecovery[] }) =>
     remember(asked, `${matchup}:${JSON.stringify(turns ?? null)}`, () => {
-      const request = turns ? matchups[matchup]!.sustainedRequest({}, [...turns.turn], turns.recovery) : matchups[matchup]!.request({})
+      // An attacker that fights in its turn charged to do so.
+      const request = turns
+        ? matchups[matchup]!.sustainedRequest(
+            turns.turn.includes('melee') ? { melee: { charged: true } } : {},
+            [...turns.turn],
+            turns.recovery,
+          )
+        : matchups[matchup]!.request({})
       return requests.push({ matchup, request, turn: turns?.turn ?? [] }) - 1
     })
   const damageOf = async (snapshot: CombatantSnapshot) => {
@@ -500,7 +518,13 @@ export async function measureRosterUnits({
       asks.push(ask(await plan(attacker.snapshot, snapshot), { turn: attacker.turn ?? ['ranged'], recovery }))
     return { snapshot, asks }
   }
-  const runs = []
+  const runs: {
+    damage: number[]
+    defence: Defence
+    unrecovered: Defence | null
+    auras: { key: string; source: string; rule: string; defence: Defence }[]
+    without: { damage: number[]; defence: Defence }[]
+  }[] = []
   for (const host of hosts) {
     const { effects } = host.recovery
     runs.push({
