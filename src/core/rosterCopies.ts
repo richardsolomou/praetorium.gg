@@ -1,6 +1,12 @@
 import { editionFamilyId } from './catalogueEdition'
 import type { RosterPick } from './roster'
-import { currentCatalogueFamilyId, currentRosterIds, fieldedRosterIds, picksForRulesVersion } from './retiredCatalogueIds'
+import {
+  currentCatalogueFamilyId,
+  currentRosterIds,
+  fieldedRosterIds,
+  picksForRulesVersion,
+  withCurrentFamily,
+} from './retiredCatalogueIds'
 import type { UnitLoadout } from './unitLoadouts'
 import { withoutUnitNotes } from './unitNotes'
 
@@ -40,18 +46,25 @@ export function copiedArmy<
 
 /**
  * A battle seat's copy (`copiedArmy`'s book and Detachments) as the history reader reads it today. A digest stored before
- * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here.
+ * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here. A
+ * frozen book no fold covers keeps its book as stored, which only that rules version knows; its `familyId` is read
+ * through the retired-book map (`withCurrentFamily`), and the faction readers group by it.
  */
-export function currentCopy<T extends { catalogueId: string; detachmentIds: readonly string[] }>(copied: T): T {
+export function currentCopy<T extends { catalogueId: string; detachmentIds: readonly string[] }>(copied: T): T & { familyId: string } {
   const read = fieldedRosterIds({ catalogueId: copied.catalogueId, detachmentIds: copied.detachmentIds })
-  return { ...copied, catalogueId: read.catalogueId, detachmentIds: [...read.detachmentIds] }
+  return {
+    ...copied,
+    catalogueId: read.catalogueId,
+    detachmentIds: [...read.detachmentIds],
+    familyId: editionFamilyId(withCurrentFamily(read.catalogueId)),
+  }
 }
 
 /**
  * The faction family of a book a battle fielded, as the history reader reads it today: a book on a rules version folded
  * since, or one a retired-ID map replaced, reads as the current one's family.
  */
-export const fieldedFamilyId = (catalogueId: string) => editionFamilyId(currentCopy({ catalogueId, detachmentIds: [] }).catalogueId)
+export const fieldedFamilyId = (catalogueId: string) => currentCopy({ catalogueId, detachmentIds: [] }).familyId
 
 /**
  * The datasheets a battle seat fielded (its digest's `fielded`), as the history reader reads them under the book it

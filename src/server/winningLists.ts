@@ -4,7 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
+import { fieldedRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -111,6 +112,8 @@ type Imported = z.infer<typeof importedSchema>
 
 export type WinningList = NonNullable<Verdict> & {
   id: string
+  /** The family its book groups under (`currentListIds`), beside a frozen book it keeps as stored. */
+  familyId?: string
   placing: number
   record: string
   event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: WinningListSource }
@@ -135,6 +138,8 @@ function currentListIds(list: WinningList): WinningList {
   return {
     ...list,
     catalogueId: read.catalogueId,
+    // A frozen book no fold covers keeps its book, which loads its rules and names; its family reads as the current one.
+    familyId: editionFamilyId(withCurrentFamily(read.catalogueId)),
     detachmentIds: read.detachmentIds,
     datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
     fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
@@ -440,15 +445,13 @@ export async function importableLists(
 
 /**
  * A faction's lists legal today, or every one when asked. A faction is its family, so a list imported under one rules
- * version counts towards a roster built under another.
+ * version counts towards a roster built under another. Both books are current ones: served lists read through the
+ * history reader (`currentListIds`), and a requested book through the stored-roster reader at ingress.
  */
 const factionLists = (lists: readonly WinningList[], catalogueId: string, includeNoLongerLegal = false) => {
-  const family = currentCatalogueFamilyId(catalogueId)
+  const family = editionFamilyId(catalogueId)
   return lists.filter(
-    (list) =>
-      isTopFour(list.placing, list.event.players) &&
-      (includeNoLongerLegal || !list.problem) &&
-      currentCatalogueFamilyId(list.catalogueId) === family,
+    (list) => isTopFour(list.placing, list.event.players) && (includeNoLongerLegal || !list.problem) && listFamilyId(list) === family,
   )
 }
 
