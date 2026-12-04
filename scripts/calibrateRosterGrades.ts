@@ -74,7 +74,7 @@ if (command === 'build') {
   } else if (repriced.factions.length || repriced.incomplete.length) {
     if (repriced.factions.length)
       console.error(
-        `Points changed after the calibration window, so its lists predate them: ${described(repriced.factions)}. Fetch the corpus and run build with a newer window.`,
+        `Points changed after the calibration window in these books, which a rebuild covers whichever armies take their units: ${described(repriced.factions)}. Fetch the corpus and run build with a newer window.`,
       )
     if (repriced.incomplete.length)
       console.error(`Updates after the window left changes out, so a repricing may be missing: ${repriced.incomplete.map(day).join(', ')}.`)
@@ -177,7 +177,9 @@ async function build(corpusDirectories: readonly string[], since: string, until:
   // A change inside the window leaves that faction's earlier lists on older points; `check` fails only on one after it.
   const inside = pointsChanged(directory, { from: Date.parse(since), to: dayEnd(until) })
   if (inside?.factions.length)
-    console.log(`Points changed inside the window, so earlier lists of these used older points: ${described(inside.factions)}`)
+    console.log(
+      `Points changed inside the window in these books or their rules versions, so lists from before a change may have used older points: ${described(inside.factions)}`,
+    )
   if (inside?.incomplete.length)
     console.log(`Updates inside the window left changes out, so this may miss some: ${inside.incomplete.map(day).join(', ')}`)
 }
