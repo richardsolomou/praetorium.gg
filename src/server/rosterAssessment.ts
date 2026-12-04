@@ -6,7 +6,9 @@ import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { routeSlug } from '../core/slug'
 import type { Datasheet } from '../core/datasheet'
+import type { RosterGrades } from '../core/rosterGrades'
 import { canonicalJson } from '../core/text'
+import type { PriceInput } from '../contracts/schemas'
 import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { rosterCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
@@ -18,6 +20,7 @@ import { fixedWindowRateLimit } from './rateLimit'
 import { activeReferenceCorpus } from './referenceApi'
 import { referenceDetachment } from './referenceService'
 import { detachmentSummaries, servedRuleSummary } from './referenceSummaries'
+import { calculateRosterGrades } from './rosterGrades'
 import { rosterSummary } from './rosterTools'
 import { servedVsDataUnits } from './servedVsData'
 import { snapshotRevision } from './snapshotMemo'
@@ -105,10 +108,68 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
   ),
 })
 
+/**
+ * The roster's measured grade, or null when the simulator is busy or fails, so the review never fails on it. The review
+ * waits for it as it waits for its catalogue reads, bounded by the pool's own per-calculation timeouts and queue limit,
+ * and reviews run two at a time; with no deadline of its own, no measurement is left running after its review.
+ */
+async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
+  try {
+    return await calculateRosterGrades(input, new AbortController().signal)
+  } catch (error) {
+    console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
+    return null
+  }
+}
+
+/**
+ * The grade as review evidence: its scores, what each unit is credited with and the winning lists it is placed against.
+ * The compact form keeps the scores, jobs and what went unmeasured, and drops the row details, shares and rules records.
+ */
+function gradeEvidence(grades: RosterGrades, compact: boolean) {
+  const { tournament } = grades
+  return {
+    score: grades.score,
+    comparedWith: grades.comparedWith,
+    peerLists: grades.calibration.lists,
+    categories: grades.categories.map(({ key, label, score, rows }) => ({
+      key,
+      label,
+      score,
+      rows: rows.map(({ key: row, label: name, score: measured, detail, notCalculated }) => ({
+        key: row,
+        label: name,
+        score: measured,
+        ...(compact ? {} : { detail }),
+        ...(notCalculated?.length ? { notCalculated } : {}),
+      })),
+    })),
+    missing: grades.missing,
+    units: grades.units.map(({ name, points, jobs, shares, rules, entries }) => ({
+      name,
+      // The roster entries the unit covers, so two copies with different loadouts stay apart.
+      ...(entries?.length ? { entries: entries.map(({ entry }) => entry) } : {}),
+      points,
+      jobs,
+      ...(compact ? {} : { shares, rules }),
+    })),
+    ...(tournament && {
+      tournament: {
+        lists: tournament.lists,
+        cohort: tournament.cohort,
+        stapleShare: tournament.stapleShare,
+        leftOut: tournament.leftOut,
+        ...(compact ? {} : { staples: tournament.staples, unproven: tournament.unproven }),
+      },
+    }),
+    ...(grades.notGraded?.length ? { notGraded: grades.notGraded } : {}),
+  }
+}
+
 async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof assessmentInput>>>['input']) {
   const { units, ...setup } = input
   const instance = app()
-  const [roster, corpus, loaded, rules, factions, faction, defences] = await Promise.all([
+  const [roster, corpus, loaded, rules, factions, faction, defences, grades] = await Promise.all([
     rosterSummary({ ...setup, picks: units, name: '' }),
     activeReferenceCorpus(input.catalogueId),
     instance.catalogueFor(input.catalogueId),
@@ -116,6 +177,7 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     instance.factionsFor(),
     instance.factionFor(input.catalogueId),
     servedVsDataUnits(input.catalogueId),
+    measuredGrade(input),
   ])
   if (!roster || !loaded || !corpus) throw new Response('Roster evidence is unavailable right now.', { status: 503 })
 
@@ -222,22 +284,29 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     detachments: roster.detachments.map(({ name }) => name),
     units: roster.units.map(({ entry, name, models, attachedToEntry, wargear }) => ({ entry, name, models, attachedToEntry, wargear })),
   }
-  const full = canonicalJson(evidence)
-  if (Buffer.byteLength(full) <= PROMPT_BYTES) return { text: full, context }
   const essential = {
     ...evidence,
     detachments: detachments.map(({ stratagems: _stratagems, ...rest }) => rest),
     unitRules: unitRules.map(({ weaponRules: _weaponRules, ...rest }) => rest),
   }
   const omitted = 'Stratagems and weapon keyword summaries exceed the context budget.'
-  const compact = canonicalJson({ ...essential, omitted })
-  if (Buffer.byteLength(compact) <= PROMPT_BYTES) return { text: compact, context }
-  const withoutWeapons = canonicalJson({
+  const withoutWeapons = {
     ...essential,
     unitRules: essential.unitRules.map(({ weapons: _weapons, ...rest }) => rest),
     omitted: `${omitted} Weapon profiles also exceed the budget. Use simulations for numeric combat claims.`,
-  })
-  if (Buffer.byteLength(withoutWeapons) <= PROMPT_BYTES) return { text: withoutWeapons, context }
+  }
+  const fullGrade = grades && { grade: gradeEvidence(grades, false) }
+  const compactGrade = grades && { grade: gradeEvidence(grades, true) }
+  const compacted = { ...essential, omitted }
+  // Each step of roster evidence tries the full grade, then the compact one, then none, before dropping any of that
+  // evidence: the grade never takes the place of roster evidence that fitted before it.
+  const candidates = [evidence, compacted, withoutWeapons].flatMap((step) =>
+    fullGrade && compactGrade ? [{ ...step, ...fullGrade }, { ...step, ...compactGrade }, step] : [step],
+  )
+  for (const candidate of candidates) {
+    const text = canonicalJson(candidate)
+    if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate) }
+  }
   throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
 }
 
@@ -249,7 +318,7 @@ async function generate(
 ) {
   const evidence = await assessmentEvidence(current.input)
   let charged = false
-  const review = await assessWithModel(config, evidence.text, evidence.context, current.input, async () => {
+  const review = await assessWithModel(config, evidence, current.input, async () => {
     // The owner can change publication while we wait for the simulator or a reference lookup.
     const checked = await assessmentInput(source)
     if (!checked?.matches || checked.key !== current.key) throw saveMismatch()

@@ -4,6 +4,7 @@ import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { UnitGeneration } from './rosterGrades'
+import type { FixedAdvance } from './unitReach'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
 /**
@@ -128,6 +129,8 @@ export type TextFacts = {
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
+  fixedAdvance?: FixedAdvance
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]

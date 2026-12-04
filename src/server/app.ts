@@ -62,7 +62,7 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -540,6 +540,7 @@ export function app(): App {
           return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
         },
         unheldRulesVersion,
+        freezeFieldedRoster,
       ),
       auth,
       email,

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from './test'
 import {
   chooseRosterAction,
-  seededRoster,
+  discoverableRoster,
   retryUntilVisible,
   signUp,
   uniqueName,
@@ -58,7 +58,7 @@ test('a published army is found, duplicated and edited without changing it, and 
   )
   await shot(owner.locator('main header'), `roster-library-header.png`)
   const armyName = uniqueName('Found army')
-  await seededRoster(owner, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: armyName })
+  await discoverableRoster(owner, armyName)
   await addNotedUnit(owner)
   await setRosterAccess(owner, 'Public — listed on your profile', 'public')
   const sourceId = lastPathSegment(owner.url())
@@ -117,6 +117,19 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expect(card).toHaveCount(0)
   await reader.goto(`/rosters/${copyId}`)
   await expect(reader.getByLabel('List name')).toHaveValue('Edited copy')
+
+  // A public list far short of its points stays off Discover, in Recent activity and Trending, though the public list shows it.
+  const sparse = uniqueName('Sparse army')
+  await product.saveRoster({ ...source!, id: crypto.randomUUID(), name: sparse, picks: '[]', visibility: 'public', now: Date.now() })
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: sparse })}`)
+  await expect(reader.getByText('No lists match these filters')).toBeVisible()
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'public', q: sparse })}`)
+  // A copy from the public list gives it the activity Trending ranks by, so only the points range keeps it off Trending.
+  await reader.getByRole('button', { name: `Duplicate ${sparse}` }).click()
+  await reader.waitForURL((url) => /^\/rosters\/[^/]+$/.test(url.pathname))
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: sparse, order: 'trending' })}`)
+  await expect(reader.getByRole('heading', { name: 'Trending', exact: true })).toBeVisible()
+  await expect(reader.getByText('No lists match these filters')).toBeVisible()
 })
 
 test('a faction page leads to Discover and the public roster filter sheet still narrows armies (phone)', async ({ browser }) => {

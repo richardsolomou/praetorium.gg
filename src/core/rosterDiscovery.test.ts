@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchesRosterAssessment,
+  rosterVersionKey,
+  spendsItsPoints,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   discoveryPage,
   rosterDiscoveryCursorSchema,
@@ -156,6 +158,13 @@ describe('roster discovery pages', () => {
     expect(discoveryPage(rows, query({ catalogueIds: ['necrons'], limit: 24 })).total).toBe(30)
   })
 
+  it('leaves out the roster versions it is told to, from the page and the count alike, but not a later save', () => {
+    const rows = [row('a', 1), row('b', 2), row('c', 3)]
+    const page = discoveryPage(rows, query({ excludedVersions: [rosterVersionKey('b', 2), rosterVersionKey('c', 1)], limit: 24 }))
+    expect(page.rows.map((kept) => kept.id)).toEqual(['c', 'a'])
+    expect(page.total).toBe(2)
+  })
+
   it('lists the most recently saved roster first', () => {
     expect(ids([row('older', 1), row('newest', 3), row('newer', 2)])).toEqual(['newest', 'newer', 'older'])
   })
@@ -289,5 +298,18 @@ describe('played army opponents', () => {
 
   it('keeps a slug the index does not know, so it matches nothing', () => {
     expect(againstFamilies({ in: ['no-such-army'], out: [] }, custodes).in).toEqual(['no-such-army'])
+  })
+})
+
+describe('spendsItsPoints', () => {
+  it('shows a list from 90% of its cap to 10% over it, and none it cannot price', () => {
+    const strikeForce = { limit: 2000 }
+    expect([1799, 1800, 2200, 2201].map((points) => spendsItsPoints(points, strikeForce))).toEqual([false, true, true, false])
+    expect(spendsItsPoints(null, strikeForce)).toBe(false)
+  })
+
+  it('measures a list with a points budget of its own against that budget', () => {
+    expect(spendsItsPoints(1350, { limit: 2000, pointsBudget: 1500 })).toBe(true)
+    expect(spendsItsPoints(1349, { limit: 2000, pointsBudget: 1500 })).toBe(false)
   })
 })
