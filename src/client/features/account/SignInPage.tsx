@@ -291,6 +291,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
                         // Through an auth action so a request that never reaches the server shows a message instead of nothing.
                         submit.clearError()
+                        // A second click can land before the buttons disable; only the newest start may answer.
+                        pendingProviderStart.current?.abort()
                         const start = new AbortController()
                         pendingProviderStart.current = start
                         const result = await providerStart.run(() =>
