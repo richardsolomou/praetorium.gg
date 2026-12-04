@@ -74,7 +74,7 @@ function OpenRoster({ onActions }: { onActions: (actions: ReturnType<typeof useR
   )
 }
 
-it('says a duplicate is under way until the copy opens, and opens it without waiting for the lists to refresh', async () => {
+it('says a duplicate is under way until the copy opens, and opens it without waiting on the lists to refresh', async () => {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -93,8 +93,10 @@ it('says a duplicate is under way until the copy opens, and opens it without wai
     await act(async () => actions.duplicateRoster.mutate())
     expect.soft(container.textContent).toContain('Duplicating roster…')
 
+    // The page's refresh still hangs, yet the copy opens and the duplicate is over, so it holds up no save of the copy.
     await act(async () => server.copy())
     expect(navigate).toHaveBeenCalledWith({ to: '/rosters/$id', params: { id: 'copy' } })
+    expect(container.textContent).not.toContain('Duplicating')
   } finally {
     await act(async () => root.unmount())
     client.clear()

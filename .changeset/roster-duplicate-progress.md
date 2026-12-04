@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] Duplicating a roster says it is under way until the copy opens, and the copy opens sooner.
+[rosters] Duplicating a roster says it is under way while the copy is made, says so if it fails, and opens the copy sooner.
