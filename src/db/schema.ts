@@ -267,6 +267,24 @@ export const rosterPointsMarks = pgTable(
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
 )
 
+/** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */
+export const armySummaries = pgTable(
+  'army_summaries',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    /** Set for a battle's army, so deleting the battle deletes every seat's summary. */
+    battleId: text('battle_id'),
+    /** The `pricingFingerprint` of the input it was priced from; a summary answers only for that input. */
+    fingerprint: text('fingerprint').notNull(),
+    catalogueId: text('catalogue_id').notNull(),
+    points: integer('points'),
+    problem: text('problem'),
+    fielded: text('fielded').notNull(),
+  },
+  (table) => [index('army_summaries_user_id_idx').on(table.userId), index('army_summaries_battle_id_idx').on(table.battleId)],
+)
+
 export const rosterConversions = pgTable(
   'roster_conversions',
   {

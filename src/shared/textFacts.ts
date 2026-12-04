@@ -1,5 +1,6 @@
 import { bracketedRuleReferences } from '../core/ruleReference'
 import { attachmentClaim, substitutedUnits } from '../core/attach'
+import { recoveryIn } from '../core/combatRecovery'
 import { unitHeldWargearIn } from '../core/modelLines'
 import { readText, statedIn, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 
@@ -19,16 +20,21 @@ export function textFactsOf(words: string): TextFacts | null {
   return Object.keys(facts).length ? facts : null
 }
 
-/** A catalogue text's facts VS Data does not state yet: those every text records, its Leader claims, and a bare save. */
+/**
+ * A catalogue text's facts VS Data does not state yet: those every text records, its Leader claims, a bare save, and the
+ * wounds and models it restores, which VS Data types for no Reanimation Protocols.
+ */
 export function definitionFactsOf(words: string): TextFacts {
   const attachment = attachmentClaim(words)
   const substitutes = substitutedUnits(words)
   const bareValue = /^\s*(\d+\+)\s*$/.exec(words)?.[1]
+  const recovery = recoveryIn(words)
   return {
     ...textFactsOf(words),
     ...(attachment ? { attachment } : {}),
     ...(substitutes.length ? { substitutes } : {}),
     ...(bareValue ? { bareValue } : {}),
+    ...(recovery ? { recovery } : {}),
   }
 }
 

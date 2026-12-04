@@ -2539,6 +2539,20 @@ function combinedCounts(
   const unexplained = target.reduce((total, count) => total + count, 0)
   if (!unexplained) return null
   const full = options.reduce((total, option) => total + option.count, 0) >= room
+  // A loadout the list prints nothing of its own for, marked by a piece it prints none of that nothing else in the unit
+  // carries, is taken no more often than it already was: a Boyz list's 19th Boy, past the 18 the datasheet fields, leaves
+  // a choppa and slugga that a Boy w/ Burna also holds, yet he is no Burna Boy. A Meganob's printed killsaw still marks
+  // the loadout whose kustom shoota the official app leaves off, a piece some loadouts hold more of marks them too, and
+  // a piece every loadout holds alike tells none apart.
+  const tellsApart = (name: string) => new Set(wargear.map((pieces) => spelled(pieces, name))).size > 1
+  const outside = (name: string) =>
+    spelled(held, name) - options.reduce((total, option, at) => total + option.count * spelled(wargear[at]!, name), 0)
+  const unprinted = (name: string) => spelled(stated, name) === 0 && outside(name) <= 0 && tellsApart(name)
+  const printedOwn = (name: string) => spelled(stated, name) > 0 && tellsApart(name)
+  const most = options.map((option, at) => {
+    const pieces = [...wargear[at]!.keys()]
+    return pieces.some(unprinted) && !pieces.some(printedOwn) ? Math.max(option.min, option.count) : option.max
+  })
   const cost = (counts: readonly number[]) =>
     weighed.reduce(
       (total, name, at) =>
@@ -2558,7 +2572,7 @@ function combinedCounts(
       return
     }
     const option = options[at]!
-    for (let count = option.min; count <= Math.min(option.max, left); count++) {
+    for (let count = option.min; count <= Math.min(most[at]!, left); count++) {
       counts[at] = count
       visit(at + 1, left - count)
     }

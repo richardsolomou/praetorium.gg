@@ -76,6 +76,15 @@ export type VsDataSummaries = {
   summariesIn: (file: string) => RuleSummaries
   /** Every Game Datacards record of one rules version, once each, for the coverage report. */
   joins: (edition: string) => VsDataJoin[]
+  /** Drops what was read of one rules version, which reads again when next asked for. */
+  forget: (edition: string) => void
+  /**
+   * What everything read of one rules version (the current one where null) hangs off until it is forgotten, for a cache
+   * of its own to key by weakly; null for a version no release summarizes.
+   */
+  holderOf: (edition: string | null) => object | null
+  /** The rules version whose summaries `summariesIn` reads for a file. */
+  editionOfFile: (file: string) => string | null
   /**
    * The current rules version's summaries of the weapon and core abilities, by `kind:id`, which a keyword's tooltip
    * and a summary naming the ability show.
@@ -113,7 +122,12 @@ export type VsDataRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record
  * summary repeating a source's words (`withholdCopiedSummaries`). A file several rules versions hold alike, which their
  * tokens name alike, is read as the base's where the base holds it. Links to core rules land on their rules pages.
  */
-export function* vsDataSummariesSteps(directory: string, documents: readonly RuleDocument[]): Steps<VsDataSummaries | null> {
+export function* vsDataSummariesSteps(
+  directory: string,
+  documents: readonly RuleDocument[],
+  /** Called each time a rules version's summaries are read. */
+  touched?: (edition: string) => void,
+): Steps<VsDataSummaries | null> {
   const folder = path.join(directory, 'summaries')
   const order = (readCatalogueComposition(directory)?.editions ?? []).toSorted(
     (left, right) => Number(right.base ?? false) - Number(left.base ?? false),
@@ -131,8 +145,9 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
   }
   const links = ruleLinks(documents)
   const versions = new Map<string, Version | null>()
-  const versionOf = (edition: string) =>
-    remember(versions, edition, () => {
+  const versionOf = (edition: string) => {
+    touched?.(edition)
+    return remember(versions, edition, () => {
       const file = release(edition)
       if (!file) return null
       const index = vsDataIndex(file.entries)
@@ -192,6 +207,7 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
       }
       return { edition, index, units, records: { ...units, abilities: abilitiesBy(([key]) => key) }, summaries }
     })
+  }
   const filesOf = (entry: (typeof held)[number]) => editionTextFiles(directory, entry.base ? null : entry.edition.id)
   const cards = new Map<string, { file: string; edition: string }>()
   for (const entry of held)
@@ -261,6 +277,17 @@ export function* vsDataSummariesSteps(directory: string, documents: readonly Rul
         ? remember(answers, id, () => summariesFor(recordsIn(card.file, card.edition), version.index, version.summaries))
         : NO_RULE_SUMMARIES
     },
+    forget: (edition) => {
+      versions.delete(edition)
+      faqs.delete(edition)
+      for (const [file, card] of cards) if (card.edition === edition) answers.delete(file)
+    },
+    holderOf: (edition) => {
+      const id = edition ?? held[0]!.edition.id
+      return (held.some((entry) => entry.edition.id === id) && versionOf(id)) || null
+    },
+    editionOfFile: (file) =>
+      file === MISSION_SUMMARIES || file === RULE_SUMMARIES ? held[0]!.edition.id : (cards.get(file)?.edition ?? null),
     joins: (edition) => {
       const joins = new Map<string, VsDataJoin>()
       const entry = held.find((candidate) => candidate.edition.id === edition)

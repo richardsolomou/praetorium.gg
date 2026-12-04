@@ -9,7 +9,8 @@ import { buildPick, vsListOf } from './vsDataBuild'
 /**
  * One pick built the way the roster around it builds it. A VS pick's tree here is the catalogue's build of it
  * (`buildVsUnit`), so what reads the tree, as the simulator, the loadout search and the BattleScribe export do, reads its
- * catalogue choices and its size until each reads VS Data's.
+ * catalogue choices and its size until each reads VS Data's. It takes each choice the options map files (`loadout`),
+ * which pricing never does.
  */
 export function buildRosterPick(
   loaded: LoadedCatalogue,
@@ -18,7 +19,7 @@ export function buildRosterPick(
   pick: RosterPick,
   detachmentIds: readonly string[] = [],
 ) {
-  return buildPick(loaded, pick, { catalogueId, detachmentIds }, { primaryCatalogueId: catalogueId, roster: detachments })
+  return buildPick(loaded, pick, { catalogueId, detachmentIds }, { primaryCatalogueId: catalogueId, roster: detachments }, 'loadout')
 }
 
 export function rosterDatasheetSelections(

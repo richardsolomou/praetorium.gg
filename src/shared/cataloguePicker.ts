@@ -297,8 +297,11 @@ function* listUnits(
     alliedFaction: string | null
     alliedOrder: number
   }[] = []
-  // Allied books keep the catalogue's order, and one only VS Data names an ally comes after them.
-  const orders = new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
+  // Allied books come in the order the current rules version's faction record lists them; on an earlier one they keep
+  // the catalogue's order, and one only VS Data names an ally comes after them.
+  const orders =
+    vsDataOffer(loaded, catalogueId)?.alliedOrder ??
+    new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
   const refused = vsDataRefused(
     loaded,
     catalogueId,
@@ -331,13 +334,14 @@ function* listUnits(
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
   for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
     if (((unit.data.legends || unit.data.crucible) && !nonMatchedPlay) || refused.has(id)) continue
+    const ally = alliedSource(loaded, catalogueId, id)
     found.push({
       id,
       name: vsUnitName(unit),
       group: vsShelfOf(vsRosterDefinitions(loaded.vsRoster!), unit.id, unit.data.keywords),
       keywords: undefined,
-      alliedFaction: null,
-      alliedOrder: -1,
+      alliedFaction: ally ?? null,
+      alliedOrder: ally ? (orders.get(ally) ?? Number.MAX_SAFE_INTEGER) : -1,
     })
     yield
   }
