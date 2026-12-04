@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { standingAttachments } from '../src/core/attachedUnits'
 import { nameOf } from '../src/core/catalogue'
+import type { RosterPick } from '../src/core/roster'
 import { frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -31,11 +32,10 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
       const list = {
         catalogueId,
         detachmentIds: [],
-        picks: [
-          { entryId: entry('Necron Warriors') },
-          { entryId: entry('Canoptek Reanimator') },
-          { entryId: entry('Canoptek Reanimator') },
-        ].map((pick) => ({ catalogueId, ...pick })),
+        picks: [entry('Necron Warriors'), entry('Canoptek Reanimator'), entry('Canoptek Reanimator')].map((entryId): RosterPick => ({
+          catalogueId,
+          entryId,
+        })),
       }
       // Without fielding's deadline, which a first read of the catalogue on a shared runner may pass.
       const frozen = frozenCombatIn(snapshot.catalogue, snapshot.rules, list, undefined, Infinity)
