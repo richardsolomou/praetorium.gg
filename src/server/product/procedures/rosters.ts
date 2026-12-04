@@ -202,6 +202,12 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
     })
 })
 
+/** Deletes the stored prices of these rosters, which the repricing run cannot price without loading their rules version. */
+export const forgetRosterPrices = procedure({ ids: t.string() }, async (tx, input) => {
+  const ids = decodePayload(z.array(z.string().min(1).max(128)).max(ROSTER_PRICES_MAX), input.ids, 'Invalid roster prices')
+  if (ids.length) await tx.sql.delete(rosterPrices).where(inArray(rosterPrices.rosterId, ids))
+})
+
 /** Deletes each stored price whose roster is gone, as a release without this table's cleanup leaves when it deletes one. */
 export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
   const gone = await tx.sql

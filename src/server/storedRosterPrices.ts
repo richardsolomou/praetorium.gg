@@ -152,12 +152,7 @@ export async function refillRosterPrices() {
       const read = page.rows.flatMap((row) => {
         const roster = { ...rosterFromRow(row), userId: row.userId }
         const revision = priceRevisionFor(roster.catalogueId)
-        if (!revision) return []
-        if (app().loadsOnDemand(pricingCatalogueId(roster.catalogueId))) {
-          skipped++
-          return []
-        }
-        return [{ roster, revision }]
+        return revision ? [{ roster, revision, unloaded: app().loadsOnDemand(pricingCatalogueId(roster.catalogueId)) }] : []
       })
       const answering = publicOnly
         ? await storedPrices(
@@ -165,7 +160,12 @@ export async function refillRosterPrices() {
             null,
           )
         : []
-      const rosters = read.filter((_list, index) => !answering[index])
+      const stale = read.filter((_list, index) => !answering[index])
+      const unloaded = stale.filter((list) => list.unloaded)
+      skipped += unloaded.length
+      // Its price is dropped rather than repriced, which would load its version; Discover then keeps it for a reader to price.
+      if (publicOnly && unloaded.length) await app().repository.forgetRosterPrices(unloaded.map(({ roster }) => roster.id))
+      const rosters = stale.filter((list) => !list.unloaded)
       // Uncached, so a walk over every roster does not push out the lists readers are looking at.
       const assessments = await cachedRosterAssessmentsFor(
         rosters.map(({ roster }) => roster),

@@ -1,4 +1,7 @@
-CREATE TABLE IF NOT EXISTS "roster_prices" (
+-- Only derived prices live here, so a table left by an earlier draft of this migration, or by restoring a backup from
+-- before it, starts again empty.
+DROP TABLE IF EXISTS "roster_prices";--> statement-breakpoint
+CREATE TABLE "roster_prices" (
 	"roster_id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
 	"updated_at" bigint NOT NULL,
@@ -9,4 +12,4 @@ CREATE TABLE IF NOT EXISTS "roster_prices" (
 	"problem" text
 );
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "roster_prices_user_id_idx" ON "roster_prices" USING btree ("user_id");
+CREATE INDEX "roster_prices_user_id_idx" ON "roster_prices" USING btree ("user_id");

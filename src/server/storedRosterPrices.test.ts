@@ -8,7 +8,13 @@ const reads = vi.hoisted(() => ({
   loadsOnDemand: vi.fn(),
   factionIndexFor: vi.fn(),
   catalogue: vi.fn(),
-  repository: { rosterPrices: vi.fn(), storeRosterPrices: vi.fn(), deleteOrphanRosterPrices: vi.fn(), unpricedRosters: vi.fn() },
+  repository: {
+    rosterPrices: vi.fn(),
+    storeRosterPrices: vi.fn(),
+    deleteOrphanRosterPrices: vi.fn(),
+    unpricedRosters: vi.fn(),
+    forgetRosterPrices: vi.fn(),
+  },
 }))
 const prices = vi.hoisted(() => ({ cachedRosterAssessmentsFor: vi.fn() }))
 
@@ -102,5 +108,9 @@ it('never loads a rules version to backfill: a roster on one that loads on deman
     .mockResolvedValueOnce({ rows: [], next: null })
   await refillRosterPrices()
   const written = reads.repository.storeRosterPrices.mock.calls.flatMap(([rows]) => rows as { rosterId: string }[])
-  expect(written.map(({ rosterId }) => rosterId)).toEqual(['current'])
+  // The older version's list is not priced; its stale price is dropped, so Discover leaves it to its first reader.
+  expect({
+    written: written.map(({ rosterId }) => rosterId),
+    dropped: reads.repository.forgetRosterPrices.mock.calls.flat(),
+  }).toEqual({ written: ['current'], dropped: [['older']] })
 })
