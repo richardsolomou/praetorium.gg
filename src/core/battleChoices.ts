@@ -117,9 +117,12 @@ const optionLabel = (option: string) => option.split(' and ').map(unshouted).joi
 const unshoutedKeywords = (effects: readonly Effect[]) =>
   effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
 
+/** Whether the effect holds for every model and target, so a datasheet with neither can show it whole. */
+const held = (effect: Effect) => unconditional(effect) && !effect.modelKeywords && !effect.excludedModelKeywords
+
 /** Whether the datasheet draws the effect: a weapon's characteristic or ability, the unit's own characteristic, or an ability it gains. */
 const drawn = (effect: Effect) =>
-  unconditional(effect) &&
+  held(effect) &&
   Boolean(
     effect.ability ||
     (effect.role === 'attacker' ? effect.characteristic || effect.keyword || effect.lostKeyword : unitChanges(effect, '').length),
@@ -127,25 +130,35 @@ const drawn = (effect: Effect) =>
 
 /**
  * A rule that is off until the player meets its condition, as being within range of a friendly model, as one switch the
- * player turns on to see what it gives, so only one whose change the datasheet draws. A Detachment's switch is the army's.
+ * player turns on to see what it gives, with only the effects a datasheet can hold, so only one whose change it draws.
  * Leading a unit and wounds remaining are left out: the list's attachments and the battle's wounds already decide them.
  */
 function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[]): BattleChoice | undefined {
   const [choice, ...others] = shown
-  if (!choice || others.length || combatRuleDefault(rule) !== 0 || !choice.effects.some(drawn)) return undefined
-  const conditions = choice.option ? [] : choice.label.split(' · ')
+  // The default comes from the reading the switch shows, which a datasheet may already show in force.
+  const start = rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : undefined
+  const off = (start ? start.defaultChoice : combatRuleDefault(rule)) === 0
+  if (!choice || others.length || !off || !choice.effects.some(drawn)) return undefined
+  const conditions = choice.label.split(' · ')
   if (conditions.some((condition) => condition === LEADING_CONDITION || woundsRemainingRange(condition))) return undefined
-  // A condition the reader keeps to itself names nothing a player checks, so the switch reads as the others it has, or Active.
-  const stated = conditions.filter((condition) => condition !== UNSTATED_CONDITION)
-  const label = choice.option ? optionLabel(choice.option) : stated.join(' · ') || 'Active'
+  // A condition the reader keeps even partly to itself is never named as if it were the whole one.
+  const unstated = conditions.includes(UNSTATED_CONDITION)
+  const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
   return {
     rule,
-    options: [{ label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) }],
-    armyWide: Boolean(choice.armyWide) || rule.scope === 'detachment',
+    options: [{ label, effects: unshoutedKeywords(choice.effects.filter(held)), ...(summary ? { summary } : {}) }],
+    // A Detachment rule whose condition says nothing of the unit, as one the army meets by a kill, is the army's.
+    armyWide: Boolean(choice.armyWide) || (rule.scope === 'detachment' && unstated),
     limit: 1,
     ...(choice.selected ? { selected: choice.selected } : {}),
   }
+}
+
+/** The options a saved pick names: one under an earlier spelling is that option, and any pick for a switch is the switch. */
+export function savedBattleChoice({ options }: BattleChoice, saved: readonly string[]) {
+  if (options.length === 1) return saved.length ? [options[0]!.label] : []
+  return saved.map((label) => options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
 }
 
 /** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */

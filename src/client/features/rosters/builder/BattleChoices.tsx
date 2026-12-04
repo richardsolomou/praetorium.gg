@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { type BattleChoice, battleChoiceActive, battleChoices, battleChoiceSheet, togetherLabel } from '../../../../core/battleChoices'
+import {
+  type BattleChoice,
+  battleChoiceActive,
+  battleChoices,
+  battleChoiceSheet,
+  savedBattleChoice,
+  togetherLabel,
+} from '../../../../core/battleChoices'
 import { uniqueBy } from '../../../../core/collections'
 import type { ActiveCombatRule } from '../../../../core/combatRules'
-import { combatTextKey } from '../../../../core/combatRuleCompiler'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
@@ -77,8 +83,7 @@ export function useBattleChoices({
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
-    // A pick saved under an option's earlier spelling, as a combined option's before it was unshouted, is that option.
-    return saved?.map((label) => choice.options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
+    return saved && savedBattleChoice(choice, saved)
   }
   const picked = useStableValue<Record<string, readonly string[]>>(
     Object.fromEntries(choices.flatMap((choice) => (pickOf(choice)?.length ? [[choice.rule.name, pickOf(choice)!]] : []))),
