@@ -1070,6 +1070,22 @@ describe('combatRuleRecord', () => {
     expect(combatRuleRecord([[anyTarget], [flak]], both.choices, { targets: [['Infantry']], attackers: [] }).applied).toEqual(['Flak'])
   })
 
+  it('leaves off a defence that only works in melee, since the reference attackers only shoot', () => {
+    const shield = rule('', {
+      name: 'Shield',
+      reading: {
+        compiled: { choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['melee'], invulnerable: 4 }] }], defaultChoice: 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    })
+    const selected = combatRuleSelections([shield], {})
+    expect(combatRuleRecord([[shield]], selected.choices, { targets: [['Infantry']], attackers: [['Infantry']] }).off).toEqual([
+      'Shield (no reference unit qualifies)',
+    ])
+  })
+
   it('applies it where a reference unit qualifies', () =>
     expect(combatRuleRecord([rules], choices, { targets: [['Infantry'], ['Vehicle', 'Fly']], attackers: [] }).applied).toEqual(['Flak']))
 })
