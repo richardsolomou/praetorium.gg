@@ -156,9 +156,12 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const ownDeadline = new Promise<'deadline'>((resolve) => (timer = setTimeout(() => resolve('deadline'), deadline - Date.now())))
-  const answer = await Promise.race([wait.answer, ownDeadline])
-  clearTimeout(timer)
-  return answer === 'deadline' ? keptAnswer(context, key) : answer
+  try {
+    const answer = await Promise.race([wait.answer, ownDeadline])
+    return answer === 'deadline' ? await keptAnswer(context, key) : answer
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
