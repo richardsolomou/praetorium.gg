@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.295.0 (2026-12-04)
+
+### Minor Changes
+
+- 9aebc5e: [rosters] Roster grades now count a unit's fighting by its chance to charge by round two, count a fixed Advance and abilities that let a unit charge after Advancing in its charge reach, count units up to 5% of the battle size as screens, and compare lists with tournament lists since the October points update.
+
+### Patch Changes
+
+- a0973a1: [app] Signing in with Google, Apple, Discord or GitHub in the app no longer gets stuck on "Completing secure sign-in" on iPhone, iPad, and Android 15 or later with Google Play services.
+- 7d7b66f: [battles] A battle's simulator and threats panel now read each unit as the battle fielded it, so a catalogue update during the battle no longer changes its stats, weapons or rules.
+
 ## 0.294.1 (2026-12-04)
 
 ### Patch Changes
