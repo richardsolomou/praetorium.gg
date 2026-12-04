@@ -27,7 +27,10 @@ export async function noticeRosterPointsChanges(
   let after: string | null = ''
   while (after !== null) {
     const page = await repository.pushRosters(after, PLAYERS_PER_PAGE)
-    const rosters = page.rosters.map((row) => ({ ...rosterFromRow(row), userId: row.userId }))
+    const rosters = page.rosters
+      .map((row) => ({ ...rosterFromRow(row), userId: row.userId }))
+      // A list on an earlier rules version keeps its points, and pricing it would load that version for nobody.
+      .filter((roster) => !app().loadsOnDemand(roster.catalogueId))
     const assessments = await cachedRosterAssessmentsFor(rosters)
     const priced = rosters.flatMap((roster, index) => {
       const { points } = assessments[index]!
