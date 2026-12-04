@@ -174,7 +174,7 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ page }) => {
+test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ browser, page }) => {
   await signUp(page, 'Folders')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
@@ -221,6 +221,20 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await events.dragTo(folder)
   await expect(topLevel.getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
   await expect(insideEvents.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
+  // Another browser with none of this one's queued saves sees the move once the server has it.
+  const { cookies } = await page.context().storageState()
+  const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
+  const other = await elsewhere.newPage()
+  await other.goto(page.url())
+  const otherStrip = other.getByRole('navigation', { name: 'Folders' })
+  await expect(async () => {
+    await other.reload()
+    await expect(otherStrip.getByRole('list', { name: 'Inside Events' }).getByRole('link', { name: /^Folder GT,/ })).toBeVisible({
+      timeout: 5_000,
+    })
+  }).toPass()
+  await expect(otherStrip.getByRole('list', { name: 'Top level' }).getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
+  await elsewhere.close()
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
