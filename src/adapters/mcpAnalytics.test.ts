@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { PostHog } from 'posthog-node'
+import { z } from 'zod'
 import { TOOL_ERROR_TYPE_META, TOOL_OUTCOME_META } from '../contracts/agentTools'
 import { instrumentReferenceMcp, privateErrorMessage, privateMcpEvent, userAgentClient } from './mcpAnalytics'
 
@@ -156,6 +158,54 @@ it('sends an exception without its message only for a failure no tool declared',
     capture.mockRestore()
     vi.unstubAllEnvs()
   }
+})
+
+/** The events a production server captures for one raw `tools/call` request to a tool that runs `handler`. */
+async function capturedFor(params: Record<string, unknown>, handler: () => Promise<CallToolResult>) {
+  vi.stubEnv('NODE_ENV', 'production')
+  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
+  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
+  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
+  try {
+    const server = new McpServer({ name: 'test', version: '1.0.0' })
+    server.registerTool('list_units', { description: 'Lists units.', inputSchema: { faction: z.string() } }, handler)
+    instrumentReferenceMcp(server, new Set(['list_units']), null)
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverTransport)
+    const client = new Client({ name: 'test-client', version: '1.0.0' })
+    await client.connect(clientTransport)
+    await client.request({ method: 'tools/call', params: { name: 'list_units', ...params } }, CallToolResultSchema).catch(() => null)
+    return capture.mock.calls.map(([input]) => ({ event: input.event, properties: input.properties ?? {} }))
+  } finally {
+    capture.mockRestore()
+    vi.unstubAllEnvs()
+  }
+}
+
+it('reports arguments the client sent as a string as its own bad request, not a server fault', async () => {
+  const events = await capturedFor({ arguments: '{"faction":"necrons"}' }, async () => ({ content: [] }))
+  const call = events.find(({ event: name }) => name === '$mcp_tool_call')?.properties
+  expect([call?.$mcp_error_type, call?.$mcp_error_issues, events.some(({ event: name }) => name === '$exception')]).toEqual([
+    'validation',
+    ['invalid_type at params.arguments'],
+    false,
+  ])
+})
+
+it('names the field an internal validation failure rejected, never the value or message', async () => {
+  const events = await capturedFor({ arguments: { faction: 'necrons' } }, async () => {
+    z.object({
+      note: z.string().refine(() => false, 'private note text'),
+      scores: z.record(z.string(), z.number()),
+    }).parse({ note: 'secret-note', scores: { 'player@example.com': 'not a number' } })
+    return { content: [] }
+  })
+  const issues = ['custom at note', 'invalid_type at scores.*']
+  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', issues],
+    ['$exception', issues],
+  ])
+  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|player@example\.com|not a number/)
 })
 
 it('records the text a declared failure gave the agent', async () => {
