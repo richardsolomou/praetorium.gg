@@ -216,13 +216,22 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await page.getByRole('button', { name: 'Create folder' }).click()
   await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
   await page.getByRole('dialog').getByRole('button', { name: 'Round 1' }).click()
-  await expect(
-    strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true }),
-  ).toBeVisible()
+  const roundOne = strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })
+  await expect(roundOne).toBeVisible()
   await expect(folder).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]').getByText('Round 1', { exact: true })).toBeVisible()
   await page.getByPlaceholder('Search your rosters…').fill('Another')
   await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+
+  // Move folder… takes a folder and its rosters out to the top level.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await roundOne.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move folder…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Top level' }).click()
+  await page.reload()
+  const topLevel = strip.getByRole('list', { name: 'Top level' })
+  await expect(topLevel.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible()
+  await expect(topLevel.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
 
   // With every roster deleted, the folders stay in reach.
   await page.getByPlaceholder('Search your rosters…').fill('')

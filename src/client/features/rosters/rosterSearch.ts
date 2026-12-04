@@ -19,8 +19,11 @@ export const LIBRARY_FACETS = [
   'state',
   'played',
 ] as const
-/** `folder` is the folder being browsed, with everything inside it, or `unfiled` for the lists in none; without it the library shows every list. */
-export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string } & Partial<
+/**
+ * `folder` is the folder being browsed, with everything inside it, and `unfiled` asks for the lists in no folder; without
+ * either the library shows every list. `unfiled` is a key of its own so no folder's id can ever mean it.
+ */
+export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string; unfiled?: true } & Partial<
     Record<(typeof LIBRARY_FACETS)[number], FacetAddress>
   >
 

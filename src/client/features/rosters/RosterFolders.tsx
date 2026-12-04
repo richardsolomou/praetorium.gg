@@ -22,7 +22,6 @@ import {
   type RosterFolder,
   type RosterFolderChange,
   type RosterFolders,
-  UNFILED_FOLDER_SCOPE,
 } from '../../../core/rosterFolders'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { changeRosterFolders } from '../../functions'
@@ -394,9 +393,6 @@ export function FolderMenu({ folder, actions }: { folder: RosterFolder; actions:
   )
 }
 
-/** The `folder` search value for the lists in no folder, which no folder can take as its id. */
-export const UNFILED = UNFILED_FOLDER_SCOPE
-
 /** Where the library is: every list, one folder with everything inside it, or the lists in no folder. */
 export type FolderScope = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder'; folder: RosterFolder }
 
@@ -430,7 +426,8 @@ function ScopeChip({
   label: string
   count: number
   folder?: RosterFolder
-  search: string | undefined
+  /** The address keys that open this scope. */
+  search: { folder?: string; unfiled?: true }
   state: 'open' | 'above' | null
   onDrop?: (item: DroppedItem) => void
   actions: FolderActions
@@ -441,7 +438,7 @@ function ScopeChip({
       from="/rosters/"
       to="/rosters"
       // Opening a folder keeps the search and filters, which then reach into it.
-      search={(previous) => ({ ...previous, folder: search })}
+      search={(previous) => ({ ...previous, folder: undefined, unfiled: undefined, ...search })}
       // Every chip's address shares the open one's search, so only an exact match is the current scope.
       activeOptions={{ exact: true }}
       aria-current={state === 'open' ? 'page' : undefined}
@@ -498,8 +495,8 @@ export function FolderStrip({
 }: {
   folders: readonly RosterFolder[]
   scope: FolderScope
-  /** How many lists a scope holds: every list for null, the lists in no folder for `UNFILED`, else a folder with all inside it. */
-  count: (scope: string | null) => number
+  /** How many lists a scope holds. */
+  count: (scope: FolderScope) => number
   onDrop: (item: DroppedItem, folderId: string | null) => void
   /** Makes a folder at the top level, when null, or inside the folder given. */
   onNew: (parentId: string | null) => void
@@ -513,9 +510,9 @@ export function FolderStrip({
     <li key={folder.id} className="flex shrink-0">
       <ScopeChip
         label={folder.name}
-        count={count(folder.id)}
+        count={count({ kind: 'folder', folder })}
         folder={folder}
-        search={folder.id}
+        search={{ folder: folder.id }}
         state={stateOf(folder)}
         onDrop={dropInto(folder.id)}
         actions={actions}
@@ -535,15 +532,21 @@ export function FolderStrip({
     <nav aria-label="Folders" className="grid gap-1.5">
       <ul aria-label="Top level" className={row}>
         <li className="flex shrink-0">
-          <ScopeChip label="All" count={count(null)} search={undefined} state={scope.kind === 'all' ? 'open' : null} actions={actions} />
+          <ScopeChip
+            label="All"
+            count={count({ kind: 'all' })}
+            search={{}}
+            state={scope.kind === 'all' ? 'open' : null}
+            actions={actions}
+          />
         </li>
         {childFolders(folders, null).map(folderChip)}
         {folders.length || scope.kind === 'unfiled' ? (
           <li className="flex shrink-0">
             <ScopeChip
               label="Not in a folder"
-              count={count(UNFILED)}
-              search={UNFILED}
+              count={count({ kind: 'unfiled' })}
+              search={{ unfiled: true }}
               state={scope.kind === 'unfiled' ? 'open' : null}
               onDrop={dropInto(null)}
               actions={actions}

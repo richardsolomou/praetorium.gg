@@ -11,7 +11,6 @@ import {
   FolderStrip,
   MoveFolderDialog,
   MoveToFolderDialog,
-  UNFILED,
   useRosterFolders,
   useVariantDetach,
 } from './RosterFolders'
@@ -180,19 +179,19 @@ export function RosterLibraryPage({
   const folders = folderActions.folders
   const folder = folders.folders.find((entry) => entry.id === search.folder) ?? null
   // A folder another device deleted leaves the address naming nothing, which shows every list.
-  const scope: FolderScope = folder ? { kind: 'folder', folder } : search.folder === UNFILED ? { kind: 'unfiled' } : { kind: 'all' }
+  const scope: FolderScope = folder ? { kind: 'folder', folder } : search.unfiled ? { kind: 'unfiled' } : { kind: 'all' }
   // Only a search, a period or a facet narrows the lists; the folder and the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
   // A variant is filed where its base is, including when a filter leaves the base out.
   const filedIn = (roster: { id: string; baseRosterId?: string | null }) => folders.filed[roster.baseRosterId ?? roster.id] ?? null
-  /** Whether a list is in `target`: every list for null, the lists in no folder for `UNFILED`, else a folder with all inside it. */
-  const within = (target: string | null) => {
-    if (target === null) return () => true
-    if (target === UNFILED) return (roster: { id: string; baseRosterId?: string | null }) => filedIn(roster) === null
-    const inside = folderAndInside(folders.folders, target)
+  /** Whether a list is in `target`: every list, the lists in no folder, or a folder with everything inside it. */
+  const within = (target: FolderScope) => {
+    if (target.kind === 'all') return () => true
+    if (target.kind === 'unfiled') return (roster: { id: string; baseRosterId?: string | null }) => filedIn(roster) === null
+    const inside = folderAndInside(folders.folders, target.folder.id)
     return (roster: { id: string; baseRosterId?: string | null }) => inside.has(filedIn(roster) ?? '')
   }
-  const inScope = within(scope.kind === 'folder' ? scope.folder.id : scope.kind === 'unfiled' ? UNFILED : null)
+  const inScope = within(scope)
   const fileRoster = (rosterId: string, folderId: string | null) => {
     const roster = saved.find((entry) => entry.id === rosterId)
     if (roster) folderActions.file([roster.baseRosterId ?? roster.id], folderId)
@@ -280,7 +279,7 @@ export function RosterLibraryPage({
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
   /** The lists in a scope, each counted once with its variants. */
-  const countIn = (target: string | null) => new Set(counted.filter(within(target)).map((roster) => roster.baseRosterId ?? roster.id)).size
+  const countIn = (target: FolderScope) => new Set(counted.filter(within(target)).map((roster) => roster.baseRosterId ?? roster.id)).size
   const listCount = new Set(counted.filter(inScope).map((roster) => roster.baseRosterId ?? roster.id)).size
   /** A list's folder is named on its row wherever the library shows more than that one folder. */
   const folderNameOf = (roster: SavedRoster) => {
@@ -846,7 +845,7 @@ export function RosterLibraryPage({
                 folderActions.remove(deletingFolder.id)
                 setDeletingFolder(null)
                 if (folder && folderAndInside(folders.folders, deletingFolder.id).has(folder.id))
-                  void navigate({ to: '/rosters', search: { ...search, folder: deletingFolder.parentId ?? undefined } })
+                  void navigate({ to: '/rosters', search: { ...search, folder: deletingFolder.parentId ?? undefined, unfiled: undefined } })
               }}
             >
               Delete folder
@@ -1000,7 +999,7 @@ function RosterLibraryFilters({
   sort: ReactNode
 }) {
   const { data: references } = useQuery(gameReferencesQuery())
-  const { folder: _folder, ...filters } = search
+  const { folder: _folder, unfiled: _unfiled, ...filters } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
   // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
@@ -1056,7 +1055,9 @@ function RosterLibraryFilters({
       }}
       // The open folder is where the player is, not a filter: clearing or applying a saved view keeps them in it.
       address={filters}
-      onApply={(next) => onChange({ ...next, ...(search.folder ? { folder: search.folder } : {}) })}
+      onApply={(next) =>
+        onChange({ ...next, ...(search.folder ? { folder: search.folder } : {}), ...(search.unfiled ? { unfiled: true } : {}) })
+      }
       sort={sort}
     />
   )
