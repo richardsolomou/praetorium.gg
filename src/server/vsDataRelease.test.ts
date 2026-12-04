@@ -6,6 +6,7 @@ import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataEffectsPath } from '../shared/vsDataEffects'
+import { vsDataIndex } from '../shared/vsData'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -221,6 +222,32 @@ it('keeps what each Detachment’s build prints, by the Detachment’s name', ()
       enhancementsUnlisted: ['Master of Machine War'],
     },
   ])
+})
+
+// VS Data retires a record into its successor, as Pactbound Zealots' four per-god Detachment rules retire into Marks of
+// Chaos: a key stored by the retired id or one of its aliases reads the successor's summary.
+it('reads a retired record by its id and aliases as the one record that replaces it', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const marks = {
+    kind: 'ability',
+    id: 'chaos-space-marines.pactbound-zealots.marks-of-chaos',
+    aliases: [],
+    summary: 'Each unit takes a mark.',
+  }
+  const khorne = {
+    kind: 'ability',
+    id: 'chaos-space-marines.pactbound-zealots.khorne',
+    name: 'KHORNE',
+    aliases: ['gdc.detachment-rule.b7c5bcb7.khorne'],
+    retired: { replacedBy: [marks.id] },
+  }
+  writeFiles(directory, vsDataReleaseFiles([marks], 'MFM 1.6', [khorne]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const index = vsDataIndex(JSON.parse(fs.readFileSync(file, 'utf8')).entries)
+  expect([`ability:${khorne.id}`, khorne.id, 'gdc.detachment-rule.b7c5bcb7.khorne'].map((name) => index.entry([name]))).toEqual(
+    Array.from({ length: 3 }, () => ({ kind: 'ability', id: marks.id })),
+  )
 })
 
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
