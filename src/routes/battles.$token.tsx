@@ -38,25 +38,22 @@ export const Route = createFileRoute('/battles/$token')({
     // The battle decides which independent reads are needed; start them together once it is known.
     await Promise.all([
       ...instanceData,
-      // Like the instance data, each is shown by a part of the page that observes its own failure, so none stops the battle opening.
+      ...(matchupIds.length ? [context.queryClient.query({ ...terrainReferencesQuery(matchupIds), staleTime: 'static' })] : []),
+      // A battle keeps a retired rules version's army itself, so it never asks the catalogue for one.
+      ...screen.view.players.flatMap((player) => {
+        const { catalogueId, detachmentNames } = armyRulesRequest(player.roster)
+        return catalogueId && detachmentNames.length && !player.roster?.frozenRules
+          ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames), staleTime: 'static' })]
+          : []
+      }),
+      // Each army's own faction, instead of every faction the instance knows.
       ...[
-        ...(matchupIds.length ? [context.queryClient.query({ ...terrainReferencesQuery(matchupIds), staleTime: 'static' })] : []),
-        // A battle keeps a retired rules version's army itself, so it never asks the catalogue for one.
-        ...screen.view.players.flatMap((player) => {
-          const { catalogueId, detachmentNames } = armyRulesRequest(player.roster)
-          return catalogueId && detachmentNames.length && !player.roster?.frozenRules
-            ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames), staleTime: 'static' })]
-            : []
-        }),
-        // Each army's own faction, instead of every faction the instance knows.
-        ...[
-          ...new Set(
-            screen.view.players.flatMap((player) =>
-              player.roster?.built && !player.roster.frozenRules ? [player.roster.built.catalogueId] : [],
-            ),
+        ...new Set(
+          screen.view.players.flatMap((player) =>
+            player.roster?.built && !player.roster.frozenRules ? [player.roster.built.catalogueId] : [],
           ),
-        ].map((catalogueId) => context.queryClient.query({ ...factionQuery(catalogueId), staleTime: 'static' })),
-      ].map((pending: Promise<unknown>) => pending.catch(() => undefined)),
+        ),
+      ].map((catalogueId) => context.queryClient.query({ ...factionQuery(catalogueId), staleTime: 'static' })),
     ])
     const factionName = (catalogueId: string) => context.queryClient.getQueryData(factionQuery(catalogueId).queryKey)?.displayName ?? null
     return { preview: battlePreview(screen.view, factionName) }

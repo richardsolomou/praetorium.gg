@@ -17,30 +17,26 @@ vi.mock('../battle/BattlePage', () => ({ BattlePage: () => null }))
 const TOKEN = 'fresh-draft'
 
 // The service: a new draft with nobody's army until a roster is attached to it.
-const service = vi.hoisted(() => ({ history: [] as LoggedCommand[], armyRulesFail: false }))
-beforeEach(() => Object.assign(service, { history: [], armyRulesFail: false }))
+const service = vi.hoisted(() => ({ history: [] as LoggedCommand[] }))
+beforeEach(() => Object.assign(service, { history: [] }))
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
-vi.mock('../../functions', async (importOriginal) => {
-  const armyRules = <T,>(value: T) =>
-    service.armyRulesFail ? Promise.reject(new Error('The service did not answer.')) : Promise.resolve(value)
-  return {
-    ...(await importOriginal<typeof import('../../functions')>()),
-    gameReferences: async () => ({ packs: [] }),
-    deployments: async () => [],
-    terrainReferences: async () => [],
-    faction: () => armyRules({ displayName: 'Death Guard' }),
-    detachmentRules: () => armyRules([]),
-    startDraft: async () => ({ token: TOKEN }),
-    openBattle: async () => screen(),
-    submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
-      // Like the service, a command sent against an older battle changes nothing.
-      const current = data.expectedSeq === service.history.length
-      if (current && data.command.kind === 'attach-saved-roster')
-        service.history = log([ALICE, builtRoster(data.command.rosterId ?? '', ['Plague Marines'])])
-      return { result: { outcome: current ? 'appended' : 'stale' }, screen: screen() }
-    },
-  }
-})
+vi.mock('../../functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../functions')>()),
+  gameReferences: async () => ({ packs: [] }),
+  deployments: async () => [],
+  terrainReferences: async () => [],
+  faction: async () => ({ displayName: 'Death Guard' }),
+  detachmentRules: async () => [],
+  startDraft: async () => ({ token: TOKEN }),
+  openBattle: async () => screen(),
+  submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
+    // Like the service, a command sent against an older battle changes nothing.
+    const current = data.expectedSeq === service.history.length
+    if (current && data.command.kind === 'attach-saved-roster')
+      service.history = log([ALICE, builtRoster(data.command.rosterId ?? '', ['Plague Marines'])])
+    return { result: { outcome: current ? 'appended' : 'stale' }, screen: screen() }
+  },
+}))
 
 // Opening the battle runs its route loader, as the router does; the page then renders the battle the loader left cached.
 const arrival = vi.hoisted(() => ({
@@ -88,10 +84,5 @@ async function startFromRoster(rosterId: string) {
 }
 
 it('opens a battle started from a roster with that army already chosen', async () => {
-  expect(await startFromRoster('Plague Company')).toEqual({ opened: 'opened', army: 'Plague Company' })
-})
-
-it("opens a battle started from a roster when that army's rules cannot be read", async () => {
-  service.armyRulesFail = true
   expect(await startFromRoster('Plague Company')).toEqual({ opened: 'opened', army: 'Plague Company' })
 })
