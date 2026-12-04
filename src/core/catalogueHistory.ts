@@ -167,23 +167,43 @@ export const updateAnchor = (recordedAt: number, digest: string) =>
 export type FactionPointsChange = { faction: string; recordedAt: number }
 
 /**
- * Each current faction whose points changed in an update recorded after `after` and no later than `until`, with the
- * latest such update, by name, as two books of one faction share it. Another rules version's catalogue, whose id names
- * its version, is not current.
+ * Each faction `current` names whose points changed in an update recorded from `from` up to but not including `to`,
+ * with the latest such update, by name without its rules version, as a book's copies under each version share it.
+ * `incomplete` gives the time of each update in that span that left changes out over its size limit, which could hold
+ * a repricing this misses.
  */
 export function factionPointsChanges(
   history: readonly CatalogueHistoryEntry[],
-  after: number,
-  until = Number.POSITIVE_INFINITY,
-): FactionPointsChange[] {
+  { from, to = Number.POSITIVE_INFINITY, current }: { from: number; to?: number; current: (catalogueId: string) => boolean },
+): { factions: FactionPointsChange[]; incomplete: number[] } {
   const latest = new Map<string, number>()
+  const incomplete: number[] = []
   for (const entry of history) {
-    if (entry.recordedAt <= after || entry.recordedAt > until) continue
+    if (entry.recordedAt < from || entry.recordedAt >= to) continue
+    if (entry.changes.omitted) incomplete.push(entry.recordedAt)
     for (const { catalogueId, faction, changes } of entry.changes.factions)
-      if (catalogueEditionId(catalogueId) === null && changes.some((change) => change.kind.endsWith('-points')))
-        latest.set(faction, Math.max(latest.get(faction) ?? 0, entry.recordedAt))
+      if (current(catalogueId) && changes.some((change) => change.kind.endsWith('-points'))) {
+        const name = faction.split(' · ')[0]!
+        latest.set(name, Math.max(latest.get(name) ?? 0, entry.recordedAt))
+      }
   }
-  return [...latest]
-    .map(([faction, recordedAt]) => ({ faction, recordedAt }))
-    .toSorted((left, right) => compareText(left.faction, right.faction))
+  return {
+    factions: [...latest]
+      .map(([faction, recordedAt]) => ({ faction, recordedAt }))
+      .toSorted((left, right) => compareText(left.faction, right.faction)),
+    incomplete,
+  }
+}
+
+/**
+ * Whether a history entry's catalogue is one the server serves now: a book of the default rules version, or a plain
+ * book that no default rules version with data of its own replaces. One that aliases the base records the same changes
+ * under both ids.
+ */
+export function currentCatalogueIn(defaultEdition: { id: string; catalogueIds: readonly string[]; base: boolean } | null) {
+  return (catalogueId: string) => {
+    const edition = catalogueEditionId(catalogueId)
+    if (edition !== null) return edition === defaultEdition?.id
+    return !defaultEdition || defaultEdition.base || !defaultEdition.catalogueIds.includes(catalogueId)
+  }
 }

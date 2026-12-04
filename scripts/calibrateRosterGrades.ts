@@ -13,17 +13,19 @@
  * measures against the catalogue a release would serve, as `importCorpus.ts` does. It reads everything from the
  * snapshot, so it needs no database.
  *
- * `check` fails when the window ended more than `--max-age` days ago, or when a faction's points changed after it
- * ended, by the snapshot's `changes/history.json`, which only a published snapshot (`just catalogue-sync`) carries.
+ * `check` fails when the window ended more than `--max-age` days ago, or when a faction the snapshot serves had its
+ * points changed after the window's last day, by the snapshot's `changes/history.json`, which only a published snapshot
+ * (`just catalogue-sync`) carries.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { PriceInput } from '../src/contracts/schemas'
 import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
-import { factionPointsChanges, type FactionPointsChange } from '../src/core/catalogueHistory'
+import { currentCatalogueIn, factionPointsChanges, type FactionPointsChange } from '../src/core/catalogueHistory'
 import { CALIBRATED } from '../src/core/rosterGradeCalibration'
 import { calibrate, calibrationLists, CALIBRATED_SIZES, MIN_PEERS } from '../src/core/rosterGradeCalibrator'
+import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { CATALOGUE_HISTORY_FILE, loadCatalogueHistory } from '../src/server/catalogueHistory'
 import { namedCombatant } from '../src/server/combatTools'
 import { CombatAnswerCache } from '../src/shared/combatAnswerCache'
@@ -55,23 +57,32 @@ if (command === 'build') {
   await build(target ? [target] : (values.source ?? SOURCES).map((source) => path.join(CORPUS_ROOT, source)), since, until)
 } else if (command === 'check') {
   const maxAge = Number(values['max-age'] ?? 90)
+  if (!Number.isFinite(maxAge)) throw new Error('Pass --max-age as a number of days')
   const age = Math.floor((Date.now() - Date.parse(CALIBRATED.until)) / DAY)
-  const repriced = pointsChanged(catalogueDirectory(), dayEnd(CALIBRATED.until))
   if (age > maxAge) {
     console.error(
       `Roster grades are calibrated against events up to ${CALIBRATED.until}, ${age} days ago. Fetch the corpus and run build with a newer window.`,
     )
     process.exitCode = 1
   } else console.log(`Roster grades are calibrated against events up to ${CALIBRATED.until}, ${age} days ago.`)
-  if (repriced.length) {
+  const repriced = pointsChanged(catalogueDirectory(), { from: dayEnd(CALIBRATED.until) })
+  if (!repriced) {
     console.error(
-      `Points changed after the calibration window, so its lists predate them: ${described(repriced)}. Fetch the corpus and run build with a newer window.`,
+      `${catalogueDirectory()} holds no valid ${CATALOGUE_HISTORY_FILE}, so points changes after the window can't be checked; only a published snapshot (just catalogue-sync) carries one.`,
     )
+    process.exitCode = 1
+  } else if (repriced.factions.length || repriced.incomplete.length) {
+    if (repriced.factions.length)
+      console.error(
+        `Points changed after the calibration window, so its lists predate them: ${described(repriced.factions)}. Fetch the corpus and run build with a newer window.`,
+      )
+    if (repriced.incomplete.length)
+      console.error(`Updates after the window left changes out, so a repricing may be missing: ${repriced.incomplete.map(day).join(', ')}.`)
     process.exitCode = 1
   }
 } else throw new Error('Usage: calibrateRosterGrades.ts build --since YYYY-MM-DD --until YYYY-MM-DD [directory] | check')
 
-/** The end of a day, as a time. */
+/** The start of the day after `date`, as a time: a window's end, and where `check` starts reading. */
 function dayEnd(date: string) {
   return Date.parse(date) + DAY
 }
@@ -80,16 +91,24 @@ function catalogueDirectory() {
   return path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
 }
 
-/** Each current faction whose points changed after `after` and no later than `until`, by the snapshot's history. */
-function pointsChanged(directory: string, after: number, until?: number) {
+/**
+ * Each faction the snapshot serves now whose points changed in the span, by its history, or null when it holds none
+ * that validates.
+ */
+function pointsChanged(directory: string, span: { from: number; to?: number }) {
   const history = loadCatalogueHistory(directory)
-  if (!history)
-    throw new Error(`${directory} holds no ${CATALOGUE_HISTORY_FILE}; points changes are read from a published snapshot's history.`)
-  return factionPointsChanges(history, after, until)
+  if (!history) return null
+  const serving = readCatalogueComposition(directory)?.editions.find((entry) => entry.edition.default)
+  const current = currentCatalogueIn(serving ? { ...serving.edition, base: Boolean(serving.base) } : null)
+  return factionPointsChanges(history, { ...span, current })
+}
+
+function day(time: number) {
+  return new Date(time).toISOString().slice(0, 10)
 }
 
 function described(changes: readonly FactionPointsChange[]) {
-  return changes.map(({ faction, recordedAt }) => `${faction} (${new Date(recordedAt).toISOString().slice(0, 10)})`).join(', ')
+  return changes.map(({ faction, recordedAt }) => `${faction} (${day(recordedAt)})`).join(', ')
 }
 
 async function build(corpusDirectories: readonly string[], since: string, until: string) {
@@ -155,8 +174,10 @@ async function build(corpusDirectories: readonly string[], since: string, until:
   )
   for (const size of CALIBRATED_SIZES)
     console.log(`${size}: ${Object.keys(peers[size]).length - 1} peer groups of ${MIN_PEERS} or more lists`)
-  // A change after the window's first day leaves that faction's earlier lists on older points; `check` fails only on one
-  // after the window.
-  const inside = loadCatalogueHistory(directory) ? pointsChanged(directory, dayEnd(since), dayEnd(until)) : []
-  if (inside.length) console.log(`Points changed inside the window, so earlier lists of these used older points: ${described(inside)}`)
+  // A change inside the window leaves that faction's earlier lists on older points; `check` fails only on one after it.
+  const inside = pointsChanged(directory, { from: Date.parse(since), to: dayEnd(until) })
+  if (inside?.factions.length)
+    console.log(`Points changed inside the window, so earlier lists of these used older points: ${described(inside.factions)}`)
+  if (inside?.incomplete.length)
+    console.log(`Updates inside the window left changes out, so this may miss some: ${inside.incomplete.map(day).join(', ')}`)
 }
