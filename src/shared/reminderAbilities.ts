@@ -11,7 +11,7 @@ import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { datasheetAbilitiesIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
-import { boughtDetachments } from './battleDetachmentData'
+import { boughtDetachmentIds } from './rosterDetachments'
 import { vsDetachmentRecord, vsRuleOfCard } from './detachmentRecords'
 import { detachmentReference } from './detachmentReference'
 import type { LoadedRules } from './rules'
@@ -75,11 +75,8 @@ function currentDescriptions(loaded: LoadedCatalogue, rules: LoadedRules | null,
   return descriptions
 }
 
-/** The Detachments a roster buys, whose rules alone it fields (`boughtDetachments`). */
-const boughtIds = (loaded: LoadedCatalogue, roster: ReminderRoster) => {
-  const bought = boughtDetachments(loaded, roster.catalogueId)
-  return roster.detachmentIds.filter((id) => bought.has(id))
-}
+/** The Detachments a roster buys, whose rules alone it fields (`boughtDetachmentIds`). */
+const boughtIds = (loaded: LoadedCatalogue, roster: ReminderRoster) => boughtDetachmentIds(loaded, roster.catalogueId, roster.detachmentIds)
 
 /**
  * A Detachment's rules as alerts read them: those its VS Data record lists, keyed by VS Data id with the name its card

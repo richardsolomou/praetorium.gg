@@ -6,7 +6,7 @@ import { selectedDetachmentRules } from './selectedDetachmentRules'
 import type { Stratagem } from '../core/battle'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { detachmentNamed } from './factionReferences'
-import { offeredDetachments } from './vsDataOffers'
+import { boughtDetachmentIds } from './rosterDetachments'
 
 /** A Stratagem a Detachment's VS Data record lists: the pool's Stratagem, and its type and text for the written card. */
 type RecordedStratagem = { id: string; stratagem?: Stratagem; type: string | null; description: string | null }
@@ -33,9 +33,15 @@ export function battleDetachmentData(loaded: LoadedCatalogue, rules: LoadedRules
   const rulesId = rulesFaction(rules, routeSlug(book.name))
   const texts = stratagemTexts(rules)
   // A battle reads each Detachment it fields by the book's option of that name, wherever the book borrows it from, and
-  // only those its list buys: on the current rules version the ones the book offers, as pricing buys them.
+  // only those its list buys, as pricing buys them (`boughtDetachmentIds`).
   const options = loaded.detachments.get(catalogueId)?.options ?? []
-  const bought = boughtDetachments(loaded, catalogueId)
+  const bought = new Set(
+    boughtDetachmentIds(
+      loaded,
+      catalogueId,
+      options.map((option) => option.id),
+    ),
+  )
   const recorded = Object.fromEntries(
     options.flatMap((option) => {
       if (!bought.has(option.id)) return []
@@ -91,15 +97,6 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
       written.map((stratagem) => stratagem.description),
     ),
   }
-}
-
-/**
- * The option IDs of the Detachments a list of the book buys: on the current rules version those it offers, so a Titan
- * army's buys none; an earlier rules version buys the catalogue's. The same set `boughtDetachmentIds` prices (#2781).
- */
-export function boughtDetachments(loaded: LoadedCatalogue, catalogueId: string): ReadonlySet<string> {
-  const options = loaded.vs ? offeredDetachments(loaded, catalogueId) : (loaded.detachments.get(catalogueId)?.options ?? [])
-  return new Set(options.map((option) => option.id))
 }
 
 /**
