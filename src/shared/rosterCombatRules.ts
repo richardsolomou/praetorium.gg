@@ -1,3 +1,4 @@
+import { foughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -262,8 +263,12 @@ export function rosterCombatant(
     sourcePicks?: boolean
   } = {},
 ) {
+  // A unit fights under the Detachments its list buys alone (`foughtList`), its attachments checked under them too.
+  // Selections prepared for a list holding one it does not buy are built again.
+  const fought = foughtList(loaded, data)
+  if (fought !== data) prepared = undefined
   data = {
-    ...data,
+    ...fought,
     picks: data.picks.map((pick, index) => (data.inactivePicks?.includes(index) ? { ...pick, attachedTo: undefined } : pick)),
   }
   const projected = rosterDatasheetContext(loaded, data, prepared)

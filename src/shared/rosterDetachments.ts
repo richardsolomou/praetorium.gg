@@ -22,6 +22,16 @@ export function boughtDetachmentIds<T extends readonly string[]>(
 }
 
 /**
+ * The list as its units fight: holding only the Detachments it buys (`boughtDetachmentIds`), so one it only holds gives
+ * them no keyword, rule, Stratagem, attachment or characteristic. The same list where it buys every one it holds, so a
+ * caller can tell whether selections prepared for the list as stored still serve.
+ */
+export function foughtList<T extends { catalogueId: string; detachmentIds: string[] }>(loaded: LoadedCatalogue, list: T): T {
+  const detachmentIds = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
+  return detachmentIds === list.detachmentIds ? list : { ...list, detachmentIds }
+}
+
+/**
  * The stored Detachments as the catalogue holds them, whether the book offers them or not, and the roster selections that
  * hold them: the catalogue evaluates a list as it is stored, and only its costs and Enhancements read what it buys.
  */

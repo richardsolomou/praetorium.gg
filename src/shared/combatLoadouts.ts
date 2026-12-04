@@ -10,7 +10,7 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { datasheetViewsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { rosterDetachments } from './rosterDetachments'
+import { foughtList, rosterDetachments } from './rosterDetachments'
 import { attachedUnit } from '../core/attachedUnits'
 import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
@@ -96,6 +96,8 @@ const wargearPoints = (choices: UnitChoice[], vs: boolean) =>
  * checked and fielded by VS Data, as its catalogue tree stays at the default loadout.
  */
 export function combatLoadoutSpace(loaded: LoadedCatalogue, data: LoadoutRequest): LoadoutSpace | null {
+  // A loadout is built and fought under the Detachments the list buys (`foughtList`), as the simulator projects it.
+  data = foughtList(loaded, data)
   const pick = data.picks[data.pickIndex]
   const context = rosterDatasheetContext(loaded, data)
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
@@ -265,6 +267,9 @@ export async function* combatLoadoutCandidates(
   rules: LoadedRules | null = null,
 ): AsyncGenerator<LoadoutBatch> {
   if (signal.aborted) return
+  // Every candidate is built, prepared and projected under the Detachments the list buys (`foughtList`), so the selection
+  // indexes its support cache is keyed by are the ones the simulator's projection reads.
+  data = foughtList(loaded, data)
   const indexes = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)]
   if (indexes.length > 8) throw new Error('This unit has too many attached members to optimize.')
   const context = rosterDatasheetContext(loaded, data)
