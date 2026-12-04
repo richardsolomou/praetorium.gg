@@ -185,10 +185,16 @@ export const POSTHOG_BROWSER_OPTIONS = {
 /** A battle's stream overlay, laid over someone's video for a whole game with nobody using it. */
 export const STREAM_OVERLAY = /^\/battles\/[^/]+\/overlay\/?$/
 
+/** The page a native sign-in passes through, whose address fragment carries what the provider answered for the shell. */
+const NATIVE_AUTH = /^\/native-auth\/?$/
+
 /**
  * The application's options over the recipe's. A stream overlay stays open for a whole game with nobody using it, so
- * there is no session worth replaying.
+ * there is no session worth replaying. Replay records the native sign-in page's address with its fragment before the
+ * page clears it, past `maskPrivateUrls`, so the SDK drops fragments there.
  */
 export function applicationPostHogOptions(pathname: string): Partial<PostHogConfig> {
-  return STREAM_OVERLAY.test(pathname) ? { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true } : POSTHOG_BROWSER_OPTIONS
+  if (STREAM_OVERLAY.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true }
+  if (NATIVE_AUTH.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_capture_url_hashes: true }
+  return POSTHOG_BROWSER_OPTIONS
 }
