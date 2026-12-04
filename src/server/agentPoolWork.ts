@@ -29,7 +29,7 @@ type DeadlineWork = { running: number; queued: number; longestMs: number; shorte
 
 /**
  * Lets `running` time-limited pieces of work run at once and queues up to `queued` more in arrival order, each until its
- * caller's deadline. `acquire` resolves to the whole milliseconds the work may run, the time left before the deadline
+ * caller's deadline, a `performance.now()` time. `acquire` resolves to the whole milliseconds the work may run, the time left before the deadline
  * and at most `longestMs`, or to null when the queue is full or less than `shortestMs` would be left. A waiter's own
  * timer turns it away, so a slot released late never makes a caller answer past its deadline.
  */
@@ -37,7 +37,8 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
   let active = 0
   const waiting = new Set<{ deadline: number; start: (ms: number | null) => void }>()
   // Whole milliseconds, as an abort timeout refuses a fraction and the work would then never release its slot.
-  const timeLeft = (deadline: number) => Math.floor(Math.min(longestMs, deadline - Date.now()))
+  // Deadlines are on the monotonic clock, so a wall-clock adjustment never stretches a search past one.
+  const timeLeft = (deadline: number) => Math.floor(Math.min(longestMs, deadline - performance.now()))
   const acquire = async (deadline: number): Promise<number | null> => {
     const left = timeLeft(deadline)
     if (left < shortestMs) return null
@@ -55,7 +56,7 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
           resolve(ms)
         },
       }
-      const expiry = setTimeout(() => waiter.start(null), deadline - shortestMs - Date.now())
+      const expiry = setTimeout(() => waiter.start(null), deadline - shortestMs - performance.now())
       waiting.add(waiter)
     })
   }

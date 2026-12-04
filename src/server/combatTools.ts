@@ -851,7 +851,7 @@ function loadoutScorer(signal: AbortSignal) {
  * never claim an optimum.
  */
 export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
-  const answerBy = Date.now() + ANSWER_MS
+  const answerBy = performance.now() + ANSWER_MS
   const damaged = [input.attacker, ...(input.attacker.attached ?? [])].some((member) => member.modelsLost || member.woundsLost)
   if (damaged)
     return refused(['Optimization compares loadouts at full strength; leave out modelsLost and woundsLost for the attacker.'], 'validation')
@@ -886,10 +886,12 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
       phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
     })),
   }
-  const searchMs = await optimizationSlots.acquire(answerBy)
-  if (searchMs === null)
+  const granted = await optimizationSlots.acquire(answerBy)
+  if (granted === null)
     return toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
   const started = performance.now()
+  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline.
+  const searchMs = Math.max(0, Math.min(granted, Math.floor(answerBy - performance.now())))
   const signal = AbortSignal.timeout(searchMs)
   const score = loadoutScorer(signal)
   let current: OptimizedLoadout | undefined
@@ -980,8 +982,9 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
     } else if (cutShort) notes.push('The search could not finish in time, so a better loadout may exist.')
     // A loadout skipped for its rules or this server's work limit was never scored, so the best of the rest is not proven best.
     else exhaustive = skipped === 0
-    // Only time ending the search makes a longer one worth asking for; restarts that stopped finding better do not.
-    const outOfTime = cutShort || signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE)
+    // Only time ending an unfinished search makes a longer one worth asking for; restarts that stopped finding better,
+    // or the work limit, do not.
+    const outOfTime = !exhaustive && (signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE))
     if (outOfTime && searchMs < OPTIMIZE_MS)
       notes.push(
         `This search had ${Math.floor(searchMs / 1000)} of its usual ${OPTIMIZE_MS / 1000} seconds, so a longer search may find a better loadout; run it again when fewer searches are running.`,

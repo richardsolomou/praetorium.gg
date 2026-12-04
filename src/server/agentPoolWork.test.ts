@@ -22,13 +22,13 @@ async function searchBurst(length: number, { runMs = Infinity, exitMs = 0 } = {}
     const slots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: 20_000, shortestMs: 5_000 })
     const search = async (): Promise<{ refusedAt: number } | { ms: number; repliedAt: number }> => {
       const ms = await slots.acquire(25_000)
-      if (ms === null) return { refusedAt: Date.now() }
+      if (ms === null) return { refusedAt: performance.now() }
       // The search's own abort timeout, which refuses a delay that is not whole milliseconds.
       AbortSignal.timeout(ms)
       await new Promise((resolve) => setTimeout(resolve, Math.min(ms, runMs)))
       await new Promise((resolve) => setTimeout(resolve, exitMs))
       slots.release()
-      return { ms, repliedAt: Date.now() }
+      return { ms, repliedAt: performance.now() }
     }
     const burst = Array.from({ length }, search)
     await vi.runAllTimersAsync()

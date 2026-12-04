@@ -725,10 +725,10 @@ describe('the best loadout', () => {
   }, 20_000)
 
   it('answers busy once a queued search can no longer start before its deadline', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     // Two searches that hold both slots past the queued call's deadline.
-    await optimizationSlots.acquire(Date.now() + 60_000)
-    await optimizationSlots.acquire(Date.now() + 60_000)
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    await optimizationSlots.acquire(performance.now() + 60_000)
     try {
       let answered = false
       const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' }).finally(() => (answered = true))
