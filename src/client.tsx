@@ -1,10 +1,9 @@
 import './client/polyfills'
 import './client/translationGuard'
 import { StrictMode, startTransition } from 'react'
-import { hydrateRoot } from 'react-dom/client'
 import { StartClient } from '@tanstack/react-start/client'
 import { readAppSnapshot } from './client/offline/appStorage'
-import { onRecoverableError } from './client/posthog'
+import { hydrate } from './client/hydrate'
 
 void readAppSnapshot()
   .catch(() => null)
@@ -14,12 +13,11 @@ void readAppSnapshot()
       void import('./client/offline/entry')
     } else {
       startTransition(() => {
-        hydrateRoot(
+        hydrate(
           document,
           <StrictMode>
             <StartClient />
           </StrictMode>,
-          { onRecoverableError },
         )
       })
     }
