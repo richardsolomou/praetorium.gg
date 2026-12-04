@@ -237,19 +237,20 @@ test('Discover offers a retry when reading more lists fails, and holds it while 
   })
   const retry = page.getByRole('button', { name: 'Retry loading more lists' })
   await page.mouse.move(720, 400)
-  // The read retries with backoff before it gives up, which takes several seconds.
   await expect(async () => {
     await page.mouse.wheel(0, 20_000)
     await expect(retry).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 30_000 })
+  }).toPass({ timeout: 15_000 })
 
   failing = false
-  const read = page.waitForResponse((response) => response.url().includes('/_serverFn/') && response.ok())
+  // The list is virtual, so its height, not its mounted rows, says how many lists it holds.
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const before = await height()
   await retry.click()
   await expect(retry).toBeDisabled()
   release()
-  await read
   await expect(retry).toHaveCount(0)
+  await expect.poll(height).toBeGreaterThan(before)
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
