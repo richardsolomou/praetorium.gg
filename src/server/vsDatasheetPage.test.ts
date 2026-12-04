@@ -90,8 +90,8 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 })
 
 describe('the hosts and joining units a page names beside the catalogue', () => {
-  // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, beside the Squad it
-  // names; and a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit.
+  // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, beside the Squad its
+  // record names; and a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit.
   const hostsRoster = vsRosterData(
     {
       release: 'test',
@@ -158,8 +158,9 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
     vs: vsCurrentOf(hostsRoster, 'mfm-1-6'),
   } as unknown as LoadedCatalogue
 
-  it("keeps a Legends host the catalogue names, though the unit's VS Data record leaves it out", () => {
-    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toContain('Veterans [Legends]')
+  it("drops a Legends host the catalogue names where the unit's complete VS Data record leaves it out, as its list does", () => {
+    // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, so the Captain's record decides it.
+    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual(['Squad'])
   })
 
   it("names a joining unit once, as the book's own datasheet, beside another book's of that name", () => {

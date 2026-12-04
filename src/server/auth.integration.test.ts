@@ -39,6 +39,9 @@ function authFor(
     captureMcpConnection: async (userId, event, properties) => {
       events?.push({ userId, event, properties })
     },
+    captureOAuthStateMissing: async (answered) => {
+      events?.push({ userId: '', event: 'oauth_callback_state_missing', properties: { answered } })
+    },
     deleteUserData: async (userId) => {
       deleted.push(userId)
     },
@@ -904,6 +907,84 @@ it('signs the native shell in through a proof, and never the browser it opened',
       { page: '/native-auth', browser: null, shell: 'native-state@example.com' },
       ['account_created', 'account_signed_in'],
     ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('answers a native callback the browser repeats with the answer it already gave', async () => {
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events)
+  // The provider holds its answer until the test lets it go, and redeems a code once, as GitHub does.
+  let markAsked = () => {}
+  let release = () => {}
+  const asked = new Promise<void>((resolve) => (markAsked = resolve))
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let redeemed = 0
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const requestUrl = new URL(input instanceof Request ? input.url : input)
+    if (requestUrl.pathname === '/login/oauth/access_token') {
+      redeemed += 1
+      if (redeemed > 1) throw new Error('The code was already redeemed')
+      markAsked()
+      await released
+      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    }
+    if (requestUrl.pathname === '/user')
+      return Response.json({ id: 9078, login: 'repeat', name: 'Repeat', email: 'native-repeat@example.com', avatar_url: null })
+    if (requestUrl.pathname === '/user/emails')
+      return Response.json([{ email: 'native-repeat@example.com', primary: true, verified: true }])
+    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
+  })
+  try {
+    const verifier = randomBytes(32).toString('base64url')
+    const post = (endpoint: string, body: unknown) =>
+      auth.handler(
+        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
+          body: JSON.stringify(body),
+        }),
+      )
+    const started = await post('/native-auth-token/start', {
+      action: 'sign-in',
+      bridge: 3,
+      challenge: createHash('sha256').update(verifier).digest('base64url'),
+      provider: 'github',
+      next: '/rosters',
+      requestSignUp: true,
+    })
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+    const callback = `https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`
+    const answer = async () => (await auth.handler(new Request(callback))).headers.get('location')!
+    const firstCall = answer()
+    // The first copy has consumed the state and holds its marker while the provider answers; this copy finds the
+    // state gone and waits. Letting the provider go after a few of its polls keeps the wait on its way either way.
+    await asked
+    const overlappingCall = answer()
+    setTimeout(release, 600)
+    const [first, overlapping] = await Promise.all([firstCall, overlappingCall])
+    const repeated = await answer()
+    const exchanged = await post('/native-auth-token/exchange', {
+      ...Object.fromEntries(new URLSearchParams(new URL(repeated, 'https://praetorium.gg').hash.slice(1))),
+      verifier,
+    })
+    const cookie = exchanged.headers
+      .getSetCookie()
+      .find((value) => value.includes('session_token='))
+      ?.split(';')[0]
+    const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
+    expect({
+      overlapping,
+      repeated,
+      shell: shell?.user.email,
+      missing: events.filter((event) => event.event === 'oauth_callback_state_missing').map((event) => event.properties),
+    }).toEqual({
+      overlapping: first,
+      repeated: first,
+      shell: 'native-repeat@example.com',
+      missing: [{ answered: true }, { answered: true }],
+    })
   } finally {
     vi.unstubAllGlobals()
   }

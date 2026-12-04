@@ -4,15 +4,19 @@ import { type TextLocations, textTokensIn } from '../core/sourceText'
 import { textHomeOf } from './publishedTextFiles'
 import { printedRuleSummary, ruleSummaryFinder } from './referenceSummaries'
 import { unitsInBook } from '../shared/vsDataAbilities'
+import type { VsDataSummaries } from './vsDataSummaries'
 
 /** The pinned VS Data releases the current catalogue serves. */
 export const servedVsDataSummaries = () => app().vsDataSummaries()
 
-/** What VS Data says of the units of a catalogue's rules version, as datasheets and combatants read it. */
-export const servedVsDataUnits = async (catalogueId: string) => {
-  const units = (await servedVsDataSummaries())?.unitsIn(catalogueEditionId(catalogueId))
+/** What `summaries` say of the units of a catalogue's rules version, as datasheets and combatants read it. */
+export const vsDataUnitsOf = (summaries: VsDataSummaries | null, catalogueId: string) => {
+  const units = summaries?.unitsIn(catalogueEditionId(catalogueId))
   return units && unitsInBook(units, catalogueId)
 }
+
+/** `vsDataUnitsOf` the summaries the current catalogue serves. */
+export const servedVsDataUnits = async (catalogueId: string) => vsDataUnitsOf(await servedVsDataSummaries(), catalogueId)
 
 /**
  * `printedRuleSummary` for one answer, which reads where strings live now only when the answer names a file the snapshot

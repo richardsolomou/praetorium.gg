@@ -3,6 +3,7 @@ import path from 'node:path'
 import { hash } from 'node:crypto'
 import { catalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
 import { editionMfmVersions, readCatalogueComposition, validateEditionContinuity } from '../../src/server/catalogueComposition'
+import { recordsPrices } from '../../src/server/pricesRevisions'
 import {
   catalogueBaseUrl,
   fetchPinnedSnapshot,
@@ -62,7 +63,8 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
     let prior = previous ? path.join(previous.directory, 'catalogue') : null
     if (bootstrap && !previous && archive && privateStore) {
       try {
-        if ((await fetchLiveCatalogue(archive.target, directory, archive.authoring))?.authoring === archive.authoring) {
+        const published = await fetchLiveCatalogue(archive.target, directory, archive.authoring)
+        if (published?.authoring === archive.authoring && recordsPrices(directory)) {
           console.log(`Starting from the published ${archive.target} live catalogue`)
           prior = directory
         }
@@ -107,11 +109,13 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
     // so a replica starting from a published catalogue finds unchanged upstream sources unchanged.
     const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition }))
     const previousKey = previous && readLiveRevisionSources(previous.directory).key
-    if (previousKey === sourceKey) return null
+    // A catalogue composed before its prices revisions were recorded is composed again, whatever its sources.
+    const reusable = prior !== null && recordsPrices(prior)
+    if (previousKey === sourceKey && reusable) return null
     const id = liveRevisionId(previous?.id ?? null, sourceKey)
     const recorded: LiveRevisionSources = { key: sourceKey, ...(previousKey ? { from: previousKey } : {}) }
     fs.writeFileSync(path.join(staging, 'sources.json'), JSON.stringify(recorded))
-    if (bootstrap && prior) {
+    if (bootstrap && prior && reusable) {
       if (prior !== directory) fs.cpSync(prior, directory, { recursive: true })
     } else
       await materializeCatalogue(directory, next.sources, {

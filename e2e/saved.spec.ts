@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test'
 import { expect, test } from './test'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
@@ -174,28 +175,128 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a search from the top level finds a roster in its folder and keeps it there', async ({ page }) => {
+test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ page }) => {
   await signUp(page, 'Folders')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
 
   await page.goto('/rosters')
+  const strip = page.getByRole('navigation', { name: 'Folders' })
+  await expect(strip.getByRole('button', { name: 'New folder' })).toBeVisible()
   await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
   await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
-  const folder = page.getByRole('link', { name: /^GT/ })
-  await expect(folder).toContainText('1 roster')
+  const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
+  await expect(folder).toBeVisible()
+  const folderLabel = page.locator('[data-roster="Dynasty 2k"]').getByText('GT', { exact: true })
+  await expect(folderLabel).toBeVisible()
+  await expect(strip.getByRole('link', { name: 'All, 2 rosters', exact: true })).toHaveAttribute('aria-current', 'page')
+
+  await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
-  await expect(page.locator('main section').last().locator('.rubric .readout')).toHaveText('2')
+  // Clearing the filters keeps the player in Not in a folder, which is where they are rather than a filter.
+  await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
+  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Not in a folder' })).toBeVisible()
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
 
   await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
-  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
-  await expect(folder).toContainText('1 roster')
+  await expect(folder).toBeVisible()
   await folder.click()
+  await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
+  // Only the open folder is the current scope, though every chip's address shares its search.
+  await expect(strip.locator('[aria-current="page"]')).toHaveCount(1)
+  await expect(folder).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
+
+  // A roster dragged onto a folder's chip is filed in it.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await strip.getByRole('link', { name: /^All,/ }).click()
+  await page.locator('[data-roster="Another list"]').getByRole('link').first().dragTo(folder)
+  await expect(strip.getByRole('link', { name: 'Folder GT, 2 rosters', exact: true })).toBeVisible()
+  await expect(page.locator('[data-roster="Another list"]').getByText('GT', { exact: true })).toBeVisible()
+})
+
+test('folders nest, move through their menu, and stay once every roster is deleted', async ({ browser, page }) => {
+  const account = await signUp(page, 'Folder tree')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
+  // A folder saved with the id `unfiled`, as the assistant's folder tool may choose, before the library first reads folders.
+  const product = await productOperator()
+  await product.changeRosterFolders(
+    await userIdFor(account.email),
+    { kind: 'add', id: 'unfiled', name: 'Odd id', parentId: null },
+    Date.now(),
+  )
+
+  await page.goto('/rosters')
+  const strip = page.getByRole('navigation', { name: 'Folders' })
+  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
+  await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
+  await page.getByLabel('Folder name').fill('GT')
+  await page.getByRole('button', { name: 'Create and move' }).click()
+  const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
+  await expect(folder).toBeVisible()
+  await folder.click()
+  await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
+
+  // The folder with the id `unfiled` opens as itself, not as Not in a folder.
+  await strip.getByRole('link', { name: 'Folder Odd id, 0 rosters', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Odd id' })).toBeVisible()
+  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
+  await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  await folder.click()
+
+  // A roster in a folder inside GT still counts toward GT and names its own folder, and a search narrows the counts.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await page.getByRole('button', { name: 'Actions for GT', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New folder inside…' }).click()
+  await page.getByLabel('Folder name').fill('Round 1')
+  await page.getByRole('button', { name: 'Create folder' }).click()
+  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
+  await page.getByRole('dialog').getByRole('button', { name: 'Round 1' }).click()
+  const roundOne = strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })
+  await expect(roundOne).toBeVisible()
+  await expect(folder).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"]').getByText('Round 1', { exact: true })).toBeVisible()
+  await page.getByPlaceholder('Search your rosters…').fill('Another')
+  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+
+  // Move folder… takes a folder and its rosters out to the top level.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await roundOne.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move folder…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Top level' }).click()
+  const topLevel = strip.getByRole('list', { name: 'Top level' })
+  await expect(topLevel.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible()
+  // Another browser, with none of this one's queued saves, sees the move once the server holds it.
+  const { cookies } = await page.context().storageState()
+  const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
+  const other = await elsewhere.newPage()
+  const otherTop = other.getByRole('navigation', { name: 'Folders' }).getByRole('list', { name: 'Top level' })
+  await expect(async () => {
+    await other.goto('/rosters')
+    await expect(otherTop.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible({ timeout: 5_000 })
+  }).toPass()
+  await expect(otherTop.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+  await elsewhere.close()
+
+  // With every roster deleted, the folders stay in reach.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await strip.getByRole('link', { name: /^All,/ }).click()
+  for (const name of ['Dynasty 2k', 'Another list']) {
+    await chooseLibraryAction(page, name, 'Delete')
+    await page.getByRole('button', { name: 'Delete roster' }).click()
+    await expect(page.locator(`[data-roster="${name}"]`)).toHaveCount(0)
+  }
+  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
@@ -488,6 +589,33 @@ test('a roster saved on the root ID of a current book opens its builder from the
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Root book roster')
   await expect(page.getByText('Army book replaced')).toHaveCount(0)
+})
+
+test('a failed folder read is shown as an error, then Try again restores the library', async ({ page }) => {
+  // No idle prefetch, so the library page makes the only folder read and no saved copy covers its failure.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0
+  })
+  await signUp(page, 'Folder failure')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Kept list' })
+  await page.goto('/leaderboard')
+  // Built server functions are named by hash, so the folder read is picked out by its answer.
+  const failFolders = async (route: Route) => {
+    const response = await route.fetch()
+    const body = await response.text()
+    if (body.includes('folders') && body.includes('filed')) await route.abort('failed')
+    else await route.fulfill({ response, body })
+  }
+  await page.route('**/_serverFn/**', failFolders)
+
+  await page.getByRole('link', { name: 'Rosters', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Could not load rosters' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-roster="Kept list"]')).toHaveCount(0)
+
+  await page.unroute('**/_serverFn/**', failFolders)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('[data-roster="Kept list"]')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Could not load rosters' })).toHaveCount(0)
 })
 
 test('a failed roster library read is not shown as an empty library', async ({ page }) => {

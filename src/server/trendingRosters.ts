@@ -3,7 +3,6 @@ import type { z } from 'zod'
 import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
 import { matchesPlayedArmy } from '../core/playedArmies'
-import { copiedArmy } from '../core/rosterCopies'
 import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE, spendsItsPoints } from '../core/rosterDiscovery'
 import type { RosterPick } from '../core/roster'
 import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
@@ -68,7 +67,6 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !facetMatches(community.disposition, roster.disposition ? [roster.disposition] : []) ||
           !fieldsUnits(
             community.unit,
-            priceable.catalogueId,
             priceable.picks.map((pick) => pick.entryId),
           ) ||
           (community.q &&
@@ -82,7 +80,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         const problem = verdict.problem
         return spendsItsPoints(points, roster) &&
           matchesRosterAssessment(community, { points, problem }) &&
-          fieldsLoadout(community, priceable.catalogueId, fielded)
+          fieldsLoadout(community, fielded)
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }
@@ -97,8 +95,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !inDiscoveryScope(found.copied, playedFilter, indexed) ||
           !fieldsUnits(
             playedFilter.unit,
-            found.copied.catalogueId,
-            found.picks.map((pick) => pick.entryId),
+            found.copy.picks.map((pick) => pick.entryId),
           ) ||
           !matchesPlayedArmy(
             found,
@@ -111,7 +108,8 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         const { points, verdict, fielded } = (
           await cachedRosterAssessmentsFor([
             {
-              ...copiedArmy({ ...found, playedAt: found.fieldedAt ?? found.playedAt }),
+              ...found,
+              ...found.copy,
               id: `${found.battle}:${found.player.id}`,
               updatedAt: found.playedAt,
               optionalRules: [],
@@ -120,8 +118,8 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           ])
         )[0]!
         const problem = verdict.problem
-        const { copied: _copied, picks: _picks, fieldedAt: _fieldedAt, ...army } = found
-        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, found.copied.catalogueId, fielded)
+        const { copied: _copied, copy: _copy, ...army } = found
+        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, fielded)
           ? { source: 'played' as const, army: { ...army, points, problem } }
           : null
       }

@@ -1,23 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, EllipsisVertical, Folder, FolderInput, FolderOpen, FolderPlus, Inbox, Pencil, Trash2 } from 'lucide-react'
+import { EllipsisVertical, Folder, FolderInput, FolderPlus, Inbox, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useState, type DragEvent } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ContextMenuItem, DropdownMenuItem } from '../../components/Menu'
 import { Button } from '@/components/ui/button'
+import { buttonClass } from '../../components/buttonClass'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   applyRosterFolderChange,
   childFolders,
-  folderAndInside,
+  folderMoveTargets,
   folderPath,
   folderTree,
   NO_ROSTER_FOLDERS,
-  ROSTER_FOLDER_DEPTH_MAX,
   ROSTER_FOLDER_NAME_MAX_LENGTH,
   ROSTER_FOLDERS_MAX,
   type RosterFolder,
@@ -26,6 +25,7 @@ import {
 } from '../../../core/rosterFolders'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { changeRosterFolders } from '../../functions'
+import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterFoldersQuery } from '../../queries'
 import { countLabel } from '../../text'
 
@@ -54,6 +54,14 @@ export function useRosterFolders(signedIn: boolean) {
   return {
     folders,
     pending: signedIn && query.isPending,
+    /** The folders were read, from the server or a saved copy, so a scope can say which lists are filed. */
+    read: query.data !== undefined,
+    /**
+     * No folders were ever read, so no scope can say which rosters are filed where. A failed refresh keeps the last read,
+     * and offline with no saved folders the library still opens, every list under All as before folders.
+     */
+    failed: signedIn && query.isError && query.data === undefined && !(query.error instanceof OfflineRefusal),
+    retry: () => query.refetch(),
     full: folders.folders.length >= ROSTER_FOLDERS_MAX,
     error: save.error,
     folderOf: (rosterId: string) => folders.filed[rosterId] ?? null,
@@ -231,10 +239,7 @@ export function MoveFolderDialog({
   onClose: () => void
 }) {
   const all = folders.folders.folders
-  const inside = folder ? folderAndInside(all, folder.id) : new Set<string>()
-  // A folder whose own depth plus the moved folder's depth would pass the limit cannot take it.
-  const height = folder ? Math.max(...[...inside].map((id) => folderPath(all, id).length - folderPath(all, folder.id).length)) + 1 : 0
-  const tooDeep = (id: string) => folderPath(all, id).length + 1 + height > ROSTER_FOLDER_DEPTH_MAX
+  const canMove = folder ? folderMoveTargets(all, folder.id) : () => false
   return (
     <Dialog open={Boolean(folder)} onOpenChange={(next) => !next && onClose()}>
       <DialogContent fit>
@@ -245,8 +250,8 @@ export function MoveFolderDialog({
         <DialogBody className="grid gap-1">
           <FolderPicker
             folders={all}
-            topLabel="All rosters"
-            disabled={(id) => (id === null ? !folder?.parentId : inside.has(id) || id === folder?.parentId || tooDeep(id))}
+            topLabel="Top level"
+            disabled={(id) => !canMove(id)}
             onPick={(parentId) => {
               if (folder) folders.move(folder.id, parentId)
               onClose()
@@ -258,14 +263,13 @@ export function MoveFolderDialog({
   )
 }
 
-/** What a dragged card carries: a list with its variants, one variant on its own, or a folder. */
+/** What a dragged card carries: a list with its variants, or one variant on its own. */
 export const ROSTER_DRAG_TYPE = 'application/x-praetorium-roster'
 export const VARIANT_DRAG_TYPE = 'application/x-praetorium-variant'
-const FOLDER_DRAG_TYPE = 'application/x-praetorium-folder'
-const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE, folder: FOLDER_DRAG_TYPE } as const
+const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE } as const
 
 /** A dropped variant names the base it came from, so dropping it back on its own card does nothing. */
-export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'variant'; id: string; baseId: string }
+export type DroppedItem = { kind: 'roster'; id: string } | { kind: 'variant'; id: string; baseId: string }
 
 /** Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. */
 function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][]) {
@@ -296,8 +300,6 @@ function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedIte
     },
   }
 }
-
-const useFolderDrop = (onDrop: (item: DroppedItem) => void) => useDrop(onDrop, ['roster', 'variant', 'folder'])
 
 /**
  * While a variant is dragged, the whole page takes it except the card it came from: dropped anywhere outside that card,
@@ -346,10 +348,11 @@ export function useVariantDetach(onDetach: (variantId: string) => void) {
   return dragged?.baseId ?? null
 }
 
-type TileRoster = { id: string; baseRosterId?: string | null; limit: number; catalogueId: string }
-
-/** What can be done to a folder, from its tile or from inside it. */
+/** What can be done to a folder, from its chip or from the heading while it is open. */
 export type FolderActions = {
+  onNewInside: (folder: RosterFolder) => void
+  /** False when the folder is as deep as folders go, or the player has as many folders as they may keep. */
+  canNewInside: (folder: RosterFolder) => boolean
   onRename: (folder: RosterFolder) => void
   onMove: (folder: RosterFolder) => void
   onDelete: (folder: RosterFolder) => void
@@ -367,6 +370,9 @@ function FolderActionItems({
 }) {
   return (
     <>
+      <Item disabled={!actions.canNewInside(folder)} onClick={() => actions.onNewInside(folder)}>
+        <FolderPlus /> New folder inside…
+      </Item>
       <Item onClick={() => actions.onRename(folder)}>
         <Pencil /> Rename folder
       </Item>
@@ -380,136 +386,93 @@ function FolderActionItems({
   )
 }
 
-/** The folders inside `parentId` as tiles to open, each saying what is in it; a roster or folder dragged onto one goes in. */
-export function FolderTiles({
-  folders,
-  parentId,
-  rosters,
-  filedIn,
-  factionOf,
-  onDrop,
-  matchesOnly = false,
-  actions,
-}: {
-  folders: readonly RosterFolder[]
-  parentId: string | null
-  rosters: readonly TileRoster[]
-  filedIn: (roster: TileRoster) => string | null
-  factionOf: (catalogueId: string) => FactionPresentation | undefined
-  onDrop: (item: DroppedItem, folderId: string) => void
-  /** While a search or filter is on, `rosters` are its matches and a folder holding none of them hides. */
-  matchesOnly?: boolean
-  actions: FolderActions
-}) {
-  const tiles = childFolders(folders, parentId)
-    .map((folder) => {
-      const inside = folderAndInside(folders, folder.id)
-      return { folder, held: rosters.filter((roster) => inside.has(filedIn(roster) ?? '')) }
-    })
-    .filter(({ held }) => !matchesOnly || held.length)
-  if (!tiles.length) return null
+/** The open folder's menu, beside its name in the library's heading. */
+export function FolderMenu({ folder, actions }: { folder: RosterFolder; actions: FolderActions }) {
   return (
-    // Hairline rows in up to three columns, so a few folders take a line or two above the rosters instead of a shelf of empty cards.
-    <div className="grid sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
-      {tiles.map(({ folder, held }) => (
-        <FolderTile
-          key={folder.id}
-          folder={folder}
-          folders={childFolders(folders, folder.id).length}
-          rosters={held}
-          factionOf={factionOf}
-          onDrop={(item) => onDrop(item, folder.id)}
-          actions={actions}
-        />
-      ))}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" className="-my-2 self-center" aria-label={`Actions for ${folder.name}`} />}
+      >
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-max">
+        <FolderActionItems Item={DropdownMenuItem} folder={folder} actions={actions} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
-function FolderTile({
+/** Where the library is: every list, one folder with everything inside it, or the lists in no folder. */
+export type FolderScope = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder'; folder: RosterFolder }
+
+const CHIP = 'h-8 shrink-0 rounded-full px-3 font-normal text-dim hover:text-bone'
+/** The open folder is marked green, the mark of what is current; the folders above it are only raised. */
+const CHIP_OPEN = 'border-parchment bg-raised text-bone'
+const CHIP_ABOVE = 'bg-raised text-bone'
+const CHIP_DROP = 'outline-2 outline-offset-1 outline-parchment'
+
+function ChipCount({ count }: { count: number }) {
+  return (
+    <span aria-hidden className="readout text-xs font-semibold text-faint">
+      {count}
+    </span>
+  )
+}
+
+/**
+ * A chip that opens a scope; a folder's also takes dropped rosters and opens the folder's menu on right-click. A folder moves
+ * through its menu rather than by dragging its chip.
+ */
+function ScopeChip({
+  label,
+  count,
   folder,
-  folders,
-  rosters,
-  factionOf,
+  search,
+  state,
   onDrop,
   actions,
 }: {
-  folder: RosterFolder
-  /** How many folders are directly inside it. */
-  folders: number
-  /** Every roster inside it, however deep. */
-  rosters: readonly TileRoster[]
-  factionOf: (catalogueId: string) => FactionPresentation | undefined
-  onDrop: (item: DroppedItem) => void
+  label: string
+  count: number
+  folder?: RosterFolder
+  /** The address keys that open this scope. */
+  search: { folder?: string; unfiled?: true }
+  state: 'open' | 'above' | null
+  onDrop?: (item: DroppedItem) => void
   actions: FolderActions
 }) {
-  const drop = useFolderDrop((item) => item.id !== folder.id && onDrop(item))
-  const factions = [
-    ...new Map(rosters.flatMap((roster) => factionOf(roster.catalogueId) ?? []).map((faction) => [faction.slug, faction])).values(),
-  ]
-  const limits = rosters.map((roster) => roster.limit)
-  const span = limits.length
-    ? Math.min(...limits) === Math.max(...limits)
-      ? `${Math.min(...limits)}`
-      : `${Math.min(...limits)}–${Math.max(...limits)}`
-    : null
+  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant'] : [])
+  const chip = (
+    <Link
+      from="/rosters/"
+      to="/rosters"
+      // Opening a folder keeps the search and filters, which then reach into it.
+      search={(previous) => ({ ...previous, folder: undefined, unfiled: undefined, ...search })}
+      // Every chip's address shares the open one's search, so only an exact match is the current scope.
+      activeOptions={{ exact: true }}
+      aria-current={state === 'open' ? 'page' : undefined}
+      // A folder named like a scope, such as "All", still reads as a folder.
+      aria-label={`${folder ? 'Folder ' : ''}${label}, ${countLabel(count, 'roster')}`}
+      title={label}
+      data-folder={folder?.name}
+      {...drop.props}
+      draggable={false}
+      className={cn(
+        buttonClass({ variant: 'outline', size: 'sm' }),
+        CHIP,
+        state === 'open' ? CHIP_OPEN : state === 'above' ? CHIP_ABOVE : null,
+        drop.over && CHIP_DROP,
+      )}
+    >
+      {folder ? <Folder className="text-parchment" aria-hidden /> : null}
+      <span className="max-w-48 truncate">{label}</span>
+      <ChipCount count={count} />
+    </Link>
+  )
+  if (!folder) return chip
   return (
-    // The menu sits beside the link rather than inside it, since a link cannot hold a button.
     <ContextMenu>
-      <ContextMenuTrigger render={<div className="relative h-full border-t border-edge" />}>
-        <Link
-          from="/rosters/"
-          to="/rosters"
-          // Opening a folder keeps the search and filters, which then reach into it.
-          search={(previous) => ({ ...previous, folder: folder.id })}
-          {...drop.props}
-          onDragStart={(event) => {
-            event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
-            event.dataTransfer.effectAllowed = 'copyMove'
-          }}
-          data-folder={folder.name}
-          className={cn(
-            'flex h-full min-h-14 items-start gap-3 py-2.5 pr-10 pl-2 hover:bg-raised',
-            // A drop target says it will take the roster with a green outline, the mark of what is current.
-            drop.over && 'bg-raised inset-ring-1 inset-ring-parchment/70',
-          )}
-        >
-          <Folder className="mt-0.5 size-5 shrink-0 text-parchment" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 leading-tight font-bold break-words text-bone">{folder.name}</span>
-            {/* The armies sit under the name with the counts, so a long name has the row's whole width before it wraps. */}
-            <span className="mt-1 flex min-w-0 items-center gap-2 text-2xs text-faint">
-              <span className="truncate">
-                {[
-                  folders ? countLabel(folders, 'folder') : null,
-                  countLabel(new Set(rosters.map((roster) => roster.baseRosterId ?? roster.id)).size, 'roster'),
-                  span ? `${span} pts` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-              {factions.length ? (
-                <span className="flex shrink-0 items-center gap-1">
-                  {factions.slice(0, 3).map((faction) => (
-                    <FactionMark key={faction.slug} faction={faction} className="size-4" />
-                  ))}
-                  {factions.length > 3 ? <span>+{factions.length - 3}</span> : null}
-                </span>
-              ) : null}
-            </span>
-          </span>
-        </Link>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" className="absolute top-2 right-1" aria-label={`Actions for ${folder.name}`} />}
-          >
-            <EllipsisVertical />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-max">
-            <FolderActionItems Item={DropdownMenuItem} folder={folder} actions={actions} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ContextMenuTrigger>
+      <ContextMenuTrigger render={<div className="flex shrink-0" />}>{chip}</ContextMenuTrigger>
       <ContextMenuContent className="w-max">
         <FolderActionItems Item={ContextMenuItem} folder={folder} actions={actions} />
       </ContextMenuContent>
@@ -517,58 +480,96 @@ function FolderTile({
   )
 }
 
-/** One step of the path back up: a link that also takes a roster or folder dropped on it. */
-function Crumb({ folderId, label, onDrop }: { folderId: string | null; label: string; onDrop: (item: DroppedItem) => void }) {
-  const drop = useFolderDrop(onDrop)
+function NewFolderChip({ onClick }: { onClick: () => void }) {
   return (
-    <>
-      <Link
-        from="/rosters/"
-        to="/rosters"
-        search={(previous) => ({ ...previous, folder: folderId ?? undefined })}
-        {...drop.props}
-        className={cn(
-          'min-w-0 truncate rounded-md px-1 text-dim hover:text-bone',
-          drop.over && 'outline-2 outline-offset-2 outline-parchment',
-        )}
-      >
-        {label}
-      </Link>
-      <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
-    </>
+    <Button variant="outline" size="sm" className={cn(CHIP, 'border-dashed text-parchment hover:text-parchment')} onClick={onClick}>
+      <FolderPlus /> New folder
+    </Button>
   )
 }
 
-/** Where the player is: every folder from the top down to the open one, with its menu; dropping on a step moves into it. */
-export function FolderBreadcrumb({
-  folder,
+/**
+ * The library's folders as chips under its filters, there from the start so a player finds them before making one. The first
+ * row picks every list, a top-level folder, or the lists in no folder; each folder opened beneath adds a row of the folders
+ * inside it, so the path down and the folders beside it stay in sight. A row's "New folder" makes one at that row's level.
+ */
+export function FolderStrip({
   folders,
+  scope,
+  count,
   onDrop,
+  onNew,
+  canNew,
   actions,
 }: {
-  folder: RosterFolder
   folders: readonly RosterFolder[]
+  scope: FolderScope
+  /** How many lists a scope holds. */
+  count: (scope: FolderScope) => number
   onDrop: (item: DroppedItem, folderId: string | null) => void
+  /** Makes a folder at the top level, when null, or inside the folder given. */
+  onNew: (parentId: string | null) => void
+  canNew: (parentId: string | null) => boolean
   actions: FolderActions
 }) {
+  const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
+  const dropInto = (parentId: string | null) => (item: DroppedItem) => onDrop(item, parentId)
+  const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
+  const folderChip = (folder: RosterFolder) => (
+    <li key={folder.id} className="flex shrink-0">
+      <ScopeChip
+        label={folder.name}
+        count={count({ kind: 'folder', folder })}
+        folder={folder}
+        search={{ folder: folder.id }}
+        state={stateOf(folder)}
+        onDrop={dropInto(folder.id)}
+        actions={actions}
+      />
+    </li>
+  )
+  const newFolder = (parentId: string | null) =>
+    canNew(parentId) ? (
+      <li className="flex shrink-0">
+        <NewFolderChip onClick={() => onNew(parentId)} />
+      </li>
+    ) : null
+  // Each opened folder with folders inside it adds their row.
+  const deeper = path.map((above) => ({ parent: above, inside: childFolders(folders, above.id) })).filter(({ inside }) => inside.length)
+  const row = 'flex gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible'
   return (
-    <nav aria-label="Folder" className="flex min-w-0 items-center gap-1 pb-1 text-sm">
-      <Crumb folderId={null} label="All rosters" onDrop={(item) => onDrop(item, null)} />
-      {folderPath(folders, folder.id).map((above) => (
-        <Crumb key={above.id} folderId={above.id} label={above.name} onDrop={(item) => onDrop(item, above.id)} />
+    <nav aria-label="Folders" className="grid gap-1.5">
+      <ul aria-label="Top level" className={row}>
+        <li className="flex shrink-0">
+          <ScopeChip
+            label="All"
+            count={count({ kind: 'all' })}
+            search={{}}
+            state={scope.kind === 'all' ? 'open' : null}
+            actions={actions}
+          />
+        </li>
+        {childFolders(folders, null).map(folderChip)}
+        {folders.length || scope.kind === 'unfiled' ? (
+          <li className="flex shrink-0">
+            <ScopeChip
+              label="Not in a folder"
+              count={count({ kind: 'unfiled' })}
+              search={{ unfiled: true }}
+              state={scope.kind === 'unfiled' ? 'open' : null}
+              onDrop={dropInto(null)}
+              actions={actions}
+            />
+          </li>
+        ) : null}
+        {newFolder(null)}
+      </ul>
+      {deeper.map(({ parent, inside }) => (
+        <ul key={parent.id} aria-label={`Inside ${parent.name}`} className={cn(row, 'border-l-2 border-edge pl-2')}>
+          {inside.map(folderChip)}
+          {newFolder(parent.id)}
+        </ul>
       ))}
-      <span className="flex min-w-0 items-center gap-2 px-1 font-bold text-bone">
-        <FolderOpen className="size-4 shrink-0 text-dim" aria-hidden />
-        <span className="truncate">{folder.name}</span>
-      </span>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${folder.name}`} />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-max">
-          <FolderActionItems Item={DropdownMenuItem} folder={folder} actions={actions} />
-        </DropdownMenuContent>
-      </DropdownMenu>
     </nav>
   )
 }

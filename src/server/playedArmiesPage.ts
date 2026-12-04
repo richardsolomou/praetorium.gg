@@ -48,7 +48,6 @@ export async function playedArmiesPage(
       ? shown.filter((army) =>
           fieldsUnits(
             filter.unit,
-            army.copied.catalogueId,
             picked.get(army)!.picks.map((pick) => pick.entryId),
           ),
         )
@@ -61,12 +60,7 @@ export async function playedArmiesPage(
     )
     return fit.filter((army, index) => {
       const summary = summaries[index]
-      return (
-        summary !== null &&
-        summary !== undefined &&
-        matchesRosterAssessment(filter, summary) &&
-        fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
-      )
+      return summary !== null && summary !== undefined && matchesRosterAssessment(filter, summary) && fieldsLoadout(filter, summary.fielded)
     })
   })
   const summaries = await pickedSummariesFor(

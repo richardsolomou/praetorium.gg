@@ -282,7 +282,15 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async pushRosters(after: string, limit: number) {
-      return this.read('push_rosters', [after, limit], z.object({ rosters: z.array(rosterRow), next: z.string().nullable() }))
+      return this.read(
+        'push_rosters',
+        [after, limit],
+        z.object({
+          rosters: z.array(rosterRow),
+          marks: z.array(rosterPointsMark),
+          next: z.string().nullable(),
+        }),
+      )
     }
 
     /** The stored summaries of these lists, each only under its own owner. */

@@ -1,6 +1,5 @@
-import { byId, remember } from '../core/collections'
+import { byId } from '../core/collections'
 import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../core/discoverCounts'
-import { readLoadout } from '../core/fieldedUnits'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, rosterVersionKey, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies } from '../core/rosterDiscoveryScope'
@@ -29,8 +28,6 @@ let communityReadAt = 0
  * same version, so the exclusions stop trusting a read whose refreshes keep failing or run slow.
  */
 const freshCommunityRead = () => (communityRead && Date.now() - communityReadAt <= 2 * COMMUNITY_HOLD_MS ? communityRead : null)
-/** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
-const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
 
 const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
   faction?.displayName,
@@ -71,7 +68,7 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
         inRange: spendsItsPoints(points, summary),
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
-        units: readLoadout(built, summary.catalogueId),
+        units: built,
         limit: summary.limit,
         disposition: summary.disposition ?? null,
         points,
@@ -122,7 +119,7 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
         source: 'played',
         catalogueId: army.copied.catalogueId,
         detachmentIds: army.copied.detachmentIds,
-        units: readLoadout(built, army.copied.catalogueId),
+        units: built,
         limit: army.limit,
         disposition: army.disposition,
         points,
@@ -141,7 +138,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     source: 'tournament',
     catalogueId: list.catalogueId,
     detachmentIds: list.detachmentIds,
-    units: remember(tournamentLoadouts, list, () => readLoadout(list.fielded, list.catalogueId)),
+    units: list.fielded,
     limit: list.limit,
     disposition: list.disposition,
     points: list.points,

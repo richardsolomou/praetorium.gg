@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { detachmentIds } from './savedRoster'
-import { currentEntryId } from './retiredCatalogueIds'
 import { compareRosters, ROSTER_SORTS } from './rosterSort'
 import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from './listFilter'
 import { matchesSearch } from './text'
@@ -52,7 +51,7 @@ export const rosterDiscoveryCursorSchema = z.object({
 export type RosterDiscoveryCursor = z.infer<typeof rosterDiscoveryCursorSchema>
 
 const rosterFacets = {
-  /** Faction families (`currentCatalogueFamilyId`). */
+  /** Faction families (`editionFamilyId`). */
   faction: facetSchema,
   detachment: facetSchema,
   /** `RULES_VERSION_STATUSES`. */
@@ -90,15 +89,12 @@ export const ROSTER_POINTS_BANDS = [
 ] as const
 
 /**
- * Whether a list fields the units a filter asks for, read as current datasheets whatever rules version it was built under.
- * A filter asking for a loadout waits for the list's price, which `fieldsLoadout` reads.
+ * Whether a list fields the units a filter asks for, by the datasheet IDs it stores: saved lists and battle lists store
+ * current ones from ingress on, and winning lists are imported against the current catalogue. A filter asking for a
+ * loadout waits for the list's price, which `fieldsLoadout` reads.
  */
-export const fieldsUnits = (unit: Facet | undefined, catalogueId: string, entryIds: readonly string[]) =>
-  [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) ||
-  facetMatches(
-    unit,
-    entryIds.map((entryId) => currentEntryId(entryId, catalogueId)),
-  )
+export const fieldsUnits = (unit: Facet | undefined, entryIds: readonly string[]) =>
+  [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) || facetMatches(unit, entryIds)
 
 type RosterAssessmentFilter = { legality?: Facet; points?: Facet }
 

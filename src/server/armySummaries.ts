@@ -55,7 +55,7 @@ export async function armySummariesFor(
   const settled = lists.flatMap(({ whole }, index) => (whole ? [index] : []))
   const held = await heldRosterAssessments(settled.map((index) => lists[index]!.priceable))
   for (const [at, index] of settled.entries()) if (held[at]) summaries[index] = summaryOf(held[at])
-  const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable))
+  const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId)))
   const earlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
   const unread = settled.filter((index) => !summaries[index] && earlier(lists[index]!.listing.catalogueId))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
