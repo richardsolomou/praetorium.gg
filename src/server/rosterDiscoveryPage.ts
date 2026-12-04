@@ -54,14 +54,13 @@ export async function discoverRosterPage(
         inDiscoveryScope(summary, filter, indexed) &&
         fieldsUnits(
           filter.unit,
-          priceable.catalogueId,
           priceable.picks.map((pick) => pick.entryId),
         ),
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, verdict, fielded } = assessments[index]!
-      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, priceable.catalogueId, fielded))
+      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, fielded))
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.

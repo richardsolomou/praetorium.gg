@@ -45,10 +45,9 @@ export function tournamentDiscoveryPage(
       !facetMatches(filter.players, [tournamentEventSize(list.event.players)]) ||
       !fieldsUnits(
         filter.unit,
-        list.catalogueId,
         list.datasheets.map((unit) => unit.id),
       ) ||
-      !fieldsLoadout(filter, list.catalogueId, list.fielded)
+      !fieldsLoadout(filter, list.fielded)
     )
       continue
     if (filter.q && !matchesTournamentSearch(list, indexed.get(list.catalogueId), filter.q)) continue

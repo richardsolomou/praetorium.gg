@@ -68,7 +68,6 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !facetMatches(community.disposition, roster.disposition ? [roster.disposition] : []) ||
           !fieldsUnits(
             community.unit,
-            priceable.catalogueId,
             priceable.picks.map((pick) => pick.entryId),
           ) ||
           (community.q &&
@@ -80,7 +79,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           return null
         const { points, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
         const problem = verdict.problem
-        return matchesRosterAssessment(community, { points, problem }) && fieldsLoadout(community, priceable.catalogueId, fielded)
+        return matchesRosterAssessment(community, { points, problem }) && fieldsLoadout(community, fielded)
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }
@@ -95,7 +94,6 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !inDiscoveryScope(found.copied, playedFilter, indexed) ||
           !fieldsUnits(
             playedFilter.unit,
-            found.copied.catalogueId,
             found.picks.map((pick) => pick.entryId),
           ) ||
           !matchesPlayedArmy(
@@ -119,7 +117,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         )[0]!
         const problem = verdict.problem
         const { copied: _copied, picks: _picks, fieldedAt: _fieldedAt, ...army } = found
-        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, found.copied.catalogueId, fielded)
+        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, fielded)
           ? { source: 'played' as const, army: { ...army, points, problem } }
           : null
       }

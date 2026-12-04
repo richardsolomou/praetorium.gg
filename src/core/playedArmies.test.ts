@@ -163,3 +163,15 @@ describe('playedPriceable', () => {
     })
   })
 })
+
+describe('playedArmies on a retired book', () => {
+  // A Marine codex book ID retired-ids.json replaces, and its replacement; battle logs keep the ID they were fielded with.
+  const retired = { ...built, catalogueId: '4eef-e313-1eea-94a6', detachmentIds: [] }
+  const current = '2261-79a5-19d9-1668'
+  const fielded = { ...seat('sam', retired), copied: copiedArmy({ ...retired, picks: [], playedAt: 900 }) }
+
+  it('files the army and its opponents’ Against facet under its current faction, as its digest’s copy reads it', () => {
+    const [kieran, sam] = battle('finished', [seat('kieran'), fielded])
+    expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
+  })
+})

@@ -1,7 +1,7 @@
 import { builtDetachments, type Roster } from './battle'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { editionFamilyId } from './catalogueEdition'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
 import type { RosterPick } from './roster'
@@ -78,9 +78,7 @@ export function playedArmies(
         copied: seat.copied,
         against: [
           ...new Set(
-            digest.seats.flatMap((other) =>
-              other.side !== seat.side && other.copied ? [currentCatalogueFamilyId(other.copied.catalogueId)] : [],
-            ),
+            digest.seats.flatMap((other) => (other.side !== seat.side && other.copied ? [editionFamilyId(other.copied.catalogueId)] : [])),
           ),
         ],
         unitCount: seat.unitCount,
