@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { CatalogueChangesPage } from '../client/features/changes/CatalogueChangesPage'
-import { pageHead } from '../client/linkPreview'
+import { dataUpdatesPreview, referencePageHead } from '../client/linkPreview'
 import { catalogueChangeLogQuery, factionQuery, historySearch } from '../client/queries'
 
 export const Route = createFileRoute('/data-updates/$catalogueId')({
@@ -14,9 +14,7 @@ export const Route = createFileRoute('/data-updates/$catalogueId')({
   },
   head: ({ loaderData, match }) =>
     loaderData
-      ? pageHead(match.context.origin, {
-          title: `${loaderData.name} points and datasheet changes`,
-          description: `Every ${loaderData.name} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
+      ? referencePageHead(match.context.origin, dataUpdatesPreview(loaderData.name), `/data-updates/${loaderData.slug}`, {
           path: match.search.before ? undefined : `/data-updates/${loaderData.slug}`,
         })
       : {},

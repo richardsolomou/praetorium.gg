@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RuleSectionPage } from '../client/features/reference/rules/RuleSectionPage'
 import { ruleIndexQuery, ruleSectionQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { referencePageHead, ruleSectionPreview } from '../client/linkPreview'
 
 export const Route = createFileRoute('/rules/$documentId/$sectionId')({
   loader: async ({ context, params }) => {
@@ -16,9 +16,7 @@ export const Route = createFileRoute('/rules/$documentId/$sectionId')({
     if (!loaderData) return {}
     const { document, section } = loaderData.section
     const path = `/rules/${document.slug}/${section.slug}`
-    return pageHead(match.context.origin, {
-      title: `${section.title} — ${document.title}`,
-      description: `${section.title} from ${document.title}, with printed rule numbers and clarifications.`,
+    return referencePageHead(match.context.origin, ruleSectionPreview(document.title, section.title), path, {
       path,
       article: true,
       markdown: `/api/reference/v1/rules/${document.slug}/${section.slug}`,

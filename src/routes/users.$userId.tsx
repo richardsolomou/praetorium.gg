@@ -29,7 +29,7 @@ export const Route = createFileRoute('/users/$userId')({
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
     // The same record the page header summarises, narrowed exactly as far as the link is.
-    return { preview: profile ? playerPreview(profile.name, record?.record, rankings) : null }
+    return { preview: profile ? playerPreview(profile, record?.record, rankings) : null }
   },
   head: ({ loaderData, match, params }) => {
     const preview = loaderData?.preview

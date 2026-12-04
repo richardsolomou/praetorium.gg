@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { notFound, redirect } from '@tanstack/react-router'
 import { currentRulesFor } from '../../../../core/currentRules'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
-import { datasheetPreview, detachmentPreview, pageHead, previewImage } from '../../../linkPreview'
+import { datasheetPreview, detachmentPreview, factionPreview, pageHead, previewImage, referencePageHead } from '../../../linkPreview'
 import {
   datasheetSlugQuery,
   detachmentDetailQuery,
@@ -40,11 +40,8 @@ export async function loadFactionPage(queryClient: QueryClient, catalogueId: str
 export function factionPageHead(loaderData: Awaited<ReturnType<typeof loadFactionPage>> | undefined, origin: string) {
   if (!loaderData) return {}
   const { faction, canonical } = loaderData
-  return pageHead(origin, {
-    title: faction.displayName,
-    description: `${faction.displayName} army rules, detachments, datasheets, loadouts and points.`,
-    path: factionReferenceHref(canonical),
-  })
+  const path = factionReferenceHref(canonical)
+  return referencePageHead(origin, factionPreview(faction.displayName), path, { path })
 }
 
 export async function loadFactionDatasheets(queryClient: QueryClient, catalogueId: string, rules?: string) {

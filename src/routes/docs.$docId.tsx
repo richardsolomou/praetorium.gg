@@ -1,7 +1,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { PRODUCT_DOCS, type ProductDoc } from '../contracts/productDocs'
 import { DocPage } from '../client/features/docs/DocsPage'
-import { pageHead } from '../client/linkPreview'
+import { docPreview, referencePageHead } from '../client/linkPreview'
 
 /** Every slug that left `PRODUCT_DOCS`, mapped to the page that covers it now, so links shared before still land. */
 export const MOVED: Record<string, ProductDoc['slug']> = {
@@ -23,9 +23,7 @@ export const Route = createFileRoute('/docs/$docId')({
   head: ({ loaderData, match }) => {
     if (!loaderData) return {}
     const path = `/docs/${loaderData.slug}`
-    return pageHead(match.context.origin, {
-      title: loaderData.title,
-      description: loaderData.description,
+    return referencePageHead(match.context.origin, docPreview(loaderData), path, {
       path,
       article: true,
       breadcrumbs: [

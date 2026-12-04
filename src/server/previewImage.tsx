@@ -17,15 +17,11 @@ const RENDERS_WAITING = 16
 
 const COLOR = {
   void: '#0f1113',
-  panel: '#141a1e',
   edge: '#28323a',
-  runner: '#3a4650',
   bone: '#e7ece9',
   dim: '#a6b0ae',
   faint: '#86918f',
-  parchment: '#9bd0a9',
   sides: ['#f57a7a', '#5fc8ea'],
-  sideInks: ['#2b0505', '#021c27'],
 } as const
 
 /**
@@ -132,12 +128,67 @@ export async function previewResponse(load: () => Promise<{ card: PreviewCard; m
 
 const LOGO = `data:image/svg+xml;base64,${Buffer.from(logo).toString('base64')}`
 
+const svgUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+
+/** One inch of table at the card's scale: the battle mat's square. */
+const INCH = 45
+
+/** A battle mat's grid, strongest at the right edge and gone before the middle, so it never sits under the text. */
+const GRID = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${PREVIEW_SIZE.width}" height="${PREVIEW_SIZE.height}">
+  <defs>
+    <pattern id="square" width="${INCH}" height="${INCH}" patternUnits="userSpaceOnUse" x="15">
+      <path d="M${INCH} 0H0V${INCH}" fill="none" stroke="${COLOR.bone}"/>
+    </pattern>
+    <linearGradient id="fade"><stop offset="0.35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <mask id="edge"><rect width="100%" height="100%" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#square)" opacity="0.07" mask="url(#edge)"/>
+</svg>`)
+
+/** The logo's arena ring in outline, drawn large behind a card as a watermark. */
+const RING = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="${COLOR.bone}">
+  <path stroke-width="2.2" stroke-linecap="round" d="M19.76 11.94a23.5 23.5 0 0 1 24.48 0m7.82 7.82a23.5 23.5 0 0 1 0 24.48m-7.82 7.82a23.5 23.5 0 0 1-24.48 0m-7.82-7.82a23.5 23.5 0 0 1 0-24.48"/>
+  <path stroke-width="1.6" d="M16.5 25.5h9v-9m22 9h-9v-9m9 22h-9v9m-22-9h9v9"/>
+  <circle cx="32" cy="32" r="4.6" stroke-width="1.4"/>
+</svg>`)
+
 const clip: CSSProperties = { display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }
 
-const KIND_LABEL = { battle: null, roster: 'Army list', player: 'Player', site: null } as const
+/** A colour faded towards nothing, for glows. */
+const faded = (colour: string, percent: number) => `color-mix(in srgb, ${colour} ${percent}%, transparent)`
+const glow = (colour: string, percent: number, at: string, reach: string) =>
+  `radial-gradient(circle at ${at}, ${faded(colour, percent)} 0%, transparent ${reach})`
+
+type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
+
+/** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
+const sideColour = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
+
+/** The two colours a card's top rule and glows are drawn in: the sides' for a battle, the player's own, else the logo's red and blue. */
+function accents(card: PreviewCard): [string, string] {
+  if (card.kind === 'battle') return [sideColour(card.sides[0], 0), sideColour(card.sides[1], 1)]
+  if (card.kind === 'player') return [card.colour, card.colour]
+  return [COLOR.sides[0], COLOR.sides[1]]
+}
+
+function backdrop(card: PreviewCard, [first, second]: [string, string]) {
+  if (card.kind === 'battle') return `${glow(first, 22, '0% 50%', '55%')}, ${glow(second, 22, '100% 50%', '55%')}`
+  if (card.kind === 'player') return glow(first, 16, '100% 50%', '60%')
+  return `${glow(second, 10, '100% 100%', '55%')}, ${glow(first, 10, '100% 0%', '45%')}`
+}
+
+const KIND_LABEL = { roster: 'Army list', player: 'Player', site: null } as const
+
+function label(card: PreviewCard) {
+  if (card.kind === 'battle') return card.stage
+  if (card.kind === 'reference') return `${card.label} · ${card.faction}`
+  if (card.kind === 'page') return card.section
+  return KIND_LABEL[card.kind]
+}
 
 function Frame({ card }: { card: PreviewCard }) {
-  const label = card.kind === 'battle' ? card.stage : card.kind === 'reference' ? card.label : KIND_LABEL[card.kind]
+  const tag = label(card)
+  const colours = accents(card)
   return (
     <div
       style={{
@@ -145,48 +196,46 @@ function Frame({ card }: { card: PreviewCard }) {
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        padding: '52px 64px',
+        padding: '56px 72px 52px',
         backgroundColor: COLOR.void,
+        backgroundImage: backdrop(card, colours),
         position: 'relative',
         color: COLOR.bone,
         fontFamily: `${FAMILY}, ${EXTENDED}`,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          <img src={LOGO} width={56} height={56} alt="" />
-          <span style={{ ...heading, fontSize: 30, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
-        </div>
-        {label ? (
+      <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
+      {/* The site card already shows the logo whole, and a battle's middle is its score. */}
+      {card.kind === 'battle' || card.kind === 'site' ? null : (
+        <img src={RING} width={640} height={640} alt="" style={{ position: 'absolute', right: -170, top: -5, opacity: 0.045 }} />
+      )}
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: PREVIEW_SIZE.width, height: 8 }}>
+        <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[0] }} />
+        <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[1] }} />
+      </div>
+      <div style={{ display: 'flex', height: 44 }}>
+        {tag ? (
           <span
             style={{
-              fontSize: 24,
+              ...clip,
+              maxWidth: 1056,
+              fontSize: 28,
               fontWeight: 700,
-              letterSpacing: 3,
+              letterSpacing: 4,
               textTransform: 'uppercase',
-              color: COLOR.parchment,
-              border: `2px solid ${COLOR.runner}`,
-              borderRadius: 12,
-              padding: '6px 16px',
+              color: COLOR.dim,
             }}
           >
-            {label}
+            {tag}
           </span>
         ) : null}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, justifyContent: 'center' }}>
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            padding: '44px 52px',
-            backgroundColor: COLOR.panel,
-            border: `2px solid ${COLOR.edge}`,
-            borderRadius: 32,
-          }}
-        >
-          <Body card={card} />
-        </div>
+        <Body card={card} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <img src={LOGO} width={48} height={48} alt="" />
+        <span style={{ ...heading, fontSize: 28, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
       </div>
     </div>
   )
@@ -194,67 +243,67 @@ function Frame({ card }: { card: PreviewCard }) {
 
 function Body({ card }: { card: PreviewCard }) {
   if (card.kind === 'battle') return <Battle card={card} />
-  if (card.kind === 'roster') return <Headline title={card.name} lead={card.faction} detail={card.detachments} figure={card.points} />
-  if (card.kind === 'player') return <Headline title={card.name} lead={card.record} detail={card.rank} figure={null} />
-  if (card.kind === 'reference') return <Headline title={card.name} lead={card.faction} detail={null} figure={card.points} />
+  if (card.kind === 'roster')
+    return <Headline title={card.name} lead={card.faction} detail={card.detachments} figure={card.points} spent={card.spent} />
+  if (card.kind === 'player') return <Headline title={card.name} colour={card.colour} lead={card.record} detail={card.rank} />
+  if (card.kind === 'reference') return <Headline title={card.name} figure={card.points} />
+  if (card.kind === 'page') return <Headline title={card.title} detail={card.description} wrap />
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 56 }}>
-      <img src={LOGO} width={168} height={168} alt="" />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, width: 760 }}>
-        <span style={{ ...heading, display: 'block', lineClamp: 3, fontSize: 64, lineHeight: 1.05 }}>{card.title}</span>
-        <span style={{ display: 'block', lineClamp: 3, fontSize: 36, fontWeight: 500, color: COLOR.dim }}>{card.description}</span>
+      <img src={LOGO} width={200} height={200} alt="" />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, width: 780 }}>
+        <span style={{ ...heading, display: 'block', lineClamp: 3, fontSize: 68, lineHeight: 1.02 }}>{card.title}</span>
+        <span style={{ display: 'block', lineClamp: 3, fontSize: 34, fontWeight: 500, color: COLOR.dim }}>{card.description}</span>
       </div>
     </div>
   )
 }
 
-function Headline({ title, lead, detail, figure }: { title: string; lead: string | null; detail: string | null; figure: string | null }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 84, lineHeight: 1.05 }}>{title}</span>
-      {lead ? <span style={{ ...clip, fontSize: 38, fontWeight: 500 }}>{lead}</span> : null}
-      {detail ? <span style={{ ...clip, fontSize: 38, fontWeight: 500, color: COLOR.dim }}>{detail}</span> : null}
-      {figure ? <span style={{ ...heading, fontSize: 56, color: COLOR.parchment, marginTop: 10 }}>{figure}</span> : null}
-    </div>
-  )
-}
+const METER_WIDTH = 360
 
-type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
-
-function Battle({ card }: { card: BattleCard }) {
-  const [left, right] = card.sides
-  const scored = card.sides.every((side) => side.score !== null)
+function Headline({
+  title,
+  colour = COLOR.bone,
+  lead = null,
+  detail = null,
+  figure = null,
+  spent = null,
+  wrap = false,
+}: {
+  title: string
+  colour?: string
+  lead?: string | null
+  /** Wrapped to two lines when `wrap`, else cut to one. */
+  detail?: string | null
+  figure?: string | null
+  spent?: { points: number; limit: number } | null
+  wrap?: boolean
+}) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Side side={left} index={0} />
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', width: 236 }}>
-          {scored ? (
-            <>
-              <span style={{ ...heading, fontSize: 88, lineHeight: 1, color: COLOR.sides[0] }}>{left?.score ?? 0}</span>
-              <span style={{ fontSize: 60, fontWeight: 700, lineHeight: 1, color: COLOR.faint, padding: '0 10px' }}>–</span>
-              <span style={{ ...heading, fontSize: 88, lineHeight: 1, color: COLOR.sides[1] }}>{right?.score ?? 0}</span>
-            </>
-          ) : (
-            <span style={{ fontSize: 60, fontWeight: 700, lineHeight: 1, color: COLOR.faint }}>vs</span>
-          )}
-        </div>
-        <Side side={right} index={1} />
-      </div>
-      {card.status || card.footer ? (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 8,
-            borderTop: `2px solid ${COLOR.edge}`,
-            paddingTop: 26,
-          }}
-        >
-          {card.status ? <span style={{ ...clip, maxWidth: 1060, fontSize: 38, fontWeight: 500 }}>{card.status}</span> : null}
-          {card.footer ? (
-            <span style={{ ...clip, maxWidth: 1060, fontSize: 28, fontWeight: 500, color: COLOR.faint }}>{card.footer}</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: 1000 }}>
+      <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 84, lineHeight: 1, letterSpacing: -1, color: colour }}>
+        {title}
+      </span>
+      {lead ? <span style={{ ...clip, fontSize: 38, fontWeight: 500, marginTop: 6 }}>{lead}</span> : null}
+      {detail ? (
+        <span style={{ ...(wrap ? { display: 'block', lineClamp: 2 } : clip), fontSize: 34, fontWeight: 500, color: COLOR.dim }}>
+          {detail}
+        </span>
+      ) : null}
+      {figure ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24, marginTop: 10 }}>
+          <span style={{ ...heading, fontSize: 48 }}>{figure}</span>
+          {spent && spent.limit > 0 ? (
+            <div style={{ display: 'flex', width: METER_WIDTH, height: 10, borderRadius: 5, backgroundColor: COLOR.edge }}>
+              <div
+                style={{
+                  display: 'flex',
+                  width: Math.round((METER_WIDTH * Math.min(spent.points, spent.limit)) / spent.limit),
+                  borderRadius: 5,
+                  backgroundColor: COLOR.bone,
+                }}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -262,54 +311,75 @@ function Battle({ card }: { card: BattleCard }) {
   )
 }
 
+function Battle({ card }: { card: BattleCard }) {
+  const [left, right] = card.sides
+  const scored = card.sides.every((side) => side.score !== null)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <Side side={left} index={0} />
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: 360, height: 150 }}>
+          {scored ? (
+            <>
+              <span style={{ ...heading, fontSize: 140, lineHeight: 1, color: sideColour(left, 0) }}>{left?.score ?? 0}</span>
+              <span style={{ fontSize: 70, fontWeight: 700, lineHeight: 1, color: COLOR.faint, padding: '0 14px' }}>–</span>
+              <span style={{ ...heading, fontSize: 140, lineHeight: 1, color: sideColour(right, 1) }}>{right?.score ?? 0}</span>
+            </>
+          ) : (
+            <span style={{ ...heading, fontSize: 90, lineHeight: 1, color: COLOR.faint }}>vs</span>
+          )}
+        </div>
+        <Side side={right} index={1} />
+      </div>
+      {card.status || card.footer ? (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          {card.status ? <span style={{ ...clip, maxWidth: 1056, fontSize: 38, fontWeight: 500 }}>{card.status}</span> : null}
+          {card.footer ? (
+            <span style={{ ...clip, maxWidth: 1056, fontSize: 28, fontWeight: 500, color: COLOR.faint }}>{card.footer}</span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const SIDE_WIDTH = 330
+
 function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; index: 0 | 1 }) {
   const armies = side?.armies ?? []
   const pair = armies.length > 1
-  const align = index === 0 ? 'left' : 'right'
+  const align = index === 0 ? 'flex-start' : 'flex-end'
   return (
     <div
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: pair ? 18 : 8,
-        width: 380,
-        boxSizing: 'border-box',
-        alignItems: index === 0 ? 'flex-start' : 'flex-end',
+        gap: pair ? 16 : 6,
+        width: SIDE_WIDTH,
+        alignItems: align,
+        borderTop: `4px solid ${sideColour(side, index)}`,
+        paddingTop: 18,
       }}
     >
-      <span
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: 40,
-          minWidth: 56,
-          padding: '0 14px',
-          borderRadius: 20,
-          backgroundColor: COLOR.sides[index],
-          color: COLOR.sideInks[index],
-          ...heading,
-          fontSize: 24,
-        }}
-      >
-        {index === 0 ? 'A' : 'B'}
-      </span>
       {armies.map((army) => (
-        <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: index === 0 ? 'flex-start' : 'flex-end' }}>
+        <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
           {/* A pair shares the height one player has, so each of them keeps to a line. */}
           <span
             style={{
-              ...(pair ? clip : { display: 'block', lineClamp: 2, textAlign: align }),
-              maxWidth: 380,
-              fontSize: pair ? 40 : 52,
-              fontWeight: 700,
+              ...(pair ? clip : { display: 'block', lineClamp: 2, textAlign: index === 0 ? 'left' : 'right' }),
+              maxWidth: SIDE_WIDTH,
+              ...heading,
+              fontSize: pair ? 40 : 54,
               lineHeight: 1.05,
+              color: army.colour ?? COLOR.sides[index],
             }}
           >
             {army.player}
           </span>
           {army.faction ? (
-            <span style={{ ...clip, maxWidth: 380, fontSize: pair ? 28 : 34, fontWeight: 500, color: COLOR.dim }}>{army.faction}</span>
+            <span style={{ ...clip, maxWidth: SIDE_WIDTH, fontSize: pair ? 28 : 34, fontWeight: 500, color: COLOR.dim }}>
+              {army.faction}
+            </span>
           ) : null}
         </div>
       ))}

@@ -3,6 +3,7 @@ import { PREVIEW_SIZE, type PreviewCard, SITE } from '../contracts/linkPreview'
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
+import { playerColour, sideColour } from '../core/playerColours'
 import { clipped } from '../core/text'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
 import { recordSummary } from './features/profile/recordSummary'
@@ -71,6 +72,20 @@ export function pageMeta(origin: string, page: Page) {
 
 /** A page's preview image, drawn by the preview route at the same address. */
 export const previewImage = (path: string, alt: string) => ({ path: `/api/previews${path}`, alt })
+
+/** A reference page's head, with the card the pages preview route draws for the page at `address`. */
+export const referencePageHead = (
+  origin: string,
+  preview: LinkPreview,
+  address: string,
+  page: Omit<Page, 'title' | 'description' | 'image'> = {},
+) =>
+  pageHead(origin, {
+    ...page,
+    title: preview.title,
+    description: preview.description,
+    image: previewImage(`/pages${address}`, preview.title),
+  })
 
 /** The address search engines should file a page under, absolute because some crawlers resolve nothing else. */
 export const canonicalLink = (origin: string, path: string) => ({ rel: 'canonical', href: `${origin}${path}` })
@@ -158,7 +173,14 @@ export function rosterPreview(
   return {
     title: name,
     description: [factionName, detachments, points].filter(Boolean).join(' · '),
-    card: { kind: 'roster', name, faction: factionName, detachments, points },
+    card: {
+      kind: 'roster',
+      name,
+      faction: factionName,
+      detachments,
+      points,
+      spent: price ? { points: price.points, limit: roster.limit } : null,
+    },
   }
 }
 
@@ -190,13 +212,65 @@ export const rosterExposure = (visibility: RosterVisibility) => ({ image: visibi
  * the leaderboard's stored ratings, the two things the profile page itself shows, so a
  * player who keeps their battles to themselves previews as a name alone.
  */
-export function playerPreview(name: string, record: ServiceRecord | null | undefined, rankings: Rankings | null | undefined): LinkPreview {
-  const title = clip(name)
+export function playerPreview(
+  player: { id: string; name: string; colour?: string | null },
+  record: ServiceRecord | null | undefined,
+  rankings: Rankings | null | undefined,
+): LinkPreview {
+  const title = clip(player.name)
   const summary = record?.battles ? recordSummary(record) : null
   const rank = rankings?.overall ? `Place ${rankings.overall.place} of ${rankings.overall.of} on the leaderboard` : null
   return {
     title,
     description: [summary, rank ? `${rank}.` : null].filter(Boolean).join(' ') || 'A Warhammer 40,000 player on Praetorium.',
-    card: { kind: 'player', name: title, record: summary, rank },
+    card: { kind: 'player', name: title, record: summary, rank, colour: sideColour(playerColour(player)).text },
   }
 }
+
+/** A reference page in the words its own head uses: `name` is what the card shows large, under `section`. */
+const referencePage = (section: string, name: string, title: string, description: string): LinkPreview => ({
+  title,
+  description,
+  card: { kind: 'page', section: clip(section), title: clip(name), description },
+})
+
+export const ruleDocumentPreview = (document: string) =>
+  referencePage('Rules', document, document, `Contents and numbered rules from ${document}.`)
+
+export const ruleSectionPreview = (document: string, section: string) =>
+  referencePage(document, section, `${section} — ${document}`, `${section} from ${document}, with printed rule numbers and clarifications.`)
+
+export const missionPackPreview = (pack: string) =>
+  referencePage('Missions', pack, `${pack} missions`, `${pack} Force Disposition matchups, primary missions, and scoring.`)
+
+export const secondaryMissionPreview = (pack: string, card: string) =>
+  referencePage(`${pack} · Secondary mission`, card, `${card} — ${pack}`, `${card} secondary mission scoring, timing, and actions.`)
+
+export const matchupPreview = (matchup: { pack: string; you: string; opponent: string; yours: string; theirs: string }) =>
+  referencePage(
+    `${matchup.pack} · Matchup`,
+    `${matchup.you} vs ${matchup.opponent}`,
+    `${matchup.you} vs ${matchup.opponent} — ${matchup.pack}`,
+    `${matchup.you} plays ${matchup.yours}; ${matchup.opponent} plays ${matchup.theirs}, with source scoring and actions.`,
+  )
+
+export const dispositionPreview = (name: string) =>
+  referencePage(
+    'Force disposition',
+    name,
+    `${name} force disposition`,
+    `${name} primary missions by opposing force disposition, and the detachments that offer it.`,
+  )
+
+export const docPreview = (doc: { title: string; description: string }) => referencePage('Docs', doc.title, doc.title, doc.description)
+
+export const factionPreview = (faction: string) =>
+  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`)
+
+export const dataUpdatesPreview = (faction: string) =>
+  referencePage(
+    'Data updates',
+    faction,
+    `${faction} points and datasheet changes`,
+    `Every ${faction} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
+  )
