@@ -239,7 +239,7 @@ it('keeps cached server library points offline before the roster document has fi
 
 it.each([
   ['no downloaded rules', undefined, 'cat'],
-  ["rules for another list's catalogue", 'downloaded', 'other'],
+  ['rules only for another rules version', 'downloaded', 'archived~cat'],
 ])('keeps a shown army picker row offline when the device has %s to reprice its queued edit', async (_case, rules, catalogueId) => {
   vi.stubGlobal('navigator', { onLine: false })
   if (!rules) mocks.reference.mockReturnValue(undefined)
