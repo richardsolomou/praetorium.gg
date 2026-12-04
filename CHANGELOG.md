@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.29 (2026-12-04)
+
+### Patch Changes
+
+- bc4b3eb: [rosters] Allied units are named by their faction and come in the order the app lists your faction's allies. The picker no longer offers allies the app doesn't allow, such as Legends daemons in a Titanicus Traitoris list, and a list holding one says so on its card. Adepta Sororitas and Astra Militarum lists can now take the Agents of the Imperium Ministorum Priest, and Adepta Sororitas lists its Sanctifiers.
+- 2637572: [rosters] A unit's chosen wargear now reaches the combat simulator, grades and weapon counts even when one of its choices can't be matched, instead of falling back to its default loadout.
+
 ## 0.291.28 (2026-12-04)
 
 ### Patch Changes
