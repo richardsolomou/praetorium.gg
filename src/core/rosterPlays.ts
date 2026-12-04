@@ -1,4 +1,5 @@
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { editionFamilyId } from './catalogueEdition'
+import { fieldedFamilyId } from './rosterCopies'
 import { battleOutcome, type BattleOutcome, type StandingBattle } from './standings'
 
 /** How often a saved list has been played to the end and how those battles went for its owner. */
@@ -32,10 +33,10 @@ export function rosterPlayHistory(
 ): RosterPlayHistory[] {
   const plays = new Map<string, RosterPlays>()
   const named = new Map<string, string | null>()
-  const nameKey = (catalogueId: string, name: string) => JSON.stringify([currentCatalogueFamilyId(catalogueId), name])
+  const nameKey = (family: string, name: string) => JSON.stringify([family, name])
   for (const roster of rosters) {
     if (!roster.name) continue
-    const key = nameKey(roster.catalogueId, roster.name)
+    const key = nameKey(editionFamilyId(roster.catalogueId), roster.name)
     named.set(key, named.has(key) ? null : roster.id)
   }
   for (const battle of battles) {
@@ -46,7 +47,7 @@ export function rosterPlayHistory(
     const rosterId =
       battle.rosterIds?.[seat] ??
       sealedFrom.get(battle.eventToken ?? battle.sealedEventToken ?? '') ??
-      (catalogueId && name ? named.get(nameKey(catalogueId, name)) : null)
+      (catalogueId && name ? named.get(nameKey(fieldedFamilyId(catalogueId), name)) : null)
     if (!rosterId) continue
     const outcome = battleOutcome(battle, battle.sides[seat]!)
     const counted = plays.get(rosterId) ?? { played: 0, won: 0, lost: 0, drawn: 0, lastPlayedAt: 0 }
