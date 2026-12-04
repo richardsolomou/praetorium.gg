@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.32 (2026-12-04)
+
+### Patch Changes
+
+- f598a8a: [app] When Google or another provider can't sign you in because your email already has an account, the message now shows how to set a password with Forgot password?, so you can get back into your account.
+- f598a8a: [app] Signing in with Apple, Google, Discord or GitHub now says when your connection dropped instead of doing nothing.
+
 ## 0.291.31 (2026-12-04)
 
 ### Patch Changes
