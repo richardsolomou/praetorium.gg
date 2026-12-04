@@ -18,9 +18,9 @@ describe('an invulnerable save a model is granted', () => {
   const armour = { name: 'Sv', value: '3+' }
   const printing = (save: string) => [armour, { name: 'InSv', value: save }]
   const ward = (value: string) => ({ value, source: 'Ward shield', originIds: [], models: ['Walker'] })
-  // The datasheet passes every Unit line, with the VS Data line it takes where it is a VS pick's.
-  const catalogueLine = { id: 'walker-line', vs: null }
-  const vsLine = (saved = true) => ({ id: 'walker-line', vs: { models: null, saved } })
+  // The datasheet passes every Unit line, with the VS Data line it takes where it is a VS pick's, by the models it stands for.
+  const catalogueLine = { id: 'unit-line', vs: null }
+  const vsLine = (saved = true) => ({ id: 'unit-line', vs: { models: ['vs-model'], saved } })
 
   it('leaves the save a line prints where no VS Data line stands for it', () => {
     const values = printing('5+')
@@ -33,6 +33,7 @@ describe('an invulnerable save a model is granted', () => {
       { name: 'InSv', value: '4+', baseValue: '5+', modifiers: ['Ward shield'] },
     ])
     expect(addGrantedInvulnerableSave(printing('5+'), [], [ward('5+')], 'Walker', vsLine())).toEqual(printing('5+'))
+    expect(addGrantedInvulnerableSave(printing('5+'), [], [ward('6+')], 'Walker', vsLine())).toEqual(printing('5+'))
   })
 
   it('puts the datasheet’s own written save on its models, but not on one whose VS Data line prints none', () => {
