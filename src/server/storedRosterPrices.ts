@@ -27,13 +27,17 @@ export function priceRevisionFor(catalogueId: string) {
   return prices ? `${ASSESSMENT_VERSION}:${prices}` : null
 }
 
-/** The current price revision of every catalogue the faction index names, by the catalogue a list on it prices on. */
+/**
+ * The current price revision of every catalogue a list can price on, by that catalogue's ID: each the loaded snapshot
+ * holds, since a list on a book a rules version overrides keeps its plain ID, and each the faction index names.
+ */
 export async function currentPriceRevisions(): Promise<PriceRevisions> {
   const factions = (await app().factionIndexFor())?.factions ?? []
+  const ids = new Set([...(app().catalogue()?.index.catalogues.keys() ?? []), ...factions.map(({ id }) => id)].map(pricingCatalogueId))
   return Object.fromEntries(
-    factions.flatMap(({ id }) => {
+    [...ids].flatMap((id) => {
       const revision = priceRevisionFor(id)
-      return revision ? [[pricingCatalogueId(id), revision] as const] : []
+      return revision ? [[id, revision] as const] : []
     }),
   )
 }
