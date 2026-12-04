@@ -32,11 +32,9 @@ async function render(props: { error?: string; join?: boolean }) {
   )
 }
 
-/** Lets a settled request's promise chain run out, then renders what it queued. */
-const flush = () =>
-  act(async () => {
-    for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+const capturedWaiters = new Map<string, () => void>()
+/** Settles once the page captures `event`, the last thing each sign-in attempt does. */
+const captured = (event: string) => new Promise<void>((resolve) => capturedWaiters.set(event, resolve))
 
 const type = (id: string, value: string) => {
   const input = document.getElementById(id) as HTMLInputElement
@@ -44,17 +42,16 @@ const type = (id: string, value: string) => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+type ProviderStart = { drop?: () => void; settled?: boolean; aborted?: boolean; reached: Promise<void> }
+let pendingStart: ProviderStart | undefined
+
 /**
  * Answers the real auth client's requests: a provider start stays pending until dropped or aborted, an email sign-in
- * is refused, and a reset request is accepted. `reached` settles once the provider start reaches fetch.
+ * is refused, and a reset request for an email is accepted. `reached` settles once the provider start reaches fetch.
  */
-let pendingStart: { drop?: () => void } | undefined
-
 function stubAuthRequests() {
   let reached!: () => void
-  const start: { drop?: () => void; aborted?: boolean; reached: Promise<void> } = {
-    reached: new Promise((resolve) => (reached = resolve)),
-  }
+  const start: ProviderStart = { reached: new Promise((resolve) => (reached = resolve)) }
   pendingStart = start
   vi.stubGlobal(
     'fetch',
@@ -62,10 +59,13 @@ function stubAuthRequests() {
       const url = input instanceof Request ? input.url : input.toString()
       if (url.includes('/sign-in/social'))
         return new Promise<Response>((_, reject) => {
-          start.drop = () => reject(new TypeError('Load failed'))
+          start.drop = () => {
+            start.settled = true
+            reject(new TypeError('Load failed'))
+          }
           reached()
           init?.signal?.addEventListener('abort', () => {
-            start.aborted = true
+            start.settled = start.aborted = true
             reject(new DOMException('Aborted', 'AbortError'))
           })
         })
@@ -76,21 +76,39 @@ function stubAuthRequests() {
             headers: { 'content-type': 'application/json' },
           }),
         )
-      if (url.includes('/request-password-reset'))
-        return Promise.resolve(new Response(JSON.stringify({ status: true }), { headers: { 'content-type': 'application/json' } }))
+      if (url.includes('/request-password-reset')) {
+        const { email } = (typeof init?.body === 'string' ? JSON.parse(init.body) : {}) as { email?: string }
+        return Promise.resolve(
+          email
+            ? new Response(JSON.stringify({ status: true }), { headers: { 'content-type': 'application/json' } })
+            : new Response(JSON.stringify({ message: 'Email is required' }), {
+                status: 400,
+                headers: { 'content-type': 'application/json' },
+              }),
+        )
+      }
       return Promise.reject(new Error(`Unexpected request to ${url}`))
     }),
   )
   return start
 }
 
-beforeEach(() => mocks.capture.mockReset())
+beforeEach(() => {
+  mocks.capture.mockReset()
+  mocks.capture.mockImplementation((event: string) => capturedWaiters.get(event)?.())
+})
 
 afterEach(async () => {
   // Settles a start a test left pending, so the auth client's reload hold does not outlive it.
-  pendingStart?.drop?.()
+  const start = pendingStart
   pendingStart = undefined
-  await flush()
+  if (start?.drop && !start.settled)
+    await act(async () => {
+      const failed = captured('account_authentication_failed')
+      start.drop!()
+      await failed
+    })
+  capturedWaiters.clear()
   await act(async () => root.unmount())
   document.body.replaceChildren()
   vi.unstubAllGlobals()
@@ -139,8 +157,11 @@ it('says the connection dropped when a provider sign-in never reaches the server
     await start.reached
   })
 
-  start.drop!()
-  await flush()
+  await act(async () => {
+    const failed = captured('account_authentication_failed')
+    start.drop!()
+    await failed
+  })
 
   expect(alerts()).toContain(CONNECTION_LOST_MESSAGE)
   expect(button('Continue with Google').disabled).toBe(false)
@@ -151,9 +172,9 @@ it('says the connection dropped when a provider sign-in never reaches the server
 })
 
 it.each([
-  { action: 'Sign in', shows: 'Invalid email or password' },
-  { action: 'Forgot password?', shows: 'If that account exists, a reset link has been sent.' },
-])('abandons a pending provider sign-in when the player chooses $action instead', async ({ action, shows }) => {
+  { action: 'Sign in', shows: 'Invalid email or password', event: 'account_authentication_failed' },
+  { action: 'Forgot password?', shows: 'If that account exists, a reset link has been sent.', event: 'password_reset_requested' },
+])('abandons a pending provider sign-in when the player chooses $action instead', async ({ action, shows, event }) => {
   const start = stubAuthRequests()
   await render({})
   await act(async () => {
@@ -165,8 +186,11 @@ it.each([
     type('email', 'player@example.test')
     type('password', 'a-long-enough-password')
   })
-  await act(async () => button(action).click())
-  await flush()
+  await act(async () => {
+    const answered = captured(event)
+    button(action).click()
+    await answered
+  })
 
   expect(document.body.textContent).toContain(shows)
   expect(start.aborted).toBe(true)
