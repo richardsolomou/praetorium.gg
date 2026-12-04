@@ -1,5 +1,5 @@
 import { uniqueBy } from './collections'
-import { combatTextKey, unshouted } from './combatRuleCompiler'
+import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
 import {
   type ActiveCombatRule,
   adjustedCharacteristic,
@@ -8,6 +8,7 @@ import {
   combatRuleDefault,
   combatRuleProfiles,
   shownRuleChoices,
+  woundsRemainingRange,
 } from './combatRules'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
@@ -127,11 +128,16 @@ const drawn = (effect: Effect) =>
 /**
  * A rule that is off until the player meets its condition, as being within range of a friendly model, as one switch the
  * player turns on to see what it gives, so only one whose change the datasheet draws. A Detachment's switch is the army's.
+ * Leading a unit and wounds remaining are left out: the list's attachments and the battle's wounds already decide them.
  */
 function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[]): BattleChoice | undefined {
   const [choice, ...others] = shown
   if (!choice || others.length || combatRuleDefault(rule) !== 0 || !choice.effects.some(drawn)) return undefined
-  const label = choice.option ? optionLabel(choice.option) : choice.label
+  const conditions = choice.option ? [] : choice.label.split(' · ')
+  if (conditions.some((condition) => condition === LEADING_CONDITION || woundsRemainingRange(condition))) return undefined
+  // A condition the reader keeps to itself names nothing a player checks, so the switch reads as the others it has, or Active.
+  const stated = conditions.filter((condition) => condition !== UNSTATED_CONDITION)
+  const label = choice.option ? optionLabel(choice.option) : stated.join(' · ') || 'Active'
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
   return {
     rule,

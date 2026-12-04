@@ -1,5 +1,5 @@
 import type { CombatJudging, CombatReading, CombatRule, CombatRuleChoice, CombatText } from './combatRules'
-import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers } from './combatRuleCompiler'
+import { combatTextKey, normalizeCombatText, type RuleQuestion, ruleAnswers, UNSTATED_CONDITION } from './combatRuleCompiler'
 import { combatKeywordPhraseMatches } from './combatKeywords'
 
 /**
@@ -42,7 +42,7 @@ export function unquotedLabel(label: string, words: string) {
   const quotes = (clause: string) => clause.split(' ').length >= 5 && text.includes(comparable(clause))
   return label
     .split(' · ')
-    .map((part) => (part.split(/ or /i).some(quotes) ? 'Condition the rule states' : part))
+    .map((part) => (part.split(/ or /i).some(quotes) ? UNSTATED_CONDITION : part))
     .join(' · ')
 }
 

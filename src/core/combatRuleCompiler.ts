@@ -164,6 +164,11 @@ export const unshouted = (printed: string) =>
         .replaceAll(/(?<=\s)(And|Of|The|To|In|On|For)(?=\s)/g, (word) => word.toLowerCase())
     : printed
 
+/** The condition of a choice that holds only while the rule's model leads a unit, which the list's attachments decide. */
+export const LEADING_CONDITION = 'While leading a unit'
+/** A condition label standing for words the reader keeps to itself, as it does a clause quoting the rule. */
+export const UNSTATED_CONDITION = 'Condition the rule states'
+
 type CompileOptions = { enemy?: boolean; shown?: boolean }
 
 /** Complete clauses compile together; board conditions become choices, dice conditions stay in the engine. */
@@ -494,7 +499,7 @@ function compileRule(
   const condition = (predicate: string, context: Context): Context | false | null => {
     predicate = stripEnd(predicate).replace(/^(?:if|while|when) /i, '')
     if (/^(?:this model|the bearer) is leading a unit$/i.test(predicate))
-      return rule.scope === 'attached' ? context : { ...context, conditions: [...context.conditions, 'While leading a unit'] }
+      return rule.scope === 'attached' ? context : { ...context, conditions: [...context.conditions, LEADING_CONDITION] }
     const keywords = /^(?:your|this|that) unit has the (.+?) keyword$/i.exec(predicate)
     if (keywords) {
       const matches = hasKeywords(keywords[1]!)

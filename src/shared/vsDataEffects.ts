@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
-import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
+import { combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
@@ -625,7 +625,7 @@ const TURN_NAME = { any: 'any turn', own: 'your turn', opponent: "your opponent'
 function conditionLabel(condition: VsDataCondition): string {
   switch (condition.kind) {
     case 'leading':
-      return 'While leading a unit'
+      return LEADING_CONDITION
     case 'selected-target':
       return 'Against the selected target'
     case 'activated':
@@ -681,7 +681,7 @@ function conditionLabel(condition: VsDataCondition): string {
     case 'for-units':
       return `For ${condition.keywords.join(', ')}`
     case 'stated':
-      return condition.label ?? 'Condition the rule states'
+      return condition.label ?? UNSTATED_CONDITION
     case 'enemy-status':
       return `Opponent ${condition.status.toLowerCase()}`
     case 'own-status':
