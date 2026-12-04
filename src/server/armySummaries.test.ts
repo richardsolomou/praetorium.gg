@@ -18,10 +18,12 @@ const priced = { points: 1_000, problem: null, fielded: [] }
 const stored = { points: 990, problem: 'over-limit' as const, fielded: [] }
 const list = (catalogueId: string, updatedAt = 2) => ({ id: 'list', userId: 'owner', battleId: null, updatedAt, catalogueId })
 const storedRow = (catalogueId: string) => ({ key: 'list', userId: 'owner', battleId: null, revision: 2, catalogueId, ...stored })
-const pricedAs =
-  (catalogueId?: string, updatedAt?: number) =>
-  async (lists: ReturnType<typeof list>[]) =>
-    lists.map((listed) => ({ ...listed, catalogueId: catalogueId ?? listed.catalogueId, updatedAt: updatedAt ?? listed.updatedAt })) as never[]
+const pricedAs = (catalogueId?: string, updatedAt?: number) => async (lists: ReturnType<typeof list>[]) =>
+  lists.map((listed) => ({
+    ...listed,
+    catalogueId: catalogueId ?? listed.catalogueId,
+    updatedAt: updatedAt ?? listed.updatedAt,
+  })) as never[]
 const priceable = vi.fn(pricedAs())
 
 beforeEach(() => {
