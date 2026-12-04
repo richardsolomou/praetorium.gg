@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.33 (2026-12-04)
+
+### Patch Changes
+
+- 5f5a66a: [reference] The Ministorum Priest, Watch Master and Watch Captain Artemis pages now list the squads each leads in its own army.
+- e80ca25: [reference] Leader pages now list the units they can lead that only the current rules version adds, such as the Custodian sodalities.
+
 ## 0.291.32 (2026-12-04)
 
 ### Patch Changes
