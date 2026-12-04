@@ -129,8 +129,7 @@ const REFILL_PAUSE_MS = 100
 
 /**
  * Prices and stores every saved roster with no stored price at its version, or one whose rules version's prices have
- * moved since: public ones first, which Discover's points range reads, each checked against its stored price's input
- * too, then the rest, a batch at a time. A start or
+ * moved since: public ones first, which Discover's points range reads, then the rest, a batch at a time. A start or
  * swap that leaves every version's prices alone prices nothing. Only rosters on a rules version the server already
  * holds are priced: one on a version that loads on demand, as the warm-ups leave it (`armySummariesFor`), waits for
  * whatever displays it, since loading a version takes seconds. It stops once a revision moves under it, since the run
@@ -146,26 +145,17 @@ export async function refillRosterPrices() {
   walk: for (const publicOnly of [true, false]) {
     let after: string | null = ''
     while (after !== null) {
-      // Public lists are read whole, since a price written from other picks at the same version, as an older release
-      // keeping a list's translations leaves it, answers in SQL and keeps the list off Discover; only their input says so.
-      const page = await app().repository.unpricedRosters({ revisions, publicOnly, everyRoster: publicOnly, after, limit: REFILL_BATCH })
-      const read = page.rows.flatMap((row) => {
+      const page = await app().repository.unpricedRosters({ revisions, publicOnly, after, limit: REFILL_BATCH })
+      const rosters = page.rows.flatMap((row) => {
         const roster = { ...rosterFromRow(row), userId: row.userId }
         const revision = priceRevisionFor(roster.catalogueId)
-        return revision ? [{ roster, revision, unloaded: app().loadsOnDemand(pricingCatalogueId(roster.catalogueId)) }] : []
+        if (!revision) return []
+        if (app().loadsOnDemand(pricingCatalogueId(roster.catalogueId))) {
+          skipped++
+          return []
+        }
+        return [{ roster, revision }]
       })
-      const answering = publicOnly
-        ? await storedPrices(
-            read.map(({ roster }) => roster),
-            null,
-          )
-        : []
-      const stale = read.filter((_list, index) => !answering[index])
-      const unloaded = stale.filter((list) => list.unloaded)
-      skipped += unloaded.length
-      // Its price is dropped rather than repriced, which would load its version; Discover then keeps it for a reader to price.
-      if (publicOnly && unloaded.length) await app().repository.forgetRosterPrices(unloaded.map(({ roster }) => roster.id))
-      const rosters = stale.filter((list) => !list.unloaded)
       // Uncached, so a walk over every roster does not push out the lists readers are looking at.
       const assessments = await cachedRosterAssessmentsFor(
         rosters.map(({ roster }) => roster),

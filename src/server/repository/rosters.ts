@@ -51,5 +51,4 @@ export const withRosters = forwarding([
   'storeRosterPrices',
   'unpricedRosters',
   'deleteOrphanRosterPrices',
-  'forgetRosterPrices',
 ])

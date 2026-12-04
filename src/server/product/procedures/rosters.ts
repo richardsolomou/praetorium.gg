@@ -202,12 +202,6 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
     })
 })
 
-/** Deletes the stored prices of these rosters, which the repricing run cannot price without loading their rules version. */
-export const forgetRosterPrices = procedure({ ids: t.string() }, async (tx, input) => {
-  const ids = decodePayload(z.array(z.string().min(1).max(128)).max(ROSTER_PRICES_MAX), input.ids, 'Invalid roster prices')
-  if (ids.length) await tx.sql.delete(rosterPrices).where(inArray(rosterPrices.rosterId, ids))
-})
-
 /** Deletes each stored price whose roster is gone, as a release without this table's cleanup leaves when it deletes one. */
 export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
   const gone = await tx.sql
@@ -223,7 +217,7 @@ export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
  * book folded into another rules version, for the background repricing to price.
  */
 export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
-  const { revisions, publicOnly, everyRoster, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
+  const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
   const current = sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
   const found = await tx.sql
     .select({ id: rosters.id })
@@ -231,7 +225,7 @@ export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, i
     .leftJoin(rosterPrices, and(eq(rosterPrices.rosterId, rosters.id), eq(rosterPrices.updatedAt, rosters.updatedAt)))
     .where(
       and(
-        everyRoster ? undefined : or(isNull(rosterPrices.rosterId), isNull(current), ne(rosterPrices.revision, current)),
+        or(isNull(rosterPrices.rosterId), isNull(current), ne(rosterPrices.revision, current)),
         publicOnly ? eq(rosters.visibility, 'public') : ne(rosters.visibility, 'public'),
         gt(rosters.id, after),
       ),
