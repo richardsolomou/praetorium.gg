@@ -98,8 +98,8 @@ describe('battle roster snapshot', () => {
 
 const FROZEN_RULES: NonNullable<Roster['frozenRules']> = {
   faction: {
-    id: 'marine-points-1013~death-guard',
-    slug: 'marine-points-1013~death-guard',
+    id: 'retired~death-guard',
+    slug: 'retired~death-guard',
     name: 'Death Guard',
     displayName: 'Death Guard',
     icon: null,

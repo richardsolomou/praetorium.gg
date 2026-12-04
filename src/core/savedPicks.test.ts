@@ -34,7 +34,7 @@ describe('savedPickKey', () => {
   })
 
   it('tells the same pick in another rules version apart', () => {
-    expect(savedPickKey({ ...context, rulesVersion: 'legacy-rosters' }, pick)).not.toBe(savedPickKey(context, pick))
+    expect(savedPickKey({ ...context, rulesVersion: 'earlier' }, pick)).not.toBe(savedPickKey(context, pick))
   })
 })
 

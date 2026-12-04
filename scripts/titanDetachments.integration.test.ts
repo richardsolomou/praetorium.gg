@@ -6,8 +6,6 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, unavailablePriceSelections } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { savedVersionOf } from '../src/shared/vsDataBuild'
-import { vsRosterDefinitions } from '../src/shared/vsDataLegality'
 import type { RosterPick } from '../src/core/roster'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -43,40 +41,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
       // It says which Detachment the Enhancement needs, by the records' names, rather than to reselect it.
       price.errors.filter((error) => error.entryId === reaver).map((error) => error.message),
     ]).toEqual([[], [{ pickIndex: 0, entryId: reaver, kind: 'vs', vs }], ['Brazenmaw needs the Blood Legion Detachment']])
-  })
-
-  // Blade Imperator is an Auric Champions Enhancement only the earlier release knows, so a pick stamped with it is built
-  // there, and read there: its Detachment isn't one the list buys.
-  it('reads a stamped VS Data pick’s Enhancement in the release that builds it', { timeout: 60_000 }, () => {
-    const custodes = book('Imperium - Adeptus Custodes')
-    const aquilan = loaded.detachments.get(custodes)!.options.find((option) => option.name === 'Aquilan Shield')!.id
-    const shieldCaptain = pickerUnitsFor(loaded, rules, custodes, '').find((unit) => unit.name === 'Shield-Captain')!.id
-    const vs = vsFirstPickOf(loaded, { catalogueId: custodes, detachmentIds: [aquilan] }, shieldCaptain)!
-    const list = { catalogueId: custodes, detachmentIds: [aquilan], disposition: null, limit: 2000 }
-    const stamped = calculateRosterPrice(
-      {
-        ...list,
-        units: [
-          {
-            entryId: shieldCaptain,
-            rulesVersion: 'current-rosters',
-            vs: { ...vs, enhancement: 'adeptus-custodes.auric-champions.blade-imperator' },
-          },
-        ],
-      },
-      loaded,
-      rules,
-    )!
-    const inThatRelease = calculateRosterPrice(
-      { ...list, units: [{ entryId: shieldCaptain, vs }] },
-      savedVersionOf(loaded, 'current-rosters'),
-      rules,
-    )!
-    expect([
-      stamped.points,
-      stamped.units[0]?.enhancements,
-      stamped.errors.filter((error) => error.entryId === shieldCaptain).map((error) => error.message),
-    ]).toEqual([inThatRelease.points, [], ['Blade Imperator needs the Auric Champions Detachment']])
   })
 
   // A Dark Angels list's Deathwing Knights with Furious Assault, which only Assault Brethren files, beside Gladius.
@@ -172,27 +136,5 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
         rules,
       )!.units[0]?.points
     expect([priced([gladius, 'e203-73dc-18d9-f390']), priced([gladius])]).toEqual([100, 100])
-  })
-
-  // A Raven Guard Captain in Gravis Armour kept from a retired rules version, with a loadout only that release has, whose
-  // saved choice d20d-ff22-a3e1-e78 is Hunter's Instincts there, a Shadowmark Talon Enhancement, and a Stormlance Upgrade now.
-  it('reads a kept pick’s catalogue choices in the release that builds it', { timeout: 60_000 }, () => {
-    const ravenGuard = book('Imperium - Adeptus Astartes - Raven Guard')
-    const unit = 'space-marines.captain-in-gravis-armour'
-    const option = `${unit}.captain-in-gravis-armour-master-crafted-power-weapon-and-master-crafted-heavy-bolt-rifle`
-    const choice = (vsRosterDefinitions(loaded.vsRosterIn!('legacy-rosters')!).get('roster-option', option)!.data as { choices: string[] })
-      .choices[0]!
-    const pick = {
-      entryId: '152d-fdb1-dfcd-2251',
-      rulesVersion: 'legacy-rosters',
-      vs: { models: { [`${unit}.captain-in-gravis-armour`]: 1 }, options: { [option]: { [choice]: 1 } } },
-    }
-    const priced = (held: RosterPick) =>
-      calculateRosterPrice(
-        { catalogueId: ravenGuard, detachmentIds: ['dd81-2af4-e7d9-bd07'], disposition: null, limit: 2000, units: [held] },
-        loaded,
-        rules,
-      )!.errors.map((error) => error.message)
-    expect(priced({ ...pick, choices: { enhancement: 'd20d-ff22-a3e1-e78' } })).toEqual(priced(pick))
   })
 })

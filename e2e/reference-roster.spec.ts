@@ -86,7 +86,7 @@ test('a datasheet opens the simulator on the side the reader picks', async ({ pa
 test('Prosecutor Squad fixed weapons remain visible through resizing, reload and view', async ({ page }) => {
   const name = 'Prosecutor Squad'
   await page.setViewportSize({ width: 1440, height: 900 })
-  await addFromDatasheet(page, '/factions/adeptus-custodes/rules/custodes-codex-2026-10-17/datasheets/prosecutor-squad')
+  await addFromDatasheet(page, '/factions/adeptus-custodes/datasheets/prosecutor-squad')
   await createFromSetup(page, 'Aquilan Shield')
   const card = page.locator(`[data-unit="${name}"]`)
   await card.getByRole('button', { name, exact: true }).click()

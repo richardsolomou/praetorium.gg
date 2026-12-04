@@ -26,9 +26,9 @@ it('reads no record for a datasheet frozen as having none, not the id’s alias'
 it('reads a rules version’s own frozen entry over the one every version shares', () => {
   const frozen = {
     'grinder/6b1e-4f2-9c0d-a11': 'ability:chaos-daemons.soul-grinder.scuttling-walker',
-    'legacy-rosters~grinder/6b1e-4f2-9c0d-a11': 'ability:adeptus-mechanicus.onager-dunecrawler.scuttling-walker',
+    'earlier~grinder/6b1e-4f2-9c0d-a11': 'ability:adeptus-mechanicus.onager-dunecrawler.scuttling-walker',
   }
-  expect(vsDataRecordOfBsdata(bsdataRecords(entries, frozen, 'legacy-rosters'), '6b1e-4f2-9c0d-a11', 'grinder')).toBe(
+  expect(vsDataRecordOfBsdata(bsdataRecords(entries, frozen, 'earlier'), '6b1e-4f2-9c0d-a11', 'grinder')).toBe(
     'ability:adeptus-mechanicus.onager-dunecrawler.scuttling-walker',
   )
 })

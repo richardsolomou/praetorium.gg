@@ -24,6 +24,50 @@ import { nameOf } from '../src/core/catalogue'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+/** Custodes Stratagems only rules versions before MFM 1.6 printed: a battle that used one reads its frozen rules. */
+const RETIRED_STRATAGEMS = new Set([
+  'adeptus-custodes.auric-champions.earning-of-a-name',
+  'adeptus-custodes.auric-champions.shoulder-the-mantle',
+  'adeptus-custodes.auric-champions.slayer-of-champions',
+  'adeptus-custodes.auric-champions.superhuman-reserves',
+  'adeptus-custodes.auric-champions.the-emperors-auspice',
+  'adeptus-custodes.auric-champions.vigil-unending',
+  'adeptus-custodes.lions-of-the-emperor.defiant-to-the-last',
+  'adeptus-custodes.lions-of-the-emperor.gilded-champion',
+  'adeptus-custodes.lions-of-the-emperor.manoeuvre-and-fire',
+  'adeptus-custodes.lions-of-the-emperor.peerless-warrior',
+  'adeptus-custodes.lions-of-the-emperor.swift-as-the-eagle',
+  'adeptus-custodes.might-of-the-moritoi.flawless-construction',
+  'adeptus-custodes.might-of-the-moritoi.prioritised-eradication',
+  'adeptus-custodes.might-of-the-moritoi.unstoppable-advance',
+  'adeptus-custodes.null-maiden-vigil.desperations-price',
+  'adeptus-custodes.null-maiden-vigil.psychic-abominations',
+  'adeptus-custodes.null-maiden-vigil.witch-hunters',
+  'adeptus-custodes.shield-host.arcane-genetic-alchemy',
+  'adeptus-custodes.shield-host.archeotech-munitions',
+  'adeptus-custodes.shield-host.avenge-the-fallen',
+  'adeptus-custodes.shield-host.multipotentiality',
+  'adeptus-custodes.shield-host.unwavering-sentinels',
+  'adeptus-custodes.shield-host.vigilance-eternal',
+  'adeptus-custodes.silent-hunters.deathsong-scythes',
+  'adeptus-custodes.silent-hunters.synchronised-inferno',
+  'adeptus-custodes.silent-hunters.umbral-prosecution',
+  'adeptus-custodes.solar-spearhead.emperors-vengeance',
+  'adeptus-custodes.solar-spearhead.flawless-construction',
+  'adeptus-custodes.solar-spearhead.punishment-inescapable',
+  'adeptus-custodes.solar-spearhead.relentless-persecution',
+  'adeptus-custodes.solar-spearhead.unstoppable',
+  'adeptus-custodes.solar-spearhead.wrathful-advance',
+  'adeptus-custodes.talons-of-the-emperor.emperors-executioners',
+  'adeptus-custodes.talons-of-the-emperor.empyric-severance',
+  'adeptus-custodes.talons-of-the-emperor.hunt-as-one',
+  'adeptus-custodes.talons-of-the-emperor.shield-of-honour',
+  'adeptus-custodes.talons-of-the-emperor.taloned-pincer',
+  'adeptus-custodes.talons-of-the-emperor.talons-interlocked',
+  'adeptus-custodes.tharanatoi-hammerblow.electroexorcist-saturation',
+  'adeptus-custodes.tharanatoi-hammerblow.hardened-resolve',
+  'adeptus-custodes.tharanatoi-hammerblow.unleash-the-lions',
+])
 const releases = () =>
   fs
     .readdirSync(path.join(source, 'summaries'))
@@ -44,14 +88,17 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
 
   it('lead every saved Stratagem to one a pinned release types', () => {
     const typed = new Set(releases().flatMap((release) => release.stratagems.map((stratagem) => stratagem.id)))
-    expect(Object.values(stratagems.ids).filter((id) => !typed.has(id))).toEqual([])
+    expect(Object.values(stratagems.ids).filter((id) => !typed.has(id) && !RETIRED_STRATAGEMS.has(id))).toEqual([])
   })
 
   it('lead every per-datasheet BSData entry to a record its rules version summarizes', () => {
+    const carried = new Set(readCatalogueComposition(source)!.editions.map((entry) => entry.edition.id))
     const summarized = new Map<string, Set<string>>()
     const missing = Object.entries(bsdataRecords.ids).filter(([key, record]) => {
       if (record === null) return false
       const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : ''
+      // A key of a rules version that folded into another names a record of a release no longer pinned.
+      if (edition && !carried.has(edition)) return false
       if (!summarized.has(edition))
         summarized.set(edition, new Set(readVsDataRelease(source, edition || undefined)!.records.map((held) => `${held.kind}:${held.id}`)))
       return !summarized.get(edition)!.has(record)
@@ -78,8 +125,8 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
       })
 
       it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // The 85 profile keys only legacy-profiles and legacy-marine-old name, unnamed in the 7 other rules versions.
-        expect(ruled().unnamed).toHaveLength(595)
+        // The 85 profile keys only rules versions before MFM 1.6 named.
+        expect(ruled().unnamed).toHaveLength(85)
       })
     })
   },
@@ -184,33 +231,6 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
   })
 })
 
-/**
- * Frozen values today's pinned releases define nothing for, as the test below reports them; only a value missing from
- * here fails. A retirement the construction file keeps no single successor for (a split, or another kind's) reads as a drop.
- */
-const UNRESOLVED = new Set([
-  // legacy-profiles' identity retires these with no successor.
-  'units legacy-profiles~35c-409a-cf8e-870a: space-marines.devastator-squad',
-  'units legacy-profiles~453-8d3-1fbd-293e: space-marines.tactical-squad',
-  'units legacy-profiles~dd1b-428a-9463-f1ee: space-marines.suppressor-squad',
-  // legacy-marine-old's identity marks these Detachments absent.
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-0a98-b66e-13b6-13d4: space-marines.gravis-linebreaker-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-0fa7-f692-c564-45b9: space-marines.gravis-siege-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-1123-8770-3b67-9745: space-marines.phobos-shadow-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-1f61-2b65-e778-d7ac: space-marines.phobos-shock-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-79a8-da59-2007-87b0: space-marines.gauntlet-task-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-9a90-8bc5-27d1-4d66: space-marines.tactical-brethren',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-aa9e-3e30-26a9-2302: space-marines.terminator-storm-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-c5db-4b91-a749-bbdb: space-marines.tacticus-firestorm-force',
-  'detachments legacy-marine-old~profile-detachment-option-470a-6daa-9014-12df-f854-d78c-feef-7d1e: space-marines.devastator-brethren',
-  // legacy-rosters names these Enhancements without a record.
-  'enhancements legacy-rosters~dark-angels.darkflight-pursuit/b7d9-b94e-d472-8e4f: dark-angels.darkflight-pursuit.nightforged-battery-upgarde',
-  'enhancements legacy-rosters~salamanders.forgefathers-seekers/a8c5-e17c-3843-2f0c: space-marines.forgefathers-seekers.adamantine-mantle',
-  'enhancements legacy-rosters~space-marines.ironstorm-spearhead/b020-26ca-302f-e615: space-marines.ironstorm-spearhead.redoubtable-machine-spirit-upgrade',
-  'enhancements legacy-rosters~space-marines.ironstorm-spearhead/f974-1fb3-2619-6a3a: space-marines.ironstorm-spearhead.gunnery-honours-upgrade',
-  'enhancements legacy-rosters~space-marines.phobos-shadow-force/2593-dacd-b635-277b: space-marines.phobos-shadow-force.execute-and-redeploy',
-])
-
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data IDs', () => {
   const constructions = new Map<string, VsDataDefinitions | null>()
   const releaseOf = (edition: string) => {
@@ -227,15 +247,16 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
     const read = kind === 'unit' ? (definitions?.current(id) ?? id) : id
     return definitions?.get(kind, read) !== undefined && !definitions.unavailable.has(read)
   }
-  // A key names its rules version as `<rules version>~<ID>`, else it is the base's.
+  // A key names its rules version as `<rules version>~<ID>`, else it is the base's; one of a version that folded into
+  // another names an ID of a release no longer pinned.
   const unresolved = (map: string, kind: DefinitionKind, ids: Readonly<Record<string, string>>) => {
-    const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
-    return Object.entries(ids)
-      .flatMap(([key, id]) => {
-        const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : base
-        return resolves(releaseOf(edition), kind, id) ? [] : [`${map} ${key}: ${id}`]
-      })
-      .filter((found) => !UNRESOLVED.has(found))
+    const editions = readCatalogueComposition(source)!.editions
+    const base = editions.find((entry) => entry.base)!.edition.id
+    const carried = new Set(editions.map((entry) => entry.edition.id))
+    return Object.entries(ids).flatMap(([key, id]) => {
+      const edition = key.includes('~') ? key.slice(0, key.indexOf('~')) : base
+      return !carried.has(edition) || resolves(releaseOf(edition), kind, id) ? [] : [`${map} ${key}: ${id}`]
+    })
   }
 
   it('lead every saved book to a faction its rules version defines', () => {

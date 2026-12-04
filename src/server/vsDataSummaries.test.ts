@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { completeSteps } from '../shared/steps'
 import { readCatalogueComposition } from './catalogueComposition'
+import { catalogueSources } from './catalogueSources'
 import { textFileId, textHash, textSourcePaths } from './sourceTexts'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
@@ -30,7 +31,19 @@ const record = (summary: string) => ({
   aliases: ['gdc.stratagem.f06fa0ef.917a.57c2.955d.325a082d942c'],
   summary,
 })
-const { summaries: folded, ...codex } = composition.editions.find((entry) => entry.edition.id === 'custodes-11e')!
+const codex = {
+  edition: {
+    id: 'codex',
+    name: 'Custodes codex',
+    status: 'retired',
+    default: false,
+    catalogueIds: ['1f19-6509-d906-ca10'],
+    releases: [{ at: 1, status: 'retired' }],
+  },
+  sources: { datacards: { ...catalogueSources.datacards, revision: '0'.repeat(40) } },
+  overlays: [],
+}
+const folded = 'mfm-1-6'
 
 /** A snapshot of the base rules and the Custodes codex, each printing the stratagem, with a release per summary given. */
 function snapshot(
@@ -47,7 +60,7 @@ function snapshot(
   writeFiles(directory, [
     ['composition.json', JSON.stringify({ ...composition, editions: [...base, readsBase ? { ...codex, summaries: folded } : codex] })],
     ['datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
-    ['editions/custodes-11e/datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
+    ['editions/codex/datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
     ...cards.map(([file, card]): [string, string] => [`datacards/11th/gdc/${file}`, JSON.stringify(card)]),
   ])
   fs.mkdirSync(path.join(directory, 'summaries'))
