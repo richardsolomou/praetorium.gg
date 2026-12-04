@@ -53,6 +53,9 @@ export function useRosterFolders(signedIn: boolean) {
   return {
     folders,
     pending: signedIn && query.isPending,
+    /** The folders could not be read, so no scope can say which rosters are filed where. */
+    failed: signedIn && query.isError,
+    retry: () => query.refetch(),
     full: folders.folders.length >= ROSTER_FOLDERS_MAX,
     error: save.error,
     folderOf: (rosterId: string) => folders.filed[rosterId] ?? null,

@@ -269,6 +269,7 @@ export function RosterLibraryPage({
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
   const libraryError =
     (me && savedResult.isError) ||
+    folderActions.failed ||
     (needsFactions && availableResult.isError) ||
     (needsChanged && changedResult.isError) ||
     (needsPlays && playsResult.isError) ||
@@ -317,7 +318,11 @@ export function RosterLibraryPage({
   const runOf = new Map(groupPage?.shown.flatMap((run) => run.entries.map(({ roster }) => [roster, run.group.key] as const)))
   const visible = groupPage ? groupPage.shown.flatMap((run) => run.entries) : variantGroups(active).slice(0, visibleCount)
   const more = groupPage ? groupPage.more : visible.length < active.length
-  const archivedVisible = archivedOpen ? variantGroups(archived) : []
+  // Archived lists load a batch at a time too, since All holds every folder's.
+  const [archivedPage, setArchivedPage] = useState({ key: pageKey, count: ROSTER_LIBRARY_BATCH_SIZE })
+  const archivedCount = archivedPage.key === pageKey ? archivedPage.count : ROSTER_LIBRARY_BATCH_SIZE
+  const archivedGrouped = variantGroups(archived)
+  const archivedVisible = archivedOpen ? archivedGrouped.slice(0, archivedCount) : []
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
@@ -674,7 +679,7 @@ export function RosterLibraryPage({
                   action={
                     <Button
                       variant="outline"
-                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch()])}
+                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch(), folderActions.retry()])}
                       disabled={savedResult.isFetching || availableResult.isFetching}
                     >
                       Try again
@@ -798,6 +803,15 @@ export function RosterLibraryPage({
               <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
                 {archivedGroups.map(renderCard)}
               </rosterMenus.List>
+              {archivedGrouped.length > archivedCount ? (
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => setArchivedPage({ key: pageKey, count: archivedCount + ROSTER_LIBRARY_BATCH_SIZE })}
+                >
+                  Show more archived rosters
+                </Button>
+              ) : null}
             </CollapsibleContent>
           </Collapsible>
         ) : null}
