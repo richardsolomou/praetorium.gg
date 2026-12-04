@@ -23,21 +23,28 @@ const imported = (name: string, matchedFaction: boolean, unknown: { name: string
   unknown,
   unplaced: [],
 })
+const missing = [{ name: 'Unit', reason: 'not in the army' }]
 
 const share = (id: string) => `https://www.newrecruit.eu/app/list/${id}`
 const links = [...['whole', 'short', 'unmatched', 'unopened'].map(share), 'https://www.newrecruit.eu/app']
+const found = (opened: boolean) => ({
+  found: true,
+  rosters: [
+    { kind: 'read', key: 'whole', imported: imported('Whole', true) },
+    { kind: 'read', key: 'short', imported: imported('Short', true, missing) },
+    { kind: 'read', key: 'unmatched', imported: imported('Unmatched', false, [{ name: 'Army', reason: 'unknown faction' }]) },
+    opened
+      ? { kind: 'read', key: 'unopened', imported: imported('Opened', true, missing) }
+      : { kind: 'unread', key: 'unopened', problem: 'This link does not open a list.' },
+    { kind: 'unread', key: 'https://www.newrecruit.eu/app', problem: 'This is not a New Recruit share link.' },
+  ].map((list) => Promise.resolve(list)),
+})
 
-it('counts every New Recruit list it cannot import whole when found, once, without a review', async () => {
-  find.mockImplementation(async () => ({
-    found: true,
-    rosters: [
-      { kind: 'read', key: 'whole', imported: imported('Whole', true) },
-      { kind: 'read', key: 'short', imported: imported('Short', true, [{ name: 'Unit', reason: 'not in the army' }]) },
-      { kind: 'read', key: 'unmatched', imported: imported('Unmatched', false, [{ name: 'Army', reason: 'unknown faction' }]) },
-      { kind: 'unread', key: 'unopened', problem: 'This link does not open a list.' },
-      { kind: 'unread', key: 'https://www.newrecruit.eu/app', problem: 'This is not a New Recruit share link.' },
-    ].map((found) => Promise.resolve(found)),
-  }))
+it('counts every New Recruit list it cannot import whole when found, once, and reports one only on review', async () => {
+  vi.useFakeTimers()
+  // The second search finds the same lists, except that the link which opened nothing now opens a list to review.
+  find.mockResolvedValueOnce(found(false)).mockResolvedValueOnce(found(true))
+  const onReview = vi.fn()
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -48,34 +55,45 @@ it('counts every New Recruit list it cannot import whole when found, once, witho
           search={{ app: 'newrecruit', links, formId: 'links' }}
           working={false}
           onSearching={() => {}}
-          onReview={() => {}}
+          onReview={onReview}
           onImport={() => {}}
         />
       </QueryClientProvider>,
     ),
   )
-  // The search settles over timers, so the second one starts only after the first has finished.
-  const submit = () =>
-    act(async () => {
-      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
+  // A search's result reaches the picker on a zero-delay timer.
+  const settle = () => act(async () => vi.advanceTimersByTimeAsync(0))
+  const search = async () => {
+    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    await settle()
+  }
+  const reviewList = async (name: string) => {
+    const row = [...container.querySelectorAll('li')].find((item) => item.textContent?.includes(name))!
+    await act(async () => row.querySelector('button')!.click())
+  }
+  const diagnostics = () => capture.mock.calls.filter(([event]) => event !== 'roster_app_import_found')
+  const failed = (reason: string) => ['roster_import_failed', { reason, source: 'newrecruit', input: 'text', format: 'newrecruit' }]
+  const needsReview = ['roster_import_review_required', { source: 'newrecruit', missing_count: 1, unplaced_count: 0 }]
 
-  await submit()
-  await submit()
+  await search()
+  expect(diagnostics()).toEqual([needsReview, failed('catalogue_unmatched'), failed('share_link'), failed('share_link')])
+  expect(report).not.toHaveBeenCalled()
 
-  expect(find).toHaveBeenCalledTimes(2)
-  expect(find).toHaveBeenCalledWith({ data: { source: 'newrecruit', links } })
-  expect(capture.mock.calls.filter(([event]) => event !== 'roster_app_import_found')).toEqual([
-    ['roster_import_review_required', { source: 'newrecruit', missing_count: 1, unplaced_count: 0 }],
-    ['roster_import_failed', { reason: 'catalogue_unmatched', source: 'newrecruit', input: 'text', format: 'newrecruit' }],
-    ['roster_import_failed', { reason: 'share_link', source: 'newrecruit', input: 'text', format: 'newrecruit' }],
-    ['roster_import_failed', { reason: 'share_link', source: 'newrecruit', input: 'text', format: 'newrecruit' }],
-  ])
-  // Only a list that was read can be reproduced from its link, as for a pasted one.
+  await search()
+  expect(capture.mock.calls.filter(([event]) => event === 'roster_app_import_found')).toHaveLength(2)
+  expect(container.textContent).toContain('Opened')
+  // Only the link that now opens a list counts again, under its new outcome.
+  expect(diagnostics()).toHaveLength(5)
+  expect(diagnostics()[4]).toEqual(needsReview)
+
+  await reviewList('Short')
+  await reviewList('Short')
+  expect(onReview).toHaveBeenCalledTimes(2)
+  expect(diagnostics()).toHaveLength(5)
   expect(report.mock.calls.map(([{ reason, input, unknown }]) => [reason, input, unknown.length])).toEqual([
-    ['review_required', 'https://www.newrecruit.eu/app/list/short', 1],
-    ['catalogue_unmatched', 'https://www.newrecruit.eu/app/list/unmatched', 1],
+    ['review_required', share('short'), 1],
   ])
+
   await act(async () => root.unmount())
+  vi.useRealTimers()
 })

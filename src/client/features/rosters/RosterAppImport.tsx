@@ -83,22 +83,39 @@ export function RosterAppImport({
       if (app === 'newrecruit') result.rosters.forEach(countShortfall)
     },
   })
-  /** Lists already reported, so finding or reviewing one again counts it once. */
-  const reported = useRef(new Set<string>())
-  const once = (key: string, report: () => void) => {
-    if (reported.current.has(key)) return
-    reported.current.add(key)
-    report()
+  /** Outcomes already counted, by outcome and list, so a link that later opens a different list counts again. */
+  const counted = useRef(new Set<string>())
+  const count = (outcome: string, key: string, capture: () => void) => {
+    if (counted.current.has(`${outcome}:${key}`)) return
+    counted.current.add(`${outcome}:${key}`)
+    capture()
   }
-  const reportReview = (key: string, imported: MatchedImport) =>
-    once(key, () => {
+  const countReview = (key: string, imported: MatchedImport) =>
+    count('review_required', key, () =>
       posthog.capture('roster_import_review_required', {
         source: app,
         missing_count: imported.unknown.length,
         unplaced_count: imported.unplaced.length,
-      })
+      }),
+    )
+  /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be, without a report. */
+  const countShortfall = (found: Found) => {
+    if (matched(found)) {
+      if (!complete(found.imported)) countReview(found.key, found.imported)
+      return
+    }
+    const reason = found.kind === 'unread' ? 'share_link' : 'catalogue_unmatched'
+    count(reason, found.key, () => posthog.capture('roster_import_failed', { reason, source: app, input: 'text', format: 'newrecruit' }))
+  }
+  /** Lists already reported, so going back and forth between reviews files each one once. */
+  const reported = useRef(new Set<string>())
+  const review = (key: string, imported: MatchedImport) => {
+    if (!complete(imported)) {
+      countReview(key, imported)
+      // Only a review files the report, so a search of many links sends no burst of them.
       // A New Recruit link is the player's own live list, as when pasted; a BattleBase player's public list can predate a data update.
-      if (app === 'newrecruit')
+      if (app === 'newrecruit' && !reported.current.has(key)) {
+        reported.current.add(key)
         reportImportFailure({
           reason: 'review_required',
           inputKind: 'newrecruit-link',
@@ -106,29 +123,8 @@ export function RosterAppImport({
           unplaced: imported.unplaced,
           input: `https://www.newrecruit.eu/app/list/${key}`,
         })
-    })
-  /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be. */
-  const countShortfall = (found: Found) => {
-    if (matched(found)) {
-      if (!complete(found.imported)) reportReview(found.key, found.imported)
-      return
+      }
     }
-    const reason = found.kind === 'unread' ? 'share_link' : 'catalogue_unmatched'
-    once(found.key, () => {
-      posthog.capture('roster_import_failed', { reason, source: app, input: 'text', format: 'newrecruit' })
-      // A link that opened no list leaves nothing to reproduce, as when pasted.
-      if (found.kind === 'read')
-        reportImportFailure({
-          reason: 'catalogue_unmatched',
-          inputKind: 'newrecruit-link',
-          unknown: found.imported.unknown,
-          unplaced: found.imported.unplaced,
-          input: `https://www.newrecruit.eu/app/list/${found.key}`,
-        })
-    })
-  }
-  const review = (key: string, imported: MatchedImport) => {
-    if (!complete(imported)) reportReview(key, imported)
     onReview(imported)
   }
   const restart = () => {
