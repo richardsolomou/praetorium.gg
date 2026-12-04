@@ -94,6 +94,24 @@ it('offers an offline variant group oldest first when its base was deleted', asy
   expect(access?.variants.map(({ id }) => id)).toEqual(['older', 'newer'])
 })
 
+it('compares an offline variant with a base saved under retired IDs as the server reads them', async () => {
+  // Imperial Fists and Iron Hands books retired-ids.json replaces, and their replacements.
+  const base = { ...roster, id: 'base', catalogueId: '23d7-91c9-24dc-263a', picks: [{ entryId: 'x', catalogueId: '14f0-2e5f-1ef8-7d6a' }] }
+  const variant = {
+    ...roster,
+    id: 'variant',
+    baseRosterId: 'base',
+    catalogueId: '5d6e-fd3-330a-11dd',
+    picks: [{ entryId: 'x', catalogueId: 'f27e-18c0-b73e-748e' }],
+  }
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: { 'roster:base': { data: base, serverVersion: 1 }, 'roster:variant': { data: variant, serverVersion: 1 } },
+  }))
+  const access = await rosterAccess({ data: { id: 'variant' } })
+  expect(access?.differences).toMatchObject({ setup: [], added: [], removed: [] })
+})
+
 it('leaves the new account roster download intact when an old account response arrives', async () => {
   vi.stubGlobal('navigator', { onLine: true })
   let finish!: (value: unknown[]) => void

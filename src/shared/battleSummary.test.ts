@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builtFaction, seatFaction, type BattleFaction } from './battleSummary'
+import { builtFaction, seatBattleFaction, seatFaction, type BattleFaction } from './battleSummary'
 
 const imperialFists: BattleFaction = { id: '5d6e-fd3-330a-11dd', slug: 'imperial-fists', displayName: 'Imperial Fists', icon: null }
 
@@ -23,5 +23,16 @@ describe('the army a battle fielded on a rules version folded since', () => {
       new Map([[ultramarines.id, ultramarines]]),
     )
     expect(faction).toMatchObject({ displayName: 'Ultramarines', edition })
+  })
+
+  it('finds its battle faction, Detachments included, for a stratagem link', () => {
+    const book = 'legacy-profiles~a603-5039-f08d-e841'
+    const detachments = [{ name: 'Gladius Task Force' }]
+    const listed = { ...ultramarines, detachments }
+    const found = seatBattleFaction(
+      { built: { catalogueId: book, edition }, copied: { catalogueId: book, detachmentIds: [] } },
+      new Map([[listed.id, listed]]),
+    )
+    expect(found?.detachments).toEqual(detachments)
   })
 })
