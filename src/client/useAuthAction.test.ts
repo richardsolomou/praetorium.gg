@@ -2,6 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CONNECTION_LOST_MESSAGE } from './networkErrors'
 import { useAuthAction } from './useAuthAction'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,6 +34,13 @@ describe('useAuthAction', () => {
       await action.run(() => Promise.resolve({ error: { message: 'Account disabled.' } }))
     })
     expect({ busy: action.busy, error: action.error }).toEqual({ busy: false, error: 'Account disabled.' })
+  })
+
+  it("shows the connection message, not the engine's words, when a request never reaches the server", async () => {
+    await act(async () => {
+      await action.run(() => Promise.reject(new TypeError('Load failed')))
+    })
+    expect(action.error).toBe(CONNECTION_LOST_MESSAGE)
   })
 
   it('returns a thrown failure as the result error', async () => {

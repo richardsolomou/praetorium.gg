@@ -32,15 +32,11 @@ async function render(props: { error?: string; join?: boolean }) {
   )
 }
 
-/** Flushes React between checks, since a render queued inside an `act` callback only lands when it returns. */
-const settle = (check: () => void) =>
-  vi.waitFor(
-    async () => {
-      await act(async () => {})
-      check()
-    },
-    { timeout: 5000 },
-  )
+/** Lets a settled request's promise chain run out, then renders what it queued. */
+const flush = () =>
+  act(async () => {
+    for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 
 const type = (id: string, value: string) => {
   const input = document.getElementById(id) as HTMLInputElement
@@ -52,11 +48,14 @@ const type = (id: string, value: string) => {
  * Answers the real auth client's requests: a provider start stays pending until dropped or aborted, an email sign-in
  * is refused, and a reset request is accepted. `reached` settles once the provider start reaches fetch.
  */
+let pendingStart: { drop?: () => void } | undefined
+
 function stubAuthRequests() {
   let reached!: () => void
   const start: { drop?: () => void; aborted?: boolean; reached: Promise<void> } = {
     reached: new Promise((resolve) => (reached = resolve)),
   }
+  pendingStart = start
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -88,6 +87,10 @@ function stubAuthRequests() {
 beforeEach(() => mocks.capture.mockReset())
 
 afterEach(async () => {
+  // Settles a start a test left pending, so the auth client's reload hold does not outlive it.
+  pendingStart?.drop?.()
+  pendingStart = undefined
+  await flush()
   await act(async () => root.unmount())
   document.body.replaceChildren()
   vi.unstubAllGlobals()
@@ -136,9 +139,10 @@ it('says the connection dropped when a provider sign-in never reaches the server
     await start.reached
   })
 
-  await act(async () => start.drop!())
+  start.drop!()
+  await flush()
 
-  await settle(() => expect(alerts()).toContain(CONNECTION_LOST_MESSAGE))
+  expect(alerts()).toContain(CONNECTION_LOST_MESSAGE)
   expect(button('Continue with Google').disabled).toBe(false)
   expect(mocks.capture).toHaveBeenCalledWith(
     'account_authentication_failed',
@@ -162,8 +166,9 @@ it.each([
     type('password', 'a-long-enough-password')
   })
   await act(async () => button(action).click())
+  await flush()
 
-  await settle(() => expect(document.body.textContent).toContain(shows))
+  expect(document.body.textContent).toContain(shows)
   expect(start.aborted).toBe(true)
   expect(alerts()).not.toContain(CONNECTION_LOST_MESSAGE)
   expect(mocks.capture).not.toHaveBeenCalledWith('account_authentication_failed', expect.objectContaining({ method: 'google' }))
