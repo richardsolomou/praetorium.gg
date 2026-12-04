@@ -3824,6 +3824,73 @@ Created with WarOrgan ()`,
     })
   })
 
+  it('attaches a unit that could join two units of its group to the one its loadout lets it join', () => {
+    // Without its armour, a Champion leads the Strike Squad, not the Paladin Squad its armour would let it lead.
+    const units: Record<string, [string, string, string[]]> = {
+      strike: ['test.strike', 'Strike Squad', ['INFANTRY']],
+      paladins: ['test.paladins', 'Paladin Squad', ['INFANTRY']],
+      champion: ['test.champion', 'Champion', ['INFANTRY', 'CHARACTER']],
+    }
+    expect(
+      groupedImport(
+        units,
+        {
+          'test.champion': {
+            leads: ['test.strike'],
+            conditional: [{ role: 'leads', units: ['test.paladins'], when: { withWargear: ['test.champion.armour'] } }],
+          },
+        },
+        `
+  Strike Squad (0 points)
+    • 1 Strike Squad
+
+  Paladin Squad (0 points)
+    • 1 Paladin Squad
+
+  Champion (0 points)
+    • Warlord
+`,
+      ),
+    ).toEqual({ attachedTo: [undefined, undefined, 0], notes: [] })
+  })
+
+  it('judges each copy of a Leader at its own place, in each group that fields one', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
+      lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    }
+    const group = `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Lord (0 points)
+    • 1 Lord
+`
+    // The first group's Lord leads its Immortals; the second's would be a second Leader beside its Overlord.
+    expect(
+      groupedImport(
+        units,
+        { 'test.overlord': { leads: ['test.immortals'] }, 'test.lord': { leads: ['test.immortals'] } },
+        `${group}
+Attached Unit
+
+  Immortals (0 points)
+    • 1 Immortal
+
+  Overlord (0 points)
+    • Warlord
+
+  Lord (0 points)
+    • 1 Lord
+`,
+      ),
+    ).toEqual({
+      attachedTo: [undefined, 0, undefined, 2, undefined],
+      notes: ['Attached to Immortals: as the list fields it, it cannot lead Immortals, which is already led by Overlord'],
+    })
+  })
+
   it('attaches Cryptothralls, which join only beside a Cryptek, with the Technomancer their group fields', () => {
     const units: Record<string, [string, string, string[]]> = {
       immortals: ['test.immortals', 'Immortals', ['INFANTRY']],

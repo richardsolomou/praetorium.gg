@@ -467,7 +467,10 @@ export function rosterCombatant(
           units: data.picks,
         },
         loaded,
-      ).filter((error) => members.some((index) => data.picks[index]?.entryId === error.entryId)),
+      )
+        // The errors about this unit and those standing with it, by their place in the list, as copies of a datasheet differ.
+        .filter((error) => members.includes(error.position))
+        .map(({ position: _position, kind: _kind, ...error }) => error),
     ],
   }
 }

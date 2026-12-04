@@ -1,11 +1,17 @@
 import { type CatalogueIndex, nameOf } from '../core/catalogue'
-import { cachedIn } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsAttachmentsOf } from './vsDataAttachments'
 import { vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 
 const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
+const heldBooks = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
+
+/** A book's ID without its rules version's prefix. */
+const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
+/** The books an index holds, each by its ID without a rules version's prefix. */
+const booksIn = (index: CatalogueIndex) => remember(heldBooks, index, () => new Set([...index.catalogues.keys()].map(bookOf)))
 
 /**
  * The catalogue index a list of `catalogueId` checks its attachments against. In the current rules version, each
@@ -17,9 +23,10 @@ const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
 export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string): CatalogueIndex {
   const roster = loaded.vsRoster
   const definitions = loaded.vs?.definitions
-  const bookId = catalogueId.slice(catalogueId.indexOf('~') + 1)
-  // A book the catalogue doesn't hold reads the served index, built for no ID a request makes up, so none is cached.
-  if (!roster || !definitions || !loaded.index.catalogues.has(bookId)) return loaded.index
+  const bookId = bookOf(catalogueId)
+  // A book the catalogue doesn't hold reads the served index, built for no ID a request makes up, so none is cached. The
+  // index may hold a book under its rules version's prefix (`mfm-1-6~<book>`) or bare, and a list names it either way.
+  if (!roster || !definitions || !booksIn(loaded.index).has(bookId)) return loaded.index
   return cachedIn(bookIndexes, loaded, bookId, () => {
     const book = `${bookId}/`
     const held = Object.entries(roster.units)

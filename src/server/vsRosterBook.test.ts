@@ -127,10 +127,17 @@ describe("a datasheet another army's book defines, as this book's list reads it"
     }).toEqual({ card: ['leader', ['Squad']], check: [] })
   })
 
-  it("reads the served index for a book the catalogue doesn't hold, and one index for a book however its ID is prefixed", () => {
-    expect([
-      attachmentIndexFor(loaded, 'made-up') === loaded.index,
-      attachmentIndexFor(loaded, 'mfm-1-6~cat') === attachmentIndexFor(loaded, 'cat'),
-    ]).toEqual([true, true])
+  it("reads the book's own records for its ID as the index holds it, prefixed or bare, and the served ones for a book it doesn't hold", () => {
+    // The same books as a rules version's files name them, `mfm-1-6~cat`, as an index built from them holds them.
+    const prefixed = shelfOf(
+      { id: 'mfm-1-6~cat', selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }] },
+      { id: 'mfm-1-6~cat-1', selectionEntries: [{ id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
+    )
+    const versioned = {
+      ...loaded,
+      index: { ...prefixed.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+    }
+    const priestIn = (catalogueId: string) => attachmentIndexFor(versioned as LoadedCatalogue, catalogueId).attachments?.priest?.kind
+    expect([priestIn('mfm-1-6~cat'), priestIn('cat'), priestIn('made-up')]).toEqual(['leader', 'leader', 'support'])
   })
 })

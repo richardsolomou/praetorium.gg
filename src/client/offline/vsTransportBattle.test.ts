@@ -109,7 +109,7 @@ const fielded = (loaded: LoadedCatalogue) => {
   }
 }
 
-it('freezes a VS-only transport whose record links no Transport ability with its wounds and capacity, online and offline', () => {
+it('freezes a VS-only transport whose record links no Transport ability with its wounds and capacity, online, offline and by roster data alone', () => {
   const frozen = {
     wounds: 18,
     carries: [
@@ -117,5 +117,15 @@ it('freezes a VS-only transport whose record links no Transport ability with its
       { capacity: 6, carries: 'ORKS INFANTRY', wargear: 'Kannon' },
     ],
   }
-  expect({ online: fielded(online), offline: fielded(offline) }).toEqual({ online: frozen, offline: frozen })
+  // A catalogue without the current rules version's read model (`vs`) still finds the unit and its profiles by the roster
+  // data alone, as a download built before it carried one does.
+  const [rosterOnly] = unitBattleDetailsIn({ ...online, vs: undefined } as LoadedCatalogue, 'cat', ['vs:orks.squiggoth'])
+  expect({
+    online: fielded(online),
+    offline: fielded(offline),
+    rosterOnly: {
+      wounds: rosterOnly?.wounds,
+      carries: rosterOnly?.transportCapacity && [rosterOnly.transportCapacity.main, ...rosterOnly.transportCapacity.conditions],
+    },
+  }).toEqual({ online: frozen, offline: frozen, rosterOnly: frozen })
 })

@@ -631,14 +631,17 @@ type Spellings = {
  */
 /**
  * The largest set of `links` that `admitted` accepts together, the earliest links first among sets of one size, so an
- * import keeps the same links each time. A group larger than any list fields is judged whole, then one link at a time.
+ * import keeps the same links each time. A group larger than any list fields is judged whole, then link by link.
  */
 export function largestAdmitted<T>(links: readonly T[], admitted: (chosen: readonly T[]) => boolean): readonly T[] {
   if (links.length > 6) {
     if (admitted(links)) return links
+    // One pass in import order, then the links it skipped once more beside those it kept, as a link that needs a later one.
     const kept: T[] = []
-    for (const candidate of links) if (admitted([...kept, candidate])) kept.push(candidate)
-    return kept
+    const skipped: T[] = []
+    for (const candidate of links) (admitted([...kept, candidate]) ? kept : skipped).push(candidate)
+    for (const candidate of skipped) if (admitted([...kept, candidate])) kept.push(candidate)
+    return links.filter((candidate) => kept.includes(candidate))
   }
   // Each size from the whole group down, its sets in import order: the first admitted set of the largest size wins.
   const choose = (from: number, size: number): T[][] =>
@@ -650,33 +653,48 @@ export function largestAdmitted<T>(links: readonly T[], admitted: (chosen: reado
   return []
 }
 
+/** Each unit's one host in a group, where it has one (`groupHostCandidates`). */
 export function groupHosts<T>(members: readonly T[], joins: (member: T, host: T) => boolean): Map<T, T> {
+  return new Map(
+    [...groupHostCandidates(members, joins)].flatMap(([member, hosts]) => (hosts.length === 1 ? [[member, hosts[0]!] as const] : [])),
+  )
+}
+
+/**
+ * The units each unit of a group can join: the one it can join, or among several those nothing else takes it to, or else
+ * them all, which the list's own check then picks between, as a Champion of Titan beside a Strike Squad and a Paladin
+ * Squad; a unit that can join none, the group's one bodyguard, where its units with one host reach one.
+ */
+export function groupHostCandidates<T>(members: readonly T[], joins: (member: T, host: T) => boolean): Map<T, readonly T[]> {
   const candidates = new Map(members.map((member) => [member, members.filter((host) => host !== member && joins(member, host))]))
   const roots = members.filter((member) => !candidates.get(member)!.length)
-  const hosts = new Map<T, T>()
+  const hosts = new Map<T, readonly T[]>()
   for (const [member, found] of candidates) {
-    const host = found.length === 1 ? found[0] : onlyOne(found.filter((candidate) => roots.includes(candidate)))
-    if (host !== undefined) hosts.set(member, host)
+    if (!found.length) continue
+    const amongRoots = found.filter((candidate) => roots.includes(candidate))
+    hosts.set(member, found.length === 1 ? found : amongRoots.length ? amongRoots : found)
+  }
+  const single = (member: T) => {
+    const found = hosts.get(member)
+    return found?.length === 1 ? found[0] : undefined
   }
   const rootOf = (member: T) => {
     const seen = new Set<T>()
     let at = member
-    while (hosts.has(at)) {
+    for (let next = single(at); next !== undefined; next = single(at)) {
       if (seen.has(at)) return undefined
       seen.add(at)
-      at = hosts.get(at)!
+      at = next
     }
     return at
   }
-  const reached = new Set([...hosts.keys()].map(rootOf))
+  const reached = new Set([...hosts.keys()].filter((member) => single(member) !== undefined).map(rootOf))
   // Two units that each join only the other leave the group as it was written.
   if (reached.has(undefined)) return new Map()
   const bodyguard = reached.size === 1 ? [...reached][0] : undefined
-  if (bodyguard !== undefined) for (const root of roots) if (root !== bodyguard) hosts.set(root, bodyguard)
+  if (bodyguard !== undefined) for (const root of roots) if (root !== bodyguard) hosts.set(root, [bodyguard])
   return hosts
 }
-
-const onlyOne = <T>(found: readonly T[]) => (found.length === 1 ? found[0] : undefined)
 
 function importTextRoster(
   parsed: TextRoster,
@@ -902,31 +920,63 @@ function importTextRoster(
       : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
     return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
-  // The attachment errors pricing gives the units `linked` joins, in the whole list as imported so far, each with the
-  // loadout it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`).
+  // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
+  // it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`). Each refusal is
+  // read at its unit's place in the list, before pricing says each message once, as two copies of a datasheet differ.
   const refusalsOf = (linked: readonly RosterPick[]) => {
-    const joining = new Set(linked.map((member) => member.entryId))
-    const errors = rosterAttachmentErrors(
+    const places = new Set(linked.map((member) => units.indexOf(member)))
+    return rosterAttachmentErrors(
       { catalogueId: faction.id, detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units },
       loaded,
-    )
-    // A unit left unattached may be told to attach, which is no refusal of a link made.
-    return errors.filter((error) => joining.has(error.entryId) && !error.message.startsWith('must be attached'))
+    ).filter((error) => error.kind === 'link' && places.has(error.position))
   }
+  const hostNameOf = (host: RosterPick) =>
+    nameOf(loaded.index.definitions.get(host.entryId) ?? { id: host.entryId }, loaded.index.definitions)
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
-  const groups = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
+  // Each group's units with the hosts they can join in some army, in import order (`groupHostCandidates`).
+  const candidates = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
     const picks = members.map(([, imported]) => units[imported]!)
-    // The links the group's units admit in some army, in import order: each unit to the host the group infers for it.
-    const links = [...groupHosts(picks, joins)]
+    return [...groupHostCandidates(picks, joins)]
       .filter(([member]) => member.attachedTo === undefined)
-      .map(([member, host]) => ({ member, host, source: members[picks.indexOf(member)]![0] }))
+      .map(([member, hosts]) => ({ member, hosts, source: members[picks.indexOf(member)]![0] }))
       .toSorted((left, right) => units.indexOf(left.member) - units.indexOf(right.member))
-    return links
   })
-  type Link = (typeof groups)[number][number]
+  type Link = { member: RosterPick; host: RosterPick; source: number }
   const link = (links: readonly Link[], attach: boolean) => {
     for (const { member, host } of links) member.attachedTo = attach ? units.indexOf(host) : undefined
   }
+  const single = candidates.map((group) =>
+    group.flatMap(({ member, hosts, source }) => (hosts.length === 1 ? [{ member, host: hosts[0]!, source }] : [])),
+  )
+  // A unit that could join several picks the one the list admits beside every other unit's one host, as a Champion of
+  // Titan leads the Paladin Squad its armour lets it; where the list admits none of them, or more than one, it stays
+  // unattached, and the import says why.
+  link(single.flat(), true)
+  const groups = candidates.map((group, at) =>
+    [
+      ...single[at]!,
+      ...group.flatMap(({ member, hosts, source }) => {
+        if (hosts.length === 1) return []
+        const admitted = hosts.filter((host) => {
+          link([{ member, host, source }], true)
+          const refused = refusalsOf([member]).length > 0
+          link([{ member, host, source }], false)
+          return !refused
+        })
+        if (admitted.length === 1) return [{ member, host: admitted[0]!, source }]
+        note(unplaced, source, [
+          {
+            name: `Attached to ${hosts.map(hostNameOf).join(' or ')}`,
+            reason: admitted.length
+              ? "as the list fields it, it can join more than one of them, and the list doesn't say which"
+              : 'as the list fields it, it can join none of them',
+          },
+        ])
+        return []
+      }),
+    ].toSorted((left, right) => units.indexOf(left.member) - units.indexOf(right.member)),
+  )
+  link(single.flat(), false)
   // Every group's links as the list fields them, judged together in the whole list, as a Technomancer's Cryptothralls
   // join only beside it; where that list refuses one, each group keeps the most links pricing admits together.
   link(groups.flat(), true)
@@ -945,12 +995,11 @@ function importTextRoster(
     // A link the list refuses, as a second Leader of a bodyguard one already leads, stays unmade, and the import says why.
     for (const left of links.filter((candidate) => !kept.includes(candidate))) {
       link([left], true)
-      const reason = refusalsOf([left.member]).find((error) => error.entryId === left.member.entryId)?.message
+      const reason = refusalsOf([left.member])[0]?.message
       link([left], false)
-      const hostName = nameOf(loaded.index.definitions.get(left.host.entryId) ?? { id: left.host.entryId }, loaded.index.definitions)
       note(unplaced, left.source, [
         {
-          name: `Attached to ${hostName}`,
+          name: `Attached to ${hostNameOf(left.host)}`,
           reason: reason ? `as the list fields it, it ${reason}` : 'as the list fields it, it can join no unit in its group',
         },
       ])

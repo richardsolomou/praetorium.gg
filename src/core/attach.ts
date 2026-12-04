@@ -1104,7 +1104,20 @@ export function attachmentRefusals<T extends AttachmentParty>(
 const titleCaseKeywords = (keywords: readonly string[]) =>
   keywords.map((keyword) => keyword.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())).join(' ')
 
-export function attachmentErrors(
+/**
+ * An attachment error at the list's position `position`, which a reader that tells copies of one datasheet apart reads
+ * before errors are said once: `unattached` where the unit must be attached and isn't, `link` where the list refuses a
+ * link it makes.
+ */
+export type ListAttachmentError = EvaluationError & { position: number; kind: 'unattached' | 'link' }
+
+/** A list's attachment errors, each said where it stands (`listAttachmentErrors`). */
+export function attachmentErrors(...args: Parameters<typeof listAttachmentErrors>): EvaluationError[] {
+  return listAttachmentErrors(...args).map(({ position: _position, kind: _kind, ...error }) => error)
+}
+
+/** Every attachment error in a list, each at the position of the unit it is about, with its kind. */
+export function listAttachmentErrors(
   units: readonly { entryId: string; attachedTo?: number }[],
   index: CatalogueIndex,
   selections: readonly (Selection | OwnSelections | undefined)[] = [],
@@ -1115,8 +1128,8 @@ export function attachmentErrors(
   unitNames: readonly (string | undefined)[] = [],
   /** Each unit's VS Data unit, by position, as the list's book names it (`AttachmentParty.vsUnit`). */
   unitIds: readonly (string | undefined)[] = [],
-): EvaluationError[] {
-  const errors: EvaluationError[] = []
+): ListAttachmentError[] {
+  const errors: ListAttachmentError[] = []
   const army = armyIds(
     units.map((unit) => unit.entryId),
     index,
@@ -1139,7 +1152,8 @@ export function attachmentErrors(
   const occupants = new Map<number, typeof parties>()
   units.forEach((unit, position) => {
     const { definition, name, attachment } = parties[position]!
-    const error = (message: string) => errors.push({ entryId: unit.entryId, entryName: name, message })
+    const error = (message: string, kind: ListAttachmentError['kind'] = 'link') =>
+      errors.push({ entryId: unit.entryId, entryName: name, message, position, kind })
     if (unit.attachedTo === undefined) {
       // Core rules: each Support unit in a roster must be attached to a Bodyguard unit; a Leader may stand alone. A unit
       // that joins another as part of it and finds none to join takes no part in the battle, which leaves the list legal.
@@ -1148,7 +1162,7 @@ export function attachmentErrors(
         !attachment?.joins &&
         ((definition && !vsAttachmentOf(definition, index)?.named.length ? attachmentRequirement(definition, index) : null) ??
           (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
-      if (required) error(required)
+      if (required) error(required, 'unattached')
       return
     }
     if (unit.attachedTo === position) {
