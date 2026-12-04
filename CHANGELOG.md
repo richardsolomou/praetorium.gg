@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.295.5 (2026-12-04)
+
+### Patch Changes
+
+- 154a430: [rosters] A unit's loadout you build to filter lists by no longer loses your changes when its prices refresh.
+
 ## 0.295.4 (2026-12-04)
 
 ### Patch Changes
