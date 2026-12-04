@@ -12,7 +12,13 @@ import {
   unpricedRostersSchema,
 } from '../../../core/storedRosterPrices'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
+import {
+  ARMY_SUMMARIES_MAX,
+  armySummaryLookupSchema,
+  pricingCatalogueId,
+  type StoredArmySummary,
+  storedArmySummarySchema,
+} from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
@@ -116,7 +122,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
   const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})::bigint`
   const points = sql`${rosterPrices.points}::bigint`
   const found = await tx.sql
-    .select({ roster: rosters, input: rosterPrices.input })
+    .select({ roster: rosters, input: rosterPrices.input, catalogueId: rosterPrices.catalogueId })
     .from(rosterPrices)
     .innerJoin(rosters, and(eq(rosters.id, rosterPrices.rosterId), eq(rosters.updatedAt, rosterPrices.updatedAt)))
     .where(
@@ -126,7 +132,19 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
         or(isNull(rosterPrices.points), sql`${points} * 10 < ${cap} * 9`, sql`${points} * 10 > ${cap} * 11`),
       ),
     )
-  return new Set(found.flatMap(({ roster, input }) => (pricedInput(roster) === input ? [roster.id] : [])))
+  return new Set(found.flatMap((row) => (answers(row) ? [row.roster.id] : [])))
+}
+
+/**
+ * Whether a stored price still answers for its roster as its reader would take it: priced from these picks on this
+ * roster's own catalogue, whose revision is the one checked. Picks that no longer read leave the roster to its reader.
+ */
+function answers({ roster, input, catalogueId }: { roster: typeof rosters.$inferSelect; input: string; catalogueId: string }) {
+  try {
+    return catalogueId === pricingCatalogueId(roster.catalogueId) && pricedInput(roster) === input
+  } catch {
+    return false
+  }
 }
 
 /**
