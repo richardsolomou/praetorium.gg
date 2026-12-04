@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.294.1 (2026-12-04)
+
+### Patch Changes
+
+- 14ee516: [assistant] Assistants reading a Detachment from Praetorium now see every Detachment rule the current rules give it, under the names those rules use.
+- c4d1e09: [rosters] Discover no longer stays on "Updating…" after you change a filter with only some sources chosen, and a list that fails to load more offers to retry instead of loading forever.
+- e832228: [rosters] Discover leaves out community rosters that use under 90% of their points limit or more than 10% over it, so half-built lists no longer crowd it.
+- 1495632: [rosters] Duplicating a roster says it is under way while the copy is made, says so if it fails, and opens the copy sooner.
+- 12f901d: [rosters] The AI roster assessment now reads the roster’s measured coverage grade and explains where its own scores differ.
+
 ## 0.294.0 (2026-12-04)
 
 ### Minor Changes
