@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { shelfOf } from './catalogue.fixtures'
@@ -161,5 +163,30 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
       shows('Shadow Legion', [bloodletters], ['shadow-legion']),
       shows('Shadow Legion', [bloodletters], []),
     ]).toEqual([true, false, false])
+  })
+})
+
+describe('a catalogue pick holding a keyword its VS Data unit grants only conditionally, on its sheet and in the picker', () => {
+  it("shows the keyword on the builder's sheet and the print pack's only where the list meets the condition", () => {
+    const sheetShows = (catalogueId: string, picks: RosterPick[], detachmentIds: string[]) =>
+      rosterLoadoutDatasheets(
+        loaded,
+        { catalogueId, entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 },
+        null,
+      ).selected?.keywords.includes('Shadow Legion')
+    const bloodletters = { entryId: 'bloodletters', catalogueId: 'cat' }
+    expect([
+      sheetShows('cat-1', [bloodletters, { entryId: 'legionaries' }], ['shadow-legion']),
+      sheetShows('cat', [bloodletters], ['shadow-legion']),
+      sheetShows('cat', [bloodletters], []),
+    ]).toEqual([true, false, false])
+  })
+
+  it("finds a datasheet by the keyword in the picker's search only where a list's Detachments meet a grant of it", () => {
+    const found = (detachmentIds: string[]) =>
+      pickerUnitsFor(loaded, null, 'cat', '', undefined, [], detachmentIds)
+        .find((picked) => picked.id === 'troupe')
+        ?.search?.keywords.includes('Battleline')
+    expect([found(['webway']), found(['brood']), found([])]).toEqual([true, true, false])
   })
 })
