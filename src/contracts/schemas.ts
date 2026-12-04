@@ -38,7 +38,7 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
@@ -574,7 +574,7 @@ export const saveRosterSchema = rosterContentSchema
       .optional()
       .describe('Sent by code that starts a choice on its printed default; a save without it keeps each unit on its cheapest.'),
   })
-  .overwrite(currentRosterIds)
+  .overwrite(sentRosterIds)
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**

@@ -107,6 +107,12 @@ function savedVersionRoster(data: OfflineConstructionData, rulesVersion: string)
   return savedRosters.get(part) ?? null
 }
 
+/** Whether a catalogue ID names a rules version the download does not carry, such as one retired after a battle fielded it. */
+export function retiredFromDownload(data: OfflineConstructionData, catalogueId: string) {
+  const edition = catalogueEditionId(catalogueId)
+  return Boolean(edition && !data.editions?.some((candidate) => candidate.edition?.id === edition))
+}
+
 /** The construction source for a catalogue's rules version, restored from shared data once per selection. */
 export function constructionSource(source: OfflineConstructionData | undefined, catalogueId?: string) {
   const edition = catalogueId ? catalogueEditionId(catalogueId) : null
