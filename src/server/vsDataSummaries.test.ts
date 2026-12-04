@@ -55,6 +55,8 @@ function snapshot(
   documents: readonly RuleDocument[] = [],
   /** Whether the codex reads the base rules version's release, as VS Data folded it into that one. */
   readsBase = false,
+  /** Identity entries beside the records', as one VS Data retired. */
+  identity: Parameters<typeof vsDataReleaseFiles>[2] = [],
 ) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-data-summaries-'))
   directories.push(directory)
@@ -68,7 +70,7 @@ function snapshot(
   fs.mkdirSync(path.join(directory, 'summaries'))
   releases.forEach(({ update, summary, data }, at) => {
     const unpacked = path.join(directory, `release-${at}`)
-    writeFiles(unpacked, vsDataReleaseFiles([{ ...record(summary), ...(data ? { data } : {}) }, ...others], update))
+    writeFiles(unpacked, vsDataReleaseFiles([{ ...record(summary), ...(data ? { data } : {}) }, ...others], update, identity))
     const edition = checkVsDataRelease(
       unpacked,
       [...base, codex].map((entry) => entry.edition),
@@ -264,6 +266,25 @@ it('links a bracketed weapon ability to the core rule that prints it', () => {
       { text: ' this phase.' },
     ],
   })
+})
+
+// A key stored under a retired record, as a cached rule key, reads the summary of the one record replacing it. A retired
+// record's alias another active record holds, here the stratagem card's, still names the active one.
+it('serves a retired record’s key the summary of the record replacing it, never shadowing an active name', () => {
+  const other = { kind: 'ability', id: 'necrons.test.other', aliases: [], summary: 'Another rule.' }
+  const retired = {
+    kind: 'ability',
+    id: 'necrons.test.old-fire',
+    name: 'Old',
+    aliases: [record('').aliases[0]!],
+    retired: { replacedBy: [other.id] },
+  }
+  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units.' }], [other], [], [], false, [retired])
+  const served = summaries!.summariesByKey(null, [`ability:${retired.id}`])[`ability:${retired.id}`]
+  expect({
+    retired: served ? summaryPlainText(served) : null,
+    card: Object.keys(summaries!.summariesIn(base).records),
+  }).toEqual({ retired: 'Another rule.', card: ['ability:necrons.test.focused-fire'] })
 })
 
 it('serves summaries by record key with the official source and citations they name, and null for one it lacks', () => {

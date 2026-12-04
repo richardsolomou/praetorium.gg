@@ -1,11 +1,13 @@
-import { cachedIn } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import { attachmentPartyOf } from '../core/attach'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
+import { searchDatasheetEntries } from '../core/datasheetSearch'
 import { detachmentUnitFacts, searchFieldsOf, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
 import { factionDisplayName } from './factionNames'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
 import { rosterDetachments } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { type Steps, stepThrough } from './steps'
@@ -31,11 +33,21 @@ function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId
   })
 }
 
-/** Search reads the keywords the chosen detachments grant, as Abhuman Auxiliaries makes Ratlings ABHUMAN. */
-function pickerSearchFields(loaded: LoadedCatalogue, catalogueId: string, entryId: string, detachments: readonly Selection[]) {
+/**
+ * Search reads the keywords the chosen detachments grant, as Abhuman Auxiliaries makes Ratlings ABHUMAN, and not those a
+ * datasheet's VS Data unit grants only under conditions the list doesn't meet (`unmet`), as Shadow Legion's SHADOW LEGION.
+ */
+function pickerSearchFields(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  detachments: readonly Selection[],
+  unmet: ReadonlySet<string> = new Set(),
+) {
   const fields = searchFieldsOf(loaded, catalogueId, entryId)
   const granted = detachmentUnitFacts(loaded, catalogueId, entryId, detachments)?.keywords
-  return fields && granted ? { ...fields, keywords: [...new Set([...fields.keywords, ...granted])] } : fields
+  const keywords = fields && withoutUnmet(granted ? [...new Set([...fields.keywords, ...granted])] : fields.keywords, unmet)
+  return fields && keywords && keywords !== fields.keywords ? { ...fields, keywords } : fields
 }
 
 export function pickerUnitsFor(
@@ -49,14 +61,25 @@ export function pickerUnitsFor(
 ): PickerUnit[] {
   const names = rules?.factionNames
   const detachments = rosterDetachments(loaded, catalogueId, detachmentIds).selections
-  const units = unitsIn(loaded, catalogueId, query, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true })
+  // The picker reads no list's units, so a keyword granted with a Warlord may yet be met and stays searchable.
+  const unmetIn = conditionalKeywordsUnmetIn(loaded, { catalogueId, detachmentIds }, [], { warlordUnread: true })
+  const searched = new Map<string, ReturnType<typeof pickerSearchFields>>()
+  const searchFor = (entryId: string) =>
+    remember(searched, entryId, () => pickerSearchFields(loaded, catalogueId, entryId, detachments, unmetIn({ entryId, catalogueId })))
+  const listed = unitSummaries(loaded, catalogueId, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }).get()
+  // A query matches the keywords the list leaves a datasheet (`searchFor`), and its abilities' descriptions as before.
+  const units = searchDatasheetEntries(listed, query.trim().toLowerCase(), (unit) => {
+    const fields = searchFieldsOf(loaded, catalogueId, unit.id, true)
+    const listAware = searchFor(unit.id)
+    return fields && listAware ? { ...fields, keywords: listAware.keywords } : fields
+  })
   return units
     .filter((unit) => isOfferedToLists(loaded, catalogueId, unit.id))
     .map((unit) => ({
       ...unit,
       ...pickerAttachments(loaded, catalogueId, unit.id),
       alliedFaction: unit.alliedFaction ? factionDisplayName(unit.alliedFaction, names) : null,
-      search: pickerSearchFields(loaded, catalogueId, unit.id, detachments),
+      search: searchFor(unit.id),
     }))
 }
 

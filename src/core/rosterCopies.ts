@@ -1,6 +1,6 @@
-import { editionFamilyId } from './catalogueEdition'
+import { historyList } from './historyIds'
 import type { RosterPick } from './roster'
-import { currentCatalogueFamilyId, currentRosterIds, fieldedRosterIds, picksForRulesVersion } from './retiredCatalogueIds'
+import { currentCatalogueFamilyId, picksForRulesVersion } from './retiredCatalogueIds'
 import type { UnitLoadout } from './unitLoadouts'
 import { withoutUnitNotes } from './unitNotes'
 
@@ -34,28 +34,6 @@ export function copiedArmy<
   T extends { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; playedAt?: number },
 >(army: T): T & { picks: RosterPick[] } {
   // A fielded army was last changed when it was played, so its plain book ID resolves as a roster saved then would.
-  const { updatedAt: _updatedAt, ...current } = currentRosterIds({ ...army, picks: withoutUnitNotes(army.picks), updatedAt: army.playedAt })
+  const { updatedAt: _updatedAt, ...current } = historyList({ ...army, picks: withoutUnitNotes(army.picks), updatedAt: army.playedAt })
   return { ...(current as unknown as T), picks: [...current.picks] }
 }
-
-/**
- * A battle seat's copy (`copiedArmy`'s book and Detachments) as the history reader reads it today. A digest stored before
- * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here.
- */
-export function currentCopy<T extends { catalogueId: string; detachmentIds: readonly string[] }>(copied: T): T {
-  const read = fieldedRosterIds({ catalogueId: copied.catalogueId, detachmentIds: copied.detachmentIds })
-  return { ...copied, catalogueId: read.catalogueId, detachmentIds: [...read.detachmentIds] }
-}
-
-/**
- * The faction family of a book a battle fielded, as the history reader reads it today: a book on a rules version folded
- * since, or one a retired-ID map replaced, reads as the current one's family.
- */
-export const fieldedFamilyId = (catalogueId: string) => editionFamilyId(currentCopy({ catalogueId, detachmentIds: [] }).catalogueId)
-
-/**
- * The datasheets a battle seat fielded (its digest's `fielded`), as the history reader reads them under the book it
- * fielded them from: a datasheet on a rules version folded since reads as the current one.
- */
-export const currentFielded = (catalogueId: string, fielded: readonly string[]) =>
-  fieldedRosterIds({ catalogueId, detachmentIds: [], picks: fielded.map((entryId) => ({ entryId })) }).picks.map(({ entryId }) => entryId)

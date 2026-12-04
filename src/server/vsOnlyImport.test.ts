@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest'
+import { buildIndex } from '../core/catalogue'
+import { importNamesOf } from '../shared/importNames'
+import { importRosterFile } from '../shared/rosterFiles'
+import type { LoadedRules } from '../shared/rules'
+import { legacyImportIds } from './legacyNames'
+import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+
+const loaded = vsOnlyCatalogue()
+/** The names lists are read by, as production reads them from the frozen maps, with no release's rules beside them. */
+const rules = {
+  importNames: importNamesOf(undefined, {}, legacyImportIds, VS_ONLY_RULES_VERSION),
+  detachmentReferences: new Map(),
+  detachmentDetails: new Map(),
+  dispositions: new Map(),
+} as unknown as LoadedRules
+const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+const footer = 'Exported with App Version: v2.8.1 (149), Data Version: v995'
+
+/** A Gladius Task Force list of one Intercessor Squad as the official app exports it. */
+const file = `Gladius (85 Points)
+
+Space Marines
+Gladius Task Force (3 Detachment Points)
+Strike Force (2,000 Points)
+
+BATTLELINE
+
+Intercessor Squad (85 Points)
+  • 1x Intercessor Sergeant
+     ◦ 1x Bolt Pistol
+     ◦ 1x Bolt Rifle
+     ◦ 1x Knives and Fists
+  • 4x Intercessor
+     ◦ 4x Bolt Pistol
+     ◦ 4x Bolt Rifle
+     ◦ 4x Knives and Fists
+
+${footer}`
+
+describe('a list imported with no BSData definitions', () => {
+  it('reads its faction, Detachment and units from VS Data alone', () => {
+    const imported = importRosterFile({ file }, loaded, undefined, rules)
+    expect({
+      catalogueId: imported.catalogueId,
+      detachmentIds: imported.detachmentIds,
+      units: imported.units.map((unit) => ({ entryId: unit.entryId, models: unit.vs?.models })),
+      unknown: imported.unknown,
+      unplaced: imported.unplaced,
+    }).toEqual({
+      catalogueId: spaceMarines.catalogueId,
+      detachmentIds: [gladiusTaskForce.detachmentId],
+      units: [{ entryId: intercessorSquad.entryId, models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 4 } }],
+      unknown: [],
+      unplaced: [],
+    })
+  })
+
+  describe('a Soul Grinder whose list names no god', () => {
+    // The release's Soul Grinder: one datasheet for the four gods, each god taking its own weapon.
+    const grinder = 'chaos-daemons.soul-grinder'
+    const own = (name: string) => `${grinder}.${name}`
+    const god = (name: string) => `chaos-daemons.daemonic-allegiance.${name}`
+    const weapons: Record<string, string> = {
+      'harvester-cannon': 'Harvester cannon',
+      'iron-claw': 'Iron claw',
+      warpsword: 'Warpsword',
+      'torrent-of-burning-blood': 'Torrent of burning blood',
+      'phlegm-bombardment': 'Phlegm bombardment',
+      'warp-gaze': 'Warp gaze',
+      'scream-of-despair': 'Scream of despair',
+    }
+    const daemons = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          faction: { 'chaos-daemons': record('Chaos Daemons') },
+          detachment: { 'chaos-daemons.daemonic-incursion': record('Daemonic Incursion', { faction: 'chaos-daemons' }) },
+          allegiance: Object.fromEntries(
+            ['khorne', 'nurgle', 'slaanesh', 'tzeentch'].map((name) => [god(name), record(name[0]!.toUpperCase() + name.slice(1))]),
+          ),
+          unit: {
+            [grinder]: record('Soul Grinder', {
+              faction: 'chaos-daemons',
+              keywords: ['VEHICLE', 'WALKER', 'CHAOS', 'SOUL GRINDER', 'DAEMON'],
+              sizes: [1],
+              allegiances: [
+                {
+                  choices: [god('khorne'), god('tzeentch'), god('nurgle'), god('slaanesh')],
+                  required: true,
+                  requires: {
+                    [god('khorne')]: own('torrent-of-burning-blood'),
+                    [god('nurgle')]: own('phlegm-bombardment'),
+                    [god('slaanesh')]: own('scream-of-despair'),
+                    [god('tzeentch')]: own('warp-gaze'),
+                  },
+                },
+              ],
+            }),
+          },
+          model: {
+            [own('soul-grinder')]: record('Soul Grinder', {
+              unit: grinder,
+              min: 1,
+              max: 1,
+              wargear: { [own('harvester-cannon')]: 1, [own('iron-claw')]: 1, [own('warpsword')]: 1 },
+            }),
+          },
+          'roster-option': {
+            [own('soul-grinder-wargear')]: record('Soul Grinder wargear', {
+              unit: grinder,
+              carrier: own('soul-grinder'),
+              per: 'carrier',
+              choose: { min: 1, max: 1 },
+              choices: [own('torrent-of-burning-blood'), own('phlegm-bombardment'), own('warp-gaze'), own('scream-of-despair')],
+            }),
+          },
+          wargear: Object.fromEntries(Object.entries(weapons).map(([id, name]) => [own(id), record(name)])),
+        },
+        factions: [
+          {
+            id: 'chaos-daemons',
+            detachments: [{ id: 'chaos-daemons.daemonic-incursion', dp: 2, enhancements: [] }],
+            units: [{ id: grinder, name: 'Soul Grinder', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 190 }] }] }],
+          },
+        ],
+      }),
+    )
+    /** A list of one Soul Grinder that names no god, carrying `printed`, as the official app exports it. */
+    const imported = (printed: readonly string[]) =>
+      importRosterFile(
+        {
+          file: `Grinder (190 Points)
+
+Chaos Daemons
+Daemonic Incursion (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Soul Grinder (190 Points)
+  • 1x Soul Grinder
+${printed.map((name) => `     ◦ 1x ${name}`).join('\n')}
+
+${footer}`,
+        },
+        daemons,
+        undefined,
+        rules,
+      )
+
+    it('comes in as the one god its printed wargear reads as, and says so', () => {
+      const { units, unplaced } = imported(['Harvester cannon', 'Iron claw', 'Warpsword', 'Phlegm bombardment'])
+      expect(units.map((unit) => [unit.entryId, unit.vs?.allegiance, unit.vs?.options])).toEqual([
+        ['6dd1-5717-67ef-5c43', god('nurgle'), { [own('soul-grinder-wargear')]: { [own('phlegm-bombardment')]: 1 } }],
+      ])
+      expect(unplaced).toEqual([
+        { unit: 'Soul Grinder', choices: [{ name: 'Allegiance', reason: 'the list names no god; its wargear reads as Nurgle' }] },
+      ])
+    })
+
+    it('comes in as Khorne where its printed wargear reads as Khorne alone, with the weapon Khorne takes', () => {
+      const { units, unplaced } = imported(['Harvester cannon', 'Iron claw', 'Warpsword', 'Torrent of burning blood'])
+      expect(units.map((unit) => [unit.entryId, unit.vs?.allegiance, unit.vs?.options])).toEqual([
+        ['98bd-6217-a3ac-b86a', god('khorne'), { [own('soul-grinder-wargear')]: { [own('torrent-of-burning-blood')]: 1 } }],
+      ])
+      expect(unplaced).toEqual([
+        { unit: 'Soul Grinder', choices: [{ name: 'Allegiance', reason: 'the list names no god; its wargear reads as Khorne' }] },
+      ])
+    })
+
+    it('comes in as the first god’s, unbuilt, where its print names no wargear to read it by, and says so', () => {
+      const { units, unplaced } = imported([])
+      expect(units.map((unit) => [unit.entryId, unit.vs])).toEqual([['98bd-6217-a3ac-b86a', undefined]])
+      expect(unplaced).toEqual([
+        {
+          unit: 'Soul Grinder',
+          choices: [
+            { name: 'Allegiance', reason: 'the list names no god, so it came in as Khorne Soul Grinder' },
+            { name: 'Soul Grinder', reason: 'its loadout could not be read, so add it again' },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('a list imported with BSData definitions', () => {
+  it('matches no unit only VS Data defines, as before VS Data could stand in for the catalogue', () => {
+    // A book holding one BSData datasheet, and a squad only VS Data defines, as an older download meets a newer unit.
+    const added = 'space-marines.test-reivers'
+    const vsOnly = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [added]: record('Test Reivers', { faction: spaceMarines.faction, keywords: ['INFANTRY', 'ADEPTUS ASTARTES'], sizes: [5] }),
+          },
+          model: { [`${added}.reiver`]: record('Reiver', { unit: added, min: 5, max: 5, wargear: {} }) },
+        },
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [],
+            units: [{ id: added, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] }],
+          },
+        ],
+      }),
+    )
+    const index = buildIndex(
+      [
+        { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
+        {
+          catalogue: {
+            id: spaceMarines.catalogueId,
+            name: 'Imperium - Adeptus Astartes - Space Marines',
+            selectionEntries: [{ id: intercessorSquad.entryId, name: 'Intercessor Squad', type: 'unit' }],
+          },
+        },
+      ],
+      'test',
+    )
+    const list = `Reivers (80 Points)
+
+Space Marines
+Gladius Task Force (3 Detachment Points)
+Strike Force (2,000 Points)
+
+INFANTRY
+
+Test Reivers (80 Points)
+  • 5x Reiver
+
+${footer}`
+    // Read with no frozen names, as an older offline download is, so a datasheet is named by what defines it.
+    const imported = importRosterFile({ file: list }, { ...vsOnly, index })
+    expect(imported.units.map((unit) => unit.entryId)).toEqual([])
+    expect(imported.unknown.map((unknown) => unknown.name)).toContain('Test Reivers')
+  })
+})

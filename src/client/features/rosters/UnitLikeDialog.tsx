@@ -28,10 +28,12 @@ import { UnitPicker } from '../../components/UnitPicker'
 import { factionFor } from '../../factions'
 import { PICKER_POPUP } from '../simulator/CombatControls'
 import { Stepper } from '../../components/Stepper'
+import { wholeTally } from './discoveryFilters'
 import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { pickEditor, usePicks } from './builder/usePicks'
+import { useStartingPicks, useStartOver } from './unitLikeStart'
 import { unitOf, type OfferedUnit } from './loadoutDimensions'
 
 /** A lone unit has no list to set a battle size, so it is priced as Strike Force, as the simulator prices one. */
@@ -133,6 +135,7 @@ function UnitLikeBuilder({
     [empty.data],
   )
   const firstOf = (id: string) => ({ entryId: id, catalogueId, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })
+  const startingPicks = useStartingPicks(firstOf)
   const restart = () => {
     setDropped(new Set())
     setSizeAsked({})
@@ -140,16 +143,18 @@ function UnitLikeBuilder({
     setShown(0)
   }
   const startable = Boolean(empty.data)
-  useEffect(() => {
-    resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
-    // Reset as the unit's first picks arrive from the empty list's query, beside the picks' own store, which render can't
-    // reset; keying the dialog instead would remount it.
-    // eslint-disable-next-line react/set-state-in-effect
-    setDropped(new Set())
-    setSizeAsked({})
-    setAlone(false)
-    setShown(0)
-  }, [base, catalogueId, firstPicks, startable, resetPicks])
+  // Once per unit and catalogue, and as their pricing first arrives; a refetch that rebuilds the first picks keeps the
+  // player's edits, and only units added after it take the refreshed defaults (`firstOf`).
+  useStartOver(
+    () => {
+      resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+      startingPicks.startOver(startable ? [base] : [])
+      restart()
+    },
+    base,
+    catalogueId,
+    startable,
+  )
   const price = useQuery({
     ...priceQuery(catalogueId, detachmentIds, null, LIMIT, picks.positioned),
     enabled: picks.picks.length > 0,
@@ -158,13 +163,13 @@ function UnitLikeBuilder({
   const priced = price.data?.units ?? []
   const edit = pickEditor(picks.setPicks, { catalogueId, units: priced, limits, firstPicks }, picks.allocateKey)
 
-  // Each member as it is now and as it is first added, which says what the player changed.
+  // Each member as it is now and as it was added, which says what the player changed.
   const partnerPick = picks.positioned[1]
   const partner = partnerPick && offered.find((other) => other.id === partnerPick.entryId)
   const memberIds = [entryId, ...(partner ? [partner.id] : [])]
   const starts = useQueries({
     queries: memberIds.map((id) => ({
-      ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [firstOf(id)]),
+      ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [startingPicks.startOf(id)]),
       enabled: Boolean(empty.data),
     })),
   })
@@ -185,14 +190,21 @@ function UnitLikeBuilder({
   const own = picks.picks[0]?.key
   const attach = (id: string) => {
     if (own === undefined) return
-    if (hosts.some((other) => other.id === id)) edit.add(id, { joinedBy: own })
-    else if (joiners.some((other) => other.id === id)) edit.add(id, { joins: own })
+    const link = hosts.some((other) => other.id === id)
+      ? { joinedBy: own }
+      : joiners.some((other) => other.id === id)
+        ? { joins: own }
+        : null
+    if (!link) return
+    startingPicks.add(id)
+    edit.add(id, link)
   }
   /** Starts the loadout over from another datasheet. */
   const chooseUnit = (id: string) => {
     setRestoring(null)
     setBase(id)
     resetPicks([firstOf(id)])
+    startingPicks.startOver([id])
     restart()
   }
   /** Takes a member out; without its first member the loadout is its other one's. */
@@ -350,7 +362,8 @@ function UnitLikeBuilder({
     ...discoverCountsQuery({ ...counting, unit: { in: [value], out: [] } }),
     enabled: Boolean(counting) && ready,
   })
-  const found = counting && ready && !counted.isPlaceholderData ? counted.data?.unit?.[value] : undefined
+  // A partial tally gives no count, as Discover's choices read it (`wholeTally`), never an undercount.
+  const found = counting && ready && !counted.isPlaceholderData ? wholeTally(counted.data)?.unit?.[value] : undefined
   const showing = members[shown] ?? members[0]!
 
   return (
@@ -491,6 +504,7 @@ function UnitLikeBuilder({
         <div className="[&:not(:has(button))]:hidden">
           <Loadout
             catalogueId={catalogueId}
+            listCatalogueId={catalogueId}
             unit={showing.unit ?? null}
             loading={!showing.unit}
             detachmentIds={detachmentIds}

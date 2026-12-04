@@ -13,10 +13,10 @@ import {
 } from '../../core/serviceRecord'
 import { routeSlug } from '../../core/slug'
 import { archivedArmies } from '../../core/archivedArmies'
-import { currentFielded, fieldedFamilyId } from '../../core/rosterCopies'
+import { historyDatasheets, historyFaction, historyFamilyId } from '../../core/historyIds'
 import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import type { BattlesCursor } from '../../contracts/battles'
-import { battleSummary, seatBattleFaction, type BattleFaction } from '../../shared/battleSummary'
+import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import { matchupMission } from '../../shared/battleRules'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import type { BattleMissionRules, BattleReadRules } from '../../shared/rules'
@@ -104,8 +104,8 @@ export class ProfileService {
         const seat = history.digest.seats.find((candidate) => candidate.id === userId)
         if (!seat?.built) return seat?.fielded ?? []
         // History: the book and datasheets the battle stored, read as current ones, so a collection matches them.
-        if (archived.has(fieldedFamilyId(seat.built.catalogueId))) return []
-        return currentFielded(seat.built.catalogueId, seat.fielded)
+        if (archived.has(historyFamilyId(seat.built.catalogueId))) return []
+        return historyDatasheets(seat.built.catalogueId, seat.fielded)
       }),
       (entryId) => entryId,
     )
@@ -176,7 +176,7 @@ function referencedPlays(
       if (!detachment) return undefined
       const faction = allies
         // Fold-aware, as the summary names the seat's faction, so an older rules version's battle still links its Detachment.
-        .map((ally) => seatBattleFaction(ally, factionsById))
+        .map((ally) => historyFaction(ally, factionsById))
         .find((candidate) => candidate?.detachments?.some((listed) => listed.name === detachment))
       const route = faction?.detachments?.find((listed) => listed.name === detachment)?.referenceRoute
       return faction ? { catalogueId: route?.catalogueId ?? faction.slug, detachmentId: route?.slug ?? routeSlug(detachment) } : undefined

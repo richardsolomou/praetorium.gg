@@ -1,5 +1,5 @@
 import { editionFamilyId } from './catalogueEdition'
-import { fieldedFamilyId } from './rosterCopies'
+import { historyFamilyId } from './historyIds'
 import { battleOutcome, type BattleOutcome, type StandingBattle } from './standings'
 
 /** How often a saved list has been played to the end and how those battles went for its owner. */
@@ -47,7 +47,7 @@ export function rosterPlayHistory(
     const rosterId =
       battle.rosterIds?.[seat] ??
       sealedFrom.get(battle.eventToken ?? battle.sealedEventToken ?? '') ??
-      (catalogueId && name ? named.get(nameKey(fieldedFamilyId(catalogueId), name)) : null)
+      (catalogueId && name ? named.get(nameKey(historyFamilyId(catalogueId), name)) : null)
     if (!rosterId) continue
     const outcome = battleOutcome(battle, battle.sides[seat]!)
     const counted = plays.get(rosterId) ?? { played: 0, won: 0, lost: 0, drawn: 0, lastPlayedAt: 0 }

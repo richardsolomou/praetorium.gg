@@ -160,5 +160,8 @@ export const Route = createFileRoute('/rosters/')({
 
 function RosterLibraryRoute() {
   const { guestDraft, sort, grouping, notices, rows } = Route.useLoaderData()
-  return <RostersRoute search={Route.useSearch()} guestDraft={guestDraft} sort={sort} grouping={grouping} notices={notices} rows={rows} />
+  // The router passes on every key in the address, including a recovery reload's, which is dropped once the page renders.
+  // Read as a filter, it would draw the page one way on the server and another once dropped, before this part hydrates.
+  const search = Route.useSearch({ select: rostersSearch, structuralSharing: true })
+  return <RostersRoute search={search} guestDraft={guestDraft} sort={sort} grouping={grouping} notices={notices} rows={rows} />
 }

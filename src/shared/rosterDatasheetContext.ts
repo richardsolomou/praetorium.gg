@@ -1,6 +1,7 @@
 import { attachedUnit } from '../core/attachedUnits'
 import type { Selection } from '../core/evaluate'
 import type { RosterPick } from '../core/roster'
+import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
@@ -36,7 +37,7 @@ export function rosterDatasheetSelections(
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
-    return [{ index, selection: unit.selection, models: unit.size.models, refused, vs: unit.vs }]
+    return [{ index, selection: unit.selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
   let nextPlace = detachments.length
@@ -57,6 +58,8 @@ export function rosterDatasheetSelections(
       ...(unit.selection ? { selectionIndex: nextPlace++ } : {}),
       models: unit.models,
       ...(unit.refused === undefined ? {} : { refusedModels: unit.refused }),
+      // Whether it holds the Warlord, which a keyword its VS Data unit grants may ask (`conditionalKeywordsUnmetIn`).
+      ...(unit.warlord ? { warlord: true as const } : {}),
       // A VS pick's models carry what VS Data fields, which its catalogue tree, built at its default loadout, does not.
       ...(unit.vs ? { carriers: unit.vs.carriers, vs: unit.vs } : {}),
     })),

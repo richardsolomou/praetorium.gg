@@ -2,7 +2,7 @@ import { z } from 'zod'
 import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
-import { catalogueEditionId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
+import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
 import { foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
 
 const replacementSchema = z.object({ id: z.string() })
@@ -80,6 +80,16 @@ const datasheets = new Map(retired.flatMap((source) => Object.entries(source.dat
 export const currentCatalogueId = (id: string) =>
   migrationCatalogues.reduce((current, map) => map.get(current)?.id ?? current, catalogues.get(id)?.id ?? id)
 export const currentCatalogueFamilyId = (id: string) => currentCatalogueId(editionFamilyId(id))
+/**
+ * A book with its family read through the retired-book map, under the rules version it names. A frozen book ID (a retired
+ * rules version no fold covers, as `catalogue/legacy-ids/book-names.json` names them) keeps its version, so this is the
+ * one read that gives its family as the current one; a served book is unchanged.
+ */
+export function withCurrentFamily(catalogueId: string) {
+  const edition = catalogueEditionId(catalogueId)
+  const family = currentCatalogueId(editionFamilyId(catalogueId))
+  return edition ? editionCatalogueId(edition, family) : family
+}
 
 /**
  * Picks moved to the rules version of `catalogueId` from the list of `from`. A pick's `vs` moves with it: whoever reads
@@ -139,6 +149,9 @@ export function currentPick(pick: RosterPick, catalogueId = ''): RosterPick {
   if (catalogueEditionId(catalogueId) || (pick.catalogueId && catalogueEditionId(pick.catalogueId))) return pick
   return migrationDatasheets.reduce((current, sheets) => mappedPick(current, sheets), mappedPick(pick, datasheets))
 }
+
+/** A pick read through the retired-ID map alone, whatever book it names; only the history reader calls this (`historyList`). */
+export const retiredPick = <T extends RosterPick>(pick: T): T => mappedPick(pick, datasheets) as T
 
 function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
   const allied = pick.catalogueId ? { catalogueId: currentCatalogueId(pick.catalogueId) } : {}
@@ -212,12 +225,6 @@ type RosterIds = Parameters<typeof currentRosterIds>[0]
  */
 export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
   onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
-
-/**
- * A list a battle or sealed event froze, read as any saved list is (`currentRosterIds`): no rules version is dated, so
- * when it was fielded (`_fieldedAt`, which callers still pass) no longer decides where it reads.
- */
-export const fieldedRosterIds = <T extends RosterIds>(roster: T, _fieldedAt?: number): T => currentRosterIds(roster)
 
 function idsWithinRulesVersion<T extends RosterIds>(roster: T): T {
   return {

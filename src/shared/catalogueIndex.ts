@@ -8,8 +8,11 @@ import type { FactionContent, LoadedDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { MfmIndex } from './mfm'
 import type { VsRosterData } from './vsDataLegality'
+import { vsCurrentOf } from './vsCurrent'
+import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
 import type { TextFacts } from '../core/textFacts'
+import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
 type DetachmentOption = { id: string; name: string; disposition: string | null }
@@ -52,17 +55,49 @@ export function catalogueFromIndex(
   datacards: LoadedDatacards,
   vsRoster?: VsRosterData,
 ): LoadedCatalogue {
-  const detachments = detachmentsOf(files, index, vsRoster)
+  const bsdataDetachments = detachmentsOf(files, index, vsRoster)
+  const bsdataFactions = factionsIn(index, bsdataDetachments)
+  // With no BSData books, as once the catalogue is gone, a rules version's books and Detachments are VS Data's, where its
+  // release carries its records (a download published before it did reads as it always has).
+  const vsOnly = !bsdataFactions.length && vsRoster?.construction ? vsOnlyBooks(vsRoster) : null
   return {
     index,
     characteristicNames: characteristicNamesOf(files),
-    factions: factionsIn(index, detachments),
-    detachments,
+    factions: vsOnly?.factions ?? bsdataFactions,
+    detachments: vsOnly?.detachments ?? bsdataDetachments,
     factionContents: datacards.factions,
     datacards,
     ...(vsRoster ? { vsRoster } : {}),
   }
 }
+const bookNames = rawBookNames.names as Record<string, readonly string[]>
+
+/**
+ * A rules version's books and their Detachments read from VS Data alone, in the shapes the catalogue gives them, for a
+ * catalogue that holds no BSData books. Its books are those the frozen book map files under a VS Data faction that BSData
+ * last named under their own ID (a retired book is named only under the rules version that held it), each by that name.
+ * A book's Detachments are those VS Data's records give it, as setup offers a current book's (`recordedDetachments`):
+ * each by the ID a saved list holds it by, with the record's first force disposition; a book holds no wrapper to select
+ * one through.
+ */
+export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'factions' | 'detachments'> {
+  const records = vsRoster.construction.definitions
+  const units = Object.values(records.unit ?? {})
+  const vs = vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? '')
+  const none = { detachments: new Map<string, DetachmentOptions>() }
+  const detachments = new Map<string, DetachmentOptions>()
+  const factions: LoadedCatalogue['factions'] = []
+  for (const [id, faction] of Object.entries(vsRoster.books)) {
+    const name = bookNames[id]?.at(-1)
+    if (id.includes('~') || !name || !records.faction?.[faction]) continue
+    const options = recordedDetachments(none, vs, id) ?? []
+    if (options.length) detachments.set(id, { wrapperId: '', groupId: '', options })
+    const datasheets = units.filter((unit) => (unit.data as { faction?: string }).faction === faction).length
+    factions.push({ id, name, references: [{ id, name, datasheets, detachments: options.length }] })
+  }
+  return { factions: factions.toSorted((left, right) => compareText(left.name, right.name)), detachments }
+}
+
 /** Characteristic type ids are defined inline throughout the source files. */
 export function characteristicNamesOf(files: readonly CatalogueFile[]) {
   const names = new Map<string, string>()

@@ -4,7 +4,8 @@ import path from 'node:path'
 import rawPin from '../shared/savedPicks.pin.json' with { type: 'json' }
 import type { Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { currentRosterIds, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { currentRosterIds } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import type { RosterPick } from '../core/roster'
 import {
   type SavedPickTranslations,
@@ -164,10 +165,7 @@ export function servedSealedRoster(roster: Roster, submittedAt: number | null): 
   const built = roster.built
   const translations = built?.picks && submittedAt !== null && savedPicksFor(submittedAt)
   if (!built?.picks || !translations) return roster
-  const read = fieldedRosterIds(
-    { catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks },
-    submittedAt,
-  )
+  const read = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks })
   const rulesVersion = rulesVersionOf(read.catalogueId)
   const translated = rulesVersion ? withVsPicks(read, rulesVersion, translations) : read
   return translated === read ? roster : { ...roster, built: { ...built, picks: withTranslationsFrom(built.picks, translated.picks) } }
