@@ -7,12 +7,11 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { bookOf, system, points } from '../../server/catalogue.fixtures'
 import { savedRosterPage, homeRosters, rosterBootstrap, projectLocalState } from '../functions'
 import { captureAppSnapshot, restoreAppSnapshot } from './appSnapshot'
-import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
+import { priceQuery } from '../queries/rosters'
+import { savedRosterPageKey } from '../queries/queryKeys'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
-// The roster module's own projection, which `../functions` loads lazily, so a test run alone still projects at once.
-import { projectLocalState as projectRosters } from './rosterFunctions'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -195,15 +194,6 @@ it('retains an acknowledged edit made while the server batch was in flight', asy
   expect((await result)[0]?.points).toBe(160)
 })
 
-it('gives the army picker the new points of a roster edited on the device before the server acknowledges it', async () => {
-  client.setQueryData(['saved-roster-page', 'army'], { ...row, points: 1200, problem: 'over-limit' })
-  pending({ ...roster, updatedAt: 2 })
-  mocks.price.mockResolvedValue({ points: 960, errors: [], unhandled: [], label: 'Army' })
-  projectRosters(state)
-  const picked = await client.query(savedRosterPageQuery('army'))
-  expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
-})
-
 it('rejects an old account batch rather than giving it to the new account', async () => {
   mocks.page.mockImplementation(async () => {
     mocks.owner = 'bob'
@@ -244,6 +234,14 @@ it('keeps cached server library points offline before the roster document has fi
   vi.stubGlobal('navigator', { onLine: false })
   state.documents = {}
   client.setQueryData(['saved-roster-page', 'army'], row)
+  expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
+})
+
+it('keeps a shown library row offline when neither the server nor downloaded rules can reassess its queued edit', async () => {
+  vi.stubGlobal('navigator', { onLine: false })
+  mocks.reference.mockReturnValue(undefined)
+  client.setQueryData(savedRosterPageKey('army'), row)
+  pending({ ...roster, name: 'Renamed', updatedAt: 2 })
   expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
 })
 

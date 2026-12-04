@@ -661,10 +661,15 @@ export async function savedRosterPage(args: Parameters<typeof server.savedRoster
   const assertAccount = accountGuard()
   const before = await engine.storage.read()
   assertAccount()
+  const cachedRow = (id: string) =>
+    localClient()?.getQueryData<Awaited<ReturnType<typeof server.savedRosterPage>>[number] | null>(savedRosterPageKey(id)) ?? undefined
   const fresh = await calculationRead(
     (signal) => server.savedRosterPage({ ...args, signal }),
     (error) => {
-      if (!hasLocalConstruction()) throw error ?? new Error('Download army rules before using them offline.')
+      // Rows already shown keep their last points when neither the server nor downloaded rules can reassess them, so a
+      // queued edit refreshing them offline never turns a usable library or army picker into an error.
+      if (!hasLocalConstruction() && !args.data.ids.every((id) => cachedRow(id)))
+        throw error ?? new Error('Download army rules before using them offline.')
       return undefined
     },
     args.signal,
@@ -673,8 +678,6 @@ export async function savedRosterPage(args: Parameters<typeof server.savedRoster
   assertAccount()
   const state = await engine.storage.read()
   assertAccount()
-  const cachedRow = (id: string) =>
-    localClient()?.getQueryData<Awaited<ReturnType<typeof server.savedRosterPage>>[number] | null>(savedRosterPageKey(id)) ?? undefined
   const rows = new Map((fresh ?? args.data.ids.flatMap((id) => cachedRow(id) ?? [])).map((row) => [row.id, row]))
   await Promise.all(
     args.data.ids.map(async (id) => {
@@ -687,6 +690,7 @@ export async function savedRosterPage(args: Parameters<typeof server.savedRoster
         if (document) rows.delete(id)
         return
       }
+      if (!fresh && !hasLocalConstruction()) return
       const assessment = fresh ? await assessedRoster(roster, owner, args.signal) : await localRosterAssessment(roster, owner)
       assertAccount()
       rows.set(id, {
