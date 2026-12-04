@@ -108,6 +108,23 @@ it('counts a refused response with its status', async () => {
   })
 })
 
+it('counts a read that keeps failing once, until it loads again', async () => {
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const client = createQueryClient()
+  const read = (answer: () => Promise<string>) =>
+    client.query({ queryKey: ['notifications'], queryFn: answer, retry: false, staleTime: 0 }).catch(() => {})
+  const refused = () => Promise.reject(new HttpStatusError('Notifications unavailable', 502))
+  await read(refused)
+  await read(refused)
+  await read(refused)
+  expect(capture).toHaveBeenCalledOnce()
+  await read(() => Promise.resolve('loaded'))
+  await read(refused)
+  expect(capture).toHaveBeenCalledTimes(2)
+  client.clear()
+})
+
 it('does not count a release check the connection dropped', async () => {
   await failedRead(['release'], new TypeError('Load failed'))
   expect(capture).not.toHaveBeenCalled()
