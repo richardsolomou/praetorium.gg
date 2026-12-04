@@ -84,14 +84,6 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expectNoHorizontalOverflow(reader.locator('main'))
   await shot(reader.locator('main'), `roster-discovery.png`)
 
-  // A public list far short of its points stays off Discover, though the public list still shows it.
-  const sparse = uniqueName('Sparse army')
-  await product.saveRoster({ ...source!, id: crypto.randomUUID(), name: sparse, picks: '[]', visibility: 'public', now: Date.now() })
-  await reader.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: sparse })}`)
-  await expect(reader.getByText('No lists match these filters')).toBeVisible()
-  await reader.goto(`/rosters?${new URLSearchParams({ view: 'public', q: sparse })}`)
-  await expect(reader.locator(`[data-discovered-roster="${sparse}"]`)).toBeVisible()
-
   await reader.goto(`/rosters/${sourceId}`)
   await chooseRosterAction(reader, 'Test targets')
   const simulator = reader.getByRole('dialog', { name: 'Test targets', exact: true })
@@ -125,6 +117,17 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expect(card).toHaveCount(0)
   await reader.goto(`/rosters/${copyId}`)
   await expect(reader.getByLabel('List name')).toHaveValue('Edited copy')
+
+  // A public list far short of its points stays off Discover, in Recent activity and Trending, though the public list shows it.
+  const sparse = uniqueName('Sparse army')
+  await product.saveRoster({ ...source!, id: crypto.randomUUID(), name: sparse, picks: '[]', visibility: 'public', now: Date.now() })
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: sparse })}`)
+  await expect(reader.getByText('No lists match these filters')).toBeVisible()
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: sparse, order: 'trending' })}`)
+  await expect(reader.getByRole('heading', { name: 'Trending', exact: true })).toBeVisible()
+  await expect(reader.getByText('No lists match these filters')).toBeVisible()
+  await reader.goto(`/rosters?${new URLSearchParams({ view: 'public', q: sparse })}`)
+  await expect(reader.locator(`[data-discovered-roster="${sparse}"]`)).toBeVisible()
 })
 
 test('a faction page leads to Discover and the public roster filter sheet still narrows armies (phone)', async ({ browser }) => {
