@@ -18,6 +18,7 @@ import { AccountRepository } from '../src/server/accountRepository'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
+import { pricingFingerprint } from '../src/server/pricingFingerprint'
 import type { cachedRosterAssessmentsFor } from '../src/server/rosterPrices'
 import { rosterAssessment } from '../src/server/rosterStatus'
 import { BattleFeedService } from '../src/server/services/battleFeedService'
@@ -28,15 +29,16 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 /**
  * Stores what Discover and the Played tab show of every public list and every army a finished public battle fielded on
- * a rules version before the current one, priced as the server prices it (`src/server/armySummaries.ts`), so those
- * lists read without loading their version. Lists on the current version are left out, as the server leaves them, since
- * a points update reprices them in place. Run it once a deploy makes a new rules version the default.
+ * a rules version before the current one that is not a preview, priced as the server prices it
+ * (`src/server/armySummaries.ts`) under the fingerprint of its pricing input, so those lists read without loading their
+ * version. Lists on the current version or a preview are left out, as the server leaves them, since a points update or
+ * the preview itself changes them in place. Run it once a deploy makes a new rules version the default.
  *
- * The write stores a summary only while its list is still public, its owner's and at the revision priced, so a list
- * changed or deleted meanwhile is left out. `--check` stores nothing and prints, per rules version, how many stored
- * summaries differ from today's, are missing or were priced at an older revision, and how many stored rows no list read
- * here owns (extra), exiting non-zero unless the first three are 0, and, with `--all`, extra and lists it could not store
- * (a battle that changed while it was read) too. Both print counts only, never a list, player or ID.
+ * The write stores a summary only while its list is still public and its owner's, so a list hidden or deleted meanwhile
+ * is left out. `--check` stores nothing and prints, per rules version, how many stored summaries differ from today's,
+ * are missing or were priced from other input, and how many stored rows no list read here owns (extra), exiting non-zero
+ * unless the first three are 0, and, with `--all`, extra and lists it could not store (a battle that changed while it
+ * was read) too. Both print counts only, never a list, player or ID.
  *
  * `--all` takes every list whatever its version, to verify the backfill and check on a throwaway copy of production
  * while every list is on the current version. Never run it against production: the current version's rows would go
@@ -90,10 +92,10 @@ const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? 'b
 
 const listed: { version: string; row: StoredArmySummary }[] = []
 const add = (listing: ArmyListing, priceable: Priceable) => {
-  const priced = { catalogueId: priceable.catalogueId, updatedAt: Number(priceable.updatedAt) }
+  const priced = { catalogueId: priceable.catalogueId, fingerprint: pricingFingerprint(priceable) }
   const row = summaryRow(listing, priced, summaryOf(priceable), earlier)
   if (row) listed.push({ version: versionOf(row.catalogueId), row })
-  // A battle changed between its digest and its log being read, or a list folded onto the current version.
+  // A list folded onto a version priced live.
   else count(versionOf(priced.catalogueId), 'not storable')
 }
 
@@ -122,8 +124,8 @@ for (const batch of chunks(
   const picked = await battles.playedArmyPicks(batch)
   for (const [index, army] of batch.entries()) {
     const fielded = picked[index]
-    if (fielded) add(playedListing(army), playedPriceable(army, fielded))
-    // A seat removed between its battle's digest and its log being read.
+    if (fielded?.revision === army.revision) add(playedListing(army), playedPriceable(army, fielded))
+    // A battle changed, or a seat was removed, between its digest and its log being read.
     else count(versionOf(army.copied.catalogueId), 'not storable')
   }
 }
@@ -143,7 +145,7 @@ for (const batch of chunks(listed, ARMY_SUMMARIES_MAX)) {
     const kept = stored.get(row.key)
     count(version, 'checked')
     if (!kept) count(version, 'missing')
-    else if (kept.revision !== row.revision) count(version, 'older revision')
+    else if (kept.fingerprint !== row.fingerprint) count(version, 'other input')
     else if (!isDeepStrictEqual({ ...kept }, { ...row })) count(version, 'differs')
   }
 }
@@ -158,6 +160,6 @@ for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.loca
 const extra = values.check ? Number(await repository.armySummaryCount()) - matched : 0
 if (values.check) console.log(`${extra} extra`)
 const failed = (byLabel: Record<string, number>) =>
-  byLabel.missing || byLabel['older revision'] || byLabel.differs || (values.all && byLabel['not storable'])
+  byLabel.missing || byLabel['other input'] || byLabel.differs || (values.all && byLabel['not storable'])
 if (values.check && ((values.all && extra > 0) || [...counts.values()].some(failed))) process.exitCode = 1
 await database.$client.end({ timeout: 5 })

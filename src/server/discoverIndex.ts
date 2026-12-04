@@ -42,8 +42,11 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
     const summaries = await armySummariesFor(
-      rosters.map(({ priceable, owner }) => ({ ...priceable, userId: owner.id, battleId: null })),
-      async (missed) => missed,
+      rosters.map(({ priceable, owner }) => ({
+        listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId },
+        priceable,
+        whole: true,
+      })),
     )
     for (const [index, { summary, owner }] of rosters.entries()) {
       const { points, problem, fielded: built } = summaries[index]!

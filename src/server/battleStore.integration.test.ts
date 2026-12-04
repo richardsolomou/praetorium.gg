@@ -62,30 +62,63 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     }).toEqual({ selections: 1, seq: 7, group: ['u0', 'u1'], status: 'battlefield' })
   })
 
-  it('stores no army summary for a battle once a seat in it is registered as a practice opponent', async () => {
+  it('drops a battle army summary on reopening or seating a practice opponent, and stores none after either', async () => {
     const operator = new ProductOperator(fresh.database)
-    const battleId = randomUUID()
-    const token = randomUUID()
-    const creatorId = randomUUID()
-    const opponentId = randomUUID()
-    await operator.createBattle({ id: battleId, token, userId: creatorId, opponentIds: [opponentId], now: Date.now() })
-    for (const [seq, [by, command]] of (
-      [
-        [creatorId, builtRoster('Friendly', ['Squad'])],
-        [opponentId, builtRoster('Enemy', ['Squad'])],
-        [creatorId, { kind: 'begin-battle', firstPlayerId: creatorId }],
-        [creatorId, { kind: 'end-battle', reason: 'conceded', concededBy: opponentId }],
-      ] as [string, Command][]
-    ).entries())
-      expect((await operator.submit({ battleId, userId: by, expectedSeq: seq, command, now: Date.now() })).result.outcome).toBe('appended')
-    const key = `${token}:${creatorId}`
-    const row = { key, userId: creatorId, battleId, revision: 4, catalogueId: 'old~proof', points: 0, problem: null, fielded: [] }
-    const stored = async () => (await operator.armySummaries([{ key, userId: creatorId }])).length
-    await operator.storeArmySummaries([row])
-    expect(await stored()).toBe(1)
-    await operator.registerPracticeOpponent(opponentId)
-    await operator.storeArmySummaries([row])
-    expect(await stored()).toBe(0)
+    const fielded = (name: string): Command => {
+      const command = builtRoster(name, ['Squad'])
+      if (command.kind !== 'attach-roster') throw new Error('Expected a roster.')
+      return {
+        ...command,
+        roster: {
+          ...command.roster,
+          built: { ...command.roster.built!, catalogueId: 'old~proof', picks: [{ entryId: 'squad', models: 5 }] },
+        },
+      }
+    }
+    /** A battle its opponent conceded, and the summary row of its creator's army. */
+    const finished = async () => {
+      const battleId = randomUUID()
+      const token = randomUUID()
+      const creatorId = randomUUID()
+      const opponentId = randomUUID()
+      await operator.createBattle({ id: battleId, token, userId: creatorId, opponentIds: [opponentId], now: Date.now() })
+      for (const [seq, [by, command]] of (
+        [
+          [creatorId, fielded('Friendly')],
+          [opponentId, fielded('Enemy')],
+          [creatorId, { kind: 'begin-battle', firstPlayerId: creatorId }],
+          [creatorId, { kind: 'end-battle', reason: 'conceded', concededBy: opponentId }],
+        ] as [string, Command][]
+      ).entries())
+        expect((await operator.submit({ battleId, userId: by, expectedSeq: seq, command, now: Date.now() })).result.outcome).toBe(
+          'appended',
+        )
+      const key = `${token}:${creatorId}`
+      const row = {
+        key,
+        userId: creatorId,
+        battleId,
+        fingerprint: 'priced',
+        catalogueId: 'old~proof',
+        points: 0,
+        problem: null,
+        fielded: [],
+      }
+      const stored = async () => (await operator.armySummaries([{ key, userId: creatorId }])).length
+      await operator.storeArmySummaries([row])
+      expect(await stored()).toBe(1)
+      return { battleId, creatorId, opponentId, row, stored }
+    }
+    const reopened = await finished()
+    const send = { battleId: reopened.battleId, userId: reopened.creatorId, expectedSeq: 4, now: Date.now() }
+    expect((await operator.submit({ ...send, command: { kind: 'reopen-battle' } })).result.outcome).toBe('appended')
+    expect(await reopened.stored()).toBe(0)
+    await operator.storeArmySummaries([reopened.row])
+    expect(await reopened.stored()).toBe(0)
+    const practice = await finished()
+    await operator.registerPracticeOpponent(practice.opponentId)
+    await operator.storeArmySummaries([practice.row])
+    expect(await practice.stored()).toBe(0)
   })
 
   it('serializes concurrent battle commands and keeps refusal paths read only', async () => {

@@ -275,7 +275,8 @@ export const armySummaries = pgTable(
     userId: text('user_id').notNull(),
     /** Set for a battle's army, so deleting the battle deletes every seat's summary. */
     battleId: text('battle_id'),
-    revision: bigint('revision', { mode: 'bigint' }).notNull(),
+    /** The `pricingFingerprint` of the input it was priced from; a summary answers only for that input. */
+    fingerprint: text('fingerprint').notNull(),
     catalogueId: text('catalogue_id').notNull(),
     points: integer('points'),
     problem: text('problem'),

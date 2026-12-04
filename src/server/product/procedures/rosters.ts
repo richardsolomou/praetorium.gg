@@ -902,34 +902,32 @@ export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async 
 
 export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
 
-/** Whether the list a summary was priced for is still public, its owner's, and at the revision priced. */
+/** Whether the list a summary was priced for is still there, its owner's, and public. */
 async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
   if (row.battleId === null) {
     const roster = await tx.db.rosters.id.find(row.key)
-    return roster?.userId === row.userId && roster.visibility === 'public' && roster.updatedAt === BigInt(row.revision)
+    return roster?.userId === row.userId && roster.visibility === 'public'
   }
   const battle = await tx.db.battles.id.find(row.battleId)
   if (row.key !== `${battle?.token}:${row.userId}`) return false
   const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
   if (!seats.some((seat) => seat.userId === row.userId)) return false
-  // Public as the feed reads it: finished at this revision, not a draft, and no practice opponent seated.
-  const { digest } = await battleSummary(tx, row.battleId)
-  if (digest.status !== 'finished' || digest.lastSeq !== row.revision) return false
+  // Public as the feed reads it, and played: finished, not a draft, and no practice opponent seated.
+  if ((await battleSummary(tx, row.battleId)).digest.status !== 'finished') return false
   if (await tx.db.battleDrafts.battleId.find(row.battleId)) return false
   for (const seat of seats) if (await tx.db.practiceOpponents.userId.find(seat.userId)) return false
   return true
 }
 
-/** Stores each summary whose list still holds as it was priced; one deleted, hidden or changed since is left out. */
+/** Stores each summary whose list is still there and public; one deleted or hidden since is left out. */
 export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
   for (const row of rows) {
     if (!(await summarySourceHolds(tx, row))) continue
-    const { revision, points, problem, fielded, battleId, ...kept } = row
+    const { points, problem, fielded, battleId, ...kept } = row
     const next = {
       ...kept,
       battleId: battleId ?? undefined,
-      revision: BigInt(revision),
       points: points ?? undefined,
       problem: problem ?? undefined,
       fielded: JSON.stringify(fielded),

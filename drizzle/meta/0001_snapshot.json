@@ -1,5 +1,5 @@
 {
-  "id": "d970a128-ffbd-4fa6-be63-e95243da1584",
+  "id": "c9074997-d997-458d-8e25-b94518ed7333",
   "prevId": "73c46a1b-2bd7-47dc-9406-995ea747281f",
   "version": "7",
   "dialect": "postgresql",
@@ -116,9 +116,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "revision": {
-          "name": "revision",
-          "type": "bigint",
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

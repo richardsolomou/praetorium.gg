@@ -2,7 +2,7 @@ CREATE TABLE "army_summaries" (
 	"key" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
 	"battle_id" text,
-	"revision" bigint NOT NULL,
+	"fingerprint" text NOT NULL,
 	"catalogue_id" text NOT NULL,
 	"points" integer,
 	"problem" text,

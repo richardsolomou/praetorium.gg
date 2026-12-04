@@ -104,7 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       key: id,
       userId,
       battleId: null,
-      revision: now,
+      fingerprint: 'priced',
       catalogueId: 'old~catalogue-proof',
       points: 0,
       problem: null,
@@ -114,13 +114,13 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(1)
     await store.setRosterVisibility(id, userId, 'private', now + 1)
-    await store.storeArmySummaries([{ ...row, revision: now + 1 }])
+    await store.storeArmySummaries([row])
     expect(await stored()).toBe(0)
     await store.setRosterVisibility(id, userId, 'public', now + 2)
-    await store.storeArmySummaries([{ ...row, revision: now + 2 }])
+    await store.storeArmySummaries([row])
     expect(await stored()).toBe(1)
     await store.deleteRoster(id, userId)
-    await store.storeArmySummaries([{ ...row, revision: now + 2 }])
+    await store.storeArmySummaries([row])
     expect(await stored()).toBe(0)
   })
 
