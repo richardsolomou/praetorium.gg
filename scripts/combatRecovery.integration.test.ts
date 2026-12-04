@@ -25,13 +25,15 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
       (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
     )!
-  const recoveryOf = (picks: Pick[], pickIndex = 0) =>
+  const projected = (picks: Pick[], pickIndex = 0) =>
     rosterCombatant(snapshot.catalogue, snapshot.rules, {
       catalogueId,
       detachmentIds: [],
       picks: picks.map((pick) => ({ catalogueId, ...pick })),
       pickIndex,
-    })!.recovery.rules.map(({ name, scope, active, recovery }) => ({ name, scope, active, recovery }))
+    })!.recovery
+  const recoveryOf = (picks: Pick[], pickIndex = 0) =>
+    projected(picks, pickIndex).rules.map(({ name, scope, active, recovery }) => ({ name, scope, active, recovery }))
   const d3 = { dice: 1, sides: 3, bonus: 0 }
 
   it('heals Necron Warriors through Reanimation Protocols and a Technomancer leading them', () => {
@@ -61,10 +63,31 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
             wounds: d3,
             moment: { at: 'phase-end', phase: 'movement', turn: 'own' },
             reach: expect.objectContaining({ to: 'selected', withinInches: 6 }),
+            source: 'Technomancer',
           },
         ],
       },
     ])
+  })
+
+  it('keeps a leading Technomancer’s repair on beside another one nearby, whichever is listed first', () => {
+    const picks = [
+      { entryId: entry('Technomancer') },
+      { entryId: entry('Necron Warriors') },
+      { entryId: entry('Technomancer'), attachedTo: 1 },
+    ]
+    expect(
+      recoveryOf(picks, 1)
+        .filter((rule) => rule.name === 'Technomancer')
+        .map(({ scope, active }) => ({ scope, active })),
+    ).toEqual([
+      { scope: 'attached', active: true },
+      { scope: 'nearby', active: false },
+    ])
+  })
+
+  it('lists a rule that changes the Reanimation Protocols roll as unread', () => {
+    expect(projected([{ entryId: entry('Necron Warriors') }]).unread.map((rule) => rule.name)).toContain('Their Number is Legion')
   })
 
   it('heals a Lokhust Lord’s unit once per battle through its Resurrection Orb', () => {

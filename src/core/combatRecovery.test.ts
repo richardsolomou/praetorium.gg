@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { CombatInput } from './combat'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 
-const group = (models: number, wounds: number, character?: true) => ({
+type Group = CombatInput['target']['groups'][number]
+const group = (models: number, wounds: number, extra: Partial<Group> = {}): Group => ({
   models,
   wounds,
   toughness: 4,
   save: 4,
   invulnerable: null,
-  ...(character ? { character } : {}),
+  ...extra,
 })
-const target = (...groups: ReturnType<typeof group>[]): CombatInput['target'] => ({ groups, feelNoPain: null })
+const target = (...groups: Group[]): CombatInput['target'] => ({ groups, feelNoPain: null })
 /** Certainly `wounds` lost from a target of `total` wounds, as a calculation's `damage` gives it. */
 const lostExactly = (wounds: number, total: number) => Array.from({ length: total + 1 }, (_, at) => (at === wounds ? 1 : 0))
 const ownTurn = { at: 'phase-end', phase: 'command', turn: 'own' } as const
@@ -44,7 +45,7 @@ describe('recovery between turns', () => {
   })
 
   it('returns Bodyguard models while one stands, and none once only its Leader is left', () => {
-    const led = target(group(3, 3), group(1, 4, true))
+    const led = target(group(3, 3), group(1, 4, { character: true }))
     const healed = (wounds: number) => {
       const recovered = recoverBetweenTurns(led, lostExactly(wounds, 13), [unitHeal(0, 3, 3)])
       return [recovered.meanModels, recovered.meanWounds]
@@ -55,10 +56,23 @@ describe('recovery between turns', () => {
     expect(healed(11)).toEqual([1, 4])
   })
 
-  it('heals a unit that started the turn damaged no further than it started', () => {
-    const wounded = { ...target(group(1, 5)), damage: 2 }
-    const step: CombatRecovery = { ...unitHeal(0, 3, 3), heals: 'model' }
-    expect(recoverBetweenTurns(wounded, lostExactly(1, 3), [step]).lost).toEqual([1, 0, 0, 0])
+  it.each(['unit', 'model'] as const)('heals a Leader that started damaged no further than it started: %s heal', (heals) => {
+    // The Leader started 2 wounds down; its three bodyguards and 1 more of its wounds are lost.
+    const led = target(group(3, 3), group(1, 4, { character: true, damage: 2 }))
+    const recovered = recoverBetweenTurns(led, lostExactly(10, 11), [{ ...unitHeal(0, 3, 3), heals }])
+    expect([recovered.meanModels, recovered.meanWounds]).toEqual([1, 2])
+  })
+
+  it('heals through a Leader’s rule only while that Leader stands', () => {
+    const led = target(
+      group(5, 1, { unit: 'Warriors' }),
+      group(1, 4, { character: true, unit: 'Technomancer' }),
+      group(1, 5, { character: true, unit: 'Overlord' }),
+    )
+    const repair = (source: string): CombatRecovery => ({ ...unitHeal(0, 3, 3), heals: 'model', source })
+    // The Warriors and the Technomancer are destroyed, and the Overlord has lost 2 wounds.
+    const after = (source: string) => recoverBetweenTurns(led, lostExactly(11, 14), [repair(source)]).meanWounds
+    expect([after('Technomancer'), after('Overlord')]).toEqual([3, 5])
   })
 
   it('returns no model through a heal of one model alone', () => {

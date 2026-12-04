@@ -35,6 +35,8 @@ export type CombatRecovery =
       reach: RecoveryReach
       activates?: string
       oncePerBattle?: true
+      /** The member of an attached unit whose rule it is, by its datasheet's name: it heals only while that member stands. */
+      source?: string
     }
   | { extra: string; wounds: DiceExpression; reach: RecoveryReach }
 
@@ -48,7 +50,8 @@ const PHASE = String.raw`(Command|Movement|Shooting|Charge|Fight)`
 /** A keyword phrase in capitals, as NECRONS or NECRONS INFANTRY/NECRONS MOUNTED; any other naming is left unread. */
 const KEYWORDS = String.raw`([A-Z][A-Z0-9 '/-]*?)`
 
-const RECOVERS = /\bheals?\b|\bregains?\b.*\bwounds?\b|\bresurrects?\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
+const RECOVERS =
+  /\bheals?\b|\bregains?\b.*\bwounds?\b|\bresurrects?\b|\breanimates?\b|\bregenerat\w*\b|\breturn(?:s|ed)?\b.*\bdestroyed\b|\bdestroyed\b.*\breturned\b/i
 
 const READERS: { pattern: RegExp; read: (match: RegExpExecArray) => CombatRecovery | null }[] = [
   {
@@ -161,17 +164,19 @@ export function recoverBetweenTurns(
     .filter((effect): effect is CombatHeal => 'heals' in effect)
     .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
   const groupAt = (at: number) => target.groups[layout.group[at]!]!
-  const full = (at: number) => layout.remaining[at] === groupAt(at).wounds
+  // Where one model's wounds end and the next's begin, as allocation counts them, whatever wounds either started with.
+  const sameModel = (at: number) => layout.killed[at - 1] === layout.killed[at]
   // How far a heal can take each state: one model regains only the wounds the current model lost, and a unit returns the
-  // models allocation reaches before it one at a time. A CHARACTER never returns, and once allocation has reached one
-  // unharmed, every model ahead of it is destroyed and its Bodyguard unit gone.
+  // models allocation reaches before it one at a time. A CHARACTER never returns, and once allocation has reached one,
+  // every model ahead of it is destroyed and its Bodyguard unit gone.
   const floor = (kind: CombatHeal['heals'], at: number) => {
     if (at >= layout.total) return at
-    if (kind === 'model') return Math.max(0, at - groupAt(at).wounds + layout.remaining[at]!)
+    const steps = (to: number) => sameModel(to) || (kind === 'unit' && !groupAt(to).character && !groupAt(to - 1).character)
     let to = at
-    while (to > 0 && (!full(to) || !(groupAt(to).character || groupAt(to - 1).character))) to--
+    while (to > 0 && steps(to)) to--
     return to
   }
+  const standing = (source: string, at: number) => target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
   let state = [...lost]
   for (const step of heals) {
     const activation = step.activates && combatTextKey(step.activates)
@@ -181,7 +186,7 @@ export function recoverBetweenTurns(
     const next = state.map(() => 0)
     state.forEach((chance, at) => {
       if (!chance) return
-      const lowest = floor(step.heals, at)
+      const lowest = step.source === undefined || standing(step.source, at) ? floor(step.heals, at) : at
       weights.forEach((weight, wounds) => {
         if (weight) next[Math.max(lowest, at - wounds)]! += chance * weight
       })

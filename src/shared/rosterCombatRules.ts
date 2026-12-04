@@ -286,6 +286,7 @@ export function rosterCombatant(
   const described = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
   if (!described) return null
   const sheet = withVsKeywords(loaded, data, context, data.pickIndex, described)
+  const neighbours = rosterNeighbours(loaded, data, context, sheet)
   const members = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)].filter((index) => !data.inactivePicks?.includes(index))
   // `unloaded` marks a member whose datasheet is missing, which no estimate can stand in for; a rule the pairing breaks
   // still leaves every member's datasheet readable.
@@ -440,8 +441,8 @@ export function rosterCombatant(
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
-    rules: rosterCombatRules(loaded, rules, data, context, sheet),
-    recovery: rosterRecovery(loaded, data, context, sheet),
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours),
+    recovery: rosterRecovery(loaded, sheet, neighbours),
     companions,
     attachmentOptions,
     attachmentReplacements,
@@ -469,26 +470,29 @@ export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: stri
 
 function rosterRecovery(
   loaded: LoadedCatalogue,
-  data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
-  context: Projection,
   sheet: Datasheet,
+  { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
 ): RosterRecovery {
-  const { attached, others, unitKeywords } = rosterNeighbours(loaded, data, context, sheet)
+  const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
+  // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
   const holders = [
-    { scope: 'unit' as const, name: sheet.name, abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])] },
-    ...others.flatMap(({ unit, source }) =>
-      source
-        ? [
-            {
-              scope: attached.includes(unit.pickIndex) ? ('attached' as const) : ('nearby' as const),
-              name: source.name,
-              abilities: [...source.abilities, ...(source.enhancements ?? [])],
-            },
-          ]
-        : [],
-    ),
+    { scope: 'unit' as const, pickIndex: -1, name: sheet.name, abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])] },
+    ...others
+      .flatMap(({ unit, source }) =>
+        source
+          ? [
+              {
+                scope: scopeOf(unit.pickIndex),
+                pickIndex: unit.pickIndex,
+                name: source.name,
+                abilities: [...source.abilities, ...(source.enhancements ?? [])],
+              },
+            ]
+          : [],
+      )
+      .toSorted((left, right) => Number(left.scope === 'nearby') - Number(right.scope === 'nearby')),
   ]
-  const rules: RosterRecoveryRule[] = []
+  const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
@@ -503,10 +507,21 @@ function rosterRecovery(
       const recovery = reading.recovery.filter((effect) =>
         effect.reach.to === 'own' ? own : combatTargetAdmits(effect.reach.target, unitKeywords),
       )
-      if (recovery.length) rules.push({ name: ability.name, source: holder.name, scope: holder.scope, active: own, recovery })
+      if (recovery.length)
+        rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
-  // Each member of an attached unit holds its army's rule, which the unit they form activates once.
-  return { rules: uniqueBy(rules, (rule) => JSON.stringify([rule.name, rule.recovery])), unread: uniqueBy(unread, (rule) => rule.name) }
+  // Each member of an attached unit holds its army's rule, which the unit they form activates once; another unit's rule
+  // is its own use, as two Resurrection Orbs are two.
+  const once = uniqueBy(rules, (rule) => JSON.stringify(rule.scope === 'nearby' ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery]))
+  return {
+    // A leader's heal lasts only while the leader stands.
+    rules: once.map(({ pickIndex: _pickIndex, ...rule }) =>
+      rule.scope === 'attached'
+        ? { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
+        : rule,
+    ),
+    unread: uniqueBy(unread, (rule) => rule.name),
+  }
 }
 
 /** The other units of the roster, by their support abilities, which of them stand in this unit, and the keywords of all it holds. */
@@ -552,11 +567,12 @@ function rosterCombatRules(
   data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
   context: Projection,
   sheet: Datasheet,
+  neighbours = rosterNeighbours(loaded, data, context, sheet),
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
-  const { attached, others, unitKeywords } = rosterNeighbours(loaded, data, context, sheet)
+  const { attached, others, unitKeywords } = neighbours
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
   /**
