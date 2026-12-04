@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.295.2 (2026-12-04)
+
+### Patch Changes
+
+- 6556d36: [rosters] A busy simulator no longer holds up the AI roster assessment, which picks up the coverage grade the next time you open it, and roster grades say which roster entry a measure couldn't cover when two units share a name.
+
 ## 0.295.1 (2026-12-04)
 
 ### Patch Changes
