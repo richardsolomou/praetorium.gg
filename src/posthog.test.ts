@@ -218,10 +218,18 @@ it('masks a friend invite the sign-in and native sign-in pages carry in their ne
   )
 })
 
-it('masks consent request parameters inside the next address of the sign-in page', () => {
-  const signIn = `https://praetorium.gg/sign-in?next=${encodeURIComponent('/mcp-consent?response_type=code&state=synthetic-state&sig=synthetic-sig')}`
+it('masks consent request parameters inside the next address of the sign-in page, escaped delimiters included', () => {
+  const consent = '/mcp-consent?response_type=code&state=%23synthetic%26state&sig=synthetic-sig'
+  const signIn = `https://praetorium.gg/sign-in?next=${encodeURIComponent(consent)}`
   expect(maskPrivateUrls(event({ $current_url: signIn }))?.properties.$current_url).toBe(
     'https://praetorium.gg/sign-in?next=%2Fmcp-consent%3Fresponse_type%3Dcode%26state%3D<MASKED>%26sig%3D<MASKED>',
+  )
+})
+
+it('masks a whole parameter whose value holds an escaped delimiter, and keeps the next parameter', () => {
+  const consent = 'https://praetorium.gg/mcp-consent?state=%23synthetic%26state&response_type=code'
+  expect(maskPrivateUrls(event({ $referrer: consent }))?.properties.$referrer).toBe(
+    'https://praetorium.gg/mcp-consent?state=<MASKED>&response_type=code',
   )
 })
 
@@ -229,17 +237,33 @@ it.each([
   ['https://praetorium.gg/battles/join/synthetic-invite?side=1', 'https://praetorium.gg/battles/join/<MASKED>?side=1'],
   ['https://praetorium.gg/groups/synthetic-group/games/synthetic-game', 'https://praetorium.gg/groups/<MASKED>/games/synthetic-game'],
   ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
+  ['https://praetorium.gg/tournaments/synthetic-event?view=list', 'https://praetorium.gg/tournaments/<MASKED>?view=list'],
+  ['https://praetorium.gg/invite/%73ynthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
+  [
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252Fsynthetic-invite%2526join%253Dtrue',
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252F<MASKED>%2526join%253Dtrue',
+  ],
 ])('masks the invite in %s', (address, masked) => {
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
 })
 
 it('masks a friend invite in the page addresses and navigation records of a replay', () => {
-  const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 } }
-  const pageview = { type: 5, data: { tag: '$pageview', payload: { href: invite } } }
+  const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 }, timestamp: 1 }
+  const pageview = { type: 5, data: { tag: '$pageview', payload: { href: invite } }, timestamp: 2 }
   const snapshot = { ...event({ $snapshot_data: [meta, pageview] }), event: '$snapshot' }
   expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
-    { type: 4, data: { href: maskedSignInFromInvite, width: 390, height: 844 } },
-    { type: 5, data: { tag: '$pageview', payload: { href: maskedInvite } } },
+    { type: 4, data: { href: maskedSignInFromInvite, width: 390, height: 844 }, timestamp: 1 },
+    { type: 5, data: { tag: '$pageview', payload: { href: maskedInvite } }, timestamp: 2 },
+  ])
+})
+
+it('masks the arguments a server function read sends in its query, in the network records of a replay', () => {
+  const read = (payload: string) => `https://praetorium.gg/_serverFn/friendInvite?payload=${payload}`
+  const args = encodeURIComponent(JSON.stringify({ data: { token: 'synthetic-invite' } }))
+  const network = { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read(args) }] } }, timestamp: 1 }
+  const snapshot = { ...event({ $snapshot_data: [network] }), event: '$snapshot' }
+  expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
+    { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read('<MASKED>') }] } }, timestamp: 1 },
   ])
 })
 

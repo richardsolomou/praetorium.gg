@@ -93,28 +93,48 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
 
 /**
  * Address parameters that hold a secret: reset and invite tokens, an MCP consent request's OAuth state, PKCE challenge
- * and signature, and the session an app's link request puts in the fragment.
+ * and signature, the session an app's link request puts in the fragment, and a server function's arguments, which a
+ * read sends in the query and which name the invite it opens.
  */
-const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session']
+const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session', 'payload']
 
 /**
- * Address paths whose next segment is an invite: a friend's, a battle's join link, and a group's address, which is a
- * private group's invite link (old league addresses redirect there).
+ * Address paths whose next segment is an invite: a friend's, a battle's join link, a group's address, which is a private
+ * group's invite link, and a tournament's, which is a private tournament's (old league addresses lead to both).
  */
-const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'leagues']
+const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'leagues', 'tournaments']
 
-// A separator plain, or encoded once or twice in an address another one carries, such as the sign-in page's `next`.
-const encoded = (plain: string, code: string) => `(?:${plain}|%(?:25)?${code})`
-const SLASH = encoded('/', '2F')
-// A value runs to the next separator, a quote or a backslash, so a value inside serialized JSON keeps the JSON valid.
-const PARAM_VALUE = `(?:[^%&#\\s"'\\\\]|%(?!(?:25)?2[36])[0-9A-F]{2})+`
-const PRIVATE_URL_PARAM = `(${encoded('[?&#]', '(?:3F|26|23)')}(?:${PRIVATE_URL_PARAMS.join('|')})${encoded('=', '3D')})${PARAM_VALUE}`
-const PRIVATE_URL_PATH = `(${SLASH}(?:${PRIVATE_URL_PATHS.map((path) => path.replace('/', SLASH)).join('|')})${SLASH})[^/?#&%\\s"'\\\\]+`
-const PRIVATE_URL_PART = new RegExp(`${PRIVATE_URL_PARAM}|${PRIVATE_URL_PATH}`, 'gi')
+/**
+ * A delimiter as it reads in an address encoded `depth` times inside another, such as the sign-in page's `next` (1) or
+ * a `next` inside that (2).
+ */
+const delimiter = (depth: number, plain: string, codes: string) => (depth ? `%(?:25){${depth - 1}}(?:${codes})` : plain)
+
+/**
+ * A value at `depth`, which ends at its own address's delimiters or an enclosing one's, so an escaped `&` inside a
+ * value is masked with it. It also ends at a quote or backslash, so a value inside serialized JSON keeps the JSON valid.
+ */
+const valueAt = (depth: number, plain: string, codes: string) =>
+  depth ? `(?:[^%${plain}\\s"'\\\\]|%(?!(?:25){0,${depth - 1}}(?:${codes}))[0-9A-F]{2})+` : `[^${plain}\\s"'\\\\]+`
+
+const PRIVATE_URL_PART = new RegExp(
+  [0, 1, 2]
+    .flatMap((depth) => {
+      const slash = delimiter(depth, '/', '2F')
+      const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
+      return [
+        `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${valueAt(depth, '&#', '26|23')}`,
+        `(${slash}(?:${paths})${slash})${valueAt(depth, '/?#&', '2F|3F|23|26')}`,
+      ]
+    })
+    .join('|'),
+  'gi',
+)
 
 /** Masks the secrets of every address in `text`: the private parameters, which the SDK masks in event URLs, and invites in the path. */
 function maskPrivateUrlParts(text: string) {
-  return text.replace(PRIVATE_URL_PART, (_match, param?: string, path?: string) => `${param ?? path}<MASKED>`)
+  // Each alternative captures what it keeps, so the one group that matched comes before the offset and the text.
+  return text.replace(PRIVATE_URL_PART, (_match, ...groups: unknown[]) => `${groups.find((group) => typeof group === 'string')}<MASKED>`)
 }
 
 function maskJson<T>(value: T): T {
@@ -127,7 +147,7 @@ function maskJson<T>(value: T): T {
  * rrweb's records that stay uncompressed: the page address of each page view (meta), the SDK's navigation records
  * (custom), and replay's console output and network requests (plugin).
  */
-const REPLAY_ADDRESS_EVENTS = new Set([4, 5, 6])
+const REPLAY_ADDRESS_EVENTS = new Set<unknown>([4, 5, 6])
 
 /**
  * The SDK masks the private parameters of `$current_url` but not the referrer, which keeps the full address of the page
@@ -142,9 +162,7 @@ export const maskPrivateUrls: BeforeSendFn = (event) => {
   }
   const data: unknown = event.properties.$snapshot_data
   if (!Array.isArray(data)) return event
-  const $snapshot_data = data.map((entry: { type?: unknown }) =>
-    REPLAY_ADDRESS_EVENTS.has(entry?.type as number) ? maskJson(entry) : entry,
-  )
+  const $snapshot_data = data.map((entry: { type?: unknown }) => (REPLAY_ADDRESS_EVENTS.has(entry?.type) ? maskJson(entry) : entry))
   return { ...event, properties: { ...event.properties, $snapshot_data } }
 }
 
@@ -213,8 +231,8 @@ export const STREAM_OVERLAY = /^\/battles\/[^/]+\/overlay\/?$/
 
 /**
  * The application's options over the recipe's. A stream overlay stays open for a whole game with nobody using it, so
- * there is no session worth replaying. Replay records the native sign-in page's address with its fragment before the
- * page clears it, past `maskPrivateUrls`, so the SDK drops fragments there.
+ * there is no session worth replaying. The native sign-in page's fragment carries what the provider answered, which
+ * `maskPrivateUrls` masks only in part (`token` but not `id`), so the SDK drops fragments there.
  */
 export function applicationPostHogOptions(pathname: string): Partial<PostHogConfig> {
   if (STREAM_OVERLAY.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true }
