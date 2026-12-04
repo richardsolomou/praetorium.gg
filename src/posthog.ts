@@ -137,25 +137,49 @@ const SAMPLE = 'sample'
 /** A route pattern's parameter, such as `/groups/:id` or `/groups/$token`, which names no invite: tokens are base64url. */
 const ROUTE_PATTERN = '(?![:$]|%(?:25){0,2}24)'
 
-const PRIVATE_URL_PART = new RegExp(
-  [0, 1, 2]
-    .flatMap((depth) => {
-      const slash = delimiter(depth, '/', '2F')
-      const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
-      return [
-        `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
-        // The public sample tournament's address names no invite.
-        `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
-      ]
-    })
-    .join('|'),
-  'gi',
-)
+const PRIVATE_URL_ALTERNATIVES = [0, 1, 2].map((depth) => {
+  const slash = delimiter(depth, '/', '2F')
+  const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
+  return {
+    param: `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
+    // The public sample tournament's address names no invite.
+    path: `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
+  }
+})
+const PRIVATE_URL_PART = new RegExp(PRIVATE_URL_ALTERNATIVES.flatMap(({ param, path }) => [param, path]).join('|'), 'gi')
+const PRIVATE_URL_PARAM = new RegExp(PRIVATE_URL_ALTERNATIVES.map(({ param }) => param).join('|'), 'gi')
+
+/** Keeps what each alternative captured, the one group that matched, which comes before the offset and the text. */
+const keepCaptured = (_match: string, ...groups: unknown[]) => `${groups.find((group) => typeof group === 'string')}<MASKED>`
 
 /** Masks the secrets of every address in `text`: the private parameters, which the SDK masks in event URLs, and invites in the path. */
 function maskPrivateUrlParts(text: string) {
-  // Each alternative captures what it keeps, so the one group that matched comes before the offset and the text.
-  return text.replace(PRIVATE_URL_PART, (_match, ...groups: unknown[]) => `${groups.find((group) => typeof group === 'string')}<MASKED>`)
+  return text.replace(PRIVATE_URL_PART, keepCaptured)
+}
+
+/** Praetorium's hosts: production, its previews, and the page's own, such as a local server or another deployment. */
+function praetoriumHost(hostname: string) {
+  return (
+    hostname === 'praetorium.gg' ||
+    hostname.endsWith('.praetorium.gg') ||
+    (typeof window !== 'undefined' && hostname === window.location.hostname)
+  )
+}
+
+/**
+ * The address of a clicked link to another host. Another site's path names none of Praetorium's invites, so only its
+ * private parameters are masked; a link to Praetorium on another host, such as production from a preview, is masked whole.
+ */
+function maskOutboundAddress(address: unknown) {
+  if (typeof address !== 'string') return address
+  let hostname = ''
+  try {
+    // Not URL.parse, which older browsers the app still serves lack.
+    hostname = new URL(address).hostname
+  } catch {
+    // An address that does not parse is masked whole.
+  }
+  return !hostname || praetoriumHost(hostname) ? maskPrivateUrlParts(address) : address.replace(PRIVATE_URL_PARAM, keepCaptured)
 }
 
 function maskJson<T>(value: T): T {
@@ -194,16 +218,19 @@ function maskHeatmapAddresses(data: unknown) {
 export const maskPrivateUrls: BeforeSendFn = (event) => {
   if (event.event !== '$snapshot') {
     const { $set, $set_once } = event
-    // The SDK sets the outbound address only for a link to another site, whose path names none of Praetorium's invites.
+    // The SDK sets the outbound address only for a link to another host, masked on its own below.
     const { $external_click_url, ...rest } = event.properties
     const heatmap: unknown = rest.$heatmap_data
-    const masked = maskJson({
+    const result = maskJson({
       properties: heatmap === undefined ? rest : { ...rest, $heatmap_data: maskHeatmapAddresses(heatmap) },
       $set,
       $set_once,
     })
-    const properties = $external_click_url === undefined ? masked.properties : { ...masked.properties, $external_click_url }
-    return { ...event, ...masked, properties }
+    const properties =
+      $external_click_url === undefined
+        ? result.properties
+        : { ...result.properties, $external_click_url: maskOutboundAddress($external_click_url) }
+    return { ...event, ...result, properties }
   }
   const data: unknown = event.properties.$snapshot_data
   if (!Array.isArray(data)) return event

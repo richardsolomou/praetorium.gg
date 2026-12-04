@@ -275,9 +275,15 @@ it.each(['/groups/:id', '/tournaments/$token', 'https://praetorium.gg/@tanstack-
   },
 )
 
-it('keeps the path of an outbound link to another site', () => {
-  const outbound = 'https://tournaments.example/tournaments/individual/'
-  expect(maskPrivateUrls(event({ $external_click_url: outbound }))?.properties.$external_click_url).toBe(outbound)
+it.each([
+  ['https://tournaments.example/tournaments/individual/', 'https://tournaments.example/tournaments/individual/'],
+  [
+    'https://tournaments.example/tournaments/individual/?token=synthetic',
+    'https://tournaments.example/tournaments/individual/?token=<MASKED>',
+  ],
+  ['https://praetorium.gg/invite/synthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
+])('masks the outbound link %s to %s', (outbound, expected) => {
+  expect(maskPrivateUrls(event({ $external_click_url: outbound }))?.properties.$external_click_url).toBe(expected)
 })
 
 it.each([
