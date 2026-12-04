@@ -96,3 +96,7 @@ it('opens the archived rules version named for a superseded root MFM path', () =
 it('finds no rules for a superseded root MFM path of another faction', () => {
   expect(referenceFactionId([{ ...base, rulesSlug: 'mfm-1-6' }], 'necrons', 'mfm-1-5')).toBeNull()
 })
+
+it('opens the current rules from a rules version that folded into them', () => {
+  expect(referenceFactionId([base], 'adeptus-custodes', 'custodes-codex-2026-10-17')).toBe(base.id)
+})

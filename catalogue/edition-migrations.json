@@ -1,6 +1,7 @@
 {
   "mfm14": {
     "from": ["legacy-rosters", "legacy-marine-old"],
+    "slugs": ["mfm-1-4-2026-09-30", "mfm-1-4-2026-09-02"],
     "to": null,
     "catalogueIds": ["2261-79a5-19d9-1668", "470a-6daa-9014-12df", "4ef9-15ce-e3e6-36de"],
     "reason": "MFM 1.4 is no longer offered; its rosters follow the current rules.",
@@ -8,6 +9,7 @@
   },
   "mfm15-profiles": {
     "from": ["legacy-profiles"],
+    "slugs": ["mfm-1-5-2026-10-02"],
     "to": null,
     "catalogueIds": ["470a-6daa-9014-12df", "4eef-e313-1eea-94a6", "a603-5039-f08d-e841"],
     "reason": "This early MFM 1.5 snapshot is no longer offered; its rosters follow the current rules.",
@@ -15,6 +17,7 @@
   },
   "mfm15": {
     "from": ["current-rosters", "marine-main", "marine-2026-10-13"],
+    "slugs": ["space-marines-codex-2026-10-03", "space-marines-codex-2026-10-12", "space-marines-codex-2026-10-13"],
     "to": null,
     "catalogueIds": ["2261-79a5-19d9-1668", "470a-6daa-9014-12df", "4ef9-15ce-e3e6-36de", "e0af-67df-9d63-8fb7"],
     "reason": "These codex-era versions are MFM 1.5, which the current rules were when they folded; their rosters follow the current rules.",
@@ -22,6 +25,7 @@
   },
   "mfm15-base": {
     "from": ["marine-points-1013"],
+    "slugs": ["space-marines-points-2026-10-13"],
     "to": null,
     "catalogueIds": ["2261-79a5-19d9-1668", "470a-6daa-9014-12df", "4ef9-15ce-e3e6-36de", "e0af-67df-9d63-8fb7", "1f19-6509-d906-ca10"],
     "reason": "MFM 1.5 was the current rules for these books, which a roster on it chose; it follows the current rules, its index Custodes included.",
@@ -29,6 +33,7 @@
   },
   "custodes-preview": {
     "from": ["custodes-11e"],
+    "slugs": ["custodes-codex-2026-10-17"],
     "to": "mfm-1-6",
     "catalogueIds": ["1f19-6509-d906-ca10"],
     "reason": "The Custodes preview became the codex that MFM 1.6 prices; its rosters chose it, so they follow the current rules by its qualified ID, which retained index rules never claim.",

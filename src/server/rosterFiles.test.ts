@@ -12,12 +12,14 @@ import {
   importParsedRoster,
   importRosterFile,
   importRosterCatalogueId,
+  type ImportFallbackListener,
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
   importReachOf,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -3112,6 +3114,72 @@ describe('a list another app read into army text', () => {
   })
 })
 
+describe('why an import keeps each catalogue pick', () => {
+  // The import corpus tools read a list as the server does, through importRosterFile, and count what its listener hears.
+  const tombWorld = `Tomb World (205 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Piranhas (65 Points)
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Exported with BattleBase, Data Version: v20260812`
+  /** The frozen maps the server passes, with no datasheet in them. */
+  const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+  const read = (catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps, fellBack?: ImportFallbackListener) =>
+    importRosterFile({ file: tombWorld }, catalogue, undefined, null, undefined, undefined, vsMaps, fellBack)
+
+  /** The datasheet of each pick the list comes in with, and each (datasheet, reason) pair the import's listener hears. */
+  function heard(catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps) {
+    const fallbacks: [string, ImportFallback][] = []
+    const imported = read(catalogue, vsMaps, (entryId, fallback) => fallbacks.push([entryId, fallback]))
+    return { units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]), fallbacks }
+  }
+
+  const each = (fallback: ImportFallback) => [
+    ['tomb-blades', fallback],
+    ['piranhas', fallback],
+    ['tomb-blades', fallback],
+  ]
+  const catalogueUnits = [
+    ['tomb-blades', false],
+    ['piranhas', false],
+    ['tomb-blades', false],
+  ]
+
+  it.each([
+    ['without', undefined],
+    ['with', emptyMaps],
+  ])("hears each pick once as having no VS Data where the catalogue has none, %s the server's maps", (_, vsMaps) => {
+    expect(heard(loaded, vsMaps)).toEqual({ units: catalogueUnits, fallbacks: each('no-vs-data') })
+  })
+
+  it('tries VS Data only with the maps, which only the server holds', () => {
+    expect([heard(withVsEnhancements), heard(withVsEnhancements, emptyMaps)]).toEqual([
+      { units: catalogueUnits, fallbacks: each('no-vs-data') },
+      { units: catalogueUnits, fallbacks: each('not-native') },
+    ])
+  })
+
+  it('comes in the same when its listener fails', () => {
+    const tried: string[] = []
+    const failing = (entryId: string) => {
+      tried.push(entryId)
+      throw new Error('the listener failed')
+    }
+    expect([read(loaded, undefined, failing), tried]).toEqual([read(loaded), ['tomb-blades', 'piranhas', 'tomb-blades']])
+  })
+})
+
 describe('a squad whose models are named for their loadouts', () => {
   const upgrade = (id: string, name: string) => ({
     id,
@@ -3397,6 +3465,161 @@ Exported with BattleBase`,
   it('reads the model name the official app prints for a unit BSData names its model after', () => {
     const imported = importRosterFile(list('Ultramarines', 'Sentinel Guard Sodality (240 Points)\n  • 3x Custodian Guard'), books)
     expect(imported.unplaced).toEqual([])
+  })
+})
+
+describe('loadouts a New Recruit list prints only in part', () => {
+  const one = (id: string, name: string, count = 1) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    constraints: [
+      { id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: count, field: 'selections', scope: 'parent' },
+    ],
+  })
+  const model = (id: string, name: string, pieces: ReturnType<typeof one>[], max?: number) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: max === undefined ? [] : [{ id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' }],
+    selectionEntries: pieces,
+  })
+  const bounded = (id: string, min: number, max: number) => [
+    { id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+    { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  /** Imports a New Recruit tournament list of one unit from a one-unit faction, and lists the wargear it came in with. */
+  const imported = (factionName: string, unit: object, line: string) => {
+    const catalogue: LoadedCatalogue = {
+      ...loaded,
+      index: buildIndex([system, { catalogue: { id: 'book', name: factionName, selectionEntries: [unit as never] } }], 'test-revision'),
+      factions: [{ id: 'book', name: factionName, references: [] }],
+      detachments: new Map(),
+    }
+    const file = `+++++++++++++++++++++++++++++++++++++++++++++++
++ FACTION KEYWORD: ${factionName}
++ TOTAL ARMY POINTS: 200pts
++++++++++++++++++++++++++++++++++++++++++++++++
+
+${line}
+
+Created with newrecruit.eu v36.47`
+    const result = importRosterFile({ file }, catalogue)
+    const [pick] = result.units
+    const built = buildUnit(pick!.entryId, catalogue.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
+    const wargear = wargearOf(built.selection, catalogue.index)
+    return {
+      unplaced: result.unplaced,
+      wargear: Object.fromEntries(wargear.map((piece) => [piece.name, piece.count])),
+    }
+  }
+
+  it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no special weapon the list does not print', () => {
+    // The datasheet fields 18 Boys and 2 Nobs at 20 models, as BSData's does, so the 19th Boy's choppa and slugga are
+    // left over, and every special weapon Boy also carries both.
+    const boy = (id: string, name: string, weapon: string, max: number) =>
+      model(id, name, [one(`${id}-weapon`, weapon), one(`${id}-choppa`, 'Choppa'), one(`${id}-slugga`, 'Slugga')], max)
+    const boyz = {
+      id: 'boyz',
+      name: 'Boyz',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'boys',
+          name: '9-18 Boyz',
+          defaultSelectionEntryId: 'boy',
+          constraints: bounded('boys', 9, 18),
+          selectionEntries: [boy('boy', 'Boy', 'Shoota', 18)],
+          selectionEntryGroups: [
+            {
+              id: 'special',
+              name: 'Special Weapons',
+              constraints: [{ id: 'special-max', type: 'max', value: 3, field: 'selections', scope: 'parent' }],
+              selectionEntries: [
+                boy('big-shoota-boy', 'Boy w/ Big shoota', 'Big shoota', 2),
+                boy('rokkit-boy', 'Boy w/ Rokkit launcha', 'Rokkit launcha', 2),
+                boy('burna-boy', 'Boy w/ Burna', 'Burna', 2),
+              ],
+            },
+          ],
+        },
+        {
+          id: 'nobz',
+          name: '1-2 Nobz',
+          selectionEntries: [{ ...model('nob', 'Nob', [one('power-klaw', 'Power klaw')]), constraints: bounded('nob', 1, 2) }],
+        },
+      ],
+    }
+    const result = imported(
+      'Xenos - Orks',
+      boyz,
+      '20x Boyz (150 pts)\n• 1x Boss Nob: Power klaw, Slugga\n• 19x Boy: 19 with Choppa, Shoota, Slugga',
+    )
+    expect(result.wargear).toEqual({ Shoota: 18, Choppa: 18, Slugga: 18, 'Power klaw': 2 })
+  })
+
+  it("keeps a squad's default loadouts beside the one its printed weapon marks", () => {
+    // Only the plasma culverin and the close combat weapons are printed, so the arms and grav cannons say nothing; the
+    // defaults stay as the squad was first fielded.
+    const destroyer = (id: string, gun: string, arm: string) =>
+      model(id, `Kataphron Destroyer (${gun} & ${arm})`, [
+        one(`${id}-gun`, gun),
+        one(`${id}-arm`, arm),
+        one(`${id}-ccw`, 'Close combat weapon'),
+      ])
+    const destroyers = {
+      id: 'destroyers',
+      name: 'Kataphron Destroyers',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'squad',
+          name: 'Kataphron Destroyers',
+          defaultSelectionEntryId: 'grav-blaster',
+          constraints: bounded('squad', 3, 6),
+          selectionEntries: [
+            destroyer('grav-flamer', 'Heavy grav cannon', 'Cognis flamer'),
+            destroyer('grav-blaster', 'Heavy grav cannon', 'Phosphor blaster'),
+            destroyer('culverin-blaster', 'Plasma culverin', 'Phosphor blaster'),
+            destroyer('culverin-flamer', 'Plasma culverin', 'Cognis flamer'),
+          ],
+        },
+      ],
+    }
+    const result = imported(
+      'Imperium - Adeptus Mechanicus',
+      destroyers,
+      '3x Kataphron Destroyers (105 pts): 1x Plasma culverin, 3x Close combat weapon',
+    )
+    expect([result.unplaced, result.wargear['Plasma culverin'], result.wargear['Heavy grav cannon']]).toEqual([[], 1, 2])
+  })
+
+  it('reads a loadout by how many of a shared piece it holds', () => {
+    // Both loadouts hold a phosphor pistol, so three printed pistols mark the carbine loadout, not the one with two each.
+    const hounds = {
+      id: 'hounds',
+      name: 'Sulphurhounds',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'pack',
+          name: 'Sulphurhounds',
+          defaultSelectionEntryId: 'pistols',
+          constraints: bounded('pack', 3, 3),
+          selectionEntries: [
+            model('pistols', 'Sulphurhound w/ pistols', [one('p-pistol', 'Phosphor pistol', 2), one('p-claws', 'Claws')]),
+            model('carbine', 'Sulphurhound w/ carbine', [
+              one('c-pistol', 'Phosphor pistol'),
+              one('c-carbine', 'Blast carbine'),
+              one('c-claws', 'Claws'),
+            ]),
+          ],
+        },
+      ],
+    }
+    const result = imported('Imperium - Adeptus Mechanicus', hounds, '3x Sulphurhounds (55 pts): 3x Phosphor pistol, 3x Claws')
+    expect(result.wargear['Phosphor pistol']).toBe(3)
   })
 })
 

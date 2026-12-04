@@ -1,5 +1,36 @@
 # praetorium
 
+## 0.291.29 (2026-12-04)
+
+### Patch Changes
+
+- bc4b3eb: [rosters] Allied units are named by their faction and come in the order the app lists your faction's allies. The picker no longer offers allies the app doesn't allow, such as Legends daemons in a Titanicus Traitoris list, and a list holding one says so on its card. Adepta Sororitas and Astra Militarum lists can now take the Agents of the Imperium Ministorum Priest, and Adepta Sororitas lists its Sanctifiers.
+- 2637572: [rosters] A unit's chosen wargear now reaches the combat simulator, grades and weapon counts even when one of its choices can't be matched, instead of falling back to its default loadout.
+
+## 0.291.28 (2026-12-04)
+
+### Patch Changes
+
+- 5b451fa: [rosters] Importing a list no longer arms a model the list leaves over with a weapon it doesn't print, such as a Burna on a Boyz mob printed as 1 Boss Nob and 19 Boys.
+
+## 0.291.27 (2026-12-04)
+
+### Patch Changes
+
+- b7d4492: [app] The sidebar's links fade at whichever edge has more to scroll to, so a list cut off by the links below it shows there is more.
+
+## 0.291.26 (2026-12-04)
+
+### Patch Changes
+
+- 28f82e3: [rosters] Variants in the roster editor opens a menu of the lists in the group again, with each list's points and what it changes from the base, so you can open one with a tap; comparing starts only when you choose Compare changes.
+
+## 0.291.25 (2026-12-04)
+
+### Patch Changes
+
+- 606f988: [reference] Links to a faction's retired rules versions, such as an older Space Marines or Custodes codex, open the current rules again instead of a missing page.
+
 ## 0.291.24 (2026-12-04)
 
 ### Patch Changes

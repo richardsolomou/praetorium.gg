@@ -23,6 +23,10 @@ export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuil
 export const defaultAgainst = (variants: readonly RosterVariant[], open: string | undefined) =>
   (variants[0]?.id === open ? variants[1]?.id : variants[0]?.id) ?? ''
 
+/** The list another list is compared with once it opens: the same one, unless it is that one. */
+export const compareFor = (variants: readonly RosterVariant[], against: string, id: string) =>
+  id === against ? defaultAgainst(variants, id) : against
+
 /**
  * Comparing the open list with the others of its variant group, inside the editor. The mode and the list compared with live
  * in the address, so opening another list of the group keeps comparing. The open list is read from what the editor holds,
@@ -73,8 +77,11 @@ export function useVariantCompare({
   const inline = useMediaQuery(LOADOUT_INLINE, true)
   const [panelChoice, setPanelShown] = useState<boolean | null>(null)
   const panelShown = panelChoice ?? inline
+  // The header's Variants menu reads the group too, for each list's points and changes, without comparing.
+  const [listing, setListing] = useState(false)
+  const reading = Boolean(savedId && variants.length > 1 && (comparing || listing))
   // The previous read stays up while the list compared with changes, so the view does not empty between reads.
-  const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? '', against), enabled: comparing, placeholderData: keepPreviousData })
+  const query = useQuery({ ...rosterVariantComparisonQuery(savedId ?? '', against), enabled: reading, placeholderData: keepPreviousData })
 
   const setAgainst = useCallback(
     (id: string | undefined) =>
@@ -89,7 +96,7 @@ export function useVariantCompare({
 
   const priced = useMemo(
     () =>
-      comparing && units && livePoints !== null
+      reading && units && livePoints !== null
         ? {
             picks: comparedPicks(annotated, units, listBook),
             points: livePoints,
@@ -97,7 +104,7 @@ export function useVariantCompare({
             takenIn,
           }
         : null,
-    [annotated, comparing, listBook, livePoints, picks, takenIn, units],
+    [annotated, reading, listBook, livePoints, picks, takenIn, units],
   )
   // While the editor prices an edit, the list as last priced stands in, so the marks and the panel change once, not twice.
   // Kept as state set while rendering, React's way to remember a value from an earlier render. Its marks follow each unit
@@ -106,7 +113,7 @@ export function useVariantCompare({
   // Only a list built as saved is remembered, so one priced with something set aside never stands in later.
   if (priced?.picks && builtAsSaved && priced !== lastPriced) setLastPriced(priced)
   // A list priced with something set aside is not the list as saved, so it is not compared, as no other list would be.
-  const shown = !builtAsSaved ? null : priced?.picks ? priced : comparing ? lastPriced : null
+  const shown = !builtAsSaved ? null : priced?.picks ? priced : reading ? lastPriced : null
   const live = shown?.picks ? shown : null
   const comparison = useMemo((): Comparison | null => {
     if (!query.data || !savedId) return null
@@ -187,6 +194,8 @@ export function useVariantCompare({
       queryClient.setQueryData(key, data, { updatedAt: 0 })
     },
     marks,
+    /** Reads the group while the header's Variants menu is open, so its lists show their points and changes. */
+    setListing,
     panelShown,
     setPanelShown,
     /** Whether the panel sits beside the roster, rather than over it as on a phone. */

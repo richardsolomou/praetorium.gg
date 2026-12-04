@@ -2,10 +2,10 @@
   "format": "praetorium.catalogue-lock.v1",
   "pointer": {
     "format": "praetorium.catalogue-pointer.v1",
-    "id": "507235c20e9baf1d484856b888983ed0463475e2fde8e27910585aa9051746ee",
-    "archiveSha256": "10cb250980bb0530b589a832ce30ebcd3403f6d6904c7f80b56959ecdef7a143",
+    "id": "2579b9de07b03080c809759a33647301c7dc356663ce98958d30095f5b451f93",
+    "archiveSha256": "2e9782b5c8b5a3d2f214b66e3e3b2694ecd136b536e074dcfba7104595ab84b3",
     "objects": true,
-    "authoringRevision": "b29d89c314f1a780467f6df46349d8426357ea79"
+    "authoringRevision": "10e3dba2198bf74dc42e42138254ef5c3cb295b2"
   },
   "revisions": {
     "definitions": "18d25fd05496ac6b6dcd05ad60a5403daa9137bf03a2dedbdfea7664518fa5e4",
