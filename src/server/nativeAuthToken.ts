@@ -127,7 +127,9 @@ async function awaitAnswer(context: GenericEndpointContext, key: string) {
   const deadline = Date.now() + ANSWER_WAIT_MS
   for (;;) {
     const answer = await keptAnswer(context, key)
-    if (answer || Date.now() >= deadline) return answer
+    if (answer) return answer
+    // The answer may have been kept while that read was on its way back, so the wait ends on one fresh read.
+    if (Date.now() >= deadline) return keptAnswer(context, key)
     const marker = await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key))
     // The answer is kept before the marker is cleared, so one more read after the marker is gone cannot miss it.
     if (!marker || marker.expiresAt <= new Date()) return keptAnswer(context, key)
