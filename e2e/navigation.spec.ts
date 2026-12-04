@@ -1317,10 +1317,11 @@ test.describe('data update anchors', () => {
   }
 
   test("an army's page lists only that army's changes", async ({ page }) => {
-    const { row } = await closedRow(page)
-    await row.locator('summary').click()
-    // An archived rules version's block names no army page, so the first block that does is followed.
-    const slug = (await row.locator('[data-factions]:not([data-factions=""])').first().getAttribute('data-factions'))!.split(' ')[0]
+    await page.goto('/data-updates')
+    // A retired rules version's block names no army page, so the first block that does is followed.
+    const named = page.locator('main [data-factions]:not([data-factions=""])').first()
+    await expect(named).toBeAttached()
+    const slug = (await named.getAttribute('data-factions'))!.split(' ')[0]
     const href = `/data-updates/${slug}`
     await page.goto(href)
 

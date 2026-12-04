@@ -15,6 +15,7 @@ import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import {
@@ -85,20 +86,20 @@ for await (const line of lines) {
   for (const row of entry.rows ?? []) {
     if (entry.product === 'unitLoadouts') {
       const picks = [JSON.parse(row.pick as string) as RosterPick]
-      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: Number(row.createdAt) })
+      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: u64(row.createdAt) })
       if (retired(read.catalogueId)) count('loadouts on a retired rules version')
       if (unloaded(read.catalogueId)) count('UNLOADED: loadout on a book that does not load')
       continue
     }
     if (entry.product !== 'rosters') continue
-    const updatedAt = Number(row.updatedAt)
+    const updatedAt = u64(row.updatedAt)
     const rulesVersion = catalogueEditionId(row.catalogueId as string)
     // The conversion moves the list's version past the copy the translations read, so, as every other write does, each
     // pick first keeps the translation its owner is served as its own `vs`.
     const served =
       rulesVersion && translatesSavedAt(savedPicksPin.copiedAt, updatedAt)
         ? withVsPicks(
-            rosterFromRow({ ...row, createdAt: Number(row.createdAt), updatedAt } as unknown as Parameters<typeof rosterFromRow>[0]),
+            rosterFromRow({ ...row, createdAt: u64(row.createdAt), updatedAt } as unknown as Parameters<typeof rosterFromRow>[0]),
             rulesVersion,
             translationOf,
           )

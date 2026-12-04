@@ -237,7 +237,16 @@ export const sectionWithSummaries = (finder: RuleSummaryFinder, section: RuleSec
 export function servedRuleSummary(summary: RuleSummary): ServedRuleSummary {
   const questions = summary.questions.map((question) => `The official text leaves this open: ${question}`)
   const parts = Object.entries(summary.parts ?? {}).map(([part, blocks]) => [part, blocks.map(blockMarkdown).join('\n\n')])
-  return { text: [...ruleSummaryBlocks(summary).map(blockMarkdown), ...questions].join('\n\n'), ...Object.fromEntries(parts) }
+  // What the summary was checked against travels with it, for the agent to credit as a page does.
+  const { source, citations, provisional, grouped } = summary
+  return {
+    text: [...ruleSummaryBlocks(summary).map(blockMarkdown), ...questions].join('\n\n'),
+    ...Object.fromEntries(parts),
+    ...(source ? { source } : {}),
+    ...(citations?.length ? { citations } : {}),
+    ...(provisional ? { provisional } : {}),
+    ...(grouped?.length ? { grouped } : {}),
+  }
 }
 
 const blockMarkdown = (block: RuleSummaryBlock) =>
