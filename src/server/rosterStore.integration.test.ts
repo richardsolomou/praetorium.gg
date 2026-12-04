@@ -285,6 +285,35 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await kept()).toBe(0)
   })
 
+  it('deletes only the stored prices whose roster is gone', async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const orphan = randomUUID()
+    await store.storeRosterPrices([price(id, 1_000)])
+    // As a release without this table's cleanup leaves a row when it deletes the roster.
+    await fresh.database.insert(rosterPrices).values({ ...price(orphan, 1_000), updatedAt: 1n })
+    const held = async (rosterId: string) =>
+      (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, rosterId))).length
+    expect(await store.deleteOrphanRosterPrices()).toBeGreaterThanOrEqual(1)
+    expect([await held(id), await held(orphan)]).toEqual([1, 0])
+  })
+
+  it('walks the rosters whose stored price is missing, moved, or on a catalogue the revisions no longer name', async () => {
+    const { store, catalogueId, save, price } = pricedLists()
+    // Sorted after every other test's roster, so one walk from the prefix reads only these.
+    const prefix = `zzzz-${randomUUID()}`
+    const named = (name: string) => `${prefix}-${name}`
+    for (const name of ['current', 'missing', 'moved', 'folded']) await save(named(name))
+    await store.storeRosterPrices([
+      price(named('current'), 1_000),
+      price(named('moved'), 1_000, 'older'),
+      { ...price(named('folded'), 1_000), catalogueId: 'folded-book' },
+    ])
+    const walked = await store.unpricedRosters({ revisions: { [catalogueId]: 'current' }, publicOnly: true, after: prefix, limit: 100 })
+    // Walked in ID order.
+    expect(walked.rows.map((row) => row.id)).toEqual(['folded', 'missing', 'moved'].map(named))
+  })
+
   it('keeps roster variants in one flat group owned by one player', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

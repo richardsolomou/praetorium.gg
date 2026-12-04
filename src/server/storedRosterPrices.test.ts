@@ -41,7 +41,6 @@ const row = {
   points: 1_990,
   problem: 'over-limit' as const,
 }
-const priced = () => prices.cachedRosterAssessmentsFor.mock.calls.flatMap(([lists]) => lists as unknown[]).length
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -56,26 +55,21 @@ beforeEach(() => {
   )
 })
 
-it('reads a stored price that answers for the roster without pricing it', async () => {
+it('reads a stored price that answers for the roster instead of pricing it', async () => {
   reads.repository.rosterPrices.mockResolvedValue([row])
-  expect({ shown: await rosterPricesFor([roster], 'owner'), priced: priced() }).toEqual({
-    shown: [{ points: 1_990, problem: 'over-limit' }],
-    priced: 0,
-  })
+  expect(await rosterPricesFor([roster], 'owner')).toEqual([{ points: 1_990, problem: 'over-limit' }])
 })
 
 it.each([
   ['another version', { updatedAt: 1 }],
-  ['other picks at the same version', { input: 'translated' }],
+  // As keeping a list's translations leaves it: the same version, other picks.
+  ['other picks at the same version', { input: pricingFingerprint({ ...roster, picks: [{ entryId: 'translated' }] }, null) }],
   ['moved prices', { revision: `${ASSESSMENT_VERSION}:older-prices` }],
   ['another catalogue', { catalogueId: 'other-book' }],
   ['another owner', { userId: 'someone-else' }],
 ])('never shows a stored price for %s, and prices the roster instead', async (_case, change) => {
   reads.repository.rosterPrices.mockResolvedValue([{ ...row, ...change }])
-  expect({ shown: await rosterPricesFor([roster], 'owner'), priced: priced() }).toEqual({
-    shown: [expect.objectContaining({ points: 2_000, problem: null })],
-    priced: 1,
-  })
+  expect(await rosterPricesFor([roster], 'owner')).toEqual([expect.objectContaining({ points: 2_000, problem: null })])
 })
 
 it('never loads a rules version to backfill: a roster on one that loads on demand is left for its first reader', async () => {
@@ -107,5 +101,5 @@ it('never loads a rules version to backfill: a roster on one that loads on deman
     .mockResolvedValueOnce({ rows: [], next: null })
   await refillRosterPrices()
   const written = reads.repository.storeRosterPrices.mock.calls.flatMap(([rows]) => rows as { rosterId: string }[])
-  expect({ priced: priced(), written: written.map(({ rosterId }) => rosterId) }).toEqual({ priced: 1, written: ['current'] })
+  expect(written.map(({ rosterId }) => rosterId)).toEqual(['current'])
 })

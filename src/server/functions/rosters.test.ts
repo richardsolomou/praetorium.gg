@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROSTER_DISCOVERY_PAGE_SIZE, type RosterAudience, type RosterDiscoveryFilter } from '../../core/rosterDiscovery'
+import {
+  ROSTER_DISCOVERY_MAX_PAGE_SIZE,
+  ROSTER_DISCOVERY_PAGE_SIZE,
+  type RosterAudience,
+  type RosterDiscoveryFilter,
+} from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import { discoverRosters, playedArmyDraft, rosterAccess, rostersLentToMe } from './rosters'
 import { playedCopy } from '../../core/playedArmies'
@@ -25,6 +30,7 @@ vi.mock('../app', () => ({
     factionFor: mocks.factionFor,
     // No prices revision, so nothing is stored and every list is priced.
     pricesRevision: () => null,
+    catalogue: () => null,
     repository: { rosterPrices: async () => [] },
     service: {
       battleFeedService: { playedArmy: mocks.playedArmy },
@@ -134,6 +140,22 @@ it('prices a lent roster for its card without sending its unit notes', async () 
   mocks.lent.mockResolvedValue([{ ...entry('lent', 'necrons'), lentAt: 1 }])
   const lent = JSON.stringify(await (rostersLentToMe as unknown as () => Promise<unknown>)())
   expect([lent.includes('"points":990'), lent.includes('Hold the left flank.')]).toEqual([true, false])
+})
+
+it("reads on in full batches when the Discover tab's points range leaves a read short", async () => {
+  // A list with no stored price whose points fall outside its range, which the page itself leaves out.
+  mocks.discover
+    .mockResolvedValueOnce({
+      rosters: [entry('outside', 'necrons')],
+      total: 1,
+      nextCursor: { at: 2, id: 'outside', name: '', limit: 0, createdAt: 0 },
+    })
+    .mockResolvedValueOnce({ rosters: [], total: 0, nextCursor: null })
+  await discover({ data: { audience: 'public', sort: 'updated-desc', before: null, discover: true } as never })
+  expect(mocks.discover.mock.calls.map(([query]) => (query as { limit: number }).limit)).toEqual([
+    ROSTER_DISCOVERY_PAGE_SIZE,
+    ROSTER_DISCOVERY_MAX_PAGE_SIZE,
+  ])
 })
 
 describe('a legality filter', () => {
