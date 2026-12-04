@@ -13,6 +13,8 @@ export function rosterLoadoutDatasheets(
   loaded: LoadedCatalogue,
   data: {
     catalogueId: string
+    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+    listCatalogueId?: string
     entryId: string
     detachmentIds: string[]
     picks: RosterPick[]
