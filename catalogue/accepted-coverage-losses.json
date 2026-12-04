@@ -2114,5 +2114,14 @@
       "adepta-sororitas / Ministorum Priest roster errors: must be attached to a Bodyguard unit",
       "astra-militarum / Ministorum Priest roster errors: must be attached to a Bodyguard unit"
     ]
+  },
+  {
+    "reason": "a datasheet page judges a host the catalogue prints by the datasheet it names, as list legality does (#2801): the Deathwatch Watch Master's and Watch Captain Artemis's Deathwatch records lead no Proteus Kill Team [Legends], the Imperial Agents unit",
+    "entries": [
+      "deathwatch / Proteus Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Proteus Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Proteus Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Proteus Kill Team [Legends]"
+    ]
   }
 ]

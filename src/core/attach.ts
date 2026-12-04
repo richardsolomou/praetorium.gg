@@ -453,6 +453,16 @@ const vsHostCache = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
 const vsHostsOf = (index: CatalogueIndex) => remember(vsHostCache, index, () => new Set((index.attachmentHosts ?? []).map(normalizedName)))
 
 /** The datasheet name a catalogue host's text names: its own, or with a Legends or Crucible mark, or loosely; none where no datasheet takes it. */
+/**
+ * The names a catalogue host's text stands for, normalized: as printed, and as the datasheet that text names
+ * (`datasheetNamedBy`), as VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends]. A list's check and a
+ * datasheet page judge a catalogue host by either, so a host VS Data defines is VS Data's to decide on both.
+ */
+export function catalogueHostNames(target: string, index: CatalogueIndex): string[] {
+  const datasheet = datasheetNamedBy(target, index)
+  return datasheet ? [normalizedName(target), normalizedName(datasheet)] : [normalizedName(target)]
+}
+
 function datasheetNamedBy(target: string, index: CatalogueIndex): string | undefined {
   const datasheetNames = datasheetNamesOf(index)
   return (
@@ -474,11 +484,7 @@ function withVsData(
   const conditional = vsData?.conditional ?? []
   // A catalogue host is the datasheet its text names, as a datasheet page names it: VANGUARD VETERAN SQUAD is the Vanguard
   // Veteran Squad [Legends], a unit VS Data defines, so a record that lists every host without it leaves it out.
-  const readAs = (target: string) => {
-    const datasheet = datasheetNamedBy(target, index)
-    return datasheet ? [normalizedName(target), normalizedName(datasheet)] : [normalizedName(target)]
-  }
-  const among = (set: ReadonlySet<string>, target: string) => readAs(target).some((name) => set.has(name))
+  const among = (set: ReadonlySet<string>, target: string) => catalogueHostNames(target, index).some((name) => set.has(name))
   // A unit that joins others as part of them takes neither role. The catalogue's hosts VS Data never names stay, under
   // the record's exclusivity, as the leader and support readings keep theirs.
   if (vsData?.joins) {
