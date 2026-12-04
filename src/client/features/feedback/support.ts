@@ -127,7 +127,8 @@ export function SupportIdentity() {
   const sessionUserId = authClient.useSession().data?.user.id
   useEffect(() => {
     // `setIdentity` aliases the browser to the account, which PostHog refuses while the browser is another identified
-    // person. `$user_id` rather than the distinct id, which stays anonymous in a browser an earlier version aliased first.
+    // person. `$user_id` is the account only once `PostHogIdentity` identified it, resetting a browser that was another user
+    // first; the distinct id would never match in a browser an earlier version aliased first, which keeps it anonymous.
     const identified = posthog.get_property('$user_id') === proven?.distinctId
     // Both also forget the conversation the SDK has open, so each runs only on a change of account.
     if (proven && identified && provenId !== proven.distinctId) posthog.setIdentity(proven.distinctId, proven.hash)

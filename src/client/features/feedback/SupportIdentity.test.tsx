@@ -74,6 +74,7 @@ async function renderShell(account: string) {
   return { render, unmount: () => act(async () => root.unmount()) }
 }
 
+// Each test proves its own account: `SupportIdentity` remembers the one it proved for as long as the page lives.
 it('proves the account to Support without merging the person the browser was before, when the session answers last', async () => {
   // As after an administrator's view-as ends: the browser is still the administrator when the account and proof arrive.
   posthog.identify('administrator')
@@ -87,9 +88,7 @@ it('proves the account to Support without merging the person the browser was bef
   await shell.unmount()
 })
 
-it('proves a returning account before its session answers, even in a browser an earlier version aliased first', async () => {
-  // Earlier versions proved Support before identifying, so the browser kept its anonymous distinct id behind an alias.
-  posthog.setIdentity('returning', 'hash')
+it('proves a returning account before its session answers', async () => {
   posthog.identify('returning')
   posthog.clearIdentity()
   const shell = await renderShell('returning')
@@ -97,5 +96,19 @@ it('proves a returning account before its session answers, even in a browser an 
   await shell.render({ data: null, isPending: true })
 
   expect(supportAccount()).toBe('returning')
+  await shell.unmount()
+})
+
+it('proves an account whose browser an earlier version aliased before identifying it', async () => {
+  // Earlier versions could prove Support before identifying, and `identify` then keeps the browser's anonymous distinct
+  // id behind the alias, so only `$user_id` says the browser is the account.
+  posthog.setIdentity('aliased', 'hash')
+  posthog.identify('aliased')
+  posthog.clearIdentity()
+  const shell = await renderShell('aliased')
+
+  await shell.render({ data: null, isPending: true })
+
+  expect(supportAccount()).toBe('aliased')
   await shell.unmount()
 })
