@@ -223,6 +223,35 @@ test('Discover with one source chosen settles after another filter changes', asy
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
 })
 
+test('Discover offers a retry when reading more lists fails, and holds it while it reads', async ({ page }) => {
+  await page.goto('/rosters?view=discover&source=played&size=2000')
+  const rows = page.locator('[data-roster-row]')
+  await expect(rows.first()).toBeVisible()
+  const shown = await rows.count()
+
+  // Reads for more lists fail, then one is held so the retry can be seen waiting on it.
+  let failing = true
+  const { promise: released, resolve: release } = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (failing) return route.abort('failed')
+    await released
+    await route.continue()
+  })
+  const retry = page.getByRole('button', { name: 'Retry loading more lists' })
+  await page.mouse.move(720, 400)
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000)
+    await expect(retry).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+
+  failing = false
+  await retry.click()
+  await expect(retry).toBeDisabled()
+  release()
+  await expect(retry).toHaveCount(0)
+  await expect.poll(() => rows.count()).toBeGreaterThan(shown)
+})
+
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
   await page.goto('/rosters?view=public')
   await page.waitForLoadState('networkidle')
