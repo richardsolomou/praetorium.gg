@@ -272,6 +272,10 @@ export type Fielded = { at?: number } | false
 
 export const fieldedRequest = (fielded: Fielded) => (fielded ? { fielded: true, fieldedAt: fielded.at } : {})
 
+/** The list's own book where it differs from the one the pick is read with, as an ally's does; the server reads either alike. */
+const listBook = (catalogueId: string, listCatalogueId: string | undefined) =>
+  listCatalogueId && listCatalogueId !== catalogueId ? [listCatalogueId] : []
+
 export const datasheetQuery = (
   catalogueId: string,
   entryId: string,
@@ -284,12 +288,22 @@ export const datasheetQuery = (
   listCatalogueId?: string,
 ) =>
   queryOptions({
-    queryKey: ['datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, everyWeapon, fielded, listCatalogueId],
+    queryKey: [
+      'datasheet',
+      catalogueId,
+      entryId,
+      detachmentIds,
+      picks,
+      pickIndex,
+      everyWeapon,
+      fielded,
+      ...listBook(catalogueId, listCatalogueId),
+    ],
     queryFn: ({ signal }) =>
       datasheet({
         data: {
           catalogueId,
-          ...(listCatalogueId ? { listCatalogueId } : {}),
+          ...(listBook(catalogueId, listCatalogueId).length ? { listCatalogueId } : {}),
           entryId,
           detachmentIds: [...detachmentIds],
           picks: [...picks],
@@ -331,7 +345,7 @@ export const loadoutDatasheetsQuery = (
   queryOptions({
     queryKey: persistedRoster
       ? ['saved-roster-loadout-datasheets', persistedRoster.id, pickIndex]
-      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded, listCatalogueId],
+      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded, ...listBook(catalogueId, listCatalogueId)],
     queryFn: async ({ signal }) => {
       const startedAt = performance.now()
       const result =
@@ -343,7 +357,7 @@ export const loadoutDatasheetsQuery = (
           : await loadoutDatasheets({
               data: {
                 catalogueId,
-                ...(listCatalogueId ? { listCatalogueId } : {}),
+                ...(listBook(catalogueId, listCatalogueId).length ? { listCatalogueId } : {}),
                 entryId,
                 detachmentIds: [...detachmentIds],
                 picks: [...picks],
