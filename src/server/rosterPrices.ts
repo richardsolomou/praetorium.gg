@@ -134,32 +134,32 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   const revision = await catalogueRevision()
   const keys = rosters.map((roster) => inputKey(roster, revision))
   const { values, missing } = cachedByPosition(rosters, keys, cache ? rosterVerdictCache : null)
-  // Without the rules source a list cannot be judged the way a battle judges it.
-  await Promise.all(
-    [...missing].map(async ([catalogueId, positions]) => {
-      const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
-      const rules = await app().rulesFor(catalogueId)
-      const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
-      let deadline = performance.now() + 8
-      for (const [position, index] of positions.entries()) {
-        const roster = rosters[index]!
-        const key = keys[index]!
-        const held = cache ? rosterVerdictCache.get(key) : undefined
-        if (held) {
-          values[index] = held
-          continue
-        }
-        const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
-        const assessment = rosterAssessment(roster, priced)
-        values[index] = assessment
-        if (cache) rosterVerdictCache.set(key, assessment)
-        if (performance.now() >= deadline) {
-          await yieldToEventLoop()
-          deadline = performance.now() + 8
-        }
+  // Without the rules source a list cannot be judged the way a battle judges it. Catalogues are priced one at a time
+  // under one deadline checked before each list: a faction's first list on a freshly loaded rules version takes tens
+  // of milliseconds, so first lists of many catalogues between two yields would hold the event loop for their sum.
+  let deadline = performance.now() + 8
+  for (const [catalogueId, positions] of missing) {
+    const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
+    const rules = await app().rulesFor(catalogueId)
+    const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
+    for (const [position, index] of positions.entries()) {
+      const roster = rosters[index]!
+      const key = keys[index]!
+      const held = cache ? rosterVerdictCache.get(key) : undefined
+      if (held) {
+        values[index] = held
+        continue
       }
-    }),
-  )
+      if (performance.now() >= deadline) {
+        await yieldToEventLoop()
+        deadline = performance.now() + 8
+      }
+      const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
+      const assessment = rosterAssessment(roster, priced)
+      values[index] = assessment
+      if (cache) rosterVerdictCache.set(key, assessment)
+    }
+  }
   return values
 }
 
