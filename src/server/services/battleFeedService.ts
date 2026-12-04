@@ -1,7 +1,7 @@
 import { byId, chunks } from '../../core/collections'
 import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { periodBounds } from '../../core/listFilter'
-import { playedArmies, type PlayedArmy } from '../../core/playedArmies'
+import { playedArmies, playedCopy, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
 import { sideDisposition } from '../../core/battleSides'
 import { isPracticeSeat } from '../../core/newBattle'
@@ -226,9 +226,9 @@ export class BattleFeedService {
       (played) => played.player.id === playerId,
     )
     const roster = state.players.find((player) => player.id === playerId)?.roster
-    const picks = roster?.built?.picks
+    const built = roster?.built
     // Copied as the rules version it was fielded under, not the one when the battle ended.
-    return army && picks ? { ...army, picks, fieldedAt: roster.fieldedAt } : null
+    return army && built?.picks ? { ...army, copy: playedCopy({ ...built, picks: built.picks }, roster.fieldedAt ?? army.playedAt) } : null
   }
 
   /**
@@ -247,17 +247,17 @@ export class BattleFeedService {
       const lastAt = history.log.at(-1)?.at
       for (const player of state.players) {
         const built = player.roster?.built
+        const playedAt = player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt
         if (built?.picks)
           fielded.set(`${history.battle.token}:${player.id}`, {
-            catalogueId: built.catalogueId,
-            detachmentIds: built.detachmentIds ?? [],
+            // The Unit filter and pricing read the same copy of what the log fielded.
+            ...playedCopy({ ...built, picks: built.picks }, playedAt),
             // The card the side played, as the digest lists it.
             disposition: sideDisposition(state, player.side) ?? built.disposition,
             limit: built.limit,
             pointsBudget: built.pointsBudget ?? null,
             waivedRules: built.waivedRules ?? [],
-            picks: built.picks,
-            playedAt: player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt,
+            playedAt,
             revision,
           })
       }

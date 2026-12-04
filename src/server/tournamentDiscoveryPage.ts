@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
-import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
+import { editionFamilyId } from '../core/catalogueEdition'
 import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout } from '../core/fieldedUnits'
@@ -33,7 +33,7 @@ export function tournamentDiscoveryPage(
   const indexed = byId(factions)
   const matching = []
   for (const list of lists) {
-    if (!facetMatches(filter.faction, [currentCatalogueFamilyId(list.catalogueId)])) continue
+    if (!facetMatches(filter.faction, [editionFamilyId(list.catalogueId)])) continue
     const cursor = listCursor(list)
     if (before && compare(cursor, before) <= 0) continue
     if (

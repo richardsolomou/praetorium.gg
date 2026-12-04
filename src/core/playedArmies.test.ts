@@ -170,6 +170,13 @@ describe('playedArmies on a retired book', () => {
   const current = '2261-79a5-19d9-1668'
   const fielded = { ...seat('sam', retired), copied: copiedArmy({ ...retired, picks: [], playedAt: 900 }) }
 
+  it('reads a copy a digest stored before a fold under the current faction, for the army and its opponents', () => {
+    // A copy a digest stored when this early MFM 1.5 snapshot was still offered; edition-migrations.json folds it since.
+    const stored = { ...seat('sam', retired), copied: { catalogueId: 'legacy-profiles~4eef-e313-1eea-94a6', detachmentIds: [] } }
+    const [kieran, sam] = battle('finished', [seat('kieran'), stored])
+    expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
+  })
+
   it('files the army and its opponents’ Against facet under its current faction, as its digest’s copy reads it', () => {
     const [kieran, sam] = battle('finished', [seat('kieran'), fielded])
     expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })

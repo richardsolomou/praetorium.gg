@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, currentEntryId, fieldedRosterIds } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -116,6 +116,23 @@ export type WinningList = NonNullable<Verdict> & {
   event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: WinningListSource }
 }
 export type WinningListSource = Events[number]['source']
+
+/**
+ * A served list's IDs as the history reader reads them, once per import that serves it: a verdict an earlier catalogue
+ * revision imported stands in while the current one re-imports, and can hold an ID a map moves now. Every reader of a
+ * served list, tournament rows, counts and filters alike, reads these.
+ */
+function currentListIds(list: WinningList): WinningList {
+  const { catalogueId, detachmentIds } = fieldedRosterIds({ catalogueId: list.catalogueId, detachmentIds: list.detachmentIds })
+  const entryId = (id: string) => currentEntryId(id, list.catalogueId)
+  return {
+    ...list,
+    catalogueId,
+    detachmentIds,
+    datasheets: list.datasheets.map((datasheet) => ({ ...datasheet, id: entryId(datasheet.id) })),
+    fielded: list.fielded.map((unit) => ({ ...unit, entryId: entryId(unit.entryId) })),
+  }
+}
 
 /** Deploys start the new server before stopping the old one on the same volume, so a file is never left half-written. */
 const writeWhole = (file: string, text: string) => replaceFile(file, (temporary) => fs.writeFile(temporary, text))
@@ -532,7 +549,8 @@ export function winningListsStore(
     return placings.events
   }
   // Datasheets are named on read, as VS Data names them; one the current data no longer has keeps the name its verdict stored.
-  const named = (list: WinningList): WinningList => {
+  const named = (stored: WinningList): WinningList => {
+    const list = currentListIds(stored)
     const loaded = catalogue()
     if (!loaded) return list
     return {
