@@ -824,8 +824,8 @@ describe('a datasheet', () => {
       ])
     })
 
-    it("keeps the tree's weapons where two models carry one weapon the sheet prints alike for each", () => {
-      const rifle = (model: string): SelectionEntry => ({
+    const reavers = (championExtra: { name: string; $text: string }[] = []) => {
+      const rifle = (model: string, extra: { name: string; $text: string }[] = []): SelectionEntry => ({
         id: `${model}-rifle`,
         name: 'Splinter rifle',
         type: 'upgrade',
@@ -834,7 +834,7 @@ describe('a datasheet', () => {
             id: `${model}-rifle-profile`,
             name: 'Splinter rifle',
             typeName: 'Ranged Weapons',
-            characteristics: [{ name: 'S', $text: '2' }],
+            characteristics: [{ name: 'S', $text: '2' }, ...extra],
           },
         ],
       })
@@ -851,7 +851,7 @@ describe('a datasheet', () => {
             name: 'Reavers',
             type: 'unit',
             selectionEntries: [
-              { id: 'champion', name: 'Champion', type: 'model', selectionEntries: [rifle('champion')] },
+              { id: 'champion', name: 'Champion', type: 'model', selectionEntries: [rifle('champion', championExtra)] },
               { id: 'reaver', name: 'Reaver', type: 'model', selectionEntries: [rifle('reaver'), lance] },
             ],
           },
@@ -859,7 +859,7 @@ describe('a datasheet', () => {
       })
       // One Reaver swaps to a Heat lance; the Champion and the other Reaver each keep a Splinter rifle, which the sheet
       // prints once for each model, alike. Counted apart, one row of each would read one and merge into one.
-      const views = datasheetViewsIn(book, 'cat', 'reavers', {
+      return datasheetViewsIn(book, 'cat', 'reavers', {
         selections: [
           {
             id: 'reavers',
@@ -893,7 +893,17 @@ describe('a datasheet', () => {
           },
         ],
       })
-      expect(shown(views)).toEqual([
+    }
+
+    it("keeps the tree's weapons where two models carry one weapon the sheet prints alike for each", () => {
+      expect(shown(reavers())).toEqual([
+        ['Splinter rifle', 1],
+        ['Splinter rifle', 2],
+      ])
+    })
+
+    it("keeps the tree's weapons where the alike profiles differ only by an empty characteristic the sheet drops", () => {
+      expect(shown(reavers([{ name: 'Keywords', $text: '' }]))).toEqual([
         ['Splinter rifle', 1],
         ['Splinter rifle', 2],
       ])
