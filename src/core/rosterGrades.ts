@@ -89,32 +89,22 @@ export const REFERENCE_ATTACKERS = [
 
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
-/** Cheap enough to spend on screening, an action or a home objective without leaving a hole. */
-export const CHEAP_UNIT_POINTS = 70
+/** Cheap enough to spend on screening, an action or a home objective without leaving a hole: 5% of the battle size. */
+export const screenPoints = (limit: number) => Math.round(limit * 0.05)
 
 const holds = (unit: GradedUnit) => unit.objectiveControl !== null && unit.objectiveControl >= SQUAD_OC
-const isCheap = (unit: GradedUnit) => unit.points > 0 && unit.points <= CHEAP_UNIT_POINTS
+const isCheap = (unit: GradedUnit, limit: number) => unit.points > 0 && unit.points <= screenPoints(limit)
 /** Whether the unit alone takes half the target's wounds in a turn, which is what names it against the target. */
 export const takesHalf = (unit: Pick<GradedUnit, 'removes'>, key: ReferenceTargetKey) => (unit.removes[key] ?? 0) >= 0.5
 const HOLD_LABEL = 'Hold objectives'
 const SCREENS_LABEL = 'Screens and actions'
 
-export type MetricKey =
-  | 'presence'
-  | 'hold'
-  | 'screens'
-  | 'generation'
-  | 'movement'
-  | 'reach'
-  | 'deployment'
-  | ReferenceTargetKey
-  | 'survive'
-  | 'spread'
+export type MetricKey = 'presence' | 'hold' | 'screens' | 'generation' | 'reach' | 'deployment' | ReferenceTargetKey | 'survive' | 'spread'
 
 /** Four groups, each scored from its measures, the way Lighthouse rolls audits into categories. */
 export const CATEGORIES: readonly { key: string; label: string; metrics: readonly MetricKey[] }[] = [
   { key: 'control', label: 'Board control', metrics: ['presence', 'hold', 'screens', 'generation'] },
-  { key: 'mobility', label: 'Charge & deployment', metrics: ['reach', 'deployment', 'movement'] },
+  { key: 'mobility', label: 'Charge & deployment', metrics: ['reach', 'deployment'] },
   { key: 'damage', label: 'Damage', metrics: ['horde', 'elite', 'vehicle', 'heavyVehicle', 'monster'] },
   { key: 'durability', label: 'Durability', metrics: ['survive', 'spread'] },
 ]
@@ -352,15 +342,30 @@ const twoDice = (needed: number) => {
 /** Gap between the deployment zones a unit must close: the Colosseum's 36″ board leaves 20″, the core deployments 24″. */
 export const deploymentGap = (limit: number) => (isKotcLimit(limit) ? 20 : 24)
 
+/** Each Advance the unit can make, equally likely: its fixed distance, or each face of the D6 it rolls. */
+const advances = (unit: Pick<GradedUnit, 'fixedAdvance'>) => (unit.fixedAdvance ? [unit.fixedAdvance] : [1, 2, 3, 4, 5, 6])
+const meanOver = (values: readonly number[], chance: (value: number) => number) =>
+  values.reduce((total, value) => total + chance(value), 0) / values.length
+
 /**
  * The chance a unit can charge an enemy standing at the edge of its own deployment zone in battle round one or two.
  *
- * It moves its full Move each round with no Advance; Scouts and Infiltrators shorten the gap before the first
- * turn, and Deep Strike sets it up 9″ away in round two. Terrain and the opponent's own moves are ignored.
+ * It moves its full Move each round and Advances in round one before a charge in round two, by its roll or the
+ * distance a standing rule fixes; a standing rule letting it charge after Advancing adds an Advance to the turn it
+ * charges. Scouts and Infiltrators shorten the gap before the first turn, and Deep Strike sets it up 9″ away in round
+ * two. Stratagems, once-per-battle rules, terrain and the opponent's own moves are ignored.
  */
-export function reachChance(unit: Pick<GradedUnit, 'move' | 'deepStrike' | 'infiltrators' | 'scouts' | 'chargeBonus'>, gap: number) {
-  const start = Math.min(gap - unit.scouts, unit.infiltrators ? 9 : gap)
-  const walking = Math.max(twoDice(start - unit.move - unit.chargeBonus), twoDice(start - 2 * unit.move - unit.chargeBonus))
+export function reachChance(
+  unit: Pick<GradedUnit, 'move' | 'deepStrike' | 'infiltrators' | 'scouts' | 'chargeBonus' | 'fixedAdvance' | 'advanceAndCharge'>,
+  gap: number,
+) {
+  const start = Math.min(gap - unit.scouts, unit.infiltrators ? 9 : gap) - unit.chargeBonus
+  // What two dice must roll after `moved`, with an Advance in the charging turn where the unit may charge after one.
+  const charge = (moved: number) =>
+    unit.advanceAndCharge ? meanOver(advances(unit), (advance) => twoDice(start - moved - advance)) : twoDice(start - moved)
+  const firstRound = charge(unit.move)
+  const secondRound = meanOver(advances(unit), (advance) => charge(2 * unit.move + advance))
+  const walking = Math.max(firstRound, secondRound)
   return unit.deepStrike ? Math.max(walking, twoDice(9 - unit.chargeBonus)) : walking
 }
 
@@ -393,9 +398,9 @@ function gradeMeasures(units: readonly GradedUnit[], limit: number) {
         colosseumCapped(limit, target.key)
           ? Math.min(
               2,
-              units.reduce((sum, unit) => sum + Math.min(1, unit.removes[target.key] ?? 0), 0),
+              units.reduce((sum, unit) => sum + Math.min(1, reachableShare(unit, target.key, gap)), 0),
             )
-          : units.reduce((sum, unit) => sum + (unit.removes[target.key] ?? 0), 0),
+          : units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap), 0),
       ]),
     ) as Partial<Record<ReferenceTargetKey, number>>),
     survive: measured.length ? 1 - byPoints(measured, (unit) => unit.volleyLoss!) : null,
@@ -404,6 +409,16 @@ function gradeMeasures(units: readonly GradedUnit[], limit: number) {
 }
 
 const colosseumCapped = (limit: number, key: ReferenceTargetKey) => isKotcLimit(limit) && (key === 'vehicle' || key === 'monster')
+
+/**
+ * The share of a target a unit takes in a turn: its shooting in full, and what its fighting adds by its chance to charge
+ * by round two, as a slow melee unit reaches few targets in time.
+ */
+function reachableShare(unit: GradedUnit, key: ReferenceTargetKey, gap: number) {
+  const best = unit.removes[key] ?? 0
+  const shooting = unit.shooting?.[key] ?? best
+  return shooting + (best - shooting) * reachChance(unit, gap)
+}
 
 /**
  * The values a list is placed by, null where it has none: every measure for a list with no units, and a damage
@@ -506,7 +521,7 @@ export function rosterGrades(
   const named = (chosen: readonly GradedUnit[]) => chosen.map((unit) => unit.name)
   const holders = units.filter(holds)
   const unknownControl = named(units.filter((unit) => unit.objectiveControl === null))
-  const cheap = units.filter(isCheap)
+  const cheap = units.filter((unit) => isCheap(unit, limit))
   const early = units.filter(deploysEarly)
   const generation = units.flatMap((unit) =>
     (unit.unitGeneration ?? []).map((spawn) => {
@@ -533,7 +548,7 @@ export function rosterGrades(
       'screens',
       SCREENS_LABEL,
       score('screens'),
-      `${countLabel(cheap.length, 'unit')} at ${CHEAP_UNIT_POINTS} points or less, cheap enough to screen or do actions`,
+      `${countLabel(cheap.length, 'unit')} at ${screenPoints(limit)} points or less, 5% of the battle size, cheap enough to screen or do actions`,
       { units: named(cheap) },
     ),
     ...(generation.length
@@ -551,7 +566,8 @@ export function rosterGrades(
       'reach',
       'Charge reach',
       score('reach'),
-      `${percent(measures.reach)} of your points can charge across the ${gap}″ gap by round two, on average`,
+      `${percent(measures.reach)} of your points can charge across the ${gap}″ gap by round two, on average, Advancing in round one. Each unit's Move, a fixed Advance and a standing Advance and charge count; other moves are listed, not scored, and stratagems and once-per-battle rules are off. Terrain, transports and later repositioning are not measured.`,
+      { units: units.map((unit) => `${unit.name}: ${percent(reachChance(unit, gap))} by round two; ${movesOf(unit)}`) },
     ),
     row(
       'deployment',
@@ -560,22 +576,10 @@ export function rosterGrades(
       `${percent(measures.deployment)} of your points can deep strike, infiltrate or scout`,
       { units: named(early) },
     ),
-    row(
-      'movement',
-      'Movement tools',
-      null,
-      'Normal moves help reach objectives without charging. Conditional moves are listed, not scored or assumed to happen. Terrain, transports and later repositioning are not measured.',
-      {
-        units: units.map(
-          (unit) =>
-            `${unit.name}: ${unit.move}″ normal move${moveSource(unit)}${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
-        ),
-      },
-    ),
   ]
   const missing: string[] = []
   for (const target of gradedTargets(limit)) {
-    const removed = units.reduce((sum, unit) => sum + (unit.removes[target.key] ?? 0), 0)
+    const removed = measures[target.key] ?? 0
     const alone = units.filter((unit) => takesHalf(unit, target.key))
     const notCalculated = named(units.filter((unit) => unit.removes[target.key] === null))
     rows.push(
@@ -583,7 +587,7 @@ export function rosterGrades(
         target.key,
         target.label,
         score(target.key),
-        `Your units together remove ${removed.toFixed(1)} ${target.many} a turn${alone.length ? '. These take half of one alone:' : ''}`,
+        `Your units together remove ${removed.toFixed(1)} ${target.many} a turn, counting what they take in a fight by their chance to charge by round two${alone.length ? '. These take half of one alone:' : ''}`,
         { units: named(alone), ...(notCalculated.length ? { notCalculated } : {}) },
       ),
     )
@@ -666,6 +670,14 @@ function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: num
 const moveSource = ({ moveFrom }: GradedUnit) =>
   moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
+/** A unit's Move and where it comes from, its fixed Advance and the movement its rules allow. */
+const movesOf = (unit: GradedUnit) =>
+  [
+    `${unit.move}″ normal move${moveSource(unit)}`,
+    ...(unit.fixedAdvance ? [`${unit.fixedAdvance}″ Advance`] : []),
+    ...(unit.movementTools ?? []),
+  ].join('; ')
+
 /** A unit taking this share of a target in a turn helps another unit finish it, short of the half that names it alone. */
 const HELP_SHARE = 0.2
 /** A unit more likely than not to make its charge by round two is credited with charging. */
@@ -679,7 +691,7 @@ function jobsOf(unit: GradedUnit, limit: number) {
   const helps = (key: ReferenceTargetKey) => !takesHalf(unit, key) && (unit.removes[key] ?? 0) >= HELP_SHARE
   return [
     ...(holds(unit) ? [HOLD_LABEL] : []),
-    ...(isCheap(unit) ? [SCREENS_LABEL] : []),
+    ...(isCheap(unit, limit) ? [SCREENS_LABEL] : []),
     ...(unit.transport ? ['Carry units'] : []),
     ...gradedTargets(limit)
       .filter((target) => takesHalf(unit, target.key))

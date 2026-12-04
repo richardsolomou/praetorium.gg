@@ -1,4 +1,5 @@
 import type { Datasheet } from './datasheet'
+import { normalizeCombatText } from './combatRuleCompiler'
 import { datasheetProfilesByKind } from './datasheetStructure'
 
 type ReachMember = { sheet: Pick<Datasheet, 'profiles'>; companions?: readonly { sheet: Pick<Datasheet, 'profiles'> }[] }
@@ -44,6 +45,9 @@ export function unitRange(unit: ReachMember): number | null {
   return ranges.length ? Math.max(...ranges) : null
 }
 
+/** The movement tool a standing rule letting a unit charge in a turn it Advanced reads as. */
+export const ADVANCE_AND_CHARGE = 'Advance and charge'
+
 /** The distance a rule always Advances its unit, or its one model, in place of the Advance roll. */
 export type FixedAdvance = { inches: number; of: 'unit' | 'model' }
 
@@ -52,6 +56,12 @@ export type FixedAdvance = { inches: number; of: 'unit' | 'model' }
  * null for anything else, such as one that costs a resource or works once per battle round.
  */
 export function fixedAdvanceIn(words: string): FixedAdvance | null {
-  void words
-  return null
+  const match = FIXED_ADVANCE.exec(normalizeCombatText(words))
+  if (!match) return null
+  return { inches: Number(match[2]), of: match[1]!.toLowerCase() === 'this model' ? 'model' : 'unit' }
 }
+
+const FIXED_ADVANCE = new RegExp(
+  String.raw`^(?:[A-Z ]+ model only\. )?(?:While this model is leading a unit, )?each time (this model's unit|the bearer's unit|this unit|that unit|this model) Advances, do not make an Advance roll(?: for it)?\. Instead, until the end of the phase, add (\d+)" to the Move(?:ment)? characteristics? of (?:models in )?(?:this model's unit|the bearer's unit|this unit|that unit|this model)`,
+  'i',
+)
