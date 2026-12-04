@@ -1,6 +1,7 @@
 import { modelCountChoices } from '../../../../core/unitSize'
 import { Stepper } from '../../../components/Stepper'
 import { countLabel } from '../../../text'
+import { BaseSizeHint } from './PrototypeBaseSize'
 
 /** How many models a unit fields, stepping through the sizes its datasheet allows. */
 export function UnitSizeStepper({
@@ -28,9 +29,11 @@ export function UnitSizeStepper({
         onChoose={(models) => onResize(() => models)}
       />
       {/* The stepper's number says nothing on its own; the word says what it counts. */}
-      <span aria-hidden className="text-sm text-dim">
-        {size.models === 1 ? 'model' : 'models'}
-      </span>
+      <BaseSizeHint total={size.models}>
+        <span aria-hidden className="text-sm text-dim">
+          {size.models === 1 ? 'model' : 'models'}
+        </span>
+      </BaseSizeHint>
     </span>
   )
 }

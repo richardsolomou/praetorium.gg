@@ -47,6 +47,7 @@ import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
+import { BaseSizeCell, baseNeeds, usePublishBaseNeeds, usePublishBaseSize } from './PrototypeBaseSize'
 
 type Props = {
   catalogueId: string
@@ -181,11 +182,14 @@ export function Loadout({
     fielded,
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
-  const unitOptions = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))?.options
+  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
+  const unitOptions = vsUnit?.options
+  usePublishBaseNeeds(useMemo(() => baseNeeds(vsUnit?.bases, unit), [vsUnit?.bases, unit]))
   // Every weapon the unit could take, priced and modified as this list would have
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.
   const availableSheet = useMemo(() => battleSheet(sheets?.available), [battleSheet, sheets?.available])
+  usePublishBaseSize(sheet?.baseSize)
 
   if (loading) return <LoadoutLoading />
   if (!unit) {
@@ -314,7 +318,11 @@ export function Loadout({
             {header}
             {controlsOnly ? null : (
               <div className="space-y-1.5">
-                {profile ? <UnitProfile profile={profile} invulnerable={false} /> : null}
+                {profile ? (
+                  <BaseSizeCell value={sheet.baseSize}>
+                    <UnitProfile profile={profile} invulnerable={false} />
+                  </BaseSizeCell>
+                ) : null}
                 {profile ? (
                   <DatasheetSaves sheet={{ id: unit.entryId, profiles: [profile], bearerSaves: sheet.bearerSaves }} look="panel" />
                 ) : null}

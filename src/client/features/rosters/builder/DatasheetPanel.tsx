@@ -19,6 +19,7 @@ import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import type { ReminderSubject } from '../../../../core/reminders'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
+import { BaseSizeCell, BaseSizeLine, usePublishBaseSize } from './PrototypeBaseSize'
 
 type Props = {
   catalogueId: string
@@ -90,6 +91,7 @@ export function DatasheetPanel({
     return () => onReferenceRoute?.(null)
   }, [entryId, onReferenceRoute, referenceRoute, vsOnly])
   const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId))?.invulnerableSaves
+  usePublishBaseSize(sheet?.baseSize, embedded)
 
   if (!entryId) {
     return (
@@ -129,7 +131,11 @@ export function DatasheetPanel({
   const transport = separateTransport(sheet)
   const content = (
     <div data-slot="datasheet-content" className="w-full min-w-0 space-y-4">
-      {!embedded && model ? <UnitProfile profile={model} invulnerable={false} /> : null}
+      {!embedded && model ? (
+        <BaseSizeCell value={sheet.baseSize}>
+          <UnitProfile profile={model} invulnerable={false} />
+        </BaseSizeCell>
+      ) : null}
       {!embedded && saves.length ? <InvulnerableSaves saves={saves} look="panel" /> : null}
       {!embedded && ranged.length ? (
         <WeaponSummary title={everyWeapon ? 'Ranged weapon options' : 'Ranged weapons'} weapons={ranged} rules={sheet.keywordRules} />
@@ -151,8 +157,9 @@ export function DatasheetPanel({
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} />
       {sheet.referenceRoute ? (
-        <div className="border-t border-edge pt-3">
+        <div className="space-y-2 border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
+          <BaseSizeLine value={sheet.baseSize} />
         </div>
       ) : null}
       <RelationshipSummary sheet={sheet} onSelect={onRelationshipSelect} />

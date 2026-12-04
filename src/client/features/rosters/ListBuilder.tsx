@@ -71,6 +71,7 @@ import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
+import { PrototypeSwitcher } from './builder/PrototypeBaseSize'
 import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
@@ -768,6 +769,7 @@ export function ListBuilder({
 
   return (
     <CompactLoadout.Provider value={compactLoadout}>
+      <PrototypeSwitcher />
       <RosterShell saving={saving} saveError={save.isError}>
         <RosterHeader
           name={name}

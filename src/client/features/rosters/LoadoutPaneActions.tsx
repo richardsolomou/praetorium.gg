@@ -9,6 +9,7 @@ import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
+import { BaseSizeHint } from './builder/PrototypeBaseSize'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -77,7 +78,9 @@ export function LoadoutPaneActions({
           {unit.size.resizable && building ? (
             <UnitSizeStepper name={unit.name} size={unit.size} onResize={(step) => selected !== null && edit.resize(selected, step)} />
           ) : (
-            <span className="text-sm text-dim">{countLabel(frozenUnit?.models ?? unit.size.models, 'model')}</span>
+            <BaseSizeHint total={frozenUnit?.models ?? unit.size.models}>
+              <span className="text-sm text-dim">{countLabel(frozenUnit?.models ?? unit.size.models, 'model')}</span>
+            </BaseSizeHint>
           )}
         </span>
       ) : frozenUnit ? (
