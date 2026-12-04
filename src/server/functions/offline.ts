@@ -23,6 +23,8 @@ import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
+import { unheldRulesVersion } from '../rosterUsage'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
 
@@ -81,6 +83,8 @@ export const syncRoster = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const player = await requireOwner(data.owner)
+      if (!data.deleted && (await unheldRulesVersion(data.roster.catalogueId)))
+        return unsynced(player.id, 'roster', { outcome: 'refused' as const, message: RETIRED_RULES_VERSION }, 'retired-rules-version')
       const instance = app()
       const automaticName = !data.roster.name
       const totals =

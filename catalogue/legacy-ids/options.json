@@ -9699,34 +9699,6 @@
       "unit": "astra-militarum.manticore-platform",
       "unmatched": []
     },
-    "3497-256c-f286-a424": {
-      "base": "unmatched",
-      "choices": {
-        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|7b88-6217-70a1-edb4": {
-          "options": {}
-        },
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|e25e-ba6e-b399-919": {
-          "options": {}
-        }
-      },
-      "unit": "space-marines.captain-on-bike",
-      "unmatched": [
-        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|3969-72a0-3390-c0e3",
-        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|d1b7-1054-477f-a2ae",
-        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|f7b5-30eb-4b9f-fcd",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|3009-cd9f-4194-6c24",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|51bf-de7-994a-4a70",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|53a0-4426-db16-be3c",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|860a-46a7-6332-8b42",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|90cf-ed16-4591-c589",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|a7a-e563-a16b-6e8b",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|bb61-26af-a2c2-7f19",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|dcd9-244-4445-955c",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|e545-6cc-2ede-a29b",
-        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|fd95-3ca6-cfea-885d",
-        "60a8-e31a-c3c2-e247|648f-ecc6-5e0b-3018"
-      ]
-    },
     "34a3-1b3f-4c56-c27a": {
       "choices": {
         "6bf0-d579-38eb-5bc9/2a24-d1f1-d866-2bf5|0fd5-2630-0aba-19cd": {
@@ -44790,47 +44762,6 @@
       "choices": {},
       "unit": "aeldari.leystalker",
       "unmatched": []
-    },
-    "d8d3-d93e-4ead-3e95": {
-      "base": "unmatched",
-      "choices": {
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/3767-4169-ccc0-9ca3|948-b422-2782-1dd2": {
-          "options": {}
-        },
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/6613-3c17-284a-a98f|2198-ee55-e8a9-7f43": {
-          "options": {}
-        },
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|1faf-3507-21fc-6d77": {
-          "options": {}
-        },
-        "3747-a810-4b51-5ec1|735a-75bd-e152-7ee3": {
-          "options": {}
-        }
-      },
-      "unit": "space-wolves.wolf-scouts",
-      "unmatched": [
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/3767-4169-ccc0-9ca3|1157-d5a8-7be5-a2f7",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/3767-4169-ccc0-9ca3|d1d1-7f-7b47-ba7f",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/6613-3c17-284a-a98f|650d-5182-5a8b-1dd9",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/6613-3c17-284a-a98f|98f1-51ae-7e55-999a",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/6613-3c17-284a-a98f|a8c5-4c3f-f90c-1dcd",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/6613-3c17-284a-a98f|cd3e-1e3d-2454-074b",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/9949-fcd2-594b-45b0|4e0-a84d-ac7b-f3a2",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/9949-fcd2-594b-45b0|5727-359-8a44-1b43",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/9949-fcd2-594b-45b0|70c4-2401-d396-d440",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/9949-fcd2-594b-45b0|b416-133b-9a63-4746",
-        "188d-ad33-d9e7-31b0/3dd6-d0e8-13cd-c208/9949-fcd2-594b-45b0|dde5-ad09-4acb-afd0",
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|391d-3ada-c188-20a3",
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|8ce1-75e1-2964-7c83",
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|aa65-4ffe-2d37-17d1",
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|af8e-779f-4889-9c40",
-        "3747-a810-4b51-5ec1/49-ecb-8274-59a0/e216-91fd-2609-54cb|fc2a-e9dd-8141-7ba8",
-        "3747-a810-4b51-5ec1/a489-f9a5-8db3-b3d1|5fbf-9493-68c6-4fdb",
-        "3747-a810-4b51-5ec1/a489-f9a5-8db3-b3d1|7724-9eef-c9c8-ddad",
-        "3747-a810-4b51-5ec1|49-ecb-8274-59a0",
-        "3747-a810-4b51-5ec1|7511-baa-331-5214",
-        "3747-a810-4b51-5ec1|ded1-6c16-f6a1-bf93"
-      ]
     },
     "d8f0-1727-fcdd-7ee9": {
       "choices": {},

@@ -43,21 +43,6 @@ describe('rosterFromRow', () => {
   it('reads migrated unnamed rows as automatic', () => {
     expect(rosterFromRow({ ...row, name: '', automaticName: true }).automaticName).toBe(true)
   })
-
-  it('reads a retired Marine profile roster against its original rules', () => {
-    expect(
-      rosterFromRow({
-        ...row,
-        catalogueId: 'a603-5039-f08d-e841',
-        detachmentId: '["profile-detachment-option-a603-5039-f08d-e841-f367-3240-47c1-7e1a"]',
-        picks: '[{"entryId":"profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9"}]',
-      }),
-    ).toMatchObject({
-      catalogueId: 'legacy-profiles~a603-5039-f08d-e841',
-      detachmentIds: ['profile-detachment-option-a603-5039-f08d-e841-f367-3240-47c1-7e1a'],
-      picks: [{ entryId: 'profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9' }],
-    })
-  })
 })
 
 it('does not migrate saved loadouts before resolving their retained catalogue edition', () => {

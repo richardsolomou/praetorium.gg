@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildConstruction, loadConstructionData } from './constructionSource'
+import { buildConstruction, loadConstructionData, retiredFromDownload } from './constructionSource'
 
 const catalogue = { version: 1, revision: 'base', files: [], datacards: {}, mfm: null, editions: [] }
 const rules = { revision: 'base', rules: {} }
@@ -54,4 +54,10 @@ it('reads the VS Data of a download published before it named its rules version 
   const edition = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
   const data = { ...catalogue, rules: {}, vsRoster, editions: [{ base: true, version: 1, revision: 'base', edition }] } as never
   expect(buildConstruction(source, data).catalogue.vsRoster?.rulesVersion).toBe('mfm-1-6')
+})
+
+it('reads a battle army on a rules version the download no longer carries as retired', () => {
+  const edition = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
+  const data = { ...catalogue, rules: {}, editions: [{ base: true, version: 1, revision: 'base', edition }] } as never
+  expect(retiredFromDownload(data, 'legacy-rosters~sm')).toBe(true)
 })

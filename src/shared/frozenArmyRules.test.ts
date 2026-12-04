@@ -47,8 +47,7 @@ it('reads a frozen army’s core Stratagems apart from its Detachment’s', () =
 })
 
 const EDITIONS = new Map([
-  ['marine-points-1013', 'retired'],
-  ['legacy-rosters', 'retired'],
+  ['retired', 'retired'],
   ['mfm-1-6', 'served'],
 ] as const)
 
@@ -56,21 +55,11 @@ it('leaves an army fielded on the current rules version under its version’s ow
   expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10' }, 1_792_067_002_000, EDITIONS)).toEqual({ kind: 'current' })
 })
 
-it('freezes an army a plain book ID fielded before its rules version retired, on that version', () => {
-  expect(fieldedArmyVersion({ catalogueId: '1f19-6509-d906-ca10' }, 1_792_067_001_999, EDITIONS)).toEqual({
+it('freezes an army fielded on a retired rules version, on that version', () => {
+  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df' }, 1_790_941_627_279, EDITIONS)).toEqual({
     kind: 'retired',
-    catalogueId: 'marine-points-1013~1f19-6509-d906-ca10',
+    catalogueId: 'retired~470a-6daa-9014-12df',
   })
-})
-
-it('leaves an army a plain book ID fielded on the current rules version unfrozen', () => {
-  expect(fieldedArmyVersion({ catalogueId: '1f19-6509-d906-ca10' }, 1_792_067_002_000, EDITIONS)).toEqual({ kind: 'current' })
-})
-
-it('freezes an army whose plain book ID only its Detachment dates to a retired rules version', () => {
-  expect(
-    fieldedArmyVersion({ catalogueId: '470a-6daa-9014-12df', detachmentIds: ['3caf-c168-c372-51b1'] }, 1_790_941_627_279, EDITIONS),
-  ).toEqual({ kind: 'retired', catalogueId: 'legacy-rosters~470a-6daa-9014-12df' })
 })
 
 it('refuses to guess at an army on a rules version the snapshot does not know', () => {

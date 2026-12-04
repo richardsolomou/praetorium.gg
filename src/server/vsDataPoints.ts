@@ -34,7 +34,7 @@ const ids: VsDataIds = {
 export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
   if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
-  // A rules version VS Data folded into another's release, as the retired Custodes codex, keeps its own unit prices,
+  // A rules version VS Data folded into another's release keeps its own unit prices,
   // which that release's differ from, but its Detachments cost what that release's do.
   const folded = constructionIn(directory, editionId, true)
   if (!folded) return null
