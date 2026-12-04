@@ -12,6 +12,7 @@ import { hiddenFromViewer } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
 import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
 import { commandSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
+import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
 import {
   byTournamentDate,
   eventTableSides,
@@ -35,7 +36,8 @@ import type { SquadRule } from '../../core/squad'
 import { teamDisposition } from '../../core/teamDisposition'
 import type { SealedEventSide } from '../../contracts/schemas'
 import type { SealedEventSchedule, RepositoryPort } from '../productRepository'
-import { battleFactionOf, type BattleFaction } from '../../shared/battleSummary'
+import { type BattleFaction } from '../../shared/battleSummary'
+import { historyFaction } from '../../core/historyIds'
 import type { Notifier } from '../pushNotifier'
 import { rosterFromRow } from '../rosterPersistence'
 import { servedRoster, servedSealedRoster } from '../savedPicks'
@@ -49,6 +51,8 @@ export class SealedEventService {
     private readonly notifier: Notifier,
     /** Whether a list's catalogue ID names a rules version the snapshot no longer holds, whose battle would read no rules. */
     private readonly unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
+    /** A fielded list with what the simulator reads of its units frozen into it (`freezeFieldedRoster`). */
+    private readonly freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {}
 
   async createTournament(
@@ -201,7 +205,9 @@ export class SealedEventService {
       ...sealedEvent,
       organizer,
       entries: visibleSealedEventEntries(sealedEvent.entries, organizer, viewerId).map((entry) => {
-        const faction = entry.army?.catalogueId ? battleFactionOf(entry.army.catalogueId, factionsById) : undefined
+        const faction = entry.army?.catalogueId
+          ? historyFaction({ built: { catalogueId: entry.army.catalogueId }, copied: null }, factionsById)
+          : undefined
         return { ...entry, armyFaction: faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon } : null }
       }),
     }
@@ -728,14 +734,23 @@ export class SealedEventService {
           if (error instanceof SealedEventBattleSetupError) throw new Response(error.message, { status: error.status })
           throw error
         }
-        const initialCommands = await Promise.all(
+        const fielded = await Promise.all(
           prepared.initialCommands.map(async (command) => {
             if (command.kind !== 'attach-roster') return command
             if (command.roster.built && (await this.unheldRulesVersion(command.roster.built.catalogueId)))
               throw new Response(RETIRED_RULES_VERSION, { status: 409 })
-            return { ...command, roster: await fieldList(command.roster, command.playerId ?? userId) }
+            // Every battle a sealed list fields, one started only to record its score included, freezes it as it fields it.
+            return { ...command, roster: await this.freezeFielded(await fieldList(command.roster, command.playerId ?? userId)) }
           }),
         )
+        // The armies' freezes together stay within what a battle's log may hold of them; one past it reads the catalogue.
+        let frozenBytes = 0
+        const initialCommands = fielded.map((command) => {
+          if (command.kind !== 'attach-roster') return command
+          const roster = withinBattleFreeze(command.roster, frozenBytes)
+          frozenBytes += frozenCombatBytes(roster.frozenCombat)
+          return { ...command, roster }
+        })
         return { ...prepared, initialCommands }
       },
     )

@@ -181,7 +181,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
           <Scroll aria-hidden /> Roster
         </Link>
         {/* Read across the table mid-game, so only an opposing army in a running battle offers it. */}
-        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} /> : null}
+        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={token} /> : null}
         {units.some(canSimulate) ? (
           <Button variant="secondary" size="xs" onClick={() => simulate()} aria-label={`Simulate ${army.playerName}'s combat`}>
             <Calculator aria-hidden /> Simulate

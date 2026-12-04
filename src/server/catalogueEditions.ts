@@ -389,6 +389,12 @@ export function catalogueEditionLoaders(
       const configuration = configured(catalogueEditionId(resolve(catalogueId)))
       return Boolean(configuration && !configuration.edition.default)
     },
+    /** Whether reading `catalogueId` now waits on no build: its rules version is the default or already loaded. */
+    isLoaded: (catalogueId: string) => {
+      const editionId = catalogueEditionId(resolve(catalogueId))
+      const configuration = configured(editionId)
+      return !configuration || configuration.edition.default || cache.has(editionId!)
+    },
     /**
      * The prices revision of the rules version a list on `catalogueId` prices on, after any fold, read from the snapshot
      * without loading that version: it changes only with what that version prices from. Null for a version this

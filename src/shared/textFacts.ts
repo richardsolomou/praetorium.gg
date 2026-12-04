@@ -2,6 +2,7 @@ import { bracketedRuleReferences } from '../core/ruleReference'
 import { attachmentClaim, substitutedUnits } from '../core/attach'
 import { recoveryIn } from '../core/combatRecovery'
 import { unitHeldWargearIn } from '../core/modelLines'
+import { fixedAdvanceIn } from '../core/unitReach'
 import { readText, statedIn, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 
 /**
@@ -29,16 +30,18 @@ export function definitionFactsOf(words: string): TextFacts {
   const substitutes = substitutedUnits(words)
   const bareValue = /^\s*(\d+\+)\s*$/.exec(words)?.[1]
   const recovery = recoveryIn(words)
+  const fixedAdvance = fixedAdvanceIn(words)
   return {
     ...textFactsOf(words),
     ...(attachment ? { attachment } : {}),
     ...(substitutes.length ? { substitutes } : {}),
     ...(bareValue ? { bareValue } : {}),
     ...(recovery ? { recovery } : {}),
+    ...(fixedAdvance ? { fixedAdvance } : {}),
   }
 }
 
-/** The units a text adds to its army and the movement it allows, as its recorded facts state them. */
+/** The units a text adds to its army, the movement it allows and the Advance it fixes, as its recorded facts state them. */
 export function gradeReadingsIn(text: string, facts: TextFactsByKey | undefined) {
   const found = readText(
     text,
@@ -46,7 +49,11 @@ export function gradeReadingsIn(text: string, facts: TextFactsByKey | undefined)
     () => undefined,
     (recorded) => recorded,
   )
-  return { unitGeneration: found?.unitGeneration ?? [], movementTools: found?.movementTools ?? [] }
+  return {
+    unitGeneration: found?.unitGeneration ?? [],
+    movementTools: found?.movementTools ?? [],
+    ...(found?.fixedAdvance ? { fixedAdvance: found.fixedAdvance } : {}),
+  }
 }
 
 const NO_GRANTS = { matched: false, grants: [] }

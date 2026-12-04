@@ -32,6 +32,7 @@ import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } fr
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { pickEditor, usePicks } from './builder/usePicks'
+import { useStartingPicks, useStartOver } from './unitLikeStart'
 import { unitOf, type OfferedUnit } from './loadoutDimensions'
 
 /** A lone unit has no list to set a battle size, so it is priced as Strike Force, as the simulator prices one. */
@@ -133,6 +134,7 @@ function UnitLikeBuilder({
     [empty.data],
   )
   const firstOf = (id: string) => ({ entryId: id, catalogueId, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })
+  const startingPicks = useStartingPicks(firstOf)
   const restart = () => {
     setDropped(new Set())
     setSizeAsked({})
@@ -140,13 +142,18 @@ function UnitLikeBuilder({
     setShown(0)
   }
   const startable = Boolean(empty.data)
-  useEffect(() => {
-    resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
-    setDropped(new Set())
-    setSizeAsked({})
-    setAlone(false)
-    setShown(0)
-  }, [base, catalogueId, firstPicks, startable, resetPicks])
+  // Once per unit and catalogue, and as their pricing first arrives; a refetch that rebuilds the first picks keeps the
+  // player's edits, and only units added after it take the refreshed defaults (`firstOf`).
+  useStartOver(
+    () => {
+      resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+      startingPicks.startOver(startable ? [base] : [])
+      restart()
+    },
+    base,
+    catalogueId,
+    startable,
+  )
   const price = useQuery({
     ...priceQuery(catalogueId, detachmentIds, null, LIMIT, picks.positioned),
     enabled: picks.picks.length > 0,
@@ -155,13 +162,13 @@ function UnitLikeBuilder({
   const priced = price.data?.units ?? []
   const edit = pickEditor(picks.setPicks, { catalogueId, units: priced, limits, firstPicks }, picks.allocateKey)
 
-  // Each member as it is now and as it is first added, which says what the player changed.
+  // Each member as it is now and as it was added, which says what the player changed.
   const partnerPick = picks.positioned[1]
   const partner = partnerPick && offered.find((other) => other.id === partnerPick.entryId)
   const memberIds = [entryId, ...(partner ? [partner.id] : [])]
   const starts = useQueries({
     queries: memberIds.map((id) => ({
-      ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [firstOf(id)]),
+      ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [startingPicks.startOf(id)]),
       enabled: Boolean(empty.data),
     })),
   })
@@ -182,14 +189,21 @@ function UnitLikeBuilder({
   const own = picks.picks[0]?.key
   const attach = (id: string) => {
     if (own === undefined) return
-    if (hosts.some((other) => other.id === id)) edit.add(id, { joinedBy: own })
-    else if (joiners.some((other) => other.id === id)) edit.add(id, { joins: own })
+    const link = hosts.some((other) => other.id === id)
+      ? { joinedBy: own }
+      : joiners.some((other) => other.id === id)
+        ? { joins: own }
+        : null
+    if (!link) return
+    startingPicks.add(id)
+    edit.add(id, link)
   }
   /** Starts the loadout over from another datasheet. */
   const chooseUnit = (id: string) => {
     setRestoring(null)
     setBase(id)
     resetPicks([firstOf(id)])
+    startingPicks.startOver([id])
     restart()
   }
   /** Takes a member out; without its first member the loadout is its other one's. */
@@ -242,6 +256,8 @@ function UnitLikeBuilder({
     // Size first, since it sets how much wargear a unit has room for.
     if (restoring.models !== undefined) {
       const models = restoring.models
+      // Each step of the restore runs once the price of the last has settled, an async query this effect waits on.
+      // eslint-disable-next-line react/set-state-in-effect
       setSizeAsked((asked) => ({ ...asked, 0: true }))
       if (unit.size.models !== models) edit.resize(0, () => models)
       setRestoring({ ...restoring, models: undefined })

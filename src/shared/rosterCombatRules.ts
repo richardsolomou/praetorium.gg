@@ -29,6 +29,7 @@ import { normalizedName, normalizedNameVariants } from '../core/name'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { printedDetachmentRules } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
@@ -59,6 +60,9 @@ export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSour
 type Projection = NonNullable<ReturnType<typeof rosterDatasheetContext>> & RosterProjectionCache
 
 const weaponAbilityRulesByCatalogue = new WeakMap<LoadedCatalogue, ReturnType<typeof rulesNamed>>()
+/** The weapon abilities a combatant's sheet explains, the same for every unit of a catalogue. */
+export const weaponAbilityRulesIn = (loaded: LoadedCatalogue) =>
+  remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS))
 
 /**
  * One unit's combatant for its datasheet: a rule's option can give a weapon ability its weapons lack, so every weapon
@@ -74,7 +78,7 @@ export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof roste
   return (
     combatant && {
       ...readableCombatant(combatant),
-      weaponAbilityRules: remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS)),
+      weaponAbilityRules: weaponAbilityRulesIn(loaded),
       battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
     }
   )
@@ -216,10 +220,43 @@ function withVsKeywords(
 ): Datasheet {
   const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
-  if (!built || !keywords) return sheet
+  if (!built) {
+    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
+    const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
+    return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
+  }
+  if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
   const modelKeywords = vsPickModelKeywords(loaded, built)
   return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
+}
+
+const unmetByProjection = new WeakMap<object, ReturnType<typeof conditionalKeywordsUnmetIn>>()
+
+/**
+ * The keywords the pick at `pickIndex` holds by its catalogue tree that its VS Data unit grants only under a condition the
+ * list doesn't meet, as pricing reads them (`conditionalKeywordsUnmetIn`).
+ */
+function unmetKeywordsAt(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheetContext>[1],
+  context: Pick<Projection, 'unitSelections'>,
+  pickIndex: number,
+): ReadonlySet<string> {
+  const unmetIn = remember(unmetByProjection, context.unitSelections, () =>
+    conditionalKeywordsUnmetIn(
+      loaded,
+      data,
+      data.picks.map((pick, index) => {
+        const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+        return (
+          unit && { entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId, vs: unit.vs, warlord: Boolean(unit.warlord) }
+        )
+      }),
+    ),
+  )
+  const pick = data.picks[pickIndex]
+  return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
 }
 
 /** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
@@ -250,10 +287,13 @@ export function rosterCombatant(
   {
     attachmentChoices = true,
     cache = rosterProjectionCache(),
+    sourcePicks = false,
   }: {
     /** The leaders and bodyguards that could join, which the simulator offers; a loadout search reads none of them. */
     attachmentChoices?: boolean
     cache?: RosterProjectionCache
+    /** Marks what the list's other units bring with the picks that bring it (`CombatRule['sourcePicks']`), as a freeze reads it. */
+    sourcePicks?: boolean
   } = {},
 ) {
   data = {
@@ -338,7 +378,7 @@ export function rosterCombatant(
             ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
           },
           carriers: namespaceCarriers(carriers, prefix),
-          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
+          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks),
         },
       ]
     })
@@ -360,7 +400,7 @@ export function rosterCombatant(
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
     )
-    return keywordNames(ids[unit.selectionIndex] ?? [], loaded.index)
+    return withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index))
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
@@ -453,8 +493,8 @@ export function rosterCombatant(
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
-    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours),
-    recovery: rosterRecovery(loaded, sheet, neighbours),
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
+    recovery: rosterRecovery(loaded, sheet, neighbours, sourcePicks),
     companions,
     attachmentOptions,
     attachmentReplacements,
@@ -487,6 +527,10 @@ export type RosterRecoveryRule = {
   /** A nearby unit's rule needs that unit in range, so it starts off, as an aura's does in combat. */
   active: boolean
   recovery: CombatRecovery[]
+  /** The other unit that brings a nearby rule, as `CombatRule['sourcePicks']`, set only for a frozen projection. */
+  sourcePicks?: number[]
+  /** What a frozen projection, which keeps every unit's copy of a rule, keeps one of them by, as `rosterRecovery` does. */
+  dedupeKey?: string
 }
 
 /** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
@@ -496,6 +540,7 @@ function rosterRecovery(
   loaded: LoadedCatalogue,
   sheet: Datasheet,
   { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
+  sourcePicks = false,
 ): RosterRecovery {
   const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
   // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
@@ -545,12 +590,21 @@ function rosterRecovery(
   const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
   // A rule one member of an attached unit brings lasts only while that member stands.
   const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
+  const settled = (kept: (typeof rules)[number]) => {
+    const { pickIndex: _pickIndex, ...rule } = kept
+    if (!alone(kept)) return rule
+    return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
+  }
   return {
-    rules: uniqueBy(rules, keyOf).map((kept) => {
-      const { pickIndex: _pickIndex, ...rule } = kept
-      if (!alone(kept)) return rule
-      return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
-    }),
+    // A freeze keeps every unit's copy, each marked with its unit and with the key it is kept once by, so a read leaves out
+    // the fallen units' copies before keeping one, as this does with them already left out (`frozenCombatants`).
+    rules: sourcePicks
+      ? rules.map((kept) => ({
+          ...settled(kept),
+          dedupeKey: keyOf(kept),
+          ...(kept.scope === 'nearby' ? { sourcePicks: [kept.pickIndex] } : {}),
+        }))
+      : uniqueBy(rules, keyOf).map(settled),
     unread: uniqueBy(unread, (rule) => rule.name),
   }
 }
@@ -599,6 +653,7 @@ function rosterCombatRules(
   context: Projection,
   sheet: Datasheet,
   neighbours = rosterNeighbours(loaded, data, context, sheet),
+  sourcePicks = false,
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
@@ -697,6 +752,7 @@ function rosterCombatRules(
           description: ability.description ?? '',
           scope: 'nearby',
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
+          ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },
         // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
         // which the sheet of the unit it leads holds no keyword for.
@@ -810,7 +866,9 @@ function rosterCombatRules(
       }
     }
   }
-  return [...byId(candidates).values()]
+  // A freeze keeps each unit's judged copy of a rule several bring, which a read keeps one of by its ID once the fallen
+  // units' copies are left out, as this keeps the last (`frozenCombatants`).
+  return sourcePicks ? candidates : [...byId(candidates).values()]
 }
 
 /**

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { editionFamilyId } from './catalogueEdition'
+import { listFamilyId } from './catalogueEdition'
 import { facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
@@ -40,6 +40,8 @@ export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>>
 export type DiscoverRow = {
   source: DiscoverSource
   catalogueId: string
+  /** The family a history reader read for a list it keeps the stored book of (`listFamilyId`). */
+  familyId?: string
   detachmentIds: readonly string[]
   /** Its units, by the datasheet IDs it stores. */
   units: readonly FieldedUnit[]
@@ -71,7 +73,7 @@ function valuesOf(
     case 'source':
       return [row.source]
     case 'faction':
-      return [editionFamilyId(row.catalogueId)]
+      return [listFamilyId(row)]
     case 'detachment':
       return row.detachmentIds
     // A loadout is no value a list carries, so only the ones asked for are counted.

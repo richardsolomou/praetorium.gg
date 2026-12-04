@@ -10,6 +10,7 @@ import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalo
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { mergeLegacyIds, writeLegacyIds } from './lib/legacyIdFiles'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
+import { unitIdsIn } from '../src/shared/cataloguePicker'
 
 /**
  * Adds to `catalogue/legacy-ids/` the VS Data ID of every book, Detachment, datasheet and Enhancement ID a saved roster
@@ -20,6 +21,32 @@ import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
  */
 const [catalogueDirectory, releases] = process.argv.slice(2)
 if (!catalogueDirectory || !releases) throw new Error('Usage: tsx scripts/freezeRosterIds.ts <catalogue directory> <releases directory>')
+
+/**
+ * `--book-datasheets` in place of the releases directory writes, instead, `catalogue/legacy-ids/book-datasheets.json`:
+ * the datasheet entry IDs the roster picker offers each book of the base rules version under any setting (Legends and
+ * Crucible shown, with no Detachment or any one of the book's), by book ID, IDs alone. A catalogue that holds no BSData
+ * books lists a book's units by it (`vsOnlyUnitsIn`), so the picker offers the IDs saved lists hold, and no more.
+ */
+if (releases === '--book-datasheets') {
+  const edition = readCatalogueComposition(catalogueDirectory)?.editions.find((candidate) => candidate.base)
+  const loaded = edition && loadCatalogue(editionDirectory(catalogueDirectory, edition), edition.edition)
+  if (!loaded) throw new Error(`${catalogueDirectory} has no base rules version`)
+  const books = Object.fromEntries(
+    loaded.factions
+      // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
+      .map((book) => {
+        const settings = [[], ...(loaded.detachments.get(book.id)?.options ?? []).map((option) => [option.id])]
+        const offered = new Set(settings.flatMap((detachmentIds) => unitIdsIn(loaded, book.id, { nonMatchedPlay: true, detachmentIds })))
+        return [book.id.slice(book.id.indexOf('~') + 1), [...offered].filter((id) => !id.startsWith('vs:')).toSorted()] as const
+      })
+      .toSorted(([left], [right]) => (left < right ? -1 : 1)),
+  )
+  const file = path.resolve('catalogue/legacy-ids/book-datasheets.json')
+  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books }, null, 2)}\n`)
+  console.log(`${Object.keys(books).length} books, ${Object.values(books).flat().length} datasheets, in ${file}`)
+  process.exit(0)
+}
 
 /** Each book's VS Data faction, by hand: the names differ (Xenos - Aeldari is Asuryani), and libraries are no faction. */
 const BOOKS: Record<string, string> = {

@@ -118,6 +118,7 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
       {
         source: 'played',
         catalogueId: army.copied.catalogueId,
+        familyId: army.copied.familyId,
         detachmentIds: army.copied.detachmentIds,
         units: built,
         limit: army.limit,
@@ -137,6 +138,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
   return (app().winningLists.lists().lists ?? []).map((list): DiscoverRow => ({
     source: 'tournament',
     catalogueId: list.catalogueId,
+    familyId: list.familyId,
     detachmentIds: list.detachmentIds,
     units: list.fielded,
     limit: list.limit,

@@ -1,5 +1,59 @@
 # praetorium
 
+## 0.295.5 (2026-12-04)
+
+### Patch Changes
+
+- 154a430: [rosters] A unit's loadout you build to filter lists by no longer loses your changes when its prices refresh.
+
+## 0.295.4 (2026-12-04)
+
+### Patch Changes
+
+- 359562d: [rosters] A unit no longer shows or counts a keyword, such as Battleline or Shadow Legion, that its army grants only with a Detachment or Warlord the list doesn't have.
+- cb17739: [rosters] Your roster list no longer shows Clear filters with nothing filtered, or redraws itself, when it reopens after an app update.
+
+## 0.295.3 (2026-12-04)
+
+### Patch Changes
+
+- 27f2702: [rosters] Daemonic Charioteer, Immortal Champion, Martial Agent, Ghost Warrior and Hyperscientist now show their base size.
+- 3e3aa27: [rosters] The Legends Captain on Bike is its own unit again, at 95 points with its own wargear, and saved lists that hold it show it instead of the regular Captain on Bike.
+
+## 0.295.2 (2026-12-04)
+
+### Patch Changes
+
+- 6556d36: [rosters] A busy simulator no longer holds up the AI roster assessment, which picks up the coverage grade the next time you open it, and roster grades say which roster entry a measure couldn't cover when two units share a name.
+
+## 0.295.1 (2026-12-04)
+
+### Patch Changes
+
+- c30d6a6: [app] Units from your battles played under an older rules version now count towards your collection suggestions.
+- d8dd286: [battles] Stratagems in a profile's battles played under an older rules version now link to their Detachment again.
+
+## 0.295.0 (2026-12-04)
+
+### Minor Changes
+
+- 9aebc5e: [rosters] Roster grades now count a unit's fighting by its chance to charge by round two, count a fixed Advance and abilities that let a unit charge after Advancing in its charge reach, count units up to 5% of the battle size as screens, and compare lists with tournament lists since the October points update.
+
+### Patch Changes
+
+- a0973a1: [app] Signing in with Google, Apple, Discord or GitHub in the app no longer gets stuck on "Completing secure sign-in" on iPhone, iPad, and Android 15 or later with Google Play services.
+- 7d7b66f: [battles] A battle's simulator and threats panel now read each unit as the battle fielded it, so a catalogue update during the battle no longer changes its stats, weapons or rules.
+
+## 0.294.1 (2026-12-04)
+
+### Patch Changes
+
+- 14ee516: [assistant] Assistants reading a Detachment from Praetorium now see every Detachment rule the current rules give it, under the names those rules use.
+- c4d1e09: [rosters] Discover no longer stays on "Updating…" after you change a filter with only some sources chosen, and a list that fails to load more offers to retry instead of loading forever.
+- e832228: [rosters] Discover leaves out community rosters that use under 90% of their points limit or more than 10% over it, so half-built lists no longer crowd it.
+- 1495632: [rosters] Duplicating a roster says it is under way while the copy is made, says so if it fails, and opens the copy sooner.
+- 12f901d: [rosters] The AI roster assessment now reads the roster’s measured coverage grade and explains where its own scores differ.
+
 ## 0.294.0 (2026-12-04)
 
 ### Minor Changes

@@ -41,6 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
+import { earlierArmySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -61,7 +62,7 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -110,6 +111,8 @@ export type App = {
   factionIconFor: (id: string) => Promise<string | null>
   /** Whether a list on `catalogueId` reads a rules version that loads only when read. */
   loadsOnDemand: (catalogueId: string) => boolean
+  /** Whether reading `catalogueId` now waits on no build of its rules version. */
+  rulesVersionLoaded: (catalogueId: string) => boolean
   /** What a list on `catalogueId` prices from, as a revision read without loading its rules version (`pricesRevision`). */
   pricesRevision: (catalogueId: string) => string | null
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
@@ -402,6 +405,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     factionsFor: async () => editions.factions(),
     factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
+    rulesVersionLoaded: (catalogueId: string) => editions.isLoaded(catalogueId),
     pricesRevision: (catalogueId: string) => editions.pricesRevision(catalogueId),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
@@ -539,6 +543,7 @@ export function app(): App {
           return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
         },
         unheldRulesVersion,
+        freezeFieldedRoster,
       ),
       auth,
       email,
@@ -677,6 +682,14 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
+    const storeSummaries = earlierArmySummariesJob()
+    const storeEarlierArmySummaries = () =>
+      void startup
+        .ready()
+        .then(storeSummaries)
+        .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
+    storeEarlierArmySummaries()
+    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

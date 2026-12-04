@@ -4,8 +4,7 @@ import { isPracticeSeat, playedSeatName } from '../core/newBattle'
 import { matchupMission } from './battleRules'
 import type { BattleMissionRules } from './rules'
 import type { StandingFaction } from '../core/standings'
-import { currentCatalogueId } from '../core/retiredCatalogueIds'
-import { currentCopy } from '../core/rosterCopies'
+import { historyFaction, historyFactionOf } from '../core/historyIds'
 
 export type BattleFaction = {
   id: string
@@ -19,8 +18,7 @@ export type BattleFaction = {
 }
 
 /** The faction a fielded catalogue id names, through the retired-id map for a list fielded before its source was replaced. */
-export const battleFactionOf = <T>(catalogueId: string, factionsById: ReadonlyMap<string, T>) =>
-  factionsById.get(catalogueId) ?? factionsById.get(currentCatalogueId(catalogueId))
+export const battleFactionOf = historyFactionOf
 
 /** The catalogue army a built list came from, as `factionsById` names it. */
 export function builtFaction(
@@ -31,21 +29,15 @@ export function builtFaction(
   return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: built?.edition ?? null } : null
 }
 
-/**
- * The catalogue army a digest seat fielded. A book on a rules version folded since names no faction, so it falls back to
- * the seat's copy read through the history reader (`currentCopy`), under the edition the battle recorded.
- */
-export function seatFaction(
-  seat: {
-    built: Pick<NonNullable<BattleDigest['seats'][number]['built']>, 'catalogueId' | 'edition'> | null
-    copied: BattleDigest['seats'][number]['copied']
-  },
-  factionsById: ReadonlyMap<string, BattleFaction>,
-): StandingFaction | null {
-  const built = seat.built ?? undefined
-  const fielded = builtFaction(built, factionsById)
-  if (fielded || !built || !seat.copied) return fielded
-  return builtFaction({ catalogueId: currentCopy(seat.copied).catalogueId, edition: built.edition }, factionsById)
+type FieldedSeat = {
+  built: Pick<NonNullable<BattleDigest['seats'][number]['built']>, 'catalogueId' | 'edition'> | null
+  copied: BattleDigest['seats'][number]['copied']
+}
+
+/** The catalogue army a digest seat fielded (`historyFaction`), under the edition the battle recorded. */
+export function seatFaction(seat: FieldedSeat, factionsById: ReadonlyMap<string, BattleFaction>): StandingFaction | null {
+  const faction = historyFaction(seat, factionsById)
+  return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: seat.built?.edition ?? null } : null
 }
 
 /** What every list shows of a battle, built from its digest so a list never replays a log. */

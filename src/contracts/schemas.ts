@@ -38,7 +38,8 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
+import { currentCatalogueId, currentEntryId, currentRosterIds, sentRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
@@ -79,6 +80,14 @@ import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 const token = id
 // Ids a client sends may predate a retired source: a guest draft, an open tab, an agent's cache.
 const catalogueId = id.transform(currentCatalogueId)
+/**
+ * The book of a list a client holds, read as the server reads a stored roster's (`currentRosterIds`): a device can still
+ * hold a list saved under a retired or folded book, and the readers it is sent to compare current faction families.
+ */
+export const heldListBookSchema = z
+  .string()
+  .max(80)
+  .overwrite((book) => withCurrentFamily(currentRosterIds({ catalogueId: book, detachmentIds: [] }).catalogueId))
 const slug = z.string().min(1).max(160)
 /**
  * A custom points budget beside the battle size. Absent is not the same as null: a client
@@ -452,9 +461,14 @@ export const picksSchema = z.array(rosterPickSchema).max(100)
 export const fielded = z.boolean().optional()
 /** When a battle took a fielded list, which dates one on a plain book ID to the rules version it was played on. */
 export const fieldedAt = z.number().int().nonnegative().optional()
+/**
+ * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
+ * seq of the command that fielded it), which the server answers from what the battle froze of it.
+ */
+export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
-): T => (roster.fielded ? fieldedRosterIds(roster, roster.fieldedAt) : currentRosterIds(roster))
+): T => (roster.fielded ? historyList(roster) : currentRosterIds(roster))
 
 export const unitsSchema = z.object({
   catalogueId,
@@ -488,6 +502,7 @@ export const datasheetSchema = z
     everyWeapon: z.boolean().default(false),
     fielded,
     fieldedAt,
+    battle: battleArmy,
   })
   .overwrite((data) => {
     const roster = fieldedOrCurrentIds(data)

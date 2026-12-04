@@ -19,7 +19,13 @@ import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCata
 import type { RosterPointsMark } from '../../src/core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from '../../src/server/rosterPointsNotices'
 
-const reads = vi.hoisted(() => ({ factionIndexFor: vi.fn(), catalogueFor: vi.fn(), rulesFor: vi.fn(), pricesRevision: vi.fn() }))
+const reads = vi.hoisted(() => ({
+  factionIndexFor: vi.fn(),
+  catalogueFor: vi.fn(),
+  rulesFor: vi.fn(),
+  pricesRevision: vi.fn(),
+  rulesVersionLoaded: vi.fn(),
+}))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
 
 let root: string
@@ -534,6 +540,7 @@ it('refreshes cached saved-roster prices, totals and legality after an edition-o
     )
     reads.factionIndexFor.mockImplementation(async () => versions.factions())
     reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
+    reads.rulesVersionLoaded.mockImplementation((id: string) => versions.isLoaded(id))
     reads.rulesFor.mockImplementation(
       async (id: string) =>
         versions.rulesFor(id) ?? {
@@ -645,6 +652,7 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
     })
     reads.pricesRevision.mockImplementation((id: string) => versions.pricesRevision(id))
     reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
+    reads.rulesVersionLoaded.mockImplementation((id: string) => versions.isLoaded(id))
     reads.rulesFor.mockImplementation(
       async (id: string) =>
         versions.rulesFor(id) ?? {

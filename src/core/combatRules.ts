@@ -49,6 +49,11 @@ export type CombatRule = {
   heldBy?: string
   /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
   vsDataId?: string
+  /**
+   * The other units of the list that bring the rule, set only for a battle's frozen projection
+   * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
+   */
+  sourcePicks?: number[]
 }
 /**
  * What a rule's words decide in combat for one placement: the compiled choices, or the choices
