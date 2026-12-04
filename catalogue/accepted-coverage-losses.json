@@ -2078,5 +2078,50 @@
       "deathwatch / Watch Master attachments: Indomitor Kill Team [Legends]",
       "deathwatch / Watch Master attachments: Spectrus Kill Team [Legends]"
     ]
+  },
+  {
+    "reason": "Ferren Areios [Legends] and the Primaris Company Champion [Legends] lead no Vanguard Veteran Squad [Legends], as their complete VS records and the Space Marines Faction Pack v1.2 have it; the page now reads the catalogue host as that datasheet, as list legality does (#2801)",
+    "entries": [
+      "blood-angels / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "blood-angels / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "deathwatch / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "deathwatch / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "iron-hands / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "iron-hands / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "salamanders / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "salamanders / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "space-wolves / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "space-wolves / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "white-scars / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "white-scars / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "black-templars / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "black-templars / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "dark-angels / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "dark-angels / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "imperial-fists / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "imperial-fists / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "raven-guard / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "raven-guard / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "space-marines / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "space-marines / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "ultramarines / Ferren Areios [Legends] attachments: Vanguard Veteran Squad [Legends]",
+      "ultramarines / Primaris Company Champion [Legends] attachments: Vanguard Veteran Squad [Legends]"
+    ]
+  },
+  {
+    "reason": "the Ministorum Priest in the Adepta Sororitas and Astra Militarum books is its own book’s Leader, not the Imperial Agents Support unit, so a list need not attach it (#2801)",
+    "entries": [
+      "adepta-sororitas / Ministorum Priest roster errors: must be attached to a Bodyguard unit",
+      "astra-militarum / Ministorum Priest roster errors: must be attached to a Bodyguard unit"
+    ]
+  },
+  {
+    "reason": "a datasheet page judges a host the catalogue prints by the datasheet it names, as list legality does (#2801): the Deathwatch Watch Master's and Watch Captain Artemis's Deathwatch records lead no Proteus Kill Team [Legends], the Imperial Agents unit",
+    "entries": [
+      "deathwatch / Proteus Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Proteus Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Proteus Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Proteus Kill Team [Legends]"
+    ]
   }
 ]

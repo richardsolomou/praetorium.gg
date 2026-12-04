@@ -9,7 +9,7 @@ import { rosterWaivers, WaiverChip } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { dispositionTag, OUTLINE_TAG } from '../../components/rosterSetup'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { CornerDownRight, Lock } from 'lucide-react'
+import { CornerDownRight, Folder, Lock } from 'lucide-react'
 import { RosterDifferenceChips, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_NAME } from './visibility'
@@ -82,6 +82,7 @@ export function RosterSummary({
   showLegality = false,
   updates,
   dateLabel = 'updated',
+  folder,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -101,6 +102,8 @@ export function RosterSummary({
   updates?: RosterUpdates
   /** What the date in the details line marks; a sealed copy names when it was sealed. */
   dateLabel?: string
+  /** The library's folder the list is in, named while the library shows more than that folder. */
+  folder?: string
   /** The owner's own battles with this list; absent where only the owner could know them. */
 }) {
   const { date } = useDateFormatting()
@@ -138,6 +141,7 @@ export function RosterSummary({
         <WaiverChip rules={waivers} />
         {showLock && roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
+        {folder ? <FolderChip name={folder} /> : null}
       </span>
       <span data-slot="roster-details" className={SUMMARY_DETAILS}>
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
@@ -218,6 +222,20 @@ function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
       {updates?.olderRules ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Older rules</span> : null}
       {updates?.changes ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Changed by update</span> : null}
     </>
+  )
+}
+
+function FolderChip({ name }: { name: string }) {
+  return (
+    <span
+      data-slot="roster-folder"
+      title={name}
+      className={`${OUTLINE_TAG} inline-flex max-w-40 items-center gap-1 border-runner-hi text-dim`}
+    >
+      <Folder className="size-3 shrink-0" aria-hidden />
+      <span className="sr-only">In folder </span>
+      <span className="truncate">{name}</span>
+    </span>
   )
 }
 

@@ -2,12 +2,13 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { FileUp, FolderPlus, ListChecks, Plus, ScrollText } from 'lucide-react'
+import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
 import {
   type DroppedItem,
-  FolderBreadcrumb,
+  FolderMenu,
   FolderNameDialog,
-  FolderTiles,
+  type FolderScope,
+  FolderStrip,
   MoveFolderDialog,
   MoveToFolderDialog,
   useRosterFolders,
@@ -177,24 +178,43 @@ export function RosterLibraryPage({
   const folderActions = useRosterFolders(Boolean(me))
   const folders = folderActions.folders
   const folder = folders.folders.find((entry) => entry.id === search.folder) ?? null
+  // A folder another device deleted leaves the address naming nothing, which shows every list; so does Not in a folder
+  // while no folders could be read, as offline without a saved copy, since it could not tell filed lists apart.
+  const scope: FolderScope = folder
+    ? { kind: 'folder', folder }
+    : search.unfiled && folderActions.read
+      ? { kind: 'unfiled' }
+      : { kind: 'all' }
   // Only a search, a period or a facet narrows the lists; the folder and the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
   // A variant is filed where its base is, including when a filter leaves the base out.
   const filedIn = (roster: { id: string; baseRosterId?: string | null }) => folders.filed[roster.baseRosterId ?? roster.id] ?? null
-  // Each level lists only what is filed there; a search or filter narrows every level, and a folder shows while anything in it matches.
-  const atLevel = (roster: SavedRoster) => filedIn(roster) === (folder?.id ?? null)
+  /** Whether a list is in `target`: every list, the lists in no folder, or a folder with everything inside it. */
+  const within = (target: FolderScope) => {
+    if (target.kind === 'all') return () => true
+    if (target.kind === 'unfiled') return (roster: { id: string; baseRosterId?: string | null }) => filedIn(roster) === null
+    const inside = folderAndInside(folders.folders, target.folder.id)
+    return (roster: { id: string; baseRosterId?: string | null }) => inside.has(filedIn(roster) ?? '')
+  }
+  const inScope = within(scope)
   const fileRoster = (rosterId: string, folderId: string | null) => {
     const roster = saved.find((entry) => entry.id === rosterId)
     if (roster) folderActions.file([roster.baseRosterId ?? roster.id], folderId)
   }
-  const subfolders = childFolders(folders.folders, folder?.id ?? null)
-  // A folder at the deepest level folders may go takes no more folders.
-  const canNest = !folderActions.full && (!folder || folderPath(folders.folders, folder.id).length + 1 < ROSTER_FOLDER_DEPTH_MAX)
+  // A folder as deep as folders may go takes no more folders.
+  const canNew = (parentId: string | null) =>
+    !folderActions.full && (!parentId || folderPath(folders.folders, parentId).length + 1 < ROSTER_FOLDER_DEPTH_MAX)
   const [moving, setMoving] = useState<string[] | null>(null)
   const [movingFolder, setMovingFolder] = useState<RosterFolder | null>(null)
-  const [naming, setNaming] = useState<{ id: string; name: string } | 'new' | null>(null)
+  const [naming, setNaming] = useState<{ parentId: string | null } | { folder: RosterFolder } | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<RosterFolder | null>(null)
-  const folderMenu = { onRename: setNaming, onMove: setMovingFolder, onDelete: setDeletingFolder }
+  const folderMenu = {
+    onNewInside: (parent: RosterFolder) => setNaming({ parentId: parent.id }),
+    canNewInside: (parent: RosterFolder) => canNew(parent.id),
+    onRename: (renamed: RosterFolder) => setNaming({ folder: renamed }),
+    onMove: setMovingFolder,
+    onDelete: setDeletingFolder,
+  }
   const facetUses = (facet: Facet | undefined, value: string) => Boolean(facet?.in.includes(value) || facet?.out.includes(value))
   // Walking every list is slow, so it waits for the visible rows unless the filter asks for it.
   const [rowsSettled, setRowsSettled] = useState(false)
@@ -254,27 +274,24 @@ export function RosterLibraryPage({
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
   const libraryError =
     (me && savedResult.isError) ||
+    folderActions.failed ||
     (needsFactions && availableResult.isError) ||
     (needsChanged && changedResult.isError) ||
     (needsPlays && playsResult.isError) ||
     (needsAssessment && assessed.results.some((result) => result.isError))
-  const here = shown.filter(atLevel)
+  const here = shown.filter(inScope)
   const active = here.filter((roster) => !roster.archived)
   const archived = here.filter((roster) => roster.archived)
-  const inside = folder ? folderAndInside(folders.folders, folder.id) : null
-  // Matches only in folders below still count as results, so the level does not claim nothing matched.
-  const matchedBelow =
-    filtering &&
-    shown.some((roster) => {
-      const filed = filedIn(roster)
-      return filed !== null && filed !== folder?.id && (!inside || inside.has(filed))
-    })
-  /** What the folder tiles count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
-  const tileRosters = filtering ? shown : saved.filter((roster) => !roster.archived)
-  /** Every list here or in a folder below, counted once with its variants as the folder tiles count them. */
-  const listCount = new Set(
-    tileRosters.filter((roster) => !inside || inside.has(filedIn(roster) ?? '')).map((roster) => roster.baseRosterId ?? roster.id),
-  ).size
+  /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
+  const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
+  /** The lists in a scope, each counted once with its variants. */
+  const countIn = (target: FolderScope) => new Set(counted.filter(within(target)).map((roster) => roster.baseRosterId ?? roster.id)).size
+  const listCount = new Set(counted.filter(inScope).map((roster) => roster.baseRosterId ?? roster.id)).size
+  /** A list's folder is named on its row wherever the library shows more than that one folder. */
+  const folderNameOf = (roster: SavedRoster) => {
+    const filed = filedIn(roster)
+    return filed && filed !== folder?.id ? folders.folders.find((entry) => entry.id === filed)?.name : undefined
+  }
   const [archivedOpen, setArchivedOpen] = useState(false)
   const groupOf = (roster: SavedRoster): RosterGroup => {
     if (selectedGrouping === 'play') {
@@ -306,6 +323,7 @@ export function RosterLibraryPage({
   const runOf = new Map(groupPage?.shown.flatMap((run) => run.entries.map(({ roster }) => [roster, run.group.key] as const)))
   const visible = groupPage ? groupPage.shown.flatMap((run) => run.entries) : variantGroups(active).slice(0, visibleCount)
   const more = groupPage ? groupPage.more : visible.length < active.length
+  // Whole once opened, so a ticked archived list never leaves the screen while it is still in a batch action.
   const archivedVisible = archivedOpen ? variantGroups(archived) : []
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
@@ -362,13 +380,9 @@ export function RosterLibraryPage({
   const detachingFrom = useVariantDetach((variantId) => actions.split.mutate(variantId))
   const detachInto = (variantId: string, folderId: string | null) =>
     actions.split.mutate(variantId, { onSuccess: () => folderActions.file([variantId], folderId) })
-  /** A roster or folder dropped on a folder, or on the top level when `folderId` is null, moves into it. */
+  /** A roster dropped on a folder, or on the top level when `folderId` is null, moves into it. */
   const dropInto = (item: DroppedItem, folderId: string | null) =>
-    item.kind === 'roster'
-      ? fileRoster(item.id, folderId)
-      : item.kind === 'variant'
-        ? detachInto(item.id, folderId)
-        : folderActions.move(item.id, folderId)
+    item.kind === 'roster' ? fileRoster(item.id, folderId) : detachInto(item.id, folderId)
   // A visitor keeps one list; making another asks them to sign up first.
   const another = guest ? () => account.ask('another-roster') : undefined
   const { keepImported, saveError: importError } = useNewRoster()
@@ -393,7 +407,8 @@ export function RosterLibraryPage({
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
-  const selected = shown.filter((roster) => selectedIds.has(roster.id))
+  // A library showing its error shows no rows, so no ticked roster can be changed or deleted unseen.
+  const selected = libraryError ? [] : shown.filter((roster) => selectedIds.has(roster.id))
   const stopSelecting = () => {
     setSelecting(false)
     setSelectedIds(new Set())
@@ -477,6 +492,7 @@ export function RosterLibraryPage({
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
         variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
+        folder={layout === 'variant' ? undefined : folderNameOf(roster)}
       />
     )
     return variants.length ? (
@@ -591,12 +607,13 @@ export function RosterLibraryPage({
 
         <section>
           <div className="rubric flex min-h-8 items-center gap-3 pb-1">
-            <h2>Rosters</h2>
+            <h2 className="min-w-0 truncate">{folder ? folder.name : scope.kind === 'unfiled' ? 'Not in a folder' : 'Rosters'}</h2>
             {libraryPending ? (
-              <Skeleton className="mr-auto h-4 w-5" aria-label="Loading roster count" />
+              <Skeleton className="h-4 w-5" aria-label="Loading roster count" />
             ) : (
-              <span className="readout mr-auto font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
+              <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
             )}
+            <span className="mr-auto flex">{folder ? <FolderMenu folder={folder} actions={folderMenu} /> : null}</span>
             {me && !libraryPending && !libraryError && shown.length && !selecting ? (
               // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
               <Button
@@ -606,11 +623,6 @@ export function RosterLibraryPage({
                 onClick={() => setSelecting(true)}
               >
                 <ListChecks /> Select
-              </Button>
-            ) : null}
-            {me && !libraryPending && !libraryError && saved.length && !selecting && canNest ? (
-              <Button variant="ghost" size="sm" className="-my-2 self-center tracking-normal normal-case" onClick={() => setNaming('new')}>
-                <FolderPlus /> New folder
               </Button>
             ) : null}
           </div>
@@ -647,22 +659,19 @@ export function RosterLibraryPage({
           ) : null}
           {/* Only areas that render take part in the gap, so an empty folder or roster area leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
-            {me && !libraryPending && !libraryError && (folder || folders.folders.length) ? (
-              <div className="space-y-4 empty:hidden">
-                {folder ? <FolderBreadcrumb folder={folder} folders={folders.folders} onDrop={dropInto} actions={folderMenu} /> : null}
-                {subfolders.length ? (
-                  <FolderTiles
-                    folders={folders.folders}
-                    parentId={folder?.id ?? null}
-                    rosters={tileRosters}
-                    filedIn={filedIn}
-                    factionOf={(catalogueId) => available?.factions.find((faction) => faction.id === catalogueId)}
-                    onDrop={dropInto}
-                    matchesOnly={filtering}
-                    actions={folderMenu}
-                  />
-                ) : null}
-              </div>
+            {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
+            {me && libraryPending ? (
+              <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
+            ) : me && !libraryError && (saved.length || folders.folders.length) ? (
+              <FolderStrip
+                folders={folders.folders}
+                scope={scope}
+                count={countIn}
+                onDrop={dropInto}
+                onNew={(parentId) => setNaming({ parentId })}
+                canNew={canNew}
+                actions={folderMenu}
+              />
             ) : null}
             <div className="space-y-3 empty:hidden">
               {libraryError ? (
@@ -673,7 +682,7 @@ export function RosterLibraryPage({
                   action={
                     <Button
                       variant="outline"
-                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch()])}
+                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch(), folderActions.retry()])}
                       disabled={savedResult.isFetching || availableResult.isFetching}
                     >
                       Try again
@@ -737,15 +746,15 @@ export function RosterLibraryPage({
                     </Button>
                   ) : null}
                 </>
-              ) : !filtering && folder && subfolders.length ? null : saved.length && !filtering && (folder || folders.folders.length) ? (
+              ) : saved.length && !filtering && scope.kind !== 'all' ? (
                 <p className="border-y border-edge px-4 py-6 text-center text-sm text-dim">
-                  {folder
-                    ? archived.length
-                      ? 'Every roster in this folder is archived. Archived rosters are listed below.'
-                      : 'This folder is empty. Drag a roster onto it, or choose Move to folder in a roster’s menu.'
-                    : 'Every roster is in a folder.'}
+                  {archived.length
+                    ? 'Every roster here is archived. Archived rosters are listed below.'
+                    : scope.kind === 'unfiled'
+                      ? 'Every roster is in a folder.'
+                      : 'No rosters in this folder yet. Drag a roster onto its chip, or choose Move to folder in a roster’s menu.'}
                 </p>
-              ) : matchedBelow ? null : saved.length ? (
+              ) : saved.length ? (
                 <NoFilterMatches>
                   {archived.length ? 'Every roster here is archived. Archived rosters are listed below.' : 'No rosters match these filters'}
                 </NoFilterMatches>
@@ -810,13 +819,17 @@ export function RosterLibraryPage({
       />
       <MoveFolderDialog folder={movingFolder} folders={folderActions} onClose={() => setMovingFolder(null)} />
       <FolderNameDialog
-        key={naming === 'new' ? 'new' : (naming?.id ?? 'closed')}
+        key={!naming ? 'closed' : 'folder' in naming ? naming.folder.id : `new ${naming.parentId}`}
         open={Boolean(naming)}
-        initial={naming && naming !== 'new' ? naming.name : ''}
-        title={naming === 'new' ? 'New folder' : 'Rename folder'}
-        action={naming === 'new' ? 'Create folder' : 'Rename'}
+        initial={naming && 'folder' in naming ? naming.folder.name : ''}
+        title={
+          !naming || 'folder' in naming
+            ? 'Rename folder'
+            : `New folder${naming.parentId ? ` in ${folders.folders.find((entry) => entry.id === naming.parentId)?.name ?? ''}` : ''}`
+        }
+        action={naming && 'folder' in naming ? 'Rename' : 'Create folder'}
         onSave={(name) =>
-          naming === 'new' ? folderActions.create(name, folder?.id ?? null) : naming && folderActions.rename(naming.id, name)
+          naming && ('folder' in naming ? folderActions.rename(naming.folder.id, name) : folderActions.create(name, naming.parentId))
         }
         onClose={() => setNaming(null)}
       />
@@ -828,7 +841,7 @@ export function RosterLibraryPage({
               {deletingFolder && childFolders(folders.folders, deletingFolder.id).length
                 ? 'The folders inside it are deleted too, and all their rosters and its own'
                 : 'Its rosters'}{' '}
-              {deletingFolder?.parentId ? 'move up to the folder it is in' : 'move to All rosters'}. No roster is deleted.
+              {deletingFolder?.parentId ? 'move up to the folder it is in' : 'are no longer in a folder'}. No roster is deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -840,7 +853,7 @@ export function RosterLibraryPage({
                 folderActions.remove(deletingFolder.id)
                 setDeletingFolder(null)
                 if (folder && folderAndInside(folders.folders, deletingFolder.id).has(folder.id))
-                  void navigate({ to: '/rosters', search: { ...search, folder: deletingFolder.parentId ?? undefined } })
+                  void navigate({ to: '/rosters', search: { ...search, folder: deletingFolder.parentId ?? undefined, unfiled: undefined } })
               }}
             >
               Delete folder
@@ -994,7 +1007,7 @@ function RosterLibraryFilters({
   sort: ReactNode
 }) {
   const { data: references } = useQuery(gameReferencesQuery())
-  const { folder: _folder, ...filters } = search
+  const { folder: _folder, unfiled: _unfiled, ...filters } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
   // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
@@ -1050,7 +1063,9 @@ function RosterLibraryFilters({
       }}
       // The open folder is where the player is, not a filter: clearing or applying a saved view keeps them in it.
       address={filters}
-      onApply={(next) => onChange({ ...next, ...(search.folder ? { folder: search.folder } : {}) })}
+      onApply={(next) =>
+        onChange({ ...next, ...(search.folder ? { folder: search.folder } : {}), ...(search.unfiled ? { unfiled: true } : {}) })
+      }
       sort={sort}
     />
   )

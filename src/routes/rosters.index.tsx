@@ -52,7 +52,7 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
   const folder = searchText(search.folder, 64)
   return {
     ...text,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder } : search.unfiled === true || search.unfiled === 'true' ? { unfiled: true as const } : {}),
     ...facetSearch(search, LIBRARY_FACETS),
     ...periodSearch(search),
     ...rosterStartSearch(search),
