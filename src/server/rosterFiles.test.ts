@@ -3764,7 +3764,22 @@ describe('a group a list fields, judged together', () => {
             catalogue: {
               id: 'necrons',
               name: 'Xenos - Necrons',
-              selectionEntries: Object.entries(units).map(([key, [, name]]) => ({ id: key, name, type: 'unit' as const })),
+              // Each datasheet carries its keywords as the catalogue's categories too, as a list built from it reads them.
+              categoryEntries: [...new Set(Object.values(units).flatMap(([, , keywords]) => keywords))].map((keyword) => ({
+                id: `keyword-${keyword}`,
+                name: keyword,
+              })),
+              selectionEntries: Object.entries(units).map(([key, [, name, keywords]]) => ({
+                id: key,
+                name,
+                type: 'unit' as const,
+                categoryLinks: keywords.map((keyword, at) => ({
+                  id: `${key}-${keyword}`,
+                  targetId: `keyword-${keyword}`,
+                  name: keyword,
+                  primary: at === 0,
+                })),
+              })),
             },
           },
         ],

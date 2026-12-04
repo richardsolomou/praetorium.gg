@@ -90,10 +90,10 @@ const offline = buildConstruction(
 const fielded = (loaded: LoadedCatalogue) => {
   const list = {
     catalogueId: 'cat',
-    detachmentIds: [],
+    detachmentIds: [] as string[],
     disposition: null,
     limit: 2000,
-    waivedRules: ['warlord'],
+    waivedRules: ['warlord' as const],
     picks: [{ entryId: 'vs:orks.squiggoth', vs: { models: { 'orks.squiggoth.squiggoth': 1 }, options: {} } }],
   }
   const priced = calculateRosterPrice({ ...list, units: list.picks }, loaded, null)!
