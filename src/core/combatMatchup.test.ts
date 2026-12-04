@@ -122,12 +122,18 @@ describe('two turns of the same attacks', () => {
   })
 
   it('resolves every phase of the turn in both turns', () => {
-    // Four attacks of 5/6 against three models: 10/3 lost, less the 625/1296 chance all four land past the third.
-    const melee = { ...shot(), options: { ...shot().options, phase: 'melee' as const } }
+    // Each turn a shot that wounds on 2+ (5/6) and a Strength 3 blow that wounds on 5+ (1/3) against three models: 7/3
+    // lost, less the 25/324 chance all four land past the third. A second shot in place of the second blow gives more.
+    const shooting = shot()
+    const melee = {
+      ...shooting,
+      weapons: [{ ...shooting.weapons[0]!, strength: 3 }],
+      options: { ...shooting.options, phase: 'melee' as const },
+    }
     expect(
-      resolveCombatRequest({ ranged: shot(), melee, sustained: { phases: ['ranged', 'melee'], recovery: [] } }).sustained?.result
+      resolveCombatRequest({ ranged: shooting, melee, sustained: { phases: ['ranged', 'melee'], recovery: [] } }).sustained?.result
         ?.meanDamage,
-    ).toBeCloseTo(10 / 3 - 625 / 1296)
+    ).toBeCloseTo(7 / 3 - 25 / 324)
   })
 
   it('refuses two turns against a target whose losses the sequence cannot represent', () =>

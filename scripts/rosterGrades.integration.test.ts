@@ -3,10 +3,10 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { PriceInput } from '../src/contracts/schemas'
 import { nameOf } from '../src/core/catalogue'
 import { resolveCombatRequest } from '../src/core/combatMatchup'
-import { REFERENCE_ATTACKERS, rosterGrades } from '../src/core/rosterGrades'
+import { rosterGrades } from '../src/core/rosterGrades'
 import { namedCombatant } from '../src/server/combatTools'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { measureRosterUnits, referenceUnit, type ReferenceUnit } from '../src/shared/rosterGradeMeasures'
+import { gradeReferences, measureRosterUnits, referenceUnit, type ReferenceUnit } from '../src/shared/rosterGradeMeasures'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { NECRON_DESTROYER_LIST, NECRON_SKORPEKH_LIST } from './rosterGradeLists.fixtures'
@@ -217,17 +217,16 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
 
 describe.skipIf(!fs.existsSync(directory))('durability over two turns, with recovery between them', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
-  let attackers: ReferenceUnit[]
+  let attackers: readonly ReferenceUnit[]
 
   beforeAll(async () => {
     snapshot = sharedSnapshot(directory)
     const source = snapshotCombatSource(directory, snapshot.catalogue, snapshot.rules)
-    const fielded = await Promise.all(
-      REFERENCE_ATTACKERS.map((attacker) =>
-        referenceUnit(attacker, (faction, unit, models) => namedCombatant(faction, unit, models, source)),
-      ),
+    // The attackers as grading assembles them for a battle size.
+    const references = await gradeReferences(2000, (_, unit) =>
+      referenceUnit(unit, (faction, name, models) => namedCombatant(faction, name, models, source)),
     )
-    attackers = fielded.filter((attacker) => attacker !== null)
+    attackers = references.attackers
   }, 300_000)
 
   // Only the reference attackers, so the units are measured on what they survive and not on what they remove.
