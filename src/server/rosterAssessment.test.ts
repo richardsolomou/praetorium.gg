@@ -448,8 +448,8 @@ it('reviews the roster without the grade once the grade misses its deadline', as
   const deadline = new AbortController()
   const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
   calculateRosterGrades.mockImplementationOnce(() => {
-    // The deadline passes while the grade is still running, and the grade never settles.
-    setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), 0)
+    // The deadline passes once the review is waiting on the grade, which never settles.
+    void Promise.resolve().then(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')))
     return new Promise(() => {})
   })
   const slow = { ...roster, pointsBudget: 1985, picks: [{ entryId: 'scouts', models: 1 }] }
@@ -467,36 +467,50 @@ it('reviews the roster without the grade once the grade misses its deadline', as
   expect(JSON.parse(ungraded.mock.calls.map(scoring).find(Boolean)!.evidence)).not.toHaveProperty('grade')
 })
 
-it('leaves the grade out rather than any roster evidence that fits without it', async () => {
+it('fits the grade beside the roster evidence that fitted without it, compacting it before leaving it out', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
   vi.stubGlobal('fetch', replies)
   const lastEvidence = () => replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence
-  const review = async (pointsBudget: number, address: string) => {
-    const list = { ...roster, pointsBudget, picks: [{ entryId: 'scouts', models: 1 }] }
+  let run = 0
+  // Each run is a new roster version from a new address, so neither the cache nor the daily limit answers it.
+  const review = async (grade: () => void) => {
+    run++
+    grade()
+    const list = { ...roster, pointsBudget: 1980 - run, picks: [{ entryId: 'scouts', models: 1 }] }
     sharedRoster.mockResolvedValue(list)
     await generateRosterAssessment(
       await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
-      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': address } }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${50 + run}` } }),
     )
+    return lastEvidence()
   }
-  // Measure the roster's evidence alone, then lengthen an army rule until it fills all but a little of the budget.
-  calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
-  await review(1980, '192.0.2.42')
-  const room = 36_000 - Buffer.byteLength(lastEvidence()) - 200
-  // The rule's name appears twice: as its name and in its summary.
-  army.rule = `Army tactic ${'x'.repeat(Math.floor(room / 2))}`
-  calculateRosterGrades.mockResolvedValueOnce(grades)
-  try {
-    await review(1970, '192.0.2.43')
-  } finally {
-    army.rule = 'Army tactic'
+  const fails = () => calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  const succeeds = () => calculateRosterGrades.mockResolvedValueOnce(grades)
+  // The roster's evidence alone, and with the full grade beside it, to size the padding below.
+  const alone = Buffer.byteLength(await review(fails))
+  const fullGrade = Buffer.byteLength(await review(succeeds)) - alone
+  // Lengthen an army rule so the evidence leaves `room` bytes. Its name appears twice: as its name and in its summary.
+  const padded = async (room: number) => {
+    army.rule = `Army tactic ${'x'.repeat(Math.floor((36_000 - room - alone) / 2))}`
+    try {
+      return JSON.parse(await review(succeeds))
+    } finally {
+      army.rule = 'Army tactic'
+    }
   }
-  const evidence = JSON.parse(lastEvidence())
-  // The padded rule made it in, so the roster's evidence sits near the budget.
-  expect(evidence.armyRules[0].name.length).toBeGreaterThan(1_000)
-  expect(evidence).not.toHaveProperty('grade')
-  expect(evidence).not.toHaveProperty('omitted')
-  expect(evidence.unitRules[0]).toHaveProperty('weapons')
+
+  // Too little room for the full grade, enough for the compact one.
+  const compacted = await padded(fullGrade - 40)
+  expect(compacted.armyRules[0].name.length).toBeGreaterThan(1_000)
+  expect(compacted).not.toHaveProperty('omitted')
+  expect(compacted.grade.units[0]).toMatchObject({ name: 'Scouts', jobs: ['Screens and actions'] })
+  expect(compacted.grade.units[0]).not.toHaveProperty('rules')
+
+  // Too little room for either: the roster keeps everything it had, and the grade gives way.
+  const ungraded = await padded(40)
+  expect(ungraded).not.toHaveProperty('grade')
+  expect(ungraded).not.toHaveProperty('omitted')
+  expect(ungraded.unitRules[0]).toHaveProperty('weapons')
 })
