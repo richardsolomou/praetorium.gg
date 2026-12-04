@@ -83,11 +83,14 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   if (!byBook.has(catalogueId))
     byBook.set(catalogueId, [
-      ...(loaded.index.datasheets.size ? [] : unitsWithoutBooks(loaded, catalogueId)),
+      ...(holdsNoBsdataBooks(loaded) ? unitsWithoutBooks(loaded, catalogueId) : []),
       ...vsOnlyOf(loaded, catalogueId),
     ])
   return byBook.get(catalogueId)!
 }
+
+/** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
+export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
 
 /** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
 const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
