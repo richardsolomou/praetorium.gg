@@ -247,12 +247,12 @@ export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
 /**
  * What the simulator reads of each unit of an army as the battle fielded it (`src/shared/frozenCombat.ts`): for every
  * attached group under each set of its members still standing, every standing member's projection, keyed by its pick and
- * that set. Values over a size are stored once in `table` and referenced by index. Only the server writes it when it
+ * that set, as JSON text. Values over a size are stored once in `table` and referenced by index. Only the server writes it when it
  * fields a list, and only the simulator's battle read returns it: no screen or device log carries it.
  */
 export const frozenCombatSchema = z.object({
-  table: z.array(z.unknown()).max(100_000),
-  units: z.record(z.string().max(400), z.unknown()),
+  table: z.array(z.string().max(1_000_000)).max(100_000),
+  units: z.record(z.string().max(400), z.string().max(1_000_000).nullable()),
 })
 export type FrozenCombat = z.infer<typeof frozenCombatSchema>
 const battlePrep = z.object({

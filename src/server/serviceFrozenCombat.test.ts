@@ -5,7 +5,7 @@ import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 // What a battle froze for the simulator, as the server writes it into the fielding command.
-const frozenCombat = { table: [], units: { '0:0': { $: 0 } } }
+const frozenCombat = { table: ['{"name":"Immortals"}'], units: { '0:0': '{"$":0}' } }
 const fielded = (name: string): Command => {
   const command = builtRoster(name, ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
   return {

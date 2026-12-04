@@ -107,6 +107,11 @@ it('hydrates a battle immediately after its creation commits a receipt', async (
 vi.mock('../offlineActions', () => ({ offlineActions: { createBattle: mocks.createAction, createSealedEventBattle: mocks.createAction } }))
 vi.mock('../rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 vi.mock('../playerSession', () => ({ requireUser: async () => mocks.user }))
+// Fielding freezes a list's units with VS Data's saves, which these fixtures hold none of.
+vi.mock('../servedVsData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../servedVsData')>()),
+  servedVsDataUnits: async () => null,
+}))
 vi.mock('../app', () => ({
   app: () => ({
     telemetry: {

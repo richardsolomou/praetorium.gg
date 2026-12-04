@@ -1,4 +1,5 @@
 import { attachmentHost } from '../core/attachedUnits'
+import { groupBy } from '../core/collections'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
 import type { RosterPick } from '../core/roster'
@@ -13,7 +14,7 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 
 /** Each attached group of the list by its host, its members in list order, as `attachmentHost` places them. */
 const groupsOf = (picks: readonly RosterPick[]) =>
-  Map.groupBy(
+  groupBy(
     picks.map((_, index) => index),
     (index) => attachmentHost(picks, index),
   )
@@ -42,11 +43,12 @@ const combatOnly = (combatant: FrozenCombatant): FrozenCombatant => ({
   selected: combatSheet(combatant.selected),
   companions: combatant.companions.map((member) => ({ ...member, selected: combatSheet(member.selected) })),
   attachmentOptions: [],
-  attachmentReplacements: [],
+  attachmentReplacements: {},
 })
 
 // Rules, abilities and weapon lines recur across a list's units and their groups' variants, so any object or array
-// whose JSON passes this many characters is stored once in the table and referenced by its index.
+// whose JSON passes this many characters is stored once in the table and referenced by its index. Each entry and unit is
+// kept as its JSON text, which every reader of a command serializes as it is.
 const INTERNED = 64
 const REFERENCE = '$'
 const isReference = (value: unknown): value is { [REFERENCE]: number } =>
@@ -64,7 +66,7 @@ export function frozenCombatIn(
   roster: FieldedRoster,
   decorate: (combatant: FrozenCombatant) => FrozenCombatant = (combatant) => combatant,
 ): FrozenCombat {
-  const table: unknown[] = []
+  const table: string[] = []
   const indexes = new Map<string, number>()
   const intern = (value: unknown): unknown => {
     if (!value || typeof value !== 'object') return value
@@ -75,7 +77,7 @@ export function frozenCombatIn(
     if (json.length < INTERNED) return inner
     let index = indexes.get(json)
     if (index === undefined) {
-      index = table.push(inner) - 1
+      index = table.push(json) - 1
       indexes.set(json, index)
     }
     return { [REFERENCE]: index }
@@ -93,7 +95,7 @@ export function frozenCombatIn(
           cache,
         })
         const { weaponAbilityRules: _rules, ...combatant } = projected ?? {}
-        units[unitKey(pickIndex, standing)] = projected ? intern(combatOnly(decorate(combatant as FrozenCombatant))) : null
+        units[unitKey(pickIndex, standing)] = projected ? JSON.stringify(intern(combatOnly(decorate(combatant as FrozenCombatant)))) : null
       }
     }
   return { table, units }
@@ -113,7 +115,7 @@ export function frozenCombatants(
   const expand = (value: unknown): unknown => {
     if (isReference(value)) {
       const index = value[REFERENCE]
-      if (!expanded.has(index)) expanded.set(index, expand(frozen.table[index]))
+      if (!expanded.has(index)) expanded.set(index, expand(JSON.parse(frozen.table[index] ?? 'null')))
       return expanded.get(index)
     }
     if (!value || typeof value !== 'object') return value
@@ -129,7 +131,7 @@ export function frozenCombatants(
           members.filter((index) => !inactivePicks.includes(index)),
         )
       ]
-    return stored === undefined ? undefined : (structuredClone(expand(stored)) as FrozenCombatant | null)
+    return stored === undefined ? undefined : stored === null ? null : (structuredClone(expand(JSON.parse(stored))) as FrozenCombatant)
   })
   return read.includes(undefined) ? null : (read as (FrozenCombatant | null)[])
 }

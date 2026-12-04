@@ -5,7 +5,7 @@ import type { CombatRoster } from './useCombatant'
 
 /** Once the battle is over every unit can be simulated again, the destroyed ones at full strength, for looking back at a fight. */
 export function battleCombatRoster(
-  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name' | 'id'>,
+  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string },
   finished = false,
   token?: string,
 ): CombatRoster | null {
@@ -43,7 +43,7 @@ export function battleCombatRoster(
     battle: {
       units,
       ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}),
-      ...(token ? { army: { token, playerId: player.id } } : {}),
+      ...(token && player.id ? { army: { token, playerId: player.id } } : {}),
     },
   }
 }

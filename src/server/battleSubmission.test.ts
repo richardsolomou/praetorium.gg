@@ -4,6 +4,11 @@ import { app } from './app'
 import { submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
 
+// Fielding freezes a list's units with VS Data's saves, which these fixtures hold none of.
+vi.mock('./servedVsData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./servedVsData')>()),
+  servedVsDataUnits: async () => null,
+}))
 vi.mock('./app', () => ({ app: vi.fn() }))
 
 type Visibility = 'public' | 'unlisted' | 'private'
