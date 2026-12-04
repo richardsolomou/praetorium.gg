@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import { armySummariesFor, playedSummariesFor } from './armySummaries'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { armySummariesFor, earlierArmySummariesJob, playedSummariesFor } from './armySummaries'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
 
@@ -7,7 +7,11 @@ const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
   loadsOnDemand: vi.fn(),
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
-  service: { battleFeedService: { playedArmyPicks: vi.fn() } },
+  battleFactionsFor: vi.fn(),
+  service: {
+    rosterService: { discoverRosters: vi.fn() },
+    battleFeedService: { everyPlayedArmy: vi.fn(), playedArmyPicks: vi.fn() },
+  },
 }))
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
 /** Whether fingerprints are taken as if `catalogue/edition-migrations.json` named no fold yet. */
@@ -144,4 +148,39 @@ it('prices a list whose earlier version now folds into another earlier one rathe
   fold.unknown = false
   reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED, beforeTheFold)])
   expect(await armySummariesFor([pricing(FOLDED)])).toEqual([priced])
+})
+
+describe('the job storing earlier versions’ summaries', () => {
+  const onRevision = async (revision: string) => {
+    const { factions } = await reads.factionIndexFor()
+    reads.factionIndexFor.mockResolvedValue({ revision, factions })
+  }
+
+  beforeEach(() => {
+    reads.service.rosterService.discoverRosters.mockResolvedValue({
+      rosters: [{ priceable: priceable(OLD), owner: { id: 'owner' } }],
+      nextCursor: null,
+    })
+    reads.service.battleFeedService.everyPlayedArmy.mockResolvedValue([])
+  })
+
+  it('prices nothing on a second run while the faction index revision is unchanged', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    prices.cachedRosterAssessmentsFor.mockClear()
+    await run()
+    expect(pricedLists()).toBe(0)
+  })
+
+  it('stores the summaries missing once the faction index revision moves', async () => {
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    reads.repository.armySummaries.mockResolvedValue([])
+    await onRevision('r2')
+    await run()
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([{ ...storedRow(OLD), ...priced }])
+  })
 })

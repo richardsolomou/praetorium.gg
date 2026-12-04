@@ -11,6 +11,7 @@ import {
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { app } from './app'
+import { earlierArmies, PICKS_BATCH } from './earlierArmies'
 import { pricingFingerprint } from './pricingFingerprint'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
@@ -18,9 +19,6 @@ import { reportServerFailure } from './serverTelemetry'
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
 type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>[0]
 type FieldedPicks = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>>[number]>
-
-/** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
-const PICKS_BATCH = 100
 
 const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]): ArmySummary => ({
   points,
@@ -129,4 +127,30 @@ export async function playedSummariesFor(armies: PlayedArmies, viewerId: string 
   )
   const byArmy = new Map(kept.map(({ army }, at) => [army, summaries[at]!]))
   return armies.map((army) => byArmy.get(army) ?? null)
+}
+
+/**
+ * A job that stores the summary of every public list and finished public battle's army on an earlier rules version, so
+ * the first readers after a new version becomes the default find them stored rather than load the one it replaced. Only
+ * lists with no stored summary for their pricing input are priced. A run on the faction index revision this job last
+ * finished on reads nothing, and a run while one is going does nothing.
+ */
+export function earlierArmySummariesJob() {
+  let running = false
+  let finishedOn: string | undefined
+  return async () => {
+    if (running) return
+    running = true
+    try {
+      const factionIndex = await app().factionIndexFor()
+      if (!factionIndex?.revision || factionIndex.revision === finishedOn) return
+      const { rosterService, battleFeedService } = app().service
+      const reads = { rosters: rosterService, battles: battleFeedService, factions: () => app().battleFactionsFor() }
+      for await (const { armies } of earlierArmies(reads, onEarlierRulesVersion(factionIndex.factions)))
+        await armySummariesFor(armies.map((army) => ({ ...army, whole: true })))
+      finishedOn = factionIndex.revision
+    } finally {
+      running = false
+    }
+  }
 }

@@ -41,6 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
+import { earlierArmySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -667,6 +668,14 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
+    const storeSummaries = earlierArmySummariesJob()
+    const storeEarlierArmySummaries = () =>
+      void startup
+        .ready()
+        .then(storeSummaries)
+        .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
+    storeEarlierArmySummaries()
+    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)
