@@ -77,6 +77,45 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.roster(id)).toBeUndefined()
   })
 
+  it('deletes the army summary of a deleted roster and keeps a racing write from bringing it back', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const now = Date.now()
+    await store.saveRoster({
+      id,
+      userId,
+      name: 'Summarised',
+      catalogueId: 'old~catalogue-proof',
+      detachmentId: null,
+      disposition: null,
+      limit: 1_000,
+      picks: '[]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      visibility: 'public',
+      source: 'editable',
+      now,
+    })
+    const row = {
+      key: id,
+      userId,
+      battleId: null,
+      revision: now,
+      catalogueId: 'old~catalogue-proof',
+      points: 0,
+      problem: null,
+      fielded: [],
+    }
+    await store.storeArmySummaries([row])
+    await store.deleteRoster(id, userId)
+    await store.storeArmySummaries([row])
+    expect(await store.armySummaries([{ key: id, userId }])).toEqual([])
+  })
+
   it('lists a roster for discovery only while its owner keeps it public', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()

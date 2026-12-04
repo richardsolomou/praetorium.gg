@@ -4,7 +4,7 @@ import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collec
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
 import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import { ARMY_SUMMARIES_MAX, storedArmySummarySchema } from '../../../core/armySummaries'
+import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
@@ -888,24 +888,43 @@ export async function dropCollectionRowPhotos(ctx: Context, key: string) {
   for (const photo of await ctx.db.collectionPhotos.row.filter(key)) await dropCollectionPhoto(ctx, photo)
 }
 
-export const armySummariesByKeys = readProcedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
-  if (keys.length > ARMY_SUMMARIES_MAX) throw new SenderError('Invalid army summaries')
-  return keys.length ? await tx.db.armySummaries.key.filterAny(keys) : []
+export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async (tx, input) => {
+  const lookups = decodePayload(armySummaryLookupSchema.array().max(ARMY_SUMMARIES_MAX), input.lookups, 'Invalid army summaries')
+  const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
+  const rows = lookups.length ? await tx.db.armySummaries.key.filterAny([...owners.keys()]) : []
+  return rows.filter((row) => owners.get(row.key) === row.userId)
 })
 
-/** Stores each summary unless one priced for a later save or play is already kept. */
+export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
+
+/** Whether the list a summary was priced for is still public, its owner's, and at the revision priced. */
+async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
+  if (row.battleId === null) {
+    const roster = await tx.db.rosters.id.find(row.key)
+    return roster?.userId === row.userId && roster.visibility === 'public' && roster.updatedAt === BigInt(row.revision)
+  }
+  const battle = await tx.db.battles.id.find(row.battleId)
+  if (row.key !== `${battle?.token}:${row.userId}`) return false
+  if (!(await tx.db.battleUsers.battleId.filter(row.battleId)).some((seat) => seat.userId === row.userId)) return false
+  const commands = await tx.db.commands.battleId.filter(row.battleId)
+  return commands.reduce((last, command) => Math.max(last, command.seq), 0) === row.revision
+}
+
+/** Stores each summary whose list still holds as it was priced; one deleted, hidden or changed since is left out. */
 export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
-  for (const { updatedAt, points, problem, fielded, ...row } of rows) {
+  for (const row of rows) {
+    if (!(await summarySourceHolds(tx, row))) continue
+    const { revision, points, problem, fielded, battleId, ...kept } = row
     const next = {
-      ...row,
-      updatedAt: BigInt(updatedAt),
+      ...kept,
+      battleId: battleId ?? undefined,
+      revision: BigInt(revision),
       points: points ?? undefined,
       problem: problem ?? undefined,
       fielded: JSON.stringify(fielded),
     }
-    const current = await tx.db.armySummaries.key.find(row.key)
-    if (!current) await tx.db.armySummaries.insert(next)
-    else if (current.updatedAt <= next.updatedAt) await tx.db.armySummaries.key.update(next)
+    if (await tx.db.armySummaries.key.find(row.key)) await tx.db.armySummaries.key.update(next)
+    else await tx.db.armySummaries.insert(next)
   }
 })

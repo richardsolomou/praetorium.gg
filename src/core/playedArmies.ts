@@ -135,16 +135,26 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
   return matchesSearch(ownText, own) && (!against.trim() || opponents.some((opponent) => matchesSearch(opponent, against)))
 }
 
-/** A played army as a saved roster prices, under the ID its assessment and stored summary are kept by. */
+/**
+ * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by and the revision of
+ * the log its picks were read from; an army whose seat that log no longer holds keeps the revision its digest was read at.
+ */
 export const playedPriceable = <
-  T extends { catalogueId: string; detachmentIds: readonly string[]; playedAt: number; battle: string; player: { id: string } },
+  T extends {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    playedAt: number
+    battle: string
+    player: { id: string }
+    revision: number
+  },
 >(
   army: T,
-  fielded: { picks: readonly RosterPick[]; fieldedAt?: number },
+  fielded: { picks: readonly RosterPick[]; fieldedAt?: number; revision?: number },
 ) => ({
   ...copiedArmy({ ...army, picks: fielded.picks, playedAt: fielded.fieldedAt ?? army.playedAt }),
   id: `${army.battle}:${army.player.id}`,
-  updatedAt: army.playedAt,
+  updatedAt: fielded.revision ?? army.revision,
   optionalRules: [],
   borrowedDetachmentId: null,
 })

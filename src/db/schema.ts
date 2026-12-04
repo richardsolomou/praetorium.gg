@@ -273,12 +273,15 @@ export const armySummaries = pgTable(
   {
     key: text('key').primaryKey(),
     userId: text('user_id').notNull(),
-    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
+    /** Set for a battle's army, so deleting the battle deletes every seat's summary. */
+    battleId: text('battle_id'),
+    revision: bigint('revision', { mode: 'bigint' }).notNull(),
+    catalogueId: text('catalogue_id').notNull(),
     points: integer('points'),
     problem: text('problem'),
     fielded: text('fielded').notNull(),
   },
-  (table) => [index('army_summaries_user_id_idx').on(table.userId)],
+  (table) => [index('army_summaries_user_id_idx').on(table.userId), index('army_summaries_battle_id_idx').on(table.battleId)],
 )
 
 export const rosterConversions = pgTable(

@@ -1,6 +1,14 @@
 import path from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { ARMY_SUMMARIES_MAX, type ArmySummary, onEarlierRulesVersion, type StoredArmySummary } from '../src/core/armySummaries'
+import {
+  ARMY_SUMMARIES_MAX,
+  type ArmyListing,
+  type ArmySummary,
+  onEarlierRulesVersion,
+  playedListing,
+  type StoredArmySummary,
+  summaryRow,
+} from '../src/core/armySummaries'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { chunks } from '../src/core/collections'
 import { playedPriceable } from '../src/core/playedArmies'
@@ -24,8 +32,11 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
  * lists read without loading their version. Lists on the current version are left out, as the server leaves them, since
  * a points update reprices them in place. Run it once a deploy makes a new rules version the default.
  *
- * `--check` stores nothing and prints, per rules version, how many stored summaries differ from today's, are missing or
- * were priced for an older save, exiting non-zero unless all are 0. Both print counts only, never a list, player or ID.
+ * The write stores a summary only while its list is still public, its owner's and at the revision priced, so a list
+ * changed or deleted meanwhile is left out. `--check` stores nothing and prints, per rules version, how many stored
+ * summaries differ from today's, are missing or were priced at an older revision, and how many stored rows no list read
+ * here owns (extra), exiting non-zero unless the first three are 0, and, with `--all`, extra too. Both print counts only,
+ * never a list, player or ID.
  *
  * `--all` takes every list whatever its version, to verify the backfill and check on a throwaway copy of production
  * while every list is on the current version. Never run it against production: the current version's rows would go
@@ -68,15 +79,22 @@ function summaryOf(roster: Priceable): ArmySummary {
   return { points, problem: verdict.problem, fielded }
 }
 
+const earlier = values.all ? () => true : onEarlier
+const counts = new Map<string, Record<string, number>>()
+const count = (version: string, label: string) => {
+  const byLabel = counts.get(version) ?? {}
+  byLabel[label] = (byLabel[label] ?? 0) + 1
+  counts.set(version, byLabel)
+}
+const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? 'base'
+
 const listed: { version: string; row: StoredArmySummary }[] = []
-// `catalogueId` is the one the server decides by: a played army's as fielded, before its copy's IDs are read as current.
-const taken = (catalogueId: string) => values.all || onEarlier(catalogueId)
-const add = (catalogueId: string, priceable: Priceable, userId: string) => {
-  if (!taken(catalogueId)) return
-  listed.push({
-    version: catalogueEditionId(catalogueId) ?? 'base',
-    row: { key: priceable.id, userId, updatedAt: Number(priceable.updatedAt), ...summaryOf(priceable) },
-  })
+const add = (listing: ArmyListing, priceable: Priceable) => {
+  const priced = { catalogueId: priceable.catalogueId, updatedAt: Number(priceable.updatedAt) }
+  const row = summaryRow(listing, priced, summaryOf(priceable), earlier)
+  if (row) listed.push({ version: versionOf(row.catalogueId), row })
+  // A battle changed between its digest and its log being read, or a list folded onto the current version.
+  else count(versionOf(priced.catalogueId), 'not storable')
 }
 
 let before: RosterDiscoveryCursor | null = null
@@ -90,38 +108,37 @@ do {
     before,
     limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   })
-  for (const { priceable, owner } of page.rosters) add(priceable.catalogueId, priceable, owner.id)
+  for (const { priceable, owner } of page.rosters)
+    if (earlier(priceable.catalogueId)) add({ ...priceable, userId: owner.id, battleId: null }, priceable)
   before = page.nextCursor
 } while (before)
 
 const armies = await battles.everyPlayedArmy(null, await factions())
 if (!armies) throw new Error('There are more public battles than the Played counts read')
 for (const batch of chunks(
-  armies.filter((army) => taken(army.catalogueId)),
+  armies.filter((army) => earlier(army.copied.catalogueId)),
   100,
 )) {
   const picked = await battles.playedArmyPicks(batch)
-  for (const [index, army] of batch.entries()) add(army.catalogueId, playedPriceable(army, picked[index]!), army.player.id)
+  for (const [index, army] of batch.entries()) add(playedListing(army), playedPriceable(army, picked[index]!))
 }
 
-const counts = new Map<string, Record<string, number>>()
-const count = (version: string, label: string) => {
-  const byLabel = counts.get(version) ?? {}
-  byLabel[label] = (byLabel[label] ?? 0) + 1
-  counts.set(version, byLabel)
-}
+let matched = 0
 for (const batch of chunks(listed, ARMY_SUMMARIES_MAX)) {
   if (!values.check) {
     await repository.storeArmySummaries(batch.map(({ row }) => row))
-    for (const { version } of batch) count(version, 'stored')
+    for (const { version } of batch) count(version, 'sent')
     continue
   }
-  const stored = new Map((await repository.armySummaries(batch.map(({ row }) => row.key))).map((row) => [row.key, row]))
+  const stored = new Map(
+    (await repository.armySummaries(batch.map(({ row }) => ({ key: row.key, userId: row.userId })))).map((row) => [row.key, row]),
+  )
+  matched += stored.size
   for (const { version, row } of batch) {
     const kept = stored.get(row.key)
     count(version, 'checked')
     if (!kept) count(version, 'missing')
-    else if (kept.updatedAt !== row.updatedAt) count(version, 'older save')
+    else if (kept.revision !== row.revision) count(version, 'older revision')
     else if (!isDeepStrictEqual({ ...kept }, { ...row })) count(version, 'differs')
   }
 }
@@ -132,6 +149,12 @@ for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.loca
       .map(([label, value]) => `${value} ${label}`)
       .join(', ')}`,
   )
-if (values.check && [...counts.values()].some((byLabel) => byLabel.missing || byLabel['older save'] || byLabel.differs))
+// Rows for no list read here: lists made private or edited since, or, after `--all` on a copy, anything the copy's server wrote.
+const extra = values.check ? Number(await repository.armySummaryCount()) - matched : 0
+if (values.check) console.log(`${extra} extra`)
+if (
+  values.check &&
+  ((values.all && extra > 0) || [...counts.values()].some((byLabel) => byLabel.missing || byLabel['older revision'] || byLabel.differs))
+)
   process.exitCode = 1
 await database.$client.end({ timeout: 5 })

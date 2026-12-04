@@ -46,4 +46,5 @@ export const withRosters = forwarding([
   'replaceRosterPointsMarks',
   'armySummaries',
   'storeArmySummaries',
+  'armySummaryCount',
 ])

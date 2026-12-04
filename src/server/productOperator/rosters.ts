@@ -3,7 +3,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES, type RosterSource, type RosterVisi
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryCursorSchema, type RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import type { RosterPointsMark } from '../../core/rosterPointsMarks'
-import { storedArmySummarySchema, type StoredArmySummary } from '../../core/armySummaries'
+import { type ArmySummaryLookup, storedArmySummarySchema, type StoredArmySummary } from '../../core/armySummaries'
 import { rosterConversionRecordSchema } from '../../core/rosterConversions'
 import type { ProductBase } from './client'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
@@ -285,8 +285,14 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('push_rosters', [after, limit], z.object({ rosters: z.array(rosterRow), next: z.string().nullable() }))
     }
 
-    async armySummaries(keys: readonly string[]) {
-      return this.read('army_summaries_by_keys', [keys], z.array(armySummaryRow))
+    /** The stored summaries of these lists, each only under its own owner. */
+    async armySummaries(lookups: readonly ArmySummaryLookup[]) {
+      if (!lookups.length) return []
+      return this.read('look_up_army_summaries', [JSON.stringify(lookups)], z.array(armySummaryRow))
+    }
+
+    async armySummaryCount() {
+      return this.read('army_summary_count', [], z.number().int().nonnegative())
     }
 
     async storeArmySummaries(rows: readonly StoredArmySummary[]) {

@@ -57,7 +57,7 @@ export async function playedArmiesPage(
       : undefined,
   )
   const summaries = await playedSummariesFor(page.armies)
-  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, ...army }, index) => ({
+  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => ({
     ...army,
     points: summaries[index]!.points,
     problem: summaries[index]!.problem,
