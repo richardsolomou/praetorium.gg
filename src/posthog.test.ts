@@ -273,6 +273,26 @@ it.each([
   expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
 })
 
+it('keeps the heatmap points of two pages whose addresses mask alike', () => {
+  const heatmap = {
+    ...event({
+      $heatmap_data: {
+        'https://praetorium.gg/groups/first-group': [{ x: 1, y: 1 }],
+        'https://praetorium.gg/groups/second-group': [{ x: 2, y: 2 }],
+        'https://praetorium.gg/docs': [{ x: 3, y: 3 }],
+      },
+    }),
+    event: '$$heatmap',
+  }
+  expect(maskPrivateUrls(heatmap)?.properties.$heatmap_data).toEqual({
+    'https://praetorium.gg/groups/<MASKED>': [
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+    ],
+    'https://praetorium.gg/docs': [{ x: 3, y: 3 }],
+  })
+})
+
 it('masks a friend invite in the page addresses and navigation records of a replay', () => {
   const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 }, timestamp: 1 }
   const pageview = { type: 5, data: { tag: '$pageview', payload: { href: invite } }, timestamp: 2 }

@@ -168,6 +168,21 @@ function maskJson<T>(value: T): T {
 const REPLAY_ADDRESS_EVENTS = new Set<unknown>([4, 5, 6])
 
 /**
+ * Heatmap points by page address. Two pages whose addresses mask alike, such as two groups', share the masked address,
+ * which would keep only the last page's points once the JSON is read back, so their points are joined first.
+ */
+function maskHeatmapAddresses(data: unknown) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data
+  const masked: Record<string, unknown> = {}
+  for (const [address, points] of Object.entries(data)) {
+    const key = maskPrivateUrlParts(address)
+    const earlier = masked[key]
+    masked[key] = Array.isArray(earlier) && Array.isArray(points) ? [...earlier, ...points] : points
+  }
+  return masked
+}
+
+/**
  * The SDK masks the private parameters of `$current_url` but not the referrer, which keeps the full address of the page
  * before on this site, an exception's stack, which a server error flattened for the browser can take from the page
  * address, an invite in a path, or the addresses replay records. Replay's page snapshots are left alone: they are large
@@ -175,7 +190,9 @@ const REPLAY_ADDRESS_EVENTS = new Set<unknown>([4, 5, 6])
  */
 export const maskPrivateUrls: BeforeSendFn = (event) => {
   if (event.event !== '$snapshot') {
-    const { properties, $set, $set_once } = event
+    const { $set, $set_once } = event
+    const heatmap: unknown = event.properties.$heatmap_data
+    const properties = heatmap === undefined ? event.properties : { ...event.properties, $heatmap_data: maskHeatmapAddresses(heatmap) }
     return { ...event, ...maskJson({ properties, $set, $set_once }) }
   }
   const data: unknown = event.properties.$snapshot_data
