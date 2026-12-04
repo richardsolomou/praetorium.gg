@@ -14,6 +14,7 @@ import {
 import { expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { productOperator, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
+import { ROSTER_DISCOVERY_MAX_PAGE_SIZE } from '../src/core/rosterDiscovery'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
@@ -221,16 +222,22 @@ test('Discover with one source chosen settles after another filter changes', asy
   // A feed the filters leave out never reads again, so it no longer holds the page on Updating, nor stops it loading more.
   await expect(page.getByText('Updating…')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
-  // The list is virtual, so its height, not its mounted rows, says how many lists it holds.
-  const height = () => page.evaluate(() => document.documentElement.scrollHeight)
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
-  const before = await height()
+  // Each fielded army links its own list from its battle. The list is virtual, so the links are gathered while scrolling,
+  // and more than a whole page of them shows a later page loaded.
+  const armies = new Set<string>()
+  const gather = async () => {
+    for (const href of await page
+      .locator('[data-roster-row] a[href*="?battle="]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
+      if (href) armies.add(href)
+  }
   await page.mouse.move(720, 400)
   await expect(async () => {
-    await page.mouse.wheel(0, 20_000)
-    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 1_000 })
-    expect(await height()).toBeGreaterThan(before)
-  }).toPass({ timeout: 15_000 })
+    await page.mouse.wheel(0, 1_500)
+    await gather()
+    expect(armies.size).toBeGreaterThan(ROSTER_DISCOVERY_MAX_PAGE_SIZE)
+  }).toPass({ timeout: 30_000 })
+  await expect(page.getByText('Updating…')).toHaveCount(0)
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
