@@ -247,13 +247,13 @@ export async function warm(
 // seconds cold, so the first reader after a start or catalogue swap finds it held instead.
 const warmPlayedArmies = () =>
   import('./playedArmiesPage')
-    .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }))
+    .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
 
 // Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
 const warmDiscoverCounts = () =>
   Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
-    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
+    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
 const warmGradeReferences = () =>
