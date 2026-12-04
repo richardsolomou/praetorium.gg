@@ -76,6 +76,25 @@ export function folderTree(folders: readonly RosterFolder[]) {
   return walk(null, 0)
 }
 
+/**
+ * Where `folderId` may move: into a folder, or to the top level for null. Never where it already is, into itself or a folder
+ * inside it, or so deep that a folder inside it would pass the limit, so a target offers only the moves a save keeps.
+ */
+export function folderMoveTargets(folders: readonly RosterFolder[], folderId: string) {
+  const folder = folders.find((entry) => entry.id === folderId)
+  const inside = folderAndInside(folders, folderId)
+  const depth = folderPath(folders, folderId).length
+  // How many levels the folder and the deepest folder inside it take.
+  const height = Math.max(...[...inside].map((insideId) => folderPath(folders, insideId).length - depth)) + 1
+  return (parentId: string | null) =>
+    folder !== undefined &&
+    folder.parentId !== parentId &&
+    (parentId === null ||
+      (folders.some((entry) => entry.id === parentId) &&
+        !inside.has(parentId) &&
+        folderPath(folders, parentId).length + 1 + height <= ROSTER_FOLDER_DEPTH_MAX))
+}
+
 function addRosterFolder(current: RosterFolders, folder: RosterFolder): RosterFolders {
   return current.folders.some((existing) => existing.id === folder.id) ? current : { ...current, folders: [...current.folders, folder] }
 }
