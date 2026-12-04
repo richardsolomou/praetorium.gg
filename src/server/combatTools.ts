@@ -781,7 +781,7 @@ const ANSWER_MS = 25_000
  * Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. A burst waits
  * its turn rather than being refused, and a search that could no longer run 5 seconds before its caller's deadline is.
  */
-const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: 5_000 })
+export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: 5_000 })
 
 /** Workers one search scores on at once, started as it needs them; two searches at most run together. */
 const SCORING_WORKERS = 3
@@ -984,7 +984,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
     const outOfTime = cutShort || signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE)
     if (outOfTime && searchMs < OPTIMIZE_MS)
       notes.push(
-        `This search had ${Math.floor(searchMs / 1000)} of its usual ${OPTIMIZE_MS / 1000} seconds because the server was busy; run it again on its own for a longer search.`,
+        `This search had ${Math.floor(searchMs / 1000)} of its usual ${OPTIMIZE_MS / 1000} seconds, so a longer search may find a better loadout; run it again when fewer searches are running.`,
       )
   } catch (error) {
     if (error instanceof CombatRefusal) return refused(error.reasons, error.type)

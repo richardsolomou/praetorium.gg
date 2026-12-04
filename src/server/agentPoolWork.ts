@@ -39,10 +39,11 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
   // Whole milliseconds, as an abort timeout refuses a fraction and the work would then never release its slot.
   const timeLeft = (deadline: number) => Math.floor(Math.min(longestMs, deadline - Date.now()))
   const acquire = async (deadline: number): Promise<number | null> => {
-    if (timeLeft(deadline) < shortestMs) return null
+    const left = timeLeft(deadline)
+    if (left < shortestMs) return null
     if (active < running && !waiting.size) {
       active++
-      return timeLeft(deadline)
+      return left
     }
     if (waiting.size >= queued) return null
     return new Promise((resolve) => {

@@ -20,16 +20,15 @@ async function searchBurst(length: number, { runMs = Infinity, exitMs = 0 } = {}
   vi.useFakeTimers({ now: 0 })
   try {
     const slots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: 20_000, shortestMs: 5_000 })
-    const search = async (): Promise<{ refusedAt: number } | { ms: number; endedAt: number }> => {
+    const search = async (): Promise<{ refusedAt: number } | { ms: number; repliedAt: number }> => {
       const ms = await slots.acquire(25_000)
       if (ms === null) return { refusedAt: Date.now() }
       // The search's own abort timeout, which refuses a delay that is not whole milliseconds.
       AbortSignal.timeout(ms)
       await new Promise((resolve) => setTimeout(resolve, Math.min(ms, runMs)))
-      const endedAt = Date.now()
       await new Promise((resolve) => setTimeout(resolve, exitMs))
       slots.release()
-      return { ms, endedAt }
+      return { ms, repliedAt: Date.now() }
     }
     const burst = Array.from({ length }, search)
     await vi.runAllTimersAsync()
@@ -42,13 +41,14 @@ async function searchBurst(length: number, { runMs = Infinity, exitMs = 0 } = {}
 it('answers up to 18 quick loadout searches sent at once in turn, and turns away the one past the queue at once', async () => {
   const answers = await searchBurst(19, { runMs: 700 })
   expect(answers.pop()).toEqual({ refusedAt: 0 })
-  expect(answers.every((answer) => 'endedAt' in answer && answer.endedAt <= 25_000)).toBe(true)
+  expect(answers.every((answer) => 'repliedAt' in answer && answer.repliedAt <= 25_000)).toBe(true)
 })
 
 it('ends every search by its deadline, and turns away in time those that cannot start, even when slots free late', async () => {
   const answers = await searchBurst(9, { runMs: 12_000, exitMs: 50 })
-  const ran = answers.filter((answer) => 'endedAt' in answer)
+  const ran = answers.filter((answer) => 'repliedAt' in answer)
   expect(ran.map((answer) => answer.ms)).toEqual([20_000, 20_000, 12_950, 12_950])
-  expect(ran.every((answer) => answer.endedAt <= 25_000)).toBe(true)
+  // Each search ends by its deadline; only the worker's own exit comes after it.
+  expect(ran.every((answer) => answer.repliedAt <= 25_000 + 50)).toBe(true)
   expect(answers.filter((answer) => 'refusedAt' in answer)).toEqual(Array.from({ length: 5 }, () => ({ refusedAt: 20_000 })))
 })
