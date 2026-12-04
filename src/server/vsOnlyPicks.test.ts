@@ -103,7 +103,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
     // Each comes in as the builder adds it, a VS pick built from VS Data alone.
     const built = offered.map((id) => {
       const vs = vsFirstPickOf(withAdded, gladiusList, id)
-      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {})?.vs?.size.models
+      return vs && buildPick(withAdded, { entryId: id, vs }, gladiusList, {}, 'priced')?.vs?.size.models
     })
     expect(built).toEqual([5, 5])
   })
