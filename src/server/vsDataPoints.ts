@@ -4,8 +4,9 @@ import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json'
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'json' }
+import rawShared from '../../catalogue/legacy-ids/options-shared.json' with { type: 'json' }
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { legacyIdsSchema, legacyOptionsSchema } from '../core/legacyIds'
+import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -136,11 +137,13 @@ function constructionIn(
 
 let shell: ReturnType<typeof vsShellOf> | undefined
 
-/** The VS Data options that take each choice, under every one of which `vsShellOf` files the choice's catalogue options. */
+const sharedOptions = legacySharedOptionsSchema.parse(rawShared).options
+
+/** The VS Data options `options-shared.json` lists for each choice they take, under which `vsShellOf` also files it. */
 function takersIn(construction: VsDataConstruction) {
   const takers: Record<string, string[]> = {}
   for (const [option, { data }] of Object.entries(construction.definitions['roster-option'] ?? {}))
-    for (const choice of (data.choices ?? []) as string[]) (takers[choice] ??= []).push(option)
+    for (const choice of (data.choices ?? []) as string[]) if (sharedOptions[option]?.includes(choice)) (takers[choice] ??= []).push(option)
   return takers
 }
 

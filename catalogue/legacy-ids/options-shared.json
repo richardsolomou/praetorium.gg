@@ -1,0 +1,25 @@
+{
+  "format": "praetorium.legacy-options-shared.v1",
+  "options": {
+    "aeldari.falcon.falcon-scatter-laser": ["aeldari.falcon.shuriken-cannon"],
+    "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.chaos-lord-on-steed-of-slaanesh-bolt-pistol": [
+      "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.accursed-weapon",
+      "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.plasma-pistol",
+      "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.power-fist"
+    ],
+    "deathwatch.fortis-kill-team.deathwatch-intercessor-with-plasma-incinerator-bolt-pistol-and-knives-and-fists-bolt-pistol": [
+      "deathwatch.fortis-kill-team.plasma-pistol"
+    ],
+    "space-marines.assault-squad-with-jump-packs.assault-marines-with-jump-packs-astartes-chainsword": [
+      "space-marines.assault-squad-with-jump-packs.eviscerator"
+    ],
+    "space-marines.stormraven-gunship.stormraven-gunship-wargear": [
+      "space-marines.stormraven-gunship.twin-heavy-plasma-cannon",
+      "space-marines.stormraven-gunship.twin-lascannon"
+    ],
+    "space-wolves.wolf-guard-battle-leader-on-thunderwolf.wolf-guard-battle-leader-on-thunderworlf-bolt-pistol": [
+      "space-wolves.wolf-guard-battle-leader-on-thunderwolf.plasma-pistol"
+    ],
+    "world-eaters.chaos-rhino.world-eaters-rhino-combi-bolter-2": ["world-eaters.chaos-rhino.combi-weapon"]
+  }
+}
