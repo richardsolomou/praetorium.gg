@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentErrors, attachmentPartyOf, carriedNamesOf, inArmy } from '../core/attach'
+import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
@@ -106,8 +106,9 @@ import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { grantsReserveExemptionIn, pickedGrantsOf, reminderIn, reserveSelectorsIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
-import { vsDataRefusedUnits, vsUnitName } from './vsDataOffers'
+import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
+import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
@@ -125,7 +126,8 @@ const sharedBuiltUnitsFor = (loaded: LoadedCatalogue) =>
 
 /** Projections of one built unit, kept for as long as the unit itself is. */
 const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
-const builtAttachments = new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()
+// By the attachment index it was read against, as one built unit can stand in lists of different books.
+const builtAttachments = new WeakMap<CatalogueIndex, WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>>()
 const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
 
 /**
@@ -151,7 +153,7 @@ function rosterForces(
     const cacheKey = rosterKey && `${rosterKey}${JSON.stringify(wanted)}`
     let built = cacheKey ? unitCache?.get(cacheKey) : undefined
     if (built === undefined) {
-      built = buildPick(loaded, wanted, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+      built = buildPick(loaded, wanted, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster }, 'priced')
       if (cacheKey) unitCache?.set(cacheKey, built)
     }
     if (!built) return []
@@ -179,7 +181,7 @@ function rosterForces(
       roster: [...roster, ...others.flatMap((other) => (other.selection ? [other.selection] : []))],
       warlordElsewhere: true as const,
     }
-    const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
+    const beside = buildPick(loaded, data.units[unit.key]!, data, context, 'priced')?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
       if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
       const { required: _met, ...free } = toggle
@@ -1025,19 +1027,15 @@ function calculateRoster(
   const options = { primaryCatalogueId: data.catalogueId, mustering: true }
   const forces = [...forceSelections.values()]
   const selections = forces.flat()
-  const selectionIndex = new Map(selections.map((selection, at) => [selection, at]))
-  const keywordsByCatalogue = new Map<string, ReturnType<typeof keywordsBySelection>>()
-  const rosterKeywordsFor = (catalogueId: string) =>
-    remember(keywordsByCatalogue, catalogueId, () => keywordsBySelection(selections, loaded.index, { primaryCatalogueId: catalogueId }))
+  // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
+  const reads = fieldedReadsOf(loaded, data, picked, selections)
+  const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf } = reads
+  const unitKeywordsOf = reads.keywordsOf
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
   // Where a pick's catalogue tree stands in the roster's selections, which a tree-less pick has no place in.
   const placeOf = (unit: (typeof picked)[number]) => (unit.selection ? selectionIndex.get(unit.selection) : undefined)
-  const keywordNamesOf = (unit: (typeof picked)[number]) => {
-    const at = placeOf(unit)
-    return keywordNames(at === undefined ? [] : keywordsFor(catalogueOfUnit(unit), at), loaded.index)
-  }
   // Model kinds are the dear part of a unit's projection, and the price reads them
   // twice: once to find units the catalogue composes itself, and once to draw each
   // unit's card. Project each built unit once and keep the result with it.
@@ -1084,7 +1082,7 @@ function calculateRoster(
     const { models: _saved, ...rest } = saved
     const { [choice.key]: _spread, ...spreads } = saved.spreads ?? {}
     const sized = { ...rest, choices: { ...saved.choices, [choice.key]: optionId }, spreads }
-    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster }, 'priced')
     if (!built || built.vs) return 0
     const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, costs.detachmentIds, mfmDetachments, built, was.copy)
     return taken ? Math.max(0, taken.points - was.points) : 0
@@ -1115,7 +1113,6 @@ function calculateRoster(
     (error) => !(pointCapResult.counted.get(error) ?? []).every((selection) => allyLimited.has(keyOf.get(selection) ?? -1)),
   )
   // Only King of the Colosseum's construction rules need contextual datasheet stats.
-  const vsKeywordsAt = vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked))
   const vsShelfReadAt = vsPickShelfReadFor(loaded, data, vsUnitsOf(data, picked))
   const constructionUnits = isKotcLimit(data.limit)
     ? picked.map((unit) => {
@@ -1162,19 +1159,8 @@ function calculateRoster(
   }
   const selfContradictory = new Set(whole.errors.filter((error) => isCatalogueSelfContradiction(error, composedByCatalogue)))
   const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
-  // What each pick holds of its own, which its attachments ask about: a VS pick's from VS Data, with no catalogue tree.
-  const ownSelectionsOf = (unit: (typeof picked)[number]) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
-  // A VS pick's keywords are VS Data's, with the keyword naming its datasheet from the printed datasheet.
-  const unitKeywordsOf = (unit: (typeof picked)[number]) => {
-    if (!unit.vs) return keywordNamesOf(unit)
-    const catalogueId = catalogueOfUnit(unit)
-    const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
-    return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
-  }
-  const pickedSelections = data.units.map((_, key) => {
-    const unit = pickedByKey.get(key)
-    return unit && ownSelectionsOf(unit)
-  })
+  // The one attachment index a list reads, its card and its check alike: the roster's book's (`attachmentIndexFor`).
+  const attachmentIndex = attachmentIndexFor(loaded, data.catalogueId)
   const attachedByHost = groupBy(data.units.keys(), (key) => attachmentHost(data.units, key))
   const specialsByKey = new Map(
     picked.map((unit) => [
@@ -1280,6 +1266,11 @@ function calculateRoster(
     ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
+  // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
+  const attachmentErrorsSaidOnce = uniqueBy(
+    listAttachmentErrorsOf(loaded, data, picked, reads).map(({ position: _position, kind: _kind, ...error }) => error),
+    (error) => JSON.stringify([error.entryId, error.entryName, error.message]),
+  )
   const reported = [
     ...savedChanges,
     ...whole.errors.filter(
@@ -1289,19 +1280,14 @@ function calculateRoster(
         !rosterLimitReplaced(error) &&
         !warlordMet(error),
     ),
-    ...attachmentErrors(
-      data.units,
-      loaded.index,
-      pickedSelections,
-      data.units.map((_, key) => {
-        const unit = pickedByKey.get(key)
-        return unit && unitKeywordsOf(unit)
-      }),
-      data.detachmentIds,
-    ),
+    ...attachmentErrorsSaidOnce,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
-    ...(vsData?.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')) ??
-      vsDataRefusedUnits(loaded, data, picked)),
+    ...(vsData
+      ? [
+          ...vsData.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')),
+          ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
+        ]
+      : vsDataRefusedUnits(loaded, data, picked)),
     ...(isKotcLimit(data.limit)
       ? kotcViolations(stored.length, constructionUnits, data.limit, data.waivedRules ?? [], enhancementsHeld)
       : []),
@@ -1428,6 +1414,8 @@ function calculateRoster(
     borrowedError,
     /** Whether every unit was built as saved, rather than with something the data no longer offers set aside. */
     builtAsSaved: !savedChanges.length,
+    /** The list's attachment errors alone, as its check reads them, which the simulator reads too. */
+    attachmentErrors: attachmentErrorsSaidOnce,
     strategicReserveFactsComplete,
     points,
     errors,
@@ -1599,7 +1587,12 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const built = remember(builtAttachments, unit.source, () => attachmentPartyOf(definition, loaded.index, ownSelectionsOf(unit)))
+      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
+      const built = remember(
+        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
+        unit.source,
+        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
+      )
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
@@ -1652,7 +1645,8 @@ function calculateRoster(
       })
       // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
       const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried) }
+      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       return {
         key: unit.key,
         entryId: unit.entryId,
@@ -1704,6 +1698,73 @@ function calculateRoster(
       }
     }),
   }
+}
+
+type PricedPick = ReturnType<typeof rosterForces>['picked'][number]
+
+/**
+ * What a list's attachments read of each pick, which pricing and the simulator's check share: its keyword names in the
+ * list as mustered (`selections`), a VS pick's VS Data's with the keyword naming its datasheet from the printed one, and
+ * what it holds of its own, a VS pick's from VS Data. Each is read when first asked, so a check reads only what it needs.
+ */
+function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: readonly PricedPick[], selections: readonly Selection[]) {
+  const selectionIndex = new Map(selections.map((selection, at) => [selection, at]))
+  const keywordsByCatalogue = new Map<string, ReturnType<typeof keywordsBySelection>>()
+  const rosterKeywordsFor = (catalogueId: string) =>
+    remember(keywordsByCatalogue, catalogueId, () => keywordsBySelection(selections, loaded.index, { primaryCatalogueId: catalogueId }))
+  let vsKeywords: ReturnType<typeof vsPickKeywordsFor> | undefined
+  const vsKeywordsAt = (key: number) => (vsKeywords ??= vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked)))(key)
+  const keywordsOf = (unit: PricedPick) => {
+    const catalogueId = unitCatalogueId(data, unit)
+    if (!unit.vs) {
+      const at = unit.selection ? selectionIndex.get(unit.selection) : undefined
+      return keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
+    }
+    const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
+    return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
+  }
+  const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
+  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf }
+}
+
+/**
+ * A list's attachment errors, each at the position of the unit it is about, with its kind (`listAttachmentErrors`): each
+ * attachment checked against the VS Data record the roster's book names (`attachmentIndexFor`), with each unit's name,
+ * VS Data unit, own selections and fielded keywords in this list.
+ */
+function listAttachmentErrorsOf(
+  loaded: LoadedCatalogue,
+  data: PriceInput,
+  picked: readonly PricedPick[],
+  reads: Pick<ReturnType<typeof fieldedReadsOf>, 'keywordsOf' | 'ownSelectionsOf'>,
+) {
+  const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
+  const readOf = <T>(read: (unit: PricedPick) => T) =>
+    data.units.map((_, key) => {
+      const unit = pickedByKey.get(key)
+      return unit && read(unit)
+    })
+  return listAttachmentErrors(
+    data.units,
+    attachmentIndexFor(loaded, data.catalogueId),
+    readOf(reads.ownSelectionsOf),
+    readOf(reads.keywordsOf),
+    data.detachmentIds,
+    readOf((unit) => unit.name),
+    data.units.map((unit) => loaded.vs?.saved.unit(data.catalogueId, unit.entryId)),
+  )
+}
+
+/**
+ * The attachment errors pricing reports for a list (`calculateRosterPrice`'s `attachmentErrors`), before they are said once:
+ * each at its unit's position, with its kind. It reads only what the check reads, each pick built as pricing builds it,
+ * from the same shared builds, and its fielded reads (`fieldedReadsOf`). The simulator asks this for every loadout it
+ * tries, where pricing the whole list each time cost a loadout search a third more.
+ */
+export function rosterAttachmentErrors(data: PriceInput, loaded: LoadedCatalogue) {
+  const { selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
+  const { picked, forceSelections } = rosterForces(loaded, data, detachmentSelection, sharedBuiltUnitsFor(loaded))
+  return listAttachmentErrorsOf(loaded, data, picked, fieldedReadsOf(loaded, data, picked, [...forceSelections.values()].flat()))
 }
 
 export function calculateRosterPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {

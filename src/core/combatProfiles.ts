@@ -11,6 +11,8 @@ import { joinKey } from './text'
 type Profile = ReturnType<typeof datasheetProfilesByKind>['profiles'][number]
 const value = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)?.value.trim()
 const integer = (text: string | undefined) => (text !== undefined && /^-?\d+\+?$/.test(text) ? Number(text.replace('+', '')) : null)
+/** A characteristic as combat reads it, or null for one it can't, which a VS Data line must not hand it (`vsStatLinesOf`). */
+export const combatInteger = integer
 /** The highest Toughness any of the datasheet's models has, or null when none prints a number. */
 export function highestToughness(sheet: Datasheet) {
   const values = datasheetProfilesByKind(sheet).unit.flatMap((profile) => integer(value(profile, 'toughness')) ?? [])

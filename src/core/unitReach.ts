@@ -5,6 +5,9 @@ type ReachMember = { sheet: Pick<Datasheet, 'profiles'>; companions?: readonly {
 
 const members = (unit: ReachMember) => [unit, ...(unit.companions ?? [])]
 
+/** The slowest model's name, its printed Move and the rules that change it. */
+export type MoveSource = { model: string; base: number; modifiers: string[] }
+
 /** The distance every model can move together, including slower attachments. */
 export const unitMove = (unit: ReachMember) =>
   Math.min(
@@ -15,6 +18,20 @@ export const unitMove = (unit: ReachMember) =>
         : [0]
     }),
   )
+
+/** Where the slowest model's Move comes from, or null when no model prints one. */
+export function unitMoveFrom(unit: ReachMember): MoveSource | null {
+  let slowest: { inches: number; source: MoveSource } | null = null
+  for (const member of members(unit))
+    for (const profile of datasheetProfilesByKind(member.sheet).unit) {
+      const value = profile.values.find((candidate) => candidate.kind === 'movement')
+      const inches = Number.parseInt(value?.value ?? '', 10)
+      if (!value || !Number.isFinite(inches) || (slowest && slowest.inches <= inches)) continue
+      const base = Number.parseInt(value.baseValue ?? value.value, 10)
+      slowest = { inches, source: { model: profile.name, base: Number.isFinite(base) ? base : inches, modifiers: value.modifiers ?? [] } }
+    }
+  return slowest?.source ?? null
+}
 
 /** The longest range any ranged weapon in the unit or its attachments prints; null when none prints a number. */
 export function unitRange(unit: ReachMember): number | null {

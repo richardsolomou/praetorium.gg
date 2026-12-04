@@ -4,6 +4,8 @@ import type { CombatPhase } from './combat'
 import { combatWeapons } from './combatProfiles'
 import {
   activeCombatRules,
+  combatRuleSelections,
+  combatRuleRecord,
   combatRuleChoices,
   combatRuleAppliesTo,
   combatRuleRecipient,
@@ -1023,4 +1025,28 @@ it('adds a weapon keyword the catalogue does not give, though it gives another u
   }
   const grant = { name: 'Grant', effects: [{ role: 'attacker' as const, phases: ['ranged' as const], keyword: 'Heavy' }] }
   expect(combatRuleProfiles(projected, [grant], 'attacker').profiles[0]!.values.at(-1)!.value).toBe('Assault, Heavy')
+})
+
+describe('combatRuleRecord', () => {
+  const reading = (role: 'attacker' | 'defender', phases: ('ranged' | 'melee')[], defaultChoice: number) => ({
+    compiled: { choices: [{ label: 'Active', effects: [{ role, phases, invulnerable: 4 }] }], defaultChoice },
+    legacy: [],
+    legacyDefault: 0,
+    roles: [role],
+  })
+
+  it('applies every rule the measurement makes active, member by member', () => {
+    const leader = rule('', { name: 'Ward', source: 'Leader', reading: reading('defender', ['ranged'], 1) })
+    const bodyguard = rule('', { name: 'Ward', source: 'Bodyguard', reading: reading('defender', ['melee'], 0) })
+    const selected = combatRuleSelections([leader, bodyguard], {})
+    expect(combatRuleRecord([[bodyguard], [leader]], selected.choices)).toEqual({ applied: ['Ward'], off: [], unsupported: [] })
+  })
+
+  it('lists a rule one member counts in its profile only as applied, though another member has a same-named one left off', () => {
+    const counted = rule('', { name: 'Shield', source: 'Bodyguard', included: true })
+    const conditional = rule('', { name: 'Shield', source: 'Leader', reading: reading('defender', ['melee'], 0) })
+    const selected = combatRuleSelections([counted, conditional], {})
+    const record = combatRuleRecord([[counted], [conditional]], selected.choices)
+    expect([record.applied, record.off]).toEqual([['Shield'], []])
+  })
 })

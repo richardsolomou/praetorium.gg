@@ -23,13 +23,21 @@ it.skipIf(!read)(
   'gives every datasheet the wounds and transport capacity the catalogue gives it, but the three units ruled to take VS Data’s wounds',
   () => {
     const differing = pairs().flatMap(({ details: { transportAbility, ...details }, catalogue }) => {
+      // A unit only VS Data defines has no catalogue datasheet to compare: its details are VS Data's alone.
+      if (!read!.index.definitions.has(details.entryId)) return []
       const { transportRule: _rule, ...printed } = catalogue ?? { entryId: '' }
       return JSON.stringify(details) === JSON.stringify(transportAbility ? printed : catalogue)
         ? []
         : [`${read!.index.definitions.get(details.entryId)?.name} ${details.wounds}W`]
     })
-    // Ruled: each prints one value per model, where the catalogue adds Sir Hekhtur or a storm-shield Terminator.
-    expect([...new Set(differing)].toSorted()).toEqual(['Canis Rex 26W', 'Terminator Assault Squad 3W', 'Wolf Guard Terminators 3W'])
+    // Ruled: each prints one value per model, where the catalogue adds Sir Hekhtur or a storm-shield Terminator. The
+    // Deathwatch book's Corvus Blackstar carries its own book's VS Data record's capacity, not the datasheet's (#2801).
+    expect([...new Set(differing)].toSorted()).toEqual([
+      'Canis Rex 26W',
+      'Corvus Blackstar 14W',
+      'Terminator Assault Squad 3W',
+      'Wolf Guard Terminators 3W',
+    ])
   },
   120_000,
 )

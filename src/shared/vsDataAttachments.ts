@@ -1,5 +1,6 @@
 import type { AttachmentCondition, AttachmentJoin, VsAttachment } from '../core/attach'
 import type { PrintedTransport } from '../core/transport'
+import { normalizedName } from '../core/name'
 import { vsTransport } from '../core/transport'
 import type { ConditionalAttachment, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAttachmentView, type VsUnitAttachment } from './vsAttachmentView'
@@ -19,10 +20,34 @@ export function vsAttachmentsIndex(
   nameOf: (entryId: string) => string | undefined,
 ): Record<string, VsAttachment> {
   const units = datasheetUnits(ids.units, edition)
-  const entriesOf = reverse(units)
-  const detachmentsOf = reverse(idsIn(ids.detachments, edition))
-  // A unit no catalogue datasheet stands for, as the sodalities VS Data splits by spear, is no host a list can field yet.
-  const namesOf = (unit: string) => [...new Set((entriesOf.get(unit) ?? []).flatMap((entryId) => nameOf(entryId) ?? []))]
+  return vsAttachmentsOf(definitions, units, idsIn(ids.detachments, edition), nameOf, units)
+}
+
+/**
+ * The VS Data attachment record of each entry in `keyed` (an entry ID and the unit it stands for), as the served index
+ * reads them (`vsAttachmentsIndex`): a host named as every entry of its unit in `datasheets` is, a condition's Detachments
+ * (`detachments`, catalogue ID to VS Data ID) and units as the catalogue's IDs. A unit no entry names a datasheet of is
+ * named by `unnamed` where given, as a list names a unit only VS Data defines, and left out otherwise.
+ */
+export function vsAttachmentsOf(
+  definitions: VsDataDefinitions,
+  datasheets: ReadonlyMap<string, string>,
+  detachments: ReadonlyMap<string, string>,
+  nameOf: (entryId: string) => string | undefined,
+  keyed: Iterable<readonly [string, string]>,
+  unnamed?: (unit: string) => string | undefined,
+  /** Whether each record says which VS Data units its host names stand for (`VsAttachment.hostUnits`). */
+  withHostUnits = false,
+): Record<string, VsAttachment> {
+  const entriesOf = reverse(datasheets)
+  const detachmentsOf = reverse(detachments)
+  // A unit no catalogue datasheet stands for, as the sodalities VS Data splits by spear, is no host a list can field yet,
+  // unless the list holds it by its own ID, which `unnamed` names.
+  const namesOf = (unit: string) => {
+    const names = [...new Set((entriesOf.get(unit) ?? []).flatMap((entryId) => nameOf(entryId) ?? []))]
+    const own = names.length ? undefined : unnamed?.(unit)
+    return own ? [own] : names
+  }
   const named = (hosts: readonly string[]) => [...new Set(hosts.flatMap(namesOf))]
   // Wargear a condition names, as the catalogue's selections name it.
   const wargearName = (id: string) => definitions.get('wargear', id)?.name ?? id
@@ -84,21 +109,32 @@ export function vsAttachmentsIndex(
   }
   const resolved = new Map<string, VsAttachment | null>()
   const attachments: Record<string, VsAttachment> = {}
-  for (const [entryId, unit] of units) {
+  for (const [entryId, unit] of keyed) {
     const read = view(unit)
     if (!read) continue
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(read))
     const found = resolved.get(unit)
     const refused = named(read.refused)
+    const hostUnits = withHostUnits ? hostUnitsOf(read, namesOf) : undefined
     if (found)
       attachments[entryId] = {
         ...found,
+        ...(hostUnits ? { hostUnits } : {}),
         ...(read.complete ? {} : { catalogueHosts: true as const }),
         ...(refused.length ? { refused } : {}),
         ...(read.unraised ? { catalogueRaises: true as const } : {}),
       }
   }
   return attachments
+}
+
+/** The VS Data units each of a record's host names stands for, by its normalized name; none where it names no host. */
+function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]) {
+  const units = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units), ...(read.joins ?? []).flatMap((join) => join.units)]
+  const byName: Record<string, string[]> = {}
+  for (const unit of new Set(units))
+    for (const name of namesOf(unit)) byName[normalizedName(name)] = [...new Set([...(byName[normalizedName(name)] ?? []), unit])]
+  return Object.keys(byName).length ? byName : undefined
 }
 
 /** The names of the datasheets VS Data defines a unit for in one rules version, which it alone decides as hosts of its joiners. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesPlayedArmy, playedArmies } from './playedArmies'
+import { matchesPlayedArmy, playedArmies, playedPriceable } from './playedArmies'
 import { copiedArmy } from './rosterCopies'
 import type { DigestSeat } from './battleDigest'
 import type { StandingBattle } from './standings'
@@ -149,5 +149,36 @@ describe('copiedArmy', () => {
 
   it('keeps the detachments and battle size it was fielded with', () => {
     expect(copiedArmy({ ...army!, picks })).toMatchObject({ detachmentIds: ['awakened'], limit: 2_000, disposition: 'Purge the Foe' })
+  })
+})
+
+describe('playedPriceable', () => {
+  it('prices an army on the catalogue, detachments and revision of the log its picks were read from', () => {
+    const [army] = battle('finished')
+    const fielded = { ...built, catalogueId: 'aeldari', detachmentIds: ['later'], pointsBudget: null, picks, playedAt: 5, revision: 9 }
+    expect(playedPriceable(army!, fielded)).toMatchObject({
+      catalogueId: 'aeldari',
+      detachmentIds: ['later'],
+      updatedAt: 9,
+    })
+  })
+})
+
+describe('playedArmies on a retired book', () => {
+  // A Marine codex book ID retired-ids.json replaces, and its replacement; battle logs keep the ID they were fielded with.
+  const retired = { ...built, catalogueId: '4eef-e313-1eea-94a6', detachmentIds: [] }
+  const current = '2261-79a5-19d9-1668'
+  const fielded = { ...seat('sam', retired), copied: copiedArmy({ ...retired, picks: [], playedAt: 900 }) }
+
+  it('reads a copy a digest stored before a fold under the current faction, for the army and its opponents', () => {
+    // A copy a digest stored when this early MFM 1.5 snapshot was still offered; edition-migrations.json folds it since.
+    const stored = { ...seat('sam', retired), copied: { catalogueId: 'legacy-profiles~4eef-e313-1eea-94a6', detachmentIds: [] } }
+    const [kieran, sam] = battle('finished', [seat('kieran'), stored])
+    expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
+  })
+
+  it('files the army and its opponents’ Against facet under its current faction, as its digest’s copy reads it', () => {
+    const [kieran, sam] = battle('finished', [seat('kieran'), fielded])
+    expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
   })
 })

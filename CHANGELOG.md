@@ -1,5 +1,116 @@
 # praetorium
 
+## 0.294.0 (2026-12-04)
+
+### Minor Changes
+
+- 80f1641: [assistant] Your assistant can now check, grade and compare a saved roster from its link and try a swap without rebuilding the list, and it lists free wargear that would make some models worse, such as Shieldvanes, as a trade-off instead of something you forgot.
+
+## 0.293.2 (2026-12-04)
+
+### Patch Changes
+
+- 0d55208: [app] Signing in with Google in the Android app no longer fails when the sign-in page sends its answer twice.
+
+## 0.293.1 (2026-12-04)
+
+### Patch Changes
+
+- 87b5e02: [reference] Ferren Areios and the Primaris Company Champion no longer list Vanguard Veteran Squad among the units they can join.
+- e76eaa9: [rosters] An imported list attaches only the units its army lets join their group, and says why it leaves any other unattached.
+- e76eaa9: [reference] In the Deathwatch book, the Watch Master and Watch Captain Artemis no longer list Proteus Kill Team among the units they can join.
+- 87b5e02: [rosters] Inquisitors can no longer lead the Sisters of Battle's Sanctifiers, which differ from the Imperial Agents' Sanctifiers they can lead.
+- 87b5e02: [rosters] A Ministorum Priest, Watch Master or Watch Captain Artemis can now lead the squads its own army's datasheet lists, and no longer the Imperial Agents squads it can't.
+- 87b5e02: [battles] A transport only the current rules version adds now keeps its capacity in a battle.
+- 87b5e02: [rosters] A Leader or Support unit only the current rules version adds can now join the units it leads, and a Support unit among them must be attached.
+
+## 0.293.0 (2026-12-04)
+
+### Minor Changes
+
+- 6ce0cab: [rosters] Folders now sit as a row of chips above your rosters, so you can open one, see every roster with its folder named, or list the ones in no folder.
+
+### Patch Changes
+
+- 54b9637: [rosters] A roster library whose folders fail to load says so, with a way to try again, rather than showing every roster out of its folder.
+
+## 0.292.0 (2026-12-04)
+
+### Minor Changes
+
+- 75a2d79: [rosters] Roster grades now say which rules they counted for each unit, which they left off and which they can't measure, where its Move comes from, and what free wargear it leaves off would change.
+- ee631f5: [rosters] Roster grades now credit units that help finish a target, deep strike, infiltrate, scout or reach a charge early, show what each unit's points buy, show how much harder an attached leader makes its unit to remove, and name the list's disposition.
+
+### Patch Changes
+
+- c492c5a: [rosters] Roster grades now say they measure coverage and how their scores combine, stop counting units against five objectives, and compare a list with winning lists that share its detachments where there are enough.
+
+## 0.291.33 (2026-12-04)
+
+### Patch Changes
+
+- 5f5a66a: [reference] The Ministorum Priest, Watch Master and Watch Captain Artemis pages now list the squads each leads in its own army.
+- e80ca25: [reference] Leader pages now list the units they can lead that only the current rules version adds, such as the Custodian sodalities.
+
+## 0.291.32 (2026-12-04)
+
+### Patch Changes
+
+- f598a8a: [app] When Google or another provider can't sign you in because your email already has an account, the message now shows how to set a password with Forgot password?, so you can get back into your account.
+- f598a8a: [app] Signing in with Apple, Google, Discord or GitHub now says when your connection dropped instead of doing nothing.
+
+## 0.291.31 (2026-12-04)
+
+### Patch Changes
+
+- 29e1c67: [battles] The army picker shows a roster's new points right after you edit it, instead of the total from before the edit.
+- f7ac29e: [reference] Warhammer Legends datasheets now print and play the profiles of their Legends PDFs.
+- 915f828: [assistant] An assistant that asks for many best-loadout searches at once now has up to 18 of them wait their turn, instead of being told the searches are busy from the seventh on.
+
+## 0.291.30 (2026-12-04)
+
+### Patch Changes
+
+- fa8c2e8: [battles] A battle started from a roster opens with that army already chosen, instead of showing "No army yet" until the page catches up.
+- e27a79e: [app] Pages that show a date, such as a datasheet's points changes, no longer redraw themselves as they open in Safari.
+
+## 0.291.29 (2026-12-04)
+
+### Patch Changes
+
+- bc4b3eb: [rosters] Allied units are named by their faction and come in the order the app lists your faction's allies. The picker no longer offers allies the app doesn't allow, such as Legends daemons in a Titanicus Traitoris list, and a list holding one says so on its card. Adepta Sororitas and Astra Militarum lists can now take the Agents of the Imperium Ministorum Priest, and Adepta Sororitas lists its Sanctifiers.
+- 2637572: [rosters] A unit's chosen wargear now reaches the combat simulator, grades and weapon counts even when one of its choices can't be matched, instead of falling back to its default loadout.
+
+## 0.291.28 (2026-12-04)
+
+### Patch Changes
+
+- 5b451fa: [rosters] Importing a list no longer arms a model the list leaves over with a weapon it doesn't print, such as a Burna on a Boyz mob printed as 1 Boss Nob and 19 Boys.
+
+## 0.291.27 (2026-12-04)
+
+### Patch Changes
+
+- b7d4492: [app] The sidebar's links fade at whichever edge has more to scroll to, so a list cut off by the links below it shows there is more.
+
+## 0.291.26 (2026-12-04)
+
+### Patch Changes
+
+- 28f82e3: [rosters] Variants in the roster editor opens a menu of the lists in the group again, with each list's points and what it changes from the base, so you can open one with a tap; comparing starts only when you choose Compare changes.
+
+## 0.291.25 (2026-12-04)
+
+### Patch Changes
+
+- 606f988: [reference] Links to a faction's retired rules versions, such as an older Space Marines or Custodes codex, open the current rules again instead of a missing page.
+
+## 0.291.24 (2026-12-04)
+
+### Patch Changes
+
+- f986af1: [rosters] A Titan Legions or Chaos Titan Legions list that still holds a detachment no longer pays for it or gets its rules, and says the army can't take it until you remove it.
+
 ## 0.291.23 (2026-12-04)
 
 ### Patch Changes

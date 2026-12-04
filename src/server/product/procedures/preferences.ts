@@ -9,7 +9,7 @@ import {
 } from '../../../core/notificationConfig'
 import { noticeRecipients, type NoticeSubject, noticeSubjectSchema, type StoredNotice } from '../../../core/notifications'
 import { rosterPointsMarksSchema } from '../../../core/rosterPointsMarks'
-import { rosterConversionsSchema } from '../../../core/rosterConversions'
+import { rosterConversionsSchema, rosterIdRewritesSchema } from '../../../core/rosterConversions'
 import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
 import { NO_ROSTER_FOLDERS } from '../../../core/rosterFolders'
 import { LIST_FILTER_SCOPES, LIST_PREFERENCES_MAX_LENGTH, listPreferencesSchema } from '../../../core/listFilter'
@@ -398,7 +398,7 @@ export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async
 
 /**
  * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
- * turned notifications off, and are not a practice opponent.
+ * turned notifications off, and are not a practice opponent; with each of their lists' points marks.
  */
 export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
   if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
@@ -412,8 +412,12 @@ export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, 
   userIds.sort()
   const page = userIds.slice(0, limit)
   const rosters = []
-  for (const userId of page) rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
-  return { rosters, next: userIds.length > limit ? page.at(-1)! : null }
+  const marks = []
+  for (const userId of page) {
+    rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
+    marks.push(...(await tx.db.rosterPointsMarks.userId.filter(userId)))
+  }
+  return { rosters, marks, next: userIds.length > limit ? page.at(-1)! : null }
 })
 
 /** Whether `revision` is the newest that priced lists, recording it as such when it has never priced any. */
@@ -430,9 +434,10 @@ export async function newestPointsRevision(ctx: Context, revision: string) {
 }
 
 /**
- * Stores each list's total as `revision` prices it and returns the marks it replaced, in one transaction, so the
- * same update is compared, and its notice sent, at most once. A revision a newer one has replaced, as after a rollback
- * or on a server a deploy is retiring, changes nothing, so its players never hear the update reversed and then again.
+ * Stores each list's total as its mark's prices revision prices it and returns the marks it replaced, in one
+ * transaction, so the same update is compared, and its notice sent, at most once. A run whose `revision`, what it priced
+ * from, a newer one has replaced, as after a rollback or on a server a deploy is retiring, changes nothing, so its players
+ * never hear the update reversed and then again.
  */
 export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks: t.string() }, async (tx, input) => {
   if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')
@@ -444,7 +449,7 @@ export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks:
     // A list archived or edited since the run read it is left for the next run, which reads it as it is now.
     if (roster?.userId !== mark.userId || roster.updatedAt !== BigInt(mark.updatedAt)) continue
     const current = await tx.db.rosterPointsMarks.rosterId.find(mark.rosterId)
-    const row = { ...mark, revision: input.revision, updatedAt: BigInt(mark.updatedAt) }
+    const row = { ...mark, updatedAt: BigInt(mark.updatedAt) }
     if (current) {
       previous.push(current)
       await tx.db.rosterPointsMarks.rosterId.update(row)
@@ -497,6 +502,55 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
   }
   return { converted, skipped: rows.length - converted }
 })
+
+/**
+ * Writes stored rosters a script rewrote to the IDs every read of them already gives (`scripts/rewriteRosterIds.ts`), for
+ * an operator alone. A row is written only while it still stores, at the same version, the book, Detachments, borrowed
+ * Detachment and picks the script read, and never while it is the list an unrevealed sealed entry was submitted from,
+ * whose owner would be asked to replace an unchanged sealed list; a later run after the reveal takes it. It keeps its
+ * version and every other field, records no conversion and tells no one, since nothing a read of it gives changes. A
+ * batch commits as one transaction, so one sent again rewrites nothing.
+ */
+export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(rosterIdRewritesSchema, input.rows, 'Invalid roster ID rewrites')
+  let rewritten = 0
+  let sealed = 0
+  for (const row of rows) {
+    const current = await tx.db.rosters.id.find(row.rosterId)
+    if (
+      current?.userId !== row.userId ||
+      current.updatedAt !== BigInt(row.updatedAt) ||
+      current.catalogueId !== row.read.catalogueId ||
+      (current.detachmentId ?? null) !== row.read.detachmentId ||
+      (current.borrowedDetachmentId ?? null) !== row.read.borrowedDetachmentId ||
+      current.picks !== row.read.picks
+    )
+      continue
+    if (await sealedSource(tx, current.userId, current.id)) {
+      sealed++
+      continue
+    }
+    await tx.db.rosters.id.update({
+      ...current,
+      catalogueId: row.catalogueId,
+      detachmentId: JSON.stringify(row.detachmentIds),
+      borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
+      picks: row.picks,
+    })
+    rewritten++
+  }
+  return { rewritten, sealed, skipped: rows.length - rewritten - sealed }
+})
+
+/** Whether a roster is the list one of its owner's sealed entries was submitted from, in an event not yet revealed. */
+async function sealedSource(tx: Context, userId: string, rosterId: string) {
+  for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
+    if (entry.rosterId !== rosterId || entry.rosterSnapshot === undefined) continue
+    const event = await tx.db.sealedEvents.id.find(entry.eventId)
+    if (event && event.revealedAt === undefined) return true
+  }
+  return false
+}
 
 /** What moving a list from a retired rules version changed, for its owner alone. */
 export const rosterConversionFor = readProcedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {

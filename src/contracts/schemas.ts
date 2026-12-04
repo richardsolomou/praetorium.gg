@@ -10,7 +10,7 @@ import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
 import { collectionCount, collectionModels } from './collection'
 import { PUSH_PLATFORMS } from '../core/notificationConfig'
-import { unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
+import { sentLoadoutIds, unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
 import { pushTokenSchema, webPushSubscriptionSchema } from '../core/notifications'
 import {
   customPointsBudget,
@@ -632,6 +632,8 @@ export const rosterDiscoverySchema = rosterDiscoveryFilterSchema.extend({
   sort: z.enum(ROSTER_SORTS).default('updated-desc'),
   before: rosterDiscoveryCursorSchema.nullable().default(null),
   includeEngagement: z.boolean().optional(),
+  /** The Discover tab's read, which shows only lists that spend their points; other readers of public rosters see them all. */
+  discover: z.literal(true).optional(),
 })
 export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCES, 'played']) })
 export const rosterVisibilitySchema = z.object({ id, visibility: z.enum(ROSTER_VISIBILITIES) })
@@ -652,7 +654,7 @@ export const playedArmiesSchema = playedArmyFilterSchema.extend({
   includeEngagement: z.boolean().optional(),
 })
 export const playedArmySchema = z.object({ token, playerId: id })
-export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() })
+export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() }).overwrite(sentLoadoutIds)
 export const unitLoadoutIdSchema = z.object({ id: z.uuid() })
 export const renameUnitLoadoutSchema = unitLoadoutIdSchema.extend({ name: unitLoadoutNameSchema })
 

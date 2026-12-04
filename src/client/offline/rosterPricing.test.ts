@@ -7,10 +7,13 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { bookOf, system, points } from '../../server/catalogue.fixtures'
 import { savedRosterPage, homeRosters, rosterBootstrap, projectLocalState } from '../functions'
 import { captureAppSnapshot, restoreAppSnapshot } from './appSnapshot'
-import { priceQuery } from '../queries/rosters'
+import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
+import { savedRosterPageKey } from '../queries/queryKeys'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
+// The roster module's own projection, which `../functions` loads lazily, so the test projects before it reads.
+import { projectLocalState as projectRosters } from './rosterFunctions'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -234,6 +237,18 @@ it('keeps cached server library points offline before the roster document has fi
   state.documents = {}
   client.setQueryData(['saved-roster-page', 'army'], row)
   expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
+})
+
+it.each([
+  ['no downloaded rules', false, 'cat'],
+  ['rules only for another rules version', true, 'archived~cat'],
+])('leaves a shown army picker row as it is offline when the device has %s to price its queued edit', async (_case, rules, catalogueId) => {
+  vi.stubGlobal('navigator', { onLine: false })
+  if (!rules) mocks.reference.mockReturnValue(undefined)
+  client.setQueryData(savedRosterPageKey('army'), row)
+  pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
+  projectRosters(state)
+  expect(await client.query(savedRosterPageQuery('army'))).toEqual(row)
 })
 
 it('keeps cached Home prices offline before roster documents have finished downloading', async () => {

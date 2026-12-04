@@ -34,6 +34,17 @@ const attachments = [
   { name: 'Shield-Captain on Dawneagle Jetbike', kind: 'leader', targets: ['Vertus Praetors', 'Gyrfalcon Jetbike Sodality'] },
   { name: 'Knight-Centura', kind: 'support', targets: ['Prosecutor Squad', 'Vigilator Squad', 'Witchseeker Squad'] },
 ] as const
+// The sodalities VS Data splits by spear, which no catalogue datasheet stands for: a page lists them, unlinked, beside the
+// catalogue's hosts for the Leaders VS Data's records name them for (#2791), as the picker offers them.
+const vsOnlySodalities = [
+  'Custodian Guard Sodality with Adrasite Spears [Legends]',
+  'Custodian Guard Sodality with Pyrithite Spears [Legends]',
+  'Sagittarum Custodians Sodality [Legends]',
+]
+const pageOnlyHosts: Readonly<Record<string, readonly string[]>> = {
+  'Trajann Valoris': vsOnlySodalities,
+  'Shield-Captain': vsOnlySodalities,
+}
 
 describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
   let loaded: LoadedCatalogue
@@ -106,9 +117,24 @@ describe.skipIf(!fs.existsSync(source))('Custodes codex', () => {
   })
 
   it.each(attachments)('keeps $name reference attachments in the current rules version', ({ name, kind, targets }) => {
-    expect(
-      datasheetIn(loaded, catalogueId, unit(name).id)!.attachments.map((entry) => [entry.kind, entry.name, entry.route?.catalogueId]),
-    ).toEqual(targets.map((target) => [kind, target, route]))
+    const shown = datasheetIn(loaded, catalogueId, unit(name).id)!.attachments.map((entry) => [
+      entry.kind,
+      entry.name,
+      entry.route?.catalogueId,
+    ])
+    const onlyVs = pageOnlyHosts[name] ?? []
+    expect({
+      count: shown.length,
+      catalogue: shown.slice(0, targets.length),
+      onlyVs: shown
+        .slice(targets.length)
+        .map(([shownKind, shownName]) => `${shownKind} ${shownName}`)
+        .toSorted(),
+    }).toEqual({
+      count: targets.length + onlyVs.length,
+      catalogue: targets.map((target) => [kind, target, route]),
+      onlyVs: onlyVs.map((host) => `${kind} ${host}`).toSorted(),
+    })
   })
 
   it.each(attachments.flatMap(({ name, targets }) => targets.map((target) => ({ name, target }))))(

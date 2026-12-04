@@ -117,15 +117,29 @@ export function vsRosterData(
   // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
   const mapped = new Set(Object.values(units))
   for (const unit of definitions.all('unit')) if (!mapped.has(unit.id)) units[`${VS_ONLY_ENTRY}${unit.id}`] = unit.id
+  const books = Object.fromEntries(idsIn(ids.books, edition))
+  alliedUnits(definitions, units, books)
   return {
     construction,
-    books: Object.fromEntries(idsIn(ids.books, edition)),
+    books,
     detachments: Object.fromEntries(idsIn(ids.detachments, edition)),
     units,
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
     attachments: vsAttachmentsIndex(definitions, ids, edition, nameOf),
     attachmentHosts: vsAttachmentHosts(definitions, ids.units, edition, nameOf),
   }
+}
+
+/**
+ * Holds, under its own ID in that book alone (`<book>/vs:<unit>`), every unit a book's faction record offers as an ally,
+ * so a list that saved one by that ID always reads it back. The picker offers it that way only where no datasheet of the
+ * book reads as it (`vsOnlyUnitsIn`): one whose datasheet the book's own key reads as a unit of its own of the same name,
+ * as an Adepta Sororitas list reads the Ministorum Priest as its own, never the Agents of the Imperium one its allies name.
+ */
+function alliedUnits(definitions: VsDataDefinitions, units: VsRosterData['units'], books: Readonly<Record<string, string>>) {
+  for (const [book, faction] of Object.entries(books))
+    for (const ally of definitions.get('faction', faction)?.data.allies ?? [])
+      for (const unit of ally.units) if (definitions.get('unit', unit)) units[`${book}/${VS_ONLY_ENTRY}${unit}`] = unit
 }
 
 const definitionsOf = new WeakMap<VsRosterData, VsDataDefinitions>()
@@ -390,14 +404,17 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
   if (!faction || !record) return null
   const own: ReadonlySet<string | undefined> = new Set([faction, record.parent])
   const without = record.withoutDetachments
-  // A book key says what a datasheet is in that book alone, so it counts only for its own book.
+  // A book key says what a datasheet is in that book alone, so it counts only for its own book; one holding an ally the
+  // book's faction record names says nothing of the book's own datasheets.
   const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
   const byBook = remember(ownedFactions, data, () => new Map<string, Set<string>>())
   const owned =
     byBook.get(book) ??
     new Set(
       Object.entries(data.units).flatMap(([key, id]) =>
-        id && (!key.includes('/') || key.startsWith(`${book}/`)) ? (definitions.get('unit', id)?.data.faction ?? []) : [],
+        id && (!key.includes('/') || (key.startsWith(`${book}/`) && !key.startsWith(`${book}/${VS_ONLY_ENTRY}`)))
+          ? (definitions.get('unit', id)?.data.faction ?? [])
+          : [],
       ),
     )
   byBook.set(book, owned)
@@ -407,6 +424,9 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
 }
 
 const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
+
+/** What a list is told of a unit its army may not take, in VS Data's checker's words. */
+export const ARMY_REFUSAL = 'cannot be taken by this army'
 
 /** Names compared by their letters and digits alone, without the "upgrade" BSData adds to some (Character upgrade). */
 const same = (name: string) =>
@@ -435,7 +455,7 @@ function described(problem: VsProblem, checked: { unit: CheckedUnit }[], definit
     'detachment-group': named(
       problem.message.replace(/^(.*) shares (.+) with (detachment:[\w.-]+)$/, '$1 cannot be taken with $3, as both are $2'),
     ),
-    'unit-faction': 'cannot be taken by this army',
+    'unit-faction': ARMY_REFUSAL,
     'unit-excluded': 'cannot be taken with this army or its Detachments',
     // As the catalogue words a Detachment lock: needs the Deathwatch Support detachment.
     'ally-detachment': `needs the ${joined(

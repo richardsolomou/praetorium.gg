@@ -4,6 +4,7 @@ import { PressHaptics } from './PressHaptics'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { updateNoticeId } from '../../chunkRecovery'
+import { useScrollEdges } from '../../scrollEdges'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   ArrowUpRight,
@@ -198,6 +199,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
   const { data: me } = useQuery(meQuery())
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
   const frame = useRef<HTMLDivElement>(null)
+  const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y')
   return (
     <aside
       data-web-app-chrome
@@ -225,7 +227,11 @@ function SiteRail({ workspace }: { workspace: boolean }) {
               <GlobalSearch compact />
             </RailTooltip>
           </div>
-          <div className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0">
+          <div
+            ref={linksRef}
+            style={linksStyle}
+            className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0"
+          >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
             <RailSection
               links={me ? [BATTLES_LINK, ...COMMUNITY_PAGES, FRIENDS_PAGE] : [BATTLES_LINK, ...COMMUNITY_PAGES]}

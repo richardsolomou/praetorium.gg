@@ -6,6 +6,7 @@ import { currentEntryId } from '../../../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { joinedUnits } from '../../../core/unitLoadouts'
 import { nicknamedUnit } from '../../../core/unitNotes'
+import { ARMY_REFUSAL } from '../../../shared/vsDataLegality'
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
@@ -41,7 +42,7 @@ export const rosterCards = (
   units: ReturnType<typeof useRosterPrice>['units'],
   picks: readonly KeyedPick[],
   /** The settled price's errors, or null while the list is being priced. */
-  errors: readonly { entryId: string; entryName: string; picks?: readonly number[] }[] | null,
+  errors: readonly { entryId: string; entryName: string; message?: string; picks?: readonly number[] }[] | null,
 ) =>
   frozen
     ? frozen.units.map((unit, index) => ({
@@ -65,9 +66,14 @@ export const rosterCards = (
           upgrades: unit.upgrades ?? [],
         },
         unavailable: false as const,
+        // A fielded list is not checked again, so none of its cards says its army may not take it.
+        refused: false,
       }))
     : unitsByPick(units, picks.length).flatMap((unit, index): (PricedCard | UnavailableCard)[] => {
         const pick = picks[index]!
+        // Copies of one datasheet can carry different names, so an error that says which picks it stands for is matched by those.
+        const forPick = (candidate: NonNullable<typeof errors>[number]) =>
+          candidate.picks ? candidate.picks.includes(index) : candidate.entryId === pick.entryId
         if (unit)
           return [
             {
@@ -82,10 +88,10 @@ export const rosterCards = (
               joined: NO_JOINED,
               unit,
               unavailable: false,
+              refused: Boolean(errors?.some((candidate) => candidate.message === ARMY_REFUSAL && forPick(candidate))),
             },
           ]
-        // Copies of one datasheet can carry different names, so an error that says which picks it stands for is matched by those.
-        const error = errors?.find((candidate) => (candidate.picks ? candidate.picks.includes(index) : candidate.entryId === pick.entryId))
+        const error = errors?.find(forPick)
         return error ? [unavailableCard(index, pick.key, error.entryName)] : []
       })
 
@@ -102,6 +108,8 @@ type PricedCard = {
   joined: typeof NO_JOINED
   unit: PricedUnit
   unavailable: false
+  /** Built, but its army may not take it, as an ally its faction's rules leave out. */
+  refused?: boolean
 }
 /** A saved pick the settled price could not build: named, unpriced, and only ever deleted. */
 type UnavailableCard = Omit<PricedCard, 'unit' | 'unavailable' | 'group'> & {
@@ -224,13 +232,14 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       >
         <RosterListRow
           key={members[0]!.key}
-          members={members.map(({ index, name, models, warlord, unit }) => ({
+          members={members.map(({ index, name, models, warlord, unit, refused }) => ({
             index,
             name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
             models,
             warlord,
             specials: [...unit.enhancements, ...unit.upgrades],
             check: checks[index]?.item,
+            refused,
           }))}
           points={members.reduce((total, member) => total + member.unit.points, 0)}
           ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
@@ -287,6 +296,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
           check={check && cardCheck(check)}
+          status={
+            card.refused ? <span className="text-xs text-discarded">Cannot be taken by this army. Choose another unit.</span> : undefined
+          }
           index={index}
           joined={
             cardRelationships ? (arrangement === 'attached' ? roleRowsOf(cardRelationships.joined) : cardRelationships.joined) : NO_ROWS

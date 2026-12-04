@@ -284,7 +284,7 @@ vi.mock('./app', () => ({
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
-import { compareEnhancements, optimizeCombatLoadout, simulateCombat, simulateRosterMatchup } from './combatTools'
+import { compareEnhancements, optimizationSlots, optimizeCombatLoadout, simulateCombat, simulateRosterMatchup } from './combatTools'
 import { unitOptionsFor } from './rosterTools'
 
 beforeEach(() => {
@@ -714,5 +714,51 @@ describe('the best loadout', () => {
     expect((fielded.structuredContent as { shooting: Record<string, unknown> }).shooting).toMatchObject(
       best.outcome as Record<string, unknown>,
     )
+  })
+
+  it('answers every search when an agent sends one per unit at once', async () => {
+    const burst = await Promise.all(
+      Array.from({ length: 10 }, () => optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })),
+    )
+    expect(burst.map((result) => ('isError' in result ? result.content : 'answered'))).toEqual(Array(10).fill('answered'))
+    // Two searches run at once, so ten take five rounds of a search each.
+  }, 20_000)
+
+  it('answers busy once a queued search can no longer start before its deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    // Two searches that hold both slots past the queued call's deadline.
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    try {
+      let answered = false
+      const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' }).finally(() => (answered = true))
+      // It waits its turn first, as a full queue would refuse it at once.
+      for (let second = 0; second < 19; second++) await vi.advanceTimersByTimeAsync(1_000)
+      expect(answered).toBe(false)
+      for (let second = 19; second < 21; second++) await vi.advanceTimersByTimeAsync(1_000)
+      expect((await queued).content).toEqual([{ type: 'text', text: expect.stringContaining('Loadout searches are busy') }])
+    } finally {
+      optimizationSlots.release()
+      optimizationSlots.release()
+      vi.useRealTimers()
+    }
+  })
+
+  it('answers busy when a slot frees just before the cutoff but the search resumes after it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    try {
+      const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })
+      for (let second = 0; second < 19; second++) await vi.advanceTimersByTimeAsync(1_000)
+      await vi.advanceTimersByTimeAsync(998)
+      // The slot goes to the waiter with 5,002 ms left, and the releasing call holds the event loop 10 ms longer.
+      optimizationSlots.release()
+      vi.advanceTimersByTime(10)
+      expect((await queued).content).toEqual([{ type: 'text', text: expect.stringContaining('Loadout searches are busy') }])
+    } finally {
+      optimizationSlots.release()
+      vi.useRealTimers()
+    }
   })
 })

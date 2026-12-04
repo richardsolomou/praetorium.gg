@@ -40,6 +40,12 @@ export type Attachment = {
   besideAnother?: BesideAnother[]
   /** Units it joins as part of them, outside the leader and support roles, in place of `targets`. */
   joins?: AttachmentJoin[]
+  /**
+   * The VS Data units each host name stands for, by its normalized name, where a list's book reads its records by VS Data
+   * ID (`attachmentIndexFor`): a host of that name is admitted only as one of them, as another army's Sanctifiers and a
+   * book's own share a name.
+   */
+  hostUnits?: Readonly<Record<string, readonly string[]>>
 }
 
 /** Keywords a unit holds every one of, and none of `excluded`. */
@@ -77,6 +83,8 @@ export type VsAttachment = {
   refused?: string[]
   /** The catalogue's second-Leader raises naming it stay, as VS Data's record could not type who it leads beside. */
   catalogueRaises?: true
+  /** The VS Data units each host name stands for (`Attachment.hostUnits`), where a book's index reads them. */
+  hostUnits?: Record<string, string[]>
 }
 
 /**
@@ -347,7 +355,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const attachment = textAttachmentOf(definition, index)
   const vsData = vsAttachmentOf(definition, index)
   const hosts = vsHostsOf(index)
-  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
+  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
   const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
@@ -364,7 +372,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
       : []
   const settled = (merged: Attachment | null) =>
     withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
-  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts)))
+  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index)))
   const merged = withVsData(
     {
       kind: attachment?.kind ?? associated.kind,
@@ -375,6 +383,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
     },
     vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
     hosts,
+    index,
   )
   return settled(merged)
 }
@@ -443,20 +452,52 @@ const vsAttachmentOf = (definition: Definition, index: CatalogueIndex) =>
 const vsHostCache = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
 const vsHostsOf = (index: CatalogueIndex) => remember(vsHostCache, index, () => new Set((index.attachmentHosts ?? []).map(normalizedName)))
 
+/** The datasheet name a catalogue host's text names: its own, or with a Legends or Crucible mark, or loosely; none where no datasheet takes it. */
+/**
+ * The names a catalogue host's text stands for, normalized: as printed, and as the datasheet that text names
+ * (`datasheetNamedBy`), as VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends]. A list's check and a
+ * datasheet page judge a catalogue host by either, so a host VS Data defines is VS Data's to decide on both.
+ */
+export function catalogueHostNames(target: string, index: CatalogueIndex): string[] {
+  const datasheet = datasheetNamedBy(target, index)
+  return datasheet ? [normalizedName(target), normalizedName(datasheet)] : [normalizedName(target)]
+}
+
+function datasheetNamedBy(target: string, index: CatalogueIndex): string | undefined {
+  const datasheetNames = datasheetNamesOf(index)
+  return (
+    ['', ' [legends]', ' [crucible]'].map((mark) => datasheetNames.exact.get(`${normalizedName(target)}${mark}`)).find(Boolean) ??
+    datasheetNames.loose.get(looseName(target))
+  )
+}
+
 /**
  * The catalogue's reading with VS Data's record laid over it: VS Data alone decides the hosts it defines, `hosts`, and
  * the catalogue's reading stands for the rest, as datasheets VS Data has no unit for yet.
  */
-function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, hosts: ReadonlySet<string>): Attachment | null {
+function withVsData(
+  read: Attachment | null,
+  vsData: VsAttachment | undefined,
+  hosts: ReadonlySet<string>,
+  index: CatalogueIndex,
+): Attachment | null {
   const conditional = vsData?.conditional ?? []
+  // A catalogue host is the datasheet its text names, as a datasheet page names it: VANGUARD VETERAN SQUAD is the Vanguard
+  // Veteran Squad [Legends], a unit VS Data defines, so a record that lists every host without it leaves it out.
+  const among = (set: ReadonlySet<string>, target: string) => catalogueHostNames(target, index).some((name) => set.has(name))
   // A unit that joins others as part of them takes neither role. The catalogue's hosts VS Data never names stay, under
   // the record's exclusivity, as the leader and support readings keep theirs.
   if (vsData?.joins) {
     const deferred = deferredOf(vsData, hosts)
-    const kept = (read?.targets ?? []).filter((target) => !deferred.has(normalizedName(target)))
+    const kept = (read?.targets ?? []).filter((target) => !among(deferred, target))
     const exclusive = [...new Set(vsData.joins.flatMap((join) => join.exclusive ?? []))]
     const catalogue = kept.length ? [{ targets: kept, ...(exclusive.length ? { exclusive } : {}) }] : []
-    return { kind: 'support', targets: [], joins: [...vsData.joins, ...catalogue] }
+    return {
+      kind: 'support',
+      targets: [],
+      joins: [...vsData.joins, ...catalogue],
+      ...(vsData.hostUnits ? { hostUnits: vsData.hostUnits } : {}),
+    }
   }
   if (!vsData || (!vsData.targets.length && !conditional.length)) return read
   const deferred = deferredOf(vsData, hosts)
@@ -465,7 +506,7 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, h
   const refused = new Set((vsData.refused ?? []).map(looseName))
   // The catalogue's order first, as its datasheets print their hosts, then the hosts only VS Data gives.
   const kept = (read?.targets ?? []).filter(
-    (target) => (!deferred.has(normalizedName(target)) || granted.has(normalizedName(target))) && !refused.has(looseName(target)),
+    (target) => (!among(deferred, target) || among(granted, target)) && !refused.has(looseName(target)),
   )
   return {
     kind: vsData.kind ?? read?.kind ?? conditional[0]!.kind,
@@ -475,6 +516,7 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, h
     ...(read?.swap ? { swap: read.swap } : {}),
     ...(conditional.length ? { conditional } : {}),
     ...(vsData.besideAnother ? { besideAnother: vsData.besideAnother } : {}),
+    ...(vsData.hostUnits ? { hostUnits: vsData.hostUnits } : {}),
   }
 }
 
@@ -495,7 +537,7 @@ export function vsDecidesHost(
   const host = normalizedName(hostName)
   if (vsData.catalogueHosts === true) return vsData.refused?.some((name) => normalizedName(name) === host) ? false : undefined
   if (!deferredOf(vsData, vsHostsOf(index)).has(host)) return undefined
-  const decided = withVsData(null, vsData, vsHostsOf(index))
+  const decided = withVsData(null, vsData, vsHostsOf(index), index)
   return Boolean(decided && admitsHost(decided, hostName, hostKeywords))
 }
 
@@ -523,19 +565,34 @@ function deferredOf(vsData: VsAttachment, hosts: ReadonlySet<string>) {
  * the printed datasheet does not.
  */
 export function referenceAttachmentOf(definition: Definition, index: CatalogueIndex): Attachment | null {
+  const attachment = referenceReadingOf(definition, index)
+  return attachment && { ...attachment, targets: referenceTargetsOf(attachment, referenceHostsOf(attachment), index) }
+}
+
+/**
+ * The attachment a datasheet page reads before it names its hosts: its ability text's reading, or failing that its
+ * unselected associations', with VS Data laid over it where `index` serves it.
+ */
+export function referenceReadingOf(definition: Definition, index: CatalogueIndex): Attachment | null {
   // A datasheet without ability text reads its hosts from its associations, which only a selection reads.
-  const attachment = textAttachmentOf(definition, index)
-    ? attachmentOf(definition, index)
-    : attachmentOf(definition, index, { id: definition.id })
-  if (!attachment) return null
-  const datasheetNames = datasheetNamesOf(index)
-  const targets = uniqueNormalizedNames([
+  return textAttachmentOf(definition, index) ? attachmentOf(definition, index) : attachmentOf(definition, index, { id: definition.id })
+}
+
+/** Every host a reading names in some army, as it names them: its targets, then its conditions' and its joins'. */
+export const referenceHostsOf = (attachment: Attachment) =>
+  uniqueNormalizedNames([
     ...attachment.targets,
     ...(attachment.conditional ?? []).flatMap((condition) => condition.targets ?? []),
     ...(attachment.joins ?? []).flatMap((join) => join.targets ?? []),
   ])
-  // Ability text prints a host in capitals and without the Legends or Crucible mark its datasheet's name carries, so each
-  // is named as its datasheet is, or as every datasheet it names the start of; a keyword host reads as units of it.
+
+/**
+ * `hosts` of `attachment` named as a datasheet page names them. Ability text prints a host in capitals and without the
+ * Legends or Crucible mark its datasheet's name carries, so each is named as its datasheet is, or as every datasheet it
+ * names the start of; a keyword host reads as units of it.
+ */
+export function referenceTargetsOf(attachment: Attachment, hosts: readonly string[], index: CatalogueIndex): string[] {
+  const datasheetNames = datasheetNamesOf(index)
   const keywords = new Set(attachment.keywords ?? [])
   const named = (target: string): string[] => {
     const name =
@@ -546,11 +603,11 @@ export function referenceAttachmentOf(definition: Definition, index: CatalogueIn
     if (started.length) return started.toSorted()
     return [keywords.has(normalizedName(target)) ? `${target} units` : target]
   }
-  return { ...attachment, targets: uniqueNormalizedNames(targets.flatMap(named)) }
+  return uniqueNormalizedNames(hosts.flatMap(named))
 }
 
 /** A name without spacing or plurals, as text prints "PLAGUE BEARERS" for Plaguebearers and "GUARDSMAN" for Guardsmen. */
-const looseName = (name: string) =>
+export const looseName = (name: string) =>
   normalizedName(name)
     .split(' ')
     .map((word) => word.replace(/men$/, 'man').replace(/ies$/, 'y').replace(/s$/, ''))
@@ -812,8 +869,13 @@ const uniqueNormalizedNames = (values: readonly string[]) => uniqueBy(values, no
  * this list. A Tempestus Scions unit is Battleline only while Bridgehead Strike and
  * its Warlord say so, which no datasheet link records.
  */
-export function admitsHost(attachment: Attachment, hostName: string, hostKeywords?: readonly string[]): boolean {
-  const named = (targets: readonly string[] = []) => targets.some((target) => sameText(target, hostName))
+export function admitsHost(attachment: Attachment, hostName: string, hostKeywords?: readonly string[], hostUnit?: string): boolean {
+  // A name the record types stands only for its units, where the host's own is known (`hostUnits`).
+  const standsFor = (target: string) => {
+    const units = hostUnit ? attachment.hostUnits?.[normalizedName(target)] : undefined
+    return !units || units.includes(hostUnit!)
+  }
+  const named = (targets: readonly string[] = []) => targets.some((target) => sameText(target, hostName) && standsFor(target))
   const held = new Set((hostKeywords ?? []).map(heldKeyword))
   const holds = (keywords: readonly string[] = [], excluded: readonly string[] = []) =>
     keywords.length > 0 &&
@@ -879,6 +941,8 @@ export type AttachmentParty = {
   keywords?: readonly string[]
   /** A maximum of zero on `associations`: the datasheet joins nothing. */
   unattachable?: true
+  /** The VS Data unit it is, as its list's book names it, which a host name standing for other units doesn't admit. */
+  vsUnit?: string
 }
 
 export type AttachmentRefusal<T> =
@@ -973,7 +1037,10 @@ function joinRefusals<T extends AttachmentParty>(
   occupants: readonly T[],
   companions: readonly AttachmentParty[],
 ): AttachmentRefusal<T>[] {
-  const fitting = joins.filter((join) => admitsHost({ kind: 'support', targets: [], joins: [join] }, host.name, host.keywords))
+  const hostUnits = joiner.attachment?.hostUnits
+  const fitting = joins.filter((join) =>
+    admitsHost({ kind: 'support', targets: [], joins: [join], ...(hostUnits ? { hostUnits } : {}) }, host.name, host.keywords, host.vsUnit),
+  )
   if (!fitting.length) return [{ rule: 'host' }]
   // "Led by a CRYPTEK model" is met by whatever attached character holds the keywords, a Cryptek being a Support unit.
   const attached = companions.filter((other) => other.attachment && !other.attachment.joins)
@@ -1013,10 +1080,10 @@ export function attachmentRefusals<T extends AttachmentParty>(
       ...(joiner.unattachable ? [{ rule: 'unattachable' as const }] : []),
     ]
   const refusals: AttachmentRefusal<T>[] = []
-  if (!admitsHost(attachment, host.name, host.keywords)) refusals.push({ rule: 'host' })
+  if (!admitsHost(attachment, host.name, host.keywords, host.vsUnit)) refusals.push({ rule: 'host' })
   if (
     attachment.requiresLeader &&
-    !companions.some((other) => other.attachment?.kind === 'leader' && admitsHost(other.attachment, host.name, host.keywords))
+    !companions.some((other) => other.attachment?.kind === 'leader' && admitsHost(other.attachment, host.name, host.keywords, host.vsUnit))
   ) {
     refusals.push({ rule: 'leaderless' })
   }
@@ -1058,15 +1125,32 @@ export function attachmentRefusals<T extends AttachmentParty>(
 const titleCaseKeywords = (keywords: readonly string[]) =>
   keywords.map((keyword) => keyword.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())).join(' ')
 
-export function attachmentErrors(
+/**
+ * An attachment error at the list's position `position`, which a reader that tells copies of one datasheet apart reads
+ * before errors are said once: `unattached` where the unit must be attached and isn't, `link` where the list refuses a
+ * link it makes.
+ */
+export type ListAttachmentError = EvaluationError & { position: number; kind: 'unattached' | 'link' }
+
+/** A list's attachment errors, each said where it stands (`listAttachmentErrors`). */
+export function attachmentErrors(...args: Parameters<typeof listAttachmentErrors>): EvaluationError[] {
+  return listAttachmentErrors(...args).map(({ position: _position, kind: _kind, ...error }) => error)
+}
+
+/** Every attachment error in a list, each at the position of the unit it is about, with its kind. */
+export function listAttachmentErrors(
   units: readonly { entryId: string; attachedTo?: number }[],
   index: CatalogueIndex,
   selections: readonly (Selection | OwnSelections | undefined)[] = [],
   /** Each unit's keyword names in this list, by position. */
   keywords: readonly (readonly string[] | undefined)[] = [],
   detachmentIds: readonly string[] = [],
-): EvaluationError[] {
-  const errors: EvaluationError[] = []
+  /** Each unit's name in this list, by position, for a unit no catalogue datasheet stands for, as one only VS Data defines. */
+  unitNames: readonly (string | undefined)[] = [],
+  /** Each unit's VS Data unit, by position, as the list's book names it (`AttachmentParty.vsUnit`). */
+  unitIds: readonly (string | undefined)[] = [],
+): ListAttachmentError[] {
+  const errors: ListAttachmentError[] = []
   const army = armyIds(
     units.map((unit) => unit.entryId),
     index,
@@ -1074,10 +1158,13 @@ export function attachmentErrors(
   )
   const parties = units.map((unit, position): AttachmentParty & { definition?: Definition } => {
     const definition = index.definitions.get(unit.entryId)
-    const party = definition ? attachmentPartyOf(definition, index, selections[position]) : { attachment: null }
+    // A unit no catalogue datasheet stands for, as one only VS Data defines (`vs:<unit>`), reads its VS Data record and its
+    // own selections alone, its held Enhancement's hosts included (`attachmentIndexFor` keys its record so).
+    const party = attachmentPartyOf(definition ?? { id: unit.entryId }, index, selections[position])
     return {
       definition,
-      name: definition?.name ?? unit.entryId,
+      name: definition?.name ?? unitNames[position] ?? unit.entryId,
+      ...(unitIds[position] ? { vsUnit: unitIds[position] } : {}),
       keywords: keywords[position],
       ...party,
       attachment: inArmy(party.attachment, army, keywords[position], carriedNamesOf(selections[position], index)),
@@ -1086,17 +1173,17 @@ export function attachmentErrors(
   const occupants = new Map<number, typeof parties>()
   units.forEach((unit, position) => {
     const { definition, name, attachment } = parties[position]!
-    const error = (message: string) => errors.push({ entryId: unit.entryId, entryName: name, message })
+    const error = (message: string, kind: ListAttachmentError['kind'] = 'link') =>
+      errors.push({ entryId: unit.entryId, entryName: name, message, position, kind })
     if (unit.attachedTo === undefined) {
       // Core rules: each Support unit in a roster must be attached to a Bodyguard unit; a Leader may stand alone. A unit
       // that joins another as part of it and finds none to join takes no part in the battle, which leaves the list legal.
       // A unit whose hosts VS Data names must be attached only as a Support unit.
       const required =
-        definition &&
         !attachment?.joins &&
-        ((vsAttachmentOf(definition, index)?.named.length ? null : attachmentRequirement(definition, index)) ??
+        ((definition && !vsAttachmentOf(definition, index)?.named.length ? attachmentRequirement(definition, index) : null) ??
           (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
-      if (required) error(required)
+      if (required) error(required, 'unattached')
       return
     }
     if (unit.attachedTo === position) {
@@ -1123,8 +1210,12 @@ export function attachmentErrors(
   return errors
 }
 
+/** A unit holding a host's place, named as its datasheet is, or as the list names a unit no datasheet stands for. */
+const holderName = (holder: { definition?: Definition; name: string }, index: CatalogueIndex) =>
+  holder.definition ? nameOf(holder.definition, index.definitions) : holder.name
+
 function errorMessage(
-  refusal: AttachmentRefusal<{ definition?: Definition }>,
+  refusal: AttachmentRefusal<{ definition?: Definition; name: string }>,
   { kind, joins }: Attachment,
   hostName: string,
   index: CatalogueIndex,
@@ -1135,13 +1226,13 @@ function errorMessage(
     case 'leaderless':
       return joins ? `cannot join ${hostName} without the character it needs` : `cannot support ${hostName} without an attached Leader`
     case 'exclusive':
-      return `cannot join ${hostName}, which ${nameOf(refusal.holder.definition ?? { id: '' }, index.definitions)} has already joined`
+      return `cannot join ${hostName}, which ${holderName(refusal.holder, index)} has already joined`
     case 'unattachable':
       return 'allows no attachments'
     case 'category':
       return `cannot be attached to ${hostName}, which already has ${refusal.maximum} ${refusal.name}`
     case 'full': {
-      const other = nameOf(refusal.holder.definition ?? { id: '' }, index.definitions)
+      const other = holderName(refusal.holder, index)
       if (kind === 'leader') {
         return refusal.limit === 1
           ? `cannot lead ${hostName}, which is already led by ${other}`

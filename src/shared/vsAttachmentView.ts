@@ -158,6 +158,14 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
 }
 
 /**
+ * Whether a unit's record says who it joins, so VS Data alone decides its hosts: it lists every host, takes one role, and
+ * names some host. A record with gaps where it names hosts, one that both leads and supports, or one that names none,
+ * as a stand-in's or a capacity alone, leaves them to the catalogue's reading.
+ */
+export const listsEveryHost = (attachment: VsUnitAttachment) =>
+  attachment.complete && !attachment.bothRoles && Boolean(attachment.joins || attachment.hosts.length || attachment.conditional.length)
+
+/**
  * Whether VS Data lets the unit `joiner` join the unit `host` in some roster: true or false where VS Data decides, undefined
  * where the catalogue's reading stands, as for a joiner with no record, a host VS Data neither fields nor names, a record
  * that does not list every host, one that both leads and supports, whose role in an army it doesn't say, or one that names
@@ -167,8 +175,7 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
 export function vsDecidesUnitHost(definitions: VsDataDefinitions, joiner: string, host: string): boolean | undefined {
   const attachment = vsAttachmentView(definitions)(joiner)
   if (!attachment) return undefined
-  const namesNone = !attachment.joins && !attachment.hosts.length && !attachment.conditional.length
-  if (!attachment.complete || attachment.bothRoles || namesNone) return attachment.refused.includes(host) ? false : undefined
+  if (!listsEveryHost(attachment)) return attachment.refused.includes(host) ? false : undefined
   const fielded = !definitions.unavailable.has(host) && Boolean(definitions.get('unit', host))
   const named =
     attachment.hosts.includes(host) ||

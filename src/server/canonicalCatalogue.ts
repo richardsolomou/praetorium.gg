@@ -39,7 +39,7 @@ import { costConditions } from '../core/datasheet'
 import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 60 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 61 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -646,16 +646,13 @@ export function editionCanonicalCataloguesPath(directory: string) {
 }
 
 /** The rules editions compile, keyed as the edition loaders cache them; an entry from another format or compiler is left out. */
-export function loadEditionCanonicalCatalogues(directory: string): Map<string, CanonicalCatalogue> {
+/** One packaged edition catalogue by the key it was written with, keeping none of the others the file holds. */
+export function loadEditionCanonicalCatalogue(directory: string, key: string): CanonicalCatalogue | null {
   const file = editionCanonicalCataloguesPath(directory)
-  if (!fs.existsSync(file)) return new Map()
+  if (!fs.existsSync(file)) return null
   const packaged = readSharedJson(file) as { catalogues?: Record<string, unknown> } | null
-  return new Map(
-    Object.entries(packaged?.catalogues ?? {}).flatMap(([key, candidate]) => {
-      const current = currentCandidate(candidate)
-      return current ? [[key, current] as const] : []
-    }),
-  )
+  const candidate = packaged?.catalogues?.[key]
+  return candidate === undefined ? null : currentCandidate(candidate)
 }
 
 export function writeCanonicalCatalogue(directory: string, output = canonicalCataloguePath(directory)) {

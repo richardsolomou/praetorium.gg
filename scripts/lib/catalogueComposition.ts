@@ -6,10 +6,11 @@ import type { CatalogueFile } from '../../src/core/catalogue'
 import {
   type CatalogueComposition,
   type CatalogueOverlay,
-  CATALOGUE_COMPOSITION_FILE,
   catalogueCompositionSchema,
+  pricesRevisionOf,
   readCatalogueComposition,
 } from '../../src/server/catalogueComposition'
+import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from '../../src/server/pricesRevisions'
 import { isSnapshotSourceName, type CatalogueSourceConfig, type SnapshotSourceName } from '../../src/server/catalogueSources'
 import { fetchInto } from '../../src/server/sync'
 import {
@@ -128,6 +129,10 @@ export async function composeCatalogue(
       })
     }
     fs.writeFileSync(path.join(directory, 'revision.json'), `${JSON.stringify(rootRevisions, null, 2)}\n`)
+    // The frozen ID maps sit beside the patches, in the `catalogue/` checkout whose configuration this composes.
+    const configuration = path.join(patches, '..')
+    const prices = composition.editions.map((entry) => [entry.edition.id, pricesRevisionOf(directory, entry, configuration)])
+    fs.writeFileSync(path.join(directory, PRICES_FILE), `${JSON.stringify(Object.fromEntries(prices), null, 2)}\n`)
     fs.writeFileSync(
       path.join(directory, CATALOGUE_COMPOSITION_FILE),
       `${JSON.stringify({ ...composition, baseSources: sources }, null, 2)}\n`,

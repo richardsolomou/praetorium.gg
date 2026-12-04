@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, ROSTER_DISCOVERY_MAX_REQUEST, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
+import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
@@ -24,6 +25,7 @@ import {
   keepVariantsFiled,
   moveHeartsToFavourites,
   pageCursorInput,
+  playedInPublic,
   parseRoster,
   recheckAchievements,
   removeFromCollectionIn,
@@ -67,7 +69,7 @@ export const rostersByUser = readProcedure(
 )
 
 export const discoverRosters = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
-  if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
+  if (payload.length > ROSTER_DISCOVERY_MAX_REQUEST) throw new SenderError('Invalid roster discovery')
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
@@ -181,6 +183,7 @@ export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
+  await ctx.db.armySummaries.key.delete(roster.id)
   await ctx.db.rosters.id.delete(roster.id)
   await touchProduct(ctx, roster.userId, 'rosters', 'onboarding')
   if (roster.visibility !== 'private') await touchPublic(ctx, 'rosters')
@@ -198,6 +201,7 @@ export async function updateOwnedRoster(
   if (!current) return false
   const next = { ...current, ...patch, updatedAt: nextVersion(current, now) }
   await ctx.db.rosters.id.update(next)
+  if (next.visibility !== 'public') await ctx.db.armySummaries.key.delete(id)
   await touchProduct(ctx, userId, 'rosters')
   if (current.visibility !== 'private' || next.visibility !== 'private') await touchPublic(ctx, 'rosters')
   return true
@@ -255,6 +259,7 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   }
   if (current) {
     await tx.db.rosters.id.update({ ...current, ...fields })
+    if (input.visibility !== 'public') await tx.db.armySummaries.key.delete(input.id)
     await touchProduct(tx, input.userId, 'rosters', 'onboarding')
     await touchBorrowers(tx, input.id)
     if (current.visibility !== 'private' || input.visibility !== 'private') await touchPublic(tx, 'rosters')
@@ -384,6 +389,8 @@ export const keepRosterTranslations = procedure(
     const current = await ownedRoster(tx, id, userId)
     if (!current || current.updatedAt !== updatedAt || current.picks !== read) return false
     await tx.db.rosters.id.update({ ...current, picks })
+    // The picks priced differently at the same version, so the summary priced at it no longer holds.
+    await tx.db.armySummaries.key.delete(id)
     await touchProduct(tx, userId, 'rosters')
     return true
   },
@@ -885,3 +892,42 @@ export async function dropCollectionPhoto(ctx: Context, photo: { photoId: string
 export async function dropCollectionRowPhotos(ctx: Context, key: string) {
   for (const photo of await ctx.db.collectionPhotos.row.filter(key)) await dropCollectionPhoto(ctx, photo)
 }
+
+export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async (tx, input) => {
+  const lookups = decodePayload(armySummaryLookupSchema.array().max(ARMY_SUMMARIES_MAX), input.lookups, 'Invalid army summaries')
+  const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
+  const rows = lookups.length ? await tx.db.armySummaries.key.filterAny([...owners.keys()]) : []
+  return rows.filter((row) => owners.get(row.key) === row.userId)
+})
+
+export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
+
+/** Whether the list a summary was priced for is still there, its owner's, and public. */
+async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
+  if (row.battleId === null) {
+    const roster = await tx.db.rosters.id.find(row.key)
+    return roster?.userId === row.userId && roster.visibility === 'public'
+  }
+  const battle = await tx.db.battles.id.find(row.battleId)
+  if (row.key !== `${battle?.token}:${row.userId}`) return false
+  if (!(await tx.db.battleUsers.battleId.filter(row.battleId)).some((seat) => seat.userId === row.userId)) return false
+  return playedInPublic(tx, row.battleId)
+}
+
+/** Stores each summary whose list is still there and public; one deleted or hidden since is left out. */
+export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
+  for (const row of rows) {
+    if (!(await summarySourceHolds(tx, row))) continue
+    const { points, problem, fielded, battleId, ...kept } = row
+    const next = {
+      ...kept,
+      battleId: battleId ?? undefined,
+      points: points ?? undefined,
+      problem: problem ?? undefined,
+      fielded: JSON.stringify(fielded),
+    }
+    if (await tx.db.armySummaries.key.find(row.key)) await tx.db.armySummaries.key.update(next)
+    else await tx.db.armySummaries.insert(next)
+  }
+})
