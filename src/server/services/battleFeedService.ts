@@ -12,6 +12,7 @@ import type { BattleMissionRules } from '../../shared/rules'
 import type { StandingsRefresh } from '../standingsRefresh'
 import type { BattleCard, RepositoryPort } from '../productRepository'
 import { foldHistory, mayWatch } from './battleHistory'
+import { HeldRead } from '../heldRead'
 
 /** A page of the battle list. History grows for an account's lifetime; a page does not. */
 export const BATTLES_PAGE = 25
@@ -23,11 +24,22 @@ const FILTER_SCAN_BATTLES = 50
 const FILTER_SCAN_PAGES = 6
 /** How long one walk of the played armies serves every reader's counts; they move only as battles finish. */
 const PLAYED_COUNTS_HOLD_MS = 60_000
-/** The most public battles Played counts walk, in the feed's largest pages; past it the counts are left out rather than undercounted. */
+/** The public battles the Played walk reads at once, in the feed's largest pages. */
 const PLAYED_COUNT_BATTLES = 500
+/**
+ * The pages of newest battles whose armies a read that prices each one takes (`newestPlayedArmies`): pricing reads every
+ * army's battle log, too slow for an interactive read of the whole feed. The walk itself reads every page.
+ */
 const PLAYED_COUNT_PAGES = 20
 /** `revision` is the last command sequence of the log the army was read from. */
 type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
+/** What the Played tab counts of one army (`discoveryCounts`). */
+type PlayedCountList = FieldedArmy['copied'] & {
+  limit: number
+  disposition: string | null
+  result: FieldedArmy['outcome']['result']
+  against: string[]
+}
 /** Everything pricing reads of a seat's army, from one fold of its battle's log, with the revision of that log. */
 export type FieldedPicks = {
   catalogueId: string
@@ -43,7 +55,9 @@ export type FieldedPicks = {
 type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
-  private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: FieldedArmy }[] | null> } | null = null
+  private readonly playedCounted = new HeldRead<{ seated: readonly string[]; list: PlayedCountList }[]>(PLAYED_COUNTS_HOLD_MS, () =>
+    this.clock(),
+  )
 
   constructor(
     private readonly repository: RepositoryPort,
@@ -180,31 +194,44 @@ export class BattleFeedService {
   }
 
   /**
-   * Every army the public battles fielded, read from their digests, for the Played tab's counts; null when there are
-   * more battles than the walk reads. One walk serves every reader for a minute, less the battles a reader sat in,
-   * which their own feed leaves out.
+   * What the Played tab counts of every army the public battles fielded, less the battles this reader sat in, which their
+   * own feed leaves out. One walk of the whole feed keeps only these few fields of each army and serves every reader for a
+   * minute; null when the walk this reader joined finished after its minute.
    */
-  async everyPlayedArmy(viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const now = this.clock()
-    if (!this.playedArmiesHeld || this.playedArmiesHeld.until <= now) {
-      const armies = this.walkPlayedArmies(factions)
-      this.playedArmiesHeld = { until: now + PLAYED_COUNTS_HOLD_MS, armies }
-      armies.catch(() => {
-        if (this.playedArmiesHeld?.armies === armies) this.playedArmiesHeld = null
-      })
-    }
-    const armies = await this.playedArmiesHeld.armies
-    return armies && armies.flatMap(({ seated, army }) => (viewerId && seated.includes(viewerId) ? [] : [army]))
+  async playedCountLists(viewerId: string | null, factions: readonly BattleFaction[] = []) {
+    const held = await this.playedCounted.read(() => this.countPlayedArmies(factions))
+    return held && held.value.flatMap(({ seated, list }) => (viewerId && seated.includes(viewerId) ? [] : [list]))
   }
 
-  private async walkPlayedArmies(factions: readonly BattleFaction[]) {
+  private async countPlayedArmies(factions: readonly BattleFaction[]) {
+    const lists: { seated: readonly string[]; list: PlayedCountList }[] = []
+    for await (const { armies } of this.playedArmyPages(factions))
+      for (const { seated, army } of armies)
+        lists.push({
+          seated,
+          list: {
+            ...army.copied,
+            limit: army.limit,
+            disposition: army.disposition,
+            result: army.outcome.result,
+            against: army.against,
+          },
+        })
+    return lists
+  }
+
+  /**
+   * The armies of the newest public battles a read that prices each army takes, with who sat in each, and whether older
+   * battles follow the last page it reads. It reads no further than those pages.
+   */
+  async newestPlayedArmies(factions: readonly BattleFaction[] = []) {
     const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
     let pages = 0
-    for await (const { armies: page, more } of this.playedArmyPages(factions)) {
-      armies.push(...page)
-      if (more && ++pages === PLAYED_COUNT_PAGES) return null
+    for await (const { armies: read, more } of this.playedArmyPages(factions)) {
+      armies.push(...read)
+      if (++pages === PLAYED_COUNT_PAGES) return { armies, partial: more }
     }
-    return armies
+    return { armies, partial: false }
   }
 
   /**
