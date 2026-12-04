@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import { parseNativeAuthRequest } from '../../mobile/src/nativeAuth'
 import { canUseGithubAuth, hasNativeAuthBridge, requestNativeAuth, useGithubAuthAvailability } from './nativeAuth'
 
 describe('native auth web bridge', () => {
@@ -53,5 +54,18 @@ describe('native auth web bridge', () => {
     expect(message).toMatchObject({ version: 3, provider: 'apple' })
     expect(message.challenge).toHaveLength(43)
     expect(message.verifier).toHaveLength(43)
+  })
+
+  it('asks a shell to link a provider with a public placeholder its parser accepts', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
+
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' })).resolves.toBe(true)
+    // A public value, never a secret: the shell copies it into the address it opens.
+    expect(parseNativeAuthRequest(postMessage.mock.calls[0]![0])).toMatchObject({
+      action: 'link',
+      provider: 'google',
+      sessionToken: 'not-a-session-token',
+    })
   })
 })

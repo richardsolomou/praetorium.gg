@@ -646,6 +646,7 @@ export function ListBuilder({
     <Loadout
       battleChoices={`roster:${savedId || draftId}`}
       catalogueId={loadoutCatalogueId}
+      listCatalogueId={catalogueId}
       unit={optimisticUnit}
       loading={selectedUnitLoading}
       detachmentIds={detachmentIds}
@@ -679,6 +680,7 @@ export function ListBuilder({
       reference={
         <DatasheetPanel
           catalogueId={datasheetCatalogueId}
+          listCatalogueId={catalogueId}
           entryId={selectedUnit?.entryId ?? null}
           detachmentIds={detachmentIds}
           picks={positioned}
@@ -697,6 +699,7 @@ export function ListBuilder({
   const datasheet = (
     <DatasheetPanel
       catalogueId={datasheetCatalogueId}
+      listCatalogueId={catalogueId}
       entryId={preview?.entryId ?? selectedUnit?.entryId ?? null}
       detachmentIds={detachmentIds}
       picks={previewPicks ?? positioned}

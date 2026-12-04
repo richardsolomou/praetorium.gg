@@ -45,8 +45,9 @@ export function useStrongestPreferences({
       .then(settle, () => settle(preferences))
       .finally(() => calculator.dispose())
     return () => controller.abort()
-    // strongestKey stands for every input the search reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // strongestKey stands for every input the search reads, by value: listing the inputs themselves, new objects each
+    // render, would restart the search every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [strongestKey, pending, failed])
   const chosen = strongest?.key === strongestKey ? strongest.preferences : preferences
   return { chosen, choosing }

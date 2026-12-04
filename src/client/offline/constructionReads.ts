@@ -31,8 +31,11 @@ export const constructionReads = {
     pickerUnitsFor(catalogue, rules, data.catalogueId, data.query ?? '', data.battleSize, data.waivedRules, data.detachmentIds),
   booksOffering: ({ catalogue }: Construction, data: { entryId: string; catalogueId: string }) =>
     booksOffering(catalogue, data.entryId, [data.catalogueId]),
-  datasheet: ({ catalogue, rules }: Construction, data: Data<typeof server.datasheet>) =>
-    rosterDatasheet(catalogue, data, rosterDatasheetContext(catalogue, datasheetSchema.parse(data)), data.everyWeapon ?? false, rules),
+  datasheet: ({ catalogue, rules }: Construction, data: Data<typeof server.datasheet>) => {
+    // One parse for the projection and the sheet, so both read the same migrated IDs.
+    const parsed = datasheetSchema.parse(data)
+    return rosterDatasheet(catalogue, parsed, rosterDatasheetContext(catalogue, parsed), parsed.everyWeapon, rules)
+  },
   loadoutDatasheets: ({ catalogue, rules }: Construction, data: Data<typeof server.loadoutDatasheets>) =>
     rosterLoadoutDatasheets(catalogue, datasheetSchema.parse(data), rules),
   combatantDatasheet: ({ catalogue, rules }: Construction, data: Data<typeof server.combatantDatasheet>) =>

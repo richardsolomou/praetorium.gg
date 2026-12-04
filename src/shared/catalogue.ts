@@ -1345,7 +1345,7 @@ function weaponAbilitiesFromDetachments(
 
 /**
  * The book's Detachment options a list buys (`boughtDetachmentIds`), whose VS Data rules alone give its units weapon
- * abilities, characteristics and saves; the stored selections still decide placement and legality.
+ * abilities, characteristics and saves, on a datasheet read from the list as it is stored too.
  */
 const boughtOptionIds = (loaded: LoadedCatalogue, catalogueId: string) =>
   new Set(boughtDetachmentIds(loaded, catalogueId, loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? []))

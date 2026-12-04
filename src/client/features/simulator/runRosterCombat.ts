@@ -64,7 +64,8 @@ export async function runRosterCombat({
               picks: [...roster.picks],
               pickIndices,
               inactivePicks: roster.battle?.units.flatMap((unit, index) => (unit.available ? [] : [index])) ?? [],
-              ...(roster.battle?.army ? { battle: roster.battle.army } : {}),
+              // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
+              ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
             },
           })
         } catch (error) {

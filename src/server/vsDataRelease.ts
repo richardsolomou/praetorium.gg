@@ -735,6 +735,19 @@ export function compactVsDataRelease(directory: string, file: string) {
   for (const id of new Set([...Object.keys(units), ...Object.keys(names.units)])) wanted.add(vsDataKey({ kind: 'unit', id }))
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
+  // A record VS Data retires into exactly one successor the release keeps reads as that successor where a summary is looked
+  // up (`summariesByKey`): its key, id and aliases redirect there in a map of their own, never among the entries that
+  // effects, card joins and the offline bundle read. A name an active record holds is never redirected.
+  const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
+  const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
+  const redirects: Record<string, string> = {}
+  for (const entry of identity) {
+    const replacedBy = entry.retired === undefined ? undefined : retiredSchema.safeParse(entry.retired).data?.replacedBy
+    const successor = replacedBy?.length === 1 ? vsDataKey({ kind: entry.kind, id: replacedBy[0]! }) : undefined
+    if (!successor || !keptKeys.has(successor)) continue
+    for (const name of [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])])
+      if (!active.has(name) && !(name in redirects)) redirects[name] = successor
+  }
   const absent = absentAbilitiesOf(current)
   // Every category names the app data build it was converted from; a release built from several names the latest.
   const builds = manifest.categories.flatMap((category) =>
@@ -745,6 +758,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     rulesVersion: manifest.rulesVersion,
     ...(builds.length ? { dataBuild: Math.max(...builds) } : {}),
     entries: Object.fromEntries(entries.map((entry) => [vsDataKey(entry), entry.aliases ?? []])),
+    ...(Object.keys(redirects).length ? { redirects } : {}),
     stratagems: records.flatMap((record) => stratagemOf(record, current)),
     missionPacks,
     missionActions: current.flatMap((entry) => (entry.kind === 'mission-action' && entry.name ? [{ id: entry.id, name: entry.name }] : [])),

@@ -6,6 +6,7 @@ vi.mock('posthog-js', () => ({ posthog: client }))
 
 import {
   POSTHOG_BROWSER_OPTIONS,
+  applicationPostHogOptions,
   browserEventContext,
   captureWhenLoaded,
   dropUnactionableExceptions,
@@ -153,6 +154,30 @@ it('masks consent request parameters in the referrer of the page that follows si
     ...event({ $referrer: maskedConsentUrl.replace('/mcp-consent', '/sign-in') }),
     $set_once: { $initial_referrer: maskedConsentUrl.replace('/mcp-consent', '/sign-in') },
   })
+})
+
+it('masks the session an app link request carries in its fragment', () => {
+  const linkStart = 'https://praetorium.gg/native-auth?action=link&bridge=3#session=synthetic-session'
+  expect(maskPrivateUrls(event({ $current_url: linkStart }))).toEqual(
+    event({ $current_url: 'https://praetorium.gg/native-auth?action=link&bridge=3#session=<MASKED>' }),
+  )
+})
+
+it('keeps the address fragment out of everything captured on the native sign-in page, replay included', () => {
+  expect(applicationPostHogOptions('/native-auth')).toMatchObject({ disable_capture_url_hashes: true })
+  expect(applicationPostHogOptions('/docs/compare-loadouts')).not.toHaveProperty('disable_capture_url_hashes')
+})
+
+it('leaves the fragment out of a log record captured on the native sign-in page, and keeps it elsewhere', () => {
+  const answer = 'https://praetorium.gg/native-auth?action=link&bridge=3&complete=true#id=synthetic-id&token=synthetic-token'
+  vi.stubGlobal('window', { location: new URL(answer) })
+  expect(maskLogUrls({ body: 'Failed', level: 'error' }).attributes?.['url.full']).toBe(
+    'https://praetorium.gg/native-auth?action=link&bridge=3&complete=true',
+  )
+  vi.stubGlobal('window', { location: new URL('https://praetorium.gg/docs/compare-loadouts#weapons') })
+  expect(maskLogUrls({ body: 'Failed', level: 'error' }).attributes?.['url.full']).toBe(
+    'https://praetorium.gg/docs/compare-loadouts#weapons',
+  )
 })
 
 it('masks consent request parameters in the console and network records of a replay', () => {

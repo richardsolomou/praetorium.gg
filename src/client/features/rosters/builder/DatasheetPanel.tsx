@@ -22,6 +22,8 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 
 type Props = {
   catalogueId: string
+  /** The list's own book, where `catalogueId` is the pick's, as an allied pick's is. */
+  listCatalogueId?: string
   entryId: string | null
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
@@ -43,6 +45,7 @@ type Props = {
 
 export function DatasheetPanel({
   catalogueId,
+  listCatalogueId,
   entryId,
   detachmentIds,
   picks,
@@ -74,6 +77,7 @@ export function DatasheetPanel({
       contextual ? settledIndex : null,
       everyWeapon,
       fielded,
+      listCatalogueId,
     ),
     enabled: providedSheet === undefined && Boolean(catalogueId && entryId) && !vsOnly,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === entryId ? previous : undefined),

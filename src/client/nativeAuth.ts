@@ -37,11 +37,20 @@ async function nativeAuthProof() {
   return { challenge, verifier }
 }
 
-export async function requestNativeAuth(request: Omit<NativeAuthRequest, 'challenge' | 'type' | 'verifier' | 'version'>) {
+/**
+ * Every released shell drops a link request without a `sessionToken` of 16 or more characters and copies it into the
+ * address it opens. Nothing reads it since a link carries the provider's proof instead, so it is never a secret.
+ */
+const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
+
+export async function requestNativeAuth(request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
   const version = window.PraetoriumNative!.bridgeVersion as NativeAuthRequest['version']
   const proof = await nativeAuthProof()
-  window.ReactNativeWebView.postMessage(JSON.stringify({ version, type: 'native-auth', ...request, ...proof } satisfies NativeAuthRequest))
+  const sessionToken = request.action === 'link' ? LINK_SESSION_PLACEHOLDER : undefined
+  window.ReactNativeWebView.postMessage(
+    JSON.stringify({ version, type: 'native-auth', ...request, sessionToken, ...proof } satisfies NativeAuthRequest),
+  )
   return true
 }
 

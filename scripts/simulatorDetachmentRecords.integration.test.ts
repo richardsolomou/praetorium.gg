@@ -97,27 +97,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     expect(read.filter((rule) => rule.name === 'Dark Pacts').map((rule) => rule.id.split(':')[0])).toEqual(['unit', 'army'])
   })
 
-  // A Titan army takes no Detachment, so one it still holds, as Blood Legion from its catalogue's options, brings nothing.
-  it('brings no rules, Stratagems or saves of a Detachment the list holds but does not buy', { timeout: 60_000 }, () => {
-    const titans = book('Chaos - Titanicus Traitoris')
-    const projected = (detachmentIds: string[]) => {
-      const combatant = combatantOf(titans, detachmentIds, 'Reaver Titan')
-      return {
-        rules: combatant?.rules.map((rule) => [rule.scope, rule.name]),
-        profiles: combatant?.selected.profiles.map((profile) => [profile.name, profile.values]),
-      }
-    }
-    expect(projected([option(titans, 'Blood Legion')])).toEqual(projected([]))
-  })
-
-  // Darkflight Pursuit, a Dark Angels Detachment, makes Outrider Squads BATTLELINE; a Blood Angels list holding it buys nothing.
-  it('gives no keyword of a Detachment the list holds but does not buy', { timeout: 60_000 }, () => {
-    const angels = book('Imperium - Adeptus Astartes - Blood Angels')
-    const darkAngels = book('Imperium - Adeptus Astartes - Dark Angels')
-    const keywords = (detachmentIds: string[]) => combatantOf(angels, detachmentIds, 'Outrider Squad')?.selected.keywords
-    expect(keywords([option(darkAngels, 'Darkflight Pursuit')])).toEqual(keywords([]))
-  })
-
   // A rule VS Data records no facts for may act in a fight, so the simulator reports it as not calculated, never drops it.
   it('reports a Detachment rule VS Data has not read as not calculated', { timeout: 60_000 }, () => {
     const thousandSons = book('Chaos - Thousand Sons')

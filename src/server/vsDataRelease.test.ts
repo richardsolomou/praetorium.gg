@@ -223,6 +223,38 @@ it('keeps what each Detachment’s build prints, by the Detachment’s name', ()
   ])
 })
 
+// VS Data retires a record into its successor, as Pactbound Zealots' four per-god Detachment rules retire into Marks of
+// Chaos. The retired id, key and aliases redirect to it in a map of their own, never among the entries effects, the offline
+// bundle and card joins read.
+it('keeps a redirect from a retired record’s key, id and aliases to the one record replacing it, apart from the entries', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const marks = {
+    kind: 'ability',
+    id: 'chaos-space-marines.pactbound-zealots.marks-of-chaos',
+    aliases: [],
+    summary: 'Each unit takes a mark.',
+  }
+  const khorne = {
+    kind: 'ability',
+    id: 'chaos-space-marines.pactbound-zealots.khorne',
+    name: 'KHORNE',
+    aliases: ['gdc.detachment-rule.b7c5bcb7.khorne'],
+    retired: { replacedBy: [marks.id] },
+  }
+  writeFiles(directory, vsDataReleaseFiles([marks], 'MFM 1.6', [khorne]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  expect({ entries: compact.entries[`ability:${marks.id}`], redirects: compact.redirects }).toEqual({
+    entries: [],
+    redirects: {
+      [`ability:${khorne.id}`]: `ability:${marks.id}`,
+      [khorne.id]: `ability:${marks.id}`,
+      'gdc.detachment-rule.b7c5bcb7.khorne': `ability:${marks.id}`,
+    },
+  })
+})
+
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
   fs.rmSync(directory, { recursive: true, force: true })
   const absent = { kind: 'detachment', id: 'space-marines.tactical-brethren', name: 'Tactical Brethren', absent: true as const }

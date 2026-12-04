@@ -94,7 +94,16 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
           chunk.map(async (unit) => {
             const pick = input.picks[unit.key]
             const sheets = await client.query({
-              ...loadoutDatasheetsQuery(pick?.catalogueId ?? input.catalogueId, unit.entryId, input.detachmentIds, picks, unit.key),
+              ...loadoutDatasheetsQuery(
+                pick?.catalogueId ?? input.catalogueId,
+                unit.entryId,
+                input.detachmentIds,
+                picks,
+                unit.key,
+                undefined,
+                false,
+                input.catalogueId,
+              ),
               staleTime: 0,
             })
             if (!sheets?.selected || !sheets.available) throw new Error(`The reference for ${unit.name} is unavailable.`)
