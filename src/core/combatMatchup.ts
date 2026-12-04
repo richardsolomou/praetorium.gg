@@ -341,11 +341,11 @@ const resolved = (calculate: () => CombatResult) => {
 
 /**
  * Two of the attacker's turns, each its phases in order, with the defender's recovery resolving between them. Each turn's
- * later phases, and the second turn's first, attack what survives as a combined phase does. Where the sequence cannot
- * end some of a destroyed member's shared defences (`sequenceError`), those last both turns, as each phase alone keeps
- * them, while every one it can end still ends.
+ * later phases, and the second turn's first, attack what survives as a combined phase does, so a defender the sequence
+ * cannot represent (`sequenceError`) is refused, as a combined phase refuses it.
  */
 function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number) {
+  if (request.sequenceError) return { error: request.sequenceError }
   const turn = sustained.phases.map((phase) => request[phase])
   if (!turn.length || turn.some((input) => !input)) return { error: 'This attacker has no attacks for every phase of its turn.' }
   const inputs = [...turn, ...turn] as CombatInput[]

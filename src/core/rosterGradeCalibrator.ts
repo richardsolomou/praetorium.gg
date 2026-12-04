@@ -61,7 +61,12 @@ function withDrawnSupport(units: readonly GradedUnit[]): GradedUnit[] {
     const [support] = unit.supportedBy ?? []
     if (!support || (support.entry !== undefined && drawn.has(support.entry))) return unit
     const { supportedBy: _supportedBy, ...rest } = unit
-    return { ...rest, sustainedLoss: support.sustainedLoss, recovery: unit.recovery?.filter((rule) => rule !== support.rule) }
+    return {
+      ...rest,
+      sustainedLoss: support.sustainedLoss,
+      recovery: unit.recovery?.filter((rule) => rule !== support.rule),
+      ...(unit.rules ? { rules: { ...unit.rules, applied: unit.rules.applied.filter((rule) => rule !== support.rule) } } : {}),
+    }
   })
 }
 
