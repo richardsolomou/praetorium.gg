@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId, currentEntryId, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, fieldedRosterIds } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -123,14 +123,21 @@ export type WinningListSource = Events[number]['source']
  * served list, tournament rows, counts and filters alike, reads these.
  */
 function currentListIds(list: WinningList): WinningList {
-  const { catalogueId, detachmentIds } = fieldedRosterIds({ catalogueId: list.catalogueId, detachmentIds: list.detachmentIds })
-  const entryId = (id: string) => currentEntryId(id, list.catalogueId)
+  // Datasheets read with the book, through one fold-aware read: a book on a folded rules version is first read as the
+  // plain one, under which the maps move its datasheets, where its own qualified ID would skip them.
+  const datasheets = list.datasheets.map(({ id }) => ({ entryId: id }))
+  const read = fieldedRosterIds({
+    catalogueId: list.catalogueId,
+    detachmentIds: list.detachmentIds,
+    picks: [...datasheets, ...list.fielded.map(({ entryId }) => ({ entryId }))],
+  })
+  const entryId = (at: number) => read.picks[at]!.entryId
   return {
     ...list,
-    catalogueId,
-    detachmentIds,
-    datasheets: list.datasheets.map((datasheet) => ({ ...datasheet, id: entryId(datasheet.id) })),
-    fielded: list.fielded.map((unit) => ({ ...unit, entryId: entryId(unit.entryId) })),
+    catalogueId: read.catalogueId,
+    detachmentIds: read.detachmentIds,
+    datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
+    fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
   }
 }
 
