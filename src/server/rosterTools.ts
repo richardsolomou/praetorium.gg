@@ -83,7 +83,7 @@ function wargearLeftOff(
       const fielded = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: kept.picks }
       return { position: (key: number) => members.indexOf(key), changes: freeWargearChangesIn(loaded, rules, fielded) }
     })
-    return group ? group.changes({ ...unit, key: group.position(unit.key) }, choice, option) : []
+    return group ? group.changes({ ...unit, key: group.position(unit.key) }, choice, option) : null
   }
   const leftOff = units.flatMap((unit) => {
     // Options can share a limit on one item, as a Legionaries unit's champion and legionaries do on its one Chaos Icon,
@@ -99,11 +99,15 @@ function wargearLeftOff(
       changes: freeWargearChanges(unit, choice, option),
     }))
   })
+  const tradesOff = (changes: (typeof leftOff)[number]['changes']) => changes?.some(({ worse }) => worse) ?? false
   return {
-    freeWargearLeftOut: leftOff.filter(({ changes }) => !changes.some(({ worse }) => worse)).map(({ changes: _changes, ...left }) => left),
+    // An option whose unit can't be fielded to tell what it changes says so, rather than passing for a free one.
+    freeWargearLeftOut: leftOff
+      .filter(({ changes }) => !tradesOff(changes))
+      .map(({ changes, ...left }) => (changes ? left : { ...left, unmeasured: true })),
     wargearTradeOffs: leftOff
-      .filter(({ changes }) => changes.some(({ worse }) => worse))
-      .map((left) => ({ ...left, changes: left.changes.map(({ change }) => change) })),
+      .filter(({ changes }) => tradesOff(changes))
+      .map((left) => ({ ...left, changes: left.changes!.map(({ change }) => change) })),
   }
 }
 
@@ -279,7 +283,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Check a roster',
       description:
-        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list.',
+        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list.',
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },

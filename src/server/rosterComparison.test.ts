@@ -30,8 +30,13 @@ vi.mock('./app', () => ({
     rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => null,
-    // A saved roster whose owner saves it again between any two reads: the gunner first, then the trooper.
-    service: { rosterService: { rosterAccess: async () => ({ roster: roster([saves++ ? 'trooper' : 'gunner']) }) } },
+    // One public saved roster whose owner saves it again between any two reads: a gunner and a trooper, then a trooper.
+    service: {
+      rosterService: {
+        rosterAccess: async (id: string) =>
+          id === 'saved-roster' ? { roster: roster(saves++ ? ['trooper'] : ['gunner', 'trooper']) } : null,
+      },
+    },
   }),
 }))
 let saves = 0
@@ -101,14 +106,15 @@ it('compares a roster with its patch applied', async () => {
   expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'trooper', entries: [1] }])
 })
 
-it('reads a saved roster named by id on one side and by link on the other once', async () => {
+it('reads a saved roster named by id on one side and by link on the other once, patching only its own side', async () => {
   const tools = new AgentTools()
   registerRosterComparisonTools(tools)
   const answer = await tools.execute('compare_rosters', {
     attacker: 'saved-roster',
     defender: 'https://praetorium.gg/r/saved-roster',
+    defenderPatch: { remove: [1] },
     phases: ['shooting'],
   })
   const { attackers, defenders } = answer.structuredContent as { attackers: { name: string }[]; defenders: { name: string }[] }
-  expect([attackers.map(({ name }) => name), defenders.map(({ name }) => name)]).toEqual([['gunner'], ['gunner']])
+  expect([attackers.map(({ name }) => name), defenders.map(({ name }) => name)]).toEqual([['gunner', 'trooper'], ['trooper']])
 })

@@ -20,6 +20,7 @@ const saved = vi.hoisted(
   () =>
     new Map<string, { userId: string; visibility: 'public' | 'unlisted' | 'private'; lentTo?: string; roster: object }>([
       ['public-roster', { userId: 'player-2', visibility: 'public', roster: {} }],
+      ['public-pair', { userId: 'player-2', visibility: 'public', roster: {} }],
       ['unlisted-roster', { userId: 'player-2', visibility: 'unlisted', roster: {} }],
       ['their-private-roster', { userId: 'player-2', visibility: 'private', roster: {} }],
       ['my-private-roster', { userId: 'player-1', visibility: 'private', roster: {} }],
@@ -27,6 +28,7 @@ const saved = vi.hoisted(
     ]),
 )
 for (const row of saved.values()) row.roster = roster()
+saved.get('public-pair')!.roster = roster([{ entryId: 'gunner' }, { entryId: 'trooper' }])
 
 vi.mock('./app', () => ({
   app: () => ({
@@ -54,6 +56,14 @@ vi.mock('./publishedTextFiles', () => ({
 }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
 
+// The simulator runs on shared workers this test has none of; this grade names the units it was asked to grade.
+vi.mock('./rosterGrades', () => ({
+  calculateRosterGrades: async (input: { units: { entryId: string }[] }) => ({
+    score: null,
+    missing: [],
+    units: input.units.map(({ entryId }) => ({ name: entryId })),
+  }),
+}))
 // Comparisons refused before any pairing runs never reach the simulator's workers.
 vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
 
@@ -130,12 +140,21 @@ it('renumbers a pick that joins an added entry past the 100th position before re
   const full = Array.from({ length: 100 }, () => ({ entryId: 'trooper' }))
   const answer = await tools().execute('check_roster', {
     roster: roster(full),
-    patch: { remove: [1, 2], add: [{ entryId: 'beast' }, { entryId: 'leader', attachedTo: 100 }] },
+    patch: {
+      remove: [1, 2, 3],
+      add: [{ entryId: 'beast' }, { entryId: 'leader', attachedTo: 100 }, { entryId: 'trooper', embarkedIn: 100 }],
+    },
   })
   const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
     .summary
-  expect(units.slice(-2).map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
-    { name: 'Beast', entry: 99, attachedToEntry: undefined },
-    { name: 'Leader', entry: 100, attachedToEntry: 99 },
+  expect(units.slice(-3).map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
+    { name: 'Beast', entry: 98, attachedToEntry: undefined },
+    { name: 'Leader', entry: 99, attachedToEntry: 98 },
+    { name: 'Trooper', entry: 100, attachedToEntry: undefined },
   ])
+})
+
+it('grades a saved roster with its patch applied', async () => {
+  const answer = await tools().execute('grade_roster', { roster: 'public-pair', patch: { remove: [1] } })
+  expect((answer.structuredContent as { grades: { units: { name: string }[] } }).grades.units).toEqual([{ name: 'trooper' }])
 })

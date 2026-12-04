@@ -221,8 +221,8 @@ type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][
 
 /**
  * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
- * unit fielded again with it taken. Each unit is fielded as the list has it once, unless `measured` gives it already.
- * Every pick carries its catalogue.
+ * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
+ * it once, unless `measured` gives it already. Every pick carries its catalogue.
  */
 export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) {
   const project = fielding(loaded, rules, roster)
@@ -240,16 +240,16 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
     choice: PricedUnit['choices'][number],
     option: PricedUnit['choices'][number]['options'][number],
     measured?: CombatantSnapshot,
-  ): CharacteristicChange[] => {
+  ): CharacteristicChange[] | null => {
     const host = attachmentHost(roster.picks, unit.key)
     const before = measured ?? asListed(host)
-    if (!before) return []
+    if (!before) return null
     const taken = withFreeWargear(loaded, roster.catalogueId, roster.picks[unit.key]!, unit.size.models, choice, option)
     const projected = project(
       roster.picks.map((pick, at) => (at === unit.key ? { ...pick, ...taken } : pick)),
       host,
     )
-    return projected ? characteristicChanges(before, defaultSnapshot(projected)) : []
+    return projected ? characteristicChanges(before, defaultSnapshot(projected)) : null
   }
 }
 
@@ -368,7 +368,7 @@ export async function measureRosterUnits({
       choice.options.flatMap((option) => {
         if (!open.has(option)) return []
         const changes = freeWargearChanges(unit, choice, option, measured)
-        return changes.length ? [{ wargear: option.name, changes: changes.map(({ change }) => change) }] : []
+        return changes?.length ? [{ wargear: option.name, changes: changes.map(({ change }) => change) }] : []
       }),
     )
   }
