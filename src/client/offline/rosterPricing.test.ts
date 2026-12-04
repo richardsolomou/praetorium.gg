@@ -12,6 +12,8 @@ import { savedRosterPageKey } from '../queries/queryKeys'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
+// The roster module's own projection, which `../functions` loads lazily, so the test projects before it reads.
+import { projectLocalState as projectRosters } from './rosterFunctions'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -237,28 +239,14 @@ it('keeps cached server library points offline before the roster document has fi
   expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
 })
 
-it.each([
-  ['without downloaded rules', false, 'cat'],
-  ['with rules only for another rules version', true, 'archived~cat'],
-])(
-  'keeps a shown army picker row offline %s while its edit is queued, until the next read can price it',
-  async (_case, rules, catalogueId) => {
-    vi.stubGlobal('navigator', { onLine: false })
-    if (!rules) mocks.reference.mockReturnValue(undefined)
-    client.setQueryData(savedRosterPageKey('army'), { ...row, problem: 'over-limit' })
-    pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
-    const picked = await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })
-    // The kept row is marked stale once this read settles, so the next ordinary read, back online, prices it.
-    await new Promise((resolve) => setTimeout(resolve))
-    vi.stubGlobal('navigator', { onLine: true })
-    mocks.price.mockResolvedValue({ points: 120, errors: [], unhandled: [], label: 'Army' })
-    const next = await client.query(savedRosterPageQuery('army'))
-    expect({ picked: { points: picked?.points, problem: picked?.problem }, next: next?.points }).toEqual({
-      picked: { points: 80, problem: 'over-limit' },
-      next: 120,
-    })
-  },
-)
+it('leaves a shown army picker row usable offline when the device has no rules to price its queued edit', async () => {
+  vi.stubGlobal('navigator', { onLine: false })
+  mocks.reference.mockReturnValue(undefined)
+  client.setQueryData(savedRosterPageKey('army'), row)
+  pending({ ...roster, name: 'Renamed', updatedAt: 2 })
+  projectRosters(state)
+  expect(await client.query(savedRosterPageQuery('army'))).toEqual(row)
+})
 
 it('keeps cached Home prices offline before roster documents have finished downloading', async () => {
   vi.stubGlobal('navigator', { onLine: false })
