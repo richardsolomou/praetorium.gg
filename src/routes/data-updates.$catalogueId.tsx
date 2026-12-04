@@ -14,9 +14,12 @@ export const Route = createFileRoute('/data-updates/$catalogueId')({
   },
   head: ({ loaderData, match }) =>
     loaderData
-      ? referencePageHead(match.context.origin, dataUpdatesPreview(loaderData.name), `/data-updates/${loaderData.slug}`, {
-          path: match.search.before ? undefined : `/data-updates/${loaderData.slug}`,
-        })
+      ? referencePageHead(
+          match.context.origin,
+          dataUpdatesPreview(loaderData.name),
+          { path: match.search.before ? undefined : `/data-updates/${loaderData.slug}` },
+          `/data-updates/${loaderData.slug}`,
+        )
       : {},
   component: FactionChangesRoute,
 })

@@ -73,18 +73,21 @@ export function pageMeta(origin: string, page: Page) {
 /** A page's preview image, drawn by the preview route at the same address. */
 export const previewImage = (path: string, alt: string) => ({ path: `/api/previews${path}`, alt })
 
-/** A reference page's head, with the card the pages preview route draws for the page at `address`. */
+/**
+ * A reference page's head, with the card the pages preview route draws for it. The card is the one at the
+ * page's own address unless `address` names another, as for a page whose filtered views share one card.
+ */
 export const referencePageHead = (
   origin: string,
   preview: LinkPreview,
-  address: string,
-  page: Omit<Page, 'title' | 'description' | 'image'> = {},
+  page: Omit<Page, 'title' | 'description' | 'image'>,
+  address = page.path,
 ) =>
   pageHead(origin, {
     ...page,
     title: preview.title,
     description: preview.description,
-    image: previewImage(`/pages${address}`, preview.title),
+    ...(address ? { image: previewImage(`/pages${address}`, preview.title) } : {}),
   })
 
 /** The address search engines should file a page under, absolute because some crawlers resolve nothing else. */

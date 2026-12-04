@@ -16,7 +16,7 @@ export const Route = createFileRoute('/rules/$documentId/$sectionId')({
     if (!loaderData) return {}
     const { document, section } = loaderData.section
     const path = `/rules/${document.slug}/${section.slug}`
-    return referencePageHead(match.context.origin, ruleSectionPreview(document.title, section.title), path, {
+    return referencePageHead(match.context.origin, ruleSectionPreview(document.title, section.title), {
       path,
       article: true,
       markdown: `/api/reference/v1/rules/${document.slug}/${section.slug}`,

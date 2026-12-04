@@ -26,7 +26,7 @@ export const Route = createFileRoute('/missions/$packId_/secondaries/$cardId')({
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const path = `/missions/${params.packId}/secondaries/${params.cardId}`
-    return referencePageHead(match.context.origin, secondaryMissionPreview(loaderData.pack, loaderData.card), path, {
+    return referencePageHead(match.context.origin, secondaryMissionPreview(loaderData.pack, loaderData.card), {
       path,
       article: true,
       breadcrumbs: [

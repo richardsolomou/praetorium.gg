@@ -40,8 +40,7 @@ export async function loadFactionPage(queryClient: QueryClient, catalogueId: str
 export function factionPageHead(loaderData: Awaited<ReturnType<typeof loadFactionPage>> | undefined, origin: string) {
   if (!loaderData) return {}
   const { faction, canonical } = loaderData
-  const path = factionReferenceHref(canonical)
-  return referencePageHead(origin, factionPreview(faction.displayName), path, { path })
+  return referencePageHead(origin, factionPreview(faction.displayName), { path: factionReferenceHref(canonical) })
 }
 
 export async function loadFactionDatasheets(queryClient: QueryClient, catalogueId: string, rules?: string) {

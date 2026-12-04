@@ -14,7 +14,7 @@ export const Route = createFileRoute('/rules/$documentId/')({
     if (!loaderData) return {}
     const { document } = loaderData
     const path = `/rules/${document.slug}`
-    return referencePageHead(match.context.origin, ruleDocumentPreview(document.title), path, {
+    return referencePageHead(match.context.origin, ruleDocumentPreview(document.title), {
       path,
       article: true,
       breadcrumbs: [

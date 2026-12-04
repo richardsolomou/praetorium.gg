@@ -22,7 +22,7 @@ export const Route = createFileRoute('/missions/$packId_/matchups/$you/$opponent
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const path = `/missions/${params.packId}/matchups/${params.you}/${params.opponent}`
-    return referencePageHead(match.context.origin, matchupPreview(loaderData), path, {
+    return referencePageHead(match.context.origin, matchupPreview(loaderData), {
       path,
       article: true,
       breadcrumbs: [

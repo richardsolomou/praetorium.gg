@@ -162,11 +162,11 @@ const glow = (colour: string, percent: number, at: string, reach: string) =>
 type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
 
 /** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
-const sideColour = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
+const sideAccent = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
 
 /** The two colours a card's top rule and glows are drawn in: the sides' for a battle, the player's own, else the logo's red and blue. */
 function accents(card: PreviewCard): [string, string] {
-  if (card.kind === 'battle') return [sideColour(card.sides[0], 0), sideColour(card.sides[1], 1)]
+  if (card.kind === 'battle') return [sideAccent(card.sides[0], 0), sideAccent(card.sides[1], 1)]
   if (card.kind === 'player') return [card.colour, card.colour]
   return [COLOR.sides[0], COLOR.sides[1]]
 }
@@ -314,26 +314,28 @@ function Headline({
 function Battle({ card }: { card: BattleCard }) {
   const [left, right] = card.sides
   const scored = card.sides.every((side) => side.score !== null)
+  const pair = card.sides.some((side) => side.armies.length > 1)
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: pair ? 10 : 18 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <Side side={left} index={0} />
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: 360, height: 150 }}>
-          {scored ? (
-            <>
-              <span style={{ ...heading, fontSize: 140, lineHeight: 1, color: sideColour(left, 0) }}>{left?.score ?? 0}</span>
-              <span style={{ fontSize: 70, fontWeight: 700, lineHeight: 1, color: COLOR.faint, padding: '0 14px' }}>–</span>
-              <span style={{ ...heading, fontSize: 140, lineHeight: 1, color: sideColour(right, 1) }}>{right?.score ?? 0}</span>
-            </>
-          ) : (
-            <span style={{ ...heading, fontSize: 90, lineHeight: 1, color: COLOR.faint }}>vs</span>
-          )}
-        </div>
         <Side side={right} index={1} />
       </div>
+      {/* The score has a row of its own, so neither a long name nor a three-digit score can run into the other. */}
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: pair ? 110 : 140 }}>
+        {scored ? (
+          <>
+            <span style={{ ...heading, fontSize: pair ? 110 : 140, lineHeight: 1, color: sideAccent(left, 0) }}>{left?.score ?? 0}</span>
+            <span style={{ fontSize: 70, fontWeight: 700, lineHeight: 1, color: COLOR.faint, padding: '0 24px' }}>–</span>
+            <span style={{ ...heading, fontSize: pair ? 110 : 140, lineHeight: 1, color: sideAccent(right, 1) }}>{right?.score ?? 0}</span>
+          </>
+        ) : (
+          <span style={{ ...heading, fontSize: 80, lineHeight: 1, color: COLOR.faint }}>vs</span>
+        )}
+      </div>
       {card.status || card.footer ? (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          {card.status ? <span style={{ ...clip, maxWidth: 1056, fontSize: 38, fontWeight: 500 }}>{card.status}</span> : null}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          {card.status ? <span style={{ ...clip, maxWidth: 1056, fontSize: 36, fontWeight: 500 }}>{card.status}</span> : null}
           {card.footer ? (
             <span style={{ ...clip, maxWidth: 1056, fontSize: 28, fontWeight: 500, color: COLOR.faint }}>{card.footer}</span>
           ) : null}
@@ -343,7 +345,7 @@ function Battle({ card }: { card: BattleCard }) {
   )
 }
 
-const SIDE_WIDTH = 330
+const SIDE_WIDTH = 500
 
 function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; index: 0 | 1 }) {
   const armies = side?.armies ?? []
@@ -354,22 +356,21 @@ function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; 
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: pair ? 16 : 6,
+        gap: pair ? 6 : 2,
         width: SIDE_WIDTH,
         alignItems: align,
-        borderTop: `4px solid ${sideColour(side, index)}`,
-        paddingTop: 18,
+        borderTop: `4px solid ${sideAccent(side, index)}`,
+        paddingTop: pair ? 10 : 16,
       }}
     >
       {armies.map((army) => (
         <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
-          {/* A pair shares the height one player has, so each of them keeps to a line. */}
           <span
             style={{
-              ...(pair ? clip : { display: 'block', lineClamp: 2, textAlign: index === 0 ? 'left' : 'right' }),
+              ...clip,
               maxWidth: SIDE_WIDTH,
               ...heading,
-              fontSize: pair ? 40 : 54,
+              fontSize: pair ? 36 : 54,
               lineHeight: 1.05,
               color: army.colour ?? COLOR.sides[index],
             }}

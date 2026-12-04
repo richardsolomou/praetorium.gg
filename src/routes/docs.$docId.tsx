@@ -23,7 +23,7 @@ export const Route = createFileRoute('/docs/$docId')({
   head: ({ loaderData, match }) => {
     if (!loaderData) return {}
     const path = `/docs/${loaderData.slug}`
-    return referencePageHead(match.context.origin, docPreview(loaderData), path, {
+    return referencePageHead(match.context.origin, docPreview(loaderData), {
       path,
       article: true,
       breadcrumbs: [

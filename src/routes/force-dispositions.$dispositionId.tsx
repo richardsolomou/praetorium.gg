@@ -15,7 +15,7 @@ export const Route = createFileRoute('/force-dispositions/$dispositionId')({
   },
   head: ({ loaderData, match, params }) =>
     loaderData
-      ? referencePageHead(match.context.origin, dispositionPreview(loaderData.name), `/force-dispositions/${params.dispositionId}`, {
+      ? referencePageHead(match.context.origin, dispositionPreview(loaderData.name), {
           path: `/force-dispositions/${params.dispositionId}`,
           article: true,
         })

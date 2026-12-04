@@ -12,7 +12,7 @@ export const Route = createFileRoute('/missions/$packId')({
   },
   head: ({ loaderData, match, params }) =>
     loaderData
-      ? referencePageHead(match.context.origin, missionPackPreview(loaderData.name), `/missions/${params.packId}`, {
+      ? referencePageHead(match.context.origin, missionPackPreview(loaderData.name), {
           path: `/missions/${params.packId}`,
           article: true,
         })
