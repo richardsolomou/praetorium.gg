@@ -30,7 +30,7 @@ import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicG
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { detachmentReference } from './detachmentReference'
+import { printedDetachmentRules } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
@@ -749,7 +749,8 @@ function rosterCombatRules(
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
+      // The printed cards, as granted auras match them, until the simulator reads VS Data's records itself (#2877).
+      const cards = printedDetachmentRules(loaded, rules, data.catalogueId, routeSlug(option.name))
       const named = vsDetachmentRules(loaded, option.id) ?? []
       const { read, unread } = detachmentRulesRead(cards, named)
       // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it

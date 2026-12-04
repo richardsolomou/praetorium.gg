@@ -88,12 +88,12 @@ export function detachmentRuleSubjects(loaded: LoadedCatalogue, rules: LoadedRul
   return listed.map((rule) => detachmentRuleSubject(optionId, rule))
 }
 
-/** Red-first stub: replaced by the implementation. */
+/** The rules of a list's Detachments as alerts read them, each Detachment's in the one list fielding reads. */
 export const listDetachmentRuleSubjects = (
-  _loaded: LoadedCatalogue,
-  _rules: LoadedRules | null,
-  _list: { catalogueId: string; detachmentIds: readonly string[] },
-): ReminderSubject[] => []
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+): ReminderSubject[] => list.detachmentIds.flatMap((id) => detachmentRuleSubjects(loaded, rules, list.catalogueId, id))
 
 /** The subjects of every Detachment rule a roster fields. */
 const fieldedRuleSubjects = (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster) =>

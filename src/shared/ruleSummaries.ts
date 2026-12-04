@@ -79,9 +79,16 @@ export function abilityKeysNamed(name: string): string[] {
   return [...new Set([slug, plain, ...unqualified])].flatMap((key) => [`weapon-ability:${key}`, `core-ability:${key}`, `core-rule:${key}`])
 }
 
-/** Red-first stub: replaced by the implementation. */
+/**
+ * A rule's summary by its VS Data id first, then as its words and owner find it, as both an alert's dialog and the watch
+ * read one: a rule only VS Data lists prints no words, and no words are none. Undefined while asked for, null where none.
+ */
 export const idFirstSummary = (
-  _rule: { text: string; vsDataId?: string },
-  _byId: (id: string) => RuleSummary | null | undefined,
+  rule: { text: string; vsDataId?: string },
+  byId: (id: string) => RuleSummary | null | undefined,
   owned: () => RuleSummary | null | undefined,
-): RuleSummary | null | undefined => owned()
+): RuleSummary | null | undefined => {
+  const found = rule.vsDataId ? byId(rule.vsDataId) : null
+  if (found !== null) return found
+  return rule.text.trim() ? owned() : null
+}

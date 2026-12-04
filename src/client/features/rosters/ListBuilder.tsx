@@ -236,7 +236,7 @@ export function ListBuilder({
   })
   const { isLoading: factionLoading } = factionRead
   const faction = factionRead.data ?? (initialFaction?.id === catalogueId ? initialFaction : null)
-  const detachmentRules = useDetachmentRules(catalogueId, faction?.detachments, detachmentIds)
+  const detachmentRules = useDetachmentRules(catalogueId, detachmentIds)
   const ruleOwners = detachmentRuleOwners(catalogueId, faction)
   const currentRules = currentRulesFor(catalogueId, factionIndex?.factions ?? [])
   // View mode simplifies the owner's roster cards and loadouts without taking away

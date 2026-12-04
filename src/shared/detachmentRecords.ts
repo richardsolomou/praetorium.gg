@@ -118,8 +118,11 @@ export function vsRuleOfCard(
   card: { name: string; vsDataId?: string },
 ): VsRuleRef | undefined {
   if (card.vsDataId) return record.rules.find((rule) => rule.id === card.vsDataId)
+  // A rule of the card's name first; a former id the identity aliases only where none has that name.
+  const named = record.rules.find((rule) => routeSlug(rule.name) === routeSlug(card.name))
+  if (named) return named
   const former = loaded.vsRoster?.abilities?.former?.[`${record.vsDataId}.${routeSlug(card.name)}`]
-  return record.rules.find((rule) => rule.id === former || routeSlug(rule.name) === routeSlug(card.name))
+  return former ? record.rules.find((rule) => rule.id === former) : undefined
 }
 
 const withoutType = ({ type: _type, ...stratagem }: Stratagem & { type: string | null }): Stratagem => stratagem
@@ -134,12 +137,12 @@ export function vsRuleList<Card extends { name: string; description: string | nu
   record: Pick<VsDetachmentRecord, 'vsDataId' | 'rules'>,
   cards: readonly Card[],
 ): (Card | { name: string; description: null; vsDataId: string })[] {
-  const cardOf = new Map(
-    cards.flatMap((card) => {
-      const rule = vsRuleOfCard(loaded, record, card)
-      return rule ? [[rule.id, card] as const] : []
-    }),
-  )
+  // Each card is one rule and each rule one card: a card naming its VS Data id claims first, then the rest in order.
+  const cardOf = new Map<string, Card>()
+  for (const card of [...cards.filter((printed) => printed.vsDataId), ...cards.filter((printed) => !printed.vsDataId)]) {
+    const rule = vsRuleOfCard(loaded, record, card)
+    if (rule && !cardOf.has(rule.id)) cardOf.set(rule.id, card)
+  }
   const listed = new Set(cardOf.values())
   return [
     ...record.rules.map((rule) => {

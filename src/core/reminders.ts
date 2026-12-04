@@ -151,11 +151,15 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
  */
 export function oneAlertPerSubject<Setting extends { key: string }>(settings: readonly Setting[], subjects: readonly ReminderSubject[]) {
   const held = new Set(settings.map((setting) => setting.key))
+  // A key two subjects share, as one name two rules print, is no single rule's, so it is never dropped for either.
+  const owners = new Map<string, number>()
+  for (const subject of subjects) for (const key of reminderKeysOf(subject)) owners.set(key, (owners.get(key) ?? 0) + 1)
   const dropped = new Set(
     subjects.flatMap((subject) =>
       reminderKeysOf(subject)
         .filter((key) => held.has(key))
-        .slice(1),
+        .slice(1)
+        .filter((key) => owners.get(key) === 1),
     ),
   )
   return settings.filter((setting) => !dropped.has(setting.key))

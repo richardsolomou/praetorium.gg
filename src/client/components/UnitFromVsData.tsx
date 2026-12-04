@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useMemo } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
+import { idFirstSummary } from '../../shared/ruleSummaries'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
@@ -89,7 +90,16 @@ const bookOf = (units: VsDataUnits, catalogueId: string) => {
  * A rule as `RuleText` reads it: its words, the `DatasheetUnit` owner around it, and its name and BSData id. `anyOwner`
  * falls back to the record its words name where the owner reaches none, as a Detachment rule's under a unit.
  */
-export type SourcedRule = { text: string; owner: string | null; name?: string; abilityId?: string; anyOwner?: boolean }
+export type SourcedRule = {
+  text: string
+  owner: string | null
+  name?: string
+  abilityId?: string
+  anyOwner?: boolean
+  /** The VS Data record it is, whose summary reads first (`idFirstSummary`), in the rules version of `catalogueId`. */
+  vsDataId?: string
+  catalogueId?: string
+}
 
 /**
  * The summary of each rule as `RuleText` shows it: its owner's record by `datasheetAbilitySummary` (reading the owner's
@@ -114,11 +124,18 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
   })
   const unowned = rules.flatMap((rule, at) => (rule.name && owns[at] === null ? [{ name: rule.name }] : []))
   const core = useAbilitySummaries(unowned)
-  return rules.map((rule, at) => {
-    const own = owns[at]
-    if (own === undefined || worded.pending) return undefined
-    return own ?? (rule.name ? core({ name: rule.name }) : null)
-  })
+  // One list's rules read in one rules version, so the first VS Data id's book stands for all of them.
+  const byId = useVsDataSummaries(
+    rules.find((rule) => rule.vsDataId && rule.catalogueId)?.catalogueId ?? '',
+    rules.map((rule) => rule.vsDataId),
+  )
+  return rules.map((rule, at) =>
+    idFirstSummary(rule, byId, () => {
+      const own = owns[at]
+      if (own === undefined || worded.pending) return undefined
+      return own ?? (rule.name ? core({ name: rule.name }) : null)
+    }),
+  )
 }
 
 /**
