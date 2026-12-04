@@ -61,7 +61,10 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
   const submit = useAuthAction()
-  const callbackError = socialAuthErrorMessage(error, Boolean(options?.passwordReset))
+  // Its own action, so a provider start that stalls leaves the email form and password reset usable.
+  const providerStart = useAuthAction()
+  // The sign-up form has no Forgot password?, so the message only points there from the sign-in form.
+  const callbackError = socialAuthErrorMessage(error, Boolean(options?.passwordReset) && !joining)
   // The callback does not say which provider failed, so it counts as social.
   useEffect(() => {
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
@@ -82,6 +85,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
       redirected: Boolean(next),
       ...(savingRoster ? { purpose: 'guest_roster' } : {}),
     })
+    providerStart.clearError()
     const result = await submit.run(() =>
       joining
         ? authClient.signUp.email({
@@ -204,7 +208,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       ? 'Create account'
                       : 'Sign in'}
                 </Button>
-                {submit.error ? <Problem>{submit.error}</Problem> : null}
+                {submit.error || providerStart.error ? <Problem>{submit.error ?? providerStart.error}</Problem> : null}
                 {!joining && options?.passwordReset ? (
                   <Button
                     variant="link"
@@ -213,6 +217,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                     onClick={async () => {
                       setResetSent(false)
                       submit.clearError()
+                      providerStart.clearError()
                       if (!email) {
                         setResetNeedsEmail(true)
                         document.getElementById('email')?.focus()
@@ -242,6 +247,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                   setJoining((current) => !current)
                   setResetSent(false)
                   submit.clearError()
+                  providerStart.clearError()
                 }}
               >
                 {joining ? 'I already have an account' : 'I need an account'}
@@ -254,7 +260,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       key={provider}
                       variant="outline"
                       className="h-11 w-full text-base"
-                      disabled={submit.busy}
+                      disabled={providerStart.busy}
                       onClick={async () => {
                         keepRoster()
                         posthog.capture('account_authentication_started', {
@@ -276,8 +282,9 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
-                        // Through `submit` so a request that never reaches the server shows a message instead of nothing.
-                        const result = await submit.run(() =>
+                        // Through an auth action so a request that never reaches the server shows a message instead of nothing.
+                        submit.clearError()
+                        const result = await providerStart.run(() =>
                           authClient.signIn.social({
                             provider,
                             callbackURL: next ?? '/',
