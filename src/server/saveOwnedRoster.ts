@@ -6,6 +6,7 @@ import { calculateRosterTotals } from '../shared/pricing'
 import type { saveRosterSchema } from '../contracts/schemas'
 import { convertedSetup } from '../core/rosterSetup'
 import { withHeldVs } from '../core/savedPicks'
+import { sentRosterIds } from '../core/retiredCatalogueIds'
 
 export async function saveOwnedRoster(
   userId: string,
@@ -65,7 +66,9 @@ export async function copySavedRoster(userId: string, id: string, variant: boole
     source: roster.source,
     printedDefaults: true,
   }
-  const saved = setup ? { ...data, ...convertedSetup(setup) } : data
+  // Every other save reads its IDs through the save schema (`sentRosterIds`); a copy is built here, so it reads them alike
+  // before it is stored, and holds no ID the maps would still move.
+  const saved = sentRosterIds(setup ? { ...data, ...convertedSetup(setup) } : data)
   return { ...(await saveOwnedRoster(userId, saved, variant ? roster.id : null, variant ? null : roster.id)), data: saved }
 }
 
