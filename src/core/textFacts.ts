@@ -1,6 +1,7 @@
 import type { AttachmentClaim } from './attach'
 import type { StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { UnitGeneration } from './rosterGrades'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -132,6 +133,8 @@ export type TextFacts = {
   offeredOptions?: string[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
+  /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
+  recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
 }
