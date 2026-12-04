@@ -99,7 +99,7 @@ function pointsChanged(directory: string, span: { from: number; to?: number }) {
   const history = loadCatalogueHistory(directory)
   if (!history) return null
   const defaults = (readCatalogueComposition(directory)?.editions ?? []).filter((entry) => entry.edition.default)
-  const current = currentCatalogueIn(defaults.map((entry) => ({ ...entry.edition, base: Boolean(entry.base) })))
+  const current = currentCatalogueIn(defaults.map((entry) => entry.edition))
   return factionPointsChanges(history, { ...span, current })
 }
 

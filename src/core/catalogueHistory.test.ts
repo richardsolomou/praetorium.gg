@@ -207,24 +207,18 @@ describe('the factions whose points changed', () => {
     expect(factionPointsChanges(history, { from: 0, current: plainBooks }).factions).toEqual([])
   })
 
-  it("names the default rules version's books once, by the faction's own name", () => {
-    const current = currentCatalogueIn([{ id: 'mfm-1-6', catalogueIds: ['marines'], base: true }])
-    const history = [update(20, [repriced('marines', 'Space Marines'), repriced('mfm-1-6~marines', 'Space Marines · MFM 1.6')])]
-
-    expect(factionPointsChanges(history, { from: 0, current }).factions).toEqual([{ faction: 'Space Marines', recordedAt: 20 }])
-  })
-
-  it('leaves out a plain book a default rules version with its own data replaces, whichever faction it serves', () => {
-    const current = currentCatalogueIn([
-      { id: 'mfm-1-6', catalogueIds: ['marines'], base: true },
-      { id: 'codex', catalogueIds: ['custodes'], base: false },
-    ])
+  it("names a default rules version's books once, by the faction's own name, whichever faction it serves", () => {
+    const current = currentCatalogueIn([{ id: 'mfm-1-6' }, { id: 'codex' }])
     const history = [
-      update(20, [repriced('custodes', 'Adeptus Custodes')]),
+      update(20, [repriced('marines', 'Space Marines'), repriced('mfm-1-6~marines', 'Space Marines · MFM 1.6')]),
       update(30, [repriced('codex~custodes', 'Adeptus Custodes · Codex')]),
+      update(40, [repriced('legacy~orks', 'Orks · Legacy · Archived')]),
     ]
 
-    expect(factionPointsChanges(history, { from: 0, current }).factions).toEqual([{ faction: 'Adeptus Custodes', recordedAt: 30 }])
+    expect(factionPointsChanges(history, { from: 0, current }).factions).toEqual([
+      { faction: 'Adeptus Custodes', recordedAt: 30 },
+      { faction: 'Space Marines', recordedAt: 20 },
+    ])
   })
 
   it('names an update that left changes out, which could hide a repricing', () => {
