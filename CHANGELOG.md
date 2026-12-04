@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.295.6 (2026-12-04)
+
+### Patch Changes
+
+- 7f7432d: [rosters] A unit's datasheet in the builder and the print pack, and the picker's search, no longer show a keyword its army grants only with a Detachment or Warlord the list doesn't have.
+
 ## 0.295.5 (2026-12-04)
 
 ### Patch Changes
