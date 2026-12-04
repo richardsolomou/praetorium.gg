@@ -29,7 +29,7 @@ export function androidAssetLinks(fingerprints: string | undefined) {
     {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: normalized },
-      // Android 15 and later apply these over the manifest's whole-host filter; earlier versions ignore them.
+      // Android 15 and later with Google Play services apply these over the manifest's whole-host filter; other devices ignore them.
       relation_extensions: {
         'delegate_permission/common.handle_all_urls': { dynamic_app_link_components: APP_LINK_COMPONENTS },
       },
