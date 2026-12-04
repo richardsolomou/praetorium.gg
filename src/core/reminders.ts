@@ -143,6 +143,12 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
 }
 
 /** Every key an alert for this ability may be saved under: its own, then each it had before, as a name's slug. */
+/** Red-first stub: replaced by the implementation. */
+export const oneAlertPerSubject = <Setting extends { key: string }>(
+  settings: readonly Setting[],
+  _subjects: readonly ReminderSubject[],
+) => [...settings]
+
 export const reminderKeysOf = (subject: ReminderSubject): string[] => [
   reminderKey(subject),
   ...(subject.formerIds ?? []).map((id) => `${subject.kind}:${id}`),

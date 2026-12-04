@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  oneAlertPerSubject,
   ABILITY_REMINDERS_MAX,
   abilityReminderFits,
   abilityRemindersFromRosters,
@@ -191,6 +192,24 @@ it('keys a detachment rule VS Data publishes by its VS Data id, and still finds 
     key: 'detachment:c4ee-83c7/faction.detachment.cold-fervour',
     saved,
   })
+})
+
+// A current client saves a Detachment rule's alert under its VS Data id, an older one under its name: an account holding
+// both fields one alert for the rule, the VS Data one, and keeps both saved.
+it('fields one alert for a rule saved under both its VS Data id and its name, preferring the VS Data one', () => {
+  const subject = detachmentRuleSubject('c4ee-83c7', {
+    name: 'Cold Fervour',
+    description: null,
+    vsDataId: 'faction.detachment.cold-fervour',
+  })
+  const saved = (key: string) => ({ key, ability: 'Cold Fervour', description: '', timings: [] })
+  const other = saved('detachment:c4ee-83c7/other-rule')
+  expect(
+    oneAlertPerSubject(
+      [saved('detachment:c4ee-83c7/cold-fervour'), saved('detachment:c4ee-83c7/faction.detachment.cold-fervour'), other],
+      [subject],
+    ).map(({ key }) => key),
+  ).toEqual(['detachment:c4ee-83c7/faction.detachment.cold-fervour', other.key])
 })
 
 describe('fieldedReminders', () => {

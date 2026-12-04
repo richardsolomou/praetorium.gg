@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { expect, it } from 'vitest'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { vsDetachmentRecord } from '../src/shared/detachmentRecords'
+import { detachmentReference } from '../src/shared/detachmentReference'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -31,6 +32,19 @@ it.skipIf(!fs.existsSync(directory))(
       limited: true,
       titan: [],
     })
+  },
+  180_000,
+)
+
+// The builder, fielding and the print pack read one rule list, the record's: a rule VS Data lists that the cards don't print,
+// as Shadow Legion's Disciples of Be'lakor, is in it under its VS Data id, so a player can set its alert.
+it.skipIf(!fs.existsSync(directory))(
+  "lists the Detachment rules VS Data's record names, keyed by VS Data id, where the cards print none",
+  () => {
+    const { catalogue, rules } = sharedSnapshot(directory)
+    const [catalogueId] = [...catalogue.index.catalogues].find(([, book]) => book.name === 'Chaos - Chaos Daemons')!
+    const listed = detachmentReference(catalogue, rules, catalogueId, 'shadow-legion')!.rules
+    expect(listed.map((rule) => 'vsDataId' in rule && rule.vsDataId)).toContain('chaos-daemons.shadow-legion.disciples-of-belakor')
   },
   180_000,
 )
