@@ -137,10 +137,20 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   // Without the rules source a list cannot be judged the way a battle judges it. Catalogues are priced one at a time
   // under one deadline checked before each list: a faction's first list on a freshly loaded rules version takes tens
   // of milliseconds, so first lists of many catalogues between two yields would hold the event loop for their sum.
+  // Each is priced as its rules arrive, so a rules version still loading never holds back catalogues already loaded.
+  const arriving = new Map(
+    [...missing].map(([catalogueId, positions]) => [
+      catalogueId,
+      app()
+        .rulesFor(catalogueId)
+        .then((rules) => ({ catalogueId, positions, rules })),
+    ]),
+  )
   let deadline = performance.now() + 8
-  for (const [catalogueId, positions] of missing) {
+  while (arriving.size) {
+    const { catalogueId, positions, rules } = await Promise.race(arriving.values())
+    arriving.delete(catalogueId)
     const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
-    const rules = await app().rulesFor(catalogueId)
     const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
     for (const [position, index] of positions.entries()) {
       const roster = rosters[index]!
