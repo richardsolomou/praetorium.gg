@@ -675,6 +675,12 @@ describe('a datasheet', () => {
       expect(read(aquilons(drone), flamer, [tempestor])).toEqual([['Drone burst cannon', 1]])
     })
 
+    it("keeps the tree's weapons where the datasheet holds a drone without the weapon VS Data files under it", () => {
+      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Recon Drone', count: 1 }] }
+      const drone = { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' } as const
+      expect(read(aquilons([drone]), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
+    })
+
     it('arms a pick read in an earlier rules version with the weapon its Enhancement gives there', () => {
       const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Volley gun', count: 1 }] }
       const tree = [
@@ -688,12 +694,13 @@ describe('a datasheet', () => {
         },
       ]
       // Only the earlier release files the Enhancement under the catalogue's relic.
-      const earlier = (shelf: LoadedCatalogue) =>
-        ({
-          ...shelf,
-          vsRoster: { enhancements: {} },
-          vsRosterIn: (version: string) => (version === 'earlier' ? { enhancements: { 'host/relic-entry': 'vs-relic' } } : undefined),
-        }) as unknown as LoadedCatalogue
+      const earlier = (shelf: LoadedCatalogue): LoadedCatalogue => ({
+        ...shelf,
+        vsRosterIn: (version) =>
+          version === 'earlier'
+            ? ({ enhancements: { 'host/relic-entry': 'vs-relic' } } as unknown as NonNullable<LoadedCatalogue['vsRoster']>)
+            : null,
+      })
       expect(
         read(aquilons([weapon('relic', 'Relic blade', '6', 'Melee Weapons')]), tree, [tempestor], {
           pick: { enhancement: 'vs-relic', rulesVersion: 'earlier' },
