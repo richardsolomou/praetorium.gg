@@ -112,14 +112,18 @@ const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'leagues', 'tourn
 const delimiter = (depth: number, plain: string, codes: string) => (depth ? `(?:${plain}|%(?:25){0,${depth - 1}}(?:${codes}))` : plain)
 
 /**
- * A value at `depth`, which ends at its own address's delimiters or an enclosing one's, so an escaped `&` inside a
- * value is masked with it. It also ends at a quote or backslash, so a value inside serialized JSON keeps the JSON valid.
+ * A parameter's value at `depth`, which ends at its own address's delimiters or an enclosing one's, so an escaped `&`
+ * inside a value is masked with it. It also ends at a quote or backslash, so a value inside serialized JSON keeps the
+ * JSON valid.
  */
-const valueAt = (depth: number, plain: string, codes: string) =>
+const paramValue = (depth: number, plain: string, codes: string) =>
   depth ? `(?:[^%${plain}\\s"'\\\\]|%(?!(?:25){0,${depth - 1}}(?:${codes}))[0-9A-F]{2})+` : `[^${plain}\\s"'\\\\]+`
 
-/** The public sample tournament's address, which names no invite. */
-const PUBLIC_SEGMENT = `(?!sample(?:$|[/?#&%"'\\s]))`
+/**
+ * An invite segment: base64url, or percent escapes of it, so it ends at any delimiter, plain or escaped up to twice. An
+ * address may carry its own query escaped, as `next=/battles/join/…%3Fside%3D1` does, and that query stays readable.
+ */
+const SEGMENT = `(?:[^%/?#&\\s"'\\\\]|%(?!(?:25){0,2}(?:2F|3F|23|26))[0-9A-F]{2})+`
 
 const PRIVATE_URL_PART = new RegExp(
   [0, 1, 2]
@@ -127,8 +131,9 @@ const PRIVATE_URL_PART = new RegExp(
       const slash = delimiter(depth, '/', '2F')
       const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
       return [
-        `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${valueAt(depth, '&#', '26|23')}`,
-        `(${slash}(?:${paths})${slash})${PUBLIC_SEGMENT}${valueAt(depth, '/?#&', '2F|3F|23|26')}`,
+        `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
+        // The public sample tournament's address names no invite.
+        `(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})sample(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
     .join('|'),

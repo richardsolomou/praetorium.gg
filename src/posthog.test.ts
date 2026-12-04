@@ -241,12 +241,17 @@ it.each([
   ['https://praetorium.gg/invite/%73ynthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
   ['https://praetorium.gg/sign-in?next=/invite%2Fsynthetic-invite', 'https://praetorium.gg/sign-in?next=/invite%2F<MASKED>'],
   [
+    'https://praetorium.gg/sign-in?next=/battles/join/synthetic-invite%3Fside%3D1',
+    'https://praetorium.gg/sign-in?next=/battles/join/<MASKED>%3Fside%3D1',
+  ],
+  ['https://praetorium.gg/invite/sample', 'https://praetorium.gg/invite/<MASKED>'],
+  [
     'https://praetorium.gg/rosters/list?sealedEvent=synthetic-group&event=synthetic-event',
     'https://praetorium.gg/rosters/list?sealedEvent=<MASKED>&event=<MASKED>',
   ],
   [
-    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252Fsynthetic-invite%2526join%253Dtrue',
-    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252F<MASKED>%2526join%253Dtrue',
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252Fsynthetic-invite%26join%3Dtrue',
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252F<MASKED>%26join%3Dtrue',
   ],
 ])('masks the invite in %s', (address, masked) => {
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
@@ -269,7 +274,14 @@ it('masks a friend invite in the page addresses and navigation records of a repl
 
 it('masks the arguments a server function read sends in its query, in the network records of a replay', () => {
   const read = (payload: string) => `https://praetorium.gg/_serverFn/friendInvite?payload=${payload}`
-  const args = encodeURIComponent(JSON.stringify({ data: { token: 'synthetic-invite' } }))
+  // The arguments as Seroval serializes them, as TanStack Start sends them.
+  const args = encodeURIComponent(
+    JSON.stringify({
+      t: { t: 10, i: 0, p: { k: ['data'], v: [{ t: 10, i: 1, p: { k: ['token'], v: [{ t: 1, s: 'synthetic-invite' }] } }] } },
+      f: 63,
+      m: [],
+    }),
+  )
   const network = { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read(args) }] } }, timestamp: 1 }
   const snapshot = { ...event({ $snapshot_data: [network] }), event: '$snapshot' }
   expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
