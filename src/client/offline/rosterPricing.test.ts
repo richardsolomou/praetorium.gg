@@ -238,14 +238,19 @@ it('keeps cached server library points offline before the roster document has fi
 })
 
 it.each([
-  ['no downloaded rules', undefined, 'cat'],
-  ['rules only for another rules version', 'downloaded', 'archived~cat'],
-])('keeps a shown army picker row offline when the device has %s to reprice its queued edit', async (_case, rules, catalogueId) => {
-  vi.stubGlobal('navigator', { onLine: false })
+  ['offline without downloaded rules', false, false, 'cat'],
+  ['offline with rules only for another rules version', false, true, 'archived~cat'],
+  ['online with the server unreachable and no downloaded rules', true, false, 'cat'],
+])('keeps a shown army picker row %s while its edit is queued, and leaves it stale', async (_case, onLine, rules, catalogueId) => {
+  vi.stubGlobal('navigator', { onLine })
   if (!rules) mocks.reference.mockReturnValue(undefined)
-  client.setQueryData(savedRosterPageKey('army'), { ...row, problem: 'over-limit' })
+  mocks.page.mockRejectedValue(new TypeError('Failed to fetch'))
+  const shown = { ...row, problem: 'over-limit' }
+  client.setQueryData(savedRosterPageKey('army'), shown)
   pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
-  expect(await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })).toEqual({ ...row, problem: 'over-limit' })
+  const picked = await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect({ picked, stale: client.getQueryState(savedRosterPageKey('army'))?.isInvalidated }).toEqual({ picked: shown, stale: true })
 })
 
 it('keeps cached Home prices offline before roster documents have finished downloading', async () => {

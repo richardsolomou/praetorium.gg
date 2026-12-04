@@ -166,10 +166,9 @@ it('gives the army picker the new points of a roster edited on the device before
   // The server has not acknowledged the save yet, so only the device's own projection can refresh the picker's row.
   mocks.syncRoster.mockReturnValue(new Promise(() => {}))
   await saveRoster({ data: { ...original, picks: Array.from({ length: 12 }, () => ({ entryId: 'unit' })) } })
-  await vi.waitFor(async () => {
-    const picked = await client.query(savedRosterPageQuery('army'))
-    expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
-  })
+  // The awaited save has already projected, so the picker's next read is the refreshed row.
+  const picked = await client.query(savedRosterPageQuery('army'))
+  expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
 })
 it('removes an unchanged roster when a fresh download confirms deletion', async () => {
   mocks.access.mockResolvedValue(null)

@@ -490,14 +490,20 @@ export const savedRosterPageQuery = (id: string) =>
   queryOptions({
     queryKey: savedRosterPageKey(id),
     queryFn: async ({ client, queryKey }) => {
-      // Offline, a row already shown keeps its last points when the device cannot reprice the list, so a queued edit
-      // refreshing it never turns the library or army picker into an error or a blank total.
       const shown = client.getQueryData<SavedRosterRow | null>(queryKey)
-      const row = await savedRosterRow(id).catch((error: unknown) => {
-        if (isOffline() && shown) return shown
+      // A queued device edit refreshes this row before the server has the edit. When the device cannot price it then,
+      // the row keeps what it showed rather than turning the library or army picker into an error or a blank total,
+      // and stays stale so the next read, such as on reconnecting, replaces it.
+      const keepShown = async () => {
+        if (!shown || !(await hasLocalChanges(`roster:${id}`))) return false
+        setTimeout(() => void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' }))
+        return true
+      }
+      const row = await savedRosterRow(id).catch(async (error: unknown) => {
+        if (await keepShown()) return shown
         throw error
       })
-      return isOffline() && shown && row?.points === null ? shown : row
+      return row?.points === null && (await keepShown()) ? shown : row
     },
     staleTime: SSR_STALE_TIME,
   })
