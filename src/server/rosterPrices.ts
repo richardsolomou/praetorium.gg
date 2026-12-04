@@ -146,6 +146,8 @@ export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<ty
         const assessment = {
           verdict: rosterVerdict(roster, priced),
           points: priced?.points ?? null,
+          /** Whether every saved unit was built, so `points` is the list's whole cost rather than what today's data could price. */
+          whole: priced !== null && roster.picks.every((_, at) => builtAt.has(at)),
           fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
         }
         values[index] = assessment

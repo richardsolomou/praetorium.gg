@@ -21,7 +21,7 @@ const NARROWED_DISCOVERY_READS = 4
 
 /** One page of the rosters an audience holds, each priced and checked against the current data. */
 export async function discoverRosterPage(
-  { audience, sort, before, includeEngagement, ...filter }: z.output<typeof rosterDiscoverySchema>,
+  { audience, sort, before, includeEngagement, discover, ...filter }: z.output<typeof rosterDiscoverySchema>,
   viewerId: string | null,
 ) {
   const instance = app()
@@ -31,8 +31,8 @@ export async function discoverRosterPage(
   const namedOwnerIds = filter.q ? await instance.service.rosterService.ownerIdsNamed(filter.q, viewerId) : []
   const indexed = byId(factions)
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
-  // Discover shows only lists that spend their points; a friend's list shows however far along it is.
-  const pointsKept = audience === 'public'
+  // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
+  const pointsKept = audience === 'public' && discover === true
   const narrowed = assessed || pointsKept || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
@@ -63,9 +63,9 @@ export async function discoverRosterPage(
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
-      const { points, verdict, fielded } = assessments[index]!
+      const { points, whole, verdict, fielded } = assessments[index]!
       if (
-        (!pointsKept || spendsItsPoints(points, summary)) &&
+        (!pointsKept || spendsItsPoints(whole ? points : null, summary)) &&
         matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
         fieldsLoadout(filter, priceable.catalogueId, fielded)
       )

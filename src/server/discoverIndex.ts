@@ -3,7 +3,7 @@ import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../
 import { readLoadout } from '../core/fieldedUnits'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import type { RosterPick } from '../core/roster'
-import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor } from '../core/rosterDiscovery'
+import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
@@ -50,7 +50,9 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
     })
     const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
     for (const [index, { summary, owner }] of rosters.entries()) {
-      const { points, verdict, fielded: built } = assessments[index]!
+      const { points, whole, verdict, fielded: built } = assessments[index]!
+      // Counted as Discover shows them: only lists that spend their points.
+      if (!spendsItsPoints(whole ? points : null, summary)) continue
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
