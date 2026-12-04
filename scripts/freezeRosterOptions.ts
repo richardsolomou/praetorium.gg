@@ -189,10 +189,9 @@ function vsBase(release: Release, unit: VsUnit, total: number) {
 const MOST = 4
 
 /** How many keys a bundle may take at most, counting each one more of a group's option, and how many units it reads. */
-const BUNDLE_DEPTH = Number(process.env.BUNDLE_DEPTH ?? 8)
-const BUNDLE_STATES = Number(process.env.BUNDLE_STATES ?? 1200)
+const BUNDLE_DEPTH = 8
+const BUNDLE_STATES = 1200
 /** Each datasheet's bundles by entry, unit and the keys it maps, which every book holding it reads alike. */
-const bundleTimes = new Map<string, number>()
 const bundlesSearched = new Map<string, Record<string, Record<string, Bundle>>>()
 
 /** Whether one key stands for a VS Data choice alone, as the shell reads a key: its one gain, taken once. */
@@ -394,7 +393,6 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
   const { index } = loaded
   // A datasheet `units.json` reads as another unit in a book is read under that book's key too.
   for (const [mapKey, unitId] of Object.entries(unitsMap)) {
-    if (process.env.BUNDLE_ONLY && !process.env.BUNDLE_ONLY.split(',').includes(unitId)) continue
     const entryId = datasheetOf(mapKey)
     const unit = release.units.get(unitId)
     const base = !mapKey.includes('~') && unit && index.definitions.has(entryId) ? buildUnit(entryId, index) : null
@@ -506,10 +504,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           }
         : {}),
     })
-    const bundlesFor = (
-      from: CatalogueUnit,
-      mapped: (choice: string) => boolean,
-    ): Record<string, Record<string, Bundle>> => {
+    const bundlesFor = (from: CatalogueUnit, mapped: (choice: string) => boolean): Record<string, Record<string, Bundle>> => {
       const wanted = new Map<string, { option: string; choice: string }[]>()
       for (const option of unit.options)
         for (const choice of option.choices) {
@@ -528,7 +523,9 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       const found: Record<string, Record<string, Bundle>> = {}
       if (!wanted.size) return found
       const first = bagOf(from)
-      const gained = new Set([...wanted.keys()].flatMap((key) => Object.entries(JSON.parse(key) as Counts).flatMap(([item, n]) => (n > 0 ? [item] : []))))
+      const gained = new Set(
+        [...wanted.keys()].flatMap((key) => Object.entries(JSON.parse(key) as Counts).flatMap(([item, n]) => (n > 0 ? [item] : []))),
+      )
       // What each key changes on the first fielding: a key gaining anything no target gains is never taken deeper, as it
       // could only be undone. One beneath another key, unknown here, is always tried.
       const marginal = new Map<string, Bag>()
@@ -550,7 +547,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             // The shell arms the tree with the bundle as written, so it must build the same wargear that way.
             const rebuilt = build({ choices: bundle.choices ?? {}, spreads: bundle.spreads ?? {} })
             if (rebuilt && JSON.stringify(sorted(Object.fromEntries(difference(bagOf(rebuilt), first)))) === key)
-              for (const { option, choice } of hits) ((found[option] ??= {})[choice] = bundle)
+              for (const { option, choice } of hits) (found[option] ??= {})[choice] = bundle
             else if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\tbundle not spread-built\t${JSON.stringify(hits)}`)
           }
         }
@@ -866,9 +863,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     // only, as the shell arms the tree the readers take with it (`bundles` in `legacyOptionsSchema`).
     // Each book holding the datasheet reads it alike, so it is searched once.
     const searched = `${entryId}\t${unitId}\t${JSON.stringify(sorted(result.choices))}`
-    const bundleStart = performance.now()
     const bundles = bundlesSearched.get(searched) ?? bundlesFor(base, (choice) => standsAlone(result.choices, choice))
-    if (process.env.BUNDLE_TIMES) bundleTimes.set(unitId, (bundleTimes.get(unitId) ?? 0) + performance.now() - bundleStart)
     bundlesSearched.set(searched, bundles)
     if (Object.keys(bundles).length) result.bundles = bundles
     out[mapKey] = result
@@ -877,10 +872,6 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
 
 console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegiances + tally.unmatched })
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
-if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
-if (process.env.BUNDLE_TIMES) fs.writeFileSync(process.env.BUNDLE_TIMES, [...bundleTimes].toSorted((a, b) => b[1] - a[1]).map(([unit, ms]) => `${Math.round(ms)}\t${unit}`).join('\n'))
-if (process.env.BUNDLES_OUT)
-  fs.writeFileSync(process.env.BUNDLES_OUT, JSON.stringify(Object.fromEntries(Object.entries(out).flatMap(([key, found]) => (found.bundles ? [[key, { unit: found.unit, bundles: found.bundles }]] : [])))))
 // Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
 // change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
 // picks don't translate.

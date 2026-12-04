@@ -1,12 +1,19 @@
 import fs from 'node:fs'
 import { z } from 'zod'
 
-type Entry = { unit: string; base?: unknown; floor?: unknown; choices: Record<string, unknown>; unmatched: string[] }
+type Entry = {
+  unit: string
+  base?: unknown
+  floor?: unknown
+  choices: Record<string, unknown>
+  bundles?: Record<string, Record<string, unknown>>
+  unmatched: string[]
+}
 
 /**
  * `catalogue/legacy-ids/options-allowlist.json`: each fill a review read, as a choice key, `base` for an entry's opened
- * base, or `entry` for a new or moved entry (its unit, base and floor), with the value the review saw: `null` for a base
- * that needs no selections.
+ * base, `entry` for a new or moved entry (its unit, base and floor), or `bundle:<VS option>|<VS choice>` for the catalogue
+ * choices that build a VS Data choice together, with the value the review saw: `null` for a base that needs no selections.
  */
 export const allowlistSchema = z
   .object({
@@ -25,6 +32,11 @@ export const allowlistSchema = z
 type Fill = z.infer<typeof allowlistSchema>['fills'][number]
 
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+/** An entry's bundles by their allowlist key, `bundle:<VS option>|<VS choice>`. */
+const bundlesOf = (entry: Pick<Entry, 'bundles'> | undefined): [string, unknown][] =>
+  Object.entries(entry?.bundles ?? {}).flatMap(([option, byChoice]) =>
+    Object.entries(byChoice).map(([choice, bundle]) => [`bundle:${option}|${choice}`, bundle] as [string, unknown]),
+  )
 /** An object with its keys sorted at every depth, so equal maps serialise alike. */
 export const sorted = (value: unknown): unknown =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -57,7 +69,12 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
   const errors: string[] = []
   const conflicts: string[] = []
   for (const [entryId, held] of Object.entries(frozen))
-    units[entryId] = { ...held, choices: { ...held.choices }, unmatched: [...held.unmatched] }
+    units[entryId] = {
+      ...held,
+      choices: { ...held.choices },
+      ...(held.bundles ? { bundles: structuredClone(held.bundles) } : {}),
+      unmatched: [...held.unmatched],
+    }
   const listed = new Map<string, unknown>()
   for (const { entry, key, value } of fills) {
     if (listed.has(`${entry}\t${key}`)) errors.push(`${entry} ${key}: listed twice`)
@@ -107,9 +124,19 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
             pending.push(`${prefix}\tkey added\t${added}\t${canonical(translation)}`)
             refuse(entryId, added, `its entry's ${moved ? 'move' : 'base'} is not written`)
           }
+        for (const [bundleKey, bundle] of bundlesOf(found))
+          if (!bundlesOf(held).some(([heldKey]) => heldKey === bundleKey)) {
+            pending.push(`${prefix}\tbundle added\t${bundleKey}\t${canonical(bundle)}`)
+            refuse(entryId, bundleKey, `its entry's ${moved ? 'move' : 'base'} is not written`)
+          }
         continue
       }
-      units[entryId] = { ...header(found), choices: { ...held?.choices }, unmatched: [...(held?.unmatched ?? [])] }
+      units[entryId] = {
+        ...header(found),
+        choices: { ...held?.choices },
+        ...(held?.bundles ? { bundles: structuredClone(held.bundles) } : {}),
+        unmatched: [...(held?.unmatched ?? [])],
+      }
     } else {
       for (const [index, [key]] of differing.entries())
         if (key in found.choices) conflicts.push(`${prefix}\t${differences[index]}`)
@@ -125,6 +152,18 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     }
     for (const key of found.unmatched)
       if (!(key in entry.choices) && !entry.unmatched.includes(key)) pending.push(`${prefix}\tnewly unmatched\t${key}`)
+    // A bundle is never changed once held: a run deriving another is a conflict, and one it no longer derives is kept.
+    const derivedBundles = new Map(bundlesOf(found))
+    for (const [key, bundle] of bundlesOf(entry)) {
+      if (!derivedBundles.has(key)) kept.push(`${prefix}\t${key} frozen as ${canonical(bundle)}; this run leaves it unbuilt`)
+      else if (canonical(derivedBundles.get(key)) !== canonical(bundle))
+        conflicts.push(`${prefix}\t${key} frozen as ${canonical(bundle)}; this run derives ${canonical(derivedBundles.get(key))}`)
+    }
+    for (const [key, bundle] of derivedBundles) {
+      if (bundlesOf(entry).some(([heldKey]) => heldKey === key) || !take(entryId, key, bundle, `${prefix}\tbundle added\t${key}`)) continue
+      const [option, choice] = key.slice('bundle:'.length).split('|') as [string, string]
+      ;((entry.bundles ??= {})[option] ??= {})[choice] = bundle
+    }
   }
   /** Why the run cannot take a listed fill it never reached. */
   const unreached = (entryId: string, key: string) => {
@@ -134,6 +173,8 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     if (found.unmatched.includes(key)) return 'this run leaves it unmatched'
     if (key === 'base') return 'this run opens no base for it'
     if (key === 'entry') return 'neither new nor moved'
+    if (key.startsWith('bundle:'))
+      return bundlesOf(frozen[entryId]).some(([held]) => held === key) ? 'already written' : 'not a bundle this run builds'
     return 'not a key this run derives'
   }
   for (const listedFill of listed.keys()) {

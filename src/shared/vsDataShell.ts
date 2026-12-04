@@ -32,16 +32,20 @@ export type VsRosterWithShell = VsRosterData & {
   shell?: VsShell
   /** The entries the options map leaves some catalogue choice unmatched for, whose shell holds once `vsShellDecisions` keeps it. */
   partialShell?: Record<string, true>
+  /** The VS Data choices several catalogue choices build together, which hold where the entry's shell holds. */
+  bundles?: VsShellBundles
   allegiances?: Record<string, string>
 }
 
 export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
-): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
+): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell' | 'bundles'>> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
+  const bundles: VsShellBundles = {}
   for (const [entryId, entry] of Object.entries(units)) {
     if (entry.unmatched.length) partialShell[entryId] = true
+    if (entry.bundles) bundles[entryId] = entry.bundles
     for (const [held, mapped] of Object.entries(entry.choices)) {
       if (!('options' in mapped)) continue
       const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
@@ -59,7 +63,7 @@ export function vsShellOf(
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
-  return { shell, partialShell }
+  return { shell, partialShell, bundles }
 }
 
 /**
@@ -102,6 +106,10 @@ export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
   return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
 }
 
+/** The VS Data choices several catalogue choices build together for an entry, where its shell holds (`vsShellIn`). */
+export const vsShellBundlesIn = (loaded: LoadedCatalogue, entryId: string) =>
+  vsShellIn(loaded, entryId) ? rosterOf(loaded)?.bundles?.[entryId] : undefined
+
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
   for (const entryId of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
@@ -114,10 +122,14 @@ export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
 export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
   const vsRoster = rosterOf(loaded)
   if (!vsRoster?.partialShell) return vsRoster
-  const { partialShell: _partial, shell = {}, ...rest } = vsRoster
+  const { partialShell: _partial, shell = {}, bundles, ...rest } = vsRoster
+  const holds = (entryId: string) => Boolean(vsShellIn(loaded, entryId))
   return {
     ...rest,
-    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (vsShellIn(loaded, entryId) ? [[entryId, shell[entryId]!]] : []))),
+    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (holds(entryId) ? [[entryId, shell[entryId]!]] : []))),
+    ...(bundles
+      ? { bundles: Object.fromEntries(Object.entries(bundles).filter(([entryId]) => !vsRoster.partialShell?.[entryId] || holds(entryId))) }
+      : {}),
   }
 }
 
@@ -202,7 +214,7 @@ export function vsShellLoadout(
   shell: VsShell[string] | undefined,
   options: VsPick['options'],
   slots?: VsShellSlots,
-  _bundles?: VsShellBundles[string],
+  bundles?: VsShellBundles[string],
 ): {
   spreads: Record<string, Record<string, number>> | null
   choices: Record<string, string> | null
@@ -217,13 +229,28 @@ export function vsShellLoadout(
       const group = (spreads[key] ??= {})
       group[optionId] = (group[optionId] ?? 0) + count
     }
-  const unmapped = vsShellUnmapped(shell, options)
+  // A choice several catalogue choices build together arms the tree with all of them, taken once and where no other
+  // choice holds their groups; otherwise it is unmapped like any other.
+  const choices: Record<string, string> = {}
+  const unmapped = vsShellUnmapped(shell, options).filter(({ option, choice }) => {
+    const bundle = bundles?.[option]?.[choice]
+    const keys = [...Object.keys(bundle?.choices ?? {}), ...Object.keys(bundle?.spreads ?? {})]
+    if (!bundle || options[option]?.[choice] !== 1 || keys.some((key) => key in spreads || key in choices)) return true
+    Object.assign(choices, bundle.choices)
+    for (const [key, counts] of Object.entries(bundle.spreads ?? {})) spreads[key] = { ...counts }
+    return false
+  })
   for (const { option } of unmapped) {
     if (!slots?.replaces(option)) continue
     const groups = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
-    for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
+    for (const key of groups)
+      if (!spreads[key] && !choices[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
-  return { spreads: Object.keys(spreads).length ? spreads : null, choices: null, unmapped }
+  return {
+    spreads: Object.keys(spreads).length ? spreads : null,
+    choices: Object.keys(choices).length ? choices : null,
+    unmapped,
+  }
 }
 
 /** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */

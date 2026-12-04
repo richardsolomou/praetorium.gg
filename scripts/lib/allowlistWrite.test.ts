@@ -36,6 +36,30 @@ const movedKeeping = { [dominion]: { unit: movedTo, choices: { [banner]: bannerV
 const baseUnmatched = { [dominion]: { unit, base: 'unmatched', choices: { [flamer]: handSet }, unmatched: [] } }
 const opened = (value: unknown) => ({ [dominion]: { unit, base: baseValue, choices: { [flamer]: value }, unmatched: [] } })
 
+// A VS Data choice several catalogue choices build together is a fill like any key: written only where a review lists it,
+// and never changed once held.
+describe('an allowlisted freeze of a bundle', () => {
+  const rolla = 'host.tank.bulk|host.tank.rolla-and-3-kannon'
+  const bundle = { choices: { 'unit/bulk': 'rolla' }, spreads: { 'unit/bulk/rolla/guns': { kannon: 3, lobba: 0 } } }
+  const building = { [dominion]: { ...derived[dominion], bundles: { 'host.tank.bulk': { 'host.tank.rolla-and-3-kannon': bundle } } } }
+  const held = { [dominion]: { ...frozen[dominion], bundles: { 'host.tank.bulk': { 'host.tank.rolla-and-3-kannon': { choices: {} } } } } }
+
+  it('writes a bundle the allowlist lists, and leaves one it does not pending', () => {
+    expect({
+      listed: allowlisted(frozen, building, [fill(`bundle:${rolla}`, bundle)]).units[dominion]!.bundles,
+      unlisted: allowlisted(frozen, building, []).units[dominion]!.bundles,
+    }).toEqual({ listed: building[dominion].bundles, unlisted: undefined })
+  })
+
+  it('refuses to change a held bundle', () =>
+    expect(allowlisted(held, building, []).conflicts).toEqual([
+      `${dominion}\t${unit}\tbundle:${rolla} frozen as ${JSON.stringify({ choices: {} })}; this run derives ${JSON.stringify({
+        choices: { 'unit/bulk': 'rolla' },
+        spreads: { 'unit/bulk/rolla/guns': { kannon: 3, lobba: 0 } },
+      })}`,
+    ]))
+})
+
 describe('an allowlisted freeze', () => {
   it('writes a key the allowlist names with the value the run derives', () => {
     expect(allowlisted(frozen, derived, [fill(banner, bannerValue)]).units[dominion]!.choices[banner]).toEqual(bannerValue)
