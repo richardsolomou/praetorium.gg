@@ -80,16 +80,17 @@ export function abilityKeysNamed(name: string): string[] {
 }
 
 /**
- * A rule's summary by its VS Data id first, then as its words and owner find it, as both an alert's dialog and the watch
- * read one: a rule only VS Data lists prints no words, and no words are none. Undefined while asked for, null where none.
+ * A rule's summary as both an alert's dialog and the watch read one. A rule keyed by its VS Data id reads that record's
+ * summary, else the same record among those its words print, never another rule of its name. One with no key reads as
+ * its words, owner and name find it, as a frozen alert with no words does. Undefined while asked for, null where none.
  */
 export const idFirstSummary = (
   rule: { text: string; vsDataId?: string },
   byId: (id: string) => RuleSummary | null | undefined,
   owned: () => RuleSummary | null | undefined,
-  _sameRecord?: (key: string) => RuleSummary | null | undefined,
+  sameRecord: (key: string) => RuleSummary | null | undefined = () => null,
 ): RuleSummary | null | undefined => {
-  const found = rule.vsDataId ? byId(rule.vsDataId) : null
-  if (found !== null) return found
-  return rule.text.trim() ? owned() : null
+  if (!rule.vsDataId) return owned()
+  const found = byId(rule.vsDataId)
+  return found === null ? sameRecord(`ability:${rule.vsDataId}`) : found
 }

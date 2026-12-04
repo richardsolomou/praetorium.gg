@@ -1,5 +1,5 @@
 import type { BuiltRoster } from '../../../core/battle'
-import type { RosterReminder } from '../../../core/reminders'
+import { reminderVsDataId, type RosterReminder } from '../../../core/reminders'
 import { datasheetUnit } from '../../components/UnitFromVsData'
 
 /** Where an alert's rule finds its summary from the battle's frozen list, which `ReminderDialog` reads it through. */
@@ -29,12 +29,6 @@ export function reminderSummarySource(
     // An army or core rule's key names it by its name, which is no BSData id.
     ...(id && kind !== 'faction' && kind !== 'core' ? { abilityId: id } : {}),
     ...(kind === 'detachment' ? { anyOwner: true as const } : {}),
-    ...(kind === 'detachment' && built && vsDataIdOf(id) ? { vsDataId: vsDataIdOf(id)!, catalogueId: built.catalogueId } : {}),
+    ...(built && reminderVsDataId(reminder) ? { vsDataId: reminderVsDataId(reminder)!, catalogueId: built.catalogueId } : {}),
   }
-}
-
-/** The VS Data id a Detachment rule's alert key names after its Detachment, where it names one: VS Data's ids are dotted, a name's slug never is. */
-const vsDataIdOf = (id: string | undefined) => {
-  const named = id?.slice(id.indexOf('/') + 1)
-  return named?.includes('.') ? named : undefined
 }

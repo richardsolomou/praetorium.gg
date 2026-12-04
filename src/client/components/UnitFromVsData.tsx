@@ -130,11 +130,17 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
     rules.map((rule) => rule.vsDataId),
   )
   return rules.map((rule, at) =>
-    idFirstSummary(rule, byId, () => {
-      const own = owns[at]
-      if (own === undefined || worded.pending) return undefined
-      return own ?? (rule.name ? core({ name: rule.name }) : null)
-    }),
+    idFirstSummary(
+      rule,
+      byId,
+      () => {
+        const own = owns[at]
+        if (own === undefined || worded.pending) return undefined
+        return own ?? (rule.name ? core({ name: rule.name }) : null)
+      },
+      // A keyed rule takes only its own record from what its words print.
+      (key) => (worded.pending ? undefined : (worded.recordsOf(rule.text).find((record) => record.id === key)?.summary ?? null)),
+    ),
   )
 }
 

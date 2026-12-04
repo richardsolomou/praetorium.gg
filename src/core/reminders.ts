@@ -146,6 +146,16 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
 
 /** Every key an alert for this ability may be saved under: its own, then each it had before, as a name's slug. */
 /**
+ * The VS Data id a Detachment rule's alert key names after its Detachment, where it names one, by which its summary is
+ * found: VS Data's ids are dotted, a name's slug never is.
+ */
+export function reminderVsDataId(reminder: { key: string }) {
+  const [kind, id] = reminder.key.split(':')
+  const named = id?.slice(id.indexOf('/') + 1)
+  return kind === 'detachment' && named?.includes('.') ? named : undefined
+}
+
+/**
  * The settings an account holds with one alert per subject: where it saved a subject's alert under more than one of its
  * keys, as a current client's VS Data id beside an older one's name, only the first of them in `reminderKeysOf`'s order.
  */

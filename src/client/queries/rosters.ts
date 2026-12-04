@@ -321,10 +321,12 @@ export const reminderAbilitiesQuery = (catalogueId: string, detachmentIds: reado
  */
 export const detachmentRuleSubjectsQuery = (catalogueId: string, detachmentIds: readonly string[]) =>
   queryOptions({
-    queryKey: ['detachment-rule-subjects', catalogueId, detachmentIds],
+    // A download's answer is its construction data's, so a new download, or the service on reconnecting, answers afresh.
+    queryKey: ['detachment-rule-subjects', referenceData()?.download.revision ?? null, catalogueId, detachmentIds],
     queryFn: ({ signal }) => detachmentRuleSubjects({ data: { catalogueId, detachmentIds: [...detachmentIds] }, signal }),
     enabled: Boolean(catalogueId && detachmentIds.length),
     staleTime: Infinity,
+    refetchOnReconnect: 'always',
   })
 
 export const loadoutDatasheetsQuery = (

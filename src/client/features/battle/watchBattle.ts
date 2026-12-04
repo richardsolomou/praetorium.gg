@@ -3,7 +3,7 @@ import { watchLive, type WatchBattle } from '../../../contracts/watchBattle'
 import { ownWords } from '../../../core/sourceText'
 import type { BattleView } from '../../../core/battleView'
 import type { BattleClock } from '../../../core/battleClock'
-import type { RosterReminder } from '../../../core/reminders'
+import { reminderVsDataId, type RosterReminder } from '../../../core/reminders'
 import { jsonByteLength } from '../../../core/json'
 import { appliesInMode, conditionLabel, momentsLabel, payoutJoin } from '../../missionText'
 import { awardsOnce } from '../../../core/scoring'
@@ -82,10 +82,12 @@ export function watchBattle(
   if (view.status === 'setup') return null
   const { table, yours, objectives } = viewerObjectives(view, missions, referenceFor)
   const plain = (text: string) => ownWords(text) ?? described(text)
-  const reminderText = (reminder: RosterReminder) =>
-    reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)
-      ? described(`mission-action:${reminder.description}`)
-      : (ownWords(reminder.description) ?? describedReminder(reminder))
+  // A rule keyed by its VS Data id reads that record's summary first, as the phone's dialog does; blank words are none.
+  const reminderText = (reminder: RosterReminder) => {
+    if (reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)) return described(`mission-action:${reminder.description}`)
+    const words = ownWords(reminder.description)?.trim() ? ownWords(reminder.description) : null
+    return reminderVsDataId(reminder) ? (describedReminder(reminder) ?? words) : (words ?? describedReminder(reminder))
+  }
   const reminders = (yours ? prompts : []).flatMap((prompt) =>
     prompt.reminders.map((reminder) => ({
       id: clip(JSON.stringify([prompt.context.round, prompt.context.activePlayerId, prompt.context.phase, reminder.key]), 500),
