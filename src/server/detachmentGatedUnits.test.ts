@@ -3,6 +3,7 @@ import type { Condition } from '../core/catalogue'
 import { bookOf, points } from './catalogue.fixtures'
 import { unitsIn } from '../shared/cataloguePicker'
 import { calculateRosterPrice } from '../shared/pricing'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 const hiddenUnless = (condition: Condition) => [{ field: 'hidden', type: 'set' as const, value: true, conditions: [condition] }]
@@ -76,7 +77,7 @@ it('keeps listing a unit that every detachment hides alike', () => {
   expect(listed(['gladius'])).toContain('Relic')
 })
 
-it('keeps hiding a unit its detachment unlocks where VS Data offers it under any detachment', () => {
+it('keeps hiding a unit its detachment unlocks where VS Data offers it under any detachment, even one the book doesn’t offer', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
@@ -102,8 +103,14 @@ it('keeps hiding a unit its detachment unlocks where VS Data offers it under any
     null,
     (id) => ({ marine: 'Marine', veteran: 'Veteran' })[id],
   )
-  const names = unitsIn({ ...loaded, vsRoster }, 'cat', '', { detachmentIds: ['gladius'] }).map((unit) => unit.name)
-  expect(names).not.toContain('Veteran')
+  const read = { ...loaded, vsRoster }
+  // The release has no record of Veteran Support, so the current rules version's book doesn't offer it; what a
+  // Detachment would unlock is still the catalogue's to say.
+  expect(
+    [read, { ...read, vs: vsCurrentOf(vsRoster, 'test') }].map((from) =>
+      unitsIn(from, 'cat', '', { detachmentIds: ['gladius'] }).some((unit) => unit.name === 'Veteran'),
+    ),
+  ).toEqual([false, false])
 })
 
 it('reports a unit held without the detachment that unlocks it', () => {

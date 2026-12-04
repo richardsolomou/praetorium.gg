@@ -12,12 +12,19 @@ const construction = (release: string) => ({
   definitions: {},
   points: [],
 })
+const retired = (id: string) => ({
+  edition: { id, name: id, status: 'retired', default: false, catalogueIds: ['book'], releases: [{ at: 1, status: 'retired' }] },
+  sources: {},
+  overlays: [],
+})
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-data-points-'))
-  fs.copyFileSync(path.resolve('catalogue/composition.json'), path.join(root, 'composition.json'))
+  const composition = JSON.parse(fs.readFileSync(path.resolve('catalogue/composition.json'), 'utf8'))
+  composition.editions.push(retired('earlier'), { ...retired('codex'), summaries: 'mfm-1-6' })
+  fs.writeFileSync(path.join(root, 'composition.json'), JSON.stringify(composition))
   fs.mkdirSync(path.join(root, 'summaries'))
-  for (const id of ['mfm-1-6', 'marine-main', 'legacy-rosters']) {
+  for (const id of ['mfm-1-6', 'earlier']) {
     fs.writeFileSync(path.join(root, 'summaries', `${id}.construction.json`), JSON.stringify(construction(id)))
     fs.mkdirSync(path.join(root, 'editions', id), { recursive: true })
   }
@@ -25,13 +32,13 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
 it('prices an earlier rules version from its own release', () => {
-  expect(vsPointsIn(path.join(root, 'editions', 'marine-main'), () => undefined, 'marine-main')).not.toBeNull()
+  expect(vsPointsIn(path.join(root, 'editions', 'earlier'), () => undefined, 'earlier')).not.toBeNull()
 })
 
 describe('a rules version VS Data folded into another’s release', () => {
   const detachment = 'adeptus-custodes.aquilan-shield'
   beforeEach(() => {
-    fs.mkdirSync(path.join(root, 'editions', 'custodes-11e'), { recursive: true })
+    fs.mkdirSync(path.join(root, 'editions', 'codex'), { recursive: true })
     fs.writeFileSync(
       path.join(root, 'summaries', 'mfm-1-6.construction.json'),
       JSON.stringify({
@@ -43,7 +50,7 @@ describe('a rules version VS Data folded into another’s release', () => {
       }),
     )
   })
-  const folded = () => vsPointsIn(path.join(root, 'editions', 'custodes-11e'), () => undefined, 'custodes-11e')
+  const folded = () => vsPointsIn(path.join(root, 'editions', 'codex'), () => undefined, 'codex')
 
   it('prices its Detachments from that release', () => {
     expect(folded()?.detachments['pc-a9d7919f28ff8531bbfa48e0']?.dp).toBe(1)
@@ -108,7 +115,7 @@ it('takes the base rules version as current whether a list names it or not, and 
   expect([
     isCurrentRulesVersion(root),
     isCurrentRulesVersion(root, named('mfm-1-6')),
-    isCurrentRulesVersion(root, named('marine-main')),
+    isCurrentRulesVersion(root, named('earlier')),
   ]).toEqual([true, true, false])
 })
 
