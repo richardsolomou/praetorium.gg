@@ -2031,5 +2031,52 @@
       "ultramarines / Captain on Bike [Legends]: baseSize",
       "white-scars / Captain on Bike [Legends]: baseSize"
     ]
+  },
+  {
+    "reason": "shared-entry host corrected to the book's own VS record (#2791)",
+    "entries": [
+      "adepta-sororitas / Ministorum Priest attachments: Exaction Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Imperial Navy Breachers",
+      "adepta-sororitas / Ministorum Priest attachments: Inquisitorial Agents",
+      "adepta-sororitas / Ministorum Priest attachments: Sisters of Battle Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Subductor Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Vigilant Squad",
+      "deathwatch / Aquila Kill Team leaders: Watch Captain Artemis",
+      "deathwatch / Aquila Kill Team leaders: Watch Master",
+      "deathwatch / Deathwatch Kill Team leaders: Watch Captain Artemis",
+      "deathwatch / Deathwatch Kill Team leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Aquila Kill Team",
+      "deathwatch / Watch Captain Artemis attachments: Deathwatch Kill Team",
+      "deathwatch / Watch Master attachments: Aquila Kill Team",
+      "deathwatch / Watch Master attachments: Deathwatch Kill Team",
+      "astra-militarum / Ministorum Priest attachments: Exaction Squad",
+      "astra-militarum / Ministorum Priest attachments: Imperial Navy Breachers",
+      "astra-militarum / Ministorum Priest attachments: Inquisitorial Agents",
+      "astra-militarum / Ministorum Priest attachments: Sanctifiers",
+      "astra-militarum / Ministorum Priest attachments: Sisters of Battle Squad",
+      "astra-militarum / Ministorum Priest attachments: Subductor Squad",
+      "astra-militarum / Ministorum Priest attachments: Vigilant Squad"
+    ]
+  },
+  {
+    "reason": "the Deathwatch book's Watch Master and Watch Captain Artemis read the Deathwatch VS record, which leads no Imperial Agents Legends kill team (#2791)",
+    "entries": [
+      "deathwatch / Deathwatch Terminator Squad [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Deathwatch Terminator Squad [Legends] leaders: Watch Master",
+      "deathwatch / Fortis Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Fortis Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Indomitor Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Indomitor Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Spectrus Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Spectrus Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Deathwatch Terminator Squad [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Fortis Kill Team [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Indomitor Kill Team [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Spectrus Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Deathwatch Terminator Squad [Legends]",
+      "deathwatch / Watch Master attachments: Fortis Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Indomitor Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Spectrus Kill Team [Legends]"
+    ]
   }
 ]

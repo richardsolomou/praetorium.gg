@@ -6,8 +6,10 @@
  * simulator's blind spots, such as stratagems and conditional rules, fall unevenly across factions.
  */
 import { isKotcLimit } from './battle'
+import type { CombatRuleRecord } from './combatRules'
 import { countLabel } from './text'
 import { CALIBRATED, EXPECTED_TOOLS, PEERS, type CalibratedSize, type Peers } from './rosterGradeCalibration'
+import type { MoveSource } from './unitReach'
 
 export type Grade = 'A' | 'B' | 'C' | 'D'
 export type ReferenceTargetKey = 'horde' | 'elite' | 'vehicle' | 'heavyVehicle' | 'monster'
@@ -85,8 +87,6 @@ export const REFERENCE_ATTACKERS = [
   },
 ] as const
 
-/** Both core deployments and the Colosseum place five objectives. */
-export const OBJECTIVES = 5
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
 /** Cheap enough to spend on screening, an action or a home objective without leaving a hole. */
@@ -142,12 +142,28 @@ export type GradedUnit = {
   /** Per target: the share of its wounds the unit alone takes in a turn, up to 1, or null when the simulator cannot say. */
   removes: Partial<Record<ReferenceTargetKey, number | null>>
   /** Per attached unit: what the rest of the unit removes with it left out. */
-  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>> }[]
+  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; volleyLoss?: number | null }[]
   /** The share of the unit's wounds a turn of the reference attackers' shooting takes on average, or null when it cannot be calculated. */
   volleyLoss: number | null
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /** The rules the measures apply, the ones they leave off and why, and the ones the simulator cannot model. */
+  rules?: CombatRuleRecord
+  /** Where `move` comes from: the slowest model, its printed Move and the rules that change it. */
+  moveFrom?: MoveSource
+  /** Each roster entry in the unit, with the wargear it is graded with. */
+  entries?: GradedEntry[]
+  /** Free wargear the unit leaves off that would change its characteristics, with each change. */
+  wargearLeftOut?: WargearLeftOut[]
 }
+
+/**
+ * A roster entry as graded: its 1-based position in the list, its wargear and, where the pick chose nothing, that it
+ * was graded with its datasheet's default loadout.
+ */
+export type GradedEntry = { entry: number; name: string; wargear: string[]; defaultLoadout?: true }
+/** Wargear left off, with each characteristic it would change, as "M 12\" → 8\"". */
+export type WargearLeftOut = { wargear: string; changes: string[] }
 
 /** Facts about creating a new unit, never an estimate of how many will be created or survive. */
 export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
@@ -167,8 +183,26 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 
 /** A unit with the jobs the grades credit it with, named as their rows are. */
 /** What an attached unit adds to its unit's damage: per target, the share of one target's wounds taken with it and without it. */
-export type AttachedShare = { name: string; targets: { target: string; with: number; without: number }[] }
-export type GradedUnitJobs = { name: string; points: number; models: number; jobs: string[]; attached?: AttachedShare[] }
+export type AttachedShare = {
+  name: string
+  targets: { target: string; with: number; without: number }[]
+  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured: lower survives better. */
+  volley?: { lostWith: number; lostWithout: number }
+}
+export type GradedUnitJobs = {
+  name: string
+  points: number
+  models: number
+  jobs: string[]
+  attached?: AttachedShare[]
+  /** Per target: the share of its wounds the unit alone takes in a turn, to two places, or null when it cannot be calculated. */
+  shares?: Partial<Record<ReferenceTargetKey, number | null>>
+  /** Per 100 points: each target's share removed, and a durability index (`per100Points`). */
+  per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; durability: number | null }
+  rules?: CombatRuleRecord
+  entries?: GradedEntry[]
+  wargearLeftOut?: WargearLeftOut[]
+}
 
 /**
  * `missing` names each reference target nothing in the list can take half of on its own, as in "a Rhino", and
@@ -178,6 +212,10 @@ export type GradedUnitJobs = { name: string; points: number; models: number; job
  * list beside its faction's winning lists, or is null without enough of them.
  */
 export type RosterGrades = {
+  /** The headline measures coverage of the jobs below, never strength. */
+  kind: 'coverage'
+  /** How the scores combine: each category's share of the overall, each measure's share of its category, and the clamp. */
+  weights: GradeWeights
   score: number | null
   grade: Grade | null
   categories: GradeCategory[]
@@ -186,7 +224,20 @@ export type RosterGrades = {
   comparedWith: string | null
   calibration: { lists: 'tournament' | 'drawn'; since: string; until: string }
   tournament: TournamentComparison | null
+  /** The roster entries no graded unit covers, as a pick the simulator could not field. */
+  notGraded?: { entry: number; name: string }[]
+  /** The disposition the list was built for; which missions it suits is not scored. */
+  disposition?: { name: string; missionFit: 'not scored' }
 }
+
+export type GradeWeights = {
+  categories: Record<string, number>
+  measures: Partial<Record<MetricKey, number>>
+  overall: string
+}
+
+/** Which winning lists staples come from: those fielding a roster's exact detachments, those sharing one, or the faction's. */
+export type StapleCohort = 'detachments' | 'detachment' | 'faction'
 
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
 export const MIN_WINNING_LISTS = 10
@@ -199,6 +250,7 @@ export const STAPLE_SHARE = 0.3
  */
 export type TournamentComparison = {
   lists: number
+  cohort: StapleCohort
   stapleShare: number
   staples: { name: string; lists: number }[]
   leftOut: string[]
@@ -208,7 +260,7 @@ export type TournamentComparison = {
 /** The comparison for picks priced by datasheet, from how many of `lists` winning lists field each datasheet id. */
 export function tournamentComparison(
   picks: readonly { entryId: string; name: string; points: number }[],
-  winning: { lists: number; units: Readonly<Record<string, number>> },
+  winning: { lists: number; units: Readonly<Record<string, number>>; cohort: StapleCohort },
   nameOf: (entryId: string) => string,
 ): TournamentComparison | null {
   if (winning.lists < MIN_WINNING_LISTS) return null
@@ -221,6 +273,7 @@ export function tournamentComparison(
   const total = picks.reduce((sum, pick) => sum + pick.points, 0)
   return {
     lists: winning.lists,
+    cohort: winning.cohort,
     stapleShare: total ? picks.filter((pick) => isStaple.has(pick.entryId)).reduce((sum, pick) => sum + pick.points, 0) / total : 0,
     staples: staples.map(({ name, lists }) => ({ name, lists })),
     leftOut: staples.filter((staple) => !fielded.has(staple.entryId)).map((staple) => staple.name),
@@ -422,7 +475,17 @@ export function rosterGrades(
   units: readonly GradedUnit[],
   limit: number,
   catalogueName: string,
-  tournament: TournamentComparison | null = null,
+  {
+    tournament = null,
+    entries = [],
+    disposition = null,
+  }: {
+    tournament?: TournamentComparison | null
+    /** Every roster entry, so the grade can name those no unit covers. */
+    entries?: readonly { entry: number; name: string }[]
+    /** The name of the list's disposition. */
+    disposition?: string | null
+  } = {},
 ): RosterGrades {
   const size = calibratedSize(limit)
   const { peers, label: peerLabel } = peerGroup(size, catalogueName)
@@ -448,7 +511,9 @@ export function rosterGrades(
   )
   const gap = deploymentGap(limit)
   const rows: GradeRow[] = [
-    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} for ${OBJECTIVES} objectives`),
+    // Placed against its own army's lists: an elite army fields few units and a horde many, and neither is a target.
+    // It counts the units graded, which `notGraded` says can be fewer than the list's entries.
+    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} graded`),
     row(
       'hold',
       HOLD_LABEL,
@@ -496,7 +561,8 @@ export function rosterGrades(
       'Normal moves help reach objectives without charging. Conditional moves are listed, not scored or assumed to happen. Terrain, transports and later repositioning are not measured.',
       {
         units: units.map(
-          (unit) => `${unit.name}: ${unit.move}″ normal move${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
+          (unit) =>
+            `${unit.name}: ${unit.move}″ normal move${moveSource(unit)}${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
         ),
       },
     ),
@@ -541,6 +607,8 @@ export function rosterGrades(
   // never reads as worse than its weakest category or better than its strongest.
   const total = overall === null ? null : Math.min(Math.max(display(overall)!, Math.min(...shown)), Math.max(...shown))
   return {
+    kind: 'coverage',
+    weights: weightsOf(categories),
     score: total,
     grade: gradeOf(total),
     categories,
@@ -550,16 +618,59 @@ export function rosterGrades(
       points: unit.points,
       models: unit.models,
       jobs: jobsOf(unit, limit),
+      shares: sharesOf(unit),
+      ...(per100Points(unit) ? { per100Points: per100Points(unit) } : {}),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
+      ...(unit.rules ? { rules: unit.rules } : {}),
+      ...(unit.entries ? { entries: unit.entries } : {}),
+      ...(unit.wargearLeftOut?.length ? { wargearLeftOut: unit.wargearLeftOut } : {}),
     })),
     comparedWith: peerLabel,
     calibration: { lists: size === 2000 ? 'tournament' : 'drawn', since: CALIBRATED.since, until: CALIBRATED.until },
     tournament,
+    ...notGradedIn(units, entries),
+    ...(disposition ? { disposition: { name: disposition, missionFit: 'not scored' as const } } : {}),
   }
 }
 
-/** The rows that credit a unit by name: holding, screening and each target it takes half of alone, and carrying units for a transport. */
+/** Each scored category counts the same overall, and each scored measure the same within its category; unscored ones count 0. */
+function weightsOf(categories: readonly GradeCategory[]): GradeWeights {
+  const scored = categories.filter((category) => category.score !== null)
+  return {
+    categories: Object.fromEntries(categories.map((category) => [category.key, category.score === null ? 0 : share(1 / scored.length)])),
+    measures: Object.fromEntries(
+      categories.flatMap((category) => {
+        const rows = category.rows.filter((row) => row.score !== null)
+        return category.rows.map((row) => [row.key, row.score === null ? 0 : share(1 / rows.length)])
+      }),
+    ),
+    overall:
+      'Weights apply to percentiles before they become the scores shown, and are rounded: the overall is the average category percentile, placed among tournament lists and kept between the weakest and strongest category.',
+  }
+}
+
+/** The entries of `priced` that no unit's entries cover, when the units say which entries they grade. */
+function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: number; name: string }[]) {
+  const graded = new Set(units.flatMap((unit) => (unit.entries ?? []).map(({ entry }) => entry)))
+  const notGraded = priced.filter(({ entry }) => !graded.has(entry)).map(({ entry, name }) => ({ entry, name }))
+  return notGraded.length ? { notGraded } : {}
+}
+
+/** Where a unit's Move comes from, when a rule changes the slowest model's printed Move. */
+const moveSource = ({ moveFrom }: GradedUnit) =>
+  moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
+
+/** A unit taking this share of a target in a turn helps another unit finish it, short of the half that names it alone. */
+const HELP_SHARE = 0.2
+/** A unit more likely than not to make its charge by round two is credited with charging. */
+const CHARGE_CHANCE = 0.5
+
+/**
+ * The jobs a unit is credited with: holding, screening, carrying units for a transport, each target it takes half of
+ * alone and each it helps with, the ways it deploys early, and charging by round two.
+ */
 function jobsOf(unit: GradedUnit, limit: number) {
+  const helps = (key: ReferenceTargetKey) => !takesHalf(unit, key) && (unit.removes[key] ?? 0) >= HELP_SHARE
   return [
     ...(holds(unit) ? [HOLD_LABEL] : []),
     ...(isCheap(unit) ? [SCREENS_LABEL] : []),
@@ -567,15 +678,45 @@ function jobsOf(unit: GradedUnit, limit: number) {
     ...gradedTargets(limit)
       .filter((target) => takesHalf(unit, target.key))
       .map((target) => target.label),
+    ...gradedTargets(limit)
+      .filter((target) => helps(target.key))
+      .map((target) => `Helps with ${target.target}`),
+    ...(unit.deepStrike ? ['Deep strike'] : []),
+    ...(unit.infiltrators ? ['Infiltrate'] : []),
+    ...(unit.scouts ? [`Scout ${unit.scouts}″`] : []),
+    // Reach, not a charge: a fast gun platform or transport reaches the gap as surely as a melee unit.
+    ...(reachChance(unit, deploymentGap(limit)) > CHARGE_CHANCE ? ['Can reach a charge by round two'] : []),
   ]
+}
+
+/** Each measured target's share, to two places. */
+const sharesOf = (unit: GradedUnit) =>
+  Object.fromEntries(Object.entries(unit.removes).map(([key, value]) => [key, value === null ? null : share(value)])) as Partial<
+    Record<ReferenceTargetKey, number | null>
+  >
+
+/**
+ * What a unit's points buy, per 100 points: each target's share it removes, and a durability index, the reciprocal of
+ * the share of its wounds a reference volley takes. An index, not an expected count of volleys to remove it.
+ */
+function per100Points(unit: GradedUnit) {
+  if (!unit.points) return undefined
+  const per = (value: number) => share((value * 100) / unit.points)
+  const removes = Object.fromEntries(
+    Object.entries(unit.removes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, per(value)]])),
+  ) as Partial<Record<ReferenceTargetKey, number>>
+  return { removes, durability: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
 }
 
 const share = (value: number) => Math.round(value * 100) / 100
 
 /** Each attached unit's part in its unit's damage, for the targets where leaving it out changes what the unit takes. */
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
-  return (unit.without ?? []).map(({ name, removes }) => ({
+  return (unit.without ?? []).map(({ name, removes, volleyLoss }) => ({
     name,
+    ...(unit.volleyLoss !== null && volleyLoss !== null && volleyLoss !== undefined
+      ? { volley: { lostWith: share(unit.volleyLoss), lostWithout: share(volleyLoss) } }
+      : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
       const alone = removes[target.key]

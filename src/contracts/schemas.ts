@@ -10,7 +10,7 @@ import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
 import { collectionCount, collectionModels } from './collection'
 import { PUSH_PLATFORMS } from '../core/notificationConfig'
-import { unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
+import { sentLoadoutIds, unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
 import { pushTokenSchema, webPushSubscriptionSchema } from '../core/notifications'
 import {
   customPointsBudget,
@@ -652,7 +652,7 @@ export const playedArmiesSchema = playedArmyFilterSchema.extend({
   includeEngagement: z.boolean().optional(),
 })
 export const playedArmySchema = z.object({ token, playerId: id })
-export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() })
+export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() }).overwrite(sentLoadoutIds)
 export const unitLoadoutIdSchema = z.object({ id: z.uuid() })
 export const renameUnitLoadoutSchema = unitLoadoutIdSchema.extend({ name: unitLoadoutNameSchema })
 
