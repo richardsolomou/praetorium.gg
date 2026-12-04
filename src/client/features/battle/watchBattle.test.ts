@@ -92,6 +92,14 @@ describe('watch battle snapshot', () => {
     })
   })
 
+  // A Detachment rule VS Data lists but no card prints is keyed by its VS Data id and saved with no words: the watch shows
+  // its summary by that id, and blank words are none.
+  it('shows a VS Data-keyed alert its summary by id, its blank words being none', () => {
+    const keyed = { ...personalReminder('detachment:opt/chaos-daemons.shadow-legion.disciples-of-belakor:army'), description: '' }
+    const prompts = [{ reminders: [keyed], moment: 'Now', context: { round: 1, activePlayerId: ALICE, phase: 'command' as const } }]
+    expect(project(screen(), prompts, undefined, () => 'By its record.')?.reminders[0]?.description).toBe('By its record.')
+  })
+
   it('passes the live address through the shell contract', () => {
     expect(parseWatchBattle(project(screen()))?.liveUrl).toBe('https://praetorium.test/api/watch/battles/battle')
   })

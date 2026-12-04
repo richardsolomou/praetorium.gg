@@ -55,22 +55,31 @@ it('names a qualified ability by the ability alone, and one that takes a dice va
   ])
 })
 
-// An alert's rule is found by its VS Data id before its words, on the phone and the watch alike: a rule only VS Data lists
-// prints none, and no words are no words.
+// An alert's rule is found by its VS Data id before its words, on the phone and the watch alike. A keyed rule falls back
+// only to the record its id names; a rule with no key keeps its name lookup, words or none, as a frozen alert's.
 describe('idFirstSummary', () => {
   const byId = summary('By id.')
-  const worded = summary('By words.')
+  const same = summary('The record its words print.')
+  const unrelated = summary('Another rule of that name.')
   it.each([
-    ['its VS Data id’s summary first', { text: 'Some words.', vsDataId: 'x.y' }, byId, worded, byId],
-    ['none for no words and no summary by id', { text: '', vsDataId: 'x.y' }, null, worded, null],
-    ['its words’ where it names no VS Data id', { text: 'Some words.' }, undefined, worded, worded],
-    ['nothing yet while its id is asked for', { text: 'Some words.', vsDataId: 'x.y' }, undefined, worded, undefined],
-  ])('reads %s', (_case, rule, found, words, expected) =>
+    ['its VS Data id’s summary first', { text: 'Some words.', vsDataId: 'x.y' }, byId, null, byId],
+    [
+      'the record its id names among those its words print, where the id finds none',
+      { text: 'Some words.', vsDataId: 'x.y' },
+      null,
+      same,
+      same,
+    ],
+    ['none where neither its id nor its words name its record', { text: 'Some words.', vsDataId: 'x.y' }, null, null, null],
+    ['nothing yet while its id is asked for', { text: 'Some words.', vsDataId: 'x.y' }, undefined, same, undefined],
+    ['its name’s and words’ summary where it has no key, words or none', { text: '' }, null, null, unrelated],
+  ])('reads %s', (_case, rule, found, record, expected) =>
     expect(
       idFirstSummary(
         rule,
         () => found,
-        () => words,
+        () => unrelated,
+        (key) => (key === 'ability:x.y' ? record : null),
       ),
     ).toBe(expected),
   )

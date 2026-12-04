@@ -87,6 +87,7 @@ export const idFirstSummary = (
   rule: { text: string; vsDataId?: string },
   byId: (id: string) => RuleSummary | null | undefined,
   owned: () => RuleSummary | null | undefined,
+  _sameRecord?: (key: string) => RuleSummary | null | undefined,
 ): RuleSummary | null | undefined => {
   const found = rule.vsDataId ? byId(rule.vsDataId) : null
   if (found !== null) return found
