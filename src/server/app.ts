@@ -111,6 +111,8 @@ export type App = {
   factionIconFor: (id: string) => Promise<string | null>
   /** Whether a list on `catalogueId` reads a rules version that loads only when read. */
   loadsOnDemand: (catalogueId: string) => boolean
+  /** Whether reading `catalogueId` now waits on no build of its rules version. */
+  rulesVersionLoaded: (catalogueId: string) => boolean
   /** What a list on `catalogueId` prices from, as a revision read without loading its rules version (`pricesRevision`). */
   pricesRevision: (catalogueId: string) => string | null
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
@@ -403,6 +405,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     factionsFor: async () => editions.factions(),
     factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
+    rulesVersionLoaded: (catalogueId: string) => editions.isLoaded(catalogueId),
     pricesRevision: (catalogueId: string) => editions.pricesRevision(catalogueId),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,

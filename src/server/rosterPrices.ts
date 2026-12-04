@@ -1,4 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { pricingCatalogueId } from '../core/armySummaries'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { RecentlyUsed, remember } from '../core/collections'
 import type { RosterPick } from '../core/roster'
 import { withHeldVs } from '../core/savedPicks'
@@ -134,16 +136,35 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   const revision = await catalogueRevision()
   const keys = rosters.map((roster) => inputKey(roster, revision))
   const { values, missing } = cachedByPosition(rosters, keys, cache ? rosterVerdictCache : null)
-  // Without the rules source a list cannot be judged the way a battle judges it.
-  await Promise.all(
-    [...missing].map(async ([catalogueId, positions]) => {
-      const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
+  // Without the rules source a list cannot be judged the way a battle judges it. Catalogues are priced one at a time
+  // under one deadline checked before each list: a faction's first list on a freshly loaded rules version takes tens
+  // of milliseconds, so first lists of many catalogues between two yields would hold the event loop for their sum.
+  // Loaded rules versions go first, then each version still to load with all its catalogues together, so a read
+  // spanning more versions than the loader holds never evicts one it has yet to price.
+  const cold = new Map<string, string[]>()
+  const order = [...missing.keys()].filter((catalogueId) => {
+    if (app().rulesVersionLoaded(catalogueId)) return true
+    remember(cold, catalogueEditionId(pricingCatalogueId(catalogueId)) ?? '', () => []).push(catalogueId)
+    return false
+  })
+  order.push(...[...cold.values()].flat())
+  let deadline = performance.now() + 8
+  // A catalogue that fails to read leaves the others priced, and the call then fails as a whole with the first error.
+  let failure: { error: unknown } | undefined
+  for (const catalogueId of order) {
+    const positions = missing.get(catalogueId)!
+    try {
       const rules = await app().rulesFor(catalogueId)
+      const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
       const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
-      let deadline = performance.now() + 8
       for (const [position, index] of positions.entries()) {
+        if (performance.now() >= deadline) {
+          await yieldToEventLoop()
+          deadline = performance.now() + 8
+        }
         const roster = rosters[index]!
         const key = keys[index]!
+        // Read after the yield, as another read may have priced the list meanwhile.
         const held = cache ? rosterVerdictCache.get(key) : undefined
         if (held) {
           values[index] = held
@@ -153,13 +174,12 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
         const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
         if (cache) rosterVerdictCache.set(key, assessment)
-        if (performance.now() >= deadline) {
-          await yieldToEventLoop()
-          deadline = performance.now() + 8
-        }
       }
-    }),
-  )
+    } catch (error) {
+      failure ??= { error }
+    }
+  }
+  if (failure) throw failure.error
   return values
 }
 
