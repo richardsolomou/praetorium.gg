@@ -257,10 +257,12 @@ it.each([
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
 })
 
-it('keeps the public sample tournament address', () => {
-  const sample = 'https://praetorium.gg/tournaments/sample'
-  expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
-})
+it.each(['https://praetorium.gg/tournaments/sample', 'https://praetorium.gg/tournaments/%73ample?view=list'])(
+  'keeps the public sample tournament address %s',
+  (sample) => {
+    expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
+  },
+)
 
 it('masks a friend invite in the page addresses and navigation records of a replay', () => {
   const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 }, timestamp: 1 }
@@ -273,20 +275,26 @@ it('masks a friend invite in the page addresses and navigation records of a repl
 })
 
 it('masks the arguments a server function read sends in its query, in the network records of a replay', () => {
-  const read = (payload: string) => `https://praetorium.gg/_serverFn/friendInvite?payload=${payload}`
-  // The arguments as Seroval serializes them, as TanStack Start sends them.
-  const args = encodeURIComponent(
-    JSON.stringify({
-      t: { t: 10, i: 0, p: { k: ['data'], v: [{ t: 10, i: 1, p: { k: ['token'], v: [{ t: 1, s: 'synthetic-invite' }] } }] } },
-      f: 63,
-      m: [],
-    }),
-  )
+  // The address TanStack Start fetched for the friend invite read in a local run, with its token replaced.
+  const read = (payload: string) =>
+    `https://praetorium.gg/_serverFn/eyJmaWxlIjoiL3NyYy9zZXJ2ZXIvZnVuY3Rpb25zL2FjY291bnRzLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImZyaWVuZEludml0ZV9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0?payload=${payload}`
+  const args =
+    '%7B%22t%22%3A%7B%22t%22%3A10%2C%22i%22%3A0%2C%22p%22%3A%7B%22k%22%3A%5B%22data%22%5D%2C%22v%22%3A%5B%7B%22t%22%3A10%2C%22i%22%3A1%2C%22p%22%3A%7B%22k%22%3A%5B%22token%22%5D%2C%22v%22%3A%5B%7B%22t%22%3A1%2C%22s%22%3A%22synthetic-invite%22%7D%5D%7D%2C%22o%22%3A0%7D%5D%7D%2C%22o%22%3A0%7D%2C%22f%22%3A127%2C%22m%22%3A%5B%5D%7D'
   const network = { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read(args) }] } }, timestamp: 1 }
   const snapshot = { ...event({ $snapshot_data: [network] }), event: '$snapshot' }
   expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
     { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read('<MASKED>') }] } }, timestamp: 1 },
   ])
+})
+
+it('masks a friend invite that a captured console error quotes, and the address of its page', () => {
+  vi.stubGlobal('window', { location: new URL(signInFromInvite) })
+  const record = maskLogUrls({ body: `Failed to load ${invite}`, level: 'error', attributes: { stack: `Error: Failed\n    at ${invite}` } })
+  expect(record).toEqual({
+    body: `Failed to load ${maskedInvite}`,
+    level: 'error',
+    attributes: { stack: `Error: Failed\n    at ${maskedInvite}`, 'url.full': maskedSignInFromInvite },
+  })
 })
 
 const exception = (value: string) => ({ ...event({ $exception_list: [{ type: 'Error', value }] }), event: '$exception' })

@@ -125,6 +125,12 @@ const paramValue = (depth: number, plain: string, codes: string) =>
  */
 const SEGMENT = `(?:[^%/?#&\\s"'\\\\]|%(?!(?:25){0,2}(?:2F|3F|23|26))[0-9A-F]{2})+`
 
+/** The word `sample`, any of its letters percent-escaped, as the router still reads it. */
+const SAMPLE = 'sample'
+  .split('')
+  .map((letter) => `(?:${letter}|%${letter.charCodeAt(0).toString(16)})`)
+  .join('')
+
 const PRIVATE_URL_PART = new RegExp(
   [0, 1, 2]
     .flatMap((depth) => {
@@ -133,7 +139,7 @@ const PRIVATE_URL_PART = new RegExp(
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
         // The public sample tournament's address names no invite.
-        `(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})sample(?!${SEGMENT}))${SEGMENT}`,
+        `(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
     .join('|'),
