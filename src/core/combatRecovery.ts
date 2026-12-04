@@ -136,6 +136,23 @@ function reach(to: 'selected' | 'aura', keywords: string | undefined, inches: st
   return target?.allowed.length ? { to, withinInches: Number(inches), target } : null
 }
 
+/** A gap holds the end of the enemy's turn and the unit's own turn, and each turn sees one unit resurrect. */
+const RESURRECTIONS_PER_GAP = 2
+
+/** Heals alike but for their source and reach, field by field, so the order an effect was built in changes nothing. */
+const healKey = ({ heals, wounds, moment, activates, oncePerBattle }: CombatHeal) =>
+  JSON.stringify([
+    heals,
+    wounds.dice,
+    wounds.sides,
+    wounds.bonus,
+    moment.at,
+    moment.phase,
+    moment.turn,
+    activates === undefined ? null : combatTextKey(activates),
+    oncePerBattle ?? false,
+  ])
+
 /** The order recovery resolves in after an enemy turn: as that turn's phases end, then through the player's own turn. */
 const MOMENTS: RecoveryMoment['phase'][] = ['any', 'command', 'movement', 'shooting', 'charge', 'fight']
 
@@ -154,8 +171,8 @@ export type CombatRecovered = {
  * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
  * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
  * Heals alike but for their source, as two Technomancers' repairs, heal once, from any source still standing, as a
- * model is picked for a repair once a turn, and alike extras add once, as an aura applies once (22.01). Only one
- * once-per-battle heal resolves in a gap, as one unit resurrects a turn; a caller applies another in a later gap.
+ * model is picked for a repair once a turn, and alike extras add once, as an aura applies once (22.01). At most two
+ * once-per-battle heals resolve in a gap, one in each turn it holds, as one unit resurrects a turn.
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -163,16 +180,20 @@ export function recoverBetweenTurns(
   recovery: readonly CombatRecovery[],
 ): CombatRecovered {
   const layout = allocation(target)
-  const alike = ({ source: _source, reach: _reach, ...effect }: CombatHeal) => JSON.stringify(effect)
   const byHeal = new Map<string, CombatHeal[]>()
-  for (const effect of recovery) if ('heals' in effect) byHeal.set(alike(effect), [...(byHeal.get(alike(effect)) ?? []), effect])
-  const once = [...byHeal.values()].findIndex((sources) => sources[0]!.oncePerBattle)
+  // Each once-per-battle heal is a use of its own; other heals alike are one, brought by every source.
+  recovery.forEach((effect, at) => {
+    if (!('heals' in effect)) return
+    const key = effect.oncePerBattle ? `${healKey(effect)}#${at}` : healKey(effect)
+    byHeal.set(key, [...(byHeal.get(key) ?? []), effect])
+  })
+  const resurrections = new Set([...byHeal.values()].filter((sources) => sources[0]!.oncePerBattle).slice(0, RESURRECTIONS_PER_GAP))
   const heals = [...byHeal.values()]
-    .filter((sources, at) => !sources[0]!.oncePerBattle || at === once)
+    .filter((sources) => !sources[0]!.oncePerBattle || resurrections.has(sources))
     .toSorted((left, right) => MOMENTS.indexOf(left[0]!.moment.phase) - MOMENTS.indexOf(right[0]!.moment.phase))
   const extras = uniqueBy(
     recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect),
-    (effect) => JSON.stringify(effect),
+    ({ extra, wounds }) => JSON.stringify([combatTextKey(extra), wounds.dice, wounds.sides, wounds.bonus]),
   )
   const groupAt = (at: number) => target.groups[layout.group[at]!]!
   // Where one model's wounds end and the next's begin, as allocation counts them, whatever wounds either started with.
@@ -187,7 +208,10 @@ export function recoverBetweenTurns(
     while (to > 0 && steps(to)) to--
     return to
   }
-  const standing = (source: string, at: number) => target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
+  // A target that names no group for the source, as a unit of one member, cannot lose it apart from the rest.
+  const standing = (source: string, at: number) =>
+    !target.groups.some((group) => group.unit === source) ||
+    target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
   let state = [...lost]
   for (const sources of heals) {
     const step = sources[0]!

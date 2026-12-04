@@ -540,7 +540,7 @@ function rosterNeighbours(
   context: Projection,
   sheet: Datasheet,
 ) {
-  const attached = attachedUnit(data.picks, data.pickIndex!)
+  const attached = attachedUnit(data.picks, data.pickIndex!).filter((index) => !data.inactivePicks?.includes(index))
   const fielded = placedUnits(context.unitSelections)
   // A unit every member of which is a VS pick reads as VS Data fields it; one with a pick the catalogue builds reads as
   // the catalogue does, whole, as its sheets do (`vsOnlyAt`).
