@@ -84,6 +84,23 @@ describe('rosterGrades', () => {
     expect(rowOf(grades, 'movement')?.units).toEqual(['Fast unit: 10″ normal move; Advance and charge'])
   })
 
+  it("names the slowest model's printed Move and the rules that change it", () => {
+    const grades = grade(
+      [unit({ name: 'Lychguard + Overlord', move: 7, moveFrom: { model: 'Lychguard', base: 5, modifiers: ['Destroyer Ankh'] } })],
+      2000,
+    )
+    expect(rowOf(grades, 'movement')?.units).toEqual(['Lychguard + Overlord: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)'])
+  })
+
+  it('names the roster entries no unit could be graded for', () => {
+    const graded = unit({ entries: [{ entry: 1, name: 'Immortals', wargear: [] }] })
+    const priced = [
+      { entry: 1, name: 'Immortals' },
+      { entry: 2, name: 'Reanimator' },
+    ]
+    expect(rosterGrades([graded], 2000, 'no-such-faction', { entries: priced }).notGraded).toEqual([{ entry: 2, name: 'Reanimator' }])
+  })
+
   it('does not treat conditional movement as guaranteed charge reach', () => {
     expect(grade([unit({ movementTools: ['Advance and charge'] })], 600).score).toBe(grade([unit()], 600).score)
   })
@@ -102,7 +119,7 @@ describe('rosterGrades', () => {
 
   it('does not count possible future units as starting board presence', () => {
     const generated = unit({ unitGeneration: [{ unit: 'MINE', trigger: 'shooting', shared: true }] })
-    expect(rowOf(grade([generated], 600), 'presence')?.detail).toBe('1 unit for 5 objectives')
+    expect(rowOf(grade([generated], 600), 'presence')?.detail).toBe('1 unit graded')
   })
 
   it('leaves heavy armour out at King of the Colosseum', () => {
@@ -182,7 +199,7 @@ describe('rosterGrades', () => {
 })
 
 describe('tournamentComparison', () => {
-  const winning = { lists: 10, units: { staple: 8, rare: 1 } }
+  const winning = { lists: 10, units: { staple: 8, rare: 1 }, cohort: 'faction' as const }
   const nameOf = (entryId: string) => entryId
   const picks = [
     { entryId: 'staple', name: 'staple', points: 150 },
@@ -245,4 +262,64 @@ describe('placement', () => {
         { measures: { vehicle: spread(1, 3) } },
       ).measures.vehicle,
     ).toBeCloseTo(40))
+})
+
+describe('what each unit is credited with', () => {
+  const jobs = (overrides: Partial<GradedUnit>) => grade([unit(overrides)], 2000).units[0]!.jobs
+
+  it('credits a unit that takes a fifth of a target with helping against it, short of the half that names it', () =>
+    expect(
+      jobs({ objectiveControl: 2, move: 5, removes: { horde: 0.42, elite: 0.19, vehicle: 0.6, heavyVehicle: 0.2, monster: 0 } }),
+    ).toEqual(['Kill vehicles', 'Helps with 20 Termagants', 'Helps with a Leman Russ Battle Tank']))
+
+  it('credits deep strike, infiltrating and scouting as deployment jobs', () =>
+    expect(jobs({ deepStrike: true, infiltrators: true, scouts: 6, removes: {} })).toEqual(
+      expect.arrayContaining(['Deep strike', 'Infiltrate', 'Scout 6″']),
+    ))
+
+  it('credits a unit more likely than not to reach a charge across the gap by round two', () => {
+    expect(jobs({ move: 12, removes: {} })).toContain('Can reach a charge by round two')
+    expect(jobs({ move: 5, removes: {} })).not.toContain('Can reach a charge by round two')
+  })
+
+  it('gives each unit its share of each target, to two places', () =>
+    expect(grade([unit({ removes: { horde: 0.41666, elite: null } })], 2000).units[0]!.shares).toEqual({ horde: 0.42, elite: null }))
+
+  it('gives its damage against each target and its durability index, per 100 points', () =>
+    expect(grade([unit({ points: 80, removes: { vehicle: 0.44 }, volleyLoss: 0.5 })], 2000).units[0]!.per100Points).toEqual({
+      removes: { vehicle: 0.55 },
+      durability: 2.5,
+    }))
+
+  it("gives the share of a unit's wounds a volley takes with and without each unit attached to it", () =>
+    expect(
+      grade([unit({ volleyLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, volleyLoss: 0.3 }] })], 2000).units[0]!
+        .attached,
+    ).toEqual([{ name: 'Overlord', targets: [], volley: { lostWith: 0.2, lostWithout: 0.3 } }]))
+
+  it('shows the disposition the list was built for and says mission fit is not scored', () =>
+    expect(rosterGrades([unit()], 2000, 'no-such-faction', { disposition: 'Purge the Foe' }).disposition).toEqual({
+      name: 'Purge the Foe',
+      missionFit: 'not scored',
+    }))
+})
+
+describe('what a grade says about itself', () => {
+  it('gives each category the same weight, and each scored measure the same weight within its category', () => {
+    const { weights } = grade([unit()], 2000)
+    expect(weights.categories).toEqual({ control: 0.25, mobility: 0.25, damage: 0.25, durability: 0.25 })
+    expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5, movement: 0 })
+  })
+
+  it('counts the units it graded without setting a number of objectives as the goal', () =>
+    expect(rowOf(grade([unit(), unit()], 2000), 'presence')?.detail).toBe('2 units graded'))
+
+  it('says which tournament lists its staples come from', () =>
+    expect(
+      tournamentComparison(
+        [{ entryId: 'staple', name: 'staple', points: 100 }],
+        { lists: 10, units: { staple: 8 }, cohort: 'detachments' },
+        (id) => id,
+      )?.cohort,
+    ).toBe('detachments'))
 })

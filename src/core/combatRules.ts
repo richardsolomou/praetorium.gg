@@ -1,5 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
+import { hasTextTokens } from './sourceText'
 import { plainQuotes } from './text'
 import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
@@ -229,6 +230,57 @@ function effectsTogether(options: readonly CombatRuleChoice[], at: number, names
 
 /** A defence another attached member shares that the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
+
+/**
+ * What a measurement did with a unit's rules: those it applied, those it left off with why (a stratagem, another
+ * unit's ability or a condition), and those the simulator recognises but cannot model.
+ */
+export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
+
+/**
+ * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
+ * the profile, and it offers no choice to apply.
+ */
+export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly CombatRuleEffect['role'][]) =>
+  !rule.included &&
+  !rule.appliedDefences?.length &&
+  !combatRuleChoices(rule).length &&
+  (ruleRoles(rule).some((role) => roles.includes(role)) ||
+    // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
+    (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
+
+/**
+ * The record of a unit's rules, one list per member, measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
+ * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
+ * active with nothing chosen, or where its profile already counts it.
+ */
+export function combatRuleRecord(members: readonly (readonly CombatRule[])[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
+  const applied = new Set<string>()
+  const unsupported = new Set<string>()
+  // Each name left off with its reason, so a name another member applies can be dropped.
+  const off = new Map<string, string>()
+  const rules = uniqueBy(members.flat(), combatRuleKey)
+  // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
+  const active = new Map<string, CombatRuleEffect[]>()
+  for (const member of members)
+    for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
+  for (const rule of rules) {
+    const effects = active.get(rule.name)
+    const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
+    if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
+    else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
+    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) unsupported.add(rule.name)
+  }
+  // A name one member's rule applies, as a bodyguard's profile counting it, is applied however a namesake fares.
+  return {
+    applied: [...applied],
+    off: [...off].filter(([, name]) => !applied.has(name)).map(([entry]) => entry),
+    unsupported: [...unsupported],
+  }
+}
+
+const offBecause = (rule: CombatRule) =>
+  rule.scope === 'stratagem' ? 'stratagem' : rule.scope === 'nearby' ? `from ${rule.source}` : 'conditional'
 
 /** Each rule once by source, with the player's choice by rule id or its default, as the matchup applies it. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {

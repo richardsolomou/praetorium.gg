@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.292.0 (2026-12-04)
+
+### Minor Changes
+
+- 75a2d79: [rosters] Roster grades now say which rules they counted for each unit, which they left off and which they can't measure, where its Move comes from, and what free wargear it leaves off would change.
+- ee631f5: [rosters] Roster grades now credit units that help finish a target, deep strike, infiltrate, scout or reach a charge early, show what each unit's points buy, show how much harder an attached leader makes its unit to remove, and name the list's disposition.
+
+### Patch Changes
+
+- c492c5a: [rosters] Roster grades now say they measure coverage and how their scores combine, stop counting units against five objectives, and compare a list with winning lists that share its detachments where there are enough.
+
+## 0.291.33 (2026-12-04)
+
+### Patch Changes
+
+- 5f5a66a: [reference] The Ministorum Priest, Watch Master and Watch Captain Artemis pages now list the squads each leads in its own army.
+- e80ca25: [reference] Leader pages now list the units they can lead that only the current rules version adds, such as the Custodian sodalities.
+
+## 0.291.32 (2026-12-04)
+
+### Patch Changes
+
+- f598a8a: [app] When Google or another provider can't sign you in because your email already has an account, the message now shows how to set a password with Forgot password?, so you can get back into your account.
+- f598a8a: [app] Signing in with Apple, Google, Discord or GitHub now says when your connection dropped instead of doing nothing.
+
 ## 0.291.31 (2026-12-04)
 
 ### Patch Changes

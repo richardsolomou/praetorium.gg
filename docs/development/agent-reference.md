@@ -10,6 +10,7 @@
 - `plugin/skills` is the one copy of the agent skills: the plugin ships them, and the MCP server serves them as prompts and through `get_skill`. Skill text teaches workflow and construction rules the builder enforces, never rules prose; skills point agents at `ruleSummary` for what a rule does.
 - `create_battle` with nobody named starts a draft through the same `startDraftBattle` as New battle and returns its join link, so an agent never seats an opponent the site would not.
 - `send_feedback` and `list_my_feedback` reach PostHog Support through the widget API with the same identity proof as the browser (`posthogSupportInbox`), so conversations land on the player's Support page. Only an instance with `POSTHOG_SUPPORT_IDENTITY_SECRET`, which is production alone, reaches Support; everywhere else they refuse, so never set that secret while testing.
+- `grade_roster`'s per-unit `rules.unsupported` and `simulate_combat`'s `notCalculated` share one predicate, `combatRuleNotCalculated`; change what counts as uncalculated there, so both tools keep reporting the same rules.
 - Every MCP tool declares a `title` and explicit `readOnlyHint`, `destructiveHint`, and `openWorldHint`.
 - Reference content must be in server-rendered HTML: `pnpm reference:verify https://<deployment>`.
 

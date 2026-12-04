@@ -21,7 +21,7 @@ import {
   combatDamageStateSelections,
   combatRuleChoices,
   combatRuleKey,
-  ruleRoles,
+  combatRuleNotCalculated,
   combatRuleSelections,
   type CombatRule,
 } from '../core/combatRules'
@@ -38,7 +38,6 @@ import { combatTarget } from '../core/combatProfiles'
 import { encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
-import { hasTextTokens } from '../core/sourceText'
 import type { ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
@@ -550,15 +549,7 @@ function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, oppone
         ...(rule.included ? { appliedInProfile: true } : {}),
       })),
     notCalculated: side.rules
-      .filter(
-        (rule) =>
-          !rule.included &&
-          !rule.appliedDefences?.length &&
-          !combatRuleChoices(rule).length &&
-          (ruleRoles(rule).includes(side.role) ||
-            // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
-            (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description))),
-      )
+      .filter((rule) => combatRuleNotCalculated(rule, [side.role]))
       .map((rule) => ({ id: rule.id, name: rule.name, source: rule.source, scope: rule.scope })),
   }
 }
