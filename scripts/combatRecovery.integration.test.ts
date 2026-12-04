@@ -107,11 +107,14 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     })
   })
 
-  it('leaves a Canoptek Reanimator’s beam off for the units near it, as an aura is', () => {
-    const rules = recoveryOf([{ entryId: entry('Immortals') }, { entryId: entry('Canoptek Reanimator') }])
-    expect(rules.find((rule) => rule.scope === 'nearby')).toMatchObject({
-      active: false,
-      recovery: [{ extra: 'Reanimation Protocols', wounds: d3, reach: { to: 'aura', withinInches: 3 } }],
-    })
+  it('offers a Canoptek Reanimator’s beam off for the units near it, and no other unit’s own heal', () => {
+    const rules = recoveryOf([
+      { entryId: entry('Immortals') },
+      { entryId: entry('Canoptek Reanimator') },
+      { entryId: entry('Technomancer') },
+    ])
+    expect(rules.filter((rule) => rule.scope === 'nearby')).toMatchObject([
+      { active: false, recovery: [{ extra: 'Reanimation Protocols', wounds: d3, reach: { to: 'aura', withinInches: 3 } }] },
+    ])
   })
 })
