@@ -125,24 +125,32 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
       ).toEqual([null, null, null])
     })
 
-    it('refuses at start-up, newest first, the cached freezes a battle’s budget no longer holds', async () => {
-      const { operator, battleId, creatorId, opponentId } = await battle()
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('First'), now: Date.now() })
-      await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: unfrozen('Second'), now: Date.now() })
+    it('puts off a pending freeze until a day has passed since the first time, then refuses it for good', async () => {
+      const { operator, battleId, creatorId } = await battle()
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('Bare'), now: Date.now() })
+      const hour = 60 * 60 * 1000
+      const at = Date.now()
+      const status = async () => (await operator.combatFreeze(battleId, 1))?.status
       expect([
-        await operator.storeCombatFreeze(battleId, 1, frozenOf(300)),
-        await operator.storeCombatFreeze(battleId, 2, frozenOf(300)),
-      ]).toEqual(['stored', 'stored'])
-      // A freeze a server that predates the cache appended to the log, counting only the log's 300 KB beside its own.
-      const command = fielded('Replacement', 300)
-      await fresh.database.execute(
-        sql`INSERT INTO commands (key, battle_id, seq, user_id, at, body) VALUES (${JSON.stringify([battleId, 3])}, ${battleId}, 3, ${creatorId}, ${Date.now()}, ${JSON.stringify(command)})`,
-      )
-      expect(await operator.reconcileCombatFreezes()).toBe(1)
-      expect([(await operator.combatFreeze(battleId, 1))?.status, (await operator.combatFreeze(battleId, 2))?.status]).toEqual([
-        'stored',
-        'refused',
-      ])
+        await operator.deferCombatFreeze(battleId, 1, at),
+        await operator.deferCombatFreeze(battleId, 1, at + 23 * hour),
+        await status(),
+        await operator.deferCombatFreeze(battleId, 1, at + 24 * hour),
+        await status(),
+        await operator.deferCombatFreeze(battleId, 1, at + 25 * hour),
+      ]).toEqual(['deferred', 'deferred', 'pending', 'refused', 'refused', 'skipped'])
+    })
+
+    it('pages a battle’s pending freezes in key order in the database, leaving out a stored one', async () => {
+      const { operator, battleId, creatorId, opponentId } = await battle()
+      for (const [seq, by] of [creatorId, opponentId, creatorId].entries())
+        await operator.submit({ battleId, userId: by, expectedSeq: seq, command: unfrozen(`Bare ${seq}`), now: Date.now() })
+      await operator.storeCombatFreeze(battleId, 2, frozenOf(10))
+      const keys = (rows: { rosterSeq: number }[]) => rows.map((row) => row.rosterSeq)
+      expect([
+        keys(await operator.pendingCombatFreezes({ battleId })),
+        keys(await operator.pendingCombatFreezes({ battleId, limit: 1 })),
+      ]).toEqual([[1, 3], [1]])
     })
   })
 })

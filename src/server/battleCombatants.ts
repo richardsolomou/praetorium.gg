@@ -37,15 +37,17 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
   return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [])
 }
 
-/** The simulator's read of several units of a list, from what their battle froze where it names one. */
+/**
+ * The simulator's read of several units of a list, from what their battle froze where it names one. `pending` while the
+ * battle's freeze of the army is still to come, apart from the units, so the simulator reads them again however they read.
+ */
 export async function battleCombatants(userId: string | null, data: z.infer<typeof rosterCombatantsSchema>) {
   const frozen = await frozenBattleCombatants(userId, data)
-  if (frozen && frozen !== 'pending') return frozen
+  if (frozen && frozen !== 'pending') return { combatants: frozen }
+  const pending = frozen === 'pending' ? { pending: true as const } : {}
   const loaded = await app().catalogueFor(data.catalogueId)
-  if (!loaded) return data.pickIndices.map(() => null)
+  if (!loaded) return { combatants: data.pickIndices.map(() => null), ...pending }
   const units = await servedVsDataUnits(data.catalogueId)
-  // A catalogue answer while the battle's freeze is still to come is provisional, so the simulator reads it again.
-  return rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data).map(
-    (combatant) => combatant && { ...withVsDataSaves(combatant, units), ...(frozen === 'pending' ? { provisional: true as const } : {}) },
-  )
+  const combatants = rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data)
+  return { combatants: combatants.map((combatant) => combatant && withVsDataSaves(combatant, units)), ...pending }
 }

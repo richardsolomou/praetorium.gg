@@ -720,7 +720,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
 })
 
 describe('the background freeze of a list fielded without one', () => {
-  it('refuses for good a list it can’t freeze on its fielded catalogue, and stores nothing once a refresh lands mid-freeze', async () => {
+  it('puts off a list its catalogue can’t freeze now, refuses one it never can, and goes on past a failing one', async () => {
     const book = preferenceBook(true)
     const fielded = (seq: number, revision: string, picks: { entryId: string }[]) => {
       const command = builtRoster(`Army ${seq}`, ['Squad']) as Extract<Command, { kind: 'attach-roster' }>
@@ -728,30 +728,34 @@ describe('the background freeze of a list fielded without one', () => {
       return { seq, by: 'player', at: 0, command: { ...command, roster: { ...command.roster, built } } }
     }
     const log = [
+      // Frozen while a catalogue refresh lands.
       fielded(1, book.index.revision, [{ entryId: 'squad' }]),
-      // Fielded on a catalogue the served one has moved past.
+      // Fielded on another revision than this worker serves, as another replica can mid-deploy.
       fielded(2, 'older', [{ entryId: 'squad' }]),
       // A list the catalogue can't project whole.
       fielded(3, book.index.revision, [{ entryId: 'missing' }]),
+      // One whose store fails.
+      fielded(4, book.index.revision, [{ entryId: 'squad' }]),
     ]
     const repository = {
       pendingCombatFreezes: vi.fn(async () =>
-        [2, 3, 1].map((seq) => ({ key: JSON.stringify(['battle', seq]), battleId: 'battle', rosterSeq: seq })),
+        [2, 3, 4, 1].map((seq) => ({ key: JSON.stringify(['battle', seq]), battleId: 'battle', rosterSeq: seq })),
       ),
-      // What an earlier worker read to skip a list the cache held, which never holds one here.
-      combatFreeze: async () => null,
       battlesByIds: async () => [{ log }],
-      storeCombatFreeze: vi.fn(async () => 'stored'),
+      storeCombatFreeze: vi.fn(async (_battleId: string, seq: number) => {
+        if (seq === 4) throw new Error('the database went away')
+        return 'stored'
+      }),
       refuseCombatFreeze: vi.fn(async () => {}),
+      deferCombatFreeze: vi.fn(async () => 'deferred'),
     }
     let rulesReads = 0
     const current = {
       catalogueGeneration: {},
       catalogueFor: async () => book,
-      // A catalogue refresh replaces the instance's reads while the second list's rules load.
+      // A catalogue refresh replaces the instance's reads while the last list's rules load.
       rulesFor: async () => {
-        if (++rulesReads === 2)
-          vi.mocked(app).mockReturnValue({ ...current, catalogueGeneration: {}, vsDataSummaries: async () => null } as never)
+        if (++rulesReads === 3) vi.mocked(app).mockReturnValue({ ...current, catalogueGeneration: {} } as never)
         return null
       },
       vsDataSummaries: async () => null,
@@ -760,12 +764,17 @@ describe('the background freeze of a list fielded without one', () => {
     vi.mocked(app).mockReturnValue(current as never)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await freezeFieldedLater('battle')
-    expect({ refused: repository.refuseCombatFreeze.mock.calls, stored: repository.storeCombatFreeze.mock.calls }).toEqual({
-      refused: [
+    expect({
+      putOff: repository.deferCombatFreeze.mock.calls.map(([battleId, seq]) => [battleId, seq]),
+      refused: repository.refuseCombatFreeze.mock.calls,
+      stored: repository.storeCombatFreeze.mock.calls.map(([battleId, seq]) => [battleId, seq]),
+    }).toEqual({
+      putOff: [
         ['battle', 2],
-        ['battle', 3],
+        ['battle', 1],
       ],
-      stored: [],
+      refused: [['battle', 3]],
+      stored: [['battle', 4]],
     })
   })
 })

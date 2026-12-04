@@ -3,7 +3,9 @@ CREATE TABLE "battle_combat_freezes" (
 	"battle_id" text NOT NULL,
 	"roster_seq" integer NOT NULL,
 	"status" text NOT NULL,
-	"body" text
+	"body" text,
+	"attempts" integer DEFAULT 0 NOT NULL,
+	"deferred_since" bigint
 );
 --> statement-breakpoint
 ALTER TABLE "battle_combat_freezes" ADD CONSTRAINT "battle_combat_freezes_key_commands_key_fk" FOREIGN KEY ("key") REFERENCES "public"."commands"("key") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

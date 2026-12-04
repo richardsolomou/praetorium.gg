@@ -1,4 +1,4 @@
-import { fieldedPicks, type Roster } from '../core/battle'
+import { fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
@@ -114,15 +114,11 @@ async function frozenCombatOf(
 
 /**
  * Freezes, off the player's click, the armies a battle fielded without a freeze and marked `pending` in its freeze cache (the
- * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`).
- *
- * It reads the catalogue, the rules and VS Data from one catalogue generation, and stores nothing once a refresh has
- * replaced it, leaving the army pending for the sweep. It freezes only on the catalogue a list was fielded on: once the
- * served one has moved past the list's revision, or the list can't be frozen whole, the army is refused for good and keeps
- * reading the catalogue, as before.
+ * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`). Each army
+ * freezes on its own (`freezeFieldedArmy`): one that fails is logged, stays pending for the sweep, and leaves the others.
  */
 export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
-  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
+  const { repository } = app()
   const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
     (row) => rosterSeq === undefined || row.rosterSeq === rosterSeq,
   )
@@ -130,28 +126,42 @@ export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
   const [history] = await repository.battlesByIds([battleId])
   const commands = new Map((history?.log ?? []).map(({ seq, command }) => [seq, command]))
   for (const { rosterSeq: seq } of pending) {
-    const command = commands.get(seq)
-    const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
-    const catalogue = built && (await catalogueFor(built.catalogueId))
-    if (!built || catalogue?.index.revision !== built.revision) {
-      console.error({ event: 'combat_freeze_skipped', catalogueId: built?.catalogueId, error: 'the catalogue moved past the fielded list' })
-      await repository.refuseCombatFreeze(battleId, seq)
-      continue
+    try {
+      await freezeFieldedArmy(battleId, seq, commands.get(seq))
+    } catch (error) {
+      console.error({ event: 'combat_freeze_failed', when: 'background', error })
     }
-    const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
-    const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
-    if (app().catalogueGeneration !== catalogueGeneration) {
-      console.error({ event: 'combat_freeze_skipped', catalogueId: built.catalogueId, error: 'the catalogue refreshed mid-freeze' })
-      return
-    }
-    if (!frozen) {
-      await repository.refuseCombatFreeze(battleId, seq)
-      continue
-    }
-    const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
-    if (stored !== 'stored')
-      console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
   }
+}
+
+/**
+ * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data from one catalogue generation,
+ * and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
+ * another revision, as one replica can during a rolling deploy, or whose catalogue refreshed mid-freeze, puts the army off
+ * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
+ * refused for good at once, and keeps reading the catalogue, as before.
+ */
+async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined) {
+  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
+  const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
+  if (!built) return repository.refuseCombatFreeze(battleId, seq)
+  const putOff = async (reason: string) => {
+    const outcome = await repository.deferCombatFreeze(battleId, seq, Date.now())
+    console.error({
+      event: outcome === 'refused' ? 'combat_freeze_refused' : 'combat_freeze_deferred',
+      catalogueId: built.catalogueId,
+      error: reason,
+    })
+  }
+  const catalogue = await catalogueFor(built.catalogueId)
+  if (catalogue?.index.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
+  const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
+  const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
+  if (app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
+  if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
+  const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
+  if (stored !== 'stored')
+    console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
 }
 
 /** A fielded list with its freeze, loading the catalogue and rules its rules version reads: every battle a sealed list fields. */

@@ -13,27 +13,26 @@ export const recentMatchupsQuery = () =>
 /**
  * The combatant reads a device answered for a battle's army while the server could not, by query: the server answers it
  * as the battle froze it, so such an answer goes stale at once and is read again once the device reconnects. A server
- * answer from the live catalogue while the battle's freeze of the army is still to come is `provisional`: it goes stale at
- * once too, and is read again every half minute until the freeze lands.
+ * answer can also say the battle's freeze of the army is still to come (`pending`), apart from the units it reads: such a
+ * read goes stale at once too, and is read again every half minute until a server answer settles it. A device's answer in
+ * between doesn't, since only the server knows.
  */
 const battleFallbacks = new Set<string>()
-const provisionalReads = new Set<string>()
-const isProvisional = (answer: unknown) =>
-  (Array.isArray(answer) ? answer : [answer]).some(
-    (combatant) => typeof combatant === 'object' && combatant !== null && 'provisional' in combatant && combatant.provisional === true,
-  )
-const settled = <T>(queryKey: QueryKey, { answer, fallback }: { answer: T; fallback: boolean }) => {
+const pendingFreezes = new Set<string>()
+const settled = <T>(queryKey: QueryKey, { answer, fallback, pending }: { answer: T; fallback: boolean; pending: boolean }) => {
   const hash = hashKey(queryKey)
   if (fallback) battleFallbacks.add(hash)
-  else battleFallbacks.delete(hash)
-  if (!fallback && isProvisional(answer)) provisionalReads.add(hash)
-  else provisionalReads.delete(hash)
+  else {
+    battleFallbacks.delete(hash)
+    if (pending) pendingFreezes.add(hash)
+    else pendingFreezes.delete(hash)
+  }
   return answer
 }
 const combatantStaleTime = (query: { queryHash: string }) =>
-  battleFallbacks.has(query.queryHash) || provisionalReads.has(query.queryHash) ? 0 : Infinity
-const PROVISIONAL_REFETCH_MS = 30_000
-const combatantRefetchInterval = (query: { queryHash: string }) => (provisionalReads.has(query.queryHash) ? PROVISIONAL_REFETCH_MS : false)
+  battleFallbacks.has(query.queryHash) || pendingFreezes.has(query.queryHash) ? 0 : Infinity
+const PENDING_REFETCH_MS = 30_000
+const combatantRefetchInterval = (query: { queryHash: string }) => (pendingFreezes.has(query.queryHash) ? PENDING_REFETCH_MS : false)
 
 export const combatantDatasheetQuery = (
   catalogueId: string,

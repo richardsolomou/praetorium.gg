@@ -33,7 +33,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'refuseCombatFreeze',
     'combatFreeze',
     'pendingCombatFreezes',
-    'reconcileCombatFreezes',
+    'deferCombatFreeze',
     'battleInvite',
     'stopBattleInvite',
     'battleDraftState',

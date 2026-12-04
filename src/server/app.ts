@@ -63,7 +63,7 @@ import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
-import { combatFreezeQueue } from './combatFreezeQueue'
+import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -624,24 +624,14 @@ export function app(): App {
         .remindLeagueDeadlines()
         .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
-    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, a page
-    // at a time in key order. A freeze stored or refused leaves the status index, so the sweep never reads it again. Start-up
-    // first refuses the stored freezes a battle's budget no longer holds, since a server that predates the cache appends
-    // freezes to the log without counting it.
-    const sweepPendingFreezes = async () => {
-      for (let after = ''; ;) {
-        const page = await repository.pendingCombatFreezes({ after, limit: 200 })
-        for (const battleId of new Set(page.map((row) => row.battleId))) freezeLater(battleId)
-        if (page.length < 200) return
-        after = page.at(-1)!.key
-      }
-    }
+    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
+    // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
+    // reads it again; one a worker put off stays pending for the next sweep.
     const sweepFreezes = () =>
-      void sweepPendingFreezes().catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_sweep_failed', error }))
-    void repository
-      .reconcileCombatFreezes()
-      .catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_reconcile_failed', error }))
-      .then(sweepFreezes)
+      void sweepPendingFreezes(repository, freezeLater).catch((error: unknown) =>
+        reportServerFailure({ event: 'combat_freeze_sweep_failed', error }),
+      )
+    sweepFreezes()
     setInterval(sweepFreezes, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false

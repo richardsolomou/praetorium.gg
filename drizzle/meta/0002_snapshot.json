@@ -1,5 +1,5 @@
 {
-  "id": "dd739896-d7dd-443d-a24f-bc4db6d0509c",
+  "id": "0c2cb166-1273-46f0-87b1-984dc77a580b",
   "prevId": "c9074997-d997-458d-8e25-b94518ed7333",
   "version": "7",
   "dialect": "postgresql",
@@ -317,6 +317,19 @@
         "body": {
           "name": "body",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "deferred_since": {
+          "name": "deferred_since",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         }

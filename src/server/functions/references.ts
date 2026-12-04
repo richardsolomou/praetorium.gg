@@ -32,6 +32,7 @@ import {
   combatLoadoutSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
+  freezeStatus,
   datasheetSlugSchema,
   detachmentRulesSchema,
   detachmentDetailSchema,
@@ -189,7 +190,7 @@ export const loadoutDatasheets = createServerFn({ method: 'POST' })
   )
 
 export const combatantDatasheet = createServerFn({ method: 'POST' })
-  .validator(datasheetSchema.extend({ inactivePicks: z.array(z.int().min(0).max(99)).max(100).default([]) }))
+  .validator(datasheetSchema.extend({ inactivePicks: z.array(z.int().min(0).max(99)).max(100).default([]), freezeStatus }))
   .handler(({ data }) =>
     mutationRpc(async () => {
       const loaded = await app().catalogueFor(data.catalogueId)
@@ -197,15 +198,15 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
       const pickIndices = data.pickIndex === null ? [] : [data.pickIndex]
       const read = await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices })
       const frozen = read === 'pending' ? undefined : read?.[0]
-      if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
-      const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
-      // A catalogue answer while the battle's freeze is still to come is provisional, so the simulator reads it again.
-      return (
-        combatant && {
-          ...withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId)),
-          ...(read === 'pending' ? { provisional: true as const } : {}),
-        }
-      )
+      // While the battle's freeze is still to come, the answer says so apart from the unit, to a tab that asks, so its
+      // simulator reads it again; an older tab reads the unit bare, as before.
+      const answer = async () => {
+        if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
+        const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
+        return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+      }
+      const combatant = await answer()
+      return data.freezeStatus ? { combatant, ...(read === 'pending' ? { pending: true as const } : {}) } : combatant
     }),
   )
 

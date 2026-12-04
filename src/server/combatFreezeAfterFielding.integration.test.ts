@@ -100,6 +100,6 @@ describe.skipIf(!process.env.DATABASE_URL)('an army fielded past fielding’s li
     const fielded = rosterCombatants(fieldedBook, null, { ...list, pickIndices, inactivePicks: [] })
     const live = rosterCombatants(laterBook, null, { ...list, pickIndices, inactivePicks: [] })
     expect(read(live)).not.toEqual(read(fielded))
-    expect(read(await battleCombatants(ALICE, simulatorRead))).toEqual(read(fielded))
+    expect(read((await battleCombatants(ALICE, simulatorRead)).combatants)).toEqual(read(fielded))
   })
 })

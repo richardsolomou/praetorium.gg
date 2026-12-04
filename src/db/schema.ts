@@ -290,6 +290,10 @@ export const battleCombatFreezes = pgTable(
     status: text('status', { enum: ['pending', 'stored', 'refused'] }).notNull(),
     /** The `FrozenCombat`, serialized, once `stored`. */
     body: text('body'),
+    /** How often a worker put it off because the catalogue it serves isn't the one the list was fielded on. */
+    attempts: integer('attempts').notNull().default(0),
+    /** When a worker first put it off so; refused for good a day later (`deferCombatFreeze`). */
+    deferredSince: bigint('deferred_since', { mode: 'number' }),
   },
   (table) => [
     index('battle_combat_freezes_battle_id_idx').on(table.battleId),

@@ -163,9 +163,9 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** Refuses the stored freezes past a battle's budget; see `reconcile_combat_freezes`. */
-    async reconcileCombatFreezes() {
-      return this.read('reconcile_combat_freezes', [], z.number().int().nonnegative())
+    /** Puts off a pending freeze this worker's catalogue can't do, refusing it a day on; see `defer_combat_freeze`. */
+    async deferCombatFreeze(battleId: string, rosterSeq: number, now: number) {
+      return this.read('defer_combat_freeze', [battleId, rosterSeq, now], z.enum(['deferred', 'refused', 'skipped']))
     }
 
     async scoringDrafts(battleId: string) {

@@ -18,6 +18,8 @@ import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSessi
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
+import { battleCombatFreezes } from '../../../db/schema'
+import { and, asc, eq, gt } from 'drizzle-orm'
 import {
   dropBattleSummaries,
   signalBattle,
@@ -119,43 +121,50 @@ export const combatFreeze = readProcedure({ battleId: t.string(), rosterSeq: t.u
   return row ? { status: row.status, body: row.status === 'stored' ? (row.body ?? null) : null } : null
 })
 
+/** How long a worker puts off a freeze whose fielded catalogue it doesn't serve before refusing it for good. */
+const FREEZE_DEFERRAL_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Puts off a `pending` freeze a worker can't do on the catalogue it serves, as one on another revision during a rolling
+ * deploy, or one a refresh replaced mid-freeze, could: counts the attempt and, once the first was a day ago, refuses it
+ * for good. `refused` when it did, `deferred` when the row stays pending, `skipped` for a row that isn't pending.
+ */
+export const deferCombatFreeze = procedure(
+  { battleId: t.string(), rosterSeq: t.u32(), now: t.u64() },
+  async (tx, { battleId, rosterSeq, now }) => {
+    const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
+    if (row?.status !== 'pending') return 'skipped'
+    const deferredSince = row.deferredSince ?? Number(now)
+    const refused = Number(now) - deferredSince >= FREEZE_DEFERRAL_MS
+    await tx.db.battleCombatFreezes.key.update({
+      ...row,
+      attempts: row.attempts + 1,
+      deferredSince,
+      ...(refused ? { status: 'refused' as const } : {}),
+    })
+    return refused ? 'refused' : 'deferred'
+  },
+)
+
 /**
  * The `pending` freezes after the key `after` in key order, at most `limit` of them, or one battle's: the sweep's next page,
- * found through the status index, so a refused or stored row is never read again.
+ * filtered, ordered and cut in the database over the `(status, key)` index, so a refused or stored row is never read again.
  */
 export const pendingCombatFreezes = readProcedure(
   { after: t.string(), limit: t.u32(), battleId: t.string() },
   async (tx, { after, limit, battleId }) =>
-    (await tx.db.battleCombatFreezes.status.filter('pending'))
-      .filter((row) => (battleId ? row.battleId === battleId : row.key > after))
-      .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
-      .slice(0, Math.min(limit, 500))
-      .map(({ key, battleId: battle, rosterSeq }) => ({ key, battleId: battle, rosterSeq })),
+    await tx.sql
+      .select({ key: battleCombatFreezes.key, battleId: battleCombatFreezes.battleId, rosterSeq: battleCombatFreezes.rosterSeq })
+      .from(battleCombatFreezes)
+      .where(
+        and(
+          eq(battleCombatFreezes.status, 'pending'),
+          battleId ? eq(battleCombatFreezes.battleId, battleId) : gt(battleCombatFreezes.key, after),
+        ),
+      )
+      .orderBy(asc(battleCombatFreezes.key))
+      .limit(Math.min(limit, 500)),
 )
-
-/**
- * Refuses for good, newest first, a battle's stored freezes past the battle's budget with what its log holds: a server
- * that predates the cache can append freezes to the log without counting the cache's. Runs at start-up.
- */
-export const reconcileCombatFreezes = procedure({}, async (tx) => {
-  let refused = 0
-  const battles = new Set((await tx.db.battleCombatFreezes.status.filter('stored')).map((row) => row.battleId))
-  const encoder = new TextEncoder()
-  for (const battleId of battles) {
-    const { log } = await battleState(tx, battleId)
-    let held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, battleId))
-    const stored = (await tx.db.battleCombatFreezes.battleId.filter(battleId))
-      .filter((row) => row.status === 'stored')
-      .sort((left, right) => right.rosterSeq - left.rosterSeq)
-    for (const row of stored) {
-      if (held <= FROZEN_BATTLE_BYTES) break
-      held -= encoder.encode(row.body ?? '').length
-      await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused', body: undefined })
-      refused++
-    }
-  }
-  return refused
-})
 
 export const submitBattle = procedure(
   { battleId: t.string(), userId: t.string(), expectedSeq: t.u32(), body: t.string(), now: t.u64(), externalRefusal: t.string() },
