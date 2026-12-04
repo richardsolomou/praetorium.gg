@@ -58,6 +58,8 @@ import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
+import { textLocationsIn } from './publishedTextFiles'
+import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -97,6 +99,8 @@ export type App = {
   combatUnits: () => ReturnType<typeof combatUnitsFor>
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
+  /** Where each file a rules-text token names lives upstream, for this catalogue. */
+  textLocations: () => Promise<ScannableTextLocations>
   /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
   catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
@@ -346,6 +350,7 @@ function catalogueLoaders(directory: string) {
     construction,
     canonical,
     vsDataSummaries,
+    textLocations: memoize(() => textLocationsIn(directory)),
     rules,
     history: memoize(() => loadCatalogueHistory(directory)),
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
@@ -412,6 +417,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
   vsDataSummaries: loaded.vsDataSummaries,
+  textLocations: async () => loaded.textLocations(),
   construction: loaded.construction,
   ...catalogueReads(getInstance, loaded),
 })

@@ -38,7 +38,7 @@ import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { currentFactionIdsOf } from '../shared/factionReferences'
-import { answerRuleSummary, servedVsDataSummaries } from './servedVsData'
+import { answerRuleSummary } from './servedVsData'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
@@ -62,25 +62,26 @@ export async function currentFactionIds() {
 }
 
 export async function activeReferenceCorpus(catalogueId?: string) {
-  // A catalogue refresh swaps the app's readers, so every reader is taken before the first wait, from one generation;
-  // a read a refresh overtook is made once more against the new one.
-  for (let attempt = 0; ; attempt++) {
+  // A catalogue refresh swaps the app's readers, so every reader is taken before the first wait, from one generation, and
+  // the generation is checked once they answer; a read a refresh overtook is made once more, and twice is unavailable.
+  for (let attempt = 0; attempt < 2; attempt++) {
     const instance = app()
     if (instance.sync().status !== 'ready') return null
     const { catalogueGeneration, catalogue, rules, canonicalCatalogue, catalogueFor, rulesFor, canonicalCatalogueFor } = instance
     const edition = catalogueId && catalogueEditionId(catalogueId) ? catalogueId : null
     const [textLocations, factions, summaries, editionReads] = await Promise.all([
-      publishedTextLocations(),
+      instance.textLocations(),
       instance.factionsFor().then((found) => found?.factions),
-      servedVsDataSummaries(),
+      instance.vsDataSummaries(),
       edition ? Promise.all([catalogueFor(edition), rulesFor(edition), canonicalCatalogueFor(edition)]) : null,
     ])
-    if (attempt === 0 && app().catalogueGeneration !== catalogueGeneration) continue
+    if (app().catalogueGeneration !== catalogueGeneration) continue
     const reads = editionReads
       ? { catalogue: () => editionReads[0], rules: () => editionReads[1], canonicalCatalogue: () => editionReads[2] }
       : { catalogue, rules, canonicalCatalogue }
     return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
   }
+  return null
 }
 
 /** Builds the corpus and its search index, so no read after a deploy has to. */
