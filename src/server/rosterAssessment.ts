@@ -112,16 +112,27 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
   ),
 })
 
+// Review grades measuring at once, counted until each measurement settles rather than until its review gives up on it.
+const GRADES_AT_ONCE = 2
+let gradesMeasuring = 0
+
 /**
- * The roster's measured grade, or null when the simulator is busy, slow or fails, so the review never fails on it. It
- * runs on the site's side of the workers, as the site's own grade does: reviews are already capped at two at a time,
- * and the agents' lane would make them wait behind agents' calls past this deadline.
+ * The roster's measured grade, or null when the simulator is busy, slow or fails, so the review never fails on it.
+ * Reviews keep out of the agents' lane, whose queue would hold them past this deadline, and take their own two slots
+ * instead. A slot stays taken until the measurement settles, so grades a review stopped waiting for can't pile up on the
+ * shared workers; a review that finds both taken goes on without the grade at once.
  */
 async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
+  if (gradesMeasuring >= GRADES_AT_ONCE) {
+    console.warn({ event: 'roster_assessment_grade_failed', reason: 'busy' })
+    return null
+  }
+  gradesMeasuring++
+  // The measurement runs to the pool's own timeouts, never to this deadline, so the slot is freed when it settles.
+  const measured = (async () => calculateRosterGrades(input, new AbortController().signal))()
+  void measured.catch(() => {}).finally(() => gradesMeasuring--)
   try {
-    const signal = AbortSignal.timeout(GRADE_TIMEOUT_MS)
-    // The deadline covers the grader's catalogue and reference loading too, not just its measurement.
-    return await untilAborted(calculateRosterGrades(input, signal), signal)
+    return await untilAborted(measured, AbortSignal.timeout(GRADE_TIMEOUT_MS))
   } catch (error) {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null

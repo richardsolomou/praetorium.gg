@@ -440,31 +440,70 @@ it('reviews the roster without the grade when grading fails', async () => {
   expect(JSON.parse(withoutGrade.evidence)).toHaveProperty('unitRules')
 })
 
+/** A review of a new roster version from its own address, whose grade runs until `finish` settles it. */
+async function reviewWithPendingGrade(pointsBudget: number, address: string) {
+  const deadline = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  let finish = (_grades: RosterGrades | null) => {}
+  calculateRosterGrades.mockImplementationOnce(() => {
+    // The deadline passes once the review is waiting on the grade, which keeps measuring.
+    void Promise.resolve().then(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')))
+    return new Promise<RosterGrades | null>((resolve) => (finish = resolve))
+  })
+  const list = { ...roster, pointsBudget, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  try {
+    const result = await generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': address } }),
+    )
+    return { result, finish }
+  } finally {
+    timeout.mockRestore()
+  }
+}
+
 it('reviews the roster without the grade once the grade misses its deadline', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
   vi.stubGlobal('fetch', ungraded)
-  const deadline = new AbortController()
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
-  calculateRosterGrades.mockImplementationOnce(() => {
-    // The deadline passes once the review is waiting on the grade, which never settles.
-    void Promise.resolve().then(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')))
-    return new Promise(() => {})
-  })
-  const slow = { ...roster, pointsBudget: 1985, picks: [{ entryId: 'scouts', models: 1 }] }
-  sharedRoster.mockResolvedValue(slow)
-  try {
-    await expect(
-      generateRosterAssessment(
-        await assessmentRequest({ source: 'public', id: 'public-roster', roster: slow }),
-        new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.41' } }),
-      ),
-    ).resolves.toMatchObject({ current: true })
-  } finally {
-    timeout.mockRestore()
-  }
+  const { result, finish } = await reviewWithPendingGrade(1985, '192.0.2.41')
+  finish(null)
+  expect(result).toMatchObject({ current: true })
   expect(JSON.parse(ungraded.mock.calls.map(scoring).find(Boolean)!.evidence)).not.toHaveProperty('grade')
+})
+
+it('starts no grade while two that reviews stopped waiting for still measure', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  const first = await reviewWithPendingGrade(1960, '192.0.2.61')
+  const second = await reviewWithPendingGrade(1959, '192.0.2.62')
+  calculateRosterGrades.mockClear()
+
+  const third = { ...roster, pointsBudget: 1958, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(third)
+  await expect(
+    generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: third }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.63' } }),
+    ),
+  ).resolves.toMatchObject({ current: true })
+  expect(calculateRosterGrades).not.toHaveBeenCalled()
+
+  // Once a measurement settles, its slot serves the next review.
+  first.finish(null)
+  second.finish(null)
+  calculateRosterGrades.mockResolvedValueOnce(grades)
+  const fourth = { ...third, pointsBudget: 1957 }
+  sharedRoster.mockResolvedValue(fourth)
+  await generateRosterAssessment(
+    await assessmentRequest({ source: 'public', id: 'public-roster', roster: fourth }),
+    new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.64' } }),
+  )
+  expect(JSON.parse(replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence)).toHaveProperty('grade')
 })
 
 it('fits the grade beside the roster evidence that fitted without it, compacting it before leaving it out', async () => {
