@@ -3,10 +3,10 @@ import { nativeNavigation } from './nativeNavigation'
 
 describe('native application navigation', () => {
   it.each([
-    ['/factions/adeptus-custodes/datasheets/allarus-custodians', '/factions/adeptus-custodes/datasheets?rules=custodes-11e'],
-    ['/factions/adeptus-custodes/detachments/aquilan-shield', '/factions/adeptus-custodes?rules=custodes-11e'],
+    ['/factions/adeptus-custodes/datasheets/allarus-custodians', '/factions/adeptus-custodes/datasheets?rules=custodes-preview'],
+    ['/factions/adeptus-custodes/detachments/aquilan-shield', '/factions/adeptus-custodes?rules=custodes-preview'],
   ])('retains the rules version when returning from %s', (path, href) => {
-    expect(nativeNavigation(path, { rules: 'custodes-11e' }).back).toBe(href)
+    expect(nativeNavigation(path, { rules: 'custodes-preview' }).back).toBe(href)
   })
   it.each([
     ['/rosters', { section: 'rosters', title: 'Rosters' }],
@@ -94,7 +94,7 @@ describe('native application navigation', () => {
 })
 
 it('keeps the selected version in native reference Back destinations', () => {
-  expect(nativeNavigation('/factions/adeptus-custodes/rules/custodes-11e/datasheets/allarus-custodians').back).toBe(
-    '/factions/adeptus-custodes/rules/custodes-11e/datasheets',
+  expect(nativeNavigation('/factions/adeptus-custodes/rules/custodes-preview/datasheets/allarus-custodians').back).toBe(
+    '/factions/adeptus-custodes/rules/custodes-preview/datasheets',
   )
 })
