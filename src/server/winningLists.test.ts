@@ -354,7 +354,7 @@ it('serves a cached verdict on a rules version folded since with the current boo
   }).toEqual({ catalogueId: '4029-9237-e8db-af55', datasheets: ['984d-c25b-86dd-9970'], fielded: ['984d-c25b-86dd-9970'] })
 })
 
-it('counts a cached verdict on a frozen book no fold covers towards its current faction', async () => {
+it('counts a cached verdict on a frozen book no fold covers towards its current faction, keeping its book', async () => {
   // The Space Marines book of the early MFM 1.5 snapshot: no fold covers it, and retired-ids.json replaces its family.
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
@@ -373,8 +373,11 @@ it('counts a cached verdict on a frozen book no fold covers towards its current 
     },
   )
   await store.prepare()
-  store.lists()
-  expect(store.unitCounts('e0af-67df-9d63-8fb7')).toEqual({ lists: 1, units: { captain: 1 } })
+  const [served] = store.lists().lists ?? []
+  expect({ book: served?.catalogueId, counts: store.unitCounts('e0af-67df-9d63-8fb7') }).toEqual({
+    book: 'legacy-profiles~e0af-67df-9d63-8fb8',
+    counts: { lists: 1, units: { captain: 1 } },
+  })
 })
 
 it('surfaces partial lists already saved in verdicts-checking before importing more', async () => {

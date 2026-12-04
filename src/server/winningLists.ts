@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { editionFamilyId } from '../core/catalogueEdition'
+import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
 import { fieldedRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
@@ -112,6 +112,8 @@ type Imported = z.infer<typeof importedSchema>
 
 export type WinningList = NonNullable<Verdict> & {
   id: string
+  /** The family its book groups under (`currentListIds`), beside a frozen book it keeps as stored. */
+  familyId?: string
   placing: number
   record: string
   event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: WinningListSource }
@@ -135,8 +137,9 @@ function currentListIds(list: WinningList): WinningList {
   const entryId = (at: number) => read.picks[at]!.entryId
   return {
     ...list,
-    // A frozen book no fold covers keeps its rules version, with its family read as the current one.
-    catalogueId: withCurrentFamily(read.catalogueId),
+    catalogueId: read.catalogueId,
+    // A frozen book no fold covers keeps its book, which loads its rules and names; its family reads as the current one.
+    familyId: editionFamilyId(withCurrentFamily(read.catalogueId)),
     detachmentIds: read.detachmentIds,
     datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
     fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
@@ -448,10 +451,7 @@ export async function importableLists(
 const factionLists = (lists: readonly WinningList[], catalogueId: string, includeNoLongerLegal = false) => {
   const family = editionFamilyId(catalogueId)
   return lists.filter(
-    (list) =>
-      isTopFour(list.placing, list.event.players) &&
-      (includeNoLongerLegal || !list.problem) &&
-      editionFamilyId(list.catalogueId) === family,
+    (list) => isTopFour(list.placing, list.event.players) && (includeNoLongerLegal || !list.problem) && listFamilyId(list) === family,
   )
 }
 
