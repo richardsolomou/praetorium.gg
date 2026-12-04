@@ -593,10 +593,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       now: Date.now(),
     }
     const saved = await store.saveRoster(input)
-    const afterSave = published.splice(0).map((signals) => signals.public.has('rosters'))
+    // Read before the counts are taken, since a read publishes its own empty signals.
+    const read = (await store.roster(id))!
+    const afterSave = published.splice(0).flatMap((signals) => (signals.public.size ? [signals.public.has('rosters')] : []))
     // Keeping translations can move a public list into Discover's points range at the same version.
     const translated = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
-    await store.keepRosterTranslations(id, userId, translated, (await store.roster(id))!)
+    await store.keepRosterTranslations(id, userId, translated, read)
     const afterTranslations = published.splice(0).map((signals) => signals.public.has('rosters'))
     await store.deleteRoster(id, userId)
     expect({ saved, afterSave, afterTranslations, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
