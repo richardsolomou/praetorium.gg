@@ -279,6 +279,12 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
   })
 }
 
+/** A side's refusal, saying which side it is, so the agent knows which roster or patch to fix. */
+const refusedSide = (side: string, refusal: ReturnType<typeof toolError>) => ({
+  ...refusal,
+  content: refusal.content.map((item) => ({ ...item, text: `${side} roster: ${item.text}` })),
+})
+
 export function registerRosterComparisonTools(tools: AgentTools, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   tools.registerTool(
     'compare_rosters',
@@ -294,18 +300,8 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
         rosterFromSource(attacker, attackerPatch, reader),
         rosterFromSource(defender, defenderPatch, reader),
       ])
-      for (const [side, read] of [
-        ['attacker', attacking],
-        ['defender', defending],
-      ] as const)
-        if ('refusal' in read)
-          return {
-            ...read.refusal,
-            content: read.refusal.content.map((item) => ({
-              ...item,
-              text: `${side === 'attacker' ? 'Attacking' : 'Defending'} roster: ${item.text}`,
-            })),
-          }
+      if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
+      if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
       return (
         (await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))) ??

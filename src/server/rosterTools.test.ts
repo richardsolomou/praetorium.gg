@@ -57,17 +57,27 @@ vi.mock('./rosterGrades', () => ({
   calculateRosterGrades: async (input: PriceInput) => ({ score: 70, missing: [], picks: input.units }),
 }))
 
+// Comparisons refused before any pairing runs never reach the simulator's workers.
+vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
+
 const { registerRosterTools } = await import('./rosterTools')
+const { registerRosterComparisonTools } = await import('./rosterComparison')
 
 const tools = (reader = async (): Promise<string | null> => null) => {
   const registered = new AgentTools()
   registerRosterTools(registered, reader)
+  registerRosterComparisonTools(registered, reader)
   return registered
 }
 const signedIn = tools(async () => 'player-1')
-it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit'])('grades %s as it grades the roster itself', async (id) => {
-  expect(await tools().execute('grade_roster', { roster: id })).toEqual(await tools().execute('grade_roster', { roster: roster() }))
-})
+it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit', 'praetorium.gg/rosters/public-roster'])(
+  'grades %s as it grades the roster itself',
+  async (id) => {
+    const byId = await tools().execute('grade_roster', { roster: id })
+    const byJson = await tools().execute('grade_roster', { roster: roster() })
+    expect([byId, byId.isError]).toEqual([byJson, undefined])
+  },
+)
 
 it("refuses another player's private roster with the answer a missing one gets", async () => {
   const [theirs, missing] = await Promise.all([
@@ -112,4 +122,9 @@ it('refuses a patch that leaves a pick joined to an entry it removes', async () 
     isError: true,
     content: [{ text: 'Entry 2 joins entry 3, which the patch removes; remove it too, or change its attachedTo.' }],
   })
+})
+
+it('names the side whose roster compare_rosters cannot read', async () => {
+  const answer = await signedIn.execute('compare_rosters', { attacker: 'public-roster', defender: 'their-private-roster' })
+  expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Defending roster: No roster you can read/) }] })
 })

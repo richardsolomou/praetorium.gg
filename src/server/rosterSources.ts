@@ -70,9 +70,9 @@ function isPraetoriumHost(hostname: string) {
 
 /** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
 function rosterIdOf(reference: string) {
-  // A link copied from an address bar can leave out its scheme.
+  // A link copied from an address bar can leave out its scheme; an id can hold a slash but no host before it.
   const bare = !/^https?:\/\//i.test(reference)
-  if (bare && !reference.includes('/rosters/')) return reference
+  if (bare && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?\/rosters\//i.test(reference)) return reference
   const link = URL.parse(bare ? `https://${reference}` : reference)
   const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
   if (!path) return null
