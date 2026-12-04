@@ -20,7 +20,6 @@ jobs:
       application-prefix: praetorium
       domain: praetorium.gg
       subdomain-prefix: pr
-      cloudflare-zone-id: ${{ vars.CLOUDFLARE_ZONE_ID }}
       port: 3000
       deploy-script: scripts/dokployPreview.ts
     secrets:
@@ -28,4 +27,3 @@ jobs:
       DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
       PREVIEW_APP_SECRETS: ${{ format('{{"DOKPLOY_STAGING_POSTGRES_ID":"{0}"}}', vars.DOKPLOY_STAGING_POSTGRES_ID) }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.PRAETORIUM_PREVIEW_DNS_API_TOKEN }}

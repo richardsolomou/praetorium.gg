@@ -63,7 +63,6 @@ jobs:
       application-prefix: praetorium
       domain: praetorium.gg
       subdomain-prefix: pr
-      cloudflare-zone-id: ${{ vars.CLOUDFLARE_ZONE_ID }}
       port: 3000
       marker: <!-- praetorium-vm-preview -->
       note: Test battles with `preview@praetorium.gg` / `preview-preview-preview` and `opponent@praetorium.gg` / `opponent-opponent-opponent`. Preview data is disposable and resets on every deployment.
@@ -77,4 +76,3 @@ jobs:
       PREVIEW_REGISTRY_PASSWORD: ${{ secrets.GHCR_PULL_TOKEN }}
       # The catalogue read key reaches only the catalogue bucket, read-only, so preview code never holds a key to players' data.
       PREVIEW_APP_SECRETS: ${{ format('{{"DOKPLOY_STAGING_POSTGRES_ID":"{0}","DOKPLOY_STAGING_VALKEY_ID":"{1}","SNAPSHOT_R2_ACCOUNT_ID":"{2}","SNAPSHOT_R2_ACCESS_KEY_ID":"{3}","SNAPSHOT_R2_SECRET_ACCESS_KEY":"{4}"}}', vars.DOKPLOY_STAGING_POSTGRES_ID, vars.DOKPLOY_STAGING_VALKEY_ID, vars.CLOUDFLARE_ACCOUNT_ID, secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID, secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY) }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.PRAETORIUM_PREVIEW_DNS_API_TOKEN }}
