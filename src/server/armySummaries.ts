@@ -1,5 +1,4 @@
-import { ARMY_SUMMARIES_MAX, type ArmySummary } from '../core/armySummaries'
-import { catalogueEditionId } from '../core/catalogueEdition'
+import { ARMY_SUMMARIES_MAX, type ArmySummary, onEarlierRulesVersion } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { app } from './app'
@@ -20,11 +19,6 @@ const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cache
   fielded,
 })
 
-async function currentRulesVersions() {
-  const factions = (await app().factionIndexFor())?.factions ?? []
-  return new Set(factions.flatMap((faction) => (faction.isDefault && faction.edition ? [faction.edition.id] : [])))
-}
-
 /**
  * Each list's summary, by position. A list on the current rules version is priced, since a points update reprices it;
  * one on an earlier version reads the summary stored for its save or play, so showing it never loads that version, and is
@@ -36,11 +30,8 @@ export async function armySummariesFor<T extends Listed>(
 ): Promise<ArmySummary[]> {
   if (!lists.length) return []
   const summaries = (await heldRosterAssessments(lists)).map((held) => held && summaryOf(held))
-  const current = await currentRulesVersions()
-  const earlier = (list: T) => {
-    const version = catalogueEditionId(list.catalogueId)
-    return version !== null && !current.has(version)
-  }
+  const onEarlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
+  const earlier = (list: T) => onEarlier(list.catalogueId)
   const unread = lists.flatMap((list, index) => (!summaries[index] && earlier(list) ? [index] : []))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
     const stored = new Map((await app().repository.armySummaries(batch.map((index) => lists[index]!.id))).map((row) => [row.key, row]))
