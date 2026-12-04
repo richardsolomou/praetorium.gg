@@ -265,11 +265,15 @@ export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'v
 
 /**
  * A dragged folder also names itself in a type of its own, since a target can read a drag's types while it hovers but its
- * data only once it drops. Browsers lower-case types, so the name is lower case.
+ * data only once it drops. Browsers lower-case types, so the id travels as lower-case hex to keep "ABC" and "abc" apart.
  */
 const FOLDER_ID_TYPE = `${FOLDER_DRAG_TYPE}-id-`
-const draggedFolder = (event: DragEvent) =>
-  event.dataTransfer.types.find((type) => type.startsWith(FOLDER_ID_TYPE))?.slice(FOLDER_ID_TYPE.length) ?? null
+const folderIdType = (folderId: string) =>
+  FOLDER_ID_TYPE + [...new TextEncoder().encode(folderId)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+const draggedFolder = (event: DragEvent) => {
+  const hex = event.dataTransfer.types.find((type) => type.startsWith(FOLDER_ID_TYPE))?.slice(FOLDER_ID_TYPE.length)
+  return hex ? new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16))) : null
+}
 
 /**
  * Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. A
@@ -469,7 +473,7 @@ function ScopeChip({
         folder
           ? (event) => {
               event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
-              event.dataTransfer.setData(`${FOLDER_ID_TYPE}${folder.id.toLowerCase()}`, folder.id)
+              event.dataTransfer.setData(folderIdType(folder.id), folder.id)
               event.dataTransfer.effectAllowed = 'copyMove'
             }
           : undefined
@@ -530,56 +534,66 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
-  /** Whether a chip takes the folder a drag names, in lower case; one this page does not know is checked when it drops. */
-  const takesFolderInto = (parentId: string | null) => (named: string) => {
-    const dragged = folders.find((entry) => entry.id.toLowerCase() === named)
-    return !dragged || folderMoveTargets(folders, dragged.id)(parentId)
-  }
-  // A folder dragged from another tab is not known until it drops, so the drop checks it again.
+  /**
+   * Whether a chip takes a dragged folder. One this tab has not loaded yet, such as one made in another tab, goes to the
+   * save, which applies it to the folders the server holds.
+   */
+  const takesFolderInto = (parentId: string | null) => (folderId: string) =>
+    !folders.some((entry) => entry.id === folderId) || folderMoveTargets(folders, folderId)(parentId)
+  // A drag from another tab may carry no id type, so the drop checks the folder again.
   const dropInto = (parentId: string | null) => (item: DroppedItem) =>
-    (item.kind !== 'folder' || folderMoveTargets(folders, item.id)(parentId)) && onDrop(item, parentId)
+    (item.kind !== 'folder' || takesFolderInto(parentId)(item.id)) && onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
-    <ScopeChip
-      key={folder.id}
-      label={folder.name}
-      count={count(folder.id)}
-      folder={folder}
-      search={folder.id}
-      state={stateOf(folder)}
-      onDrop={dropInto(folder.id)}
-      takesFolder={takesFolderInto(folder.id)}
-      actions={actions}
-    />
+    <li key={folder.id} className="flex shrink-0">
+      <ScopeChip
+        label={folder.name}
+        count={count(folder.id)}
+        folder={folder}
+        search={folder.id}
+        state={stateOf(folder)}
+        onDrop={dropInto(folder.id)}
+        takesFolder={takesFolderInto(folder.id)}
+        actions={actions}
+      />
+    </li>
   )
+  const newFolder = (parentId: string | null) =>
+    canNew(parentId) ? (
+      <li className="flex shrink-0">
+        <NewFolderChip onClick={() => onNew(parentId)} />
+      </li>
+    ) : null
   // Each opened folder with folders inside it adds their row.
-  const deeper = path
-    .map((above) => ({ parentId: above.id, inside: childFolders(folders, above.id) }))
-    .filter(({ inside }) => inside.length)
+  const deeper = path.map((above) => ({ parent: above, inside: childFolders(folders, above.id) })).filter(({ inside }) => inside.length)
   const row = 'flex gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible'
   return (
     <nav aria-label="Folders" className="grid gap-1.5">
-      <div className={row}>
-        <ScopeChip label="All" count={count(null)} search={undefined} state={scope.kind === 'all' ? 'open' : null} actions={actions} />
+      <ul aria-label="Top level" className={row}>
+        <li className="flex shrink-0">
+          <ScopeChip label="All" count={count(null)} search={undefined} state={scope.kind === 'all' ? 'open' : null} actions={actions} />
+        </li>
         {childFolders(folders, null).map(folderChip)}
         {folders.length || scope.kind === 'unfiled' ? (
-          <ScopeChip
-            label="Not in a folder"
-            count={count(UNFILED)}
-            search={UNFILED}
-            state={scope.kind === 'unfiled' ? 'open' : null}
-            onDrop={dropInto(null)}
-            takesFolder={takesFolderInto(null)}
-            actions={actions}
-          />
+          <li className="flex shrink-0">
+            <ScopeChip
+              label="Not in a folder"
+              count={count(UNFILED)}
+              search={UNFILED}
+              state={scope.kind === 'unfiled' ? 'open' : null}
+              onDrop={dropInto(null)}
+              takesFolder={takesFolderInto(null)}
+              actions={actions}
+            />
+          </li>
         ) : null}
-        {canNew(null) ? <NewFolderChip onClick={() => onNew(null)} /> : null}
-      </div>
-      {deeper.map(({ parentId, inside }) => (
-        <div key={parentId} className={cn(row, 'border-l-2 border-edge pl-2')}>
+        {newFolder(null)}
+      </ul>
+      {deeper.map(({ parent, inside }) => (
+        <ul key={parent.id} aria-label={`Inside ${parent.name}`} className={cn(row, 'border-l-2 border-edge pl-2')}>
           {inside.map(folderChip)}
-          {canNew(parentId) ? <NewFolderChip onClick={() => onNew(parentId)} /> : null}
-        </div>
+          {newFolder(parent.id)}
+        </ul>
       ))}
     </nav>
   )
