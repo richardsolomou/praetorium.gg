@@ -57,11 +57,19 @@ export async function discoverRosterPage(
     ...(excludedVersions ? { excludedVersions } : {}),
   })
   const candidate = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED ? [...outside].sort() : null
-  // The whole request is measured as it is sent, escaping and the other filters included, with room for a later cursor.
+  // The whole request is measured as it is sent, escaping and the other filters included, with the widest cursor a later
+  // page could carry: a schema-sized ID and name whose every character JSON escapes.
+  const widestCursor = {
+    at: Number.MAX_SAFE_INTEGER,
+    id: '\u0000'.repeat(64),
+    name: '\u0000'.repeat(1_000),
+    limit: Number.MAX_SAFE_INTEGER,
+    createdAt: Number.MAX_SAFE_INTEGER,
+  }
   const excludedVersions =
     candidate &&
-    JSON.stringify(request(before, narrowedBy ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, candidate)).length <=
-      ROSTER_DISCOVERY_MAX_REQUEST - 1_000
+    JSON.stringify(request(widestCursor, narrowedBy ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, candidate)).length <=
+      ROSTER_DISCOVERY_MAX_REQUEST
       ? candidate
       : null
   const narrowed = narrowedBy || (pointsKept && !excludedVersions)
