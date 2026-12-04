@@ -26,7 +26,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   if (!option) return null
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
-  const mfm = mfmDetachmentFor(loaded, catalogueId, option.name)
+  const mfm = mfmDetachmentFor(loaded, catalogueId, option)
   const attribution = factionContentOf(loaded, faction.name)?.attribution
   const cardEnhancements = detail?.enhancements ?? []
   const cardUpgrades = detail?.upgrades ?? []

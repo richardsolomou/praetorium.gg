@@ -232,7 +232,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
-            const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment.name)?.enhancements ?? []
+            const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment)?.enhancements ?? []
             const vsDataId = loaded.vsRoster?.detachments[detachment.id]
             const dispositions = detachmentDispositions(loaded, reference, detachment)
             return {
