@@ -131,7 +131,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
       ],
     })
     // On the current rules version, where an ally no datasheet of the book stands for is offered as `vs:<unit>`.
-    const current = { ...vsOnlyCatalogue(allied), vs: vsCurrentOf(allied.vsRoster, VS_ONLY_RULES_VERSION) }
+    const current = { ...vsOnlyCatalogue(allied), vs: vsCurrentOf(allied.vsRoster!, VS_ONLY_RULES_VERSION) }
     expect(unitIdsIn(current, spaceMarines.catalogueId)).toEqual([intercessorSquad.entryId, '12bb-705b-ca74-329a'])
   })
 })
