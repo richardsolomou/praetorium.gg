@@ -13,7 +13,7 @@ describe('faction colors', () => {
   })
 
   it('uses the faction name when its versioned route contains a catalogue ID', () => {
-    expect(factionColour('custodes-11e~1f19-6509-d906-ca10', 'Adeptus Custodes')).toBe('#bf9b30')
+    expect(factionColour('custodes-preview~1f19-6509-d906-ca10', 'Adeptus Custodes')).toBe('#bf9b30')
   })
 })
 
@@ -21,10 +21,10 @@ it('shows the selected rules version beside the faction mark', () => {
   const markup = renderToStaticMarkup(
     createElement(FactionMark, {
       faction: {
-        slug: 'custodes-11e~1f19-6509-d906-ca10',
+        slug: 'custodes-preview~1f19-6509-d906-ca10',
         displayName: 'Adeptus Custodes',
         icon: null,
-        edition: { id: 'custodes-11e', name: 'Custodes codex', status: 'preview' },
+        edition: { id: 'custodes-preview', name: 'Custodes codex', status: 'preview' },
       },
     }),
   )

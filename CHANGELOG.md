@@ -1,5 +1,32 @@
 # praetorium
 
+## 0.291.24 (2026-12-04)
+
+### Patch Changes
+
+- f986af1: [rosters] A Titan Legions or Chaos Titan Legions list that still holds a detachment no longer pays for it or gets its rules, and says the army can't take it until you remove it.
+
+## 0.291.23 (2026-12-04)
+
+### Patch Changes
+
+- 386fa77: [rosters] Rules versions before MFM 1.6 are no longer offered; lists that used them were moved to MFM 1.6.
+- dcd1543: [battles] A battle's army or a revealed hidden list no longer reads "Not legal" when today's points or rules price it differently from when it was played.
+
+## 0.291.22 (2026-12-03)
+
+### Patch Changes
+
+- e4a44fe: [rosters] A unit now shows the abilities its own rules grant it where its datasheet printed none, such as Fulgrim's Fights First.
+- e4a44fe: [rosters] Roster grades now count the movement a unit's own rule allows where its datasheet printed none, such as the Watch Master's.
+- e4a44fe: [battles] Battle setup now offers the pick a rule like Marneus Calgar's Thunderhawk Insertion gives other units.
+
+## 0.291.21 (2026-12-03)
+
+### Patch Changes
+
+- f27f301: [reference] Weapon and model profiles a datasheet names differently from VS Data, such as The Executioner's Axe, a Knight's Icarus autocannons or a Chainfist's Hunter mode, now show VS Data's characteristics like the rest of their datasheet.
+
 ## 0.291.20 (2026-12-03)
 
 ### Patch Changes
@@ -1812,68 +1839,3 @@
 ### Patch Changes
 
 - 02b7b28: [reference] Four Pantheon of Woe stratagems and enhancements now show a plain-language summary on the detachment page, online and offline, without turning on rules text.
-
-## 0.273.5 (2026-11-20)
-
-### Patch Changes
-
-- 2070e82: [reference] The Tesseract Vault's C'tan powers show their range, attacks, strength, AP and damage again instead of unreadable codes.
-
-## 0.273.4 (2026-11-20)
-
-### Patch Changes
-
-- c5e7bf3: [app] Signing in with Apple, Google, Discord or GitHub from the app no longer leaves the phone's browser signed in to your account.
-
-## 0.273.3 (2026-11-20)
-
-### Patch Changes
-
-- 4861a1f: [rosters] Each rule a unit chooses between during the battle now has its own line on its datasheet, saying how many of its options the unit can hold at once.
-- 404f549: [rosters] Kasrkin now take the extra Order Warrior Elite gives them on their datasheet, so they hold two Orders, or three while Ursula Creed leads them.
-
-## 0.273.2 (2026-11-20)
-
-### Patch Changes
-
-- 54fbce2: [app] Linking Apple, Google, Discord or GitHub from the app no longer signs the phone's browser in to your account, and needs a current version of the app.
-
-## 0.273.1 (2026-11-20)
-
-### Patch Changes
-
-- 9baa4ee: [events] In a group's team game you stay on your side once an ally there has sealed, and their list stays sealed if you step out or leave.
-- 9baa4ee: [events] A private group's sealed and revealed lists open to its members alone.
-
-## 0.273.0 (2026-11-20)
-
-### Minor Changes
-
-- 4e34888: [assistant] Join battles from invites, track New Orders and outstanding scoring, import BattleBase history in batches, organize rosters and collections, play sealed league fixtures, and manage tournament tables with separate account permission.
-
-## 0.272.4 (2026-11-20)
-
-### Patch Changes
-
-- acc04af: [events] When your ally moves to another seat or size, your sealed list is unsealed and you're asked to seal again.
-- acc04af: [assistant] Connecting an assistant now shows where allowing access sends you.
-- acc04af: [events] A finished tournament game can no longer be deleted by its players once the next round is paired.
-- acc04af: [events] An entrant who missed the roster deadline is out of the tournament once its lists are revealed and can no longer seal one.
-- acc04af: [events] In a solo vs pair tournament, only the ally you're paired with can read your sealed list before the reveal.
-- acc04af: [events] A private group's hidden-list game no longer opens from one of its battles unless you're a member.
-- acc04af: [events] Leaving or being removed from a group takes you out of its hidden-list game while lists are still sealed.
-- acc04af: [app] Resetting the password of an account whose email was never verified now verifies it and removes its linked providers, two-factor, connected assistants, calendar link and notification devices.
-- acc04af: [rosters] A copy of an unlisted roster no longer names the original to other readers.
-- acc04af: [app] A verification email link now counts only in a browser signed in to that account, and asks you to sign in anywhere else.
-
-## 0.272.3 (2026-11-20)
-
-### Patch Changes
-
-- 46df05b: [reference] The Coronus Grav-Carrier now carries up to 8 Adeptus Custodes Infantry models and refuses Jump Pack models.
-
-## 0.272.2 (2026-11-20)
-
-### Patch Changes
-
-- d805b90: [app] Linking a sign-in method by email now requires a verified email address from the provider.

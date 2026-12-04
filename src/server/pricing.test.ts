@@ -188,7 +188,7 @@ it('names a saved datasheet no rules version defines as the rules version it was
   // BSData's names for each stored ID, newest last; an earlier rules version keeps its own under its prefix.
   const datasheetNames = new Map([
     ['retired', ['Sagittarum Guard', 'Sagittarum Custodians']],
-    ['legacy-rosters~older', ['Vexilus Praetor']],
+    ['version-a~older', ['Vexilus Praetor']],
   ])
   const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
   const names = (entryId: string) =>
@@ -205,12 +205,12 @@ it('names a retired datasheet by the rules version its pick was saved in, and by
   // The same stored ID named differently in the base names and two earlier rules versions, as BSData's names can be.
   const datasheetNames = new Map([
     ['sicaran', ['Sicaran Battle Tank']],
-    ['legacy-rosters~sicaran', ['Sicaran Venator']],
-    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
-    ['legacy-rosters~kept', ['Kept Squad']],
-    ['legacy-marine-old~kept', ['Kept Squad']],
-    ['legacy-rosters~split', ['Split Squad']],
-    ['legacy-marine-old~split', ['Parted Squad']],
+    ['version-a~sicaran', ['Sicaran Venator']],
+    ['version-b~sicaran', ['Sicaran Punisher']],
+    ['version-a~kept', ['Kept Squad']],
+    ['version-b~kept', ['Kept Squad']],
+    ['version-a~split', ['Split Squad']],
+    ['version-b~split', ['Parted Squad']],
   ])
   const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
   const names = (units: RosterPick[]) =>
@@ -218,8 +218,8 @@ it('names a retired datasheet by the rules version its pick was saved in, and by
       (error) => error.entryName,
     )
   expect([
-    names([{ entryId: 'sicaran', rulesVersion: 'legacy-rosters' }]),
-    names([{ entryId: 'sicaran', rulesVersion: 'legacy-marine-old' }]),
+    names([{ entryId: 'sicaran', rulesVersion: 'version-a' }]),
+    names([{ entryId: 'sicaran', rulesVersion: 'version-b' }]),
     names([{ entryId: 'kept' }]),
     names([{ entryId: 'split' }]),
   ]).toEqual([['Sicaran Venator'], ['Sicaran Punisher'], ['Kept Squad'], ['A retired unit']])
@@ -247,14 +247,14 @@ it('names a datasheet saved in the base rules version by the base names, over th
 it('keeps each unbuilt copy of a datasheet to its own pick and name, and says a shared name once', () => {
   const loaded = bookOf({ selectionEntries: [{ id: 'current', name: 'Current unit', type: 'model', costs: pointsCost(50) }] })
   const datasheetNames = new Map([
-    ['legacy-rosters~sicaran', ['Sicaran Venator']],
-    ['legacy-marine-old~sicaran', ['Sicaran Punisher']],
+    ['version-a~sicaran', ['Sicaran Venator']],
+    ['version-b~sicaran', ['Sicaran Punisher']],
     ['kept', ['Kept Squad']],
   ])
   const rules = { ...rulesWithout, importNames: { ...NO_IMPORT_NAMES, datasheetNames } } as LoadedRules
   const units: RosterPick[] = [
-    { entryId: 'sicaran', rulesVersion: 'legacy-marine-old' },
-    { entryId: 'sicaran', rulesVersion: 'legacy-rosters' },
+    { entryId: 'sicaran', rulesVersion: 'version-b' },
+    { entryId: 'sicaran', rulesVersion: 'version-a' },
     { entryId: 'kept' },
     { entryId: 'kept' },
   ]
