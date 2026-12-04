@@ -9,7 +9,7 @@ import {
 } from '../../../core/notificationConfig'
 import { noticeRecipients, type NoticeSubject, noticeSubjectSchema, type StoredNotice } from '../../../core/notifications'
 import { rosterPointsMarksSchema } from '../../../core/rosterPointsMarks'
-import { rosterConversionsSchema } from '../../../core/rosterConversions'
+import { rosterConversionsSchema, rosterIdRewritesSchema } from '../../../core/rosterConversions'
 import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
 import { NO_ROSTER_FOLDERS } from '../../../core/rosterFolders'
 import { LIST_FILTER_SCOPES, LIST_PREFERENCES_MAX_LENGTH, listPreferencesSchema } from '../../../core/listFilter'
@@ -496,6 +496,38 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
     converted++
   }
   return { converted, skipped: rows.length - converted }
+})
+
+/**
+ * Writes stored rosters a script rewrote to the IDs every read of them already gives (`scripts/convertRetiredRosters.ts
+ * --current-ids`), for an operator alone. A row is written only while it still stores, at the same version, the book,
+ * Detachments and picks the script read; it keeps its version, records no conversion and tells no one, since nothing a
+ * read of it gives changes. A batch commits as one transaction, so one sent again changes nothing.
+ */
+export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(rosterIdRewritesSchema, input.rows, 'Invalid roster ID rewrites')
+  let rewritten = 0
+  for (const row of rows) {
+    const current = await tx.db.rosters.id.find(row.rosterId)
+    if (
+      current?.userId !== row.userId ||
+      current.updatedAt !== BigInt(row.updatedAt) ||
+      current.catalogueId !== row.read.catalogueId ||
+      (current.detachmentId ?? null) !== row.read.detachmentId ||
+      current.picks !== row.read.picks
+    )
+      continue
+    await tx.db.rosters.id.update({
+      ...current,
+      catalogueId: row.catalogueId,
+      detachmentId: JSON.stringify(row.detachmentIds),
+      borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
+      picks: row.picks,
+      printedDefaults: true,
+    })
+    rewritten++
+  }
+  return { rewritten, skipped: rows.length - rewritten }
 })
 
 /** What moving a list from a retired rules version changed, for its owner alone. */

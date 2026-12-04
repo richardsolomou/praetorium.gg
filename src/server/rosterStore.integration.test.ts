@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Signals } from './product/runtime'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
+import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
@@ -502,5 +503,70 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       '[{"entryId":"unit-proof","floor":true}]',
       current.picks,
     ])
+  })
+  /** A stored roster on a retired book, and `rewrite_roster_ids` sent its rewrite to current IDs, with what it published. */
+  async function rewritten(read: (saved: { picks: string }) => string) {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    await store.saveRoster({
+      id,
+      userId,
+      name: 'Rewritten',
+      catalogueId: 'retired-book',
+      detachmentId: '["retired-detachment"]',
+      disposition: null,
+      limit: 1_000,
+      picks: '[{"entryId":"retired-unit"}]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      visibility: 'private' as const,
+      source: 'editable' as const,
+      now: Date.now(),
+    })
+    const saved = (await store.roster(id))!
+    const published: Signals[] = []
+    const answer = await callProduct(fresh.database, (signals) => void published.push(signals), 'rewrite_roster_ids', [
+      JSON.stringify([
+        {
+          rosterId: id,
+          userId,
+          updatedAt: saved.updatedAt,
+          read: { catalogueId: saved.catalogueId, detachmentId: saved.detachmentId, picks: read(saved) },
+          catalogueId: 'current-book',
+          detachmentIds: ['current-detachment'],
+          borrowedDetachmentId: null,
+          picks: '[{"entryId":"current-unit"}]',
+        },
+      ]),
+    ])
+    const after = (await store.roster(id))!
+    const conversion = await callProduct(fresh.database, () => {}, 'roster_conversion_for', [id, userId])
+    return { answer, saved, after, conversion, published }
+  }
+
+  it('leaves a stored roster that no longer stores what the rewrite read', async () => {
+    const { answer, saved, after } = await rewritten(() => '[{"entryId":"saved-since"}]')
+    expect({ answer, after }).toEqual({ answer: { rewritten: 0, skipped: 1 }, after: saved })
+  })
+
+  it('rewrites a stored roster to current IDs at its own version, with no conversion record and no update sent', async () => {
+    const { answer, saved, after, conversion, published } = await rewritten((stored) => stored.picks)
+    expect({
+      answer,
+      ids: { catalogueId: after.catalogueId, detachmentId: after.detachmentId, picks: after.picks },
+      updatedAt: after.updatedAt,
+      conversion,
+      sent: published.flatMap((signals) => [...signals.users.keys(), ...signals.public]),
+    }).toEqual({
+      answer: { rewritten: 1, skipped: 0 },
+      ids: { catalogueId: 'current-book', detachmentId: '["current-detachment"]', picks: '[{"entryId":"current-unit"}]' },
+      updatedAt: saved.updatedAt,
+      conversion: null,
+      sent: [],
+    })
   })
 })

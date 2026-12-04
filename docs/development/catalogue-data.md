@@ -44,6 +44,7 @@ Pins live in `catalogue/composition.json`, `catalogue/sources.json`, and `catalo
 - New MFM version: freeze the current base to explicit pins, add a new `base: true` default, and fold the outgoing base in `catalogue/edition-migrations.json`.
 - A retired version leaves `composition.json` only once `catalogue/edition-migrations.json` folds every one of its books into another version (`validateEditionContinuity`), after its saved lists were converted (`scripts/convertRetiredRosters.ts`) and its battles' armies frozen (`scripts/freezeBattleRules.ts`); freeze before adding the fold, since a folded version's armies read as the version it folded into. Its saved IDs in links, battle commands and sealed entries then read on the version it folded into.
 - Retired sources and IDs stay resolvable so old snapshots and rosters verify; retired IDs are illegal, never dropped or free.
+- `scripts/rewriteRosterIds.ts` rewrites stored rosters whose read still moves an ID (a fold, the retired-ID map, a roster migration) to the IDs that read gives, through `rewrite_roster_ids`, which keeps each row's version and writes only while the row still stores what the script read. Its `--copy` gate requires every rewritten list to read, price and build as before. Links, exchange codes, battle commands and sealed entries keep reading old IDs through the maps.
 
 ## Pricing and legality
 
