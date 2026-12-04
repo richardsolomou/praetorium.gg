@@ -32,6 +32,50 @@ async function render(props: { error?: string; join?: boolean }) {
   )
 }
 
+/** Flushes React between polls, since a render queued inside an `act` callback only lands when it returns. */
+const settle = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {})
+    check()
+  })
+
+const type = (id: string, value: string) => {
+  const input = document.getElementById(id) as HTMLInputElement
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/**
+ * Answers the real auth client's requests: a provider start stays pending until dropped or aborted, and an email
+ * sign-in is refused.
+ */
+function stubAuthRequests() {
+  const start: { drop?: () => void; aborted?: boolean } = {}
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : input.toString()
+      if (url.includes('/sign-in/social'))
+        return new Promise<Response>((_, reject) => {
+          start.drop = () => reject(new TypeError('Load failed'))
+          init?.signal?.addEventListener('abort', () => {
+            start.aborted = true
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        })
+      if (url.includes('/sign-in/email'))
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      return Promise.reject(new Error(`Unexpected request to ${url}`))
+    }),
+  )
+  return start
+}
+
 beforeEach(() => mocks.capture.mockReset())
 
 afterEach(async () => {
@@ -59,38 +103,50 @@ it('stops pointing to Forgot password? once the player switches to the sign-up f
   expect(alerts()).not.toContain('Forgot password?')
 })
 
-it('keeps the email form usable while a provider sign-in starts, and says the connection dropped when it never reaches the server', async () => {
-  let dropConnection: (() => void) | undefined
-  // The real auth client, so the engine's rejection travels through it as it does in a browser.
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const url = input instanceof Request ? input.url : input.toString()
-      return url.includes('/sign-in/social')
-        ? new Promise<Response>((_, reject) => (dropConnection = () => reject(new TypeError('Load failed'))))
-        : Promise.reject(new Error(`Unexpected request to ${url}`))
-    }),
-  )
+it('keeps the email form usable while a provider sign-in starts', async () => {
+  const start = stubAuthRequests()
   await render({})
 
-  await act(async () => {
-    button('Continue with Google').click()
-    await vi.waitFor(() => expect(dropConnection).toBeDefined())
-  })
+  await act(async () => button('Continue with Google').click())
+  await settle(() => expect(start.drop).toBeDefined())
+
   expect([button('Continue with Google').disabled, button('Sign in').disabled, button('Forgot password?').disabled]).toEqual([
     true,
     false,
     false,
   ])
+})
 
-  await act(async () => {
-    dropConnection!()
-    await vi.waitFor(() => expect(alerts()).toContain(CONNECTION_LOST_MESSAGE))
-  })
+it('says the connection dropped when a provider sign-in never reaches the server', async () => {
+  const start = stubAuthRequests()
+  await render({})
+  await act(async () => button('Continue with Google').click())
+  await settle(() => expect(start.drop).toBeDefined())
 
+  await act(async () => start.drop!())
+
+  await settle(() => expect(alerts()).toContain(CONNECTION_LOST_MESSAGE))
   expect(button('Continue with Google').disabled).toBe(false)
   expect(mocks.capture).toHaveBeenCalledWith(
     'account_authentication_failed',
     expect.objectContaining({ method: 'google', reason: 'network' }),
   )
+})
+
+it('abandons a pending provider sign-in when the player signs in with email instead', async () => {
+  const start = stubAuthRequests()
+  await render({})
+  await act(async () => button('Continue with Google').click())
+  await settle(() => expect(start.drop).toBeDefined())
+
+  await act(async () => {
+    type('email', 'player@example.test')
+    type('password', 'a-long-enough-password')
+  })
+  await act(async () => button('Sign in').click())
+
+  await settle(() => expect(alerts()).toContain('Invalid email or password'))
+  expect(start.aborted).toBe(true)
+  expect(alerts()).not.toContain(CONNECTION_LOST_MESSAGE)
+  expect(mocks.capture).not.toHaveBeenCalledWith('account_authentication_failed', expect.objectContaining({ method: 'google' }))
 })

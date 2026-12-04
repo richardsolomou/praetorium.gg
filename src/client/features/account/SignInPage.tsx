@@ -61,8 +61,15 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
   const submit = useAuthAction()
-  // Its own action, so a provider start that stalls leaves the email form and password reset usable.
+  // Its own action, so a provider start that stalls leaves the email form and password reset usable. Using either one
+  // abandons the pending start: its answer would redirect the page away from the email sign-in.
   const providerStart = useAuthAction()
+  const pendingProviderStart = useRef<AbortController | null>(null)
+  const abandonProviderStart = () => {
+    pendingProviderStart.current?.abort()
+    pendingProviderStart.current = null
+    providerStart.clearError()
+  }
   // The sign-up form has no Forgot password?, so the message only points there from the sign-in form.
   const callbackError = socialAuthErrorMessage(error, Boolean(options?.passwordReset) && !joining)
   // The callback does not say which provider failed, so it counts as social.
@@ -85,7 +92,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
       redirected: Boolean(next),
       ...(savingRoster ? { purpose: 'guest_roster' } : {}),
     })
-    providerStart.clearError()
+    abandonProviderStart()
     const result = await submit.run(() =>
       joining
         ? authClient.signUp.email({
@@ -217,7 +224,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                     onClick={async () => {
                       setResetSent(false)
                       submit.clearError()
-                      providerStart.clearError()
+                      abandonProviderStart()
                       if (!email) {
                         setResetNeedsEmail(true)
                         document.getElementById('email')?.focus()
@@ -260,7 +267,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       key={provider}
                       variant="outline"
                       className="h-11 w-full text-base"
-                      disabled={providerStart.busy}
+                      disabled={providerStart.busy || submit.busy}
                       onClick={async () => {
                         keepRoster()
                         posthog.capture('account_authentication_started', {
@@ -284,14 +291,22 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
                         // Through an auth action so a request that never reaches the server shows a message instead of nothing.
                         submit.clearError()
+                        const start = new AbortController()
+                        pendingProviderStart.current = start
                         const result = await providerStart.run(() =>
                           authClient.signIn.social({
                             provider,
                             callbackURL: next ?? '/',
                             errorCallbackURL,
                             requestSignUp: joining,
+                            fetchOptions: { signal: start.signal },
                           }),
                         )
+                        if (start.signal.aborted) {
+                          providerStart.clearError()
+                          return
+                        }
+                        pendingProviderStart.current = null
                         if (result.error) captureAuthFailure(result.error, { method: provider, action: joining ? 'create' : 'sign_in' })
                       }}
                     >
