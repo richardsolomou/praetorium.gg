@@ -155,6 +155,13 @@ it('masks consent request parameters in the referrer of the page that follows si
   })
 })
 
+it('masks the session an app link request carries in its fragment', () => {
+  const linkStart = 'https://praetorium.gg/native-auth?action=link&bridge=3#session=synthetic-session'
+  expect(maskPrivateUrls(event({ $current_url: linkStart }))).toEqual(
+    event({ $current_url: 'https://praetorium.gg/native-auth?action=link&bridge=3#session=<MASKED>' }),
+  )
+})
+
 it('masks consent request parameters in the console and network records of a replay', () => {
   const page = { type: 2, data: { href: consentUrl } }
   const consoleError = { type: 6, data: { plugin: 'rrweb/console@1', payload: { level: 'error', trace: [consentUrl] } } }

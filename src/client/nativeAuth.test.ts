@@ -54,4 +54,15 @@ describe('native auth web bridge', () => {
     expect(message.challenge).toHaveLength(43)
     expect(message.verifier).toHaveLength(43)
   })
+
+  it('asks a shell to link a provider with a placeholder of the length every released shell requires', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
+
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' })).resolves.toBe(true)
+    const message = JSON.parse(postMessage.mock.calls[0]![0]) as { action: string; sessionToken?: unknown }
+    expect(message.action).toBe('link')
+    expect(typeof message.sessionToken).toBe('string')
+    expect(String(message.sessionToken).length).toBeGreaterThanOrEqual(16)
+  })
 })
