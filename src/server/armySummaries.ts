@@ -143,7 +143,7 @@ export async function playedSummariesFor(armies: PlayedArmies, viewerId: string 
 }
 
 /** Lists one pass of the job prices and stores at once. */
-const JOB_BATCH = 100
+const JOB_BATCH = 25
 
 /**
  * Stores every missing summary of the lists `earlier` takes, one rules version at a time, so the job holds at most one
@@ -173,8 +173,8 @@ async function storeEarlierSummaries(earlier: (catalogueId: string) => boolean) 
 /**
  * A job that stores the summary of every public list and finished public battle's army on an earlier rules version, so
  * the first readers after a new version becomes the default find them stored rather than load the one it replaced. Only
- * lists with no stored summary for their pricing input are priced. A run on what this job last finished on reads
- * nothing, and a run while one is going does nothing; a run whose write fails finishes nothing, so the next one retries.
+ * lists with no stored summary for their pricing input are priced. A run on the faction index revision and earlier
+ * versions' prices revisions this job last finished on reads nothing, and a run while one is going does nothing; a run whose write fails finishes nothing, so the next one retries.
  */
 export function earlierArmySummariesJob() {
   let running = false
@@ -185,10 +185,12 @@ export function earlierArmySummariesJob() {
     try {
       const factionIndex = await app().factionIndexFor()
       if (!factionIndex?.revision) return
-      const on = factionIndex.revision
-      if (on === finishedOn) return
       const earlier = onEarlierRulesVersion(factionIndex.factions)
-      if (factionIndex.factions.some(({ id }) => earlier(id))) await storeEarlierSummaries(earlier)
+      const versions = factionIndex.factions.filter(({ id }) => earlier(id))
+      const prices = [...new Set(versions.map(({ id }) => app().pricesRevision(id)))].sort()
+      const on = JSON.stringify([factionIndex.revision, prices])
+      if (on === finishedOn) return
+      if (versions.length) await storeEarlierSummaries(earlier)
       finishedOn = on
     } finally {
       running = false

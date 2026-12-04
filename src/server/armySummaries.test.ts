@@ -193,6 +193,17 @@ describe('the job storing earlier versions’ summaries', () => {
     expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([{ ...storedRow(OLD), ...priced }])
   })
 
+  it('stores again once an earlier version’s prices revision moves under the same faction index', async () => {
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    reads.pricesRevision.mockReturnValue('corrected')
+    await run()
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([
+      { ...storedRow(OLD, pricingFingerprint(priceable(OLD), 'corrected')), ...priced },
+    ])
+  })
+
   it('stores on the next run a list whose write failed, though its assessment is still held', async () => {
     reads.repository.armySummaries.mockResolvedValue([])
     reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('write failed'))
