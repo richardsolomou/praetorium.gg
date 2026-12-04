@@ -80,6 +80,7 @@ it('counts every New Recruit list it cannot import whole when found, once, and r
 
   await search()
   expect(capture.mock.calls.filter(([event]) => event === 'roster_app_import_found')).toHaveLength(2)
+  expect(find).toHaveBeenCalledWith({ data: { source: 'newrecruit', links } })
   expect(container.textContent).toContain('Opened')
   // Only the link that now opens a list counts again, under its new outcome.
   expect(diagnostics()).toHaveLength(5)
