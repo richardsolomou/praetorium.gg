@@ -23,9 +23,11 @@ vi.mock('../../functions', async (importOriginal) => ({
   gameReferences: async () => ({ packs: [] }),
   startDraft: async () => ({ token: service.token }),
   openBattle: async () => service.screen(service.army),
-  submit: async () => {
-    service.army = 'Cursed Skyshroud'
-    return { result: { outcome: 'appended' }, screen: service.screen(service.army) }
+  submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
+    // Like the service, a command sent against an older battle changes nothing.
+    const current = data.expectedSeq === (service.army ? 1 : 0)
+    if (current && data.command.kind === 'attach-saved-roster') service.army = data.command.rosterId ?? null
+    return { result: { outcome: current ? 'appended' : 'stale' }, screen: service.screen(service.army) }
   },
 }))
 
@@ -56,7 +58,7 @@ it('opens a battle started from a roster with that army already chosen', async (
   await act(async () => {
     await start.mutateAsync({ rosterId: 'cursed-skyshroud' })
   })
-  expect(arrival.screen).toEqual(service.screen('Cursed Skyshroud'))
+  expect(arrival.screen).toEqual(service.screen('cursed-skyshroud'))
   await act(async () => root.unmount())
   client.clear()
 })
