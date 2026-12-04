@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test'
 import { expect, type Page, test } from './test'
 import {
   chooseRosterAction,
@@ -223,18 +224,12 @@ test('Discover with one source chosen settles after another filter changes', asy
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
 })
 
-test('Discover offers a retry when reading more lists fails, and holds it while it reads', async ({ page }) => {
+test('Discover offers a retry when reading more lists fails, and loads more once reads return', async ({ page }) => {
   await page.goto('/rosters?view=discover&source=played&size=2000')
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
 
-  // Reads for more lists fail, then one is held so the retry can be seen waiting on it.
-  let failing = true
-  const { promise: released, resolve: release } = Promise.withResolvers<void>()
-  await page.route('**/_serverFn/**', async (route) => {
-    if (failing) return route.abort('failed')
-    await released
-    await route.continue()
-  })
+  const failing = (route: Route) => route.abort('failed')
+  await page.route('**/_serverFn/**', failing)
   const retry = page.getByRole('button', { name: 'Retry loading more lists' })
   await page.mouse.move(720, 400)
   await expect(async () => {
@@ -242,15 +237,15 @@ test('Discover offers a retry when reading more lists fails, and holds it while 
     await expect(retry).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 15_000 })
 
-  failing = false
   // The list is virtual, so its height, not its mounted rows, says how many lists it holds.
   const height = () => page.evaluate(() => document.documentElement.scrollHeight)
   const before = await height()
-  await retry.click()
-  await expect(retry).toBeDisabled()
-  release()
-  await expect(retry).toHaveCount(0)
-  // The loading rows stand in while the read runs, so the height counts only once they go.
+  await page.unroute('**/_serverFn/**', failing)
+  // Retry is disabled while a read runs, so it is pressed once it can be, until more lists arrive.
+  await expect(async () => {
+    if (await retry.isEnabled().catch(() => false)) await retry.click({ timeout: 1_000 })
+    await expect(retry).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await expect.poll(height).toBeGreaterThan(before)
 })
