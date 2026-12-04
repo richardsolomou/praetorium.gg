@@ -3533,7 +3533,8 @@ Created with WarOrgan ()`,
 it("doesn't count a group's unit as joining another of its own datasheet when it infers the group's bodyguard", () => {
   // A Daemonic Herald leads INFANTRY DAEMON units, which it is itself. Counted as able to join each other, its two copies
   // would loop and leave the whole group unattached; as VS Data reads it, a unit never joins its own datasheet, so the
-  // group's one bodyguard is the Riders the Rider Lord leads, and legality then judges the Heralds.
+  // group's one bodyguard is the Riders the Rider Lord leads. The Heralds lead no MOUNTED unit, so as the list fields them
+  // they join no unit in the group: they stay unattached, and the import says so.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const entries: Record<string, [string, string]> = {
     riders: ['test.riders', 'Riders'],
@@ -3623,7 +3624,10 @@ Created with WarOrgan ()`,
     },
     daemons,
   )
-  expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, 0, 0])
+  expect({
+    attachedTo: imported.units.map((unit) => unit.attachedTo),
+    noted: imported.unplaced.filter(({ choices }) => choices.some((choice) => choice.name === 'Attached to Riders')).length,
+  }).toEqual({ attachedTo: [undefined, 0, undefined, undefined], noted: 2 })
 })
 
 it("leaves a grouped unit unattached, and says so, where its list's loadout lets it join no unit in the group", () => {

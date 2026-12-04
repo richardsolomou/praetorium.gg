@@ -457,6 +457,7 @@ export function rosterCombatant(
     attachmentErrors: [
       ...projectionErrors,
       // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit.
+      // None of those read the rules, so the check runs without them.
       ...(
         calculateRosterPrice(
           {
@@ -468,7 +469,7 @@ export function rosterCombatant(
             units: data.picks,
           },
           loaded,
-          rules,
+          null,
         )?.attachmentErrors ?? []
       ).filter((error) => members.some((index) => data.picks[index]?.entryId === error.entryId)),
     ],

@@ -35,7 +35,7 @@ const units: Record<string, [name: string, keywords: string[]]> = {
 const rhinoCapacity = { loads: [[{ limit: 12, count: 'models' as const, selectors: ['INFANTRY'] }]] }
 const vsIds = {
   books: { cat: 'host' },
-  detachments: { bridgehead: 'host.bridgehead' },
+  detachments: { bridgehead: 'host.bridgehead', 'cursed-legion': 'host.cursed-legion' },
   units: {
     guard: 'host.guard',
     sanctifiers: 'host.sanctifiers',
@@ -74,7 +74,10 @@ const vsRoster = vsRosterData(
           record(name, { unit: id, min: 1, max: 1, wargear: {} }),
         ]),
       ),
-      detachment: { 'host.bridgehead': record('Bridgehead', { faction: 'host' }) },
+      detachment: {
+        'host.bridgehead': record('Bridgehead', { faction: 'host' }),
+        'host.cursed-legion': record('Cursed Legion', { faction: 'host' }),
+      },
       'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
       'unit-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', toughness: 9, save: 3, wounds: 10 }) },
       attachment: {
@@ -170,9 +173,10 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
   })
 
   it("lets a Cryptek holding Murdermind support Lokhust Destroyers, as its rule's fact says, and not without it", () => {
+    // The list buys Murdermind's Detachment, as a list keeps only the Enhancements it buys (`boughtEnhancements`).
     expect([
-      problems([picked('host.destroyers'), picked('host.technomancer', 0, 'host.cursed-legion.murdermind')]),
-      problems([picked('host.destroyers'), picked('host.technomancer', 0)]),
+      problems([picked('host.destroyers'), picked('host.technomancer', 0, 'host.cursed-legion.murdermind')], ['cursed-legion']),
+      problems([picked('host.destroyers'), picked('host.technomancer', 0)], ['cursed-legion']),
     ]).toEqual([[], ['cannot be attached to Lokhust Destroyers']])
   })
 
