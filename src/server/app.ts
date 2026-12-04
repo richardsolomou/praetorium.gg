@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { globalSingleton } from '../lib/globalSingleton'
 import os from 'node:os'
 import path from 'node:path'
@@ -500,6 +500,13 @@ export function app(): App {
         telemetry.posthog.capture({ distinctId: userId, event: 'sign_in_method_added', properties: { provider, delivery: 'direct' } }),
       captureMcpConnection: (userId: string, event: string, properties: { client: string; write: boolean }) =>
         telemetry.posthog.capture({ distinctId: userId, event: event, properties: properties }),
+      // A callback carries no account, so each one is its own anonymous event and makes no person.
+      captureOAuthStateMissing: (answered: boolean) =>
+        telemetry.posthog.capture({
+          distinctId: `oauth_callback_${randomUUID()}`,
+          event: 'oauth_callback_state_missing',
+          properties: { answered, $process_person_profile: false },
+        }),
     }
     const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)
     const instance: App = {
