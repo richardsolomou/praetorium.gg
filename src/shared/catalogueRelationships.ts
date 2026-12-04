@@ -52,6 +52,7 @@ export function relationshipsFor(loaded: LoadedCatalogue, catalogueId: string, e
 function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   const byHost = new Map<string, Relationships>()
   const ownOf = (member: RelatedDatasheet) => isReferenceDatasheet(loaded, catalogueId, member.entryId)
+  const unitOf = (member: RelatedDatasheet) => loaded.vs?.saved.unit(catalogueId, member.entryId)
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
     if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
@@ -62,18 +63,31 @@ function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
     const roles = attachmentRoles(attachment)
     for (const target of attachment.targets) {
       const { leaders, supporters } = remember(byHost, normalizedName(target), () => ({ leaders: [], supporters: [] }))
-      for (const role of roles) addRelated(role === 'leader' ? leaders : supporters, related, own, ownOf)
+      for (const role of roles) addRelated(role === 'leader' ? leaders : supporters, related, own, ownOf, unitOf)
     }
   }
   return byHost
 }
 
 /**
- * A unit joining a host, once per name: a datasheet another book shares, as a library's Ministorum Priest, gives way to
- * the book's own datasheet of that name, which the page links, and is left out beside it.
+ * A unit joining a host, once per name and VS Data unit: a datasheet another book shares, as a library's Ministorum
+ * Priest, gives way to the book's own datasheet of that unit, which the page links, and is left out beside it. Two of one
+ * name that are different VS Data units are two units, and both join.
  */
-function addRelated(members: RelatedDatasheet[], related: RelatedDatasheet, own: boolean, ownOf: (member: RelatedDatasheet) => boolean) {
-  const same = members.findIndex((member) => sameText(member.name, related.name) && ownOf(member) !== own)
+function addRelated(
+  members: RelatedDatasheet[],
+  related: RelatedDatasheet,
+  own: boolean,
+  ownOf: (member: RelatedDatasheet) => boolean,
+  unitOf: (member: RelatedDatasheet) => string | undefined,
+) {
+  const unit = unitOf(related)
+  const same = members.findIndex((member) => {
+    if (!sameText(member.name, related.name) || ownOf(member) === own) return false
+    // Where either has no VS Data unit, the name alone says they are one.
+    const other = unitOf(member)
+    return !unit || !other || unit === other
+  })
   if (same < 0) members.push(related)
   else if (own) members[same] = related
 }
