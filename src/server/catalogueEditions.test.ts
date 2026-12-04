@@ -17,7 +17,7 @@ import type { CatalogueRuntime } from './catalogueRuntime'
 const mocks = vi.hoisted(() => ({
   loadCatalogue: vi.fn(),
   compile: vi.fn(),
-  packaged: vi.fn(() => new Map()),
+  packaged: vi.fn((_directory: string, _key: string): CanonicalCatalogue | null => null),
   built: [] as string[],
   building: { now: 0, most: 0 },
 }))
@@ -58,7 +58,7 @@ vi.mock('./canonicalCatalogue', async (original) => ({
     yield
     return mocks.compile(...args)
   },
-  loadEditionCanonicalCatalogues: mocks.packaged,
+  loadEditionCanonicalCatalogue: mocks.packaged,
 }))
 
 let directory: string
@@ -278,7 +278,8 @@ it('serves other requests while loading an edition a request reads', async () =>
   expect(order).toEqual(['other request', 'loaded'])
 })
 
-it('builds one version at a time and shares a build between its readers', async () => {
+/** Three rules versions that are not the default, `a`, `b` and `c`, each with one book. */
+function threeVersions(onDemand = ON_DEMAND_VERSIONS) {
   const editions = ['a', 'b', 'c'].map((id) => {
     const edition: CatalogueEdition = {
       id,
@@ -296,11 +297,17 @@ it('builds one version at a time and shares a build between its readers', async 
   )
   mocks.loadCatalogue.mockImplementation((_directory: string, edition: CatalogueEdition) => ({ ...books(`${edition.id}~`), edition }))
   const base = books()
-  const loaded = catalogueEditionLoaders(
+  return catalogueEditionLoaders(
     directory,
     () => base,
     () => null,
+    null,
+    onDemand,
   )
+}
+
+it('builds one version at a time and shares a build between its readers', async () => {
+  const loaded = threeVersions()
   mocks.loadCatalogue.mockClear()
   mocks.building.most = 0
   const read = await Promise.all(['a~child', 'a~child', 'b~child', 'c~child'].map((id) => loaded.forRequest(id)))
@@ -310,6 +317,17 @@ it('builds one version at a time and shares a build between its readers', async 
     loads: mocks.loadCatalogue.mock.calls.length,
     together: mocks.building.most,
   }).toEqual({ versions: ['a', 'a', 'b', 'c'], shared: true, loads: 3, together: 1 })
+})
+
+it('reads only the packaged reference of the version asked for, past the cap', () => {
+  const loaded = threeVersions({ capacity: 2, idleMs: Infinity })
+  const read: string[] = []
+  mocks.packaged.mockImplementation((_directory, key) => {
+    read.push(key)
+    return { datasheets: [], detachments: [], issues: [] } as unknown as CanonicalCatalogue
+  })
+  for (const id of ['a~child', 'b~child', 'c~child']) loaded.canonicalFor(id)
+  expect({ read, held: loaded.canonicalEntries().map(([key]) => key) }).toEqual({ read: ['a:', 'b:', 'c:'], held: ['b:', 'c:'] })
 })
 
 /** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */
@@ -458,7 +476,7 @@ it('retains exact root canonical reads after removing its selectable duplicate',
 it('reads an edition the snapshot compiled instead of compiling it at startup', () => {
   const loaded = versions(['child'])
   const packaged = { datasheets: [], detachments: [], issues: [] } as unknown as CanonicalCatalogue
-  mocks.packaged.mockReturnValue(new Map([['codex:', packaged]]))
+  mocks.packaged.mockImplementation((_directory, key) => (key === 'codex:' ? packaged : null))
   expect({ read: loaded.canonicalFor('codex~child'), compiled: mocks.compile.mock.calls.length }).toEqual({ read: packaged, compiled: 0 })
 })
 

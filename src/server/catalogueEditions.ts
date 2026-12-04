@@ -15,7 +15,7 @@ import {
   completeStepsCooperatively,
   editionCanonicalCataloguesPath,
   type CanonicalCatalogueSteps,
-  loadEditionCanonicalCatalogues,
+  loadEditionCanonicalCatalogue,
 } from './canonicalCatalogue'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { routeSlug } from '../core/slug'
@@ -63,8 +63,8 @@ export function catalogueEditionLoaders(
   const startup = () => (prepared ??= runtime!.read('startup'))
   let summaries: Map<string, ConstructionSummaries> | undefined
   const preparedSummaries = () => (summaries ??= runtime!.read('construction'))
-  let packaged: Map<string, CanonicalCatalogue> | undefined
-  const packagedCanonical = (key: string) => (packaged ??= loadEditionCanonicalCatalogues(directory)).get(key)
+  // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
+  const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
   const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
@@ -98,7 +98,6 @@ export function catalogueEditionLoaders(
     // Caches keyed by a version's reference, such as its corpus, hold its catalogue too, so its references go with it.
     runtimeCanonical.delete(editionId)
     for (const key of editionCanonical.keys()) if (key.startsWith(`${editionId}:`)) editionCanonical.delete(key)
-    packaged = undefined
     onDemand.unloaded?.(editionId)
   }
   const sweepIdle = () => {
