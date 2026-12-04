@@ -504,21 +504,19 @@ function rosterRecovery(
         if (own) unread.push({ name: ability.name, source: holder.name })
         continue
       }
+      // Another unit's heal, as a nearby Technomancer's repair or a Command Barge's Orb, is left out: only its auras, which
+      // add to the unit's own heals, are offered.
       const recovery = reading.recovery.filter((effect) =>
-        effect.reach.to === 'own' ? own : combatTargetAdmits(effect.reach.target, unitKeywords),
+        effect.reach.to === 'own' ? own : (own || 'extra' in effect) && combatTargetAdmits(effect.reach.target, unitKeywords),
       )
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
-  // A rule every member holds, as the army's rule, is the unit's alone, and the same rule from several other units is one
-  // choice, which `recoverBetweenTurns` applies once. A rule other units bring stays beside the unit's own, as a nearby
-  // Technomancer still repairs once the one leading the unit is destroyed. A once-per-battle heal is a use of each unit
-  // that brings one.
+  // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
+  // (22.01). A once-per-battle heal is a use of each member that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>
     JSON.stringify(
-      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle)
-        ? [rule.pickIndex, rule.name]
-        : [rule.scope === 'nearby', rule.name, rule.recovery],
+      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle) ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery],
     )
   const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
   // A rule one member of an attached unit brings lasts only while that member stands.

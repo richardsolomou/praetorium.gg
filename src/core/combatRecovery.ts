@@ -136,23 +136,6 @@ function reach(to: 'selected' | 'aura', keywords: string | undefined, inches: st
   return target?.allowed.length ? { to, withinInches: Number(inches), target } : null
 }
 
-/** A gap holds the end of the enemy's turn and the unit's own turn, and each turn sees one unit resurrect. */
-const RESURRECTIONS_PER_GAP = 2
-
-/** Heals alike but for their source and reach, field by field, so the order an effect was built in changes nothing. */
-const healKey = ({ heals, wounds, moment, activates, oncePerBattle }: CombatHeal) =>
-  JSON.stringify([
-    heals,
-    wounds.dice,
-    wounds.sides,
-    wounds.bonus,
-    moment.at,
-    moment.phase,
-    moment.turn,
-    activates === undefined ? null : combatTextKey(activates),
-    oncePerBattle ?? false,
-  ])
-
 /** The order recovery resolves in after an enemy turn: as that turn's phases end, then through the player's own turn. */
 const MOMENTS: RecoveryMoment['phase'][] = ['any', 'command', 'movement', 'shooting', 'charge', 'fight']
 
@@ -170,9 +153,8 @@ export type CombatRecovered = {
  * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
  * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
  * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
- * Heals alike but for their source, as two Technomancers' repairs, heal once, from any source still standing, as a
- * model is picked for a repair once a turn, and alike extras add once, as an aura applies once (22.01). At most two
- * once-per-battle heals resolve in a gap, one in each turn it holds, as one unit resurrects a turn.
+ * Each heal given resolves once, so a caller passes one copy of each rule and only the once-per-battle heals it spends
+ * in this gap; an extra given twice adds once, as an aura applies once (22.01).
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -180,17 +162,9 @@ export function recoverBetweenTurns(
   recovery: readonly CombatRecovery[],
 ): CombatRecovered {
   const layout = allocation(target)
-  const byHeal = new Map<string, CombatHeal[]>()
-  // Each once-per-battle heal is a use of its own; other heals alike are one, brought by every source.
-  recovery.forEach((effect, at) => {
-    if (!('heals' in effect)) return
-    const key = effect.oncePerBattle ? `${healKey(effect)}#${at}` : healKey(effect)
-    byHeal.set(key, [...(byHeal.get(key) ?? []), effect])
-  })
-  const resurrections = new Set([...byHeal.values()].filter((sources) => sources[0]!.oncePerBattle).slice(0, RESURRECTIONS_PER_GAP))
-  const heals = [...byHeal.values()]
-    .filter((sources) => !sources[0]!.oncePerBattle || resurrections.has(sources))
-    .toSorted((left, right) => MOMENTS.indexOf(left[0]!.moment.phase) - MOMENTS.indexOf(right[0]!.moment.phase))
+  const heals = recovery
+    .filter((effect): effect is CombatHeal => 'heals' in effect)
+    .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
   const extras = uniqueBy(
     recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect),
     ({ extra, wounds }) => JSON.stringify([combatTextKey(extra), wounds.dice, wounds.sides, wounds.bonus]),
@@ -213,8 +187,7 @@ export function recoverBetweenTurns(
     !target.groups.some((group) => group.unit === source) ||
     target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
   let state = [...lost]
-  for (const sources of heals) {
-    const step = sources[0]!
+  for (const step of heals) {
     const activation = step.activates && combatTextKey(step.activates)
     const weights = extras
       .filter((effect) => combatTextKey(effect.extra) === activation)
@@ -222,8 +195,7 @@ export function recoverBetweenTurns(
     const next = state.map(() => 0)
     state.forEach((chance, at) => {
       if (!chance) return
-      const brought = sources.some(({ source }) => source === undefined || standing(source, at))
-      const lowest = brought ? floor(step.heals, at) : at
+      const lowest = step.source === undefined || standing(step.source, at) ? floor(step.heals, at) : at
       weights.forEach((weight, wounds) => {
         if (weight) next[Math.max(lowest, at - wounds)]! += chance * weight
       })

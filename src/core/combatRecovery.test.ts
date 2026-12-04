@@ -73,18 +73,8 @@ describe('recovery between turns', () => {
     // The Warriors and the Technomancer are destroyed, and the Overlord has lost 2 wounds.
     const after = (source: string) => recoverBetweenTurns(led, lostExactly(11, 14), [repair(source)]).meanWounds
     expect([after('Technomancer'), after('Overlord')]).toEqual([3, 5])
-    // The same 1-wound repair from the destroyed Technomancer and from one nearby heals once, through the one standing,
-    // however either's dice were written.
-    const { source: _leading, ...nearby } = { ...repair('Technomancer'), wounds: { dice: 0, sides: 3, bonus: 1 } } as const
-    const leading = { ...nearby, wounds: { bonus: 1, dice: 0, sides: 3 }, source: 'Technomancer' } as const
-    expect(recoverBetweenTurns(led, lostExactly(11, 14), [leading, nearby]).meanWounds).toBe(4)
     // A unit of one member names none of its groups, so its own rule holds.
     expect(recoverBetweenTurns(target(group(1, 5)), lostExactly(2, 5), [repair('Technomancer')]).meanWounds).toBe(5)
-  })
-
-  it('resolves two once-per-battle heals in a gap, one for each turn it holds, however many units bring one', () => {
-    const orb: CombatRecovery = { ...unitHeal(0, 3, 3), oncePerBattle: true }
-    expect(recoverBetweenTurns(warriors, lostExactly(8, 10), [orb, orb, orb]).meanModels).toBe(8)
   })
 
   it('returns no model through a heal of one model alone', () => {
