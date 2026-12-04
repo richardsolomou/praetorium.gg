@@ -53,8 +53,8 @@ export function useRosterFolders(signedIn: boolean) {
   return {
     folders,
     pending: signedIn && query.isPending,
-    /** The folders could not be read, so no scope can say which rosters are filed where. */
-    failed: signedIn && query.isError,
+    /** No folders were ever read, so no scope can say which rosters are filed where. A failed refresh keeps the last read. */
+    failed: signedIn && query.isError && query.data === undefined,
     retry: () => query.refetch(),
     full: folders.folders.length >= ROSTER_FOLDERS_MAX,
     error: save.error,
