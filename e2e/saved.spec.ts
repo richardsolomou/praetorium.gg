@@ -174,7 +174,7 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ page }) => {
+test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ browser, page }) => {
   await signUp(page, 'Folders')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
@@ -228,10 +228,19 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await roundOne.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move folder…' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Top level' }).click()
-  await page.reload()
   const topLevel = strip.getByRole('list', { name: 'Top level' })
   await expect(topLevel.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible()
-  await expect(topLevel.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+  // Another browser, with none of this one's queued saves, sees the move once the server holds it.
+  const { cookies } = await page.context().storageState()
+  const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
+  const other = await elsewhere.newPage()
+  const otherTop = other.getByRole('navigation', { name: 'Folders' }).getByRole('list', { name: 'Top level' })
+  await expect(async () => {
+    await other.goto('/rosters')
+    await expect(otherTop.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible({ timeout: 5_000 })
+  }).toPass()
+  await expect(otherTop.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+  await elsewhere.close()
 
   // With every roster deleted, the folders stay in reach.
   await page.getByPlaceholder('Search your rosters…').fill('')
