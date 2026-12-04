@@ -70,5 +70,8 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
     entry: at + 1,
     name: picks.find((unit) => unit.key === at)?.name ?? loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
   }))
-  return rosterGrades(units, data.limit, book?.name ?? '', tournament, entries)
+  // Pricing resolves the disposition against the list's detachments, so a stale saved one is never named as its choice.
+  const resolved = price && 'disposition' in price ? price.disposition : null
+  const disposition = resolved ? (rules?.dispositions.get(resolved) ?? resolved) : null
+  return rosterGrades(units, data.limit, book?.name ?? '', { tournament, entries, disposition })
 }

@@ -144,7 +144,7 @@ export type GradedUnit = {
   /** Per target: the share of its wounds the unit alone takes in a turn, up to 1, or null when the simulator cannot say. */
   removes: Partial<Record<ReferenceTargetKey, number | null>>
   /** Per attached unit: what the rest of the unit removes with it left out. */
-  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>> }[]
+  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; volleyLoss?: number | null }[]
   /** The share of the unit's wounds a turn of the reference attackers' shooting takes on average, or null when it cannot be calculated. */
   volleyLoss: number | null
   unitGeneration?: UnitGeneration[]
@@ -185,13 +185,22 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 
 /** A unit with the jobs the grades credit it with, named as their rows are. */
 /** What an attached unit adds to its unit's damage: per target, the share of one target's wounds taken with it and without it. */
-export type AttachedShare = { name: string; targets: { target: string; with: number; without: number }[] }
+export type AttachedShare = {
+  name: string
+  targets: { target: string; with: number; without: number }[]
+  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured: lower survives better. */
+  volley?: { lostWith: number; lostWithout: number }
+}
 export type GradedUnitJobs = {
   name: string
   points: number
   models: number
   jobs: string[]
   attached?: AttachedShare[]
+  /** Per target: the share of its wounds the unit alone takes in a turn, to two places, or null when it cannot be calculated. */
+  shares?: Partial<Record<ReferenceTargetKey, number | null>>
+  /** Per 100 points: each target's share removed, and a durability index (`per100Points`). */
+  per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; durability: number | null }
   rules?: CombatRuleRecord
   entries?: GradedEntry[]
   wargearLeftOut?: WargearLeftOut[]
@@ -215,6 +224,8 @@ export type RosterGrades = {
   tournament: TournamentComparison | null
   /** The roster entries no graded unit covers, as a pick the simulator could not field. */
   notGraded?: { entry: number; name: string }[]
+  /** The disposition the list was built for; which missions it suits is not scored. */
+  disposition?: { name: string; missionFit: 'not scored' }
 }
 
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
@@ -451,8 +462,17 @@ export function rosterGrades(
   units: readonly GradedUnit[],
   limit: number,
   catalogueName: string,
-  tournament: TournamentComparison | null = null,
-  entries: readonly { entry: number; name: string }[] = [],
+  {
+    tournament = null,
+    entries = [],
+    disposition = null,
+  }: {
+    tournament?: TournamentComparison | null
+    /** Every roster entry, so the grade can name those no unit covers. */
+    entries?: readonly { entry: number; name: string }[]
+    /** The name of the list's disposition. */
+    disposition?: string | null
+  } = {},
 ): RosterGrades {
   const size = calibratedSize(limit)
   const { peers, label: peerLabel } = peerGroup(size, catalogueName)
@@ -581,6 +601,8 @@ export function rosterGrades(
       points: unit.points,
       models: unit.models,
       jobs: jobsOf(unit, limit),
+      shares: sharesOf(unit),
+      ...(per100Points(unit) ? { per100Points: per100Points(unit) } : {}),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
       ...(unit.rules ? { rules: unit.rules } : {}),
       ...(unit.entries ? { entries: unit.entries } : {}),
@@ -590,6 +612,7 @@ export function rosterGrades(
     calibration: { lists: size === 2000 ? 'tournament' : 'drawn', since: CALIBRATED.since, until: CALIBRATED.until },
     tournament,
     ...notGradedIn(units, entries),
+    ...(disposition ? { disposition: { name: disposition, missionFit: 'not scored' as const } } : {}),
   }
 }
 
@@ -604,8 +627,17 @@ function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: num
 const moveSource = ({ moveFrom }: GradedUnit) =>
   moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
-/** The rows that credit a unit by name: holding, screening and each target it takes half of alone, and carrying units for a transport. */
+/** A unit taking this share of a target in a turn helps another unit finish it, short of the half that names it alone. */
+const HELP_SHARE = 0.2
+/** A unit more likely than not to make its charge by round two is credited with charging. */
+const CHARGE_CHANCE = 0.5
+
+/**
+ * The jobs a unit is credited with: holding, screening, carrying units for a transport, each target it takes half of
+ * alone and each it helps with, the ways it deploys early, and charging by round two.
+ */
 function jobsOf(unit: GradedUnit, limit: number) {
+  const helps = (key: ReferenceTargetKey) => !takesHalf(unit, key) && (unit.removes[key] ?? 0) >= HELP_SHARE
   return [
     ...(holds(unit) ? [HOLD_LABEL] : []),
     ...(isCheap(unit) ? [SCREENS_LABEL] : []),
@@ -613,15 +645,45 @@ function jobsOf(unit: GradedUnit, limit: number) {
     ...gradedTargets(limit)
       .filter((target) => takesHalf(unit, target.key))
       .map((target) => target.label),
+    ...gradedTargets(limit)
+      .filter((target) => helps(target.key))
+      .map((target) => `Helps with ${target.target}`),
+    ...(unit.deepStrike ? ['Deep strike'] : []),
+    ...(unit.infiltrators ? ['Infiltrate'] : []),
+    ...(unit.scouts ? [`Scout ${unit.scouts}″`] : []),
+    // Reach, not a charge: a fast gun platform or transport reaches the gap as surely as a melee unit.
+    ...(reachChance(unit, deploymentGap(limit)) > CHARGE_CHANCE ? ['Can reach a charge by round two'] : []),
   ]
+}
+
+/** Each measured target's share, to two places. */
+const sharesOf = (unit: GradedUnit) =>
+  Object.fromEntries(Object.entries(unit.removes).map(([key, value]) => [key, value === null ? null : share(value)])) as Partial<
+    Record<ReferenceTargetKey, number | null>
+  >
+
+/**
+ * What a unit's points buy, per 100 points: each target's share it removes, and a durability index, the reciprocal of
+ * the share of its wounds a reference volley takes. An index, not an expected count of volleys to remove it.
+ */
+function per100Points(unit: GradedUnit) {
+  if (!unit.points) return undefined
+  const per = (value: number) => share((value * 100) / unit.points)
+  const removes = Object.fromEntries(
+    Object.entries(unit.removes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, per(value)]])),
+  ) as Partial<Record<ReferenceTargetKey, number>>
+  return { removes, durability: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
 }
 
 const share = (value: number) => Math.round(value * 100) / 100
 
 /** Each attached unit's part in its unit's damage, for the targets where leaving it out changes what the unit takes. */
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
-  return (unit.without ?? []).map(({ name, removes }) => ({
+  return (unit.without ?? []).map(({ name, removes, volleyLoss }) => ({
     name,
+    ...(unit.volleyLoss !== null && volleyLoss !== null && volleyLoss !== undefined
+      ? { volley: { lostWith: share(unit.volleyLoss), lostWithout: share(volleyLoss) } }
+      : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
       const alone = removes[target.key]
