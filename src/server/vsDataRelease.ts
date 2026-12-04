@@ -727,6 +727,15 @@ export function compactVsDataRelease(directory: string, file: string) {
   for (const id of new Set([...Object.keys(units), ...Object.keys(names.units)])) wanted.add(vsDataKey({ kind: 'unit', id }))
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
+  // A record VS Data retires into exactly one successor the release keeps reads as that successor: a key stored by the
+  // retired id, or a card still carrying one of its aliases, resolves there.
+  const kept = new Map(entries.map((entry) => [vsDataKey(entry), [...(entry.aliases ?? [])]]))
+  for (const entry of identity) {
+    const replacedBy = entry.retired === undefined ? undefined : retiredSchema.safeParse(entry.retired).data?.replacedBy
+    const successor = replacedBy?.length === 1 ? kept.get(vsDataKey({ kind: entry.kind, id: replacedBy[0]! })) : undefined
+    for (const alias of successor ? [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])] : [])
+      if (!successor!.includes(alias)) successor!.push(alias)
+  }
   const absent = absentAbilitiesOf(current)
   // Every category names the app data build it was converted from; a release built from several names the latest.
   const builds = manifest.categories.flatMap((category) =>
@@ -736,7 +745,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     release: manifest.release,
     rulesVersion: manifest.rulesVersion,
     ...(builds.length ? { dataBuild: Math.max(...builds) } : {}),
-    entries: Object.fromEntries(entries.map((entry) => [vsDataKey(entry), entry.aliases ?? []])),
+    entries: Object.fromEntries(kept),
     stratagems: records.flatMap((record) => stratagemOf(record, current)),
     missionPacks,
     missionActions: current.flatMap((entry) => (entry.kind === 'mission-action' && entry.name ? [{ id: entry.id, name: entry.name }] : [])),
