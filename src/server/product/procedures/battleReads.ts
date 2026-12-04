@@ -9,6 +9,7 @@ import { commandSchema } from '../../../core/commands'
 import { standingsViewQuery, compareStandings, currentRating } from '../../../core/standings'
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
+import { groupBy } from '../../../core/collections'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
@@ -24,6 +25,7 @@ import {
 } from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
+  dropBattleSummaries,
   signalBattle,
   acceptedFriendIds,
   battleInviteIn,
@@ -79,7 +81,12 @@ export type BattleSeats = Awaited<ReturnType<typeof battleSeats>>
 
 export async function battleData(ctx: Context, battleId: string, seated?: BattleSeats) {
   const { battle, rows, seats } = seated ?? (await battleSeats(ctx, battleId))
-  const written = (await ctx.db.commands.battleId.filter(battleId))
+  return { battle, seats, log: battleLog(await ctx.db.commands.battleId.filter(battleId), rows) }
+}
+
+/** A battle's log from its command rows, in order, with each claimed guest seat's commands under the account that claimed it. */
+function battleLog(commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
+  const written = [...commands]
     .sort((left, right) => left.seq - right.seq)
     .flatMap((row): LoggedCommand[] => {
       const body: unknown = JSON.parse(row.body)
@@ -98,11 +105,10 @@ export async function battleData(ctx: Context, battleId: string, seated?: Battle
         : []
     })
   // Every product read of a battle passes through here, so no reader sees a claimed guest seat by its old name.
-  const log = claimedLog(
+  return claimedLog(
     written,
     rows.flatMap((seat) => (seat.claimedSeat === undefined ? [] : [{ seatId: seat.claimedSeat, userId: seat.userId }])),
   )
-  return { battle, seats, log }
 }
 
 /** A battle's seats and log with the state they fold to. */
@@ -148,6 +154,7 @@ export async function appendOrganizerCommand(
   for (const seat of seats) await touchProduct(ctx, seat.id, 'battles')
   await touchBattle(ctx, battleId)
   await dropScoringDrafts(ctx, battleId)
+  if (state.status === 'finished') await dropBattleSummaries(ctx, battleId)
 }
 
 /** Brings a battle still in setup to its event's chess clock limit; one already begun keeps the clock it started with. */
@@ -565,6 +572,59 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
   return held
 })
 
+/**
+ * Those of these battles the public feed shows as played, with their seats and logs: still held, finished, not a draft,
+ * and with no practice opponent seated. Whether one finished comes from its stored summary only while that is this
+ * digest version's, as `battleSummary` reads it, and otherwise from folding the log read here, since a replica on another
+ * version may have written it. The same six reads however many battles it is given.
+ */
+async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
+  const ids = [...new Set(battleIds)]
+  if (!ids.length) return []
+  const held = await ctx.db.battles.id.filterAny(ids)
+  const summaries = new Map((await ctx.db.battleSummaries.battleId.filterAny(ids)).map((row) => [row.battleId, row]))
+  const drafts = new Set((await ctx.db.battleDrafts.battleId.filterAny(ids)).map((row) => row.battleId))
+  const seatRows = await ctx.db.battleUsers.battleId.filterAny(ids)
+  const practiceIds = await practiceIdsAmong(ctx, seatRows)
+  const seatsOf = groupBy(seatRows, (row) => row.battleId)
+  const candidates = held.flatMap((battle) => {
+    const rows = seatsOf.get(battle.id) ?? []
+    if (drafts.has(battle.id) || rows.some((row) => practiceIds.has(row.userId))) return []
+    return [seatedFrom(battle, rows, practiceIds)]
+  })
+  const commandsOf = groupBy(await ctx.db.commands.battleId.filterAny(candidates.map(({ battle }) => battle.id)), (row) => row.battleId)
+  return candidates.flatMap((seated) => {
+    const log = battleLog(commandsOf.get(seated.battle.id) ?? [], seated.rows)
+    const stored = storedSummary(ctx, summaries.get(seated.battle.id))
+    const finished = stored
+      ? stored.finishedAt !== undefined
+      : reduceBattle(
+          seated.seats.map((seat) => seat.id),
+          log,
+          seated.seats.map((seat) => seat.side),
+          seated.seats.filter((seat) => seat.automated).map((seat) => seat.id),
+        ).status === 'finished'
+    return finished ? [{ ...seated, log }] : []
+  })
+}
+
+export const playedInPublic = async (ctx: Context, battleId: string) => (await playedInPublicAmong(ctx, [battleId])).length > 0
+
+/**
+ * Those of these battles the public feed still shows `viewerId` as played, with their logs, at most 500, in the same few
+ * reads however many: a feed page or digest read earlier may since have been reopened, hidden or joined by a practice
+ * opponent. An empty `viewerId` reads for nobody in particular.
+ */
+export const playedBattlesForOperator = readProcedure(
+  { battleIds: t.array(t.string()), viewerId: t.string() },
+  async (tx, { battleIds, viewerId }) => {
+    if (battleIds.length > 500) throw new SenderError('Too many battles')
+    // The public feed leaves out the battles its reader sat in, so their armies are never theirs to discover.
+    const played = (await playedInPublicAmong(tx, battleIds)).filter(({ rows }) => !rows.some((seat) => seat.userId === viewerId))
+    return played.map(({ battle, seats, log }) => ({ battle, seats, log }))
+  },
+)
+
 /** Refolds up to `limit` battles whose summary is missing or from another digest version, and says how many. */
 export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, { limit }) => {
   const stale = await tx.sql
@@ -640,6 +700,8 @@ export async function practiceChanged(ctx: Context, userId: string) {
   for (const seat of await ctx.db.battleUsers.userId.filter(userId)) {
     // Whether the table plays a seat is in each digest.
     resummarize(ctx, seat.battleId)
+    // A battle with a practice opponent seated is nobody else's to watch.
+    await dropBattleSummaries(ctx, seat.battleId)
     for (const other of await ctx.db.battleUsers.battleId.filter(seat.battleId)) await recheckAchievements(ctx, other.userId, true)
   }
 }

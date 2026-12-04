@@ -155,6 +155,13 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
     }
 
+    /** Those of these battles the public feed still shows `viewerId` as played, rechecked as their logs are read, at most 500. */
+    async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<BattleHistory[]> {
+      const snapshots = await this.product.playedBattlesForOperator(battleIds, viewerId)
+      const profiles = await this.seatProfiles(snapshots)
+      return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
+    }
+
     async battlesSeatedBy(userId: string, limit: number, viewerId: string | null) {
       return (await this.feed({ scope: 'profile', userId, viewerId, limit })).battles
     }

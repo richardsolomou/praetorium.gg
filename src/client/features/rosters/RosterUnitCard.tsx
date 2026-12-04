@@ -19,6 +19,8 @@ type BuilderUnitCardProps = {
   nickname?: string
   note?: string
   check?: string
+  /** The card's last row, as one the army may not take says so. */
+  status?: ComponentProps<typeof UnitCard>['status']
   index: number
   joined: ReturnType<typeof attachmentRows>
   canJoin: AttachChoice[]
@@ -51,6 +53,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   nickname,
   note,
   check,
+  status,
   index,
   joined,
   canJoin,
@@ -81,6 +84,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       nickname={nickname}
       note={note}
       check={check}
+      status={status}
       alliedFaction={alliedFaction}
       selected={selected}
       onSelect={() => onSelect(index)}

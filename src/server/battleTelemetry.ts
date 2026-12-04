@@ -21,6 +21,9 @@ function gameKind(view: BattleView) {
     sealed_event: view.sealedEventToken !== null,
     refereed: Boolean(view.referee),
     round: view.round,
+    // Minutes each side has on its chess clock, null for none; fixed when an organizer set it, which no player command records.
+    clock_limit_minutes: view.settings.clockLimitMinutes ?? null,
+    clock_fixed: view.clockFixed,
   }
 }
 
@@ -53,6 +56,7 @@ export async function captureBattleCommand(
     ...(result.outcome === 'refused' ? { reason: result.code } : {}),
     ...(command.kind === 'set-setup-step' || command.kind === 'set-setup-checked' ? { setup_step: command.step } : {}),
     ...(command.kind === 'set-unit-formation' ? { formation: command.formation } : {}),
+    ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),
     // The embarks the list asked for; setup can still drop one that no longer fits.
     ...(command.kind === 'attach-roster'
