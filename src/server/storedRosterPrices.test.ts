@@ -5,7 +5,7 @@ import { refillRosterPrices, rosterPricesFor } from './storedRosterPrices'
 
 const reads = vi.hoisted(() => ({
   pricesRevision: vi.fn(),
-  everyPricesRevision: () => 'every',
+  everyPricesRevision: vi.fn(),
   loadsOnDemand: vi.fn(),
   factionIndexFor: vi.fn(),
   catalogue: vi.fn(),
@@ -46,6 +46,7 @@ const row = {
 beforeEach(() => {
   vi.clearAllMocks()
   reads.pricesRevision.mockReturnValue('prices')
+  reads.everyPricesRevision.mockReturnValue('every')
   reads.loadsOnDemand.mockImplementation((catalogueId: string) => catalogueId.includes('older'))
   reads.factionIndexFor.mockResolvedValue({ factions: [{ id: BOOK }, { id: OLDER }] })
   reads.catalogue.mockReturnValue(null)
@@ -70,6 +71,12 @@ it.each([
   ['another owner', { userId: 'someone-else' }],
 ])('never shows a stored price for %s, and prices the roster instead', async (_case, change) => {
   reads.repository.rosterPrices.mockResolvedValue([{ ...row, ...change }])
+  expect(await rosterPricesFor([roster], 'owner')).toEqual([expect.objectContaining({ points: 2_000, problem: null })])
+})
+
+it('never shows a stored price once an earlier rules version a pick can price in moves its prices', async () => {
+  reads.repository.rosterPrices.mockResolvedValue([row])
+  reads.everyPricesRevision.mockReturnValue('corrected')
   expect(await rosterPricesFor([roster], 'owner')).toEqual([expect.objectContaining({ points: 2_000, problem: null })])
 })
 

@@ -407,13 +407,16 @@ export function catalogueEditionLoaders(
       return (editionId && prices?.[editionId]) || null
     },
     /**
-     * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them:
-     * a list can price a pick in the earlier rules version it was saved in, so a price stored for it answers under this too.
+     * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
+     * and with which versions are default, since that decides how a version's picks are read: a list can price a pick in
+     * the earlier rules version it was saved in, so a price stored for it answers under this too.
      */
     everyPricesRevision: () => {
       prices ??= readPricesRevisions(directory)
       if (!prices) return null
-      every ??= hash('sha256', JSON.stringify(Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), 'base64url')
+      const byId = Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      const defaults = (composition?.editions ?? []).flatMap(({ edition }) => (edition.default ? [edition.id] : [])).toSorted()
+      every ??= hash('sha256', JSON.stringify([byId, defaults]), 'base64url')
       return every
     },
     battleFactions: () => {

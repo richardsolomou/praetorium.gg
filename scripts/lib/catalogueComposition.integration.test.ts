@@ -24,6 +24,7 @@ const reads = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
   pricesRevision: vi.fn(),
+  everyPricesRevision: vi.fn(),
   rulesVersionLoaded: vi.fn(),
 }))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
@@ -651,6 +652,7 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
       ],
     })
     reads.pricesRevision.mockImplementation((id: string) => versions.pricesRevision(id))
+    reads.everyPricesRevision.mockImplementation(() => versions.everyPricesRevision())
     reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
     reads.rulesVersionLoaded.mockImplementation((id: string) => versions.isLoaded(id))
     reads.rulesFor.mockImplementation(
