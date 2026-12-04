@@ -6,7 +6,7 @@ import { ProductOperator } from './productOperator'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
 import { eq } from 'drizzle-orm'
-import { rosterPrices } from '../db/schema'
+import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
 
@@ -226,7 +226,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const { store, catalogueId, now, save, price } = pricedLists()
     const suffix = randomUUID()
     const named = (name: string) => `${name}-${suffix}`
-    for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved'].map(named))
+    for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved', 'repicked'].map(
+      named,
+    ))
       await save(name, now, name === named('budget') ? { limit: 2_000, pointsBudget: 1_500 } : {})
     await store.storeRosterPrices([
       price(named('short'), 899),
@@ -238,8 +240,14 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       price(named('budget'), 2_000),
       price(named('stale'), 10, 'earlier'),
       price(named('resaved'), 10),
+      price(named('repicked'), 10),
     ])
     await save(named('resaved'), now + 1)
+    // A release without this table rewrites a roster's picks at the same version, as its translations do.
+    await fresh.database
+      .update(rosters)
+      .set({ picks: JSON.stringify([{ entryId: 'translated-entry' }]) })
+      .where(eq(rosters.id, named('repicked')))
     const discovered = async (inPointsRangeUnder?: Record<string, string>) =>
       (
         await store.discoverRosters({
@@ -255,9 +263,11 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       ).rows
         .map((row) => row.id)
         .sort()
-    expect(await discovered({ [catalogueId]: 'current' })).toEqual(['ceiling', 'floor', 'resaved', 'stale', 'unpriced'].map(named).sort())
-    expect(await discovered({})).toHaveLength(9)
-    expect(await discovered()).toHaveLength(9)
+    expect(await discovered({ [catalogueId]: 'current' })).toEqual(
+      ['ceiling', 'floor', 'repicked', 'resaved', 'stale', 'unpriced'].map(named).sort(),
+    )
+    expect(await discovered({})).toHaveLength(10)
+    expect(await discovered()).toHaveLength(10)
   })
 
   it("reads a stored price only at its roster's version, and a private roster's only for its owner", async () => {
