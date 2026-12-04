@@ -17,7 +17,6 @@ import { withVsDataSaves } from '../shared/vsDataSaves'
 import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
-import { agentPoolWork } from './agentPoolWork'
 import { activeReferenceCorpus } from './referenceApi'
 import { referenceDetachment } from './referenceService'
 import { detachmentSummaries, servedRuleSummary } from './referenceSummaries'
@@ -29,6 +28,7 @@ import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAs
 
 const PROMPT_BYTES = 36_000
 // The grade shares the simulator's workers with every other caller; a review waits this long for it, then goes on without it.
+// A measurement still running then finishes into the shared memo, so the next review of the list reads it at once.
 const GRADE_TIMEOUT_MS = 30_000
 const DAILY_RUNS = 50
 const DAILY_RUNS_PER_ADDRESS = 2
@@ -111,12 +111,14 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
   ),
 })
 
-/** The roster's measured grade, or null when the simulator is busy or fails: the review never waits on it to run. */
+/**
+ * The roster's measured grade, or null when the simulator is busy, slow or fails, so the review never fails on it. It
+ * runs on the site's side of the workers, as the site's own grade does: reviews are already capped at two at a time,
+ * and the agents' lane would make them wait behind agents' calls past this deadline.
+ */
 async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
-  // The deadline counts the wait for a worker slot too.
-  const signal = AbortSignal.timeout(GRADE_TIMEOUT_MS)
   try {
-    return await agentPoolWork(() => calculateRosterGrades(input, signal))
+    return await calculateRosterGrades(input, AbortSignal.timeout(GRADE_TIMEOUT_MS))
   } catch (error) {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
@@ -125,27 +127,31 @@ async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInp
 
 /**
  * The grade as review evidence: its scores, what each unit is credited with and the winning lists it is placed against.
- * The compact form keeps the scores and jobs and drops the row details, shares and rules records.
+ * The compact form keeps the scores, jobs and what went unmeasured, and drops the row details, shares and rules records.
  */
 function gradeEvidence(grades: RosterGrades, compact: boolean) {
   const { tournament } = grades
   return {
     score: grades.score,
     comparedWith: grades.comparedWith,
+    peerLists: grades.calibration.lists,
     categories: grades.categories.map(({ key, label, score, rows }) => ({
       key,
       label,
       score,
-      rows: rows.map(({ key: row, label: name, score: measured, detail }) => ({
+      rows: rows.map(({ key: row, label: name, score: measured, detail, notCalculated }) => ({
         key: row,
         label: name,
         score: measured,
         ...(compact ? {} : { detail }),
+        ...(notCalculated?.length ? { notCalculated } : {}),
       })),
     })),
     missing: grades.missing,
-    units: grades.units.map(({ name, points, jobs, shares, rules }) => ({
+    units: grades.units.map(({ name, points, jobs, shares, rules, entries }) => ({
       name,
+      // The roster entries the unit covers, so two copies with different loadouts stay apart.
+      ...(entries?.length ? { entries: entries.map(({ entry }) => entry) } : {}),
       points,
       jobs,
       ...(compact ? {} : { shares, rules }),
@@ -293,12 +299,14 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     omitted: `${omitted} Weapon profiles also exceed the budget. Use simulations for numeric combat claims.`,
   }
   const graded = (compact: boolean) => (grades ? { grade: gradeEvidence(grades, compact) } : {})
-  // Each step drops more, the grade's details before any roster evidence; the last leaves the grade out, so it never
-  // makes a roster too large that fitted without it.
+  const compacted = { ...essential, omitted }
+  // The grade fits beside whatever roster evidence fitted before it, and never takes that evidence's place.
   const candidates = [
     { ...evidence, ...graded(false) },
     { ...evidence, ...graded(true) },
-    { ...essential, ...graded(true), omitted },
+    evidence,
+    { ...compacted, ...graded(true) },
+    compacted,
     { ...withoutWeapons, ...graded(true) },
     withoutWeapons,
   ]
