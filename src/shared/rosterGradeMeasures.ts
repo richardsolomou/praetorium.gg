@@ -219,6 +219,10 @@ const fielding =
 
 type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
 
+/** A unit fielded with every member it holds: one whose datasheet is missing leaves a part no measurement covers. */
+const whole = (projection: ReturnType<typeof rosterCombatant>): projection is CombatProjection =>
+  Boolean(projection) && !projection!.attachmentErrors.some((error) => 'unloaded' in error)
+
 /**
  * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
  * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
@@ -233,7 +237,7 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
     remember(fielded, host, () => {
       listed ??= { prepared: rosterDatasheetSelections(loaded, roster), cache: rosterProjectionCache() }
       const projection = project(roster.picks, host, listed.prepared, listed.cache)
-      return projection && defaultSnapshot(projection)
+      return whole(projection) ? defaultSnapshot(projection) : null
     })
   return (
     unit: PricedUnit,
@@ -249,7 +253,7 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
       roster.picks.map((pick, at) => (at === unit.key ? { ...pick, ...taken } : pick)),
       host,
     )
-    return projected ? characteristicChanges(before, defaultSnapshot(projected)) : null
+    return whole(projected) ? characteristicChanges(before, defaultSnapshot(projected)) : null
   }
 }
 

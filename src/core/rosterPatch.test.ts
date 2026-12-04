@@ -14,3 +14,9 @@ it('refuses a passenger left embarked in a transport the patch removes', () => {
     refused: 'Entry 3 starts embarked in entry 2, which the patch removes; remove it too, or change its embarkedIn.',
   })
 })
+
+it('renumbers a passenger in an added transport whose position before removal passes 99', () => {
+  const full = Array.from({ length: 100 }, () => ({ entryId: 'infantry' }))
+  const patched = patchedPicks(full, { remove: [1], add: [{ entryId: 'transport' }, { entryId: 'passengers', embarkedIn: 100 }] })
+  expect('picks' in patched && patched.picks.slice(-2)).toEqual([{ entryId: 'transport' }, { entryId: 'passengers', embarkedIn: 99 }])
+})

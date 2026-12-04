@@ -30,4 +30,17 @@ describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list
       tradeOffs: [{ wargear: 'Shieldvanes', changes: ['M 12" → 8"', 'Sv 4+ → 3+'] }],
     })
   })
+
+  it('marks the Shieldvanes unmeasured where the Tomb Blades can’t be fielded to tell', async () => {
+    const { units, ...list } = NECRON_DESTROYER_LIST
+    const tombBlades = units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
+    const summary = await rosterSummary({ ...list, name: 'Army', picks: [{ ...tombBlades, attachedTo: 5 }] })
+    expect({
+      free: summary?.freeWargearLeftOut.map(({ wargear, unmeasured }) => ({ wargear, unmeasured })),
+      tradeOffs: summary?.wargearTradeOffs,
+    }).toEqual({
+      free: [{ wargear: 'Shieldvanes', unmeasured: true }],
+      tradeOffs: [],
+    })
+  })
 })

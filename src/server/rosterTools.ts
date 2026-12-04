@@ -104,7 +104,7 @@ function wargearLeftOff(
     // An option whose unit can't be fielded to tell what it changes says so, rather than passing for a free one.
     freeWargearLeftOut: leftOff
       .filter(({ changes }) => !tradesOff(changes))
-      .map(({ changes, ...left }) => (changes ? left : { ...left, unmeasured: true })),
+      .map(({ changes, ...left }) => ({ ...left, ...(changes ? {} : { unmeasured: true as const }) })),
     wargearTradeOffs: leftOff
       .filter(({ changes }) => tradesOff(changes))
       .map((left) => ({ ...left, changes: left.changes!.map(({ change }) => change) })),
