@@ -809,13 +809,28 @@ export const UNREAD_COMBAT: CombatFacts = {
 
 /**
  * A record's combat with every placement its block reads nothing for held back as `UNREAD_COMBAT` holds it, for a rule
- * read by its record alone: there it is listed as not calculated, never read from a card's words.
+ * read by its record alone: there it is listed as not calculated, never read from a card's words. A Stratagem placement
+ * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
+ * whose record reads its effects only for its unit: a Stratagem the unit can use stays listed rather than dropped.
  */
 export function withUnreadPlacements(combat: CombatFacts): CombatFacts {
   const unread = combat.leaves.length
   const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
-  return { ...combat, readings: { ...held, ...combat.readings }, leaves: [...combat.leaves, ...UNREAD_COMBAT.leaves] }
+  const stated = recordedPhases(combat).length > 0
+  // A placement's tree holds its readings as the numbers standing alone in it; a question's numbers are its branches.
+  const readsNothing = (nodes: (typeof combat.readings)[string]) =>
+    nodes.every((node) => typeof node !== 'number' || emptyReading(combat.leaves[node]!))
+  const readings = Object.fromEntries(
+    Object.entries(combat.readings).map(([key, nodes]) => [
+      key,
+      stated && key.startsWith('stratagem:') && readsNothing(nodes) ? [unread] : nodes,
+    ]),
+  )
+  return { ...combat, readings: { ...held, ...readings }, leaves: [...combat.leaves, ...UNREAD_COMBAT.leaves] }
 }
+
+const emptyReading = (reading: CombatReading) =>
+  !reading.compiled?.choices.length && !reading.legacy.length && !reading.roles.length && !reading.shown?.choices.length
 
 /** The phases a record's combat effects reach, in the simulator's order; none where it states no effect. */
 export function recordedPhases(combat: CombatFacts): CombatPhase[] {

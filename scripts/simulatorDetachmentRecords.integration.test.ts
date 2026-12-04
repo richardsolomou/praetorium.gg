@@ -77,6 +77,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     ])
   })
 
+  // A Trap Well Laid's record reads its effects for its unit, and nothing for a Stratagem placement.
+  it('reports a Stratagem its record reads nothing for once as not calculated', { timeout: 60_000 }, () => {
+    const tau = book("Xenos - T'au Empire")
+    const read = combatantOf(tau, [option(tau, 'Kroot Hunting Pack')], 'Kroot Carnivores')?.rules ?? []
+    expect([
+      read.filter((rule) => rule.name === 'A Trap Well Laid').length,
+      combatRuleRecord([read], {}).unsupported.includes('A Trap Well Laid'),
+    ]).toEqual([1, true])
+  })
+
   // A unit's own copy of an army rule stands in for it only by reading the rule's record. Once that record has no facts,
   // Dark Pacts' copy on a Chaos Lord reads its words, so the army rule is listed as not calculated beside it.
   it('reads an army rule beside a unit’s copy that reads other than its record', { timeout: 60_000 }, () => {
