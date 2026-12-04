@@ -140,6 +140,22 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect([unit?.entries?.[0]?.wargear.includes('Shieldvanes'), unit?.wargearLeftOut]).toEqual([true, undefined])
   })
 
+  it('notes a Mistshield left off as a 4+ invulnerable save for the one Felarch who would carry it', async () => {
+    const aeldari = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Aeldari'))!.id
+    const voidreavers = [...snapshot.catalogue.index.datasheets.get(aeldari)!].find(
+      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === 'Corsair Voidreavers',
+    )!
+    const models = { 'aeldari.corsair-voidreavers.voidreaver-felarch': 1, 'aeldari.corsair-voidreavers.corsair-voidreaver': 4 }
+    const [unit] = await graded({
+      catalogueId: aeldari,
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      units: [{ entryId: voidreavers, vs: { models, options: {} } }],
+    })
+    expect(unit?.wargearLeftOut).toEqual([{ wargear: 'Mistshield', changes: ['Invulnerable save – → – ×4/4+ ×1'] }])
+  })
+
   it('reads the surge the Cursed Circlet gives the Skorpekh Lord who carries it', async () => {
     const skorpekhs = (await movementRows(NECRON_SKORPEKH_LIST)).filter((row) => row.startsWith('Skorpekh Destroyers + Skorpekh Lord:'))
     expect(skorpekhs.map((row) => /surge/i.test(row))).toEqual([true, false])
