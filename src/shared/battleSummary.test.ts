@@ -31,7 +31,7 @@ describe('the army a battle fielded on a rules version folded since', () => {
     const detachments = [{ name: 'Gladius Task Force' }]
     const listed = { ...ultramarines, detachments }
     const found = historyFaction(
-      { built: { catalogueId: book, edition }, copied: { catalogueId: book, detachmentIds: [] } },
+      { built: { catalogueId: book }, copied: { catalogueId: book, detachmentIds: [] } },
       new Map([[listed.id, listed]]),
     )
     expect(found?.detachments).toEqual(detachments)

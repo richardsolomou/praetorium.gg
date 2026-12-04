@@ -205,7 +205,9 @@ export class SealedEventService {
       ...sealedEvent,
       organizer,
       entries: visibleSealedEventEntries(sealedEvent.entries, organizer, viewerId).map((entry) => {
-        const faction = entry.army?.catalogueId ? historyFaction({ built: entry.army, copied: null }, factionsById) : undefined
+        const faction = entry.army?.catalogueId
+          ? historyFaction({ built: { catalogueId: entry.army.catalogueId }, copied: null }, factionsById)
+          : undefined
         return { ...entry, armyFaction: faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon } : null }
       }),
     }
