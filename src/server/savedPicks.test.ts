@@ -20,6 +20,9 @@ const fixture = vi.hoisted(() => ({
   copiedAt: '2026-11-20T00:00:00.000Z',
   pick: { entryId: 'captain', toggles: { warlord: 1 } } as RosterPick,
   vs: { models: { 'host.captain': 1 }, options: {} },
+  // A Marine codex datasheet ID retired-ids.json replaces, and the replacement a saved roster would read it as.
+  retired: { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' } as RosterPick,
+  replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
   text: '',
 }))
 
@@ -27,10 +30,16 @@ vi.mock('../shared/savedPicks.pin.json', async () => {
   const { hash } = await import('node:crypto')
   const { savedPickKey } = await import('../core/savedPicks')
   const key = savedPickKey({ rulesVersion: 'codex', catalogueId: fixture.catalogueId, detachmentIds: [] }, fixture.pick)
-  fixture.text = JSON.stringify({ format: 'praetorium.saved-picks.v1', picks: { [key]: fixture.vs } })
+  const replaced = savedPickKey({ rulesVersion: 'codex', catalogueId: 'cat', detachmentIds: [] }, fixture.replacement)
+  fixture.text = JSON.stringify({ format: 'praetorium.saved-picks.v1', picks: { [key]: fixture.vs, [replaced]: fixture.vs } })
   return { default: { format: 'praetorium.saved-picks-pin.v1', sha256: hash('sha256', fixture.text), copiedAt: fixture.copiedAt } }
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
+// A plain book ID reads on the base rules version, which these tests name `codex`.
+vi.mock('./catalogueComposition', async (original) => ({
+  ...(await original<typeof import('./catalogueComposition')>()),
+  readCatalogueComposition: () => ({ editions: [{ base: true, edition: { id: 'codex' } }] }),
+}))
 
 const copiedAt = Date.parse(fixture.copiedAt)
 const before = copiedAt - 1
@@ -124,6 +133,10 @@ describe('served saved records', () => {
 
   it('give a loadout created before the copy its translation', () => {
     expect(servedLoadout({ catalogueId: fixture.catalogueId, pick: fixture.pick, createdAt: before }).pick.translatedVs).toEqual(fixture.vs)
+  })
+
+  it('read a loadout as stored, so a retired ID it holds takes no translation of its replacement', () => {
+    expect(servedLoadout({ catalogueId: 'cat', pick: fixture.retired, createdAt: before }).pick).toEqual(fixture.retired)
   })
 
   it('give a loadout created since the copy none', () => {
