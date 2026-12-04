@@ -110,7 +110,7 @@ async function capturedFor(
     name = 'list_units',
     params = { arguments: {} },
     userId = null,
-  }: { name?: string; params?: { arguments: unknown }; userId?: string | null } = {},
+  }: { name?: string; params?: { arguments: unknown } & Record<string, unknown>; userId?: string | null } = {},
 ) {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
@@ -169,6 +169,17 @@ it('reports arguments the client sent as a string as its own bad request, not a 
   expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
     ['$mcp_tool_call', 'validation', ['invalid_type at params.arguments']],
   ])
+})
+
+it('masks every other field of a rejected request, keeping only where the protocol puts its own', async () => {
+  const events = await capturedFor(async () => ({ content: [] }), { params: { arguments: {}, task: { ttl: 'private' } } })
+  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', 'validation', ['invalid_type at params.*.*']],
+  ])
+})
+
+it('sends nothing for a call to a tool the server never registered, whatever the client named it', async () => {
+  expect(await capturedFor(async () => ({ content: [] }), { params: { name: 'player@example.com', arguments: {} } })).toEqual([])
 })
 
 it('locates a validation failure inside a tool by codes and depth, never a value, message, field or record key', async () => {

@@ -58,6 +58,8 @@ type McpProperties = McpEvent['properties']
 export function privateMcpEvent(event: McpEvent, toolNames: ReadonlySet<string>) {
   if (!event.event.startsWith('$mcp_') || UNREAD_EVENTS.has(event.event)) return null
   const tool = event.properties.$mcp_tool_name
+  // `@posthog/mcp` reports a call to an unregistered tool as its own event, named by whatever the client sent.
+  if (event.event === '$mcp_unknown_tool') return null
   if (event.event === '$mcp_tool_call' && !(typeof tool === 'string' && toolNames.has(tool))) return null
   event.properties = {
     ...picked(event.properties, EVENT_PROPERTIES),
