@@ -4,7 +4,8 @@ import { byId } from './collections'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
 import type { RosterPick } from './roster'
-import { copiedArmy, currentCopy } from './rosterCopies'
+import { historyCopy } from './historyIds'
+import { copiedArmy } from './rosterCopies'
 import { matchesSearch } from './text'
 import { battleOutcome, type BattleOutcome, opponentScore, sideScore, type StandingBattle, type StandingFaction } from './standings'
 
@@ -59,7 +60,7 @@ export function playedArmies(
   return digest.seats.flatMap((seat) => {
     const { built } = seat
     const player = seated.get(seat.id)
-    const copied = seat.copied && currentCopy(seat.copied)
+    const copied = seat.copied && historyCopy(seat.copied)
     if (seat.automated || !built || !copied || !seat.unitCount || player === undefined) return []
     return [
       {
@@ -78,7 +79,7 @@ export function playedArmies(
         copied,
         against: [
           ...new Set(
-            digest.seats.flatMap((other) => (other.side !== seat.side && other.copied ? [currentCopy(other.copied).familyId] : [])),
+            digest.seats.flatMap((other) => (other.side !== seat.side && other.copied ? [historyCopy(other.copied).familyId] : [])),
           ),
         ],
         unitCount: seat.unitCount,

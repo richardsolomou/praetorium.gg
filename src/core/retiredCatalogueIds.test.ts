@@ -7,11 +7,11 @@ import {
   currentDetachmentId,
   currentEntryId,
   currentRosterIds,
-  fieldedRosterIds,
   picksForRulesVersion,
   savedCatalogueIds,
   savedDetachmentIds,
 } from './retiredCatalogueIds'
+import { historyList } from './historyIds'
 
 const ultramarines = { retired: 'a603-5039-f08d-e841', current: '4029-9237-e8db-af55' }
 const spaceMarines = { retired: 'e0af-67df-9d63-8fb8', current: 'e0af-67df-9d63-8fb7' }
@@ -146,7 +146,7 @@ describe('retired catalogue ids', () => {
   })
 
   it('reads a list a sealed event froze on the Custodes preview on the current codex', () => {
-    expect(fieldedRosterIds({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
+    expect(historyList({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       'mfm-1-6~1f19-6509-d906-ca10',
     )
   })

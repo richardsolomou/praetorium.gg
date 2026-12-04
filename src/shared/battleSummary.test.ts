@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { builtFaction, seatBattleFaction, seatFaction, type BattleFaction } from './battleSummary'
+import { builtFaction, seatFaction, type BattleFaction } from './battleSummary'
+import { historyFaction } from '../core/historyIds'
 
 const imperialFists: BattleFaction = { id: '5d6e-fd3-330a-11dd', slug: 'imperial-fists', displayName: 'Imperial Fists', icon: null }
 
@@ -29,7 +30,7 @@ describe('the army a battle fielded on a rules version folded since', () => {
     const book = 'legacy-profiles~a603-5039-f08d-e841'
     const detachments = [{ name: 'Gladius Task Force' }]
     const listed = { ...ultramarines, detachments }
-    const found = seatBattleFaction(
+    const found = historyFaction(
       { built: { catalogueId: book, edition }, copied: { catalogueId: book, detachmentIds: [] } },
       new Map([[listed.id, listed]]),
     )
