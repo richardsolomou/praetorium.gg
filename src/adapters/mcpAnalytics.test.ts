@@ -58,8 +58,24 @@ it('drops non-MCP events', () => {
   expect(privateMcpEvent(event('$exception'), tools)).toBeNull()
 })
 
+// Shaped as `@posthog/mcp` sends listings: no tool name or arguments, and only `tools/list` names what it advertised.
+const listing = (name: string, extra: Record<string, unknown> = {}) => ({
+  ...event(name),
+  properties: {
+    $mcp_source: 'posthog_mcp_analytics',
+    $mcp_server_name: 'praetorium-reference',
+    $mcp_client_name: 'claude-ai',
+    $mcp_duration_ms: 3,
+    $mcp_is_error: false,
+    $mcp_parameters: {},
+    $mcp_response: { items: 2 },
+    ...extra,
+  },
+})
+
 it('drops the list events nothing reads', () => {
-  expect([privateMcpEvent(event('$mcp_tools_list'), tools), privateMcpEvent(event('$mcp_resources_list'), tools)]).toEqual([null, null])
+  const toolsList = listing('$mcp_tools_list', { $mcp_listed_tool_names: ['search_reference'] })
+  expect([privateMcpEvent(toolsList, tools), privateMcpEvent(listing('$mcp_resources_list'), tools)]).toEqual([null, null])
 })
 
 it('reports a failure no tool declared as internal rather than the error class', () => {
