@@ -66,7 +66,7 @@ import {
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
-import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { savedVersionOf, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
@@ -592,9 +592,9 @@ function walk(
   entryId: string,
   context?: DatasheetContext,
   abilitiesOnly = false,
-  fromTree = false,
 ): ReturnType<typeof walkOnce> {
-  const walked = walkOnce(loaded, catalogueId, entryId, context, abilitiesOnly, fromTree)
+  // Abilities don't read weapons, so an abilities-only read counts nothing from VS Data's carriers.
+  const walked = walkOnce(loaded, catalogueId, entryId, context, abilitiesOnly, abilitiesOnly)
   // A sheet that would print no row for a weapon VS Data's carriers hold, as one whose piece the datasheet hides, reads
   // as its tree does rather than as a loadout missing it.
   return walked?.unshownCarried ? walkOnce(loaded, catalogueId, entryId, context, abilitiesOnly, true) : walked
@@ -2621,14 +2621,14 @@ function addGrantedWeaponAbilities(
  * rows of different counts stay apart, as each model's share of a weapon its tree carries.
  */
 function uniqueProfiles(profiles: Datasheet['profiles'], summed = false) {
-  const printed = (profile: Datasheet['profiles'][number], count = profile.count) =>
+  const printed = (profile: Datasheet['profiles'][number], count: number | undefined) =>
     JSON.stringify({
       name: profile.name.toLowerCase(),
       type: profile.type,
       count,
       values: profile.values.map((value) => ({ ...value, value: comparableText(value.value) })),
     })
-  if (!summed) return uniqueBy(profiles, (profile) => printed(profile))
+  if (!summed) return uniqueBy(profiles, (profile) => printed(profile, profile.count))
   const rows = new Map<string, Datasheet['profiles'][number]>()
   for (const profile of profiles) {
     const key = printed(profile, undefined)
@@ -2655,7 +2655,9 @@ function vsCarriersOffTree(
   if (!context || !tree || context.everyWeapon || context.forCombat) return undefined
   const vs = context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
   if (!vs?.offTree) return undefined
-  const armed = vsCarriersWithEnhancement(loaded, vs.unit.enhancement, tree, vs.carriers).carriers
+  // The release that built the pick files its Enhancement, as it does an earlier rules version's pick (`buildPick`).
+  const release = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
+  const armed = vsCarriersWithEnhancement(release, vs.unit.enhancement, tree, vs.carriers).carriers
   return vsCarriedWeapons(loaded.index, entryId, armed, tree) ?? undefined
 }
 

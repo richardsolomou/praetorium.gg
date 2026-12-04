@@ -3,6 +3,8 @@ import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn,
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 import type { SelectionEntry } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
 describe('a datasheet', () => {
   it('reads the printed transport rule for a battle snapshot', () => {
@@ -605,26 +607,37 @@ describe('a datasheet', () => {
       selectionEntries: wargear,
     })
     // The tree stays at `tree`, as it does where the options map files none of the pick's choices; VS Data fields `carriers`.
-    const read = (unit: SelectionEntry, tree: Selection['selections'], carriers: { name: string; models: number; weapons: Weapon[] }[]) =>
-      weapons(
-        datasheetIn(bookOf({ selectionEntries: [unit] }), 'cat', unit.id, {
+    const read = (
+      unit: SelectionEntry,
+      tree: Selection['selections'],
+      carriers: { name: string; models: number; weapons: Weapon[] }[],
+      {
+        pick = {},
+        book = (shelf) => shelf,
+      }: { pick?: Partial<VsBuiltUnit['unit']> & { rulesVersion?: string }; book?: (shelf: LoadedCatalogue) => LoadedCatalogue } = {},
+    ) => {
+      const { rulesVersion, ...unitPick } = pick
+      return weapons(
+        datasheetIn(book(bookOf({ selectionEntries: [unit] })), 'cat', unit.id, {
           selections: [{ id: unit.id, selections: tree }],
           unitSelectionIndex: 0,
           unitSelections: [
             {
               selectionIndex: 0,
               vs: {
-                unit: { unit: `vs-${unit.id}`, options: {} },
+                unit: { unit: `vs-${unit.id}`, models: {}, options: {}, ...unitPick },
                 size: { min: 1, max: 1, models: 1 },
                 carriers,
                 models: [],
                 wargear: [],
                 offTree: true,
+                ...(rulesVersion ? { rulesVersion } : {}),
               },
             },
           ],
         }),
       )
+    }
     const weapons = (sheet: ReturnType<typeof datasheetIn>) =>
       sheet?.profiles.filter((profile) => profile.type.endsWith('Weapons')).map((profile) => [profile.name, profile.count])
 
@@ -654,6 +667,42 @@ describe('a datasheet', () => {
         ],
       }
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Volley gun', 1]])
+    })
+
+    it('shows the weapon VS Data files under a drone, which the datasheet lists apart', () => {
+      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Recon Drone', count: 1 }] }
+      const drone = [weapon('drone-cannon', 'Drone burst cannon'), { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' } as const]
+      expect(read(aquilons(drone), flamer, [tempestor])).toEqual([['Drone burst cannon', 1]])
+    })
+
+    it('arms a pick read in an earlier rules version with the weapon its Enhancement gives there', () => {
+      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Volley gun', count: 1 }] }
+      const tree = [
+        {
+          id: 'tempestor',
+          count: 1,
+          selections: [
+            { id: 'flamer-entry', count: 1 },
+            { id: 'relic-entry', count: 1 },
+          ],
+        },
+      ]
+      // Only the earlier release files the Enhancement under the catalogue's relic.
+      const earlier = (shelf: LoadedCatalogue) =>
+        ({
+          ...shelf,
+          vsRoster: { enhancements: {} },
+          vsRosterIn: (version: string) => (version === 'earlier' ? { enhancements: { 'host/relic-entry': 'vs-relic' } } : undefined),
+        }) as unknown as LoadedCatalogue
+      expect(
+        read(aquilons([weapon('relic', 'Relic blade', '6', 'Melee Weapons')]), tree, [tempestor], {
+          pick: { enhancement: 'vs-relic', rulesVersion: 'earlier' },
+          book: earlier,
+        }),
+      ).toEqual([
+        ['Volley gun', 1],
+        ['Relic blade', 1],
+      ])
     })
 
     it("keeps the tree's weapons where a VS weapon is none the datasheet holds", () => {
@@ -694,17 +743,17 @@ describe('a datasheet', () => {
           model('reaver', 'Reaver', [weapon('reaver-rifle', 'Splinter rifle'), weapon('lance', 'Heat lance', '14')]),
         ],
       }
+      // A model selection's child count is per model.
       const tree = [
         { id: 'champion', count: 1, selections: [{ id: 'champion-rifle-entry', count: 1 }] },
-        { id: 'reaver', count: 1, selections: [{ id: 'lance-entry', count: 1 }] },
+        { id: 'reaver', count: 2, selections: [{ id: 'lance-entry', count: 1 }] },
       ]
-      const rifle = [{ name: 'Splinter rifle', count: 1 }]
       expect(
         read(reavers, tree, [
-          { name: 'Arena Champion', models: 1, weapons: rifle },
-          { name: 'Reaver', models: 1, weapons: rifle },
+          { name: 'Arena Champion', models: 1, weapons: [{ name: 'Splinter rifle', count: 1 }] },
+          { name: 'Reaver', models: 2, weapons: [{ name: 'Splinter rifle', count: 2 }] },
         ]),
-      ).toEqual([['Splinter rifle', 2]])
+      ).toEqual([['Splinter rifle', 3]])
     })
   })
 

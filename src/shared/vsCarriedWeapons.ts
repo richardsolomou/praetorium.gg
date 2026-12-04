@@ -5,7 +5,7 @@ import { childrenOf } from '../core/definitions'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { wargearKey } from '../core/wargearNames'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
+import { CARRIED, vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 
 type Weapon = CombatCarrier['weapons'][number]
 
@@ -70,9 +70,8 @@ export function vsCarriedWeapons(
   const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))))
   const keyOf = (name: string) => vsSpelledKey(name, vsKeys)
   const alike = (found: readonly Piece[]) => (new Set(found.map((piece) => piece.printing)).size === 1 ? found[0]!.profileIds : undefined)
-  const fired = (models: readonly string[], weapon: Weapon) => {
+  const fired = (models: readonly string[], weapon: Weapon, key: string) => {
     if (weapon.profileIds) return weapon.profileIds
-    const key = vsWeaponKey(weapon.name)
     const own = catalogue
       .filter((carrier) => models.includes(normalizedName(carrier.name)))
       .flatMap((carrier) => carrier.weapons)
@@ -86,10 +85,13 @@ export function vsCarriedWeapons(
     return {
       ...carrier,
       weapons: carrier.weapons.flatMap((weapon) => {
-        const profileIds = fired(models, weapon)
-        if (profileIds) return [{ ...weapon, profileIds }]
         const key = vsWeaponKey(weapon.name)
-        const unknown = pieces.some((piece) => piece.names.some((name) => keyOf(name) === key)) || !gear.some((name) => keyOf(name) === key)
+        // VS Data may file a drone's weapon under the drone alone, where BSData lists the weapon apart (`CARRIED`).
+        const carried = Object.entries(CARRIED).find(([item, drone]) => drone === key && !vsKeys.has(item))?.[0]
+        const profileIds = fired(models, weapon, carried ?? key)
+        if (profileIds) return [{ ...weapon, profileIds }]
+        const unknown =
+          carried || pieces.some((piece) => piece.names.some((name) => keyOf(name) === key)) || !gear.some((name) => keyOf(name) === key)
         if (unknown) unread = true
         return []
       }),

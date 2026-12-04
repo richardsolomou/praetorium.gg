@@ -45,6 +45,15 @@ const vsRoster = vsRosterData(
         'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
         'host.mob.boss': record('Boss', { unit: 'host.mob', min: 0, max: 1, wargear: {}, keywords: ['CHARACTER'] }),
       },
+      'roster-option': {
+        'host.mob.special': record('Special weapon', {
+          unit: 'host.mob',
+          carrier: 'host.mob.grunt',
+          choose: { min: 0, max: 1 },
+          choices: ['host.mob.melta'],
+        }),
+      },
+      wargear: { 'host.mob.melta': record('Melta', {}) },
     },
   },
   { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
@@ -74,6 +83,15 @@ describe('a VS pick moved into this rules version', () => {
 
   it('builds by its catalogue choices where the version no longer holds them', () =>
     expect(built(undefined, { models: { 'host.mob.ghost': 10 }, options: {} })!.vs).toBeUndefined())
+})
+
+describe('a VS pick’s catalogue tree', () => {
+  const taking = (count: number) =>
+    built(undefined, { models: { 'host.mob.grunt': 10 }, options: { 'host.mob.special': { 'host.mob.melta': count } } })
+
+  it('does not hold a choice the options map files under no catalogue option', () => expect(taking(1)!.vs?.offTree).toBe(true))
+
+  it('holds a pick that takes no choice', () => expect(taking(0)!.vs?.offTree).toBeUndefined())
 })
 
 describe('a VS pick’s keywords', () => {
