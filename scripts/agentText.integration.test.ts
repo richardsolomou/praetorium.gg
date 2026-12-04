@@ -47,6 +47,9 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     const catalogue = loadCatalogue(root)!
     const rules = loadRules(root, { iconDirectory: path.join(root, 'faction-icons'), catalogue })
     const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
+    // Built once, as the app's catalogue loader does: the corpus is cached only while these stay the same objects.
+    const summaries = completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []))
+    const textLocations = textLocationsIn(root)
     snapshot.value = {
       sync: () => ({ status: 'ready' }),
       catalogue: () => catalogue,
@@ -58,8 +61,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       canonicalCatalogueFor: async () => canonical,
       combatUnitsFor: async () => combatUnitsFor(catalogue, rules),
       searchIndexFor: async () => compiledGlobalSearchIndex(catalogue, rules),
-      vsDataSummaries: async () => completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? [])),
-      textLocations: async () => textLocationsIn(root),
+      vsDataSummaries: async () => summaries,
+      textLocations: async () => textLocations,
     }
     prose = sourceProse(root, ['definitions', 'datacards'])
     localFile = new Map(textSourcePaths(root, readCatalogueComposition(root)).map((file) => [file.url, file.path]))
