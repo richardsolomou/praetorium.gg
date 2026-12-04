@@ -3,6 +3,7 @@ import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn,
 import type { SelectionEntry } from '../core/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 import { rosterDatasheet } from '../shared/rosterReads'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
 describe('a datasheet', () => {
   it('reads the printed transport rule for a battle snapshot', () => {
@@ -619,7 +620,8 @@ describe('a datasheet', () => {
         {
           selectionIndex: 0,
           vs: {
-            unit: { unit: 'vs-captain' },
+            // The player swapped the sentry weapon, a choice the tree follows only where the options map places it.
+            unit: { unit: 'vs-captain', options: { 'captain-sentry': { 'volley-gun': 1 } } },
             size: { min: 1, max: 1, models: 1 },
             carriers: [{ name: 'Captain', models: 1, weapons }],
             models: [],
@@ -633,6 +635,13 @@ describe('a datasheet', () => {
     it('shows the weapons VS Data fields, not the default loadout', () => {
       const book = bookOf({ selectionEntries: [captain()] })
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Volley gun', 1]])
+    })
+
+    it("keeps the tree's weapons where the options map places the pick's choices", () => {
+      // The map files the swap under a catalogue option, so the tree holds what the pick takes.
+      const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
+      const book = { ...bookOf({ selectionEntries: [captain()] }), vsRoster: { shell } as unknown as LoadedCatalogue['vsRoster'] }
+      expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Flamer', 1]])
     })
 
     it("keeps the tree's weapons where a VS weapon names no profile the datasheet prints", () => {
