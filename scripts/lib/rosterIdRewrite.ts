@@ -1,4 +1,4 @@
-import { currentRosterIds } from '../../src/core/retiredCatalogueIds'
+import { currentRosterIds, picksForRulesVersion } from '../../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../../src/core/roster'
 import { detachmentIds, rosterFromRow } from '../../src/server/rosterPersistence'
 
@@ -6,8 +6,8 @@ import { detachmentIds, rosterFromRow } from '../../src/server/rosterPersistence
 export const MAPPED = ['catalogueId', 'entryId', 'choices', 'spreads', 'toggles'] as const
 
 /** A stored pick with its mapped fields taken from `read`; every other field, and the order they are stored in, stays. */
-export function withMappedFields(stored: Record<string, unknown>, read: RosterPick) {
-  const next = { ...stored }
+export function withMappedFields(stored: object, read: RosterPick): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...stored }
   for (const field of MAPPED) {
     const value = read[field]
     if (value === undefined) delete next[field]
@@ -33,15 +33,30 @@ function moves(row: Row, target: Pick<RosterRead, 'catalogueId' | 'detachmentIds
   )
 }
 
+/** Reads a stored row as the server does; a test may read it otherwise, as P29's stored-ID read will. */
+export type RosterReader = (row: Row) => RosterRead
+
 /**
- * A stored row rewritten to the IDs the fold, retired-ID and roster-migration maps give it (`currentRosterIds`), whatever
- * the read path does with them, with the fields it changes and any way it fails the gate: it must read (`rosterFromRow`)
- * and price (`priced`) as the row does today, and must not move again. Null for a row holding no such ID.
+ * A stored row's read and the IDs the fold, retired-ID and roster-migration maps give it (`currentRosterIds`), whatever
+ * the read path does with them; null for a row holding no ID they move. It prices nothing, so a run can skip a row before
+ * pricing it.
  */
-export function rosterIdRewriteOf(row: Row, priced: (list: RosterRead) => string) {
-  const read = rosterFromRow(row)
-  const target = currentRosterIds(read)
-  if (!moves(row, target)) return null
+export function rosterIdCandidateOf(row: Row, read: RosterReader = rosterFromRow) {
+  const before = read(row)
+  const target = currentRosterIds(before)
+  return moves(row, target) ? { before, target } : null
+}
+
+/**
+ * A candidate row rewritten to its target IDs, with the fields that change and any way it fails the gate: it must read
+ * and price (`priced`) as the row does today, and must not move again.
+ */
+export function rosterIdRewriteOf(
+  row: Row,
+  { before, target }: NonNullable<ReturnType<typeof rosterIdCandidateOf>>,
+  priced: (list: RosterRead) => string,
+  read: RosterReader = rosterFromRow,
+) {
   const stored = JSON.parse(row.picks) as Record<string, unknown>[]
   const fields = [
     ...(target.catalogueId !== row.catalogueId ? ['book'] : []),
@@ -56,12 +71,30 @@ export function rosterIdRewriteOf(row: Row, priced: (list: RosterRead) => string
     borrowedDetachmentId: target.borrowedDetachmentId ?? null,
     picks: JSON.stringify(stored.map((pick, at) => withMappedFields(pick, target.picks[at]!))),
   }
-  const reread = rosterFromRow(rewritten)
+  const reread = read(rewritten)
   const failures = [
-    ...(JSON.stringify(reread) !== JSON.stringify(read) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
-    ...(priced(reread) !== priced(read) ? ['PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise'] : []),
+    ...(JSON.stringify(reread) !== JSON.stringify(before) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
+    ...(priced(reread) !== priced(before) ? ['PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise'] : []),
     // The rewritten row must hold the IDs the maps give: one they move again would need a second run.
     ...(moves(rewritten, currentRosterIds(reread)) ? ['CHAIN: a rewritten ID reads as another'] : []),
   ]
   return { rewritten, target, fields, failures }
+}
+
+/**
+ * A pick a conversion cannot field, as stored on the list's new book `catalogueId`: its stored fields, served translation
+ * and selections, with the IDs the maps move read there (`picksForRulesVersion`, as a copy moves a pick), not under the
+ * retired rules version, where they stay as saved.
+ */
+export function unavailablePickOn(pick: RosterPick, catalogueId: string, from: string): RosterPick {
+  const moved = picksForRulesVersion([pick], catalogueId, from)[0]!
+  return withMappedFields(pick, moved) as unknown as RosterPick
+}
+
+/** Whether an unavailable pick goes out holding an ID the maps would still move on its book, or changes any other field. */
+export function unavailablePickBreached(outgoing: RosterPick, stored: RosterPick, catalogueId: string) {
+  const unmapped = (pick: RosterPick) =>
+    JSON.stringify(Object.entries(pick).filter(([field]) => !(MAPPED as readonly string[]).includes(field)))
+  const settled = picksForRulesVersion([outgoing], catalogueId, catalogueId)[0]!
+  return mappedFields(settled) !== mappedFields(outgoing) || unmapped(outgoing) !== unmapped(stored)
 }

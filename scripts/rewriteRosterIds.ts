@@ -12,7 +12,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { connect, databaseUrl } from '../src/db/database'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
-import { type RosterRead, rosterIdRewriteOf } from './lib/rosterIdRewrite'
+import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/rosterIdRewrite'
 
 /**
  * Rewrites every stored roster, variant and archived list holding an ID the edition folds, the retired-ID map or the
@@ -71,12 +71,14 @@ for (const raw of rosters) {
   try {
     const row = { ...raw, createdAt: u64(raw.createdAt), updatedAt: u64(raw.updatedAt) } as unknown as Row
     count('lists')
-    const found = rosterIdRewriteOf(row, priced)
-    if (!found) continue
+    // A row is chosen and a sealed source set aside before anything is priced, so neither can fail the gate.
+    const candidate = rosterIdCandidateOf(row)
+    if (!candidate) continue
     if (sealedSources.has(row.id)) {
       count('sealed source, skipped')
       continue
     }
+    const found = rosterIdRewriteOf(row, candidate, priced)
     const { rewritten, fields, failures } = found
     count(`rewritten: ${row.archived ? 'archived' : row.baseRosterId ? 'variant' : 'roster'}`)
     for (const field of fields) count(`rewritten field: ${field}`)

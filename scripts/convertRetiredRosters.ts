@@ -18,7 +18,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
-import { withMappedFields } from './lib/rosterIdRewrite'
+import { unavailablePickBreached, unavailablePickOn } from './lib/rosterIdRewrite'
 import {
   carriedDefaults,
   convertRetiredList,
@@ -148,20 +148,18 @@ for await (const line of lines) {
       const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
       // A pick the current rules cannot field keeps its stored bytes, served translation and selections, with only the IDs
-      // the maps move taken from the read, so the list stores no ID a read would still move.
+      // the maps move read on the list's new book, so the list stores no ID a read would still move.
       const list = {
         ...converted.list,
         picks: converted.list.picks.map((pick, index) =>
-          unavailable.includes(index)
-            ? (withMappedFields(storedPicks[index] as unknown as Record<string, unknown>, stored.picks[index]!) as RosterPick)
-            : pick,
+          unavailable.includes(index) ? unavailablePickOn(storedPicks[index]!, converted.list.catalogueId, stored.catalogueId) : pick,
         ),
       }
       const after = price(list)!
       count('picks', list.picks.length)
       count('picks unavailable', unavailable.length)
       for (const index of unavailable)
-        if (JSON.stringify(converted.list.picks[index]) !== JSON.stringify(stored.picks[index])) count('BREACH: unavailable pick changed')
+        if (unavailablePickBreached(list.picks[index]!, storedPicks[index]!, list.catalogueId)) count('BREACH: unavailable pick changed')
       const names = (units: typeof before.units) => units.flatMap((unit) => unit.enhancements)
       count('Enhancements before', names(before.units).length)
       count('Enhancements after', names(after.units).length)

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
-import type { rosterFromRow } from '../../src/server/rosterPersistence'
-import { rosterIdRewriteOf } from './rosterIdRewrite'
+import type { RosterPick } from '../../src/core/roster'
+import { rosterFromRow } from '../../src/server/rosterPersistence'
+import { rosterIdCandidateOf, rosterIdRewriteOf, unavailablePickBreached, unavailablePickOn } from './rosterIdRewrite'
 
 // A Marine codex datasheet ID retired-ids.json replaces, and its replacement.
 const RETIRED = 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff'
@@ -38,8 +39,9 @@ const row = (picks: unknown[]) =>
 const priced = () => 'priced alike'
 
 it('rewrites a stale stored row to the ID the maps give, keeping its other fields as stored', () => {
-  const found = rosterIdRewriteOf(row([{ note: 'Hold the line', entryId: RETIRED, nickname: 'Kept' }]), priced)
-  expect({ picks: found?.rewritten.picks, fields: found?.fields, failures: found?.failures }).toEqual({
+  const stale = row([{ note: 'Hold the line', entryId: RETIRED, nickname: 'Kept' }])
+  const found = rosterIdRewriteOf(stale, rosterIdCandidateOf(stale)!, priced)
+  expect({ picks: found.rewritten.picks, fields: found.fields, failures: found.failures }).toEqual({
     picks: JSON.stringify([{ note: 'Hold the line', entryId: REPLACEMENT, nickname: 'Kept' }]),
     fields: ['picks'],
     failures: [],
@@ -47,5 +49,23 @@ it('rewrites a stale stored row to the ID the maps give, keeping its other field
 })
 
 it('rewrites nothing on a row that holds only current IDs', () => {
-  expect(rosterIdRewriteOf(row([{ entryId: REPLACEMENT }]), priced)).toBeNull()
+  expect(rosterIdCandidateOf(row([{ entryId: REPLACEMENT }]))).toBeNull()
+})
+
+it('targets the ID the maps give when the read returns the stored one, as a read without the maps will', () => {
+  const storedIds = (stored: Parameters<typeof rosterFromRow>[0]) => ({
+    ...rosterFromRow(stored),
+    picks: JSON.parse(stored.picks) as RosterPick[],
+  })
+  expect(rosterIdCandidateOf(row([{ entryId: RETIRED }]), storedIds)?.target.picks).toEqual([{ entryId: REPLACEMENT }])
+})
+
+it('stores a pick a conversion cannot field with the IDs the new book moves, and flags one still holding a retired ID', () => {
+  // Read under the retired rules version the maps leave the ID as saved; the converted list sits on the plain book.
+  const stored: RosterPick = { note: 'Hold the line', entryId: RETIRED, nickname: 'Kept' }
+  const outgoing = unavailablePickOn(stored, 'book', 'retired~book')
+  expect(outgoing).toEqual({ note: 'Hold the line', entryId: REPLACEMENT, nickname: 'Kept' })
+  expect(unavailablePickBreached(outgoing, stored, 'book')).toBe(false)
+  expect(unavailablePickBreached(stored, stored, 'book')).toBe(true)
+  expect(unavailablePickBreached({ ...outgoing, nickname: 'Changed' }, stored, 'book')).toBe(true)
 })
