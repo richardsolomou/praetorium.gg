@@ -3,11 +3,17 @@ import { notFound } from './notFound'
 const IOS_BUNDLE_ID = 'gg.praetorium'
 const ANDROID_PACKAGE = 'gg.praetorium'
 
+/**
+ * Which pages open the app instead of the browser, first match wins. A provider sign-in the app starts runs in the system
+ * browser and only finishes there: opened in the app, the sign-in page and the provider's callback strand the player.
+ */
+const APP_LINK_COMPONENTS = [{ '/': '/native-auth*', exclude: true }, { '/': '/api/auth/callback/*', exclude: true }, { '/': '*' }]
+
 export function appleAppSiteAssociation(teamId: string | undefined) {
   if (!teamId?.trim()) return null
   const normalized = teamId.trim().toUpperCase()
   if (!/^[A-Z0-9]{10}$/.test(normalized)) throw new Error('APPLE_TEAM_ID must be a 10-character Apple team identifier')
-  return { applinks: { apps: [], details: [{ appID: `${normalized}.${IOS_BUNDLE_ID}`, paths: ['*'] }] } }
+  return { applinks: { details: [{ appIDs: [`${normalized}.${IOS_BUNDLE_ID}`], components: APP_LINK_COMPONENTS }] } }
 }
 
 export function androidAssetLinks(fingerprints: string | undefined) {
@@ -23,6 +29,10 @@ export function androidAssetLinks(fingerprints: string | undefined) {
     {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: normalized },
+      // Android 15 and later apply these over the manifest's whole-host filter; earlier versions ignore them.
+      relation_extensions: {
+        'delegate_permission/common.handle_all_urls': { dynamic_app_link_components: APP_LINK_COMPONENTS },
+      },
     },
   ]
 }
