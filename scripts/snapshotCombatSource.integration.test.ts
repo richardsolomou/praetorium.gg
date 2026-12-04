@@ -19,10 +19,11 @@ describe.skipIf(!fs.existsSync(directory))('the calibration build without a data
       ['--import', 'tsx', 'scripts/calibrateRosterGrades.ts', 'build', '--since', '2026-10-02', '--until', '2026-10-02', corpus],
       { encoding: 'utf8', env: { PATH: process.env.PATH, CATALOGUE_DIR: directory } },
     )
-    expect([run.status, /No tournament list in the window could be measured/.test(run.stderr), /DATABASE_URL/.test(run.stderr)]).toEqual([
-      1,
-      true,
-      false,
-    ])
+    expect([
+      run.status,
+      run.stdout.includes('Fielded 5 of 5 reference targets and 2 of 2 attackers'),
+      /No tournament list in the window could be measured/.test(run.stderr),
+      /DATABASE_URL/.test(run.stderr),
+    ]).toEqual([1, true, true, false])
   }, 300_000)
 })

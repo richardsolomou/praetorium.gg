@@ -24,6 +24,7 @@ import type { PriceInput } from '../src/contracts/schemas'
 import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
 import { currentCatalogueIn, factionPointsChanges, type FactionPointsChange } from '../src/core/catalogueHistory'
 import { CALIBRATED } from '../src/core/rosterGradeCalibration'
+import { gradedTargets, REFERENCE_ATTACKERS } from '../src/core/rosterGrades'
 import { calibrate, calibrationLists, CALIBRATED_SIZES, MIN_PEERS } from '../src/core/rosterGradeCalibrator'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { CATALOGUE_HISTORY_FILE, loadCatalogueHistory } from '../src/server/catalogueHistory'
@@ -87,8 +88,10 @@ function dayEnd(date: string) {
   return Date.parse(date) + DAY
 }
 
+/** The catalogue directory, with its symlink resolved once, so a sync switching it mid-run can't mix two snapshots. */
 function catalogueDirectory() {
-  return path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
+  const directory = path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
+  return fs.existsSync(directory) ? fs.realpathSync(directory) : directory
 }
 
 /**
@@ -122,6 +125,9 @@ async function build(corpusDirectories: readonly string[], since: string, until:
   const { catalogues, corpus } = snapshotCombatSource(directory, catalogue, rules)
   const references = await gradeReferences(2000, (_, unit) =>
     referenceUnit(unit, (faction, name, models) => namedCombatant(faction, name, models, { corpus, catalogues })),
+  )
+  console.log(
+    `Fielded ${Object.keys(references.targets).length} of ${gradedTargets(2000).length} reference targets and ${references.attackers.length} of ${REFERENCE_ATTACKERS.length} attackers`,
   )
   // Tournament lists share most of their units, so most matchups repeat.
   const cache = new CombatAnswerCache(512 * 1024 * 1024, 200_000)
