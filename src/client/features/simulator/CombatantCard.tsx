@@ -156,6 +156,9 @@ export function CombatantCard({
             combatant.detachmentIds,
             picks.positioned,
             index,
+            undefined,
+            false,
+            combatant.catalogueId,
           ),
         )
         .catch(() => undefined)
@@ -641,6 +644,7 @@ function CombatMemberLoadoutEditor({
       <LoadoutOddsStatus />
       <Loadout
         catalogueId={combatant.picks.positioned[index]?.catalogueId ?? combatant.catalogueId}
+        listCatalogueId={combatant.catalogueId}
         unit={unit ?? null}
         loading={!unit}
         detachmentIds={combatant.detachmentIds}

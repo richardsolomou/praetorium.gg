@@ -7,6 +7,7 @@ import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText } from '../core/text'
 import type { VsCurrent } from './vsCurrent'
+import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
@@ -99,12 +100,48 @@ export const vsUnitName = (unit: Definition<'unit'>) =>
 /**
  * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, and on the current
  * rules version the allies its faction record names that none of the book's datasheets reads as, each by the `vs:` entry
- * ID a list holds it by; none where VS Data cannot place the book.
+ * ID a list holds it by; none where VS Data cannot place the book. A catalogue that holds no BSData books has no datasheet
+ * for any unit, so there every unit the book offers comes first, by its frozen entry ID (`unitsWithoutBooks`).
  */
 export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
-  if (!byBook.has(catalogueId)) byBook.set(catalogueId, vsOnlyOf(loaded, catalogueId))
+  if (!byBook.has(catalogueId))
+    byBook.set(catalogueId, [
+      ...(holdsNoBsdataBooks(loaded) ? unitsWithoutBooks(loaded, catalogueId) : []),
+      ...vsOnlyOf(loaded, catalogueId),
+    ])
   return byBook.get(catalogueId)!
+}
+
+/** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
+export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
+
+/** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
+const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
+
+/**
+ * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists
+ * hold it by, where the frozen maps read it as a unit VS Data defines, offers the book's faction and prices, so the picker
+ * offers the IDs it always did, allies included; a datasheet VS Data doesn't read stays out.
+ */
+function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
+  const data = loaded.vsRoster
+  const placed = vsDataBook(data, catalogueId)
+  if (!data || !placed) return []
+  const { definitions, record, own } = placed
+  // A book's allies are offered beside its own units, as the catalogue offered them, and marked allied as ever.
+  const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units))
+  return (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
+    const id = inBook(data.units, catalogueId, entryId)
+    const unit = id ? definitions.get('unit', id) : undefined
+    const offered =
+      unit &&
+      (own.has(unit.data.faction) || allied.has(unit.id)) &&
+      !definitions.unavailable.has(unit.id) &&
+      definitions.modelsOf(unit.id).length &&
+      unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
+    return offered ? [{ entryId, unit }] : []
+  })
 }
 
 /** The unit only VS Data defines that a `vs:` entry ID names in a book. */
@@ -123,9 +160,11 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   // On the current rules version, an ally the faction record names that none of the book's datasheets reads as is offered
   // under its own ID in the book, as `vsRosterData` keys every ally; one a datasheet reads as is offered by that datasheet.
   const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
-  const read = new Set(
-    [...(loaded.index.datasheets.get(catalogueId) ?? [])].flatMap((entryId) => inBook(data.units, catalogueId, entryId) ?? []),
-  )
+  // With no BSData books, the book's datasheets are its frozen ones, which `unitsWithoutBooks` already offers.
+  const datasheets = holdsNoBsdataBooks(loaded)
+    ? (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? [])
+    : [...(loaded.index.datasheets.get(catalogueId) ?? [])]
+  const read = new Set(datasheets.flatMap((entryId) => inBook(data.units, catalogueId, entryId) ?? []))
   const allied = new Set(loaded.vs ? (record.allies ?? []).flatMap((ally) => ally.units).filter((unit) => !read.has(unit)) : [])
   return Object.entries(data.units).flatMap(([key, id]) => {
     const entryId = key.startsWith(scoped) ? key.slice(scoped.length) : key
@@ -175,7 +214,11 @@ export function offeredDetachments(loaded: LoadedCatalogue, catalogueId: string)
   return (loaded.detachments.get(catalogueId)?.options ?? []).filter((option) => !offer?.refusedDetachments.has(option.id))
 }
 
-function recordedDetachments(loaded: LoadedCatalogue, vs: VsCurrent, catalogueId: string) {
+/**
+ * A current book's Detachments from VS Data's records (`offeredDetachments`), named as `loaded.detachments` names them where
+ * it holds them, else by the record; a catalogue with no BSData books takes its Detachments from it (`vsOnlyBooks`).
+ */
+export function recordedDetachments(loaded: Pick<LoadedCatalogue, 'detachments'>, vs: VsCurrent, catalogueId: string) {
   // Names stay the catalogue's until the switch: a record's spelling can differ, and pages, links, search and battles
   // still find a Detachment by the name lists were built with (P12 adds the aliases a rename needs).
   const catalogue = new Map((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => [option.id, option]))

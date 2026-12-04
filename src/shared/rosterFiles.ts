@@ -87,7 +87,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
+import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -96,6 +96,7 @@ import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
+import { holdsNoBsdataBooks, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -783,10 +784,25 @@ function importTextRoster(
       : unit.name
   // A datasheet answers to every name BSData gave it, which New Recruit prints, as frozen; the official app's names are read
   // through VS Data below.
-  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? [])].flatMap((id) =>
+  // Once the catalogue is gone, every unit is one no BSData datasheet stands for, read by its VS Data name; a catalogue with
+  // BSData books reads only its own datasheets, as it always has.
+  const vsOnlyNames = new Map(
+    holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
+  )
+  /** An allegiance as VS Data names it, as a note says it. */
+  const godOf = (allegiance: string | undefined) =>
+    (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
+  /** A datasheet's name as a note says it: the catalogue's where it has the datasheet, else as BSData last named it, else VS Data's. */
+  const datasheetNameOf = (id: string) => {
+    const definition = loaded.index.definitions.get(id)
+    return definition
+      ? nameOf(definition, loaded.index.definitions)
+      : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id)
+  }
+  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys()].flatMap((id) =>
     frozenNames(appNames.datasheetNames, loaded, id, () => {
       const definition = loaded.index.definitions.get(id)
-      return definition ? [nameOf(definition, loaded.index.definitions)] : []
+      return definition ? [nameOf(definition, loaded.index.definitions)] : vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : []
     }).map((name) => ({ id, name: normalized(name) })),
   )
   // A datasheet another app names in the plural, as BattleBase's "Myphitic Blight-haulers", is still the one datasheet it can be;
@@ -796,7 +812,10 @@ function importTextRoster(
   const spelled = (name: string) => name.replaceAll('defence', 'defense')
   // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
   const shownFirst = (matches: typeof datasheets) =>
-    matches.find((datasheet) => !resolve(loaded.index.definitions.get(datasheet.id)!, loaded.index).hidden) ?? matches[0]
+    matches.find((datasheet) => {
+      const definition = loaded.index.definitions.get(datasheet.id)
+      return !definition || !resolve(definition, loaded.index).hidden
+    }) ?? matches[0]
   const datasheetNamed = (name: string): string | undefined => {
     const exact =
       shownFirst(datasheets.filter((datasheet) => spelled(datasheet.name) === spelled(name))) ??
@@ -845,12 +864,35 @@ function importTextRoster(
             .find(Boolean)
         : undefined)
     const variants = named ? [] : variantNamed(listed)
-    const guessed = named || variants.length ? undefined : allegiancesOf(listed.name)[0]
+    const gods = named || variants.length ? [] : allegiancesOf(listed.name)
+    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
+    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
+    // holds the map, so a device reads those lists through the catalogue as before.
+    const app = parsed.spelling === 'app'
+    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const vsOnly = holdsNoBsdataBooks(loaded)
+    const list = { catalogueId: faction.id, detachmentIds }
+    // With no BSData books, a unit whose god the list doesn't name is read as each god's datasheet; the one god under which
+    // its printed wargear reads in full is the god it is. Where none or several do, it comes in as the first god's.
+    const readGods =
+      vsOnly && gods.length > 1 && (app || bsData)
+        ? gods.flatMap((godEntry) => {
+            const godSplit = joinedSplit(listed, godEntry, loaded.index)
+            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData)
+            const full =
+              vs &&
+              vsPrintReading(loaded, list, godEntry, godSplit, bsData)?.printsWargear &&
+              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData)
+            return full ? [{ entryId: godEntry, vs }] : []
+          })
+        : []
+    const readGod = readGods.length === 1 ? readGods[0]! : undefined
+    const guessed = readGod ? undefined : gods[0]
     const { entryId, unit } = named
       ? { entryId: named, unit: listed }
       : variants.length === 1
         ? variants[0]!
-        : { entryId: guessed ?? null, unit: listed }
+        : { entryId: readGod?.entryId ?? guessed ?? null, unit: listed }
     if (!entryId) {
       unknown.push({
         name: label(unit, sourceIndex),
@@ -860,40 +902,34 @@ function importTextRoster(
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
     const split = joinedSplit(unit, entryId, loaded.index)
-    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
-    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
-    // holds the map, so a device reads those lists through the catalogue as before.
-    const app = parsed.spelling === 'app'
-    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
-    const vs =
-      !guessed && (app || bsData) ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData) : undefined
+    // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
+    // as the god its frozen datasheet stands for.
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
       ...(guessed ? {} : app ? { read: {} } : parsed.spelling === 'newrecruit' && bsData ? { read: { bsData } } : {}),
     })
-    if (vs)
-      return [
-        {
-          entryId,
-          catalogueId: faction.id,
-          vs,
-          ...(unit.nickname ? { nickname: unit.nickname } : {}),
-          ...(unit.note ? { note: unit.note } : {}),
-        },
-      ]
+    const allegiance = readGod
+      ? [{ name: 'Allegiance', reason: `the list names no god; its wargear reads as ${godOf(readGod.vs.allegiance)}` }]
+      : guessed
+        ? [{ name: 'Allegiance', reason: `the list names no god, so it came in as ${datasheetNameOf(guessed)}` }]
+        : []
+    const kept = { ...(unit.nickname ? { nickname: unit.nickname } : {}), ...(unit.note ? { note: unit.note } : {}) }
+    if (vs) {
+      if (allegiance.length) note(unplaced, sourceIndex, allegiance)
+      return [{ entryId, catalogueId: faction.id, vs, ...kept }]
+    }
+    // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
+    // again, and says so.
+    if (vsOnly) {
+      note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason: 'its loadout could not be read, so add it again' }])
+      return [{ entryId, catalogueId: faction.id, ...kept }]
+    }
     const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
       ...spellings,
       appFirst: parsed.spelling === 'app',
     })
-    const allegiance = guessed
-      ? [
-          {
-            name: 'Allegiance',
-            reason: `the list names no god, so it came in as ${nameOf(loaded.index.definitions.get(guessed)!, loaded.index.definitions)}`,
-          },
-        ]
-      : []
     if (read.unplaced.length || allegiance.length) note(unplaced, sourceIndex, [...allegiance, ...read.unplaced])
     if (read.keptSize) keptSizes.add(sourceToImported.get(sourceIndex)!)
     return [read.pick]
@@ -930,8 +966,7 @@ function importTextRoster(
       loaded,
     ).filter((error) => error.kind === 'link' && places.has(error.position))
   }
-  const hostNameOf = (host: RosterPick) =>
-    nameOf(loaded.index.definitions.get(host.entryId) ?? { id: host.entryId }, loaded.index.definitions)
+  const hostNameOf = (host: RosterPick) => datasheetNameOf(host.entryId)
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   // Each group's units with the hosts they can join in some army, in import order (`groupHostCandidates`).
   const candidates = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
