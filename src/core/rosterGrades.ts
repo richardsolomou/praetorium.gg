@@ -168,11 +168,8 @@ export type GradedUnit = {
   unrecoveredLoss?: number | null
   /** The recovery rules applied between the turns, by name. */
   recovery?: string[]
-  /**
-   * A nearby unit whose aura adds to the unit's recovery, as it is measured: its rule, the unit's share lost without it,
-   * and the roster entry of the unit that brings it.
-   */
-  supportedBy?: { name: string; rule: string; sustainedLoss: number; entry?: number }[]
+  /** A nearby unit whose aura adds to the unit's recovery, as it is measured: its rule, and the unit's share lost without it. */
+  supportedBy?: { name: string; rule: string; sustainedLoss: number }[]
   /** The units this unit's aura adds to the recovery of, by name. */
   supports?: string[]
   unitGeneration?: UnitGeneration[]

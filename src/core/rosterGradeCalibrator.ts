@@ -52,14 +52,13 @@ function drawnList(units: readonly GradedUnit[], limit: number, random: () => nu
 }
 
 /**
- * The units of a drawn list, each measured with a nearby unit's aura measured without it again where the unit that
- * brings it, by its roster entry, was not drawn, as a list saved at that size would be.
+ * The units of a drawn list, each measured without a nearby unit's aura: which unit an aura serves is chosen for the
+ * whole list, so a draw keeps no aura's credit rather than guess which drawn unit it would serve.
  */
-function withDrawnSupport(units: readonly GradedUnit[]): GradedUnit[] {
-  const drawn = new Set(units.flatMap((unit) => (unit.entries ?? []).map(({ entry }) => entry)))
+function withoutNearbySupport(units: readonly GradedUnit[]): GradedUnit[] {
   return units.map((unit) => {
     const [support] = unit.supportedBy ?? []
-    if (!support || (support.entry !== undefined && drawn.has(support.entry))) return unit
+    if (!support) return unit
     const { supportedBy: _supportedBy, ...rest } = unit
     return {
       ...rest,
@@ -82,14 +81,14 @@ export function calibrationLists(lists: readonly { id: string; catalogueName: st
     const partner = others[Math.floor(random() * others.length)]
     return [
       { catalogueName: list.catalogueName, size: 2000, units: list.units },
-      { catalogueName: list.catalogueName, size: 1000, units: withDrawnSupport(drawnList(list.units, 1000, random)) },
-      { catalogueName: list.catalogueName, size: 600, units: withDrawnSupport(drawnList(list.units, 600, random)) },
+      { catalogueName: list.catalogueName, size: 1000, units: withoutNearbySupport(drawnList(list.units, 1000, random)) },
+      { catalogueName: list.catalogueName, size: 600, units: withoutNearbySupport(drawnList(list.units, 600, random)) },
       ...(partner
         ? [
             {
               catalogueName: list.catalogueName,
               size: 3000 as const,
-              units: [...list.units, ...withDrawnSupport(drawnList(partner.units, 1000, random))],
+              units: [...list.units, ...withoutNearbySupport(drawnList(partner.units, 1000, random))],
             },
           ]
         : []),

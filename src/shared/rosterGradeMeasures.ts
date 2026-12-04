@@ -576,7 +576,7 @@ export async function measureRosterUnits({
     host.projection.selected,
     ...host.projection.companions.map((member) => member.selected),
   ]
-  const served = new Map<number, { source: string; rule: string; base: number; withAura: number; from: number }>()
+  const served = new Map<number, { source: string; rule: string; base: number; withAura: number }>()
   const supports = new Map<number, string[]>()
   for (const key of new Set(runs.flatMap((run) => run.auras.map((aura) => aura.key)))) {
     const [source] = JSON.parse(key) as [string, string]
@@ -592,7 +592,7 @@ export async function measureRosterUnits({
       .slice(0, suppliers.length)
     gains.forEach(({ at, aura, base, withAura }, index) => {
       const supplier = suppliers[index]!
-      served.set(at, { source: aura.source, rule: aura.rule, base, withAura, from: hosts[supplier]!.pickIndex + 1 })
+      served.set(at, { source: aura.source, rule: aura.rule, base, withAura })
       supports.set(supplier, [...(supports.get(supplier) ?? []), unitName(hosts[at]!.projection)])
     })
   }
@@ -687,7 +687,7 @@ export async function measureRosterUnits({
       sustainedLoss: aura ? aura.withAura : lossOf(run.defence),
       ...(run.unrecovered ? { unrecoveredLoss: lossOf(run.unrecovered) } : {}),
       ...(recovery.length ? { recovery } : {}),
-      ...(aura ? { supportedBy: [{ name: aura.source, rule: aura.rule, sustainedLoss: aura.base, entry: aura.from }] } : {}),
+      ...(aura ? { supportedBy: [{ name: aura.source, rule: aura.rule, sustainedLoss: aura.base }] } : {}),
       ...(supports.has(hostIndex) ? { supports: supports.get(hostIndex)! } : {}),
       rules: withRecoveryApplied(ruleRecordOf(host.projection), recovery),
       ...(moveFrom ? { moveFrom } : {}),

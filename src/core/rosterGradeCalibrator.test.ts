@@ -31,35 +31,23 @@ describe('calibrate', () => {
     for (const list of drawn) expect(list.units.reduce((total, member) => total + member.points, 0)).toBeLessThanOrEqual(list.size)
   })
 
-  it('keeps a nearby aura’s part in a drawn unit’s durability only where the unit bringing it is drawn', () => {
-    const reanimator = {
-      ...unit(1),
-      name: 'Canoptek Reanimator',
-      points: 700,
-      supports: ['Immortals'],
-      entries: [{ entry: 1, name: 'Canoptek Reanimator', wargear: [] }],
-    }
+  it('measures a drawn list without nearby auras, which the whole list chose the units of', () => {
+    const reanimator = { ...unit(1), name: 'Canoptek Reanimator', points: 75, supports: ['Immortals'] }
     const immortals = {
       ...unit(2),
       name: 'Immortals',
       points: 100,
       sustainedLoss: 0.2,
       recovery: ['Reanimation Protocols', 'Nanoscarab Reanimation Beam'],
-      supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3, entry: 1 }],
-      entries: [{ entry: 2, name: 'Immortals', wargear: [] }],
+      supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3 }],
     }
-    const immortalsIn = (units: GradedUnit[], size: number) =>
-      calibrationLists([{ id: 'list', catalogueName: 'Xenos - Necrons', units }])
-        .find((list) => list.size === size)!
-        .units.find((member) => member.name === 'Immortals')
-    const without = immortalsIn([reanimator, immortals], 600)
-    // A cheap Reanimator always fits beside the Immortals, and a costly unit never does, so both are drawn.
-    const beside = immortalsIn([{ ...reanimator, points: 75 }, immortals, { ...unit(3), points: 700 }], 600)
-    expect([without?.sustainedLoss, without?.recovery, without?.supportedBy, beside?.sustainedLoss]).toEqual([
+    const drawn = calibrationLists([{ id: 'list', catalogueName: 'Xenos - Necrons', units: [reanimator, immortals] }])
+    const at = (size: number) => drawn.find((list) => list.size === size)!.units.find((member) => member.name === 'Immortals')
+    expect([at(2000)?.sustainedLoss, at(600)?.sustainedLoss, at(600)?.recovery, at(600)?.supportedBy]).toEqual([
+      0.2,
       0.3,
       ['Reanimation Protocols'],
       undefined,
-      0.2,
     ])
   })
 
