@@ -307,7 +307,7 @@ function lost({ answer, refused }: Attack, wounds: number): number | null {
 }
 
 /** The share of a unit's wounds the reference attackers' volleys take on average, or null when one cannot be calculated. */
-function volleyLossOf(snapshot: CombatantSnapshot, volleys: readonly Attack[]) {
+function sustainedLossOf(snapshot: CombatantSnapshot, volleys: readonly Attack[]) {
   const wounds = unitTotal(snapshot, 'wounds')
   const losses = wounds === null ? [] : volleys.map((answer) => lost(answer, wounds))
   return losses.length && !losses.includes(null) ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length : null
@@ -467,7 +467,7 @@ export async function measureRosterUnits({
       return {
         name: alone.name,
         removes: removedFrom(answeredAlone).removes,
-        volleyLoss: volleyLossOf(alone.snapshot, answeredAlone.slice(targets.length)),
+        sustainedLoss: sustainedLossOf(alone.snapshot, answeredAlone.slice(targets.length)),
       }
     })
     const formed = deployment.get(host.pickIndex)
@@ -548,7 +548,7 @@ export async function measureRosterUnits({
       movementTools,
       ...(movementTools.includes(ADVANCE_AND_CHARGE) ? { advanceAndCharge: true } : {}),
       ...(fixedAdvances.length ? { fixedAdvance: Math.max(...fixedAdvances) } : {}),
-      volleyLoss: volleyLossOf(host.snapshot, answered.slice(targets.length)),
+      sustainedLoss: sustainedLossOf(host.snapshot, answered.slice(targets.length)),
       rules: ruleRecordOf(host.projection),
       ...(moveFrom ? { moveFrom } : {}),
       entries,

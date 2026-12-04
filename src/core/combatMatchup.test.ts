@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, hitRollNeeded, type CombatInput } from './combat'
 import { resolveCombatRequest } from './combatMatchup'
+import type { CombatRecovery } from './combatRecovery'
 
 const phase = (name: CombatInput['options']['phase'], attacks = 2): CombatInput => ({
   target: { groups: [{ models: 5, toughness: 4, save: 4, invulnerable: null, wounds: 2 }], feelNoPain: null },
@@ -89,4 +90,39 @@ describe('the hit roll a weapon needs', () => {
   it('is nothing for a weapon that never rolls to hit', () => {
     expect(hitRollNeeded({ ...weapon, torrent: true, hitModifier: -1 }, options)).toBeNull()
   })
+})
+
+describe('two turns of the same attacks', () => {
+  // One attack that always hits and wounds on a 2+ against three one-wound models, which it can never wipe in two turns.
+  const shot = (): CombatInput => {
+    const input = phase('ranged', 1)
+    return {
+      ...input,
+      target: { groups: [{ models: 3, toughness: 4, save: 7, invulnerable: null, wounds: 1 }], feelNoPain: null },
+      weapons: [{ ...input.weapons[0]!, count: 1, torrent: true, strength: 8 }],
+    }
+  }
+  const heal: CombatRecovery = {
+    heals: 'unit',
+    wounds: { dice: 0, sides: 3, bonus: 1 },
+    moment: { at: 'phase-end', phase: 'command', turn: 'own' },
+    reach: { to: 'own' },
+  }
+
+  it('loses each turn’s 5/6 of a model with no recovery, and only the second turn’s once a heal returns the first', () => {
+    const twice = (recovery: CombatRecovery[]) =>
+      resolveCombatRequest({ ranged: shot(), melee: null, sustained: { phases: ['ranged'], recovery } }).sustained?.result?.meanDamage
+    expect(twice([])).toBeCloseTo(10 / 6)
+    expect(twice([heal])).toBeCloseTo(5 / 6)
+  })
+
+  it('refuses two turns against a target whose losses the sequence cannot represent', () =>
+    expect(
+      resolveCombatRequest({
+        ranged: shot(),
+        melee: null,
+        sequenceError: 'Shared defence.',
+        sustained: { phases: ['ranged'], recovery: [] },
+      }).sustained,
+    ).toEqual({ error: 'Shared defence.' }))
 })

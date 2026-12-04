@@ -2,10 +2,13 @@ import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { PriceInput } from '../src/contracts/schemas'
 import { nameOf } from '../src/core/catalogue'
-import { rosterGrades } from '../src/core/rosterGrades'
+import { resolveCombatRequest } from '../src/core/combatMatchup'
+import { REFERENCE_ATTACKERS, rosterGrades } from '../src/core/rosterGrades'
+import { namedCombatant } from '../src/server/combatTools'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { measureRosterUnits } from '../src/shared/rosterGradeMeasures'
+import { measureRosterUnits, referenceUnit, type ReferenceUnit } from '../src/shared/rosterGradeMeasures'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { NECRON_DESTROYER_LIST, NECRON_SKORPEKH_LIST } from './rosterGradeLists.fixtures'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -116,11 +119,6 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     )
   })
 
-  it('names the Technomancer’s repairs as a rule the simulator cannot model, rather than leaving them out', async () => {
-    const { rules } = await unitNamed(NECRON_DESTROYER_LIST, 'Canoptek Wraiths + Technomancer')
-    expect(rules?.unsupported).toContain('Technomancer')
-  })
-
   it('gives the Lychguard’s Move as their printed 5″ changed by the Destroyer Ankh, and the Translocation Shroud’s 6″ Advance', async () => {
     const lychguard = (await reachRows(NECRON_DESTROYER_LIST)).find((row) =>
       row.startsWith('Lychguard + Overlord with Translocation Shroud:'),
@@ -214,5 +212,94 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
       { defaultLoadout: undefined },
       { defaultLoadout: undefined },
     ])
+  })
+})
+
+describe.skipIf(!fs.existsSync(directory))('durability over two turns, with recovery between them', () => {
+  let snapshot: ReturnType<typeof sharedSnapshot>
+  let attackers: ReferenceUnit[]
+
+  beforeAll(async () => {
+    snapshot = sharedSnapshot(directory)
+    const source = snapshotCombatSource(directory, snapshot.catalogue, snapshot.rules)
+    const fielded = await Promise.all(
+      REFERENCE_ATTACKERS.map((attacker) =>
+        referenceUnit(attacker, (faction, unit, models) => namedCombatant(faction, unit, models, source)),
+      ),
+    )
+    attackers = fielded.filter((attacker) => attacker !== null)
+  }, 300_000)
+
+  // Only the reference attackers, so the units are measured on what they survive and not on what they remove.
+  const graded = async (data: PriceInput) =>
+    rosterGrades(
+      await measureRosterUnits({
+        loaded: snapshot.catalogue,
+        rules: snapshot.rules,
+        data,
+        references: { targets: {}, attackers },
+        calculate: async (requests) => requests.map((request) => resolveCombatRequest(request)),
+        attachedShares: true,
+      }),
+      data.limit,
+      '',
+    ).units
+  const unitNamed = async (data: PriceInput, name: string) => (await graded(data)).find((unit) => unit.name === name)!
+  // The swap from the report: the Wraiths and their Technomancer out, six more Lokhust Destroyers and a Reanimator in.
+  const swapped: PriceInput = {
+    ...NECRON_DESTROYER_LIST,
+    units: [
+      ...NECRON_DESTROYER_LIST.units.filter(
+        (pick) => !pick.vs?.models['necrons.canoptek-wraiths.canoptek-wraith'] && !pick.vs?.models['necrons.technomancer.technomancer'],
+      ),
+      { entryId: 'd8f0-1727-fcdd-7ee9', vs: { models: { 'necrons.lokhust-destroyers.lokhust-destroyer': 6 }, options: {} } },
+      { entryId: '2bf6-b47f-ed31-3280' },
+    ],
+  }
+
+  it('fields every reference attacker, the melee one included', () =>
+    expect(attackers.map((attacker) => attacker.snapshot.sheet.name)).toEqual([
+      'Intercessor Squad',
+      'Eradicator Squad with Melta Rifles',
+      'Khorne Berzerkers',
+    ]))
+
+  it('has every unit with Reanimation Protocols lose a smaller share over two turns than with recovery off', async () => {
+    const units = (await graded(NECRON_DESTROYER_LIST)).filter((unit) => unit.sustained?.recovery?.includes('Reanimation Protocols'))
+    expect(units.length).toBeGreaterThan(5)
+    for (const { name, sustained } of units) expect([name, sustained!.lost < sustained!.withoutRecovery!]).toEqual([name, true])
+  })
+
+  it('lists the Technomancer’s repairs and the Resurrection Orb as applied', async () => {
+    const wraiths = await unitNamed(NECRON_DESTROYER_LIST, 'Canoptek Wraiths + Technomancer')
+    const destroyers = await unitNamed(NECRON_DESTROYER_LIST, 'Lokhust Destroyers + Lokhust Lord')
+    expect([wraiths.rules?.applied, wraiths.rules?.unsupported]).toEqual([
+      expect.arrayContaining(['Technomancer']),
+      expect.not.arrayContaining(['Technomancer']),
+    ])
+    expect(destroyers.sustained?.recovery).toContain('Resurrection orb')
+  })
+
+  it('has the Technomancer and the Lokhust Lord’s Orb lower the share of their unit’s wounds two turns take', async () => {
+    const units = await graded(NECRON_DESTROYER_LIST)
+    const attached = (unit: string, member: string) =>
+      units.find((candidate) => candidate.name === unit)?.attached?.find((share) => share.name === member)?.sustained
+    for (const [unit, member] of [
+      ['Canoptek Wraiths + Technomancer', 'Technomancer'],
+      ['Lokhust Destroyers + Lokhust Lord', 'Lokhust Lord'],
+    ] as const) {
+      const share = attached(unit, member)
+      expect([member, share!.lostWith < share!.lostWithout]).toEqual([member, true])
+    }
+  })
+
+  it('credits the Reanimator in the swap to the unit its beam saves most, which loses less with it', async () => {
+    const units = await graded(swapped)
+    const reanimator = units.find((unit) => unit.name === 'Canoptek Reanimator')!
+    const served = units.filter((unit) => unit.supportedBy?.some((support) => support.name === 'Canoptek Reanimator'))
+    expect(served).toHaveLength(1)
+    expect(reanimator.jobs).toContain(`Adds to the recovery of ${served[0]!.name}`)
+    const [beam] = served[0]!.supportedBy!
+    expect(beam!.lostWith).toBeLessThan(beam!.lostWithout)
   })
 })

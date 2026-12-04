@@ -13,6 +13,7 @@ import {
   type CombatTargetGroup,
 } from './combat'
 import { uniqueBy } from './collections'
+import type { CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { compareOutcomes } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY } from './combatProfiles'
@@ -33,9 +34,14 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
   sequenceError?: string
   /** The melee attacks once shooting destroys members whose defences the rest of the unit shared. */
   meleeAfterLosses?: CombatAfterLosses[]
+  /**
+   * Two of the attacker's turns, each its `phases` in order, with the defender's `recovery` resolving between them, as
+   * `recoverBetweenTurns` takes it; `rangedAfterLosses` are the second turn's shooting once the first destroys members.
+   */
+  sustained?: { phases: CombatPhase[]; recovery: CombatRecovery[]; rangedAfterLosses?: CombatAfterLosses[] }
 }
 type CombatPhaseAnswer = { result?: CombatResult; error?: string } | null
-export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?: CombatPhaseAnswer }
+export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?: CombatPhaseAnswer; sustained?: CombatPhaseAnswer }
 
 /**
  * How one unit's attacks meet another: the defender's allocation order, both units' rule options, and the

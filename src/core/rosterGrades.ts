@@ -137,10 +137,21 @@ export type GradedUnit = {
   fixedAdvance?: number
   /** Whether a standing rule lets the unit charge in a turn it Advanced. */
   advanceAndCharge?: boolean
-  /** Per attached unit: what the rest of the unit removes with it left out. */
-  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; volleyLoss?: number | null }[]
-  /** The share of the unit's wounds a turn of the reference attackers' shooting takes on average, or null when it cannot be calculated. */
-  volleyLoss: number | null
+  /** Per attached unit: what the rest of the unit removes, and the share of its wounds two turns take, with it left out. */
+  without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; sustainedLoss?: number | null }[]
+  /**
+   * The share of the unit's wounds two turns of each reference attacker take, on average over the attackers, with the
+   * unit's recovery resolving between the turns; null when it cannot be calculated.
+   */
+  sustainedLoss: number | null
+  /** The same share with no recovery between the turns, where the unit has recovery to apply. */
+  unrecoveredLoss?: number | null
+  /** The recovery rules applied between the turns, by name. */
+  recovery?: string[]
+  /** A nearby unit whose aura adds to the unit's recovery, as it is measured: its rule, and the unit's share lost without it. */
+  supportedBy?: { name: string; rule: string; sustainedLoss: number }[]
+  /** The units this unit's aura adds to the recovery of, by name. */
+  supports?: string[]
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /** The rules the measures apply, the ones they leave off and why, and the ones the simulator cannot model. */
@@ -184,6 +195,7 @@ export type AttachedShare = {
   targets: { target: string; with: number; without: number }[]
   /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured: lower survives better. */
   volley?: { lostWith: number; lostWithout: number }
+  sustained?: { lostWith: number; lostWithout: number }
 }
 export type GradedUnitJobs = {
   name: string
@@ -193,6 +205,10 @@ export type GradedUnitJobs = {
   attached?: AttachedShare[]
   /** Per target: the share of its wounds the unit alone takes in a turn, to two places, or null when it cannot be calculated. */
   shares?: Partial<Record<ReferenceTargetKey, number | null>>
+  /** The share of the unit's wounds two turns take, to two places: with its recovery, without it, and the recovery applied. */
+  sustained?: { lost: number; withoutRecovery?: number; recovery?: string[] }
+  /** Each nearby unit whose aura the unit is measured with: the share of its wounds two turns take with the aura and without it. */
+  supportedBy?: { name: string; rule: string; lostWith: number; lostWithout: number }[]
   /** Per 100 points: each target's share removed, and a durability index (`per100Points`). */
   per100Points?: { removes: Partial<Record<ReferenceTargetKey, number>>; durability: number | null }
   rules?: CombatRuleRecord
@@ -382,7 +398,7 @@ const display = (percentile: number | null) => (percentile === null ? null : Mat
 /** The values each measure compares, every one higher for a list that does the job better. */
 function gradeMeasures(units: readonly GradedUnit[], limit: number) {
   const gap = deploymentGap(limit)
-  const measured = units.filter((unit) => unit.volleyLoss !== null)
+  const measured = units.filter((unit) => unit.sustainedLoss !== null)
   const total = units.reduce((sum, unit) => sum + unit.points, 0)
   const [first = 0, second = 0] = units.map((unit) => unit.points).toSorted((left, right) => right - left)
   return {
@@ -403,7 +419,7 @@ function gradeMeasures(units: readonly GradedUnit[], limit: number) {
           : units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap), 0),
       ]),
     ) as Partial<Record<ReferenceTargetKey, number>>),
-    survive: measured.length ? 1 - byPoints(measured, (unit) => unit.volleyLoss!) : null,
+    survive: measured.length ? 1 - byPoints(measured, (unit) => unit.sustainedLoss!) : null,
     spread: total ? 1 - (first + second) / total : null,
   } satisfies Partial<Record<MetricKey, number | null>>
 }
@@ -597,7 +613,7 @@ export function rosterGrades(
     )
     if (!alone.length && !notCalculated.length && EXPECTED_TOOLS[size].includes(target.key)) missing.push(target.target)
   }
-  const unknown = named(units.filter((unit) => unit.volleyLoss === null))
+  const unknown = named(units.filter((unit) => unit.sustainedLoss === null))
   rows.push(
     row(
       'survive',
@@ -727,17 +743,17 @@ function per100Points(unit: GradedUnit) {
   const removes = Object.fromEntries(
     Object.entries(unit.removes).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, per(value)]])),
   ) as Partial<Record<ReferenceTargetKey, number>>
-  return { removes, durability: unit.volleyLoss ? per(1 / unit.volleyLoss) : null }
+  return { removes, durability: unit.sustainedLoss ? per(1 / unit.sustainedLoss) : null }
 }
 
 const share = (value: number) => Math.round(value * 100) / 100
 
 /** Each attached unit's part in its unit's damage, for the targets where leaving it out changes what the unit takes. */
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
-  return (unit.without ?? []).map(({ name, removes, volleyLoss }) => ({
+  return (unit.without ?? []).map(({ name, removes, sustainedLoss }) => ({
     name,
-    ...(unit.volleyLoss !== null && volleyLoss !== null && volleyLoss !== undefined
-      ? { volley: { lostWith: share(unit.volleyLoss), lostWithout: share(volleyLoss) } }
+    ...(unit.sustainedLoss !== null && sustainedLoss !== null && sustainedLoss !== undefined
+      ? { volley: { lostWith: share(unit.sustainedLoss), lostWithout: share(sustainedLoss) } }
       : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
