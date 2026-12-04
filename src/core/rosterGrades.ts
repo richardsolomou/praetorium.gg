@@ -6,6 +6,7 @@
  * simulator's blind spots, such as stratagems and conditional rules, fall unevenly across factions.
  */
 import { isKotcLimit } from './battle'
+import type { CombatPhase } from './combat'
 import type { CombatRuleRecord } from './combatRules'
 import { countLabel } from './text'
 import { CALIBRATED, EXPECTED_TOOLS, PEERS, type CalibratedSize, type Peers } from './rosterGradeCalibration'
@@ -75,17 +76,29 @@ export const REFERENCE_TARGETS: readonly {
 /** Nothing above Toughness 9 is allowed at King of the Colosseum, so heavy armour is never faced there. */
 export const gradedTargets = (limit: number) => REFERENCE_TARGETS.filter((target) => target.key !== 'heavyVehicle' || !isKotcLimit(limit))
 
-/** The units every list has to survive a turn of shooting from, named as the reference data names them. */
+/**
+ * The units every list has to survive two turns of, named as the reference data names them: two shoot each turn, and one
+ * shoots, charges and fights (`turn`).
+ */
 export const REFERENCE_ATTACKERS = [
-  { key: 'intercessors', label: '10 Intercessors', faction: 'space-marines', unit: 'Intercessor Squad', models: 10 },
+  { key: 'intercessors', label: '10 Intercessors', faction: 'space-marines', unit: 'Intercessor Squad', models: 10, turn: ['ranged'] },
   {
     key: 'eradicators',
     label: '3 Eradicators with melta rifles',
     faction: 'space-marines',
     unit: 'Eradicator Squad with Melta Rifles',
     models: 3,
+    turn: ['ranged'],
   },
-] as const
+  {
+    key: 'berzerkers',
+    label: '10 Khorne Berzerkers',
+    faction: 'world-eaters',
+    unit: 'Khorne Berzerkers',
+    models: 10,
+    turn: ['ranged', 'melee'],
+  },
+] as const satisfies readonly { key: string; label: string; faction: string; unit: string; models: number; turn: readonly CombatPhase[] }[]
 
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
@@ -193,8 +206,7 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 export type AttachedShare = {
   name: string
   targets: { target: string; with: number; without: number }[]
-  /** The share of the unit's wounds a volley takes with the attached unit and without it, where both were measured: lower survives better. */
-  volley?: { lostWith: number; lostWithout: number }
+  /** The share of the unit's wounds two turns take with the attached unit and without it, where both were measured: lower survives better. */
   sustained?: { lostWith: number; lostWithout: number }
 }
 export type GradedUnitJobs = {
@@ -614,15 +626,23 @@ export function rosterGrades(
     if (!alone.length && !notCalculated.length && EXPECTED_TOOLS[size].includes(target.key)) missing.push(target.target)
   }
   const unknown = named(units.filter((unit) => unit.sustainedLoss === null))
+  // Each unit whose recovery gives back wounds between the turns, with what it loses with it and without it.
+  const recovering = units.flatMap((unit) =>
+    unit.recovery?.length && unit.sustainedLoss !== null && typeof unit.unrecoveredLoss === 'number'
+      ? [
+          `${unit.name}: ${percent(unit.sustainedLoss)} lost, ${percent(unit.unrecoveredLoss)} without recovery (${unit.recovery.join(', ')})`,
+        ]
+      : [],
+  )
   rows.push(
     row(
       'survive',
-      'Survive a volley',
+      'Survive two turns',
       score('survive'),
       measures.survive === null
-        ? 'No unit could be measured against a volley'
-        : `A volley from ${formatAttackers()} takes ${percent(1 - measures.survive)} of a unit's wounds, on average by points`,
-      unknown.length ? { notCalculated: unknown } : {},
+        ? 'No unit could be measured against two turns of attacks'
+        : `Two turns of attacks from ${formatAttackers()} take ${percent(1 - measures.survive)} of a unit's wounds, on average by points, with each unit's recovery between the turns${recovering.length ? '. Recovery gives back:' : ''}`,
+      { ...(recovering.length ? { units: recovering } : {}), ...(unknown.length ? { notCalculated: unknown } : {}) },
     ),
     row('spread', 'Even spread', score('spread'), `Your two costliest units are ${percent(1 - (measures.spread ?? 1))} of the points`),
   )
@@ -650,7 +670,18 @@ export function rosterGrades(
       jobs: jobsOf(unit, limit),
       shares: sharesOf(unit),
       ...(per100Points(unit) ? { per100Points: per100Points(unit) } : {}),
+      ...(sustainedOf(unit) ? { sustained: sustainedOf(unit) } : {}),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
+      ...(unit.supportedBy?.length && unit.sustainedLoss !== null
+        ? {
+            supportedBy: unit.supportedBy.map(({ name, rule, sustainedLoss }) => ({
+              name,
+              rule,
+              lostWith: share(unit.sustainedLoss!),
+              lostWithout: share(sustainedLoss),
+            })),
+          }
+        : {}),
       ...(unit.rules ? { rules: unit.rules } : {}),
       ...(unit.entries ? { entries: unit.entries } : {}),
       ...(unit.wargearLeftOut?.length ? { wargearLeftOut: unit.wargearLeftOut } : {}),
@@ -719,6 +750,7 @@ function jobsOf(unit: GradedUnit, limit: number) {
     ...gradedTargets(limit)
       .filter((target) => helps(target.key))
       .map((target) => `Helps with ${target.target}`),
+    ...(unit.supports ?? []).map((served) => `Adds to the recovery of ${served}`),
     ...(unit.deepStrike ? ['Deep strike'] : []),
     ...(unit.infiltrators ? ['Infiltrate'] : []),
     ...(unit.scouts ? [`Scout ${unit.scouts}″`] : []),
@@ -733,9 +765,19 @@ const sharesOf = (unit: GradedUnit) =>
     Record<ReferenceTargetKey, number | null>
   >
 
+/** The share of a unit's wounds two turns take, to two places, with its recovery and without it, where it has some. */
+function sustainedOf(unit: GradedUnit): GradedUnitJobs['sustained'] {
+  if (unit.sustainedLoss === null) return undefined
+  return {
+    lost: share(unit.sustainedLoss),
+    ...(typeof unit.unrecoveredLoss === 'number' ? { withoutRecovery: share(unit.unrecoveredLoss) } : {}),
+    ...(unit.recovery?.length ? { recovery: unit.recovery } : {}),
+  }
+}
+
 /**
  * What a unit's points buy, per 100 points: each target's share it removes, and a durability index, the reciprocal of
- * the share of its wounds a reference volley takes. An index, not an expected count of volleys to remove it.
+ * the share of its wounds two turns of the reference attackers take. An index, not an expected count of turns to remove it.
  */
 function per100Points(unit: GradedUnit) {
   if (!unit.points) return undefined
@@ -753,7 +795,7 @@ function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
   return (unit.without ?? []).map(({ name, removes, sustainedLoss }) => ({
     name,
     ...(unit.sustainedLoss !== null && sustainedLoss !== null && sustainedLoss !== undefined
-      ? { volley: { lostWith: share(unit.sustainedLoss), lostWithout: share(sustainedLoss) } }
+      ? { sustained: { lostWith: share(unit.sustainedLoss), lostWithout: share(sustainedLoss) } }
       : {}),
     targets: gradedTargets(limit).flatMap((target) => {
       const together = unit.removes[target.key]
@@ -764,4 +806,8 @@ function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
   }))
 }
 
-const formatAttackers = () => REFERENCE_ATTACKERS.map((attacker) => attacker.label).join(' or ')
+/** The reference attackers as the durability row names them, saying which charges. */
+const formatAttackers = () =>
+  REFERENCE_ATTACKERS.map((attacker) =>
+    attacker.turn.includes('melee') ? `${attacker.label}, who charge and fight` : attacker.label,
+  ).join(' or ')
