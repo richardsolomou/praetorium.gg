@@ -9,5 +9,4 @@ CREATE TABLE "roster_prices" (
 	"problem" text
 );
 --> statement-breakpoint
-ALTER TABLE "roster_prices" ADD CONSTRAINT "roster_prices_roster_id_rosters_id_fk" FOREIGN KEY ("roster_id") REFERENCES "public"."rosters"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "roster_prices_user_id_idx" ON "roster_prices" USING btree ("user_id");

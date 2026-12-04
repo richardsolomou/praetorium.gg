@@ -285,6 +285,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await kept()).toBe(0)
   })
 
+  it('deletes only the stored prices whose roster is gone', async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const orphan = randomUUID()
+    await store.storeRosterPrices([price(id, 1_000)])
+    // As a release without this table's cleanup leaves a row when it deletes the roster.
+    await fresh.database.insert(rosterPrices).values({ ...price(orphan, 1_000), updatedAt: 1n })
+    const held = async (rosterId: string) =>
+      (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, rosterId))).length
+    expect(await store.deleteOrphanRosterPrices()).toBeGreaterThanOrEqual(1)
+    expect([await held(id), await held(orphan)]).toEqual([1, 0])
+  })
+
   it('walks the rosters whose stored price is missing, moved, or on a catalogue the revisions no longer name', async () => {
     const { store, catalogueId, save, price } = pricedLists()
     // Sorted after every other test's roster, so one walk from the prefix reads only these.

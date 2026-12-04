@@ -275,10 +275,7 @@ export const rosterPointsMarks = pgTable(
 export const rosterPrices = pgTable(
   'roster_prices',
   {
-    // Deleting the roster deletes its price, whichever release deletes it.
-    rosterId: text('roster_id')
-      .primaryKey()
-      .references(() => rosters.id, { onDelete: 'cascade' }),
+    rosterId: text('roster_id').primaryKey(),
     userId: text('user_id').notNull(),
     updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
     /** The catalogue it priced on, after any fold of a retired rules version (`pricingCatalogueId`). */

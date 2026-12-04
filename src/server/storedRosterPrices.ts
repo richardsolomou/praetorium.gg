@@ -137,6 +137,7 @@ const REFILL_PAUSE_MS = 100
  */
 export async function refillRosterPrices() {
   const startedAt = performance.now()
+  const orphans = await app().repository.deleteOrphanRosterPrices()
   const revisions = await currentPriceRevisions()
   let repriced = 0
   let skipped = 0
@@ -178,6 +179,7 @@ export async function refillRosterPrices() {
     event: 'roster_prices_refilled',
     repriced,
     skipped_unloaded: skipped,
+    orphans_deleted: orphans,
     finished,
     duration_ms: Math.round(performance.now() - startedAt),
   })
