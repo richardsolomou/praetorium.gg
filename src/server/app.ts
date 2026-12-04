@@ -102,6 +102,8 @@ export type App = {
   factionIconFor: (id: string) => Promise<string | null>
   /** Whether a list on `catalogueId` reads a rules version that loads only when read, whose points never change in place. */
   loadsOnDemand: (catalogueId: string) => boolean
+  /** Keeps a rules version that is not the default loaded for another idle period, as a read of its summaries does. */
+  touchRulesVersion: (editionId: string) => void
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
   catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
@@ -375,6 +377,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     factionsFor: async () => editions.factions(),
     factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
+    touchRulesVersion: (editionId: string) => editions.touch(editionId),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),

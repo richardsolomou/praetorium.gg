@@ -14,7 +14,8 @@ export const servedVsDataSummaries = () =>
   memoUntilSnapshotChanges('vs-data-summaries', null, async () => {
     const [canonical, rules] = await Promise.all([app().canonicalCatalogueFor(), app().rulesFor()])
     const documents = canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []
-    return completeStepsCooperatively(vsDataSummariesSteps(catalogueDirectory(), documents))
+    // An older version's summaries go when the version unloads, so reading them keeps it for another idle period.
+    return completeStepsCooperatively(vsDataSummariesSteps(catalogueDirectory(), documents, (edition) => app().touchRulesVersion(edition)))
   })
 
 /** Drops a rules version's summaries as it unloads, so they hold nothing of it until it is read again. */

@@ -108,11 +108,12 @@ export function catalogueEditionLoaders(
     if (lastRead.size) sweep = setTimeout(sweepIdle, onDemand.idleMs).unref()
   }
   /**
-   * Marks a loaded rules version that is not the default as read now, unloading the least recently read past the cap;
-   * an idle one unloads after one to two idle periods.
+   * Marks a rules version that is not the default as read now, whether a request loaded it or only read its reference or
+   * summaries, unloading the least recently read past the cap; an idle one unloads after one to two idle periods.
    */
   const read = (editionId: string) => {
-    if (configured(editionId)?.edition.default || !cache.has(editionId)) return
+    const configuration = configured(editionId)
+    if (!configuration || configuration.edition.default) return
     lastRead.delete(editionId)
     lastRead.set(editionId, Date.now())
     for (const [oldest] of lastRead) if (lastRead.size > onDemand.capacity) unload(oldest)
@@ -149,7 +150,7 @@ export function catalogueEditionLoaders(
     return id ? holding(context(id), catalogueId) : null
   }
   /** Builds one rules version at a time between requests, so a burst of cold reads holds at most one build in memory. */
-  let building: Promise<unknown> = Promise.resolve()
+  let building: Promise<void> = Promise.resolve()
   const requested = new Map<string, Promise<EditionContext>>()
   /**
    * The rules version a request reads, built once however many requests read it at once. Each reads the version it was
@@ -166,7 +167,11 @@ export function catalogueEditionLoaders(
       const pending = building.then(
         async () => cache.get(editionId) ?? (await completeStepsCooperatively(stepThrough(contextLoad(editionId)!))),
       )
-      building = pending.catch(() => undefined)
+      // The queue holds only when a build ends, never its result, which lives on the promise its readers share.
+      building = pending.then(
+        () => undefined,
+        () => undefined,
+      )
       return pending.finally(() => requested.delete(editionId))
     })
     read(editionId)
@@ -247,8 +252,10 @@ export function catalogueEditionLoaders(
     if (
       runtime &&
       configuration?.edition.catalogueIds.some((bookId) => editionCatalogueId(configuration.edition.id, bookId) === catalogueId)
-    )
+    ) {
+      read(editionId!)
       return remember(runtimeCanonical, editionId!, () => runtime.read(`${editionId}.canonical`))
+    }
     if (baseEditions.has(catalogueId)) {
       const loaded = base()
       if (!loaded) return null
@@ -269,6 +276,7 @@ export function catalogueEditionLoaders(
     }
     if (!configuration) return null
     const { edition } = configuration
+    read(edition.id)
     const advertised = new Set(edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
     const key = `${edition.id}:${advertised.has(catalogueId) ? '' : catalogueId}`
     const ready = editionCanonical.get(key) ?? packagedCanonical(key)
@@ -363,6 +371,8 @@ export function catalogueEditionLoaders(
     },
     resolve,
     factionFor,
+    /** Marks a rules version as read by something other than a request for it, such as its VS Data summaries. */
+    touch: read,
     /** Whether `catalogueId` reads a rules version that is not the default, which loads only when read. */
     loadsOnDemand: (catalogueId: string) => {
       const configuration = configured(catalogueEditionId(resolve(catalogueId)))
