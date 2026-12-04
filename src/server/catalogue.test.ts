@@ -636,6 +636,14 @@ describe('a datasheet', () => {
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Volley gun', 1]])
     })
 
+    it("keeps the tree's weapons where the pick takes none of the options it saved", () => {
+      const book = bookOf({ selectionEntries: [captain()] })
+      const context = fielding([{ name: 'Volley gun', count: 1 }])
+      // A saved option at zero takes nothing, as a pick saved with no options takes nothing.
+      Object.assign(context.unitSelections[0]!.vs.unit, { options: { 'captain-sentry': { 'volley-gun': 0 } } })
+      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([['Flamer', 1]])
+    })
+
     it("keeps the tree's weapons where the options map places the pick's choices", () => {
       // The map files the swap under a catalogue option, so the tree holds what the pick takes.
       const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
