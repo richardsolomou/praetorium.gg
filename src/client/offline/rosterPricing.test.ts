@@ -7,7 +7,7 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { bookOf, system, points } from '../../server/catalogue.fixtures'
 import { savedRosterPage, homeRosters, rosterBootstrap, projectLocalState } from '../functions'
 import { captureAppSnapshot, restoreAppSnapshot } from './appSnapshot'
-import { priceQuery } from '../queries/rosters'
+import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
 import { savedRosterPageKey } from '../queries/queryKeys'
 import { buildIndex } from '../../core/catalogue'
 import type { LocalRoster } from './localRuntime'
@@ -237,12 +237,15 @@ it('keeps cached server library points offline before the roster document has fi
   expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
 })
 
-it('keeps a shown library row offline when neither the server nor downloaded rules can reassess its queued edit', async () => {
+it.each([
+  ['no downloaded rules', undefined, 'cat'],
+  ["rules for another list's catalogue", 'downloaded', 'other'],
+])('keeps a shown army picker row offline when the device has %s to reprice its queued edit', async (_case, rules, catalogueId) => {
   vi.stubGlobal('navigator', { onLine: false })
-  mocks.reference.mockReturnValue(undefined)
-  client.setQueryData(savedRosterPageKey('army'), row)
-  pending({ ...roster, name: 'Renamed', updatedAt: 2 })
-  expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
+  if (!rules) mocks.reference.mockReturnValue(undefined)
+  client.setQueryData(savedRosterPageKey('army'), { ...row, problem: 'over-limit' })
+  pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
+  expect(await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })).toEqual({ ...row, problem: 'over-limit' })
 })
 
 it('keeps cached Home prices offline before roster documents have finished downloading', async () => {

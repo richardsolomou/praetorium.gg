@@ -157,8 +157,8 @@ it('gives the army picker the new points of a roster edited on the device before
   const shown = { id: 'army', points: 1200, problem: 'over-limit' as const, label: 'Old', changes: 0, differences: null }
   client.setQueryData(savedRosterPageKey('army'), shown)
   mocks.page.mockResolvedValue([shown])
-  mocks.price.mockImplementation(async ({ data }: { data: { picks: unknown[] } }) => ({
-    points: data.picks.length * 80,
+  mocks.price.mockImplementation(async ({ data }: { data: { units: unknown[] } }) => ({
+    points: data.units.length * 80,
     errors: [],
     unhandled: [],
     label: 'Old',

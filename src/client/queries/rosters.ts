@@ -489,7 +489,16 @@ function savedRosterRow(id: string) {
 export const savedRosterPageQuery = (id: string) =>
   queryOptions({
     queryKey: savedRosterPageKey(id),
-    queryFn: () => savedRosterRow(id),
+    queryFn: async ({ client, queryKey }) => {
+      // Offline, a row already shown keeps its last points when the device cannot reprice the list, so a queued edit
+      // refreshing it never turns the library or army picker into an error or a blank total.
+      const shown = client.getQueryData<SavedRosterRow | null>(queryKey)
+      const row = await savedRosterRow(id).catch((error: unknown) => {
+        if (isOffline() && shown) return shown
+        throw error
+      })
+      return isOffline() && shown && row?.points === null ? shown : row
+    },
     staleTime: SSR_STALE_TIME,
   })
 export const homeRostersQuery = () =>
