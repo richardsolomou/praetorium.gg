@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { rosterCombatantsSchema } from '../contracts/combatCalculation'
+import { datasheetSchema } from '../contracts/schemas'
 import { frozenCombatIn } from '../shared/frozenCombat'
 import { app } from './app'
-import { battleCombatants } from './battleCombatants'
+import { battleCombatants, frozenBattleCombatants } from './battleCombatants'
 import { preferenceBook } from './combatPreferences.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -49,13 +50,21 @@ it('reads the current catalogue for a list that no longer matches the one the ba
   ])
 })
 
-it('answers from what the battle froze for an army on a frozen book, whose datasheet the request reads as current', async () => {
-  // The Space Marines book of the early MFM 1.5 snapshot, which no fold covers, and one of its datasheet IDs, which
-  // retired-ids.json replaces: the request and the frozen list both read it through the history reader.
-  const frozenBook = { catalogueId: 'legacy-profiles~e0af-67df-9d63-8fb8', fielded: true }
-  const picks = [{ entryId: 'profile-unit-e0af-67df-9d63-8fb8-7648-0a7c-895d-1d9a' }, roster.picks[1]!, roster.picks[2]!]
-  fielded({ picks })
-  const battle = { token: 'token', playerId: 'bob', rosterSeq: 3 }
-  const read = rosterCombatantsSchema.parse({ ...roster, ...frozenBook, picks, pickIndices: [2], battle })
-  expect(weapons(await battleCombatants('alice', read))).toEqual([['Staff']])
-})
+it.each([true, false])(
+  'answers from what the battle froze for an army on a frozen book, for one unit or several (fielded=%s)',
+  async (sentFielded) => {
+    // The Space Marines book of the early MFM 1.5 snapshot, which no fold covers, and one of its datasheet IDs, which
+    // retired-ids.json replaces: the frozen list is read on the request's own branch, fielded or not.
+    const frozenBook = { catalogueId: 'legacy-profiles~e0af-67df-9d63-8fb8', fielded: sentFielded }
+    const picks = [{ entryId: 'profile-unit-e0af-67df-9d63-8fb8-7648-0a7c-895d-1d9a' }, roster.picks[1]!, roster.picks[2]!]
+    fielded({ picks })
+    const battle = { token: 'token', playerId: 'bob', rosterSeq: 3 }
+    const several = rosterCombatantsSchema.parse({ ...roster, ...frozenBook, picks, pickIndices: [2], battle })
+    const one = datasheetSchema.parse({ ...roster, ...frozenBook, picks, entryId: 'support', pickIndex: 2, battle })
+    const single = await frozenBattleCombatants('alice', { ...one, pickIndices: [2] })
+    expect({ several: weapons(await battleCombatants('alice', several)), one: single && weapons(single) }).toEqual({
+      several: [['Staff']],
+      one: [['Staff']],
+    })
+  },
+)
