@@ -79,6 +79,14 @@ import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 const token = id
 // Ids a client sends may predate a retired source: a guest draft, an open tab, an agent's cache.
 const catalogueId = id.transform(currentCatalogueId)
+/**
+ * The book of a list a client holds, read as the server reads a stored roster's (`currentRosterIds`): a device can still
+ * hold a list saved under a retired or folded book, and the readers it is sent to compare current faction families.
+ */
+export const heldListBookSchema = z
+  .string()
+  .max(80)
+  .overwrite((book) => currentRosterIds({ catalogueId: book, detachmentIds: [] }).catalogueId)
 const slug = z.string().min(1).max(160)
 /**
  * A custom points budget beside the battle size. Absent is not the same as null: a client

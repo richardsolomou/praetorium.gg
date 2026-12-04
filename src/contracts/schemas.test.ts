@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
+import { heldListBookSchema, saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
 
 const roster = { name: 'Army', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, picks: [], prep: null }
 
@@ -49,4 +49,13 @@ it('stores a loadout sent with a retired datasheet ID as its replacement, keepin
     pick: { entryId: replacement, nickname: 'Kept' },
     joined: [{ entryId: replacement, attachedTo: 0 }],
   })
+})
+
+it('reads the book of a list a client still holds under a retired or folded ID as the current one', () => {
+  // An Imperial Fists book ID retired-ids.json replaces, and the early MFM 1.5 Ultramarines book edition-migrations.json
+  // folds: a device can still hold a list saved under either.
+  expect(['23d7-91c9-24dc-263a', 'legacy-profiles~a603-5039-f08d-e841'].map((book) => heldListBookSchema.parse(book))).toEqual([
+    '5d6e-fd3-330a-11dd',
+    '4029-9237-e8db-af55',
+  ])
 })

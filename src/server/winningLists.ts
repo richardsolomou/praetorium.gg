@@ -4,7 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { editionFamilyId } from '../core/catalogueEdition'
+import { fieldedRosterIds } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -440,15 +441,16 @@ export async function importableLists(
 
 /**
  * A faction's lists legal today, or every one when asked. A faction is its family, so a list imported under one rules
- * version counts towards a roster built under another.
+ * version counts towards a roster built under another. Both books are current ones: served lists read through the
+ * history reader (`currentListIds`), and a requested book through the stored-roster reader at ingress.
  */
 const factionLists = (lists: readonly WinningList[], catalogueId: string, includeNoLongerLegal = false) => {
-  const family = currentCatalogueFamilyId(catalogueId)
+  const family = editionFamilyId(catalogueId)
   return lists.filter(
     (list) =>
       isTopFour(list.placing, list.event.players) &&
       (includeNoLongerLegal || !list.problem) &&
-      currentCatalogueFamilyId(list.catalogueId) === family,
+      editionFamilyId(list.catalogueId) === family,
   )
 }
 

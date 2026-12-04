@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
-import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
+import { editionFamilyId } from '../../../core/catalogueEdition'
 import { routeSlug } from '../../../core/slug'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -78,7 +78,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
   )
   // Faction choices are slugs of any rules version; a list matches through its faction family.
-  const familyOfSlug = new Map(factions.map((faction) => [faction.slug, currentCatalogueFamilyId(faction.id)]))
+  const familyOfSlug = new Map(factions.map((faction) => [faction.slug, editionFamilyId(faction.id)]))
   const factionFacet = facets.faction && {
     in: facets.faction.in.flatMap((slug) => familyOfSlug.get(slug) ?? []),
     out: facets.faction.out.flatMap((slug) => familyOfSlug.get(slug) ?? []),
@@ -89,7 +89,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       const name = faction?.detachments.find((entry) => entry.id === id)?.name
       return name ? [{ name, slug: routeSlug(name) }] : []
     })
-    return { list, faction, detachments, family: currentCatalogueFamilyId(list.catalogueId) }
+    return { list, faction, detachments, family: editionFamilyId(list.catalogueId) }
   })
   const bounds = periodBounds(search, now)
   const query = search.q?.trim().toLocaleLowerCase()
