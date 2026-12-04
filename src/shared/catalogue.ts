@@ -1243,28 +1243,11 @@ export function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, e
   return { catalogue, carriers: vs && vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) }
 }
 
-/**
- * VS carriers standing on the model lines the tree's carrier of the same model does, which VS Data's carriers don't name;
- * a VS pick fields its own models, as Marneus Calgar alone where the tree's default adds his Honour Guard.
- */
-const withTreeModelLines = (carriers: readonly CombatCarrier[], catalogue: readonly CombatCarrier[]) =>
-  carriers.map((carrier) => {
-    if (carrier.unitWide || carrier.modelProfileIds) return carrier
-    const names = normalizedNameVariants(carrier.name)
-    const tree = catalogue.find((candidate) => !candidate.unitWide && names.includes(normalizedName(candidate.name)))
-    if (!tree?.modelProfileIds) return carrier
-    return {
-      ...carrier,
-      modelProfileIds: tree.modelProfileIds,
-      ...(tree.modelProfileStats ? { modelProfileStats: tree.modelProfileStats } : {}),
-    }
-  })
-
 export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
   const { catalogue, carriers } = rosterCarriersIn(loaded, catalogueId, entryId, context)
   const shared = { ...withProfileModifiers(loaded, catalogueId, entryId, context), ...(carriers ? { carriers } : {}) }
   return {
-    carriers: carriers ? withTreeModelLines(carriers, catalogue) : catalogue,
+    carriers: catalogue,
     selected: datasheetIn(loaded, catalogueId, entryId, shared),
     available: datasheetIn(loaded, catalogueId, entryId, { ...shared, everyWeapon: true, everyWargearAbility: true }),
   }

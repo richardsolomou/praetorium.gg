@@ -706,14 +706,6 @@ describe('a datasheet', () => {
     const characteristics = (views: ReturnType<typeof datasheetViewsIn>) =>
       views.selected?.profiles.map((profile) => [profile.name, profile.values.map((value) => `${value.name} ${value.value}`)])
 
-    it("returns the pick's VS carriers, not the tree's default models", () => {
-      const book = bookOf({ selectionEntries: [captain()] })
-      const views = datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }]))
-      expect(views.carriers.map((carrier) => [carrier.name, carrier.models, carrier.weapons.map((weapon) => weapon.name)])).toEqual([
-        ['Captain', 1, ['Volley gun']],
-      ])
-    })
-
     it("keeps the tree's weapons where the pick is read in an earlier rules version than VS Data's weapon lines", () => {
       const book = {
         ...bookOf({ selectionEntries: [captain()] }),
