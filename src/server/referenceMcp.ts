@@ -8,7 +8,7 @@ import { referenceRateLimit } from './referenceApi'
 import { PRAETORIUM_MCP_INSTRUCTIONS } from './referenceGuide'
 import { ACCOUNT_MCP_SCOPES } from './accountMcp'
 import { createAgentTools } from './createAgentTools'
-import type { PrivateRosterReader } from './rosterSources'
+import { ROSTER_READ_SCOPES, type PrivateRosterReader } from './rosterSources'
 import { boundedBody } from './boundedBody'
 import { agentInputMaxBytes, AGENT_INPUT_MAX_BYTES } from '../contracts/agentTools'
 import { publicOrigin } from './origins'
@@ -51,9 +51,10 @@ export async function handleReferenceMcp(request: Request) {
         if (!(canImport && scope === 'mcp:manage') && !(await auth.hasMcpConsent(claims.sub, claims.client_id, scope)))
           return revokedMcpResponse(resource)
         // A public roster tool reads the caller's own private rosters only under a read grant the account still holds.
-        const reader = async () =>
-          scopes.includes('mcp:read') && (await auth.hasMcpConsent(claims.sub, claims.client_id, 'mcp:read')) ? claims.sub : null
-        return serveMcp(verified, body.parsed, claims.sub, reader)
+        const subject = claims.sub
+        const client = claims.client_id
+        const reader = async () => (scopes.includes('mcp:read') && (await auth.hasMcpConsent(subject, client, 'mcp:read')) ? subject : null)
+        return serveMcp(verified, body.parsed, subject, reader)
       },
       {
         resource,
@@ -149,6 +150,7 @@ function referenceMcpServer(userId: string | null, origin: string, reader?: Priv
   const tools = createAgentTools(userId, reader)
   tools.registerMcp(server, origin, {
     scopes: ACCOUNT_MCP_SCOPES,
+    optionalScopes: ROSTER_READ_SCOPES,
     challenge: `Bearer resource_metadata="${resourceMetadata(app().auth.mcpResource)}", error="insufficient_scope", error_description="Sign in to Praetorium to use this tool"`,
   })
 

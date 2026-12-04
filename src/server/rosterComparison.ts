@@ -294,8 +294,18 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
         rosterFromSource(attacker, attackerPatch, reader),
         rosterFromSource(defender, defenderPatch, reader),
       ])
-      if ('refusal' in attacking) return attacking.refusal
-      if ('refusal' in defending) return defending.refusal
+      for (const [side, read] of [
+        ['attacker', attacking],
+        ['defender', defending],
+      ] as const)
+        if ('refusal' in read)
+          return {
+            ...read.refusal,
+            content: read.refusal.content.map((item) => ({
+              ...item,
+              text: `${side === 'attacker' ? 'Attacking' : 'Defending'} roster: ${item.text}`,
+            })),
+          }
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
       return (
         (await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))) ??

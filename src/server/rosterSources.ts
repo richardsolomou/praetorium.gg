@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
 import { idSchema, rosterPickSchema } from '../core/commands'
 import { patchedPicks } from '../core/rosterPatch'
+import { withHeldVs } from '../core/savedPicks'
 import { toolError } from './agentTools'
 import { app } from './app'
 import { configuredOrigin, loopback } from './origins'
@@ -13,6 +14,9 @@ import { configuredOrigin, loopback } from './origins'
 export type PrivateRosterReader = () => Promise<string | null>
 export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 
+/** The tools that read a caller's own private roster by id, and the grant they read it under. */
+export const ROSTER_READ_SCOPES = { check_roster: 'mcp:read', grade_roster: 'mcp:read', compare_rosters: 'mcp:read' } as const
+
 /** A list as a roster tool takes it: a saved roster's id or link, or the roster itself. */
 export const rosterSourceSchema = (roster: string) =>
   z
@@ -21,7 +25,7 @@ export const rosterSourceSchema = (roster: string) =>
       saveRosterSchema.describe(roster),
     ])
     .describe(
-      `${roster} Or a saved roster's id or praetorium.gg link: a public or unlisted roster, or, signed in with read access, one of the player's own.`,
+      `${roster} Or a saved roster's id or praetorium.gg link: a public or unlisted roster, or one of the player's own when connected over MCP with read access; elsewhere pass the roster get_my_roster returns.`,
     )
 
 export const rosterPatchSchema = z
@@ -49,7 +53,7 @@ type Patch = z.output<typeof rosterPatchSchema>
 
 // One answer for a roster that doesn't exist and one the caller may not read, so a private roster's existence never shows.
 const NOT_FOUND =
-  "No roster you can read has this id or link. Use a public or unlisted roster's id or link, or, signed in with read access, an id from list_my_rosters."
+  "No roster you can read has this id or link. Use a public or unlisted roster's id or link. For the player's own private roster, pass the roster get_my_roster returns, or its id when connected over MCP with read access."
 
 const ROSTER_PATH = /^\/rosters\/([^/]+)(?:\/edit)?\/?$/
 
@@ -66,8 +70,10 @@ function isPraetoriumHost(hostname: string) {
 
 /** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
 function rosterIdOf(reference: string) {
-  if (!/^https?:\/\//i.test(reference)) return reference
-  const link = URL.parse(reference)
+  // A link copied from an address bar can leave out its scheme.
+  const bare = !/^https?:\/\//i.test(reference)
+  if (bare && !reference.includes('/rosters/')) return reference
+  const link = URL.parse(bare ? `https://${reference}` : reference)
   const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
   if (!path) return null
   try {
@@ -105,7 +111,8 @@ export async function rosterFromSource(
       }
     const saved = await savedRoster(id, reader)
     if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
-    const read = saveRosterSchema.safeParse(saved)
+    // Read as the builder shows it: a pick saved before VS Data keeps the translation it is served with.
+    const read = saveRosterSchema.safeParse({ ...saved, picks: saved.picks.map(withHeldVs) })
     if (!read.success)
       return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
     roster = read.data

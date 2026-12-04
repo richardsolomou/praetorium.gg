@@ -171,7 +171,12 @@ it('declares which tools need an account', async () => {
   const response = await handleReferenceMcp(rpcRequest('tools/list', {}))
   const tools: { name: string; _meta?: { securitySchemes?: unknown } }[] = (await response.json()).result.tools
   const schemes = Object.fromEntries(tools.map((tool) => [tool.name, tool._meta?.securitySchemes]))
-  expect([schemes.get_my_roster, schemes.get_reference]).toEqual([[{ type: 'oauth2', scopes: ['mcp:read'] }], [{ type: 'noauth' }]])
+  expect([schemes.get_my_roster, schemes.get_reference, schemes.grade_roster]).toEqual([
+    [{ type: 'oauth2', scopes: ['mcp:read'] }],
+    [{ type: 'noauth' }],
+    // Public, and reads the caller's own private roster once signed in.
+    [{ type: 'noauth' }, { type: 'oauth2', scopes: ['mcp:read'] }],
+  ])
 })
 
 describe('a signed-in call while the signing keys cannot be read', () => {

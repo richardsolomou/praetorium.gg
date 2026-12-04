@@ -3,7 +3,9 @@ import type { PriceInput } from '../contracts/schemas'
 import { AgentTools } from './agentTools'
 import { bookOf } from './catalogue.fixtures'
 
-const book = bookOf({ selectionEntries: [{ id: 'gunner', name: 'Gunner', type: 'unit' }] })
+const book = bookOf({
+  selectionEntries: ['Gunner', 'Leader', 'Trooper', 'Beast'].map((name) => ({ id: name.toLowerCase(), name, type: 'unit' as const })),
+})
 const roster = (picks: object[] = [{ entryId: 'gunner' }]) => ({
   name: 'Army',
   catalogueId: 'cat',
@@ -63,9 +65,6 @@ const tools = (reader = async (): Promise<string | null> => null) => {
   return registered
 }
 const signedIn = tools(async () => 'player-1')
-const gradedPicks = async (input: object) =>
-  ((await tools().execute('grade_roster', input)).structuredContent as { grades: { picks: unknown } } | undefined)?.grades.picks
-
 it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit'])('grades %s as it grades the roster itself', async (id) => {
   expect(await tools().execute('grade_roster', { roster: id })).toEqual(await tools().execute('grade_roster', { roster: roster() }))
 })
@@ -87,7 +86,7 @@ it("reads the player's own private roster only for a signed-in reader", async ()
 })
 
 it('renumbers attachments once a patch removes, replaces and adds entries', async () => {
-  const picks = await gradedPicks({
+  const answer = await tools().execute('check_roster', {
     roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
     patch: {
       remove: [1],
@@ -95,7 +94,13 @@ it('renumbers attachments once a patch removes, replaces and adds entries', asyn
       add: [{ entryId: 'leader', attachedTo: 2 }],
     },
   })
-  expect(picks).toEqual([{ entryId: 'leader', attachedTo: 1 }, { entryId: 'beast' }, { entryId: 'leader', attachedTo: 1 }])
+  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
+    .summary
+  expect(units.map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
+    { name: 'Leader', entry: 1, attachedToEntry: 2 },
+    { name: 'Beast', entry: 2, attachedToEntry: undefined },
+    { name: 'Leader', entry: 3, attachedToEntry: 2 },
+  ])
 })
 
 it('refuses a patch that leaves a pick joined to an entry it removes', async () => {
