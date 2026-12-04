@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.25 (2026-12-04)
+
+### Patch Changes
+
+- 606f988: [reference] Links to a faction's retired rules versions, such as an older Space Marines or Custodes codex, open the current rules again instead of a missing page.
+
 ## 0.291.24 (2026-12-04)
 
 ### Patch Changes
