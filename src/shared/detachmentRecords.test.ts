@@ -70,7 +70,14 @@ it("reads a Detachment's rules, Enhancements and Stratagems from its VS Data rec
     rules: [{ id: 'space-marines.gladius.combat-doctrines', name: 'Combat Doctrines' }],
     enhancements: [{ id: 'space-marines.gladius.artificer-armour', name: 'Artificer Armour' }],
     stratagems: [
-      { id: 'space-marines.gladius.armour-of-contempt', name: 'Armour of Contempt', cp: 1, phases: ['shooting'], turn: 'opponent-turn' },
+      {
+        id: 'space-marines.gladius.armour-of-contempt',
+        name: 'Armour of Contempt',
+        cp: 1,
+        phases: ['shooting'],
+        turn: 'opponent-turn',
+        stratagem: typed,
+      },
       { id: 'space-marines.gladius.unlisted', name: 'Unlisted' },
     ],
   })
