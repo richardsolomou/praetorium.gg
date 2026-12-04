@@ -1,5 +1,6 @@
 import type { AttachmentCondition, AttachmentJoin, VsAttachment } from '../core/attach'
 import type { PrintedTransport } from '../core/transport'
+import { normalizedName } from '../core/name'
 import { vsTransport } from '../core/transport'
 import type { ConditionalAttachment, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAttachmentView, type VsUnitAttachment } from './vsAttachmentView'
@@ -35,6 +36,8 @@ export function vsAttachmentsOf(
   nameOf: (entryId: string) => string | undefined,
   keyed: Iterable<readonly [string, string]>,
   unnamed?: (unit: string) => string | undefined,
+  /** Whether each record says which VS Data units its host names stand for (`VsAttachment.hostUnits`). */
+  withHostUnits = false,
 ): Record<string, VsAttachment> {
   const entriesOf = reverse(datasheets)
   const detachmentsOf = reverse(detachments)
@@ -112,15 +115,26 @@ export function vsAttachmentsOf(
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(read))
     const found = resolved.get(unit)
     const refused = named(read.refused)
+    const hostUnits = withHostUnits ? hostUnitsOf(read, namesOf) : undefined
     if (found)
       attachments[entryId] = {
         ...found,
+        ...(hostUnits ? { hostUnits } : {}),
         ...(read.complete ? {} : { catalogueHosts: true as const }),
         ...(refused.length ? { refused } : {}),
         ...(read.unraised ? { catalogueRaises: true as const } : {}),
       }
   }
   return attachments
+}
+
+/** The VS Data units each of a record's host names stands for, by its normalized name; none where it names no host. */
+function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]) {
+  const units = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units), ...(read.joins ?? []).flatMap((join) => join.units)]
+  const byName: Record<string, string[]> = {}
+  for (const unit of new Set(units))
+    for (const name of namesOf(unit)) byName[normalizedName(name)] = [...new Set([...(byName[normalizedName(name)] ?? []), unit])]
+  return Object.keys(byName).length ? byName : undefined
 }
 
 /** The names of the datasheets VS Data defines a unit for in one rules version, which it alone decides as hosts of its joiners. */

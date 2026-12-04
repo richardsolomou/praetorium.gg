@@ -38,7 +38,10 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
       const definition = loaded.index.definitions.get(entryId)
       return definition && nameOf(definition, loaded.index.definitions)
     }
-    const attachments = vsAttachmentsOf(definitions, shared, new Map(Object.entries(roster.detachments)), catalogueName, keyed, unnamed)
+    // Each record says which units its host names stand for, so a list admits a host as the unit its record names, not as
+    // another the book fields under the same name, as the Sisters' book fields the Imperial Agents' Sanctifiers beside its own.
+    const detachments = new Map(Object.entries(roster.detachments))
+    const attachments = vsAttachmentsOf(definitions, shared, detachments, catalogueName, keyed, unnamed, true)
     // A unit only VS Data defines is a host VS Data alone decides, as every unit it defines is.
     const onlyVs = held.flatMap(([key, unit]) => (unit && key.startsWith(VS_ONLY_ENTRY) ? (unnamed(unit) ?? []) : []))
     return { ...loaded.index, attachments, attachmentHosts: [...new Set([...(loaded.index.attachmentHosts ?? []), ...onlyVs])] }

@@ -14,7 +14,7 @@ import { attachmentIndexFor } from './vsBookAttachments'
 
 const attachmentCache = new WeakMap<
   LoadedCatalogue,
-  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable'>>
+  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable' | 'vsUnit'>>
 >()
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
@@ -22,8 +22,12 @@ function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId
     const definition = loaded.index.definitions.get(entryId)
     // Read as a list of this book reads it (`attachmentIndexFor`), a unit only VS Data defines by its record alone.
     const index = attachmentIndexFor(loaded, catalogueId)
-    if (!definition) return attachmentPartyOf({ id: entryId }, index)
-    return attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
+    // Its VS Data unit, as the book names it, so a host name standing for another unit doesn't admit it (`hostUnits`).
+    const vsUnit = loaded.vs?.saved.unit(catalogueId, entryId)
+    const party = definition
+      ? attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
+      : attachmentPartyOf({ id: entryId }, index)
+    return { ...party, ...(vsUnit ? { vsUnit } : {}) }
   })
 }
 

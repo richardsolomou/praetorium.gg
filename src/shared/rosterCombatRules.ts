@@ -358,6 +358,8 @@ export function rosterCombatant(
     )
     return keywordNames(ids[unit.selectionIndex] ?? [], loaded.index)
   })
+  // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
+  const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
   const hostIndex = attachmentHost(data.picks, data.pickIndex)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
@@ -388,9 +390,15 @@ export function rosterCombatant(
           : selections.map((selection, index) => (index === replaceIndex ? built.selection : selection))
       const groupIds = new Set(proposed.flatMap((pick, index) => (attachmentHost(proposed, index) === hostIndex ? [pick.entryId] : [])))
       if (
-        attachmentErrors(proposed, attachmentIndexFor(loaded, data.catalogueId), proposedSelections, keywords, data.detachmentIds).some(
-          (error) => groupIds.has(error.entryId),
-        )
+        attachmentErrors(
+          proposed,
+          attachmentIndexFor(loaded, data.catalogueId),
+          proposedSelections,
+          keywords,
+          data.detachmentIds,
+          [],
+          unitIdsOf(proposed),
+        ).some((error) => groupIds.has(error.entryId))
       )
         return []
       return [
@@ -417,6 +425,8 @@ export function rosterCombatant(
               [built.selection, selections[0]],
               [],
               data.detachmentIds,
+              [],
+              unitIdsOf([candidate, selectedPick]),
             ).length
           )
             return []
@@ -445,9 +455,15 @@ export function rosterCombatant(
     attachmentReplacements,
     attachmentErrors: [
       ...projectionErrors,
-      ...attachmentErrors(data.picks, attachmentIndexFor(loaded, data.catalogueId), selections, keywords, data.detachmentIds).filter(
-        (error) => members.some((index) => data.picks[index]?.entryId === error.entryId),
-      ),
+      ...attachmentErrors(
+        data.picks,
+        attachmentIndexFor(loaded, data.catalogueId),
+        selections,
+        keywords,
+        data.detachmentIds,
+        [],
+        unitIdsOf(data.picks),
+      ).filter((error) => members.some((index) => data.picks[index]?.entryId === error.entryId)),
     ],
   }
 }

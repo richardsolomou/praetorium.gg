@@ -1207,6 +1207,7 @@ function calculateRoster(
       }),
       data.detachmentIds,
       data.units.map((_, key) => pickedByKey.get(key)?.name),
+      data.units.map((unit) => loaded.vs?.saved.unit(data.catalogueId, unit.entryId)),
     ),
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
     ...(vsData?.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')) ??
@@ -1556,7 +1557,8 @@ function calculateRoster(
       })
       // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
       const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried) }
+      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       return {
         key: unit.key,
         entryId: unit.entryId,
