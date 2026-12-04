@@ -25,8 +25,8 @@ let communityRead: CommunityRow[] | null = null
 let communityReadAt = 0
 
 /**
- * The last finished read while it is under two holds old. A points update can move a list across its range at the same
- * version, so the counts and the exclusions stop trusting a read whose refreshes keep failing.
+ * The last finished read while it started under two holds ago. A points update can move a list across its range at the
+ * same version, so the exclusions stop trusting a read whose refreshes keep failing or run slow.
  */
 const freshCommunityRead = () => (communityRead && Date.now() - communityReadAt <= 2 * COMMUNITY_HOLD_MS ? communityRead : null)
 /** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
@@ -93,15 +93,14 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
         communityReadAt = now
       },
       (error: unknown) => {
-        // The next read waits a hold from the failure, so readers paging on through an outage do not restart the scan each time.
-        if (communityHeld?.rows === rows) communityHeld = { until: Date.now() + COMMUNITY_HOLD_MS, rows }
+        if (communityHeld?.rows === rows) communityHeld = null
         // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
         reportServerFailure({ event: 'discover_index_failed', error })
       },
     )
   }
-  // Only the first read keeps a reader waiting; after it, the last fresh read answers while the next is made.
-  return freshCommunityRead() ?? communityHeld.rows
+  // Only the first read keeps a reader waiting; after it, the last finished read answers while the next is made.
+  return communityRead ?? communityHeld.rows
 }
 
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
