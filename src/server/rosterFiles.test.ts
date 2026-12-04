@@ -12,6 +12,7 @@ import {
   importParsedRoster,
   importRosterFile,
   importRosterCatalogueId,
+  type ImportFallbackListener,
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
@@ -3114,31 +3115,33 @@ describe('a list another app read into army text', () => {
 })
 
 describe('why an import keeps each catalogue pick', () => {
-  const tombWorld = {
-    name: 'Tomb World',
-    faction: 'Necrons',
-    detachment: 'Pantheon of Woe',
-    disposition: null,
-    limit: 2000,
-    units: ['Tomb Blades', 'Piranhas', 'Tomb Blades'].map((name) => ({ name, selections: [], leading: null, models: 3, warlord: false })),
-  }
+  // The import corpus tools read a list as the server does, through importRosterFile, and count what its listener hears.
+  const tombWorld = `Tomb World (205 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Piranhas (65 Points)
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Exported with BattleBase, Data Version: v20260812`
   /** The frozen maps the server passes, with no datasheet in them. */
   const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+  const read = (catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps, fellBack?: ImportFallbackListener) =>
+    importRosterFile({ file: tombWorld }, catalogue, undefined, null, undefined, undefined, vsMaps, fellBack)
 
   /** The datasheet of each pick the list comes in with, and each (datasheet, reason) pair the import's listener hears. */
   function heard(catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps) {
     const fallbacks: [string, ImportFallback][] = []
-    const imported = importParsedRoster(
-      tombWorld,
-      'battlebase',
-      catalogue,
-      undefined,
-      null,
-      undefined,
-      undefined,
-      vsMaps,
-      (entryId, fallback) => fallbacks.push([entryId, fallback]),
-    )
+    const imported = read(catalogue, vsMaps, (entryId, fallback) => fallbacks.push([entryId, fallback]))
     return { units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]), fallbacks }
   }
 
@@ -3171,9 +3174,7 @@ describe('why an import keeps each catalogue pick', () => {
     const failing = () => {
       throw new Error('the listener failed')
     }
-    expect(importParsedRoster(tombWorld, 'battlebase', loaded, undefined, null, undefined, undefined, undefined, failing)).toEqual(
-      importParsedRoster(tombWorld, 'battlebase', loaded),
-    )
+    expect(read(loaded, undefined, failing)).toEqual(read(loaded))
   })
 })
 
