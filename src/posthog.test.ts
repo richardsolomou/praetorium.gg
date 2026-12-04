@@ -245,6 +245,7 @@ it.each([
   ['https://praetorium.gg/battles/join/synthetic-invite?side=1', 'https://praetorium.gg/battles/join/<MASKED>?side=1'],
   ['https://praetorium.gg/groups/synthetic-group/games/synthetic-game', 'https://praetorium.gg/groups/<MASKED>/games/synthetic-game'],
   ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
+  ['https://praetorium.gg/clubs/synthetic-group', 'https://praetorium.gg/clubs/<MASKED>'],
   ['https://praetorium.gg/tournaments/synthetic-event?view=list', 'https://praetorium.gg/tournaments/<MASKED>?view=list'],
   ['https://praetorium.gg/invite/%73ynthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
   ['https://praetorium.gg/sign-in?next=/invite%2Fsynthetic-invite', 'https://praetorium.gg/sign-in?next=/invite%2F<MASKED>'],
