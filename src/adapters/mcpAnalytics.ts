@@ -70,7 +70,7 @@ export function privateMcpEvent(event: McpEvent, toolNames: ReadonlySet<string>)
 
 /**
  * An exception for a failure no tool declared, located by its class, stack, tool and build, never its message; a
- * ZodError also by where each issue failed.
+ * ZodError also by where each issue failed. A rejected request sends none, so every key here is masked.
  */
 export function privateMcpException(event: McpEvent) {
   const list: unknown = event.properties.$exception_list
@@ -122,10 +122,13 @@ type ZodIssue = { code: string; path: (string | number)[] }
 const ISSUE_LIMIT = 5
 const PATH_DEPTH = 8
 const ISSUE_CODE = /^[a-z_]{1,40}$/
-// The only path keys kept: the `tools/call` request's own fields, which the MCP protocol fixes. A key's shape cannot
-// prove it came from a schema rather than a stored record, whose keys can be names, ids or anything a player typed,
-// so every other key is masked; an array index is a position, never a value.
-const REQUEST_KEYS: ReadonlySet<string | number> = new Set(['params', 'arguments', 'name', '_meta'])
+// A key's shape cannot prove it came from a schema rather than a stored record, whose keys can be names, ids or anything
+// a player typed, so a path keeps only array indices, which are positions, and, in a request the MCP SDK rejected,
+// the `tools/call` fields the protocol fixes at their own place: `params` first, then one of these.
+const REQUEST_PARAMS: ReadonlySet<string | number> = new Set(['arguments', 'name', '_meta'])
+
+const requestKey = (path: ZodIssue['path'], index: number) =>
+  index === 0 ? path[0] === 'params' : index === 1 && path[0] === 'params' && REQUEST_PARAMS.has(path[1] ?? '')
 
 const isZodIssue = (issue: unknown): issue is ZodIssue =>
   !!issue &&
@@ -161,12 +164,12 @@ function zodIssues(errorClass: unknown, message: unknown): ZodIssue[] | null {
   return parsedIssues(message) ?? (end > 0 ? parsedIssues(`${message.slice(0, end + ISSUE_END.length)}\n]`) : null)
 }
 
-/** Where each issue failed and how, such as `invalid_type at params.arguments`; never a value or a message. */
-const issueLocations = (issues: ZodIssue[]) =>
+/** Where each issue failed and how, such as `invalid_type at params.arguments`; never a value, a message or a key. */
+const issueLocations = (issues: ZodIssue[], request = false) =>
   issues.slice(0, ISSUE_LIMIT).map(({ code, path }) => {
     const where = path
       .slice(0, PATH_DEPTH)
-      .map((key) => (typeof key === 'number' || REQUEST_KEYS.has(key) ? key : '*'))
+      .map((key, index) => (typeof key === 'number' || (request && requestKey(path, index)) ? key : '*'))
       .join('.')
     const kind = ISSUE_CODE.test(code) ? code : 'unknown'
     return where ? `${kind} at ${where}` : kind
@@ -210,7 +213,7 @@ function failure(properties: McpProperties) {
   const type = errorType(properties)
   const message = properties.$mcp_error_message
   const issues = thrownIssues(properties)
-  if (issues) return { $mcp_error_type: type, $mcp_error_issues: issueLocations(issues) }
+  if (issues) return { $mcp_error_type: type, $mcp_error_issues: issueLocations(issues, rejectedRequest(properties)) }
   if (type === 'internal' || typeof message !== 'string') return { $mcp_error_type: type }
   return { $mcp_error_type: type, $mcp_error_message: privateErrorMessage(message) }
 }
