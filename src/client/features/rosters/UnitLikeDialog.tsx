@@ -502,6 +502,7 @@ function UnitLikeBuilder({
         <div className="[&:not(:has(button))]:hidden">
           <Loadout
             catalogueId={catalogueId}
+            listCatalogueId={catalogueId}
             unit={showing.unit ?? null}
             loading={!showing.unit}
             detachmentIds={detachmentIds}

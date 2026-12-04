@@ -494,6 +494,8 @@ export const globalSearchSchema = z.object({ query: z.string().trim().min(2).max
 export const datasheetSchema = z
   .object({
     catalogueId: id,
+    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+    listCatalogueId: id.optional(),
     entryId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
     picks: picksSchema.default([]),
