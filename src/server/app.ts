@@ -97,6 +97,8 @@ export type App = {
   combatUnits: () => ReturnType<typeof combatUnitsFor>
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
+  /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
+  catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
   factionIndexFor: () => Promise<ReturnType<typeof factionIndexFor> | null>
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
@@ -359,8 +361,8 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     catalogueFor: async (catalogueId: string) => (await editions.forRequest(catalogueId)).catalogue,
     canonicalCatalogueFor: async (catalogueId?: string) =>
       catalogueId
-        ? editions.pageCanonical(catalogueId, await editions.canonicalForRequest(catalogueId), () => getInstance().canonicalCatalogue())
-        : getInstance().canonicalCatalogue(),
+        ? editions.pageCanonical(catalogueId, await editions.canonicalForRequest(catalogueId), loaded.canonical)
+        : loaded.canonical(),
     rulesFor: async (catalogueId?: string) => (catalogueId ? (await editions.forRequest(catalogueId)).rules : loaded.rules()),
     battleFactionsFor: async () => editions.battleFactions(),
     battleDetachmentDataFor: async (catalogueId: string) => {
@@ -401,6 +403,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
 
 /** Everything an instance reads from one catalogue directory, replaced together when the directory changes. */
 const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catalogueLoaders>) => ({
+  catalogueGeneration: loaded,
   catalogue: loaded.catalogue,
   canonicalCatalogue: loaded.canonical,
   rules: loaded.rules,
