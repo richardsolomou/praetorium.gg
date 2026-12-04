@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.28 (2026-12-04)
+
+### Patch Changes
+
+- 5b451fa: [rosters] Importing a list no longer arms a model the list leaves over with a weapon it doesn't print, such as a Burna on a Boyz mob printed as 1 Boss Nob and 19 Boys.
+
 ## 0.291.27 (2026-12-04)
 
 ### Patch Changes
