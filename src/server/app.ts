@@ -56,7 +56,7 @@ import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsor
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
-import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
+import { catalogueEditionLoaders } from './catalogueEditions'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -116,7 +116,7 @@ export type App = {
   /** Resolves after installed catalogue data has paid its one-time preparation cost. */
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
-  construction: (scope: ConstructionScope) => Steps<void>
+  construction: () => Steps<void>
 }
 
 /** Parsing the whole catalogue takes seconds, so it happens once and only if asked for. */
@@ -193,17 +193,15 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * index. A faction costs seconds on a production replica, so the build runs in slices that let
  * requests in between, until a sync swap replaces these loaders.
  *
- * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, the reference
- * corpus, and the reads `afterEditions` warms, so a replica takes traffic only once nothing a player opens is cold;
- * `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
- * at once, holding every other request. Pricing the other editions takes minutes and few requests read them, so that
- * stays in the background.
+ * With `untilBuilt`, the returned promise also waits for the serving build, the reference corpus, and the reads
+ * `afterServing` warms, so a replica takes traffic only once nothing most players open is cold; `readiness` decides
+ * when. A rules version that is not the default loads only when a request reads it.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want every edition loaded, started once they are; they never reject. */
-  afterEditions: () => Promise<unknown> = async () => undefined,
+  /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
+  afterServing: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
   let loaded: LoadedCatalogue | null
@@ -224,11 +222,9 @@ export async function warm(
   const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
   if (process.env.LOCAL_TEST_MODE === 'true') return
-  const serving = inBackground(construction('serving'), current).catch(failed)
-  const editionsLoaded = serving.then(() => inBackground(construction('editions-loaded'), current)).catch(failed)
-  const prepared = untilBuilt ? editionsLoaded.then(prepareReference) : editionsLoaded
-  void prepared.then(() => inBackground(construction('others'), current)).catch(failed)
-  const warmed = editionsLoaded.then(afterEditions)
+  const serving = inBackground(construction(), current).catch(failed)
+  const prepared = untilBuilt ? serving.then(prepareReference) : serving
+  const warmed = serving.then(afterServing)
   if (untilBuilt) await Promise.all([prepared, warmed, shells])
 }
 
@@ -308,9 +304,9 @@ function catalogueLoaders(directory: string) {
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime)
-  function* construction(scope: ConstructionScope) {
+  function* construction() {
     yield* stepThrough(baseRules)
-    yield* editions.construction(scope)
+    yield* editions.construction()
   }
   return {
     catalogue,

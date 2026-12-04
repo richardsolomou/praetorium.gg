@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
 import { shelfOf, withCards } from './catalogue.fixtures'
-import { catalogueEditionLoaders } from './catalogueEditions'
+import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
 import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
@@ -92,7 +92,7 @@ const books = (prefix = '') => {
   return loaded
 }
 
-function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRuntime | null = null) {
+function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRuntime | null = null, onDemand = ON_DEMAND_VERSIONS) {
   const edition: CatalogueEdition = {
     id: 'codex',
     name: 'Codex',
@@ -116,6 +116,7 @@ function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRu
     () => base,
     () => null,
     runtime,
+    onDemand,
   )
 }
 
@@ -213,15 +214,32 @@ it('loads a named base edition from the root directory', () => {
   expect(mocks.loadCatalogue).toHaveBeenCalledWith(directory, composition.editions[0].edition, { snapshotDirectory: directory })
 })
 
-it('shares an edition load in progress with a request for it', () => {
+it('shares an edition load in progress with a request for it', async () => {
   const loaded = versions(['child'])
   mocks.loadCatalogue.mockClear()
-  const construction = loaded.construction('others')
-  construction.next()
-  construction.next()
+  const pending = loaded.loadForRequest('codex~child')
   loaded.catalogueFor('codex~child')
-  completeSteps(construction)
+  await pending
   expect(mocks.loadCatalogue).toHaveBeenCalledTimes(1)
+})
+
+it('unloads a version that is not the default once nobody has read it for the idle period', () => {
+  vi.useFakeTimers()
+  const loaded = versions(['child'], false, null, { capacity: 2, idleMs: 1_000 })
+  mocks.loadCatalogue.mockClear()
+  loaded.catalogueFor('codex~child')
+  vi.advanceTimersByTime(2_000)
+  loaded.catalogueFor('codex~child')
+  vi.useRealTimers()
+  expect(mocks.loadCatalogue).toHaveBeenCalledTimes(2)
+})
+
+it('lists a version that is not the default without keeping it loaded', () => {
+  const loaded = versions(['child'])
+  mocks.loadCatalogue.mockClear()
+  const listed = loaded.factions()?.factions.some((faction) => faction.id === 'codex~child')
+  loaded.catalogueFor('codex~child')
+  expect({ listed, loads: mocks.loadCatalogue.mock.calls.length }).toEqual({ listed: true, loads: 2 })
 })
 
 it('serves other requests while loading an edition a request reads', async () => {
@@ -237,8 +255,8 @@ it('serves other requests while loading an edition a request reads', async () =>
   expect(order).toEqual(['other request', 'loaded'])
 })
 
-/** What each construction scope built, in order, with the `codex` edition promoted to the default or not. */
-function builtByScope(promoted: boolean) {
+/** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */
+function builtServing(promoted: boolean) {
   const loaded = versions(['child'], promoted, { read: () => new Map() } as unknown as CatalogueRuntime)
   const edition = mocks.loadCatalogue()
   mocks.loadCatalogue.mockReset().mockImplementation(() => {
@@ -246,22 +264,16 @@ function builtByScope(promoted: boolean) {
     return edition
   })
   mocks.built.length = 0
-  completeSteps(loaded.construction('serving'))
-  const serving = [...mocks.built]
-  completeSteps(loaded.construction('others'))
-  return { serving, others: mocks.built.slice(serving.length) }
+  completeSteps(loaded.construction())
+  return mocks.built
 }
 
 it('loads an edition, then every reference list, before building pickers', () => {
-  expect(builtByScope(true).serving.slice(0, 4)).toEqual(['edition codex', 'reference child', 'reference parent', 'reference codex~child'])
+  expect(builtServing(true).slice(0, 4)).toEqual(['edition codex', 'reference child', 'reference parent', 'reference codex~child'])
 })
 
 it('leaves an edition that is not the default out of the serving build', () => {
-  expect(builtByScope(false).serving.filter((built) => built.includes('codex'))).toEqual([])
-})
-
-it('builds an edition that is not the default after serving', () => {
-  expect(builtByScope(false).others.slice(0, 2)).toEqual(['edition codex', 'reference codex~child'])
+  expect(builtServing(false).filter((built) => built.includes('codex'))).toEqual([])
 })
 
 it('keeps saved catalogue IDs on their rules when another version becomes the default', () => {

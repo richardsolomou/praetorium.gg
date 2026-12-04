@@ -28,24 +28,34 @@ import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { vsShellDecisions } from '../shared/vsDataShell'
 
-/** `editions-loaded` reads the other editions without pricing them. */
-export type ConstructionScope = 'serving' | 'others' | 'editions-loaded'
+/**
+ * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
+ * Each holds 120–170 MB once its pickers are built, and only a player reading an older list, battle or reference
+ * page loads one.
+ */
+export const ON_DEMAND_VERSIONS = { capacity: 2, idleMs: 15 * 60_000 }
+/** For a build step that reads every rules version and keeps what it compiled from each. */
+export const EVERY_VERSION = { capacity: Infinity, idleMs: Infinity }
 
 export function catalogueEditionLoaders(
   directory: string,
   base: () => LoadedCatalogue | null,
   baseRules: () => LoadedRules | null,
   runtime: CatalogueRuntime | null = null,
+  onDemand = ON_DEMAND_VERSIONS,
 ) {
   const composition = readCatalogueComposition(directory)
-  type EditionContext = { catalogue: LoadedCatalogue; rules: LoadedRules | null; canonical: Map<string, CanonicalCatalogue> }
+  type EditionContext = { catalogue: LoadedCatalogue; rules: LoadedRules | null }
   const baseEditions = new Map(
     composition?.editions
       .filter(({ base: aliasesBase, edition }) => aliasesBase && edition.default)
       .flatMap(({ edition }) => edition.catalogueIds.map((id) => [id, edition] as const)),
   )
   const cache = new Map<string, EditionContext>()
+  /** When each loaded rules version that is not the default was last read, least recently first. */
+  const lastRead = new Map<string, number>()
   const baseCanonical = new Map<string, CanonicalCatalogue>()
+  const editionCanonical = new Map<string, CanonicalCatalogue>()
   const runtimeCanonical = new Map<string, CanonicalCatalogue>()
   let prepared: RuntimeStartup | undefined
   const startup = () => (prepared ??= runtime!.read('startup'))
@@ -56,39 +66,87 @@ export function catalogueEditionLoaders(
   let factions: ReturnType<typeof factionsFor> | null | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
   const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
+  function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
+    const editionId = configuration.edition.id
+    const target = editionDirectory(directory, configuration)
+    const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
+    if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
+    // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here.
+    yield* vsShellDecisions(catalogue)
+    const rules = yield* loadRulesSteps(target, {
+      battlemasterDirectory: path.join(directory, 'battlemaster'),
+      iconDirectory: path.join(directory, 'icons'),
+      snapshotDirectory: directory,
+      rulesVersion: editionId,
+      catalogue,
+    })
+    if (runtime)
+      for (const id of configuration.edition.catalogueIds) {
+        const bookId = editionCatalogueId(editionId, id)
+        const ready = preparedSummaries().get(bookId)
+        if (ready) seedConstructionSummaries(catalogue, bookId, ready)
+      }
+    return { catalogue, rules }
+  }
+  let sweep: NodeJS.Timeout | undefined
+  const unload = (editionId: string) => {
+    cache.delete(editionId)
+    loading.delete(editionId)
+    lastRead.delete(editionId)
+    // Caches keyed by a version's reference, such as its corpus, hold its catalogue too, so its references go with it.
+    runtimeCanonical.delete(editionId)
+    for (const key of editionCanonical.keys()) if (key.startsWith(`${editionId}:`)) editionCanonical.delete(key)
+    packaged = undefined
+  }
+  const sweepIdle = () => {
+    sweep = undefined
+    const now = Date.now()
+    for (const [editionId, at] of lastRead) if (now - at >= onDemand.idleMs) unload(editionId)
+    if (lastRead.size) sweep = setTimeout(sweepIdle, onDemand.idleMs).unref()
+  }
+  /**
+   * Marks a loaded rules version that is not the default as read now, unloading the least recently read past the cap;
+   * an idle one unloads after one to two idle periods.
+   */
+  const read = (editionId: string) => {
+    if (configured(editionId)?.edition.default || !cache.has(editionId)) return
+    lastRead.delete(editionId)
+    lastRead.set(editionId, Date.now())
+    for (const [oldest] of lastRead) if (lastRead.size > onDemand.capacity) unload(oldest)
+    if (Number.isFinite(onDemand.idleMs)) sweep ??= setTimeout(sweepIdle, onDemand.idleMs).unref()
+  }
   const contextLoad = (editionId: string) => {
     const configuration = configured(editionId)
     if (!configuration) return null
     const pending =
       loading.get(editionId) ??
       stepwise(function* () {
-        const target = editionDirectory(directory, configuration)
-        const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
-        if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
-        // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here.
-        yield* vsShellDecisions(catalogue)
-        const rules = yield* loadRulesSteps(target, {
-          battlemasterDirectory: path.join(directory, 'battlemaster'),
-          iconDirectory: path.join(directory, 'icons'),
-          snapshotDirectory: directory,
-          rulesVersion: editionId,
-          catalogue,
-        })
-        const result: EditionContext = { catalogue, rules, canonical: new Map() }
+        const result = yield* editionSteps(configuration)
         cache.set(editionId, result)
+        read(editionId)
         return result
       })
     loading.set(editionId, pending)
     return pending
   }
-  const context = (editionId: string) => cache.get(editionId) ?? contextLoad(editionId)?.get() ?? null
+  const context = (editionId: string) => {
+    const loaded = cache.get(editionId) ?? contextLoad(editionId)?.get() ?? null
+    read(editionId)
+    return loaded
+  }
+  /** A rules version for one read that keeps no version that is not the default loaded. */
+  const transient = (editionId: string) => {
+    const configuration = configured(editionId)!
+    return cache.get(editionId) ?? (configuration.edition.default ? context(editionId)! : completeSteps(editionSteps(configuration)))
+  }
   const lookup = (catalogueId: string) => {
     const id = catalogueEditionId(catalogueId)
     if (!id) return null
     const selected = context(id)
     return selected?.catalogue.index.catalogues.has(catalogueId) ? selected : null
   }
-  const editionContexts = () => (composition?.editions ?? []).map(({ edition }) => ({ edition, ...context(edition.id)! }))
+  const defaultEditions = () =>
+    (composition?.editions ?? []).filter(({ edition }) => edition.default).map(({ edition }) => context(edition.id)!)
   const allFactions = () => {
     if (runtime) return startup().factions
     if (factions !== undefined) return factions
@@ -101,10 +159,11 @@ export function catalogueEditionLoaders(
         .filter((faction) => defaults.has(faction.id) && !baseEditions.has(faction.id))
         .map((faction) => [faction.slug, faction.id]),
     )
-    const editions = editionContexts().flatMap(
-      ({ edition, catalogue, rules }) =>
-        factionsFor(catalogue, rules, new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))).factions,
-    )
+    // One version at a time, so a version that is not the default is held only while its factions are read.
+    const editions = (composition?.editions ?? []).flatMap(({ edition }) => {
+      const { catalogue, rules } = transient(edition.id)
+      return factionsFor(catalogue, rules, new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))).factions
+    })
     factions = {
       revision: hash('sha256', JSON.stringify([original.revision, composition])),
       factions: [
@@ -175,21 +234,24 @@ export function catalogueEditionLoaders(
         return result
       })
     }
-    const selected = lookup(catalogueId)
-    if (!selected) return null
-    const edition = selected.catalogue.edition!
+    if (!configuration) return null
+    const { edition } = configuration
     const advertised = new Set(edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
-    const scope = advertised.has(catalogueId) ? '' : catalogueId
-    const ready = selected.canonical.get(scope) ?? packagedCanonical(`${edition.id}:${scope}`)
+    const key = `${edition.id}:${advertised.has(catalogueId) ? '' : catalogueId}`
+    const ready = editionCanonical.get(key) ?? packagedCanonical(key)
     if (ready) {
-      selected.canonical.set(scope, ready)
+      editionCanonical.set(key, ready)
       return ready
     }
-    return compile(`${edition.id}:${scope}`, function* () {
+    const selected = lookup(catalogueId)
+    if (!selected) return null
+    return compile(key, function* () {
       const compiled = yield* canonicalCatalogueFromSnapshotSteps(
         {
           ...selected.catalogue,
-          factions: selected.catalogue.factions.filter((faction) => (scope ? faction.id === scope : advertised.has(faction.id))),
+          factions: selected.catalogue.factions.filter((faction) =>
+            advertised.has(catalogueId) ? advertised.has(faction.id) : faction.id === catalogueId,
+          ),
         },
         selected.rules,
         editionDirectory(directory, configured(edition.id)!),
@@ -200,7 +262,7 @@ export function catalogueEditionLoaders(
         datasheets: compiled.datasheets.map((sheet) => ({ ...sheet, faction: label(sheet.faction) })),
         detachments: compiled.detachments.map((detachment) => ({ ...detachment, faction: label(detachment.faction) })),
       }
-      selected.canonical.set(scope, result)
+      editionCanonical.set(key, result)
       return result
     })
   }
@@ -212,6 +274,7 @@ export function catalogueEditionLoaders(
     const editionId = catalogueEditionId(resolve(catalogueId))
     const pending = editionId && !cache.has(editionId) ? contextLoad(editionId) : null
     if (pending) await completeStepsCooperatively(stepThrough(pending))
+    if (editionId) read(editionId)
   }
   const defaults = () =>
     new Set(
@@ -220,19 +283,16 @@ export function catalogueEditionLoaders(
         .map((faction) => faction.id),
     )
   /**
-   * Loads editions and, from a compiled runtime, each faction's reference list and then its picker, a step at a time:
-   * `serving` covers the base catalogue and default editions that most requests read, `others` every other edition.
+   * Loads the base catalogue and default editions that most requests read and, from a compiled runtime, each of their
+   * factions' reference list and then its picker, a step at a time. Any other rules version loads only when a request
+   * reads it (`loadForRequest`), and unloads once nobody has for a while.
    *
    * Editions load first because a faction list or battle index that reads one still loading finishes it at once,
    * holding every other request; catalogue and rules reads load it between requests instead.
    * Reference lists come next because every faction and datasheet page reads one.
    */
-  function* construction(scope: ConstructionScope): Steps<void> {
-    if (scope === 'editions-loaded') {
-      yield* constructionBooks('others')
-      return
-    }
-    const books = yield* constructionBooks(scope)
+  function* construction(): Steps<void> {
+    const books = yield* servingBooks()
     if (!runtime) return
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
@@ -241,36 +301,38 @@ export function catalogueEditionLoaders(
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
   }
-  function* constructionBooks(
-    scope: Exclude<ConstructionScope, 'editions-loaded'>,
-  ): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
+  function* servingBooks(): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
     const original = base()
     const originalRules = baseRules()
     yield
-    const books: [LoadedCatalogue, LoadedRules | null, string][] =
-      scope === 'serving' && original ? original.factions.map((faction) => [original, originalRules, faction.id]) : []
+    const books: [LoadedCatalogue, LoadedRules | null, string][] = original
+      ? original.factions.map((faction) => [original, originalRules, faction.id])
+      : []
     for (const { edition } of composition?.editions ?? []) {
-      if (edition.default !== (scope === 'serving')) continue
+      if (!edition.default) continue
       const { catalogue, rules } = yield* stepThrough(contextLoad(edition.id)!)
       for (const id of edition.catalogueIds) books.push([catalogue, rules, editionCatalogueId(edition.id, id)])
     }
     return books
   }
   return {
-    /** Builds every construction index ahead of requests; benchmarks and audits measure a fully built instance. */
+    /** Builds every serving construction index and edition reference ahead of requests, as benchmarks and audits measure. */
     prepare: () => {
-      completeSteps(construction('serving'))
-      completeSteps(construction('others'))
+      completeSteps(construction())
       for (const { edition } of composition?.editions ?? []) canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))
     },
     construction,
-    /** What `construction` prices for every book, keyed by catalogue ID, for a compiled runtime to carry. */
-    constructionSummaries: () =>
-      new Map(
-        (['serving', 'others'] as const)
-          .flatMap((scope) => completeSteps(constructionBooks(scope)))
-          .map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]),
-      ),
+    /** What `construction` prices for every book of every rules version, keyed by catalogue ID, for a compiled runtime to carry. */
+    constructionSummaries: () => {
+      const summaries = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))
+      for (const { edition } of composition?.editions ?? []) {
+        if (edition.default) continue
+        const { catalogue } = transient(edition.id)
+        for (const id of edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
+          summaries.set(id, constructionSummaries(catalogue, id))
+      }
+      return summaries
+    },
     resolve,
     factionFor,
     battleFactions: () => {
@@ -307,9 +369,7 @@ export function catalogueEditionLoaders(
     /** Every edition catalogue compiled or read so far, keyed as the snapshot packages them. */
     canonicalEntries: () => [
       ...[...baseCanonical].map(([catalogueId, catalogue]) => [`base:${catalogueId}`, catalogue] as const),
-      ...[...cache].flatMap(([editionId, { canonical: compiled }]) =>
-        [...compiled].map(([scope, catalogue]) => [`${editionId}:${scope}`, catalogue] as const),
-      ),
+      ...editionCanonical,
     ],
     canonicalCatalogue: (primary: CanonicalCatalogue | null) => {
       if (runtime) return startup().canonical
@@ -358,7 +418,7 @@ export function catalogueEditionLoaders(
           ),
         issues: primary.issues.filter((issue) => !baseEditions.has(issue.catalogueId)),
       }
-      for (const { edition } of editionContexts()) {
+      for (const { edition } of composition.editions) {
         const compiled = canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))!
         const ids = new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))
         result.datasheets.push(...compiled.datasheets.filter((sheet) => ids.has(sheet.catalogueId)))
@@ -375,9 +435,7 @@ export function catalogueEditionLoaders(
       const ids = defaults()
       const indexes = [
         compiledGlobalSearchIndex(loaded, baseRules(), ids),
-        ...editionContexts()
-          .filter(({ edition }) => edition.default)
-          .map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, ids)),
+        ...defaultEditions().map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, ids)),
       ]
       return {
         ...indexes[0]!,
@@ -393,9 +451,7 @@ export function catalogueEditionLoaders(
       const ids = defaults()
       return [
         ...combatUnitsFor(loaded, baseRules(), ids),
-        ...editionContexts()
-          .filter(({ edition }) => edition.default)
-          .flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
+        ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
       ]
     },
   }
@@ -415,6 +471,8 @@ export function writeEditionCanonicalCatalogues(directory: string, primary: Cano
     directory,
     () => loaded,
     () => rules,
+    null,
+    EVERY_VERSION,
   )
   editions.canonicalCatalogue(primary)
   const catalogues = Object.fromEntries(editions.canonicalEntries())

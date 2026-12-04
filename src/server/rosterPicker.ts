@@ -1,3 +1,4 @@
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { pickerSteps } from '../shared/pickerUnits'
 import { app } from './app'
 import { completeStepsCooperatively } from './canonicalCatalogue'
@@ -29,8 +30,13 @@ export async function preparePicker({ catalogueId, battleSize, waivedRules, deta
  * catalogue swap begins with none built. Stops once `current` says a newer catalogue replaced the one it builds for.
  */
 export async function prepareRecentPickers(current: () => boolean) {
+  // A rules version that is not the default loads only once a player reads it, so its pickers wait for that player.
+  const onDemand = new Set(
+    (await app().factionsFor())?.factions.flatMap(({ edition }) => (edition && !edition.default ? [edition.id] : [])),
+  )
   for (const picker of [...pickersOpened().list()]) {
     if (!current()) return
+    if (onDemand.has(catalogueEditionId(picker.catalogueId) ?? '')) continue
     try {
       await preparePicker(picker)
     } catch (error) {

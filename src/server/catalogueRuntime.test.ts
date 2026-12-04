@@ -186,8 +186,7 @@ it('lists construction summaries from the compiled runtime', () => {
   const table = JSON.parse(fs.readFileSync(path.join(output, 'construction.json'), 'utf8')) as RuntimeConstruction
   replaceRuntimeFile('construction', JSON.stringify({ ...table, rows: table.rows.map((row) => ({ ...row, points: 999 })) }))
   const versions = runtimeLoaders()
-  completeSteps(versions.construction('serving'))
-  completeSteps(versions.construction('others'))
+  completeSteps(versions.construction())
   expect(
     constructionLists(versions)
       .flat(2)
@@ -271,21 +270,16 @@ it.each([-1, 0.5, 999999])('rejects an invalid prepared reference index %s', (in
   expect(() => readCatalogueRuntime(directory, output).read('version-1.canonical')).toThrow('invalid index')
 })
 
-it('retains construction versions after other versions are read', () => {
+it('unloads the least recently read version once more versions are loaded than the cap', () => {
   const versions = withEditions()
   const first = versions.catalogueFor('version-1~army')!
-  versions.catalogueFor('version-2~army')
+  const second = versions.catalogueFor('version-2~army')!
+  versions.catalogueFor('version-1~army')
   versions.catalogueFor('version-3~army')
-  expect(versions.catalogueFor('version-1~army')).toBe(first)
-})
-
-it('prepares every construction version before requests arrive', () => {
-  const versions = withEditions()
-  versions.prepare()
-  fs.rmSync(path.join(directory, 'editions'), { recursive: true })
-  expect(
-    [1, 2, 3].map((number) => versions.catalogueFor(`version-${number}~army`)?.index.catalogues.has(`version-${number}~army`)),
-  ).toEqual([true, true, true])
+  expect({ first: versions.catalogueFor('version-1~army') === first, second: versions.catalogueFor('version-2~army') === second }).toEqual({
+    first: true,
+    second: false,
+  })
 })
 
 it('retains prepared reference versions after other versions are read', () => {
