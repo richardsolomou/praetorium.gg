@@ -21,7 +21,12 @@ type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
 /** How long one priced read of the newest battles' armies serves every reader's counts, as the community read does. */
 const PLAYED_HOLD_MS = 60_000
-let playedHeld: { until: number; rows: Promise<{ rows: PlayedRow[]; partial: boolean }> } | null = null
+type PlayedRead = { rows: PlayedRow[]; partial: boolean }
+let playedHeld: { until: number; rows: Promise<PlayedRead> } | null = null
+/** The last finished played read, which answers while the next is made, so only the first read keeps a reader waiting. */
+let playedRead: PlayedRead | null = null
+/** When `playedRead` started, so a slower earlier read never replaces a newer one. */
+let playedReadAt = 0
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -111,17 +116,27 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 
 /**
  * The newest public battles' armies as Discover counts them, less those of battles this reader sat in, and whether older
- * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute.
+ * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute, and the
+ * last finished one answers while the next is made.
  */
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
   if (!playedHeld || playedHeld.until <= now) {
     const rows = readPlayed(indexed, now, reading)
     playedHeld = { until: now + PLAYED_HOLD_MS, rows }
-    rows.catch(() => {
-      if (playedHeld?.rows === rows) playedHeld = null
-    })
+    rows.then(
+      (read) => {
+        if (now < playedReadAt) return
+        playedRead = read
+        playedReadAt = now
+      },
+      (error: unknown) => {
+        if (playedHeld?.rows === rows) playedHeld = null
+        // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
+        reportServerFailure({ event: 'discover_index_failed', error })
+      },
+    )
   }
-  const { rows, partial } = await playedHeld.rows
+  const { rows, partial } = playedRead ?? (await playedHeld.rows)
   return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial }
 }
 
