@@ -20,7 +20,7 @@ import { vsLoadoutOf } from '../shared/vsDataLoadout'
 import { hasTextTokens } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheet } from '../shared/catalogueUnit'
+import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { buildUnit } from '../core/roster'
 import { DATACARDS_ATTRIBUTION } from '../shared/datacards'
 import { datacardOf } from '../shared/datasheetJoin'
@@ -36,9 +36,10 @@ import { readRevisions } from './catalogueSources'
 import { mfmUnitFor, vsDataPriced } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
+import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 60 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 61 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -256,6 +257,66 @@ const canonicalCatalogueSchema = z.object({
   issues: z.array(issueSchema),
 })
 
+type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
+/** A rule's name as matched across sources: its apostrophes, spacing and case, and an "(Upgrade)" or "(Aura)" mark, aside. */
+const nameKey = (name: string) =>
+  name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\s*\((?:upgrade|aura)\)\s*$/, '')
+    .replaceAll(/[’']/g, "'")
+    .replaceAll(/[^a-z0-9']+/g, ' ')
+    .trim()
+
+/**
+ * A Detachment's rules, Enhancements and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has, and their ids
+ * and names, with each card's text, points and type where a card prints it. A card the record does not list stays, so
+ * nothing an agent read before goes until VS Data's record says so; the upgrades VS Data lists among its Enhancements stay
+ * the cards' upgrades.
+ */
+export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
+  if (!record) return detail
+  // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
+  // "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
+  const spelling = (name: string) => name.toLowerCase().replaceAll('’', "'")
+  const named = (card: { name: string } | undefined, ref: { name: string }) =>
+    card && spelling(card.name) === spelling(ref.name) ? card.name : ref.name
+  const claimed = new Set<object>()
+  const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
+    const card = cards.find((candidate) =>
+      claimed.has(candidate) ? false : candidate.vsDataId ? candidate.vsDataId === ref.id : nameKey(candidate.name) === nameKey(ref.name),
+    )
+    if (card) claimed.add(card)
+    return card
+  }
+  const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
+  const rules = record.rules.map((ref) => {
+    const card = claim(detail.rules, ref)
+    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+  })
+  const upgrade = (ref: { id: string; name: string }) => Boolean(claim(detail.upgrades, ref))
+  const enhancements = record.enhancements.flatMap((ref) => {
+    if (upgrade(ref)) return []
+    const card = claim(detail.enhancements, ref)
+    return [
+      card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id },
+    ]
+  })
+  const stratagems = record.stratagems.map((ref) => {
+    const card = detail.stratagems.find((candidate) => candidate.id === ref.id)
+    if (card) claimed.add(card)
+    return card
+      ? { ...card, name: named(card, ref) }
+      : { id: ref.id, name: ref.name, cp: ref.cp ?? null, type: null, phases: ref.phases ?? [], turn: ref.turn ?? null, description: null }
+  })
+  return {
+    ...detail,
+    rules: [...rules, ...unclaimed(detail.rules)],
+    enhancements: [...enhancements, ...unclaimed(detail.enhancements)].toSorted((left, right) => left.name.localeCompare(right.name)),
+    stratagems: [...stratagems, ...unclaimed(detail.stratagems)],
+  }
+}
+
 export function compileCanonicalDetachments(
   loaded: LoadedCatalogue,
   revisions: Record<string, string>,
@@ -266,8 +327,10 @@ export function compileCanonicalDetachments(
     .factions.flatMap((faction) =>
       faction.detachments.flatMap((detachment) => {
         if (!faction.referenceDetachmentIds.includes(detachment.id)) return []
-        const detail = detachmentReference(loaded, rules, faction.id, detachment.slug)
-        if (!detail) return []
+        const reference = detachmentReference(loaded, rules, faction.id, detachment.slug)
+        if (!reference) return []
+        // Agents read which rules, Enhancements and Stratagems the Detachment has from VS Data's record, by id.
+        const detail = withVsDetachmentRecord(reference, vsDetachmentRecord(loaded, rules, detachment.id))
         return [
           {
             ...detail,
@@ -397,7 +460,8 @@ export function* canonicalCatalogueSteps(
     for (const entryId of datasheetsOf(loaded.index, faction.id)) {
       yield
       const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !isOfferedDatasheet(loaded.index, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId)) continue
+      if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
+        continue
       const projected = datasheetIn(loaded, faction.id, entryId)
       if (!projected) continue
       const joined = datacardOf(loaded, faction.id, entryId)
@@ -582,16 +646,13 @@ export function editionCanonicalCataloguesPath(directory: string) {
 }
 
 /** The rules editions compile, keyed as the edition loaders cache them; an entry from another format or compiler is left out. */
-export function loadEditionCanonicalCatalogues(directory: string): Map<string, CanonicalCatalogue> {
+/** One packaged edition catalogue by the key it was written with, keeping none of the others the file holds. */
+export function loadEditionCanonicalCatalogue(directory: string, key: string): CanonicalCatalogue | null {
   const file = editionCanonicalCataloguesPath(directory)
-  if (!fs.existsSync(file)) return new Map()
+  if (!fs.existsSync(file)) return null
   const packaged = readSharedJson(file) as { catalogues?: Record<string, unknown> } | null
-  return new Map(
-    Object.entries(packaged?.catalogues ?? {}).flatMap(([key, candidate]) => {
-      const current = currentCandidate(candidate)
-      return current ? [[key, current] as const] : []
-    }),
-  )
+  const candidate = packaged?.catalogues?.[key]
+  return candidate === undefined ? null : currentCandidate(candidate)
 }
 
 export function writeCanonicalCatalogue(directory: string, output = canonicalCataloguePath(directory)) {

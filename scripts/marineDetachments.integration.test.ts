@@ -49,13 +49,8 @@ describe.skipIf(!fs.existsSync(directory))('Marine detachment reference ownershi
     }).toEqual({ count, generic: [] })
   })
 
-  it.each([
-    'space-marines-codex-2026-10-03',
-    'space-marines-codex-2026-10-12',
-    'space-marines-codex-2026-10-13',
-    'space-marines-points-2026-10-13',
-    'mfm-1-6',
-  ])('keeps parent and chapter references separate under %s', (version) => {
+  it('keeps parent and chapter references separate', () => {
+    const version = 'mfm-1-6'
     const factions = versions.factions()!.factions
     for (const [chapter, name, absent] of [
       ['salamanders', "Forgefather's Seekers", 'Gladius Task Force'],

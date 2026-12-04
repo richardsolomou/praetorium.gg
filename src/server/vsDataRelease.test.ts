@@ -82,6 +82,7 @@ it('keeps the official source and citations each record names, and whether it is
 it.each([
   ['citations', { data: { citations: [{ type: 'publisher', title: 'Rules from Wahapedia', url: 'https://wahapedia.ru/wh40k10ed' }] } }],
   ['attribution', { attribution: { credit: 'BSData', url: 'https://github.com/BSData/wh40k-10e', licence: 'https://example.com' } }],
+  ['citation page', { data: { citations: [{ type: 'publisher', title: 'A faction pack', page: 'as Wahapedia prints it' }] } }],
 ])('refuses a summary whose %s credits a source Praetorium never credits', (_field, extra) => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([{ ...record, ...extra }]))
@@ -870,6 +871,20 @@ it('gives a Detachment each detachment rule naming it', () => {
   expect(
     vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.detachment?.['necrons.pantheon']?.data.rules,
   ).toEqual(['necrons.pantheon.woe'])
+})
+
+// VS Data files an army rule under its faction's id, as `necrons.reanimation-protocols`; its faction lists it, as a
+// Detachment lists its rules, so the rules reference reads a faction's army rules by VS Data id.
+it('gives a faction each army rule filed under its id', () => {
+  fs.rmSync(directory, { recursive: true })
+  const necrons = { kind: 'faction', id: 'necrons', name: 'Necrons', aliases: [], category: 'rosters', data: {} }
+  const armyRule = (id: string) => ({ kind: 'ability', id, name: id, aliases: [], data: { ruleType: 'army-rule' } })
+  writeFiles(directory, vsDataReleaseFiles([necrons, armyRule('necrons.reanimation-protocols'), armyRule('necrons.command-protocols')]))
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  expect(
+    vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.faction?.['necrons']?.data.armyRules,
+  ).toEqual(['necrons.command-protocols', 'necrons.reanimation-protocols'])
 })
 
 it('names the units the identity marks absent from the rules version as unavailable', () => {

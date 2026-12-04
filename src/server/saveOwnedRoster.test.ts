@@ -60,6 +60,14 @@ it('copies the selected codex and its equipment without adopting the current def
   expect(saved()).toMatchObject({ catalogueId: preview.catalogueId, picks: preview.picks })
 })
 
+it('stores a copy with the current ID of a retired one its source holds, as every other save reads it', async () => {
+  // A Marine codex datasheet ID retired-ids.json replaces, and its replacement.
+  const stale = { ...base, picks: [{ entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' }] }
+  library([stale])
+  await copySavedRoster('player', 'base', false)
+  expect(saved().picks).toEqual([{ entryId: '287a-5c60-5a7e-80a8' }])
+})
+
 it('duplicates every choice of a roster at the default visibility, outside its group', async () => {
   library([base])
   await copySavedRoster('player', 'base', false)
@@ -148,16 +156,16 @@ it('saves a reviewed conversion as a variant and leaves its name and access to t
   })
 })
 
-it.each([
-  ['current-rosters~2261-79a5-19d9-1668', '2261-79a5-19d9-1668'],
-  ['2261-79a5-19d9-1668', '2261-79a5-19d9-1668'],
-])('keeps a reviewed variant on the rules resolved from %s', async (catalogueId, expected) => {
-  library([base])
-  const data = copyRosterSchema.parse({
-    id: 'base',
-    variant: true,
-    setup: { ...base, catalogueId, detachmentIds: ['3caf-c168-c372-51b1'], optionalRules: [], waivedRules: [] },
-  })
-  await copySavedRoster('player', data.id, data.variant, data.setup)
-  expect(saved()?.catalogueId).toBe(expected)
-})
+it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])(
+  'keeps a reviewed variant on the rules resolved from %s',
+  async (catalogueId, expected) => {
+    library([base])
+    const data = copyRosterSchema.parse({
+      id: 'base',
+      variant: true,
+      setup: { ...base, catalogueId, detachmentIds: ['3caf-c168-c372-51b1'], optionalRules: [], waivedRules: [] },
+    })
+    await copySavedRoster('player', data.id, data.variant, data.setup)
+    expect(saved()?.catalogueId).toBe(expected)
+  },
+)

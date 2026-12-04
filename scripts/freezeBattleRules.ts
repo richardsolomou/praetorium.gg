@@ -76,10 +76,8 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
       count(edition, 'alreadyFrozen')
       continue
     }
-    await editions.loadForRequest(fielded)
-    const faction = editions.factionFor(fielded)
-    const catalogue = editions.catalogueFor(fielded)
-    const rules = editions.rulesFor(fielded)
+    const faction = await editions.factionForRequest(fielded)
+    const { catalogue, rules } = await editions.forRequest(fielded)
     const data = catalogue && rules ? battleDetachmentData(catalogue, rules, fielded) : null
     if (!faction || !data) {
       count(edition, 'unresolved')

@@ -14,6 +14,7 @@ const sharedSnapshotSuites = [
   'cardLimits',
   'carriedKeywords',
   'choiceParity',
+  'combatRecovery',
   'crucibleTacticusLeaders',
   'custodesAttachments',
   'detachmentKeywords',

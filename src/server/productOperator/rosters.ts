@@ -3,6 +3,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES, type RosterSource, type RosterVisi
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryCursorSchema, type RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import type { RosterPointsMark } from '../../core/rosterPointsMarks'
+import { type ArmySummaryLookup, storedArmySummarySchema, type StoredArmySummary } from '../../core/armySummaries'
 import { rosterConversionRecordSchema } from '../../core/rosterConversions'
 import type { ProductBase } from './client'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
@@ -51,6 +52,13 @@ const rosterPointsMark = z.object({
   revision: z.string(),
   updatedAt: z.number().int(),
   points: z.number().int(),
+})
+
+const armySummaryRow = storedArmySummarySchema.extend({
+  fielded: z
+    .string()
+    .transform((text) => JSON.parse(text) as unknown)
+    .pipe(storedArmySummarySchema.shape.fielded),
 })
 
 const rosterSummaryRow = rosterRow.omit({ userId: true, picks: true, prep: true, tags: true, copiedFromRosterId: true }).extend({
@@ -274,7 +282,29 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async pushRosters(after: string, limit: number) {
-      return this.read('push_rosters', [after, limit], z.object({ rosters: z.array(rosterRow), next: z.string().nullable() }))
+      return this.read(
+        'push_rosters',
+        [after, limit],
+        z.object({
+          rosters: z.array(rosterRow),
+          marks: z.array(rosterPointsMark),
+          next: z.string().nullable(),
+        }),
+      )
+    }
+
+    /** The stored summaries of these lists, each only under its own owner. */
+    async armySummaries(lookups: readonly ArmySummaryLookup[]) {
+      if (!lookups.length) return []
+      return this.read('look_up_army_summaries', [JSON.stringify(lookups)], z.array(armySummaryRow))
+    }
+
+    async armySummaryCount() {
+      return this.read('army_summary_count', [], z.number().int().nonnegative())
+    }
+
+    async storeArmySummaries(rows: readonly StoredArmySummary[]) {
+      if (rows.length) await this.call('store_army_summaries', [JSON.stringify(rows)])
     }
 
     async replaceRosterPointsMarks(catalogueRevision: string, marks: readonly RosterPointsMark[]) {

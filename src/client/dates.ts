@@ -7,11 +7,17 @@ import { useHydrated } from './useClientValue'
  */
 function formatter(...options: ConstructorParameters<typeof Intl.DateTimeFormat>) {
   let built: Intl.DateTimeFormat | undefined
+  return readable((date) => (built ??= new Intl.DateTimeFormat(...options)).format(date))
+}
+
+function readable(format: (date: Date) => string) {
   return (at: string | number | Date) => {
     const date = new Date(at)
-    return Number.isNaN(date.getTime()) ? 'Invalid Date' : (built ??= new Intl.DateTimeFormat(...options)).format(date)
+    return Number.isNaN(date.getTime()) ? 'Invalid Date' : format(date)
   }
 }
+
+const pad = (part: number) => String(part).padStart(2, '0')
 
 /** The one date format every screen shows, so lists agree on how a moment reads. */
 const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const
@@ -40,13 +46,19 @@ export function formatAgo(at: string | number | Date, now = Date.now()) {
 /** A calendar day such as `2026-10-03`, which names the same day in every timezone. */
 const dayStart = (day: string) => `${day}T00:00:00Z`
 const localDay = formatter(undefined, { ...dateOptions, timeZone: 'UTC' })
-const utcDate = formatter('en-GB', { ...dateOptions, timeZone: 'UTC' })
 
-const utc = {
-  date: utcDate,
-  day: (day: string) => utcDate(dayStart(day)),
-  time: formatter('en-US', { ...timeOptions, timeZone: 'UTC' }),
-}
+/**
+ * The first frame is spelled out by hand rather than through `Intl`, whose output differs between engines (September
+ * reads "Sept" or "Sep", and some put a narrow no-break space before "AM"), so the server's frame hydrates everywhere.
+ */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const utcDate = readable((date) => `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`)
+const utcTime = readable((date) => {
+  const hour = date.getUTCHours()
+  return `${pad(hour % 12 || 12)}:${pad(date.getUTCMinutes())} ${hour < 12 ? 'AM' : 'PM'}`
+})
+
+const utc = { date: utcDate, day: (day: string) => utcDate(dayStart(day)), time: utcTime }
 
 const local = { date: formatDate, time: formatTime, day: (day: string) => localDay(dayStart(day)) }
 /** Match the server's first frame, then show dates in the reader's timezone. */
@@ -64,7 +76,6 @@ export function useMoment() {
 export const inputMoment = (at: number | null) => {
   if (at === null) return ''
   const date = new Date(at)
-  const pad = (part: number) => String(part).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 export const momentFromInput = (text: string) => (text ? new Date(text).getTime() : null)

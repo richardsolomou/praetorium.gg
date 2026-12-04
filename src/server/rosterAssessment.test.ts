@@ -1,18 +1,26 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { assessmentRequest } from '../contracts/rosterAssessment'
 import { bookOf } from './catalogue.fixtures'
+import type { RosterGrades } from '../core/rosterGrades'
 
-const { sharedRoster, simulateRosterMatchup } = vi.hoisted(() => ({ sharedRoster: vi.fn(), simulateRosterMatchup: vi.fn() }))
+const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army } = vi.hoisted(() => ({
+  sharedRoster: vi.fn(),
+  simulateRosterMatchup: vi.fn(),
+  calculateRosterGrades: vi.fn(),
+  army: { rule: 'Army tactic' },
+}))
 vi.mock('./app', () => ({
   app: () => ({
     catalogue: () => ({ index: { revision: 'test-snapshot' } }),
     catalogueFor: async () => catalogue,
     canonicalCatalogueFor: async () => null,
     rulesFor: async () => null,
+    vsDataSummaries: async () => null,
+    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => ({
       displayName: 'Army',
-      armyRules: [{ name: 'Army tactic', description: 'Unpublished army rule wording.' }],
+      armyRules: [{ name: army.rule, description: 'Unpublished army rule wording.' }],
     }),
     service: { rosterService: { sharedRoster } },
   }),
@@ -46,6 +54,7 @@ vi.mock('./combatTools', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./combatTools')>()),
   simulateRosterMatchup,
 }))
+vi.mock('./rosterGrades', () => ({ calculateRosterGrades }))
 vi.mock('./rosterTools', () => ({
   rosterSummary: async () => ({
     faction: 'Army',
@@ -96,6 +105,7 @@ const source = await assessmentRequest({ source: 'public', id: 'public-roster', 
 afterEach(() => {
   sharedRoster.mockReset()
   simulateRosterMatchup.mockReset()
+  calculateRosterGrades.mockReset()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -317,4 +327,163 @@ it('retries an invalid score, shares the result with simultaneous requests past 
   expect(scoringPrompt).toContain('Scout rifle')
   expect(scoringPrompt).toContain('3+')
   expect(scoringPrompt).not.toContain('Unpublished')
+})
+
+const grades: RosterGrades = {
+  kind: 'coverage',
+  weights: { categories: { damage: 1 }, measures: { horde: 1 }, overall: 'Each category counts equally.' },
+  score: 76,
+  grade: 'B',
+  categories: [
+    {
+      key: 'damage',
+      label: 'Damage',
+      score: 76,
+      grade: 'B',
+      rows: [{ key: 'horde', label: 'Horde', score: 72, grade: 'C', detail: 'Scouts take a third of a horde unit.' }],
+    },
+  ],
+  missing: ['a Rhino'],
+  units: [
+    {
+      name: 'Scouts',
+      entries: [{ entry: 1, name: 'Scouts', wargear: ['Scout rifle'] }],
+      points: 70,
+      models: 1,
+      jobs: ['Screens and actions'],
+      shares: { horde: 0.34 },
+      rules: { applied: ['Scout rifle'], off: ['Test shield (once per battle)'], unsupported: [] },
+    },
+  ],
+  comparedWith: 'Army',
+  calibration: { lists: 'tournament', since: '2026-10-02', until: '2026-12-01' },
+  tournament: {
+    lists: 13,
+    cohort: 'detachments',
+    stapleShare: 0.5,
+    staples: [{ name: 'Scouts', lists: 9 }],
+    leftOut: ['Rhino'],
+    unproven: [],
+  },
+}
+const gradedCategory = { score: 70, insight: 'Scouts screen a lane.', evidence: 'roster', label: 'Screening', detail: 'Keep a lane.' }
+const gradedReview = (evidence: string) => ({
+  overall: 70,
+  plan: 'Screen with Scouts.',
+  improvement: 'Keep the Scouts back.',
+  categories: {
+    control: gradedCategory,
+    mobility: gradedCategory,
+    damage: { ...gradedCategory, evidence },
+    durability: gradedCategory,
+    resilience: gradedCategory,
+  },
+})
+const scoring = (call: unknown[]) => {
+  const body = JSON.parse((call[1] as { body: string }).body) as { tools?: unknown; messages: { content: string }[] }
+  return body.tools
+    ? null
+    : { system: body.messages[0]!.content, evidence: body.messages[1]!.content.split('\nPraetorium MCP evidence:')[0]! }
+}
+
+it('gives the review the roster’s measured grade as evidence under its own key', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+
+  const graded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('grade')) } }] }))
+  vi.stubGlobal('fetch', graded)
+  calculateRosterGrades.mockResolvedValueOnce(grades)
+  const list = { ...roster, pointsBudget: 1990, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  // The measured grade is cited under its own key.
+  await expect(
+    generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.39' } }),
+    ),
+  ).resolves.toMatchObject({ review: { categories: { damage: { evidence: 'grade' } } } })
+  const withGrade = graded.mock.calls.map(scoring).find(Boolean)!
+  expect(JSON.parse(withGrade.evidence).grade).toMatchObject({
+    score: 76,
+    comparedWith: 'Army',
+    peerLists: 'tournament',
+    categories: [{ key: 'damage', score: 76, rows: [{ key: 'horde', score: 72 }] }],
+    units: [
+      {
+        name: 'Scouts',
+        entries: [1],
+        jobs: ['Screens and actions'],
+        shares: { horde: 0.34 },
+        rules: { off: ['Test shield (once per battle)'] },
+      },
+    ],
+    tournament: { cohort: 'detachments', staples: [{ name: 'Scouts', lists: 9 }], leftOut: ['Rhino'] },
+  })
+})
+
+it('reviews the roster without the grade when grading fails', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', ungraded)
+  calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  const changed = { ...roster, pointsBudget: 1995, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(changed)
+  await expect(
+    generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: changed }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.40' } }),
+    ),
+  ).resolves.toMatchObject({ current: true })
+  const withoutGrade = ungraded.mock.calls.map(scoring).find(Boolean)!
+  expect(JSON.parse(withoutGrade.evidence)).not.toHaveProperty('grade')
+  expect(JSON.parse(withoutGrade.evidence)).toHaveProperty('unitRules')
+})
+
+it('fits the grade beside the roster evidence that fitted without it, compacting it before leaving it out', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  const lastEvidence = () => replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence
+  let run = 0
+  // Each run is a new roster version from a new address, so neither the cache nor the daily limit answers it.
+  const review = async (grade: () => void) => {
+    run++
+    grade()
+    const list = { ...roster, pointsBudget: 1980 - run, picks: [{ entryId: 'scouts', models: 1 }] }
+    sharedRoster.mockResolvedValue(list)
+    await generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${50 + run}` } }),
+    )
+    return lastEvidence()
+  }
+  const fails = () => calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  const succeeds = () => calculateRosterGrades.mockResolvedValueOnce(grades)
+  // The roster's evidence alone, and with the full grade beside it, to size the padding below.
+  const alone = Buffer.byteLength(await review(fails))
+  const fullGrade = Buffer.byteLength(await review(succeeds)) - alone
+  // Lengthen an army rule so the evidence leaves `room` bytes. Its name appears twice: as its name and in its summary.
+  const padded = async (room: number) => {
+    army.rule = `Army tactic ${'x'.repeat(Math.floor((36_000 - room - alone) / 2))}`
+    try {
+      return JSON.parse(await review(succeeds))
+    } finally {
+      army.rule = 'Army tactic'
+    }
+  }
+
+  // Too little room for the full grade, enough for the compact one.
+  const compacted = await padded(fullGrade - 40)
+  expect(compacted.armyRules[0].name.length).toBeGreaterThan(1_000)
+  expect(compacted).not.toHaveProperty('omitted')
+  expect(compacted.grade.units[0]).toMatchObject({ name: 'Scouts', jobs: ['Screens and actions'] })
+  expect(compacted.grade.units[0]).not.toHaveProperty('rules')
+
+  // Too little room for either: the roster keeps everything it had, and the grade gives way.
+  const ungraded = await padded(40)
+  expect(ungraded).not.toHaveProperty('grade')
+  expect(ungraded).not.toHaveProperty('omitted')
+  expect(ungraded.unitRules[0]).toHaveProperty('weapons')
 })

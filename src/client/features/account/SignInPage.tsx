@@ -21,11 +21,15 @@ import { signInOptionsQuery } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 
-const socialAuthErrorMessage = (error?: string) => {
+const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolean) => {
   if (!error) return undefined
   switch (classifyAuthCallbackFailure(error)) {
     case 'account_not_linked':
-      return 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
+      // Nobody without a password could otherwise sign in with the "existing method". A reset gets them back in and
+      // verifies the email; a provider that reports an unverified email still refuses to link until it is verified there.
+      return passwordReset
+        ? 'An account already uses this email. Sign in with its existing method, then link this provider from your profile. No password? Enter your email below and choose Forgot password? to set one.'
+        : 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
     default:
       return 'Could not sign in with this provider. Try again.'
   }
@@ -51,12 +55,23 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
       unit_count: listUnitCount(guest!.draft.picks),
     })
   }, [savingRoster, guest, join])
-  const [joining, setJoining] = useState(Boolean(join))
+  // An account already holds this email, so its way back in starts from the sign-in form, where Forgot password? is.
+  const [joining, setJoining] = useState(Boolean(join) && classifyAuthCallbackFailure(error) !== 'account_not_linked')
   const [twoFactorPending, setTwoFactorPending] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
   const submit = useAuthAction()
-  const callbackError = socialAuthErrorMessage(error)
+  // Its own action, so a provider start that stalls leaves the email form and password reset usable. Using either one
+  // abandons the pending start: its answer would redirect the page away from the email sign-in.
+  const providerStart = useAuthAction()
+  const pendingProviderStart = useRef<AbortController | null>(null)
+  const abandonProviderStart = () => {
+    pendingProviderStart.current?.abort()
+    pendingProviderStart.current = null
+    providerStart.clearError()
+  }
+  // The sign-up form has no Forgot password?, so the message only points there from the sign-in form.
+  const callbackError = socialAuthErrorMessage(error, Boolean(options?.passwordReset) && !joining)
   // The callback does not say which provider failed, so it counts as social.
   useEffect(() => {
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
@@ -77,6 +92,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
       redirected: Boolean(next),
       ...(savingRoster ? { purpose: 'guest_roster' } : {}),
     })
+    abandonProviderStart()
     const result = await submit.run(() =>
       joining
         ? authClient.signUp.email({
@@ -199,7 +215,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       ? 'Create account'
                       : 'Sign in'}
                 </Button>
-                {submit.error ? <Problem>{submit.error}</Problem> : null}
+                {submit.error || providerStart.error ? <Problem>{submit.error ?? providerStart.error}</Problem> : null}
                 {!joining && options?.passwordReset ? (
                   <Button
                     variant="link"
@@ -208,6 +224,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                     onClick={async () => {
                       setResetSent(false)
                       submit.clearError()
+                      abandonProviderStart()
                       if (!email) {
                         setResetNeedsEmail(true)
                         document.getElementById('email')?.focus()
@@ -237,6 +254,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                   setJoining((current) => !current)
                   setResetSent(false)
                   submit.clearError()
+                  providerStart.clearError()
                 }}
               >
                 {joining ? 'I already have an account' : 'I need an account'}
@@ -249,6 +267,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       key={provider}
                       variant="outline"
                       className="h-11 w-full text-base"
+                      disabled={providerStart.busy || submit.busy}
                       onClick={async () => {
                         keepRoster()
                         posthog.capture('account_authentication_started', {
@@ -270,12 +289,26 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
-                        const result = await authClient.signIn.social({
-                          provider,
-                          callbackURL: next ?? '/',
-                          errorCallbackURL,
-                          requestSignUp: joining,
-                        })
+                        // Through an auth action so a request that never reaches the server shows a message instead of nothing.
+                        submit.clearError()
+                        // A second click can land before the buttons disable; only the newest start may answer.
+                        pendingProviderStart.current?.abort()
+                        const start = new AbortController()
+                        pendingProviderStart.current = start
+                        const result = await providerStart.run(() =>
+                          authClient.signIn.social({
+                            provider,
+                            callbackURL: next ?? '/',
+                            errorCallbackURL,
+                            requestSignUp: joining,
+                            fetchOptions: { signal: start.signal },
+                          }),
+                        )
+                        if (start.signal.aborted) {
+                          providerStart.clearError()
+                          return
+                        }
+                        pendingProviderStart.current = null
                         if (result.error) captureAuthFailure(result.error, { method: provider, action: joining ? 'create' : 'sign_in' })
                       }}
                     >

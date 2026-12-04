@@ -27,7 +27,6 @@ import { discoverCountsFor } from '../discoverIndex'
 import { discoverCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
-import { copiedArmy } from '../../core/rosterCopies'
 import { currentCatalogueFamilyId, currentEntryId, currentRosterIds } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
@@ -434,7 +433,7 @@ export const discoverPlayedArmies = createServerFn({ method: 'GET' })
 async function playedArmyCopy(data: { token: string; playerId: string }) {
   const army = await app().service.battleFeedService.playedArmy(data.token, data.playerId)
   if (!army) throw new Response('That army is no longer available to copy.', { status: 404 })
-  const copy = copiedArmy({ ...army, playedAt: army.fieldedAt ?? army.playedAt })
+  const { copy } = army
   return rosterContentSchema.parse({
     name: `Copy of ${army.name}`.slice(0, ROSTER_NAME_MAX_LENGTH),
     catalogueId: copy.catalogueId,

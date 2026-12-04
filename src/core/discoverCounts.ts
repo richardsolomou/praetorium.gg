@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { editionFamilyId } from './catalogueEdition'
 import { facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
@@ -41,7 +41,7 @@ export type DiscoverRow = {
   source: DiscoverSource
   catalogueId: string
   detachmentIds: readonly string[]
-  /** Its units by `readLoadout`, read once per list. */
+  /** Its units, by the datasheet IDs it stores. */
   units: readonly FieldedUnit[]
   limit: number
   disposition: string | null
@@ -71,7 +71,7 @@ function valuesOf(
     case 'source':
       return [row.source]
     case 'faction':
-      return [currentCatalogueFamilyId(row.catalogueId)]
+      return [editionFamilyId(row.catalogueId)]
     case 'detachment':
       return row.detachmentIds
     // A loadout is no value a list carries, so only the ones asked for are counted.

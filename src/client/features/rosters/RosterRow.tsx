@@ -96,6 +96,7 @@ export function RosterRow({
   dragId,
   variantOf,
   variantHeading,
+  folder,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -132,6 +133,8 @@ export function RosterRow({
   variantOf?: string
   /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
   variantHeading?: string
+  /** The folder the list is in, while the library shows more than that folder. */
+  folder?: string
 }) {
   const title = rosterTitle(roster, faction, label)
   const items: RosterActionRow = {
@@ -201,6 +204,7 @@ export function RosterRow({
             problem={problem}
             differences={differences}
             updates={updates}
+            folder={folder}
           />
         )}
       </Link>

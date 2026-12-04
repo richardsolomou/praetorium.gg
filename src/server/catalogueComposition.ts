@@ -1,11 +1,15 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { catalogueEditionSchema } from '../core/catalogueEdition'
+import { catalogueEditionSchema, editionCatalogueId } from '../core/catalogueEdition'
+import { onFoldedEdition } from '../core/editionMigrations'
 import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSources'
 import { loadMfm } from './mfm'
 import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
+import { idsIn } from '../shared/vsDataPoints'
+import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
 const sourceNames = ['definitions', 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
@@ -73,7 +77,71 @@ export const catalogueCompositionSchema = z
 
 export type CatalogueComposition = z.infer<typeof catalogueCompositionSchema>
 export type CatalogueOverlay = CatalogueComposition['overlays'][number]
-export const CATALOGUE_COMPOSITION_FILE = 'composition.json'
+/** Sources no price or verdict reads, left out of every prices revision. */
+const UNPRICED = new Set(['icons', 'translations', 'battlemaster', 'images'])
+/**
+ * What a snapshot's root holds beside the base rules version's own data: the other versions, every version's release
+ * (each version's added back by name) and what is derived from or describes the sources.
+ */
+const SNAPSHOT_ONLY = new Set([
+  'editions',
+  'summaries',
+  'canonical',
+  'changes',
+  'revision.json',
+  'provenance.json',
+  CATALOGUE_COMPOSITION_FILE,
+  PRICES_FILE,
+])
+
+function* filesUnder(directory: string, relative = ''): Generator<string> {
+  const target = path.join(directory, relative)
+  if (!fs.statSync(target).isDirectory()) {
+    yield relative
+    return
+  }
+  for (const name of fs.readdirSync(target).sort()) yield* filesUnder(directory, path.join(relative, name))
+}
+
+/** The frozen ID maps a rules version's prices read (`vsDataPoints.ts`), each as `idsIn` resolves it for that version. */
+const PRICED_ID_MAPS = ['books', 'detachments', 'enhancements', 'units']
+
+/**
+ * A hash of what a rules version prices and is judged from: the bytes of every file in its own data under the snapshot
+ * root `directory` but sources no price reads (`UNPRICED`), its VS Data release files and those of the release its
+ * `summaries` names, and, from the `catalogue/` configuration it was composed with, each frozen ID map as that version
+ * reads it, the entries it defines (`defined-entries.json`) and, for the base version, the options map its shell reads.
+ * Anything else, as another version's release or entry, leaves it as it was.
+ */
+export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], configuration: string) {
+  const digest = createHash('sha256')
+  const add = (name: string, bytes: Uint8Array | string) => digest.update(name).update('\0').update(bytes).update('\0')
+  const json = (file: string): unknown => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null)
+  const own = editionDirectory(directory, entry)
+  for (const top of fs.existsSync(own) ? fs.readdirSync(own).sort() : []) {
+    // A dotfile is the build's own, as the Git directory patches apply in or a snapshot's install record.
+    if (top.startsWith('.') || UNPRICED.has(top) || top === 'revision.json' || (entry.base && SNAPSHOT_ONLY.has(top))) continue
+    for (const file of filesUnder(own, top)) add(file, fs.readFileSync(path.join(own, file)))
+  }
+  const releases = new Set([entry.edition.id, entry.summaries ?? entry.edition.id])
+  const summaries = path.join(directory, 'summaries')
+  for (const file of fs.existsSync(summaries) ? fs.readdirSync(summaries).sort() : [])
+    if (releases.has(file.split('.')[0]!)) add(`summaries/${file}`, fs.readFileSync(path.join(summaries, file)))
+  // Pricing reads the base version's maps by their bare keys and any other's by its own over them.
+  const version = entry.base ? null : entry.edition.id
+  for (const name of PRICED_ID_MAPS) {
+    const maps = json(path.join(configuration, 'legacy-ids', `${name}.json`))
+    for (const [field, map] of Object.entries(maps && typeof maps === 'object' ? maps : {}))
+      if (map && typeof map === 'object' && !Array.isArray(map))
+        add(`legacy-ids/${name}.json#${field}`, JSON.stringify([...idsIn(map as Record<string, unknown>, version)].sort(byKey)))
+  }
+  const defined = json(path.join(configuration, 'defined-entries.json')) as { versions?: Record<string, unknown> } | null
+  add('defined-entries.json', JSON.stringify(defined?.versions?.[entry.edition.id] ?? null))
+  if (entry.base) add('legacy-ids/options.json', JSON.stringify(json(path.join(configuration, 'legacy-ids', 'options.json'))))
+  return digest.digest('hex')
+}
+
+const byKey = ([left]: [string, unknown], [right]: [string, unknown]) => (left < right ? -1 : left > right ? 1 : 0)
 
 export function readCatalogueComposition(directory: string): CatalogueComposition | null {
   const file = path.join(directory, CATALOGUE_COMPOSITION_FILE)
@@ -99,7 +167,8 @@ export function editionMfmVersions(directory: string, composition: CatalogueComp
 /**
  * A published rules version is one MFM version: fixes, codexes and GW's dated builds within it
  * advance its sources in place, and only a new MFM version needs a new rules version. Retired
- * versions keep their sources for the rosters and battles that still read them.
+ * versions keep their sources for the rosters and battles that still read them, until
+ * `catalogue/edition-migrations.json` folds every one of their books into another version.
  */
 export function validateEditionContinuity(
   previous: CatalogueComposition | null,
@@ -109,6 +178,13 @@ export function validateEditionContinuity(
   for (const prior of previous?.editions ?? []) {
     const { edition, snapshot } = prior
     const selected = next?.editions.find((entry) => entry.edition.id === edition.id)
+    if (
+      !selected &&
+      next &&
+      edition.status === 'retired' &&
+      edition.catalogueIds.every((id) => onFoldedEdition(editionCatalogueId(edition.id, id)))
+    )
+      continue
     if (!selected || !next || !previous)
       throw new Error(`retain edition ${edition.id} for saved lists and history; retire it instead of deleting it`)
     if (snapshot && JSON.stringify(snapshot) !== JSON.stringify(selected.snapshot))

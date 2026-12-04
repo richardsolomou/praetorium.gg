@@ -4,8 +4,9 @@ import type { RosterPick } from '../core/roster'
 import { withHeldVs } from '../core/savedPicks'
 import { app } from './app'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
-import { type RosterVerdict, rosterVerdict } from './rosterStatus'
-import { type FieldedUnit, fieldedUnits } from '../core/fieldedUnits'
+import { type RosterVerdict, rosterAssessment } from './rosterStatus'
+import { pricingFingerprint } from './pricingFingerprint'
+import type { FieldedUnit } from '../core/fieldedUnits'
 
 /**
  * A list's total and display name change only when the list or the catalogue
@@ -17,19 +18,21 @@ const rosterTotalsCache = new RecentlyUsed<string, ReturnType<typeof calculateRo
 const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision: string) =>
   `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
+/**
+ * A list's price and assessment depend only on what pricing reads of it and the catalogue, both in the key. The
+ * snapshot's revision moves with every rules version's prices revision and with anything else a verdict reads.
+ */
+const inputKey = (roster: PricedRoster, revision: string) => `${roster.id}:${pricingFingerprint(roster, revision)}`
+
 const catalogueRevision = async () => (await app().factionIndexFor())?.revision ?? 'none'
 
-/** The value `cache` already holds for each roster, by position, and the positions still to compute, by catalogue. */
-function cachedByPosition<T>(
-  rosters: readonly { id: string; updatedAt: Date | number; catalogueId: string }[],
-  revision: string,
-  cache: RecentlyUsed<string, T>,
-) {
+/** The value `cache` already holds under each roster's key, by position, and the positions still to compute, by catalogue. */
+function cachedByPosition<T>(rosters: readonly { catalogueId: string }[], keys: readonly string[], cache: RecentlyUsed<string, T> | null) {
   const values: T[] = Array(rosters.length)
   const missing = new Map<string, number[]>()
   rosters.forEach((roster, index) => {
-    const key = revisionKey(roster, revision)
-    if (cache.has(key)) values[index] = cache.get(key)!
+    const key = keys[index]!
+    if (cache?.has(key)) values[index] = cache.get(key)!
     else remember(missing, roster.catalogueId, () => []).push(index)
   })
   return { values, missing }
@@ -50,7 +53,8 @@ type TotalsRoster = {
 export async function cachedRosterTotalsFor(rosters: readonly TotalsRoster[]) {
   if (!rosters.length) return []
   const revision = await catalogueRevision()
-  const { values, missing } = cachedByPosition(rosters, revision, rosterTotalsCache)
+  const keys = rosters.map((roster) => revisionKey(roster, revision))
+  const { values, missing } = cachedByPosition(rosters, keys, rosterTotalsCache)
   for (const [catalogueId, positions] of missing) {
     const loaded = await app().catalogueFor(catalogueId)
     const rules = await app().rulesFor(catalogueId)
@@ -70,7 +74,7 @@ export async function cachedRosterTotalsFor(rosters: readonly TotalsRoster[]) {
         roster.name,
       )
       values[index] = totals
-      rosterTotalsCache.set(revisionKey(roster, revision), totals)
+      rosterTotalsCache.set(keys[index]!, totals)
     }
   }
   return values
@@ -107,7 +111,7 @@ export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly
 }
 
 async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
-  const key = `${revisionKey(roster, await catalogueRevision())}${variant}`
+  const key = `${inputKey(roster, await catalogueRevision())}${variant}`
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
@@ -122,34 +126,31 @@ async function pricedOnce(roster: PricedRoster, variant: string, input: Paramete
 type RosterAssessment = { verdict: RosterVerdict; points: number | null; fielded: FieldedUnit[] }
 const rosterVerdictCache = new RecentlyUsed<string, RosterAssessment>(10_000)
 
-export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<typeof cachedRosterPrice>[0][]) {
+/** Each list's assessment, by position; `cache: false` neither reads nor keeps one, for an input that may not be whole. */
+export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[], { cache = true } = {}) {
   if (!rosters.length) return []
   const revision = await catalogueRevision()
-  const { values, missing } = cachedByPosition(rosters, revision, rosterVerdictCache)
+  const keys = rosters.map((roster) => inputKey(roster, revision))
+  const { values, missing } = cachedByPosition(rosters, keys, cache ? rosterVerdictCache : null)
   // Without the rules source a list cannot be judged the way a battle judges it.
   await Promise.all(
     [...missing].map(async ([catalogueId, positions]) => {
-      const prices = positions.map((index) => rosterPriceCache.get(revisionKey(rosters[index]!, revision)))
+      const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
       const rules = await app().rulesFor(catalogueId)
       const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
       let deadline = performance.now() + 8
       for (const [position, index] of positions.entries()) {
         const roster = rosters[index]!
-        const key = revisionKey(roster, revision)
-        const held = rosterVerdictCache.get(key)
+        const key = keys[index]!
+        const held = cache ? rosterVerdictCache.get(key) : undefined
         if (held) {
           values[index] = held
           continue
         }
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
-        const builtAt = new Map(priced?.units.map((unit) => [unit.key, unit]))
-        const assessment = {
-          verdict: rosterVerdict(roster, priced),
-          points: priced?.points ?? null,
-          fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
-        }
+        const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
-        rosterVerdictCache.set(key, assessment)
+        if (cache) rosterVerdictCache.set(key, assessment)
         if (performance.now() >= deadline) {
           await yieldToEventLoop()
           deadline = performance.now() + 8
@@ -160,10 +161,10 @@ export async function cachedRosterAssessmentsFor(rosters: readonly Parameters<ty
   return values
 }
 
-/** The assessments already held for these rosters, by position, so a caller fetches a roster's picks only to price a miss. */
-export async function heldRosterAssessments(rosters: readonly { id: string; updatedAt: Date | number }[]) {
+/** The assessments already held for these rosters, by position, so a caller loads a list's version only to price a miss. */
+export async function heldRosterAssessments(rosters: readonly PricedRoster[]) {
   const revision = await catalogueRevision()
-  return rosters.map((roster) => rosterVerdictCache.get(revisionKey(roster, revision)))
+  return rosters.map((roster) => rosterVerdictCache.get(inputKey(roster, revision)))
 }
 
 export async function cachedRosterVerdictsFor(rosters: readonly Parameters<typeof cachedRosterPrice>[0][]) {

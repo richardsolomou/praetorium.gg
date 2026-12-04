@@ -1,10 +1,10 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import type { ChangeEventHandler, CSSProperties, ReactNode } from 'react'
+import type { ChangeEventHandler, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useScrollEdges } from '../../scrollEdges'
 import { battleSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
@@ -61,55 +61,6 @@ type RosterHeaderProps = {
   children?: ReactNode
 }
 
-const FADE = '1.25rem'
-
-function edgeMask(start: boolean, end: boolean) {
-  if (!start && !end) return undefined
-  const opening = start ? `transparent 0, black ${FADE}` : 'black 0'
-  const closing = end ? `black calc(100% - ${FADE}), transparent 100%` : 'black 100%'
-  return `linear-gradient(to right, ${opening}, ${closing})`
-}
-
-function scrollEdges(node: HTMLElement, current: { start: boolean; end: boolean }) {
-  const start = node.scrollLeft > 1
-  const end = Math.ceil(node.scrollLeft + node.clientWidth) < node.scrollWidth
-  return current.start === start && current.end === end ? current : { start, end }
-}
-
-/**
- * Fades whichever end of a horizontal scroller still holds content, so a row that
- * has more to say says so rather than ending in a hard clip mid-word.
- */
-function useScrollEdges<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [edges, setEdges] = useState({ start: false, end: false })
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const remeasure = () => setEdges((current) => scrollEdges(node, current))
-    node.addEventListener('scroll', remeasure, { passive: true })
-    // Content decides the overflow as much as the viewport does, and counts and detachments sit in `display: contents`
-    // wrappers with no box of their own, so every element inside is observed rather than measured on each render, which
-    // would lay out the whole roster on every keystroke.
-    const observer = new ResizeObserver(remeasure)
-    const observeItems = () => {
-      observer.disconnect()
-      observer.observe(node)
-      for (const item of node.querySelectorAll('*')) observer.observe(item)
-    }
-    observeItems()
-    const items = new MutationObserver(observeItems)
-    items.observe(node, { childList: true, subtree: true })
-    return () => {
-      node.removeEventListener('scroll', remeasure)
-      observer.disconnect()
-      items.disconnect()
-    }
-  }, [])
-  const mask = edgeMask(edges.start, edges.end)
-  return { ref, style: mask ? ({ maskImage: mask, WebkitMaskImage: mask } satisfies CSSProperties) : undefined }
-}
-
 const ROSTER_MASTHEAD = 'masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]'
 const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
 
@@ -135,7 +86,7 @@ export function RosterHeader({
   actions,
   children,
 }: RosterHeaderProps) {
-  const { ref: metaRef, style: metaStyle } = useScrollEdges<HTMLSpanElement>()
+  const { ref: metaRef, style: metaStyle } = useScrollEdges<HTMLSpanElement>('x')
   const hasPoints = points !== null && points !== undefined
   const shownDispositions = disposition ? [disposition] : dispositions
 

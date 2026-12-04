@@ -11,7 +11,8 @@ import { cardName } from './cardName'
 import { DATACARDS_ATTRIBUTION } from './datacards'
 import { factionContentOf } from './factionNames'
 import { withoutUpgrade } from './mfm'
-import { isNonMatchedPlayName, withoutFactionPrefix } from '../core/name'
+import { withoutFactionPrefix } from '../core/name'
+import { isNonMatchedPlayIn } from './catalogueUnit'
 import type { EnhancementEligibility } from '../contracts/factions'
 import { enhancementAdmits, keywordsOf } from '../core/vsDataRoster'
 import type { Definition } from '../core/vsDataConstruction'
@@ -164,7 +165,7 @@ function enhancementsTaken(loaded: LoadedCatalogue, catalogueId: string, sheet: 
   const unit = unitId ? definitions?.get('unit', unitId) : undefined
   const card = cardEligibility(sheet)
   if (!definitions || !unit) return card
-  const alsoCard = isNonMatchedPlayName(sheet.name) || Boolean(loaded.edition && !loaded.edition.default)
+  const alsoCard = isNonMatchedPlayIn(loaded, catalogueId, sheet.id, sheet.name) || Boolean(loaded.edition && !loaded.edition.default)
   const faction = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? unit.data.faction
   const carried = [
     ...definitions.modelsOf(unit.id).flatMap((model) => Object.keys(model.data.wargear)),

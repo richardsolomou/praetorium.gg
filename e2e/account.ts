@@ -1110,18 +1110,6 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await expect(option).toBeHidden()
 }
 
-/** Moves an open roster setup to another rules version on the given detachment, removing whatever that version lacks. */
-export async function chooseRulesVersion(setup: Locator, rules: string, detachment: string) {
-  await chooseOption(setup.page(), 'Rules version', rules)
-  const select = setup.getByRole('button', { name: `Select ${detachment}`, exact: true })
-  await expect(select).toBeVisible()
-  const unavailable = setup.getByRole('button', { name: 'Remove unavailable', exact: true })
-  if (await unavailable.isVisible()) await unavailable.click()
-  if (!(await setup.getByRole('button', { name: `Select ${detachment}`, exact: true, pressed: true }).isVisible())) await select.click()
-  const dispositions = setup.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
-}
-
 export async function openRosterSetup(page: Page) {
   await chooseRosterAction(page, 'Edit roster setup')
   return page.getByRole('dialog', { name: 'Edit roster setup' })
@@ -1169,6 +1157,29 @@ export async function expectNoHorizontalOverflow(scope: Locator) {
 }
 
 const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd8f0-1727-fcdd-7ee9' }
+
+/**
+ * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
+ * it: 915 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
+ */
+export async function discoverableRoster(page: Page, name: string) {
+  const warriors = { entryId: '5c25-2188-d5fe-ef0d', models: 20 }
+  const doomsdayArk = { entryId: '166f-78e9-3ef-63a0' }
+  await seededRoster(page, {
+    faction: 'Necrons',
+    detachment: 'Awakened Dynasty',
+    name,
+    limit: 1000,
+    picks: [
+      { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
+      warriors,
+      warriors,
+      doomsdayArk,
+      doomsdayArk,
+      { entryId: NECRON_UNITS['Lokhust Destroyers'] },
+    ],
+  })
+}
 
 /** The smallest Necrons list an event will seal, a Skorpekh Lord as its Warlord, opened in the builder, and its roster id. */
 export async function sealableRoster(

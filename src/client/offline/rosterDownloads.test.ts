@@ -4,10 +4,13 @@ import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { rosterAccess, rosterBootstrap, saveRoster, savedRosterSummaries, projectLocalState } from '../functions'
 import { configureLocalRuntime, localEngine, rememberDocument, stopLocalRuntime } from './localRuntime'
+import { savedRosterPageKey } from '../queries/queryKeys'
+import { savedRosterPageQuery } from '../queries/rosters'
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   bootstrap: vi.fn(),
+  page: vi.fn(),
   summaries: vi.fn(),
   syncRoster: vi.fn(),
   storage: vi.fn(),
@@ -17,6 +20,7 @@ vi.mock('../../server/functions', () => ({
   priceRoster: mocks.price,
   rosterAccess: mocks.access,
   rosterBootstrap: mocks.bootstrap,
+  savedRosterPage: mocks.page,
   savedRosterSummaries: mocks.summaries,
 }))
 vi.mock('../../server/functions/offline', () => ({ syncRoster: mocks.syncRoster, syncAction: vi.fn(), syncBattleCommand: vi.fn() }))
@@ -148,6 +152,24 @@ it('keeps a newly acknowledged roster when an older summary list arrives', async
     documents: ['roster:new-army'],
     summaries: ['new-army'],
   })
+})
+it('gives the army picker the new points of a roster edited on the device before the server acknowledges it', async () => {
+  const shown = { id: 'army', points: 1200, problem: 'over-limit' as const, label: 'Old', changes: 0, differences: null }
+  client.setQueryData(savedRosterPageKey('army'), shown)
+  mocks.page.mockResolvedValue([shown])
+  mocks.price.mockImplementation(async ({ data }: { data: { units: unknown[] } }) => ({
+    points: data.units.length * 80,
+    errors: [],
+    detachmentError: null,
+    unhandled: [],
+    label: 'Old',
+  }))
+  // The server has not acknowledged the save yet, so only the device's own projection can refresh the picker's row.
+  mocks.syncRoster.mockReturnValue(new Promise(() => {}))
+  await saveRoster({ data: { ...original, picks: Array.from({ length: 12 }, () => ({ entryId: 'unit' })) } })
+  // The awaited save has already projected, so the picker's next read is the refreshed row.
+  const picked = await client.query(savedRosterPageQuery('army'))
+  expect({ points: picked?.points, problem: picked?.problem }).toEqual({ points: 960, problem: null })
 })
 it('removes an unchanged roster when a fresh download confirms deletion', async () => {
   mocks.access.mockResolvedValue(null)

@@ -23,6 +23,8 @@ import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
+import { unheldRulesVersion } from '../rosterUsage'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
 
@@ -81,16 +83,12 @@ export const syncRoster = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const player = await requireOwner(data.owner)
+      if (!data.deleted && (await unheldRulesVersion(data.roster.catalogueId)))
+        return unsynced(player.id, 'roster', { outcome: 'refused' as const, message: RETIRED_RULES_VERSION }, 'retired-rules-version')
       const instance = app()
       const automaticName = !data.roster.name
-      const totals =
-        automaticName && !data.deleted
-          ? calculateRosterTotals(
-              { ...data.roster, units: data.roster.picks },
-              await instance.catalogueFor(data.roster.catalogueId),
-              await instance.rulesFor(data.roster.catalogueId),
-            )
-          : null
+      const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
+      const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
       const row = {
         ...rosterRow({ ...data.roster, picks: withKeptTranslations(data.roster.picks, held) }),
@@ -178,12 +176,14 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
       const player = await requireOwner(data.owner)
       try {
         const instance = app()
+        // A live catalogue refresh can swap the loaders mid-way, so every read and revision check comes from one directory.
+        const snapshot = instance.catalogueSnapshot()
         const startedAt = performance.now()
         let command = data.command
         const replay = await instance.service.hasBattleOperation(data.token, player.id, data.operationId)
-        const rules = await instance.rulesFor()
+        const rules = snapshot.rules()
         if (!replay) {
-          const catalogue = instance.catalogue()
+          const catalogue = snapshot.catalogue()
           if (!catalogue || !rules) throw new Response('Army and game rules are unavailable. Try syncing again later.', { status: 503 })
           if (catalogue.index.revision !== data.catalogueRevision)
             return unsynced(
@@ -215,8 +215,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           const fieldedFor = await instance.service.refereeFieldsFor(data.token, player.id, command.playerId)
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }
-          const catalogue = await instance.catalogueFor(draft.catalogueId)
-          const rosterRules = await instance.rulesFor(draft.catalogueId)
+          const { catalogue, rules: rosterRules } = await snapshot.forRequest(draft.catalogueId)
           if (!catalogue || !rosterRules || catalogue.index.revision !== command.roster.built.revision)
             return unsynced(
               player.id,
@@ -293,7 +292,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           )
         if (result.outcome === 'refused')
           return unsynced(player.id, 'battle-command', { outcome: 'refused' as const, message: result.reason }, result.code)
-        const workspace = appended ?? (await instance.service.battleWorkspace(data.token, player.id, await instance.rulesFor())).workspace
+        const workspace = appended ?? (await instance.service.battleWorkspace(data.token, player.id, rules)).workspace
         return { outcome: 'applied' as const, workspace, version: workspace.serverSeq }
       } catch (error) {
         return syncRefusal(player.id, 'battle-command', error)

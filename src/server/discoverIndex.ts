@@ -1,41 +1,40 @@
-import { byId, chunks, remember } from '../core/collections'
+import { byId } from '../core/collections'
 import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../core/discoverCounts'
-import { readLoadout } from '../core/fieldedUnits'
 import { matchesPlayedArmy } from '../core/playedArmies'
-import type { RosterPick } from '../core/roster'
-import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor } from '../core/rosterDiscovery'
+import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, rosterVersionKey, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
-import { playedPriceable } from './playedArmiesPage'
-import { cachedRosterAssessmentsFor } from './rosterPrices'
+import { armySummariesFor, playedSummariesFor, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
+import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
 const COMMUNITY_HOLD_MS = 60_000
 /** The most public rosters counted, in the largest pages; past it the counts are left out rather than undercounted. */
 const COMMUNITY_PAGES = 400
 
-/** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
-const PICKS_BATCH = 100
-
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
-type CommunityRow = DiscoverRow & { ownerId: string }
+type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: boolean }
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
-/** What each finished battle fielded, which never changes, by `battle:player`. */
-const fielded = new Map<string, { picks: readonly RosterPick[]; fieldedAt?: number }>()
-/** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
-const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
+/** When `communityRead` started: its prices are that old, so it stops answering two holds on, and a slower read never replaces it. */
+let communityReadAt = 0
+
+/**
+ * The last finished read while it started under two holds ago. A points update can move a list across its range at the
+ * same version, so the exclusions stop trusting a read whose refreshes keep failing or run slow.
+ */
+const freshCommunityRead = () => (communityRead && Date.now() - communityReadAt <= 2 * COMMUNITY_HOLD_MS ? communityRead : null)
 
 const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
   faction?.displayName,
   ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? []),
 ]
 
-async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<CommunityRow[] | null> {
+async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading): Promise<CommunityRow[] | null> {
   const rows: CommunityRow[] = []
   let before: RosterDiscoveryCursor | null = null
   for (let page = 0; page < COMMUNITY_PAGES; page++) {
@@ -48,20 +47,32 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
       before,
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
-    const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
+    const summaries = await armySummariesFor(
+      rosters.map(({ priceable, owner }) => ({
+        listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId },
+        priceable,
+        whole: true,
+      })),
+      reading,
+    )
     for (const [index, { summary, owner }] of rosters.entries()) {
-      const { points, verdict, fielded: built } = assessments[index]!
+      // A list a warm-up left unpriced counts from the first read a reader makes.
+      const priced = summaries[index]
+      if (!priced) continue
+      const { points, problem, fielded: built } = priced
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
+        version: rosterVersionKey(summary.id, summary.updatedAt),
         ownerId: owner.id,
+        inRange: spendsItsPoints(points, summary),
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
-        units: readLoadout(built, summary.catalogueId),
+        units: built,
         limit: summary.limit,
         disposition: summary.disposition ?? null,
         points,
-        problem: verdict.problem,
+        problem,
         matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
       })
     }
@@ -71,17 +82,21 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
   return null
 }
 
-function communityRows(indexed: ReadonlyMap<string, Faction>) {
+function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading) {
   const now = Date.now()
   if (!communityHeld || communityHeld.until <= now) {
-    const rows = readCommunity(indexed)
+    const rows = readCommunity(indexed, reading)
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
     rows.then(
       (read) => {
+        if (now < communityReadAt) return
         communityRead = read
+        communityReadAt = now
       },
-      () => {
+      (error: unknown) => {
         if (communityHeld?.rows === rows) communityHeld = null
+        // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
+        reportServerFailure({ event: 'discover_index_failed', error })
       },
     )
   }
@@ -89,35 +104,32 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
   return communityRead ?? communityHeld.rows
 }
 
-async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
+async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
   const instance = app()
   const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
   if (!armies) return null
-  const keyOf = (army: (typeof armies)[number]) => `${army.battle}:${army.player.id}`
-  const unread = armies.filter((army) => !fielded.has(keyOf(army)))
-  for (const batch of chunks(unread, PICKS_BATCH)) {
-    const read = await instance.service.battleFeedService.playedArmyPicks(batch)
-    for (const [index, army] of batch.entries()) fielded.set(keyOf(army), read[index]!)
-  }
-  const picked = armies.map((army) => fielded.get(keyOf(army))!)
-  const assessments = await cachedRosterAssessmentsFor(armies.map((army, index) => playedPriceable(army, picked[index]!)))
-  return armies.map((army, index): DiscoverRow => {
-    const { points, verdict, fielded: built } = assessments[index]!
+  const summaries = await playedSummariesFor(armies, viewerId, reading)
+  return armies.flatMap((army, index): DiscoverRow[] => {
+    const summary = summaries[index]
+    if (!summary) return []
+    const { points, problem, fielded: built } = summary
     const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
-    return {
-      source: 'played',
-      catalogueId: army.copied.catalogueId,
-      detachmentIds: army.copied.detachmentIds,
-      units: readLoadout(built, army.copied.catalogueId),
-      limit: army.limit,
-      disposition: army.disposition,
-      points,
-      problem: verdict.problem,
-      result: army.outcome.result,
-      against: army.against,
-      playedAt: army.playedAt,
-      matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
-    }
+    return [
+      {
+        source: 'played',
+        catalogueId: army.copied.catalogueId,
+        detachmentIds: army.copied.detachmentIds,
+        units: built,
+        limit: army.limit,
+        disposition: army.disposition,
+        points,
+        problem,
+        result: army.outcome.result,
+        against: army.against,
+        playedAt: army.playedAt,
+        matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
+      },
+    ]
   })
 }
 
@@ -126,7 +138,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     source: 'tournament',
     catalogueId: list.catalogueId,
     detachmentIds: list.detachmentIds,
-    units: remember(tournamentLoadouts, list, () => readLoadout(list.fielded, list.catalogueId)),
+    units: list.fielded,
     limit: list.limit,
     disposition: list.disposition,
     points: list.points,
@@ -142,13 +154,31 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
  * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while a feed is too
  * large to count whole.
  */
-export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null) {
+export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = byId(factions)
   const now = Date.now()
-  const [community, played] = await Promise.all([communityRows(indexed), playedRows(viewerId, indexed, now)])
+  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
   if (!community || !played) return null
-  const rows = [...community.filter((row) => row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
+  // Counted as Discover shows them: only community lists that spend their points.
+  const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   return discoverCounts(rows, read, indexed, now)
+}
+
+/**
+ * The saved roster versions the last finished read of every public roster found outside their points range, which Discover
+ * leaves out so a page fills from one read and agrees with its counts. It never waits: it starts the next read when the last
+ * has expired and answers null until one has finished, once the last is two holds old, or while there are too many
+ * public rosters to read whole. A version
+ * saved since that read is not here, so a page still checks each of its own rows.
+ */
+export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
+  void app()
+    .factionIndexFor()
+    .then((index) => communityRows(byId(index?.factions ?? []), {}))
+    // `communityRows` reports a failed read itself.
+    .catch(() => undefined)
+  const read = freshCommunityRead()
+  return read && new Set(read.flatMap((row) => (row.inRange ? [] : [row.version])))
 }

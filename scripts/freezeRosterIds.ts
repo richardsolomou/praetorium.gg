@@ -5,11 +5,11 @@ import { type Definition, nameOf, targetOf } from '../src/core/catalogue'
 import { readCatalogueComposition, editionDirectory } from '../src/server/catalogueComposition'
 import { groupBy } from '../src/core/collections'
 import { loadCatalogue } from '../src/server/catalogueIndex'
-import { retainedRules } from '../src/core/retainedRosterRules'
 import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
-import { freezeLegacyIds } from './lib/legacyIdFiles'
+import { mergeLegacyIds, writeLegacyIds } from './lib/legacyIdFiles'
+import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 
 /**
  * Adds to `catalogue/legacy-ids/` the VS Data ID of every book, Detachment, datasheet and Enhancement ID a saved roster
@@ -93,6 +93,7 @@ const detachmentSchema = z.object({ data: z.object({ faction: z.string(), enhanc
 const unitSchema = z.object({
   data: z.object({
     legends: z.boolean().optional(),
+    crucible: z.boolean().optional(),
     allegiances: z
       .array(z.object({ choices: z.array(z.string()), required: z.boolean().optional(), detachment: z.string().optional() }))
       .optional(),
@@ -170,6 +171,7 @@ function readRelease(directory: string) {
     .filter((record) => record.kind === 'unit')
     .map((record) => [record.id, unitSchema.parse(read(record.path)).data] as const)
   const legends = new Set(unitRecords.flatMap(([id, unit]) => (unit.legends ? [id] : [])))
+  const crucible = new Set(unitRecords.flatMap(([id, unit]) => (unit.crucible ? [id] : [])))
   const allegiances = new Map(
     // Only an allegiance the unit must take in every Detachment is one a datasheet can imply.
     unitRecords.map(
@@ -223,6 +225,7 @@ function readRelease(directory: string) {
     allegiances,
     armies,
     legends,
+    crucible,
   }
 }
 
@@ -341,7 +344,8 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
     for (const datasheet of index.datasheets.get(book.id) ?? []) {
       const definition = index.definitions.get(datasheet)!
       const target = targetOf(definition, index.definitions)
-      const unit = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(nameOf(definition, index.definitions), target.id)
+      const name = nameOf(definition, index.definitions)
+      const unit = vs.units.get(datasheet) ?? vs.units.get(target.id) ?? unitNamed(name, target.id)
       if (unit) {
         add('units', datasheet, unit)
         const implied = impliedAllegiance(datasheet, unit)
@@ -352,7 +356,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           : from && from.id !== book.id
             ? ownUnitInBook(
                 { faction, parent: vs.armies.get(faction)?.parent },
-                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit) },
+                { id: unit, name: vs.names.get(unit) ?? '', legends: vs.legends.has(unit), crucible: vs.crucible.has(unit) },
                 (vs.unitNames.get(same(vs.names.get(unit) ?? '')) ?? []).map((named) => ({ id: named.id, name: named.name ?? '' })),
               )
             : undefined
@@ -361,7 +365,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
           const impliedHere = impliedAllegiance(datasheet, scoped)
           if (impliedHere) allegiances.set(`${bookId}/${datasheet}`, impliedHere)
         }
-      } else missing.add(`${entry.edition.id} unit ${datasheet} ${nameOf(definition, index.definitions)}`)
+      } else missing.add(`${entry.edition.id} unit ${datasheet} ${name}`)
     }
     // Only a book a list can be saved for in this rules version holds Detachments and Enhancements a list can name.
     if (!entry.base && !entry.edition.catalogueIds.includes(bookId)) continue
@@ -428,23 +432,18 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   for (const detachment of new Set(read.detachments.values()))
     for (const enhancement of vs.detachments.find((candidate) => candidate.id === detachment)?.enhancements ?? [])
       if (!mapped.has(enhancement)) missing.add(`${entry.edition.id} enhancement ${enhancement} has no entry`)
-  // A saved ID the catalogue retired reads as its replacement: in the base through the retired-ID and migration maps,
-  // in a retained rules version through its own aliases.
-  const aliases = retainedRules.find((rule) => rule.editionId === entry.edition.id)?.aliases
+  // A saved ID the catalogue retired reads as its replacement, through the retired-ID and migration maps.
   const replaced = (section: 'books' | 'detachments' | 'units', id: string) =>
-    aliases
-      ? { books: aliases.catalogues, detachments: aliases.detachments, units: aliases.datasheets }[section][id]?.id
-      : { books: currentCatalogueId, detachments: currentDetachmentId, units: currentEntryId }[section](id)
-  const saved = aliases
-    ? { books: Object.keys(aliases.catalogues), detachments: Object.keys(aliases.detachments), units: Object.keys(aliases.datasheets) }
-    : { books: [...migratedCatalogueIds()], detachments: [...migratedCatalogueIds()], units: [...migratedCatalogueIds()] }
+    ({ books: currentCatalogueId, detachments: currentDetachmentId, units: currentEntryId })[section](id)
+  const retired = [...migratedCatalogueIds()]
+  const saved = { books: retired, detachments: retired, units: retired }
   for (const section of ['books', 'detachments', 'units'] as const)
     for (const id of saved[section]) {
       const replacement = replaced(section, id)
       const current = replacement && replacement !== id ? read[section].get(replacement.slice(replacement.indexOf('~') + 1)) : undefined
       if (current && !read[section].has(id)) {
         read[section].set(id, current)
-        const allegiance = section === 'units' && allegiances.get(replacement!.slice(replacement!.indexOf('~') + 1))
+        const allegiance = section === 'units' && allegiances.get(replacement.slice(replacement.indexOf('~') + 1))
         if (allegiance) allegiances.set(id, allegiance)
       }
     }
@@ -487,8 +486,43 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   base ??= read
   console.log(`${entry.edition.id}: read`)
 }
+// Every rules version is checked, those without a release here included, since each reads the bare keys.
+const versions = collisionVersions(catalogueDirectory)
+const held = mergeLegacyIds('units', []).frozen.ids
+const stripped = (key: string) => key.slice(key.indexOf('~') + 1)
+/**
+ * A colliding key this run would add is left out, until leaving keys out exposes no new collision: a rules version's
+ * dropped key falls back to the bare one, which can collide in turn. An already frozen key can't be left out, so a
+ * collision through one stops the run below, before anything is written. A key left out in an early pass stays out even
+ * if a later one would have cleared its collision: it shows among the IDs without a match, and no colliding key is kept.
+ */
+const refused = new Set<string>()
+for (;;) {
+  const units = { ...held, ...Object.fromEntries(found.units.filter(([key]) => !refused.has(key))) }
+  const fresh = taggedCollisions(units, versions).collisions.filter(({ key }) => held[key] === undefined && !refused.has(key))
+  if (!fresh.length) break
+  for (const { key, unit, name } of fresh) {
+    refused.add(key)
+    missing.add(`unit ${key} ${name} (reads as ${unit}, as an untagged datasheet does)`)
+  }
+}
+const kept = new Map(found.units.filter(([key]) => !refused.has(key)))
+// An allegiance follows its own key, else a rules version's falls back to the bare one: neither may be a dropped key.
+const keptAllegiances = foundAllegiances.filter(
+  ([key]) => !refused.has(key) && (kept.has(key) || held[key] !== undefined || !refused.has(stripped(key))),
+)
 console.log(`${byName.size} units matched by name`)
 for (const line of [...byName].toSorted()) console.log(`  ${line}`)
 console.log(`${missing.size} IDs without a VS Data match`)
 for (const line of [...missing].toSorted()) console.log(`  ${line}`)
-for (const section of SECTIONS) freezeLegacyIds(section, found[section], section === 'units' ? foundAllegiances : [])
+const merged = SECTIONS.map((section) =>
+  section === 'units' ? mergeLegacyIds(section, kept, keptAllegiances) : mergeLegacyIds(section, found[section]),
+)
+const stuck = new Set(
+  taggedCollisions(merged.find(({ section }) => section === 'units')!.frozen.ids, versions).collisions.map(
+    ({ version, key, unit, name }) => `${version ?? 'current'} ${key} ${name}: ${unit}`,
+  ),
+)
+if (stuck.size)
+  throw new Error(`these frozen keys read a Legends or Crucible datasheet as an untagged one's unit:\n  ${[...stuck].join('\n  ')}`)
+for (const section of merged) writeLegacyIds(section)

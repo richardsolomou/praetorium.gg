@@ -548,7 +548,7 @@ export function ListBuilder({
 
   const points = frozen ? frozen.points : (priced?.points ?? 0)
   const over = enforces(waivedRules, 'points-limit') && (frozen ? frozen.points > budget : Boolean(priced && priced.points > budget))
-  const illegal = Boolean(priced && (priced.errors.length || priced.detachmentError))
+  const illegal = !frozen && Boolean(priced && (priced.errors.length || priced.detachmentError))
 
   // The shelves draw a card per datasheet; the header says how many units the list
   // brings, which is the same fold the library and the battle count it by.
@@ -719,11 +719,19 @@ export function ListBuilder({
     detachmentName: (id: string) => faction?.detachments.find((entry) => entry.id === id)?.name,
     disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
   }
+  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const variantMenu = savedId ? (
     <RosterVariantMenu
+      open={savedId}
       variants={variants}
+      comparison={variantCompare.comparison}
+      status={variantCompare.status}
       comparing={variantCompare.comparing}
+      against={variantCompare.against}
+      hold={saving}
+      onOpenChange={variantCompare.setListing}
       onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
+      onOpenOther={openOther}
     />
   ) : null
   // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
@@ -731,7 +739,6 @@ export function ListBuilder({
     variantCompare.comparing &&
     variantCompare.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
-  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
   const backToVariants = () => {
     closeAllPanes()
     setSelected(null)

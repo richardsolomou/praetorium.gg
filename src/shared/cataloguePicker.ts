@@ -11,7 +11,6 @@ import {
   rosterAllowance,
 } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
-import { isNonMatchedPlayName, nonMatchedPlayKind } from '../core/name'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
 import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
@@ -20,12 +19,13 @@ import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/data
 import { datacardOf } from './datasheetJoin'
 import { factionContentOf } from './factionNames'
 import { rosterDetachments } from './rosterDetachments'
-import { vsDataDetachmentsOffering } from './vsDataLegality'
+import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { isOfferedDatasheet, listPriceOf, rosterPrices, seedListPrice } from './catalogueUnit'
+import { vsShelfKeywords } from '../core/vsDataShelf'
+import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
 /** Derived from one immutable catalogue snapshot. Search filters this list in memory. */
@@ -39,6 +39,8 @@ const GROUP_BY_CATEGORY = new Map<string, UnitGroup>([
   ['swarm', 'swarm'],
   ['mounted', 'mounted'],
   ['beast', 'beast'],
+  // VS Data spells the keyword in the plural, as Fenrisian Wolves' BEASTS.
+  ['beasts', 'beast'],
   ['monster', 'monster'],
   ['vehicle', 'vehicle'],
   ['drone', 'drone'],
@@ -70,6 +72,10 @@ export function shelfOfNames(names: readonly (string | undefined)[]): UnitGroup 
   const shelves = names.flatMap((name) => shelfOfCategory(name) ?? [])
   return (['epic-hero', 'character', 'battleline', 'transport'] as const).find((shelf) => shelves.includes(shelf)) ?? shelves[0] ?? 'other'
 }
+
+/** The shelf of a VS Data unit with no catalogue entry, the picker and a roster alike (`vsShelfKeywords`). */
+export const vsShelfOf = (definitions: VsDataDefinitions, unitId: string, own: readonly string[]): UnitGroup =>
+  shelfOfNames(vsShelfKeywords(definitions, unitId, own))
 
 const shelfOfCategory = (name: string | undefined) => GROUP_BY_CATEGORY.get((name ?? '').trim().toLowerCase())
 
@@ -171,14 +177,16 @@ export function listedDatasheets(
   const offer = vsDataOffer(loaded, catalogueId)
   return [...datasheetsOf(loaded.index, catalogueId)].flatMap((id) => {
     const entry = loaded.index.definitions.get(id)
-    if (!entry || offer?.refused.has(id) || !isOfferedDatasheet(loaded.index, entry, nonMatchedPlay)) return []
+    if (!entry || offer?.refused.has(id)) return []
     const name = nameOf(entry, loaded.index.definitions)
+    const marked = isNonMatchedPlayIn(loaded, catalogueId, id, name)
+    if (!isOfferedDatasheet(loaded.index, entry, nonMatchedPlay, marked)) return []
     // Legends and Crucible datasheets stay listed: no Game Datacards export prints their cards.
-    if (included && !isNonMatchedPlayName(name) && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
+    if (included && !marked && !isFactionDatasheet(loaded, catalogueId, id, offer)) return []
     // Unaligned Forces is the shared shelf for Legends fortifications and
     // mission-only battlefield assets. A few assets (including Sentry Gun) lack
     // the suffix even though they are not matched-play roster choices.
-    if (allied?.get(id)?.name === 'Unaligned Forces' && !isNonMatchedPlayName(name)) return []
+    if (allied?.get(id)?.name === 'Unaligned Forces' && !marked) return []
     return [{ id, entry, name }]
   })
 }
@@ -289,8 +297,11 @@ function* listUnits(
     alliedFaction: string | null
     alliedOrder: number
   }[] = []
-  // Allied books keep the catalogue's order, and one only VS Data names an ally comes after them.
-  const orders = new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
+  // Allied books come in the order the current rules version's faction record lists them; on an earlier one they keep
+  // the catalogue's order, and one only VS Data names an ally comes after them.
+  const orders =
+    vsDataOffer(loaded, catalogueId)?.alliedOrder ??
+    new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
   const refused = vsDataRefused(
     loaded,
     catalogueId,
@@ -322,14 +333,15 @@ function* listUnits(
   }
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
   for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
-    if ((unit.data.legends && !nonMatchedPlay) || refused.has(id)) continue
+    if (((unit.data.legends || unit.data.crucible) && !nonMatchedPlay) || refused.has(id)) continue
+    const ally = alliedSource(loaded, catalogueId, id)
     found.push({
       id,
       name: vsUnitName(unit),
-      group: shelfOfNames(unit.data.keywords),
+      group: vsShelfOf(vsRosterDefinitions(loaded.vsRoster!), unit.id, unit.data.keywords),
       keywords: undefined,
-      alliedFaction: null,
-      alliedOrder: -1,
+      alliedFaction: ally ?? null,
+      alliedOrder: ally ? (orders.get(ally) ?? Number.MAX_SAFE_INTEGER) : -1,
     })
     yield
   }
@@ -359,7 +371,7 @@ function* summarizeUnits(loaded: LoadedCatalogue, catalogueId: string, options: 
   const summaries: UnitSummary[] = []
   for (const unit of units) {
     yield
-    const kind = nonMatchedPlayKind(unit.name)
+    const kind = nonMatchedPlayKindIn(loaded, catalogueId, unit.id, unit.name)
     const { points, laterCopyPoints } =
       size || detachments.length
         ? rosterPrices(loaded, catalogueId, unit.id, detachments, size)
