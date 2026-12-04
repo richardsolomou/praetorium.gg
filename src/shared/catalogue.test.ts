@@ -8,7 +8,7 @@ import {
   withGrantedCharacteristics,
 } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { bookOf, categories, shelfOf } from '../server/catalogue.fixtures'
+import { bookOf, shelfOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
@@ -103,11 +103,25 @@ describe('the keywords of a unit', () => {
     expect(keywordsIn(bookOf({}), 'cat', 'missing')).toEqual([])
   })
 
-  it('are read through the link a datasheet is, from the entry it links to, for each unit apart', () => {
+  // `keywordsOf` prints a linked keyword in the link's own wording before the category's name.
+  it('are read in the book’s wording through the link a datasheet is, from the entry it links to, for each unit apart', () => {
+    const link = (owner: string, category: string, name: string) => ({ id: `${owner}-${category}`, targetId: category, name })
     const book = bookOf({
-      sharedSelectionEntries: [{ id: 'walker', name: 'Walker', type: 'model', categoryLinks: categories('Vehicle', 'Walker') }],
+      categoryEntries: [
+        { id: 'vehicle', name: 'Vehicles' },
+        { id: 'walking', name: 'Walker' },
+        { id: 'infantry', name: 'Infantry' },
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'walker',
+          name: 'Walker',
+          type: 'model',
+          categoryLinks: [link('walker', 'vehicle', 'Vehicle'), link('walker', 'walking', 'Walker')],
+        },
+      ],
       entryLinks: [{ id: 'walker-link', name: 'Walker', type: 'selectionEntry', targetId: 'walker' }],
-      selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit', categoryLinks: categories('Infantry') }],
+      selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit', categoryLinks: [link('squad', 'infantry', 'Infantry')] }],
     })
     expect(keywordsIn(book, 'cat', 'walker-link')).toEqual(['Vehicle', 'Walker'])
     expect(keywordsIn(book, 'cat', 'squad')).toEqual(['Infantry'])
@@ -170,6 +184,7 @@ describe('the keywords of a unit', () => {
 
   it('print nothing for a keyword the list grants that the book never defines', () => {
     const book = bookOf({
+      categoryEntries: [{ id: 'character', name: 'Character' }],
       selectionEntries: [
         {
           id: 'chaplain',
