@@ -144,12 +144,13 @@ describe('the keywords of a unit', () => {
   it('count what the book gives only to lists built from it', () => {
     const shelf = shelfOf(
       {
-        categoryEntries: ['Psyker', 'Deathwing'].map((name) => ({ id: name.toLowerCase(), name })),
+        categoryEntries: ['Infantry', 'Psyker', 'Deathwing'].map((name) => ({ id: name.toLowerCase(), name })),
         selectionEntries: [
           {
             id: 'squad',
             name: 'Squad',
             type: 'unit',
+            categoryLinks: [{ id: 'squad-infantry', targetId: 'infantry', name: 'Infantry' }],
             modifiers: [{ type: 'add', field: 'category', value: 'deathwing', conditions: [{ type: 'instanceOf', ...fromThisBook }] }],
             selectionEntries: [
               model('seer', 'Seer', {
@@ -161,10 +162,10 @@ describe('the keywords of a unit', () => {
           },
         ],
       },
-      { name: 'Other book' },
+      { name: 'Other book', catalogueLinks: [{ targetId: 'cat', importRootEntries: true }] },
     )
-    expect(keywordsIn(shelf, 'cat', 'squad')).toEqual(['Deathwing', 'Psyker'])
-    expect(keywordsIn(shelf, 'cat-1', 'squad')).toEqual([])
+    expect(keywordsIn(shelf, 'cat', 'squad')).toEqual(['Deathwing', 'Infantry', 'Psyker'])
+    expect(keywordsIn(shelf, 'cat-1', 'squad')).toEqual(['Infantry'])
   })
 
   it('print nothing for a keyword the list grants that the book never defines', () => {
@@ -231,8 +232,12 @@ describe('the characteristics wargear changes on a model', () => {
   })
 
   it('sets a value before adding to it, whatever order the wargear comes in', () => {
-    const relic = grant({ source: 'Relic', changes: [{ kind: 'wounds', set: 5 }] })
-    const wargear = [grant({ source: 'Banner' }), grant({ source: 'Icon' }), relic]
+    const piece = (name: string, changes: GrantedCharacteristics['changes']) => grant({ source: name, ability: name, piece: name, changes })
+    const wargear = [
+      piece('Banner', [{ kind: 'wounds', add: 1 }]),
+      piece('Icon', [{ kind: 'wounds', add: 1 }]),
+      piece('Relic', [{ kind: 'wounds', set: 5 }]),
+    ]
     expect(withGrantedCharacteristics(wounds('3'), wargear, 'Terminator', '')).toEqual(
       wounds('7', { baseValue: '3', modifiers: ['Relic', 'Banner', 'Icon'] }),
     )

@@ -43,10 +43,17 @@ describe('an invulnerable save a model is granted', () => {
   })
 
   it('lands on the line standing for the VS Data models that hold it, past a save that is not theirs', () => {
-    const elsewhere = { value: '5+', source: 'Force field', originIds: ['tank'] }
-    const theirs = { value: '4+', source: 'Ghostglaive', originIds: [], modelIds: ['vs-knight', 'vs-other-knight'] }
+    // The pilot's save is another model's of the same unit; the knight's is VS Data's, by the models that hold it.
+    const pilots = { value: '5+', source: 'Force field', originIds: ['pilot'] }
+    const theirs = {
+      value: '4+',
+      source: 'Ghostglaive',
+      originIds: [],
+      models: ['Wraithknight'],
+      modelIds: ['vs-knight', 'vs-other-knight'],
+    }
     const line = { id: 'knight-line', vs: { models: ['vs-knight'], saved: true } }
-    expect(addGrantedInvulnerableSave([armour], [], [elsewhere, theirs], 'Knight with Glaive', line)).toEqual([
+    expect(addGrantedInvulnerableSave([armour], ['knight'], [pilots, theirs], 'Knight with Glaive', line)).toEqual([
       armour,
       { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Ghostglaive'] },
     ])
