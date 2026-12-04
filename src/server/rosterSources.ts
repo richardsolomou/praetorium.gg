@@ -1,0 +1,102 @@
+import { z } from 'zod'
+import { saveRosterSchema } from '../contracts/schemas'
+import { idSchema, rosterPickSchema } from '../core/commands'
+import { patchedPicks } from '../core/rosterPatch'
+import { toolError } from './agentTools'
+import { app } from './app'
+
+/**
+ * Who may read their own private rosters by id: the signed-in player when their grant includes reading their
+ * account, otherwise nobody. It is asked only once a roster turns out to be neither public nor unlisted.
+ */
+export type PrivateRosterReader = () => Promise<string | null>
+export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
+
+/** A list as a roster tool takes it: a saved roster's id or link, or the roster itself. */
+export const rosterSourceSchema = (roster: string) =>
+  z
+    .union([
+      z.string().trim().min(1).max(2_000).describe('A saved roster id or link, such as https://praetorium.gg/rosters/<id>.'),
+      saveRosterSchema.describe(roster),
+    ])
+    .describe(
+      `${roster} Or a saved roster's id or praetorium.gg link: a public or unlisted roster, or, signed in with read access, one of the player's own.`,
+    )
+
+export const rosterPatchSchema = z
+  .object({
+    remove: z
+      .array(z.int().min(1).max(100))
+      .max(100)
+      .optional()
+      .describe('Entries to take out, numbered from 1 as check_roster numbers them.'),
+    replace: z
+      .array(z.object({ entry: z.int().min(1).max(100), pick: rosterPickSchema }))
+      .max(100)
+      .optional()
+      .describe(
+        'Entries to swap for a new pick, numbered from 1; the pick replaces the entry whole, so repeat its attachedTo to keep it joined.',
+      ),
+    add: z.array(rosterPickSchema).max(100).optional().describe('Picks to add after the last entry.'),
+  })
+  .describe(
+    "Changes to try on the roster without saving them, applied in one step. Every pick's attachedTo and embarkedIn index the roster's picks followed by the added ones, before anything is removed; they are renumbered once removed entries close up, and a pick left joined to a removed entry is refused.",
+  )
+
+type Roster = z.output<typeof saveRosterSchema>
+type Patch = z.output<typeof rosterPatchSchema>
+
+// One answer for a roster that doesn't exist and one the caller may not read, so a private roster's existence never shows.
+const NOT_FOUND =
+  "No roster you can read has this id or link. Use a public or unlisted roster's id or link, or, signed in with read access, an id from list_my_rosters."
+
+const ROSTER_PATH = /^\/rosters\/([^/]+)(?:\/edit)?\/?$/
+
+/** The roster id a link or bare id names, or null for a link that names no roster. */
+function rosterIdOf(reference: string) {
+  if (!/^https?:\/\//i.test(reference)) return reference
+  const path = URL.parse(reference)?.pathname.match(ROSTER_PATH)?.[1]
+  if (!path) return null
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return null
+  }
+}
+
+/** A saved roster anyone with its id may read, or the reader's own; null for any other id, so both answer alike. */
+async function savedRoster(id: string, reader: PrivateRosterReader) {
+  if (!idSchema.safeParse(id).success) return null
+  const { rosterService, sealedEventService } = app().service
+  const shared = await rosterService.rosterAccess(id, null)
+  if (shared) return shared.roster
+  const readerId = await reader()
+  return readerId ? sealedEventService.ownRoster(readerId, id) : null
+}
+
+/** The roster a tool works on, the saved one read as if its JSON had been sent, with the patch applied; or the refusal. */
+export async function rosterFromSource(
+  source: string | Roster,
+  patch: Patch | undefined,
+  reader: PrivateRosterReader,
+): Promise<{ roster: Roster } | { refusal: ReturnType<typeof toolError> }> {
+  let roster = source
+  if (typeof roster === 'string') {
+    const id = rosterIdOf(roster)
+    if (id === null)
+      return { refusal: toolError('validation', 'This link is not a roster link; use one like https://praetorium.gg/rosters/<id>.') }
+    const saved = await savedRoster(id, reader)
+    if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
+    const read = saveRosterSchema.safeParse(saved)
+    if (!read.success)
+      return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
+    roster = read.data
+  }
+  if (!patch) return { roster }
+  const patched = patchedPicks(roster.picks, patch)
+  if ('refused' in patched) return { refusal: toolError('validation', patched.refused) }
+  const read = saveRosterSchema.safeParse({ ...roster, picks: patched.picks })
+  if (!read.success)
+    return { refusal: toolError('validation', 'The patched roster is not one save_roster takes, such as one with more than 100 picks.') }
+  return { roster: read.data }
+}

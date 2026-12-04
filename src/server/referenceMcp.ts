@@ -8,6 +8,7 @@ import { referenceRateLimit } from './referenceApi'
 import { PRAETORIUM_MCP_INSTRUCTIONS } from './referenceGuide'
 import { ACCOUNT_MCP_SCOPES } from './accountMcp'
 import { createAgentTools } from './createAgentTools'
+import type { PrivateRosterReader } from './rosterSources'
 import { boundedBody } from './boundedBody'
 import { agentInputMaxBytes, AGENT_INPUT_MAX_BYTES } from '../contracts/agentTools'
 import { publicOrigin } from './origins'
@@ -49,7 +50,10 @@ export async function handleReferenceMcp(request: Request) {
         if (scope && !scopes.includes(scope)) throw createInsufficientScopeError([scope])
         if (!(canImport && scope === 'mcp:manage') && !(await auth.hasMcpConsent(claims.sub, claims.client_id, scope)))
           return revokedMcpResponse(resource)
-        return serveMcp(verified, body.parsed, claims.sub)
+        // A public roster tool reads the caller's own private rosters only under a read grant the account still holds.
+        const reader = async () =>
+          scopes.includes('mcp:read') && (await auth.hasMcpConsent(claims.sub, claims.client_id, 'mcp:read')) ? claims.sub : null
+        return serveMcp(verified, body.parsed, claims.sub, reader)
       },
       {
         resource,
@@ -85,8 +89,8 @@ function revokedMcpResponse(resource: string) {
   })
 }
 
-async function serveMcp(request: Request, parsed: unknown, userId: string | null) {
-  const server = referenceMcpServer(userId, publicOrigin(request))
+async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader) {
+  const server = referenceMcpServer(userId, publicOrigin(request), reader)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   try {
     await server.connect(transport)
@@ -140,9 +144,9 @@ export function referenceMcpOptions() {
   })
 }
 
-function referenceMcpServer(userId: string | null, origin: string) {
+function referenceMcpServer(userId: string | null, origin: string, reader?: PrivateRosterReader) {
   const server = new McpServer({ name: 'praetorium-reference', version: '1.5.0' }, { instructions: PRAETORIUM_MCP_INSTRUCTIONS })
-  const tools = createAgentTools(userId)
+  const tools = createAgentTools(userId, reader)
   tools.registerMcp(server, origin, {
     scopes: ACCOUNT_MCP_SCOPES,
     challenge: `Bearer resource_metadata="${resourceMetadata(app().auth.mcpResource)}", error="insufficient_scope", error_description="Sign in to Praetorium to use this tool"`,
