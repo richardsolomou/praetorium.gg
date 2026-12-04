@@ -20,7 +20,7 @@ import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from './boughtEnhancements'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
-import { inBook } from './vsDataPoints'
+import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { vsShellIn, vsShellLoadout, vsShellSpreads } from './vsDataShell'
 import { keywordName } from '../core/text'
 
@@ -47,7 +47,8 @@ export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: strin
  * the rules it holds (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join.
  */
 export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: VsBuiltUnit): OwnSelections | undefined {
-  const definition = loaded.index.definitions.get(entryId)
+  // A unit only VS Data defines, held as `vs:<unit>`, has no catalogue datasheet; its own selections are its VS pick's alone.
+  const definition = loaded.index.definitions.get(entryId) ?? (isVsOnlyEntry(entryId) ? { id: entryId } : undefined)
   const version = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
   const definitions = vsDefinitionsOf(version)
   if (!definition || !definitions) return undefined

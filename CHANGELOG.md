@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.293.0 (2026-12-04)
+
+### Minor Changes
+
+- 6ce0cab: [rosters] Folders now sit as a row of chips above your rosters, so you can open one, see every roster with its folder named, or list the ones in no folder.
+
+### Patch Changes
+
+- 54b9637: [rosters] A roster library whose folders fail to load says so, with a way to try again, rather than showing every roster out of its folder.
+
 ## 0.292.0 (2026-12-04)
 
 ### Minor Changes

@@ -1,3 +1,4 @@
+import { CancelledError } from '@tanstack/react-query'
 import { accountRead, favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './accountReads'
 import { boundedProgress, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
 import { withEntry, withMember } from '../../core/collections'
@@ -63,7 +64,17 @@ export const abilityReminders = () => accountRead(abilityRemindersKey(), () => s
 /** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
-export const rosterFolders = () => accountRead(rosterFoldersKey(), () => server.rosterFolders())
+/** A failed read answers this account's saved folder copy when the device holds one, so the library keeps its folders. */
+export const rosterFolders = async () => {
+  try {
+    return await accountRead(rosterFoldersKey(), () => server.rosterFolders())
+  } catch (error) {
+    const saved = await localDocument<RosterFolders>(queryResource(rosterFoldersKey()))
+    // A changed account cancels the read rather than answering the new account's copy.
+    if (saved === undefined || error instanceof CancelledError) throw error
+    return saved
+  }
+}
 export const friendships = () => cachedRead(friendshipsKey(), () => server.friendships())
 export const opponents = () => cachedRead(opponentsKey(), () => server.opponents())
 export const listSealedEvents = async (): ReturnType<typeof server.listSealedEvents> => {
