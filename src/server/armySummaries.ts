@@ -44,12 +44,12 @@ export type ArmyPricing = { listing: ArmyListing; priceable: Priceable | null; w
 export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<ArmySummary[]> {
   if (!lists.length) return []
   const summaries: (ArmySummary | undefined)[] = lists.map(({ priceable }) => (priceable ? undefined : ABSENT))
-  const whole = lists.flatMap(({ priceable, whole }, index) => (priceable && whole ? [index] : []))
-  const held = await heldRosterAssessments(whole.map((index) => lists[index]!.priceable!))
-  for (const [at, index] of whole.entries()) if (held[at]) summaries[index] = summaryOf(held[at])
+  const settled = lists.flatMap(({ priceable, whole }, index) => (priceable && whole ? [index] : []))
+  const held = await heldRosterAssessments(settled.map((index) => lists[index]!.priceable!))
+  for (const [at, index] of settled.entries()) if (held[at]) summaries[index] = summaryOf(held[at])
   const fingerprints = lists.map(({ priceable }) => priceable && pricingFingerprint(priceable))
   const earlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
-  const unread = whole.filter((index) => !summaries[index] && earlier(lists[index]!.listing.catalogueId))
+  const unread = settled.filter((index) => !summaries[index] && earlier(lists[index]!.listing.catalogueId))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
     const lookups = batch.map((index) => ({ key: lists[index]!.listing.id, userId: lists[index]!.listing.userId }))
     const stored = new Map((await app().repository.armySummaries(lookups)).map((row) => [row.key, row]))

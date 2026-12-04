@@ -157,7 +157,7 @@ for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.loca
       .join(', ')}`,
   )
 // Rows for no list read here: lists made private or edited since, or, after `--all` on a copy, anything the copy's server wrote.
-const extra = values.check ? Number(await repository.armySummaryCount()) - matched : 0
+const extra = values.check ? (await repository.armySummaryCount()) - matched : 0
 if (values.check) console.log(`${extra} extra`)
 const failed = (byLabel: Record<string, number>) =>
   byLabel.missing || byLabel['other input'] || byLabel.differs || (values.all && byLabel['not storable'])
