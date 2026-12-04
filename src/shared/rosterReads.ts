@@ -55,7 +55,8 @@ export function rosterDatasheet(
 
 /**
  * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
- * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it; a VS pick's sheets as they are.
+ * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it; a VS pick's sheets, and an allied pick's,
+ * as they are.
  */
 function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
   loaded: LoadedCatalogue,
@@ -63,7 +64,9 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
   views: Views,
 ): Views {
-  if (context.vsUnits[data.pickIndex]) return views
+  // A pick another army's book allies in is read with its own book (`pick.catalogueId`), as the builder and the print pack
+  // ask, not its list's, so its list's Detachments can't be judged here: its sheet stays as the catalogue reads it.
+  if (context.vsUnits[data.pickIndex] || data.picks[data.pickIndex]?.catalogueId !== undefined) return views
   const unmet = unmetKeywordsAt(loaded, data, context, data.pickIndex)
   if (!unmet.size) return views
   return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views

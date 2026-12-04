@@ -168,17 +168,19 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
 
 describe('a catalogue pick holding a keyword its VS Data unit grants only conditionally, on its sheet and in the picker', () => {
   it("shows the keyword on the builder's sheet and the print pack's only where the list meets the condition", () => {
-    const sheetShows = (catalogueId: string, picks: RosterPick[], detachmentIds: string[]) =>
+    // The builder and the print pack read a pick's sheet with the pick's own book, as they ask (`loadoutDatasheetsQuery`).
+    const sheetShows = (picks: RosterPick[], detachmentIds: string[]) =>
       rosterLoadoutDatasheets(
         loaded,
-        { catalogueId, entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 },
+        { catalogueId: 'cat', entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 },
         null,
       ).selected?.keywords.includes('Shadow Legion')
-    const bloodletters = { entryId: 'bloodletters', catalogueId: 'cat' }
     expect([
-      sheetShows('cat-1', [bloodletters, { entryId: 'legionaries' }], ['shadow-legion']),
-      sheetShows('cat', [bloodletters], ['shadow-legion']),
-      sheetShows('cat', [bloodletters], []),
+      // Allied into Book 1's list in its Shadow Legion: read with their own book, which can't judge the list's Detachments.
+      sheetShows([{ entryId: 'bloodletters', catalogueId: 'cat' }, { entryId: 'legionaries' }], ['shadow-legion']),
+      // A stale list of their own book storing Book 1's Shadow Legion, which their book doesn't buy.
+      sheetShows([{ entryId: 'bloodletters' }], ['shadow-legion']),
+      sheetShows([{ entryId: 'bloodletters' }], []),
     ]).toEqual([true, false, false])
   })
 
