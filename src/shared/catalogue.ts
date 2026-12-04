@@ -1216,7 +1216,8 @@ const weaponEntriesOf = (loaded: LoadedCatalogue, entryId: string) =>
     eachDefinition([entryId], loaded.index, (definition, target) => {
       for (const profile of weaponProfiles(definition, loaded.index)) {
         holders.set(profile.id, (holders.get(profile.id) ?? new Set()).add(target.id))
-        const values = (profile.characteristics ?? []).map((value) => [value.name, comparableText(value.$text ?? '')])
+        // The sheet drops an empty characteristic, so two profiles differing only by one print alike.
+        const values = (profile.characteristics ?? []).flatMap((value) => (value.$text ? [[value.name, comparableText(value.$text)]] : []))
         printings.set(profile.id, JSON.stringify([(profile.name ?? '').toLowerCase(), profile.typeName, values]))
       }
     })
