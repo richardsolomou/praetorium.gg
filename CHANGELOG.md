@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.296.1 (2026-12-04)
+
+### Patch Changes
+
+- 1fa6dd4: [rosters] Your rosters, your profile and Discover show each list's points and legality faster, and a list whose points an update brings back within its battle size shows on Discover straight away.
+
 ## 0.296.0 (2026-12-04)
 
 ### Minor Changes
