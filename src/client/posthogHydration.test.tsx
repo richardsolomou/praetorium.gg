@@ -5,6 +5,10 @@ import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { hydrate } from './posthog'
 
+// The build resolves both SDKs to their slim entries (vite.config.ts), which the app's extension classes are made for.
+vi.mock('posthog-js', () => import('posthog-js/dist/module.slim.js'))
+vi.mock('@posthog/react', () => import('@posthog/react/slim'))
+
 // A production build carries a project token, which sets PostHog up as the page loads. Its requests go to `/t` on the
 // test page's own origin, where nothing answers, and the test reads events as PostHog captures them instead.
 vi.mock('../contracts/posthog', async (importOriginal) => {
