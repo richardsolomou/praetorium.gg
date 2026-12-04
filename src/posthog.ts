@@ -134,12 +134,6 @@ const SAMPLE = 'sample'
   .map((letter) => `(?:${letter}|%(?:25){0,2}${letter.charCodeAt(0).toString(16)})`)
   .join('')
 
-/**
- * An address on another site, such as an outbound link to another tournament site's page, whose path names none of
- * Praetorium's invites. Any address without a host, or on praetorium.gg, a preview of it, or a local server, may.
- */
-const FOREIGN_HOST_BEFORE = `(?<!//(?!(?:[\\w-]+\\.)*praetorium\\.gg(?![\\w.-])|localhost(?![\\w.-])|127\\.0\\.0\\.1(?![\\w.-]))[^/\\s"'\\\\?#]+)`
-
 /** A route pattern's parameter, such as `/groups/:id` or `/groups/$token`, which names no invite: tokens are base64url. */
 const ROUTE_PATTERN = '(?![:$]|%(?:25){0,2}24)'
 
@@ -151,7 +145,7 @@ const PRIVATE_URL_PART = new RegExp(
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
         // The public sample tournament's address names no invite.
-        `${FOREIGN_HOST_BEFORE}(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
+        `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
     .join('|'),
@@ -200,9 +194,16 @@ function maskHeatmapAddresses(data: unknown) {
 export const maskPrivateUrls: BeforeSendFn = (event) => {
   if (event.event !== '$snapshot') {
     const { $set, $set_once } = event
-    const heatmap: unknown = event.properties.$heatmap_data
-    const properties = heatmap === undefined ? event.properties : { ...event.properties, $heatmap_data: maskHeatmapAddresses(heatmap) }
-    return { ...event, ...maskJson({ properties, $set, $set_once }) }
+    // The SDK sets the outbound address only for a link to another site, whose path names none of Praetorium's invites.
+    const { $external_click_url, ...rest } = event.properties
+    const heatmap: unknown = rest.$heatmap_data
+    const masked = maskJson({
+      properties: heatmap === undefined ? rest : { ...rest, $heatmap_data: maskHeatmapAddresses(heatmap) },
+      $set,
+      $set_once,
+    })
+    const properties = $external_click_url === undefined ? masked.properties : { ...masked.properties, $external_click_url }
+    return { ...event, ...masked, properties }
   }
   const data: unknown = event.properties.$snapshot_data
   if (!Array.isArray(data)) return event
