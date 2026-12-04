@@ -92,24 +92,28 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
   const instance = app()
   const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
   if (!armies) return null
-  const summaries = await playedSummariesFor(armies)
-  return armies.map((army, index): DiscoverRow => {
-    const { points, problem, fielded: built } = summaries[index]!
+  const summaries = await playedSummariesFor(armies, viewerId)
+  return armies.flatMap((army, index): DiscoverRow[] => {
+    const summary = summaries[index]
+    if (!summary) return []
+    const { points, problem, fielded: built } = summary
     const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
-    return {
-      source: 'played',
-      catalogueId: army.copied.catalogueId,
-      detachmentIds: army.copied.detachmentIds,
-      units: readLoadout(built, army.copied.catalogueId),
-      limit: army.limit,
-      disposition: army.disposition,
-      points,
-      problem,
-      result: army.outcome.result,
-      against: army.against,
-      playedAt: army.playedAt,
-      matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
-    }
+    return [
+      {
+        source: 'played',
+        catalogueId: army.copied.catalogueId,
+        detachmentIds: army.copied.detachmentIds,
+        units: readLoadout(built, army.copied.catalogueId),
+        limit: army.limit,
+        disposition: army.disposition,
+        points,
+        problem,
+        result: army.outcome.result,
+        against: army.against,
+        playedAt: army.playedAt,
+        matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
+      },
+    ]
   })
 }
 

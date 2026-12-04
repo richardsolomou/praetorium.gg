@@ -17,7 +17,6 @@ import {
   activeLoan,
   addToCollectionIn,
   adoptRosterReminders,
-  battleSummary,
   decodePayload,
   endLoan,
   endLoans,
@@ -26,6 +25,7 @@ import {
   keepVariantsFiled,
   moveHeartsToFavourites,
   pageCursorInput,
+  playedInPublic,
   parseRoster,
   recheckAchievements,
   removeFromCollectionIn,
@@ -910,13 +910,8 @@ async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
   }
   const battle = await tx.db.battles.id.find(row.battleId)
   if (row.key !== `${battle?.token}:${row.userId}`) return false
-  const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
-  if (!seats.some((seat) => seat.userId === row.userId)) return false
-  // Public as the feed reads it, and played: finished, not a draft, and no practice opponent seated.
-  if ((await battleSummary(tx, row.battleId)).digest.status !== 'finished') return false
-  if (await tx.db.battleDrafts.battleId.find(row.battleId)) return false
-  for (const seat of seats) if (await tx.db.practiceOpponents.userId.find(seat.userId)) return false
-  return true
+  if (!(await tx.db.battleUsers.battleId.filter(row.battleId)).some((seat) => seat.userId === row.userId)) return false
+  return playedInPublic(tx, row.battleId)
 }
 
 /** Stores each summary whose list is still there and public; one deleted or hidden since is left out. */

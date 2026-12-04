@@ -155,7 +155,8 @@ describe('copiedArmy', () => {
 describe('playedPriceable', () => {
   it('prices an army on the catalogue, detachments and revision of the log its picks were read from', () => {
     const [army] = battle('finished')
-    expect(playedPriceable(army!, { catalogueId: 'aeldari', detachmentIds: ['later'], picks, revision: 9 })).toMatchObject({
+    const fielded = { ...built, catalogueId: 'aeldari', detachmentIds: ['later'], pointsBudget: null, picks, playedAt: 5, revision: 9 }
+    expect(playedPriceable(army!, fielded)).toMatchObject({
       catalogueId: 'aeldari',
       detachmentIds: ['later'],
       updatedAt: 9,

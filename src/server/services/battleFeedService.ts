@@ -3,6 +3,7 @@ import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder 
 import { periodBounds } from '../../core/listFilter'
 import { playedArmies, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
+import { sideDisposition } from '../../core/battleSides'
 import { isPracticeSeat } from '../../core/newBattle'
 import type { RosterPick } from '../../core/roster'
 import type { BattlesCursor } from '../../contracts/battles'
@@ -27,8 +28,18 @@ const PLAYED_COUNT_BATTLES = 500
 const PLAYED_COUNT_PAGES = 20
 /** `revision` is the last command sequence of the log the army was read from. */
 type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
-/** A seat's army as one fold of its battle's log built it, with the revision of that log. */
-type FieldedPicks = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[]; fieldedAt?: number; revision: number }
+/** Everything pricing reads of a seat's army, from one fold of its battle's log, with the revision of that log. */
+export type FieldedPicks = {
+  catalogueId: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+  pointsBudget: number | null
+  waivedRules: NonNullable<PlayedArmy['waivedRules']>
+  picks: RosterPick[]
+  playedAt: number
+  revision: number
+}
 type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
@@ -221,24 +232,32 @@ export class BattleFeedService {
   }
 
   /**
-   * Each army as its battle's log builds it now, or null when that log no longer seats its player. The revision differs
-   * from the army's own when the battle changed since its digest was read; only the armies a page prices need them.
+   * Each army as its battle's log builds it now, or null when the public feed no longer shows `viewerId` that battle as
+   * played or its log no longer seats the player; a caller drops those armies. The revision differs from the army's own
+   * when the battle changed since its digest was read.
    */
-  async playedArmyPicks(armies: readonly FieldedArmy[]) {
+  async playedArmyPicks(armies: readonly FieldedArmy[], viewerId: string | null) {
     if (!armies.length) return []
     const ids = [...new Set(armies.map((army) => army.battleId))]
-    const histories = await this.repository.battlesByIds(ids)
+    const histories = await this.repository.playedBattlesByIds(ids, viewerId)
     const fielded = new Map<string, FieldedPicks>()
     for (const history of histories) {
+      const state = foldHistory(history)
       const revision = history.log.at(-1)?.seq ?? 0
-      for (const player of foldHistory(history).players) {
+      const lastAt = history.log.at(-1)?.at
+      for (const player of state.players) {
         const built = player.roster?.built
         if (built?.picks)
           fielded.set(`${history.battle.token}:${player.id}`, {
             catalogueId: built.catalogueId,
             detachmentIds: built.detachmentIds ?? [],
+            // The card the side played, as the digest lists it.
+            disposition: sideDisposition(state, player.side) ?? built.disposition,
+            limit: built.limit,
+            pointsBudget: built.pointsBudget ?? null,
+            waivedRules: built.waivedRules ?? [],
             picks: built.picks,
-            fieldedAt: player.roster?.fieldedAt,
+            playedAt: player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt,
             revision,
           })
       }

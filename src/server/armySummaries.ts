@@ -20,9 +20,6 @@ type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedServ
 /** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
 const PICKS_BATCH = 100
 
-/** An army whose seat its battle's log no longer holds: there is nothing to price, so nothing is cached or stored. */
-const ABSENT: ArmySummary = { points: null, problem: null, fielded: [] }
-
 const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]): ArmySummary => ({
   points,
   problem: verdict.problem,
@@ -30,11 +27,10 @@ const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cache
 })
 
 /**
- * A list to summarise: where its summary is kept, what pricing reads of it now, or null when it is no longer there to
- * price, and whether that input is whole; a played army whose log moved past the digest it was listed from is not, so
- * it is priced without the cache and never stored.
+ * A list to summarise: where its summary is kept, what pricing reads of it now, and whether that input is whole; a played
+ * army whose log moved past the digest it was listed from is not, so it is priced without the cache and never stored.
  */
-export type ArmyPricing = { listing: ArmyListing; priceable: Priceable | null; whole: boolean }
+export type ArmyPricing = { listing: ArmyListing; priceable: Priceable; whole: boolean }
 
 /**
  * Each list's summary, by position. A list on the current rules version or a preview is priced, since a points update or
@@ -43,11 +39,11 @@ export type ArmyPricing = { listing: ArmyListing; priceable: Priceable | null; w
  */
 export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<ArmySummary[]> {
   if (!lists.length) return []
-  const summaries: (ArmySummary | undefined)[] = lists.map(({ priceable }) => (priceable ? undefined : ABSENT))
-  const settled = lists.flatMap(({ priceable, whole }, index) => (priceable && whole ? [index] : []))
-  const held = await heldRosterAssessments(settled.map((index) => lists[index]!.priceable!))
+  const summaries: (ArmySummary | undefined)[] = Array(lists.length)
+  const settled = lists.flatMap(({ whole }, index) => (whole ? [index] : []))
+  const held = await heldRosterAssessments(settled.map((index) => lists[index]!.priceable))
   for (const [at, index] of settled.entries()) if (held[at]) summaries[index] = summaryOf(held[at])
-  const fingerprints = lists.map(({ priceable }) => priceable && pricingFingerprint(priceable))
+  const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable))
   const earlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
   const unread = settled.filter((index) => !summaries[index] && earlier(lists[index]!.listing.catalogueId))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
@@ -62,16 +58,16 @@ export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<A
   const unpriced = (wanted: boolean) => lists.flatMap(({ whole }, index) => (!summaries[index] && whole === wanted ? [index] : []))
   const priced = unpriced(true)
   const partial = unpriced(false)
-  const assessed = await cachedRosterAssessmentsFor(priced.map((index) => lists[index]!.priceable!))
+  const assessed = await cachedRosterAssessmentsFor(priced.map((index) => lists[index]!.priceable))
   const uncached = await cachedRosterAssessmentsFor(
-    partial.map((index) => lists[index]!.priceable!),
+    partial.map((index) => lists[index]!.priceable),
     { cache: false },
   )
   for (const [at, index] of partial.entries()) summaries[index] = summaryOf(uncached[at]!)
   for (const [at, index] of priced.entries()) summaries[index] = summaryOf(assessed[at]!)
   const rows = priced.flatMap((index) => {
     const { listing, priceable } = lists[index]!
-    const row = summaryRow(listing, { catalogueId: priceable!.catalogueId, fingerprint: fingerprints[index]! }, summaries[index]!, earlier)
+    const row = summaryRow(listing, { catalogueId: priceable.catalogueId, fingerprint: fingerprints[index]! }, summaries[index]!, earlier)
     return row ? [row] : []
   })
   // A read writing is a deliberate exception: the rows are derived on the server from stored lists, with nothing taken from
@@ -83,27 +79,29 @@ export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<A
   return summaries as ArmySummary[]
 }
 
-/** The picks each army fielded, read from its battle's log. */
-export async function playedPicks(armies: PlayedArmies) {
+/**
+ * Each army as its battle's log builds it now, by position, or null for one whose battle the public feed no longer shows
+ * `viewerId` as played, which a caller drops.
+ */
+export async function playedPicks(armies: PlayedArmies, viewerId: string | null) {
   const picks = []
-  for (const batch of chunks(armies, PICKS_BATCH)) picks.push(...(await app().service.battleFeedService.playedArmyPicks(batch)))
+  for (const batch of chunks(armies, PICKS_BATCH)) picks.push(...(await app().service.battleFeedService.playedArmyPicks(batch, viewerId)))
   return picks
 }
 
 /**
- * Each finished battle's army's summary, by position, priced from one read of its battle's log: its fingerprint needs its
- * picks, which only the log holds.
+ * Each finished battle's army's summary, by position, priced from one read of its battle's log, since its fingerprint
+ * needs its picks, which only the log holds; null for an army `playedPicks` drops.
  */
-export async function playedSummariesFor(armies: PlayedArmies) {
-  const picked = await playedPicks(armies)
-  return armySummariesFor(
-    armies.map((army, index) => {
-      const fielded = picked[index]
-      return {
-        listing: playedListing(army),
-        priceable: fielded ? playedPriceable(army, fielded) : null,
-        whole: fielded?.revision === army.revision,
-      }
-    }),
-  )
+export async function playedSummariesFor(armies: PlayedArmies, viewerId: string | null) {
+  const picked = await playedPicks(armies, viewerId)
+  const kept = armies.flatMap((army, index) => {
+    const fielded = picked[index]
+    return fielded
+      ? [{ index, listing: playedListing(army), priceable: playedPriceable(army, fielded), whole: fielded.revision === army.revision }]
+      : []
+  })
+  const summaries = await armySummariesFor(kept)
+  const byIndex = new Map(kept.map(({ index }, at) => [index, summaries[at]!]))
+  return armies.map((_, index) => byIndex.get(index) ?? null)
 }

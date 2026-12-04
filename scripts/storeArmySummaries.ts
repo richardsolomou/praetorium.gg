@@ -95,7 +95,7 @@ const add = (listing: ArmyListing, priceable: Priceable) => {
   const priced = { catalogueId: priceable.catalogueId, fingerprint: pricingFingerprint(priceable) }
   const row = summaryRow(listing, priced, summaryOf(priceable), earlier)
   if (row) listed.push({ version: versionOf(row.catalogueId), row })
-  // A list folded onto a version priced live.
+  // A list folded onto a version priced live, or one its version could not price.
   else count(versionOf(priced.catalogueId), 'not storable')
 }
 
@@ -121,11 +121,11 @@ for (const batch of chunks(
   armies.filter((army) => earlier(army.copied.catalogueId)),
   100,
 )) {
-  const picked = await battles.playedArmyPicks(batch)
+  const picked = await battles.playedArmyPicks(batch, null)
   for (const [index, army] of batch.entries()) {
     const fielded = picked[index]
     if (fielded?.revision === army.revision) add(playedListing(army), playedPriceable(army, fielded))
-    // A battle changed, or a seat was removed, between its digest and its log being read.
+    // A battle changed, stopped being public, or lost the seat between its digest and its log being read.
     else count(versionOf(army.copied.catalogueId), 'not storable')
   }
 }

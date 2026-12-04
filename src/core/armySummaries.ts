@@ -44,19 +44,21 @@ export type StoredArmySummary = z.infer<typeof storedArmySummarySchema>
 export const pricingCatalogueId = (catalogueId: string) => currentRosterIds({ catalogueId, detachmentIds: [] }).catalogueId
 
 /**
- * Whether a list priced on this catalogue is on a rules version before the current one and not a preview, read after any
- * fold, as pricing reads it. Only those lists' summaries are stored: a points update reprices the current version in
- * place, and a preview changes until it is released.
+ * Whether a list priced on this catalogue is on a rules version this faction index names as before the current one and
+ * not a preview, read after any fold, as pricing reads it. Only those lists' summaries are stored: a points update
+ * reprices the current version in place, a preview changes until it is released, and a version this index does not name,
+ * such as one a newer release added during a rolling deploy, is not known to be either.
  */
 export function onEarlierRulesVersion(
   factions: readonly { isDefault: boolean; edition?: { id: string; status: 'preview' | 'released' | 'retired' } | null }[],
 ) {
+  const known = new Set(factions.flatMap(({ edition }) => (edition ? [edition.id] : [])))
   const live = new Set(
     factions.flatMap(({ isDefault, edition }) => (edition && (isDefault || edition.status === 'preview') ? [edition.id] : [])),
   )
   return (catalogueId: string) => {
     const version = catalogueEditionId(pricingCatalogueId(catalogueId))
-    return version !== null && !live.has(version)
+    return version !== null && known.has(version) && !live.has(version)
   }
 }
 
@@ -80,14 +82,17 @@ export const playedListing = (army: {
 export const servesListing = (row: StoredArmySummary, fingerprint: string, earlier: (catalogueId: string) => boolean) =>
   row.fingerprint === fingerprint && earlier(row.catalogueId)
 
-/** The row to store for a listing priced as `priced`, or null when it was listed or priced on a version priced live. */
+/**
+ * The row to store for a listing priced as `priced`, or null when it was listed or priced on a version priced live, or
+ * could not be priced at all.
+ */
 export function summaryRow(
   listing: ArmyListing,
   priced: { catalogueId: string; fingerprint: string },
   summary: ArmySummary,
   earlier: (catalogueId: string) => boolean,
 ): StoredArmySummary | null {
-  if (!earlier(listing.catalogueId) || !earlier(priced.catalogueId)) return null
+  if (summary.points === null || !earlier(listing.catalogueId) || !earlier(priced.catalogueId)) return null
   const { id: key, userId, battleId } = listing
   return { key, userId, battleId, fingerprint: priced.fingerprint, catalogueId: pricingCatalogueId(priced.catalogueId), ...summary }
 }

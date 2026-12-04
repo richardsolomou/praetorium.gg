@@ -37,7 +37,7 @@ export async function playedArmiesPage(
               matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
           )
           // Picks are only in each battle's log, so they are read for the armies everything else kept.
-          const fielded = facetActive(filter.unit) ? await playedPicks(scoped) : []
+          const fielded = facetActive(filter.unit) ? await playedPicks(scoped, viewerId) : []
           const fit = facetActive(filter.unit)
             ? scoped.filter((army, index) =>
                 fieldsUnits(
@@ -48,20 +48,24 @@ export async function playedArmiesPage(
               )
             : scoped
           if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
-          const summaries = await playedSummariesFor(fit)
+          const summaries = await playedSummariesFor(fit, viewerId)
           return fit.filter((army, index) => {
-            const { points, problem, fielded: built } = summaries[index]!
-            return matchesRosterAssessment(filter, { points, problem }) && fieldsLoadout(filter, army.copied.catalogueId, built)
+            const summary = summaries[index]
+            return (
+              summary !== null &&
+              summary !== undefined &&
+              matchesRosterAssessment(filter, summary) &&
+              fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
+            )
           })
         }
       : undefined,
   )
-  const summaries = await playedSummariesFor(page.armies)
-  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => ({
-    ...army,
-    points: summaries[index]!.points,
-    problem: summaries[index]!.problem,
-  }))
+  const summaries = await playedSummariesFor(page.armies, viewerId)
+  const armies = page.armies.flatMap(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => {
+    const summary = summaries[index]
+    return summary ? [{ ...army, points: summary.points, problem: summary.problem }] : []
+  })
   return {
     armies: await withRosterEngagement(
       armies,

@@ -136,29 +136,30 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
 }
 
 /**
- * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, built entirely from
- * the log its picks were read from: its catalogue, detachments and revision too, so a log that moved past the army's
- * digest never prices one's catalogue with the other's picks.
+ * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, with every input
+ * pricing reads taken from the one fold of its battle's log its picks were read from, so a log that moved past the army's
+ * digest never mixes the two.
  */
-export const playedPriceable = <
-  T extends {
+export const playedPriceable = (
+  army: { battle: string; player: { id: string } },
+  fielded: {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    disposition: string | null
+    limit: number
+    pointsBudget: number | null
+    waivedRules: PlayedArmy['waivedRules']
+    picks: readonly RosterPick[]
     playedAt: number
-    battle: string
-    player: { id: string }
+    revision: number
   },
->(
-  army: T,
-  fielded: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; fieldedAt?: number; revision: number },
-) => ({
-  ...copiedArmy({
-    ...army,
-    catalogueId: fielded.catalogueId,
-    detachmentIds: fielded.detachmentIds,
-    picks: fielded.picks,
-    playedAt: fielded.fieldedAt ?? army.playedAt,
-  }),
-  id: `${army.battle}:${army.player.id}`,
-  updatedAt: fielded.revision,
-  optionalRules: [],
-  borrowedDetachmentId: null,
-})
+) => {
+  const { revision, ...input } = fielded
+  return {
+    ...copiedArmy(input),
+    id: `${army.battle}:${army.player.id}`,
+    updatedAt: revision,
+    optionalRules: [],
+    borrowedDetachmentId: null,
+  }
+}

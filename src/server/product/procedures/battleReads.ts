@@ -567,6 +567,39 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
   return held
 })
 
+/**
+ * Whether a battle is one the public feed shows as played: still held, finished, not a draft, and with no practice
+ * opponent seated.
+ */
+export async function playedInPublic(ctx: Context, battleId: string) {
+  if (!(await ctx.db.battles.id.find(battleId))) return false
+  if ((await battleSummary(ctx, battleId)).digest.status !== 'finished') return false
+  if (await ctx.db.battleDrafts.battleId.find(battleId)) return false
+  for (const seat of await ctx.db.battleUsers.battleId.filter(battleId))
+    if (await ctx.db.practiceOpponents.userId.find(seat.userId)) return false
+  return true
+}
+
+/**
+ * Those of these battles the public feed still shows `viewerId` as played, read with the same check as their logs, at
+ * most 500: a feed page or digest read earlier may since have been reopened, hidden or joined by a practice opponent.
+ * An empty `viewerId` reads for nobody in particular.
+ */
+export const playedBattlesForOperator = readProcedure(
+  { battleIds: t.array(t.string()), viewerId: t.string() },
+  async (tx, { battleIds, viewerId }) => {
+    if (battleIds.length > 500) throw new SenderError('Too many battles')
+    const held = []
+    for (const battleId of battleIds) {
+      if (!(await playedInPublic(tx, battleId))) continue
+      // The public feed leaves out the battles its reader sat in, so their armies are never theirs to discover.
+      if (viewerId && (await tx.db.battleUsers.battleId.filter(battleId)).some((seat) => seat.userId === viewerId)) continue
+      held.push(await battleData(tx, battleId))
+    }
+    return held
+  },
+)
+
 /** Refolds up to `limit` battles whose summary is missing or from another digest version, and says how many. */
 export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, { limit }) => {
   const stale = await tx.sql
