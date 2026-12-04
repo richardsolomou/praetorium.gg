@@ -48,3 +48,14 @@ it('reads the current catalogue for a list that no longer matches the one the ba
     ['Plasma - focused', 'Plasma - spread'],
   ])
 })
+
+it('answers from what the battle froze for an army on a frozen book, whose datasheet the request reads as current', async () => {
+  // The Space Marines book of the early MFM 1.5 snapshot, which no fold covers, and one of its datasheet IDs, which
+  // retired-ids.json replaces: the request and the frozen list both read it through the history reader.
+  const frozenBook = { catalogueId: 'legacy-profiles~e0af-67df-9d63-8fb8', fielded: true }
+  const picks = [{ entryId: 'profile-unit-e0af-67df-9d63-8fb8-7648-0a7c-895d-1d9a' }, roster.picks[1]!, roster.picks[2]!]
+  fielded({ picks })
+  const battle = { token: 'token', playerId: 'bob', rosterSeq: 3 }
+  const read = rosterCombatantsSchema.parse({ ...roster, ...frozenBook, picks, pickIndices: [2], battle })
+  expect(weapons(await battleCombatants('alice', read))).toEqual([['Staff']])
+})
