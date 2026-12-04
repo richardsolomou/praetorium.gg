@@ -20,7 +20,7 @@ async function searchBurst(length: number, { runMs = Infinity, exitMs = 0 } = {}
   vi.useFakeTimers({ now: 0 })
   try {
     const slots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: 20_000, shortestMs: 5_000 })
-    const search = async () => {
+    const search = async (): Promise<{ refusedAt: number } | { ms: number; endedAt: number }> => {
       const ms = await slots.acquire(25_000)
       if (ms === null) return { refusedAt: Date.now() }
       // The search's own abort timeout, which refuses a delay that is not whole milliseconds.
