@@ -781,7 +781,8 @@ const ANSWER_MS = 25_000
  * Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. A burst waits
  * its turn rather than being refused, and a search that could no longer run 5 seconds before its caller's deadline is.
  */
-export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: 5_000 })
+const SHORTEST_SEARCH_MS = 5_000
+export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: SHORTEST_SEARCH_MS })
 
 /** Workers one search scores on at once, started as it needs them; two searches at most run together. */
 const SCORING_WORKERS = 3
@@ -886,12 +887,17 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
       phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
     })),
   }
+  const busy = () => toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
   const granted = await optimizationSlots.acquire(answerBy)
-  if (granted === null)
-    return toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
+  if (granted === null) return busy()
   const started = performance.now()
-  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline.
-  const searchMs = Math.max(0, Math.min(granted, Math.floor(answerBy - performance.now())))
+  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline, and one left
+  // with less than the shortest search answers busy as the queue would have.
+  const searchMs = Math.min(granted, Math.floor(answerBy - started))
+  if (searchMs < SHORTEST_SEARCH_MS) {
+    optimizationSlots.release()
+    return busy()
+  }
   const signal = AbortSignal.timeout(searchMs)
   const score = loadoutScorer(signal)
   let current: OptimizedLoadout | undefined

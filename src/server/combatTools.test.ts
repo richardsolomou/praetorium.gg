@@ -743,4 +743,22 @@ describe('the best loadout', () => {
       vi.useRealTimers()
     }
   })
+
+  it('answers busy when a slot frees just before the cutoff but the search resumes after it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    await optimizationSlots.acquire(performance.now() + 60_000)
+    try {
+      const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })
+      for (let second = 0; second < 19; second++) await vi.advanceTimersByTimeAsync(1_000)
+      await vi.advanceTimersByTimeAsync(998)
+      // The slot goes to the waiter with 5,002 ms left, and the releasing call holds the event loop 10 ms longer.
+      optimizationSlots.release()
+      vi.advanceTimersByTime(10)
+      expect((await queued).content).toEqual([{ type: 'text', text: expect.stringContaining('Loadout searches are busy') }])
+    } finally {
+      optimizationSlots.release()
+      vi.useRealTimers()
+    }
+  })
 })

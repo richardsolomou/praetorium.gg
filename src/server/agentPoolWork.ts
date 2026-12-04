@@ -56,7 +56,8 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
           resolve(ms)
         },
       }
-      const expiry = setTimeout(() => waiter.start(null), deadline - shortestMs - performance.now())
+      // Rounded up, as Node truncates a timer's delay and would turn the waiter away a moment early.
+      const expiry = setTimeout(() => waiter.start(null), Math.ceil(deadline - shortestMs - performance.now()))
       waiting.add(waiter)
     })
   }
