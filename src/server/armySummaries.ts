@@ -187,7 +187,7 @@ export function earlierArmySummariesJob() {
       if (!factionIndex?.revision) return
       const earlier = onEarlierRulesVersion(factionIndex.factions)
       const versions = factionIndex.factions.filter(({ id }) => earlier(id))
-      const prices = [...new Set(versions.map(({ id }) => app().pricesRevision(id)))].sort()
+      const prices = [...new Set(versions.map(({ id }) => app().pricesRevision(id) ?? ''))].toSorted()
       const on = JSON.stringify([factionIndex.revision, prices])
       if (on === finishedOn) return
       if (versions.length) await storeEarlierSummaries(earlier)
