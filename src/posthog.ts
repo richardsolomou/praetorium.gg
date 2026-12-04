@@ -134,6 +134,12 @@ const SAMPLE = 'sample'
   .map((letter) => `(?:${letter}|%(?:25){0,2}${letter.charCodeAt(0).toString(16)})`)
   .join('')
 
+/**
+ * An address on another site, such as an outbound link to another tournament site's page, whose path names none of
+ * Praetorium's invites. Any address without a host, or on praetorium.gg, a preview of it, or a local server, may.
+ */
+const FOREIGN_HOST_BEFORE = `(?<!//(?!(?:[\\w-]+\\.)*praetorium\\.gg(?![\\w.-])|localhost(?![\\w.-])|127\\.0\\.0\\.1(?![\\w.-]))[^/\\s"'\\\\?#]+)`
+
 const PRIVATE_URL_PART = new RegExp(
   [0, 1, 2]
     .flatMap((depth) => {
@@ -142,7 +148,7 @@ const PRIVATE_URL_PART = new RegExp(
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
         // The public sample tournament's address names no invite.
-        `(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
+        `${FOREIGN_HOST_BEFORE}(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
     .join('|'),

@@ -253,6 +253,8 @@ it.each([
     'https://praetorium.gg/sign-in?next=/battles/join/<MASKED>%3Fside%3D1',
   ],
   ['https://praetorium.gg/invite/sample', 'https://praetorium.gg/invite/<MASKED>'],
+  ['https://pr-12.praetorium.gg/groups/synthetic-group', 'https://pr-12.praetorium.gg/groups/<MASKED>'],
+  ['http://127.0.0.1:3000/invite/synthetic-invite', 'http://127.0.0.1:3000/invite/<MASKED>'],
   [
     'https://praetorium.gg/rosters/list?sealedEvent=synthetic-group&event=synthetic-event',
     'https://praetorium.gg/rosters/list?sealedEvent=<MASKED>&event=<MASKED>',
@@ -263,6 +265,11 @@ it.each([
   ],
 ])('masks the invite in %s', (address, masked) => {
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
+})
+
+it('keeps the path of an outbound link to another site', () => {
+  const outbound = 'https://tournaments.example/tournaments/individual/'
+  expect(maskPrivateUrls(event({ $external_click_url: outbound }))?.properties.$external_click_url).toBe(outbound)
 })
 
 it.each([
