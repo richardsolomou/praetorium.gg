@@ -34,7 +34,7 @@ vi.mock('../../server/functions', () => ({
   rosterAccess: mocks.access,
 }))
 vi.mock('./actionFunctions', () => ({ playerDefaults: mocks.defaults }))
-vi.mock('./construction', () => ({ localConstruction: () => null }))
+vi.mock('./construction', () => ({ localConstruction: () => null, builtConstruction: () => undefined }))
 vi.mock('./localRuntime', () => ({
   localOwner: () => ({ id: mocks.owner }),
   localEngine: () => mocks.engines.get(mocks.owner),
