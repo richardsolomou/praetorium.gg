@@ -865,7 +865,7 @@ describe('a datasheet', () => {
             id: 'reavers',
             selections: [
               { id: 'champion', count: 1, selections: [{ id: 'champion-rifle', count: 1 }] },
-              { id: 'reaver', count: 2, selections: [{ id: 'reaver-rifle', count: 2 }] },
+              { id: 'reaver', count: 2, selections: [{ id: 'reaver-rifle', count: 1 }] },
             ],
           },
         ],
