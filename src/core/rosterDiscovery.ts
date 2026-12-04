@@ -4,10 +4,30 @@ import { compareRosters, ROSTER_SORTS } from './rosterSort'
 import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from './listFilter'
 import { matchesSearch } from './text'
 import { isLoadout } from './fieldedUnits'
+import { pointsBudgetOf } from './battleFormat'
 
 export const ROSTER_DISCOVERY_PAGE_SIZE = 24
 export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
+/** The most roster versions one Discover read leaves out; past it the page reads on and checks each roster instead. */
+export const ROSTER_DISCOVERY_MAX_EXCLUDED = 2_000
+/** The most characters one discovery request may take as it is sent, which the product database refuses past. */
+export const ROSTER_DISCOVERY_MAX_REQUEST = 200_000
+/** One saved version of a roster, so leaving it out does not reach the next save of it, which may read otherwise. */
+export const rosterVersionKey = (id: string, updatedAt: number) => `${id}@${updatedAt}`
+
+/**
+ * Whether a community roster spends its points closely enough to show on Discover: from 90% of its points cap, so
+ * half-built lists stay out, to 10% over it, so lists today's points have pushed far past their size stay out too.
+ * Tournament lists skip this, since every data update since their event has repriced them, and so do fielded armies,
+ * which were played as they stood. A list today's data cannot price at all is left out.
+ */
+export function spendsItsPoints(points: number | null, army: { limit: number; pointsBudget?: number | null }) {
+  if (points === null) return false
+  const cap = pointsBudgetOf(army)
+  // In tenths, so a share never lands a whisker off by floating point.
+  return points * 10 >= cap * 9 && points * 10 <= cap * 11
+}
 
 export const ROSTER_AUDIENCES = ['public', 'friends'] as const
 export type RosterAudience = (typeof ROSTER_AUDIENCES)[number]
@@ -15,13 +35,16 @@ export type RosterAudience = (typeof ROSTER_AUDIENCES)[number]
 export const RULES_VERSION_STATUSES = ['current', 'archived', 'preview'] as const
 export type RulesVersionStatus = (typeof RULES_VERSION_STATUSES)[number]
 
-const id = z.string().min(1).max(128)
+/** The longest roster ID a discovery request names, and the longest roster name its cursor carries. */
+export const ROSTER_DISCOVERY_ID_MAX_LENGTH = 128
+export const ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH = 1_000
+const id = z.string().min(1).max(ROSTER_DISCOVERY_ID_MAX_LENGTH)
 
 /** The last roster a page showed, by the facts any order compares; `at` is its update time. The defaults read a cursor from a web build that paged only by update time. */
 export const rosterDiscoveryCursorSchema = z.object({
   at: z.number().int().nonnegative(),
   id,
-  name: z.string().max(1_000).default(''),
+  name: z.string().max(ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH).default(''),
   limit: z.number().int().nonnegative().default(0),
   createdAt: z.number().int().nonnegative().default(0),
 })
@@ -108,6 +131,9 @@ export const rosterDiscoveryQuerySchema = z.strictObject({
   namedOwnerIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedCatalogueIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedDetachmentIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
+  /** Saved roster versions left out as though they were not public, such as lists Discover found outside their points range. */
+  // A stored roster ID runs to 128 characters, and its version adds the time it was saved.
+  excludedVersions: z.array(z.string().min(1).max(200)).max(ROSTER_DISCOVERY_MAX_EXCLUDED).optional(),
   before: rosterDiscoveryCursorSchema.nullable(),
   limit: z.number().int().min(1).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
   /** Also tally the whole audience, which a tab's filter counts read; a web build older than counts leaves it out. */
@@ -152,6 +178,7 @@ export function discoveryPage<
   const namedOwners = new Set(query.namedOwnerIds)
   const namedCatalogues = new Set(query.namedCatalogueIds)
   const namedDetachments = new Set(query.namedDetachmentIds)
+  const excluded = new Set(query.excludedVersions)
   const named = (row: T) =>
     namedOwners.has(row.userId) ||
     namedCatalogues.has(row.catalogueId) ||
@@ -163,7 +190,7 @@ export function discoveryPage<
   const tally = new Map<string, DiscoveryGroup>()
   let total = 0
   for (const row of rows) {
-    if (row.visibility !== 'public') continue
+    if (row.visibility !== 'public' || excluded.has(rosterVersionKey(row.id, row.updatedAt))) continue
     if (query.audience === 'friends' ? !friendIds.has(row.userId) : row.userId === query.viewerId) continue
     if (query.tally) {
       const group = {
