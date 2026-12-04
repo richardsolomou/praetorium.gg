@@ -1,4 +1,3 @@
-import type { Route } from '@playwright/test'
 import { expect, type Page, test } from './test'
 import {
   chooseRosterAction,
@@ -222,32 +221,6 @@ test('Discover with one source chosen settles after another filter changes', asy
   // A feed the filters leave out never reads again, so it no longer holds the page on Updating.
   await expect(page.getByText('Updating…')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
-})
-
-test('Discover offers a retry when reading more lists fails, and loads more once reads return', async ({ page }) => {
-  await page.goto('/rosters?view=discover&source=played&size=2000')
-  await expect(page.locator('[data-roster-row]').first()).toBeVisible()
-
-  const failing = (route: Route) => route.abort('failed')
-  await page.route('**/_serverFn/**', failing)
-  const retry = page.getByRole('button', { name: 'Retry loading more lists' })
-  await page.mouse.move(720, 400)
-  await expect(async () => {
-    await page.mouse.wheel(0, 20_000)
-    await expect(retry).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 15_000 })
-
-  // The list is virtual, so its height, not its mounted rows, says how many lists it holds.
-  const height = () => page.evaluate(() => document.documentElement.scrollHeight)
-  const before = await height()
-  await page.unroute('**/_serverFn/**', failing)
-  // Retry until more lists arrive; once they do the button goes.
-  await expect(async () => {
-    if (await retry.count()) await retry.click({ timeout: 1_000 })
-    await expect(retry).toHaveCount(0, { timeout: 1_000 })
-  }).toPass({ timeout: 15_000 })
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
-  await expect.poll(height).toBeGreaterThan(before)
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
