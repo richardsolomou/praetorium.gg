@@ -34,6 +34,11 @@ describe('recovery between turns', () => {
     expect(unrecovered.meanModels).toBe(6)
   })
 
+  it('returns nothing to a unit the attacks destroyed', () => {
+    const halfWiped = [0.5, ...Array.from({ length: 9 }, () => 0), 0.5]
+    expect(recoverBetweenTurns(warriors, halfWiped, [unitHeal(1, 3)]).lost).toEqual(halfWiped)
+  })
+
   it('adds the wounds a nearby rule gives each time the named ability activates', () => {
     const beam: CombatRecovery = {
       extra: 'Reanimation Protocols',
