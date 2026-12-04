@@ -29,6 +29,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
       { entryId: wraithknight, choices: { [leftArm]: heavyWraithcannon }, vs },
       { catalogueId: aeldari, detachmentIds: [] },
       {},
+      'priced',
     )
     const names = (selection: Selection): string[] => [
       loaded.index.definitions.get(selection.id)?.name ?? '',
