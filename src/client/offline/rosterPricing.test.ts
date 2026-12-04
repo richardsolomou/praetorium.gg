@@ -238,26 +238,25 @@ it('keeps cached server library points offline before the roster document has fi
 })
 
 it.each([
-  ['offline without downloaded rules', false, false, 'cat'],
-  ['offline with rules only for another rules version', false, true, 'archived~cat'],
-  ['online with the server unreachable and no downloaded rules', true, false, 'cat'],
+  ['without downloaded rules', false, 'cat'],
+  ['with rules only for another rules version', true, 'archived~cat'],
 ])(
-  'keeps a shown army picker row %s while its edit is queued, until the next read can reprice it',
-  async (_case, onLine, rules, catalogueId) => {
-    vi.stubGlobal('navigator', { onLine })
+  'keeps a shown army picker row offline %s while its edit is queued, until the next read can price it',
+  async (_case, rules, catalogueId) => {
+    vi.stubGlobal('navigator', { onLine: false })
     if (!rules) mocks.reference.mockReturnValue(undefined)
-    mocks.page.mockRejectedValue(new TypeError('Failed to fetch'))
-    const shown = { ...row, problem: 'over-limit' }
-    client.setQueryData(savedRosterPageKey('army'), shown)
+    client.setQueryData(savedRosterPageKey('army'), { ...row, problem: 'over-limit' })
     pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
     const picked = await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })
-    // The kept row is marked stale after this read settles, so the next ordinary read, once the server answers, reprices it.
+    // The kept row is marked stale once this read settles, so the next ordinary read, back online, prices it.
     await new Promise((resolve) => setTimeout(resolve))
     vi.stubGlobal('navigator', { onLine: true })
-    mocks.page.mockResolvedValue([row])
     mocks.price.mockResolvedValue({ points: 120, errors: [], unhandled: [], label: 'Army' })
     const next = await client.query(savedRosterPageQuery('army'))
-    expect({ picked, next: next?.points }).toEqual({ picked: shown, next: 120 })
+    expect({ picked: { points: picked?.points, problem: picked?.problem }, next: next?.points }).toEqual({
+      picked: { points: 80, problem: 'over-limit' },
+      next: 120,
+    })
   },
 )
 

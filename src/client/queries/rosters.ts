@@ -491,11 +491,11 @@ export const savedRosterPageQuery = (id: string) =>
     queryKey: savedRosterPageKey(id),
     queryFn: async ({ client, queryKey }) => {
       const shown = client.getQueryData<SavedRosterRow | null>(queryKey)
-      // A queued device edit refreshes this row before the server has the edit. When the device cannot price it then,
-      // the row keeps what it showed rather than turning the library or army picker into an error or a blank total,
-      // and stays stale so the next read, such as on reconnecting, replaces it.
+      // Offline, a queued device edit refreshes this row before the server has the edit. When the device cannot price it,
+      // the row keeps the total and legality it showed rather than an error or a blank total, and stays stale so the
+      // next read, such as on reconnecting, prices it. Online, a failed read shows as an error, with its retry.
       const keepShown = async () => {
-        if (!shown || !(await hasLocalChanges(`roster:${id}`))) return false
+        if (!isOffline() || !shown || !(await hasLocalChanges(`roster:${id}`))) return false
         setTimeout(() => void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' }))
         return true
       }
@@ -503,7 +503,9 @@ export const savedRosterPageQuery = (id: string) =>
         if (await keepShown()) return shown
         throw error
       })
-      return row?.points === null && (await keepShown()) ? shown : row
+      if (row?.points === null && shown && shown.points !== null && (await keepShown()))
+        return { ...row, points: shown.points, problem: shown.problem }
+      return row
     },
     staleTime: SSR_STALE_TIME,
   })
