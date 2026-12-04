@@ -58,6 +58,7 @@ import { FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
+import { useHydrated } from '../../useClientValue'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
@@ -164,25 +165,29 @@ export function RosterLibraryPage({
   const [now] = useState(() => Date.now())
   const { data: me } = useQuery(meQuery())
   const guest = me ? null : (device?.guest ?? null)
+  // The server reads none of the library, the rules index or the folders, so the page hydrates as it drew them: loading.
+  // A saved copy restored before this page hydrates would otherwise draw different filters and rows than the server sent.
+  const hydrated = useHydrated()
   const savedResult = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me) })
   const availableResult = useQuery(factionIndexQuery())
-  const lent = useQuery({ ...rostersLentToMeQuery(), enabled: Boolean(me) }).data ?? []
+  const lentResult = useQuery({ ...rostersLentToMeQuery(), enabled: Boolean(me) })
+  const lent = (hydrated ? lentResult.data : undefined) ?? []
   const nameDisposition = useDispositionNames()
   const guestRow = useGuestRosterRow(guest)
   const account = useAccountPrompt()
-  const saved = me ? (savedResult.data ?? []) : guest ? [guestRosterSummary(guest)] : []
-  const available = availableResult.data
+  const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
+  const available = hydrated ? availableResult.data : undefined
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const facets = facetsOf(search, LIBRARY_FACETS)
   const folderActions = useRosterFolders(Boolean(me))
   const folders = folderActions.folders
-  const folder = folders.folders.find((entry) => entry.id === search.folder) ?? null
+  const folder = (hydrated && folders.folders.find((entry) => entry.id === search.folder)) || null
   // A folder another device deleted leaves the address naming nothing, which shows every list; so does Not in a folder
   // while no folders could be read, as offline without a saved copy, since it could not tell filed lists apart.
   const scope: FolderScope = folder
     ? { kind: 'folder', folder }
-    : search.unfiled && folderActions.read
+    : search.unfiled && hydrated && folderActions.read
       ? { kind: 'unfiled' }
       : { kind: 'all' }
   // Only a search, a period or a facet narrows the lists; the folder and the new-roster flags say where the player is.
@@ -222,7 +227,7 @@ export function RosterLibraryPage({
     ...savedRosterChangedIdsQuery(),
     enabled: Boolean(me && savedResult.isSuccess && (rowsSettled || facetUses(facets.updates, 'changed'))),
   })
-  const changedIds = new Set(changedResult.data ?? [])
+  const changedIds = new Set((hydrated ? changedResult.data : undefined) ?? [])
   const playsResult = useQuery({ ...savedRosterPlaysQuery(), enabled: Boolean(me && savedResult.isSuccess) })
   const playsById = new Map((playsResult.data ?? []).map((entry) => [entry.id, entry]))
   const playedFacts = (roster: SavedRoster) => {
@@ -267,8 +272,8 @@ export function RosterLibraryPage({
     search.faction || search.q || search.updates || selectedGrouping === 'faction' || selectedGrouping === 'detachment',
   )
   const libraryPending =
-    (me ? savedResult.isPending || folderActions.pending : Boolean(device?.pending)) ||
-    (needsFactions && availableResult.isPending) ||
+    (me ? !hydrated || savedResult.isPending || folderActions.pending : Boolean(device?.pending)) ||
+    (needsFactions && (!hydrated || availableResult.isPending)) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
@@ -1006,7 +1011,9 @@ function RosterLibraryFilters({
   onChange: (next: RosterLibrarySearch) => void
   sort: ReactNode
 }) {
-  const { data: references } = useQuery(gameReferencesQuery())
+  // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
+  const { data: loaded } = useQuery(gameReferencesQuery())
+  const references = useHydrated() ? loaded : undefined
   const { folder: _folder, unfiled: _unfiled, ...filters } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
