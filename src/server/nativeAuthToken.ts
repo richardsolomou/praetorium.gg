@@ -158,7 +158,10 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
   const ownDeadline = new Promise<'deadline'>((resolve) => (timer = setTimeout(() => resolve('deadline'), deadline - Date.now())))
   try {
     const answer = await Promise.race([wait.answer, ownDeadline])
-    return answer === 'deadline' ? await keptAnswer(context, key) : answer
+    if (answer !== 'deadline') return answer
+    // A read of this copy's own that fails or comes back empty never hides an answer the shared poll already has.
+    const own = await keptAnswer(context, key).catch(() => null)
+    return own ?? (await Promise.race([wait.answer, Promise.resolve(null)]))
   } finally {
     clearTimeout(timer)
   }
@@ -167,8 +170,11 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
 /** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
 async function repeatedAnswer(context: GenericEndpointContext, key: string | null, options: Options) {
   let answer: string | null = null
-  if (key) {
-    answer = await waitForAnswer(context, key)
+  try {
+    if (key) answer = await waitForAnswer(context, key)
+  } catch (error) {
+    // A lookup that fails leaves the callback unanswered like any other, so the capture below still counts it.
+    context.context.logger.error('Native callback answer lookup failed', error)
   }
   try {
     await options.stateMissing?.(Boolean(answer))
