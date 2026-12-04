@@ -96,7 +96,8 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
         communityReadStarted = now
       },
       (error: unknown) => {
-        if (communityHeld?.rows === rows) communityHeld = null
+        // The next read waits a hold from the failure, so readers paging on through an outage do not restart the scan each time.
+        if (communityHeld?.rows === rows) communityHeld = { until: Date.now() + COMMUNITY_HOLD_MS, rows }
         // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
         reportServerFailure({ event: 'discover_index_failed', error })
       },
