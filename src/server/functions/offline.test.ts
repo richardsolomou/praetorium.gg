@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   catalogue: vi.fn(),
   rules: vi.fn(),
+  /** The rules a live catalogue refresh swapped in, which only reads after the swap see. */
+  swapped: null as { rules: unknown } | null,
   syncReceipt: vi.fn(),
   createAction: vi.fn(),
   capture: vi.fn(),
@@ -115,12 +117,17 @@ vi.mock('../app', () => ({
     },
     service: { ...mocks, sealedEventService: { ownRoster: mocks.ownRoster } },
     repository: mocks,
-    rulesFor: async () => mocks.rules(),
-    catalogueSnapshot: () => ({
-      catalogue: mocks.catalogue,
-      rules: mocks.rules,
-      forRequest: async (catalogueId: string) => ({ catalogue: await mocks.catalogueFor(catalogueId), rules: mocks.rules() }),
-    }),
+    rulesFor: async () => (mocks.swapped ? mocks.swapped.rules : mocks.rules()),
+    catalogueSnapshot: () => {
+      const swapped = mocks.swapped
+      return swapped
+        ? { catalogue: () => ({ index: { revision: 'swapped' } }), rules: () => swapped.rules, forRequest: async () => swapped }
+        : {
+            catalogue: mocks.catalogue,
+            rules: mocks.rules,
+            forRequest: async (catalogueId: string) => ({ catalogue: await mocks.catalogueFor(catalogueId), rules: mocks.rules() }),
+          }
+    },
   }),
 }))
 
@@ -143,11 +150,26 @@ function input() {
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.user = { id: 'actor', impersonatedBy: null }
+  mocks.swapped = null
   mocks.hasBattleOperation.mockResolvedValue(false)
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 } })
   mocks.battleWorkspace.mockResolvedValue({ workspace: { serverSeq: 2 } })
   mocks.catalogue.mockReturnValue({ index: { revision: 'rev' } })
   mocks.rules.mockReturnValue({})
+})
+
+it('submits and reads back a synced command with the rules it started on when the catalogue is swapped mid-way', async () => {
+  const started = { name: 'started' }
+  mocks.rules.mockReturnValue(started)
+  mocks.hasBattleOperation.mockImplementation(async () => {
+    mocks.swapped = { rules: { name: 'swapped' } }
+    return false
+  })
+  await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
+  expect({ submitted: mocks.submitWithWorkspace.mock.calls[0]?.[4], readBack: mocks.battleWorkspace.mock.calls[0]?.[2] }).toEqual({
+    submitted: started,
+    readBack: started,
+  })
 })
 
 it('captures a newly applied synced battle command and lifecycle without its contents', async () => {

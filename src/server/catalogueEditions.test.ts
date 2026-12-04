@@ -303,12 +303,13 @@ it('builds one version at a time and shares a build between its readers', async 
   )
   mocks.loadCatalogue.mockClear()
   mocks.building.most = 0
-  const [first, second] = await Promise.all(['a~child', 'a~child', 'b~child', 'c~child'].map((id) => loaded.forRequest(id)))
+  const read = await Promise.all(['a~child', 'a~child', 'b~child', 'c~child'].map((id) => loaded.forRequest(id)))
   expect({
-    shared: first!.catalogue === second!.catalogue,
+    versions: read.map((each) => each.catalogue?.edition?.id),
+    shared: read[0]!.catalogue === read[1]!.catalogue,
     loads: mocks.loadCatalogue.mock.calls.length,
     together: mocks.building.most,
-  }).toEqual({ shared: true, loads: 3, together: 1 })
+  }).toEqual({ versions: ['a', 'a', 'b', 'c'], shared: true, loads: 3, together: 1 })
 })
 
 /** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */
