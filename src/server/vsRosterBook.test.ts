@@ -137,7 +137,7 @@ describe("a datasheet another army's book defines, as this book's list reads it"
       ...loaded,
       index: { ...prefixed.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
     }
-    const priestIn = (catalogueId: string) => attachmentIndexFor(versioned as LoadedCatalogue, catalogueId).attachments?.priest?.kind
+    const priestIn = (catalogueId: string) => attachmentIndexFor(versioned, catalogueId).attachments?.priest?.kind
     expect([priestIn('mfm-1-6~cat'), priestIn('cat'), priestIn('made-up')]).toEqual(['leader', 'leader', 'support'])
   })
 })

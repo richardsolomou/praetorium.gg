@@ -119,7 +119,7 @@ it('freezes a VS-only transport whose record links no Transport ability with its
   }
   // A catalogue without the current rules version's read model (`vs`) still finds the unit and its profiles by the roster
   // data alone, as a download built before it carried one does.
-  const [rosterOnly] = unitBattleDetailsIn({ ...online, vs: undefined } as LoadedCatalogue, 'cat', ['vs:orks.squiggoth'])
+  const [rosterOnly] = unitBattleDetailsIn({ ...online, vs: undefined }, 'cat', ['vs:orks.squiggoth'])
   expect({
     online: fielded(online),
     offline: fielded(offline),
