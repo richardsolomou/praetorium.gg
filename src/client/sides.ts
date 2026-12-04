@@ -39,6 +39,8 @@ export type Army = {
   /** Whether this device plays the army: the viewer's own, one the table plays, or every army for the battle's referee. */
   played: boolean
   roster: ViewPlayer['roster']
+  /** The seq of the command that fielded `roster`, which names that attachment. */
+  rosterSeq?: ViewPlayer['rosterSeq']
   /** The saved list this army came from, when it came from one. */
   rosterId: string | null
   units: ViewPlayer['units']
@@ -248,6 +250,7 @@ function toArmy(player: ViewPlayer, refereeing: boolean): Army {
     automated: player.automated,
     played: refereeing || player.isViewer || player.automated,
     roster: player.roster,
+    rosterSeq: player.rosterSeq,
     rosterId: player.roster?.id ?? null,
     units: player.units,
     unitCount: player.unitCount,

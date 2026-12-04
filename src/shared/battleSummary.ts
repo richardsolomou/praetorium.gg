@@ -31,21 +31,27 @@ export function builtFaction(
   return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: built?.edition ?? null } : null
 }
 
+type FieldedSeat = {
+  built: Pick<NonNullable<BattleDigest['seats'][number]['built']>, 'catalogueId' | 'edition'> | null
+  copied: BattleDigest['seats'][number]['copied']
+}
+
 /**
- * The catalogue army a digest seat fielded. A book on a rules version folded since names no faction, so it falls back to
- * the seat's copy read through the history reader (`currentCopy`), under the edition the battle recorded.
+ * The battle faction, with its Detachments, a digest seat fielded. A book on a rules version folded since names no
+ * faction, so it falls back to the seat's copy read through the history reader (`currentCopy`).
  */
-export function seatFaction(
-  seat: {
-    built: Pick<NonNullable<BattleDigest['seats'][number]['built']>, 'catalogueId' | 'edition'> | null
-    copied: BattleDigest['seats'][number]['copied']
-  },
-  factionsById: ReadonlyMap<string, BattleFaction>,
-): StandingFaction | null {
-  const built = seat.built ?? undefined
-  const fielded = builtFaction(built, factionsById)
-  if (fielded || !built || !seat.copied) return fielded
-  return builtFaction({ catalogueId: currentCopy(seat.copied).catalogueId, edition: built.edition }, factionsById)
+export function seatBattleFaction<T>(seat: FieldedSeat, factionsById: ReadonlyMap<string, T>): T | undefined {
+  const book = seat.built?.catalogueId
+  if (!book) return undefined
+  return (
+    battleFactionOf(book, factionsById) ?? (seat.copied ? battleFactionOf(currentCopy(seat.copied).catalogueId, factionsById) : undefined)
+  )
+}
+
+/** The catalogue army a digest seat fielded (`seatBattleFaction`), under the edition the battle recorded. */
+export function seatFaction(seat: FieldedSeat, factionsById: ReadonlyMap<string, BattleFaction>): StandingFaction | null {
+  const faction = seatBattleFaction(seat, factionsById)
+  return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: seat.built?.edition ?? null } : null
 }
 
 /** What every list shows of a battle, built from its digest so a list never replays a log. */

@@ -30,7 +30,9 @@ import {
   type BattleEndReason,
   type Command,
   commandArmy,
+  fieldedPicks,
   reduceBattle,
+  type Roster,
   sameRandomDraw,
   type SubmitResult,
   openPlaces,
@@ -145,9 +147,10 @@ export class PraetoriumService {
     battleFactions: () => Promise<readonly BattleFaction[]> = async () => [],
     archived: (catalogueId: string) => Promise<boolean> = async () => false,
     unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
+    freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion)
+    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded)
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)
@@ -611,6 +614,23 @@ export class PraetoriumService {
       report,
       timeline: this.replayTimeline(history, report),
     }
+  }
+
+  /**
+   * What the battle froze of `playerId`'s army for the simulator, for the attachment the reader's screen or frame shows
+   * (`rosterSeq`, the seq of the command that fielded it), with the list it froze it for: so a replay frame, a correction
+   * since or an undo reads the attachment its frame shows. Every read checks the battle still exists and the reader may
+   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. Null for an army fielded
+   * before the freeze, or a seq that fielded no list for that seat.
+   */
+  async fieldedCombat(token: string, userId: string | null, playerId: string, rosterSeq: number) {
+    const history = await this.repository.battleHistoryByToken(token)
+    if (!history || (!(userId && isSeated(history, userId)) && !mayWatch(history))) return null
+    const entry = history.log.find((candidate) => candidate.seq === rosterSeq)
+    const command = entry?.command
+    if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
+    const picks = command.roster.built && fieldedPicks(command.roster.built)
+    return command.roster.frozenCombat && picks ? { frozen: command.roster.frozenCombat, picks } : null
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */

@@ -64,6 +64,7 @@ export async function runRosterCombat({
               picks: [...roster.picks],
               pickIndices,
               inactivePicks: roster.battle?.units.flatMap((unit, index) => (unit.available ? [] : [index])) ?? [],
+              ...(roster.battle?.army ? { battle: roster.battle.army } : {}),
             },
           })
         } catch (error) {

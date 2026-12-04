@@ -81,8 +81,8 @@ export function KeywordExplanation({
 
 /**
  * A keyword's rule: VS Data's weapon or core ability of its name; else the ability of that name of the datasheet around
- * it or its faction, as a faction ability chip names one, or the summary of the text it prints, by
- * `useDatasheetAbilitySummary`; and else the core rule of that name.
+ * it or its faction, as a faction ability chip names one (`useDatasheetAbilitySummary`); and else the core rule of that
+ * name.
  */
 function KeywordRuleSummary({ rule, className }: { rule: KeywordRule; className: string }) {
   // VS Data's weapon or core ability of the keyword's name comes first, as an owner can print the same rule in other words.

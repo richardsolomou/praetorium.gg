@@ -5,6 +5,7 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
+import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
   PickedGrant,
@@ -597,7 +598,7 @@ function extraMoveTiming(move: Extract<z.infer<typeof movementSchema>[number], {
 }
 const PROFILE = { ranged: 'Ranged Weapons', melee: 'Melee Weapons' } as const
 const MOVEMENT = {
-  'advance-and-charge': 'Advance and charge',
+  'advance-and-charge': ADVANCE_AND_CHARGE,
   'surge-after-enemy-shooting': 'Up to D6″ surge after enemy shooting destroys a model',
 }
 const USE: Record<string, string> = { own: 'unit', leading: 'attached', aura: 'nearby', army: 'detachment' }
