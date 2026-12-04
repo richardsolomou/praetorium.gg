@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn, unitBattleDetailsIn, woundsOf } from '../shared/catalogue'
+import {
+  abilityNamesIn,
+  datasheetIn,
+  datasheetSearchFieldsIn,
+  datasheetViewsIn,
+  unitBattleDetailsIn,
+  vsTreeFollows,
+  woundsOf,
+} from '../shared/catalogue'
 import type { SelectionEntry } from '../core/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -590,6 +598,53 @@ describe('a datasheet', () => {
     expect(datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles.map((profile) => profile.name)).toEqual(['Blade', 'Pistol'])
   })
 
+  describe("whether a VS pick's tree holds what the pick takes", () => {
+    // The tree's sentry weapon is one of a group, which the options map files the VS choice under.
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'sentry',
+              name: 'Sentry weapon',
+              selectionEntries: [
+                { id: 'flamer-entry', name: 'Flamer', type: 'upgrade' },
+                { id: 'volley-entry', name: 'Volley gun', type: 'upgrade' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const mapped = {
+      ...book,
+      vsRoster: {
+        shell: { captain: { 'vs-sentry': { 'vs-volley-gun': [['sentry', 'volley-entry']] } } },
+      } as unknown as LoadedCatalogue['vsRoster'],
+    }
+    const pick = (options: Record<string, Record<string, number>>, rulesVersion?: string) => ({
+      unit: { unit: 'vs-captain', options },
+      ...(rulesVersion ? { rulesVersion } : {}),
+    })
+
+    it('holds a pick that takes no option, as one saved at zero takes none', () => {
+      expect(vsTreeFollows(book, 'captain', pick({}))).toBe(true)
+      expect(vsTreeFollows(book, 'captain', pick({ 'vs-sentry': { 'vs-volley-gun': 0 } }))).toBe(true)
+    })
+
+    it('holds a choice the options map places, and not one it has no place for', () => {
+      expect(vsTreeFollows(mapped, 'captain', pick({ 'vs-sentry': { 'vs-volley-gun': 1 } }))).toBe(true)
+      expect(vsTreeFollows(book, 'captain', pick({ 'vs-sentry': { 'vs-volley-gun': 1 } }))).toBe(false)
+    })
+
+    it('never holds the choices of a pick read in an earlier rules version, whose tree that release built', () => {
+      expect(vsTreeFollows(mapped, 'captain', pick({ 'vs-sentry': { 'vs-volley-gun': 1 } }, 'earlier'))).toBe(false)
+    })
+  })
+
   describe('a VS pick whose options map the tree rejects', () => {
     // The tree keeps its default flamer, as a rejected options map leaves it; VS Data fields what the player took.
     const captain = (extra: SelectionEntry[] = []): SelectionEntry => ({
@@ -629,49 +684,11 @@ describe('a datasheet', () => {
         },
       ],
     })
-    // A book whose VS Data roster holds only an options map: no unit, so nothing else reads a VS Data record.
-    const withShell = (book: LoadedCatalogue, shell: object): LoadedCatalogue => ({
-      ...book,
-      vsRoster: {
-        construction: { definitions: {} },
-        books: {},
-        detachments: {},
-        units: {},
-        enhancements: {},
-        attachments: {},
-        attachmentHosts: [],
-        shell,
-      } as unknown as LoadedCatalogue['vsRoster'],
-    })
     const shown = (views: ReturnType<typeof datasheetViewsIn>) => views.selected?.profiles.map((profile) => [profile.name, profile.count])
 
     it('shows the weapons VS Data fields, not the default loadout', () => {
       const book = bookOf({ selectionEntries: [captain()] })
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Volley gun', 1]])
-    })
-
-    it("keeps the tree's weapons where the pick takes none of the options it saved", () => {
-      const book = bookOf({ selectionEntries: [captain()] })
-      const context = fielding([{ name: 'Volley gun', count: 1 }])
-      // A saved option at zero takes nothing, as a pick saved with no options takes nothing.
-      Object.assign(context.unitSelections[0]!.vs.unit, { options: { 'captain-sentry': { 'volley-gun': 0 } } })
-      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([['Flamer', 1]])
-    })
-
-    it("keeps the tree's weapons where the options map places the pick's choices", () => {
-      // The map files the swap under a catalogue option, so the tree holds what the pick takes.
-      const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
-      const book = withShell(bookOf({ selectionEntries: [captain()] }), shell)
-      expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Flamer', 1]])
-    })
-
-    it('shows the VS weapons of a pick read in an earlier rules version, whatever the current options map places', () => {
-      // The pick's tree was built from its own release, which the current map says nothing about.
-      const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
-      const book = withShell(bookOf({ selectionEntries: [captain()] }), shell)
-      const context = fielding([{ name: 'Volley gun', count: 1 }])
-      Object.assign(context.unitSelections[0]!.vs, { rulesVersion: 'earlier' })
-      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([['Volley gun', 1]])
     })
 
     it("keeps the tree's weapons where a VS weapon names no profile the datasheet prints", () => {
@@ -804,6 +821,81 @@ describe('a datasheet', () => {
       expect(characteristics(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([
         ['➤ Blastgun - standard', ['S 8']],
         ['➤ Blastgun - supercharge', ['S 9']],
+      ])
+    })
+
+    it("keeps the tree's weapons where two models carry one weapon the sheet prints alike for each", () => {
+      const rifle = (model: string): SelectionEntry => ({
+        id: `${model}-rifle`,
+        name: 'Splinter rifle',
+        type: 'upgrade',
+        profiles: [
+          {
+            id: `${model}-rifle-profile`,
+            name: 'Splinter rifle',
+            typeName: 'Ranged Weapons',
+            characteristics: [{ name: 'S', $text: '2' }],
+          },
+        ],
+      })
+      const lance: SelectionEntry = {
+        id: 'lance',
+        name: 'Heat lance',
+        type: 'upgrade',
+        profiles: [{ id: 'lance-profile', name: 'Heat lance', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '7' }] }],
+      }
+      const book = bookOf({
+        selectionEntries: [
+          {
+            id: 'reavers',
+            name: 'Reavers',
+            type: 'unit',
+            selectionEntries: [
+              { id: 'champion', name: 'Champion', type: 'model', selectionEntries: [rifle('champion')] },
+              { id: 'reaver', name: 'Reaver', type: 'model', selectionEntries: [rifle('reaver'), lance] },
+            ],
+          },
+        ],
+      })
+      // One Reaver swaps to a Heat lance; the Champion and the other Reaver each keep a Splinter rifle, which the sheet
+      // prints once for each model, alike. Counted apart, one row of each would read one and merge into one.
+      const views = datasheetViewsIn(book, 'cat', 'reavers', {
+        selections: [
+          {
+            id: 'reavers',
+            selections: [
+              { id: 'champion', count: 1, selections: [{ id: 'champion-rifle', count: 1 }] },
+              { id: 'reaver', count: 2, selections: [{ id: 'reaver-rifle', count: 2 }] },
+            ],
+          },
+        ],
+        unitSelectionIndex: 0,
+        unitSelections: [
+          {
+            selectionIndex: 0,
+            vs: {
+              unit: { unit: 'vs-reavers', options: { 'reaver-weapon': { 'heat-lance': 1 } } },
+              size: { min: 3, max: 3, models: 3 },
+              carriers: [
+                { name: 'Champion', models: 1, weapons: [{ name: 'Splinter rifle', count: 1 }] },
+                {
+                  name: 'Reaver',
+                  models: 2,
+                  weapons: [
+                    { name: 'Splinter rifle', count: 1 },
+                    { name: 'Heat lance', count: 1 },
+                  ],
+                },
+              ],
+              models: [],
+              wargear: [],
+            },
+          },
+        ],
+      })
+      expect(shown(views)).toEqual([
+        ['Splinter rifle', 1],
+        ['Splinter rifle', 2],
       ])
     })
   })
