@@ -4,7 +4,7 @@ import path from 'node:path'
 import rawPin from '../shared/savedPicks.pin.json' with { type: 'json' }
 import type { Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { currentRosterIds, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { fieldedRosterIds } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
 import {
   type SavedPickTranslations,
@@ -146,12 +146,15 @@ export function servedLoadout<T extends { catalogueId: string; pick: RosterPick;
 ): T {
   const translations = savedPicksFor(loadout.createdAt)
   if (!translations) return loadout
+  // A loadout holds current IDs: no saved one was on a retired rules version or holds a retired ID, so it reads as stored.
   const stored = [loadout.pick, ...(loadout.joined ?? [])]
-  const read = currentRosterIds({ catalogueId: loadout.catalogueId, detachmentIds: [], picks: stored, updatedAt: loadout.createdAt })
-  const rulesVersion = rulesVersionOf(read.catalogueId)
+  const rulesVersion = rulesVersionOf(loadout.catalogueId)
   if (!rulesVersion) return loadout
-  const [pick, ...joined] = read.picks
-  const kept = withVsLoadout({ catalogueId: read.catalogueId, pick: pick!, joined }, rulesVersion, translations)
+  const kept = withVsLoadout(
+    { catalogueId: loadout.catalogueId, pick: loadout.pick, joined: loadout.joined ?? [] },
+    rulesVersion,
+    translations,
+  )
   const [own, ...rest] = withTranslationsFrom(stored, [kept.pick, ...(kept.joined ?? [])])
   return { ...loadout, pick: own!, ...(loadout.joined ? { joined: rest } : {}) }
 }
