@@ -192,6 +192,57 @@ it('masks consent request parameters in the console and network records of a rep
   ])
 })
 
+const invite = 'https://praetorium.gg/invite/synthetic-invite'
+const maskedInvite = 'https://praetorium.gg/invite/<MASKED>'
+const signInFromInvite = 'https://praetorium.gg/sign-in?next=%2Finvite%2Fsynthetic-invite&join=true'
+const maskedSignInFromInvite = 'https://praetorium.gg/sign-in?next=%2Finvite%2F<MASKED>&join=true'
+
+it('masks a friend invite in the page address, its path and the referrer of the page after it', () => {
+  const pageview = {
+    ...event({ $current_url: invite, $pathname: '/invite/synthetic-invite', $referrer: invite }),
+    $set_once: { $initial_current_url: invite, $initial_pathname: '/invite/synthetic-invite' },
+  }
+  expect(maskPrivateUrls(pageview)).toEqual({
+    ...event({ $current_url: maskedInvite, $pathname: '/invite/<MASKED>', $referrer: maskedInvite }),
+    $set_once: { $initial_current_url: maskedInvite, $initial_pathname: '/invite/<MASKED>' },
+  })
+})
+
+it('masks a friend invite the sign-in and native sign-in pages carry in their next address', () => {
+  const nativeAuth = 'https://praetorium.gg/native-auth?action=sign-in&bridge=3&next=%2Finvite%2Fsynthetic-invite&provider=google'
+  expect(maskPrivateUrls(event({ $current_url: signInFromInvite, $referrer: nativeAuth }))).toEqual(
+    event({
+      $current_url: maskedSignInFromInvite,
+      $referrer: 'https://praetorium.gg/native-auth?action=sign-in&bridge=3&next=%2Finvite%2F<MASKED>&provider=google',
+    }),
+  )
+})
+
+it('masks consent request parameters inside the next address of the sign-in page', () => {
+  const signIn = `https://praetorium.gg/sign-in?next=${encodeURIComponent('/mcp-consent?response_type=code&state=synthetic-state&sig=synthetic-sig')}`
+  expect(maskPrivateUrls(event({ $current_url: signIn }))?.properties.$current_url).toBe(
+    'https://praetorium.gg/sign-in?next=%2Fmcp-consent%3Fresponse_type%3Dcode%26state%3D<MASKED>%26sig%3D<MASKED>',
+  )
+})
+
+it.each([
+  ['https://praetorium.gg/battles/join/synthetic-invite?side=1', 'https://praetorium.gg/battles/join/<MASKED>?side=1'],
+  ['https://praetorium.gg/groups/synthetic-group/games/synthetic-game', 'https://praetorium.gg/groups/<MASKED>/games/synthetic-game'],
+  ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
+])('masks the invite in %s', (address, masked) => {
+  expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
+})
+
+it('masks a friend invite in the page addresses and navigation records of a replay', () => {
+  const meta = { type: 4, data: { href: signInFromInvite, width: 390, height: 844 } }
+  const pageview = { type: 5, data: { tag: '$pageview', payload: { href: invite } } }
+  const snapshot = { ...event({ $snapshot_data: [meta, pageview] }), event: '$snapshot' }
+  expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
+    { type: 4, data: { href: maskedSignInFromInvite, width: 390, height: 844 } },
+    { type: 5, data: { tag: '$pageview', payload: { href: maskedInvite } } },
+  ])
+})
+
 const exception = (value: string) => ({ ...event({ $exception_list: [{ type: 'Error', value }] }), event: '$exception' })
 
 it.each([
