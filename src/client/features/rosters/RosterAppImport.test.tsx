@@ -85,6 +85,7 @@ it('counts every New Recruit list it cannot import whole when found, once, and r
   // Only the link that now opens a list counts again, under its new outcome.
   expect(diagnostics()).toHaveLength(5)
   expect(diagnostics()[4]).toEqual(needsReview)
+  expect(report).not.toHaveBeenCalled()
 
   await reviewList('Short')
   await reviewList('Short')
