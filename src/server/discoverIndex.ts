@@ -21,8 +21,16 @@ type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: b
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
-/** When `communityRead` finished, so exclusions from a read that failed to refresh stop being trusted. */
+/** When `communityRead` finished, so a read its refreshes failed to replace stops answering. */
 let communityReadAt = 0
+/** When `communityRead` started, so a slow read never replaces one that started after it. */
+let communityReadStarted = 0
+
+/**
+ * The last finished read while it is under two holds old. A points update can move a list across its range at the same
+ * version, so the counts and the exclusions stop trusting a read whose refreshes keep failing.
+ */
+const freshCommunityRead = () => (communityRead && Date.now() - communityReadAt <= 2 * COMMUNITY_HOLD_MS ? communityRead : null)
 /** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
 const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
 
@@ -82,8 +90,10 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
     rows.then(
       (read) => {
+        if (now < communityReadStarted) return
         communityRead = read
         communityReadAt = Date.now()
+        communityReadStarted = now
       },
       (error: unknown) => {
         if (communityHeld?.rows === rows) communityHeld = null
@@ -92,8 +102,8 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
       },
     )
   }
-  // Only the first read keeps a reader waiting; after it, the last finished read answers while the next is made.
-  return communityRead ?? communityHeld.rows
+  // Only the first read keeps a reader waiting; after it, the last fresh read answers while the next is made.
+  return freshCommunityRead() ?? communityHeld.rows
 }
 
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
@@ -171,7 +181,6 @@ export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
     .then((index) => communityRows(byId(index?.factions ?? [])))
     // `communityRows` reports a failed read itself.
     .catch(() => undefined)
-  // A points update can bring a list back into range at the same version, so a read its refreshes failed to replace is not trusted.
-  if (!communityRead || Date.now() - communityReadAt > 2 * COMMUNITY_HOLD_MS) return null
-  return new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
+  const read = freshCommunityRead()
+  return read && new Set(read.flatMap((row) => (row.inRange ? [] : [row.version])))
 }
