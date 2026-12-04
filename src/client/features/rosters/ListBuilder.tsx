@@ -999,6 +999,7 @@ export function ListBuilder({
                       canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
                       limitMessageId={previewLimitMessage ? previewLimitId : undefined}
                       onAdd={add}
+                      catalogueId={loadoutCatalogueId}
                       unit={optimisticUnit}
                       frozenUnit={frozenSelected}
                       selected={selected}

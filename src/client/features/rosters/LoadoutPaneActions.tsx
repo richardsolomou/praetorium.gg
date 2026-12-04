@@ -9,6 +9,7 @@ import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
+import { BaseSizes, useBaseNeeds } from './builder/BaseSizes'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -22,6 +23,7 @@ export function LoadoutPaneActions({
   canAdd,
   limitMessageId,
   onAdd,
+  catalogueId,
   unit,
   frozenUnit,
   selected,
@@ -34,6 +36,8 @@ export function LoadoutPaneActions({
   /** The id of the message saying why the previewed datasheet cannot be added, when there is one. */
   limitMessageId?: string
   onAdd: (entryId: string) => void
+  /** The catalogue the selected unit's loadout is read from. */
+  catalogueId: string
   unit: LoadoutUnit | null
   frozenUnit: FrozenRoster['units'][number] | null
   selected: number | null
@@ -41,6 +45,8 @@ export function LoadoutPaneActions({
   edit: ReturnType<typeof useRosterEdits>['edit']
 }) {
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
+  const bases = useBaseNeeds(catalogueId, unit)
+  const models = frozenUnit?.models ?? unit?.size.models ?? 0
   return (
     <>
       {preview && building ? (
@@ -75,9 +81,16 @@ export function LoadoutPaneActions({
           ) : null}
           {/* A frozen list costs what it was fielded at, whatever its datasheet is priced at now. */}
           {unit.size.resizable && building ? (
-            <UnitSizeStepper name={unit.name} size={unit.size} onResize={(step) => selected !== null && edit.resize(selected, step)} />
+            <UnitSizeStepper
+              name={unit.name}
+              size={unit.size}
+              onResize={(step) => selected !== null && edit.resize(selected, step)}
+              bases={bases}
+            />
           ) : (
-            <span className="text-sm text-dim">{countLabel(frozenUnit?.models ?? unit.size.models, 'model')}</span>
+            <BaseSizes needs={bases} models={models}>
+              <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
+            </BaseSizes>
           )}
         </span>
       ) : frozenUnit ? (
