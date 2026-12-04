@@ -5,6 +5,7 @@ import { refillRosterPrices, rosterPricesFor } from './storedRosterPrices'
 
 const reads = vi.hoisted(() => ({
   pricesRevision: vi.fn(),
+  everyPricesRevision: () => 'every',
   loadsOnDemand: vi.fn(),
   factionIndexFor: vi.fn(),
   catalogue: vi.fn(),
@@ -37,7 +38,7 @@ const row = {
   updatedAt: 2,
   catalogueId: pricingCatalogueId(BOOK),
   input: pricingFingerprint(roster, null),
-  revision: `${ASSESSMENT_VERSION}:prices`,
+  revision: `${ASSESSMENT_VERSION}:prices:every`,
   points: 1_990,
   problem: 'over-limit' as const,
 }

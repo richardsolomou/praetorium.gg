@@ -115,6 +115,8 @@ export type App = {
   rulesVersionLoaded: (catalogueId: string) => boolean
   /** What a list on `catalogueId` prices from, as a revision read without loading its rules version (`pricesRevision`). */
   pricesRevision: (catalogueId: string) => string | null
+  /** What every rules version of the snapshot prices from, as one revision (`everyPricesRevision`). */
+  everyPricesRevision: () => string | null
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
   catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
@@ -407,6 +409,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
     rulesVersionLoaded: (catalogueId: string) => editions.isLoaded(catalogueId),
     pricesRevision: (catalogueId: string) => editions.pricesRevision(catalogueId),
+    everyPricesRevision: () => editions.everyPricesRevision(),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),

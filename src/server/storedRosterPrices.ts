@@ -19,14 +19,16 @@ const versionOf = (roster: { updatedAt: Date | number }) => new Date(roster.upda
 const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
 
 /**
- * What a stored price answers under for a list on `catalogueId`: how an assessment is computed (`ASSESSMENT_VERSION`)
- * and the prices revision of the rules version it prices on, after any fold. A deploy or catalogue swap that leaves those
+ * What a stored price answers under for a list on `catalogueId`: how an assessment is computed (`ASSESSMENT_VERSION`),
+ * the prices revision of the rules version it prices on, after any fold, and that of every rules version, since a pick
+ * kept in the earlier version it was saved in is priced there. A deploy or catalogue swap that leaves every version's
  * prices alone leaves the price answering. Null for a version the snapshot names no prices revision for, whose lists are
  * priced but never stored.
  */
 export function priceRevisionFor(catalogueId: string) {
   const prices = app().pricesRevision(pricingCatalogueId(catalogueId))
-  return prices ? `${ASSESSMENT_VERSION}:${prices}` : null
+  const every = app().everyPricesRevision()
+  return prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
 }
 
 /**
