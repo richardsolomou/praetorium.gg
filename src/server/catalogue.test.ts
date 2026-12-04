@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn, unitBattleDetailsIn, woundsOf } from '../shared/catalogue'
 import type { SelectionEntry } from '../core/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
+import { rosterDatasheet } from '../shared/rosterReads'
 
 describe('a datasheet', () => {
   it('reads the printed transport rule for a battle snapshot', () => {
@@ -696,27 +697,59 @@ describe('a datasheet', () => {
       expect(views.selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
     })
 
-    it("keeps the tree's weapons where a weapon VS Data's model reads by name alone reaches two profiles", () => {
-      const blade = (id: string, name: string, attacks: string): SelectionEntry => ({
-        id: `${id}-entry`,
+    const blade = (id: string, attacks: string): SelectionEntry => ({
+      id: `${id}-entry`,
+      name: 'Blade',
+      type: 'upgrade',
+      profiles: [{ id, name: 'Blade', typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
+    })
+    const characteristics = (views: ReturnType<typeof datasheetViewsIn>) =>
+      views.selected?.profiles.map((profile) => [profile.name, profile.values.map((value) => `${value.name} ${value.value}`)])
+
+    it("keeps the tree's weapons where a VS weapon's name reaches profiles of two entries", () => {
+      // Each kind of model prints its own Blade, as a Terminator Sergeant's Power weapon and his squad's; the tree's
+      // Captain carries none, so even a model it names alike reads its Blade by name, and reaches both.
+      const book = bookOf({ selectionEntries: [captain([blade('captain-blade', '2'), blade('trooper-blade', '3')])] })
+      const views = datasheetViewsIn(
+        book,
+        'cat',
+        'captain',
+        fielding([
+          { name: 'Volley gun', count: 1 },
+          { name: 'Blade', count: 1 },
+        ]),
+      )
+      expect(characteristics(views)).toEqual([['Flamer', ['S 4']]])
+    })
+
+    it('shows every mode of a VS weapon its model reads by name', () => {
+      const mode = (id: string, name: string, strength: string) => ({
+        id,
         name,
-        type: 'upgrade',
-        profiles: [{ id, name, typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: attacks }] }],
+        typeName: 'Ranged Weapons',
+        characteristics: [{ name: 'S', $text: strength }],
       })
-      // Each kind of model prints its own Blade, one spelled otherwise, as a Bike Squad prints its bikers' and Attack Bike's.
-      const book = bookOf({ selectionEntries: [captain([blade('captain-blade', 'Blade', '2'), blade('bike-blade', 'blade', '3')])] })
-      const context = fielding([
-        { name: 'Volley gun', count: 1 },
-        { name: 'Blade', count: 1 },
+      const blastgun: SelectionEntry = {
+        id: 'blastgun-entry',
+        name: 'Blastgun',
+        type: 'upgrade',
+        profiles: [mode('blastgun-standard', '➤ Blastgun - standard', '8'), mode('blastgun-supercharge', '➤ Blastgun - supercharge', '9')],
+      }
+      const book = bookOf({ selectionEntries: [captain([blastgun])] })
+      const context = fielding([{ name: 'Blastgun', count: 1 }])
+      // VS Data names its model otherwise than the tree's carrier, so its Blastgun is read by name: both its modes.
+      context.unitSelections[0]!.vs.carriers[0]!.name = 'Warhound'
+      expect(characteristics(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([
+        ['➤ Blastgun - standard', ['S 8']],
+        ['➤ Blastgun - supercharge', ['S 9']],
       ])
-      context.selections[0]!.selections.push({ id: 'captain-blade-entry', count: 1 })
-      // VS Data names its model otherwise than the tree's carrier, so the name alone reaches both Blades.
-      context.unitSelections[0]!.vs.carriers[0]!.name = 'Bodyguard'
-      const profiles = datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles ?? []
-      expect(profiles.map((profile) => [profile.name, profile.values.map((value) => `${value.name} ${value.value}`)])).toEqual([
-        ['Flamer', ['S 4']],
-        ['Blade', ['A 2']],
-      ])
+    })
+
+    it('shows the VS weapons on the standalone datasheet a battle and offline reads use', () => {
+      const book = bookOf({ selectionEntries: [captain()] })
+      const context = fielding([{ name: 'Volley gun', count: 1 }]) as unknown as Parameters<typeof rosterDatasheet>[2]
+      const sheet = rosterDatasheet(book, { catalogueId: 'cat', entryId: 'captain' }, context, false, null)
+      expect(sheet?.profiles.map((profile) => profile.name)).toEqual(['Volley gun'])
     })
   })
 
