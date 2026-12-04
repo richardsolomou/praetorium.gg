@@ -43,7 +43,7 @@ export function rosterVerdict(
   }
 }
 
-type AssessedList = PricedList & {
+type AssessedList = Omit<PricedList, 'units'> & {
   units: readonly (PricedList['units'][number] & { wargear: readonly { name: string; count: number }[] })[]
 }
 
