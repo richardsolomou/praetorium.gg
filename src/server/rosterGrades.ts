@@ -22,8 +22,15 @@ const references = (limit: number) =>
  */
 export const warmGradeReferences = () => references(2000)
 
-/** The grades for a roster's current picks, from the exact simulator at full strength with passive rules only. */
-export async function calculateRosterGrades(data: PriceInput, signal: AbortSignal, { attachedShares = false } = {}) {
+/**
+ * The grades for a roster's current picks, from the exact simulator at full strength with passive rules only. `signal`
+ * ends the wait; `startBy`, which defaults to it, stops a measurement starting once loading ends after it aborts.
+ */
+export async function calculateRosterGrades(
+  data: PriceInput,
+  signal: AbortSignal,
+  { attachedShares = false, startBy = signal }: { attachedShares?: boolean; startBy?: AbortSignal } = {},
+) {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(data.catalogueId), instance.rulesFor(data.catalogueId)])
   if (!loaded) throw new Error('This roster’s army data is unavailable.')
@@ -31,7 +38,7 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   const price = calculateRosterPrice(data, loaded, rules)
   // A caller whose deadline passed while loading never starts a measurement nobody will read. Nothing awaits between
   // here and `untilAborted`, so a started measurement always has a reader.
-  signal.throwIfAborted()
+  startBy.throwIfAborted()
   // Agents grade the same list again after each small change, and its measures depend only on the list and the snapshot.
   // Callers share one measurement, so it runs to the pool's own timeouts rather than to whichever caller started it.
   const shared = new AbortController().signal

@@ -43,6 +43,15 @@ it('starts no measurement for a caller whose deadline passed while the army data
   await expect(calculateRosterGrades(data, deadline.signal)).rejects.toMatchObject({ name: 'TimeoutError' })
   expect(measureRosterUnits).not.toHaveBeenCalled()
 
+  // A caller that waits past its start deadline, as a review's grade slot does, stops the same way.
+  const startBy = new AbortController()
+  loading.finished = () => startBy.abort(new DOMException('Timed out', 'TimeoutError'))
+  await expect(calculateRosterGrades(data, new AbortController().signal, { startBy: startBy.signal })).rejects.toMatchObject({
+    name: 'TimeoutError',
+  })
+  expect(measureRosterUnits).not.toHaveBeenCalled()
+
+  loading.finished = () => {}
   await calculateRosterGrades(data, new AbortController().signal)
   expect(measureRosterUnits).toHaveBeenCalledOnce()
 })

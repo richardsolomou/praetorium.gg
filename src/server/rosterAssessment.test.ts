@@ -492,6 +492,7 @@ it('starts no grade while two that reviews stopped waiting for still measure', a
     ),
   ).resolves.toMatchObject({ current: true })
   expect(calculateRosterGrades).not.toHaveBeenCalled()
+  expect(JSON.parse(replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence)).not.toHaveProperty('grade')
 
   // Once a measurement settles, its slot serves the next review.
   first.finish(null)

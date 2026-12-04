@@ -128,11 +128,13 @@ async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInp
     return null
   }
   gradesMeasuring++
-  // The measurement runs to the pool's own timeouts, never to this deadline, so the slot is freed when it settles.
-  const measured = (async () => calculateRosterGrades(input, new AbortController().signal))()
+  const deadline = AbortSignal.timeout(GRADE_TIMEOUT_MS)
+  // A measurement that started runs to the pool's own timeouts, never to this deadline, so the slot is freed when it
+  // settles; one whose loading outlasts the deadline never starts.
+  const measured = (async () => calculateRosterGrades(input, new AbortController().signal, { startBy: deadline }))()
   void measured.catch(() => {}).finally(() => gradesMeasuring--)
   try {
-    return await untilAborted(measured, AbortSignal.timeout(GRADE_TIMEOUT_MS))
+    return await untilAborted(measured, deadline)
   } catch (error) {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
