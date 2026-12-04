@@ -174,11 +174,16 @@ it('reports arguments the client sent as a string as its own bad request, not a 
 it('locates a validation failure inside a tool by codes and depth, never a value, message, field or record key', async () => {
   const events = await capturedFor(async () => {
     z.object({
-      params: z.object({ note: z.string().refine(() => false, 'private note text'), scores: z.record(z.string(), z.number()) }),
-    }).parse({ params: { note: 'secret-note', scores: { alice: 'w', _meta: 'x', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' } } })
+      params: z.object({
+        note: z.string().refine(() => false, 'private note text'),
+        scores: z.record(z.string(), z.number()),
+        _meta: z.number(),
+      }),
+    }).parse({ params: { note: 'secret-note', scores: { alice: 'w', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' }, _meta: 'x' } })
     return { content: [] }
   })
-  const issues = ['custom at *.*', ...Array.from({ length: 4 }, () => 'invalid_type at *.*.*')]
+  // `params._meta` is where a rejected request keeps its protocol keys; inside a tool it is masked like any other.
+  const issues = ['custom at *.*', ...Array.from({ length: 3 }, () => 'invalid_type at *.*.*'), 'invalid_type at *.*']
   expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
     ['$mcp_tool_call', 'internal', issues],
     ['$exception', undefined, issues],

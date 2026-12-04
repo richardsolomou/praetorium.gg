@@ -164,7 +164,10 @@ function zodIssues(errorClass: unknown, message: unknown): ZodIssue[] | null {
   return parsedIssues(message) ?? (end > 0 ? parsedIssues(`${message.slice(0, end + ISSUE_END.length)}\n]`) : null)
 }
 
-/** Where each issue failed and how, such as `invalid_type at params.arguments`; never a value, a message or a key. */
+/**
+ * Where each issue failed and how, such as `invalid_type at params.arguments` for a rejected request; never a value,
+ * a message, or a key other than those protocol fields.
+ */
 const issueLocations = (issues: ZodIssue[], request = false) =>
   issues.slice(0, ISSUE_LIMIT).map(({ code, path }) => {
     const where = path
