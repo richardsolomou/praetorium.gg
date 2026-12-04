@@ -7,7 +7,7 @@ import {
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
   ROSTER_DISCOVERY_MAX_EXCLUDED,
-  ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH,
+  ROSTER_DISCOVERY_MAX_REQUEST,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
   spendsItsPoints,
@@ -40,31 +40,38 @@ export async function discoverRosterPage(
   // database, so a page fills from one read. Before that read has finished, or past the cap, the page reads on instead,
   // checking each roster as it goes; it never waits for the read.
   const outside = pointsKept ? heldVersionsOutsidePointsRange() : null
-  const fits = (versions: ReadonlySet<string>) =>
-    versions.size <= ROSTER_DISCOVERY_MAX_EXCLUDED &&
-    // Measured as the request sends them, escaping included.
-    JSON.stringify([...versions]).length <= ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH
-  const excludedVersions = outside && fits(outside) ? [...outside].sort() : null
-  const narrowed = assessed || (pointsKept && !excludedVersions) || facetActive(filter.unit) || filter.detachment?.all === true
+  const narrowedBy = assessed || facetActive(filter.unit) || filter.detachment?.all === true
+  const request = (at: typeof before, limit: number, excludedVersions?: string[]) => ({
+    ...scope,
+    sizes: filter.size,
+    dispositions: filter.disposition,
+    owners: filter.owner,
+    q: filter.q,
+    namedOwnerIds,
+    ...(filter.q ? namedArmyIds(filter.q, factions) : {}),
+    audience,
+    viewerId,
+    sort,
+    before: at,
+    limit,
+    ...(excludedVersions ? { excludedVersions } : {}),
+  })
+  const candidate = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED ? [...outside].sort() : null
+  // The whole request is measured as it is sent, escaping and the other filters included, with room for a later cursor.
+  const excludedVersions =
+    candidate &&
+    JSON.stringify(request(before, narrowedBy ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, candidate)).length <=
+      ROSTER_DISCOVERY_MAX_REQUEST - 1_000
+      ? candidate
+      : null
+  const narrowed = narrowedBy || (pointsKept && !excludedVersions)
   const found = []
   let total: number | null = null
   let cursor = before
   for (let walked = 0; walked < (narrowed ? NARROWED_DISCOVERY_READS : 1); walked++) {
-    const page = await instance.service.rosterService.discoverRosters({
-      ...scope,
-      sizes: filter.size,
-      dispositions: filter.disposition,
-      owners: filter.owner,
-      q: filter.q,
-      namedOwnerIds,
-      ...(filter.q ? namedArmyIds(filter.q, factions) : {}),
-      audience,
-      viewerId,
-      sort,
-      before: cursor,
-      limit: narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
-      ...(excludedVersions ? { excludedVersions } : {}),
-    })
+    const page = await instance.service.rosterService.discoverRosters(
+      request(cursor, narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, excludedVersions ?? undefined),
+    )
     const shown = page.rosters.filter(
       ({ summary, priceable }) =>
         inDiscoveryScope(summary, filter, indexed) &&

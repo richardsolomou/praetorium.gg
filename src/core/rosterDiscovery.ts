@@ -12,11 +12,8 @@ export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
 /** The most roster versions one Discover read leaves out; past it the page reads on and checks each roster instead. */
 export const ROSTER_DISCOVERY_MAX_EXCLUDED = 2_000
-/**
- * The most characters those versions may take, half the product database's cap on one discovery request, so the other
- * filters always fit beside them; past it the page reads on instead.
- */
-export const ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH = 100_000
+/** The most characters one discovery request may take as it is sent, which the product database refuses past. */
+export const ROSTER_DISCOVERY_MAX_REQUEST = 200_000
 /** One saved version of a roster, so leaving it out does not reach the next save of it, which may read otherwise. */
 export const rosterVersionKey = (id: string, updatedAt: number) => `${id}@${updatedAt}`
 

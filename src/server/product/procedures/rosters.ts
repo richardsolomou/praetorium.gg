@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, ROSTER_DISCOVERY_MAX_REQUEST, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
@@ -67,7 +67,7 @@ export const rostersByUser = readProcedure(
 )
 
 export const discoverRosters = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
-  if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
+  if (payload.length > ROSTER_DISCOVERY_MAX_REQUEST) throw new SenderError('Invalid roster discovery')
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
