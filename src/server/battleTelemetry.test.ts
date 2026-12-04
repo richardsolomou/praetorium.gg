@@ -87,7 +87,7 @@ it.each([90, null])('reports the chess clock limit a battle is set up with: %s',
   expect(submitted()).toMatchObject({ clock_limit_minutes: clockLimitMinutes })
 })
 
-describe('the chess clock a battle starts with', () => {
+describe('the chess clock a battle holds', () => {
   const configure = (clockLimitMinutes: number | null): Command => ({
     kind: 'configure-battle',
     limit: 2000,
@@ -110,17 +110,36 @@ describe('the chess clock a battle starts with', () => {
     expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toMatchObject(clock)
   })
 
+  it('reports it on a draft filling and on a finish too', async () => {
+    const view = startedView(['organizer', { kind: 'fix-clock', minutes: 90 }])
+    const lastArmy: Command = { kind: 'attach-roster', roster: { name: 'Death Guard', text: '10 Plague Marines' } }
+
+    await captureBattleCommand(ALICE, 'battle-id', lastArmy, { ...appended, filled: true, screen: { view } }, 1, 'direct')
+    await captureBattleCommand(
+      ALICE,
+      'battle-id',
+      { kind: 'end-battle' },
+      { ...appended, finished: 'completed', screen: { view } },
+      1,
+      'direct',
+    )
+
+    const sent = (name: string) => mocks.capture.mock.calls.find(([, event]) => event === name)?.[2]
+    for (const name of ['battle_created', 'battle_finished'])
+      expect(sent(name)).toMatchObject({ clock_limit_minutes: 90, clock_fixed: true })
+  })
+
   // Through the real SDK, so an untimed battle reaches PostHog as an explicit null and false, not as a missing property
   // that reads as unknown.
   it('sends an untimed battle as no limit, not as unknown', async () => {
-    const received: { batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
+    const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
     const server = createServer((request, response) => {
       const chunks: Buffer[] = []
       request.on('data', (chunk: Buffer) => chunks.push(chunk))
       request.on('end', () => {
         const raw = Buffer.concat(chunks)
         const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
-        received.push(body)
+        received.push({ path: request.url!.split('?')[0]!, ...body })
         // posthog-node treats a batch that is not answered event by event as failed.
         const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
@@ -132,13 +151,16 @@ describe('the chess clock a battle starts with', () => {
     mocks.telemetry = telemetry
     try {
       await start(startedView())
-      await telemetry.shutdown()
     } finally {
+      await telemetry.shutdown()
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))
     }
 
-    const sent = received.flatMap((body) => body.batch ?? []).find(({ event }) => event === 'battle_started')
+    const sent = received
+      .filter(({ path }) => path === '/i/v1/analytics/events')
+      .flatMap((body) => body.batch ?? [])
+      .find(({ event }) => event === 'battle_started')
     expect(sent?.properties).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
   })
 })
