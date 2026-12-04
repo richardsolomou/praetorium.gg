@@ -11,7 +11,7 @@ import {
   ROSTER_NAME_MAX_LENGTH,
 } from './battle'
 import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema } from './commands'
-import { currentRosterIds } from './retiredCatalogueIds'
+import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 import { withoutUnitNotes } from './unitNotes'
 
@@ -140,7 +140,7 @@ export async function decodeRosterExchange(text: string): Promise<RosterExchange
   const parsed = exchangeSchema.safeParse(raw)
   if (!parsed.success) throw malformed()
   // A code carries no date: a roster on an older rules version is encoded with its qualified ID, so a plain book ID is the current rules.
-  return currentRosterIds(parsed.data)
+  return sentRosterIds(parsed.data)
 }
 
 /** The army text in another site's import link: zlib-compressed UTF-8 in URL-safe base64. Null when it cannot be read. */

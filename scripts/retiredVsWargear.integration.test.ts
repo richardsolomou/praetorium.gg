@@ -44,5 +44,5 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a VS pick 
 
   // A device's main thread holds only the list's own rules version, so the server's reading of another must match it.
   it('leaves one saved in another rules version to that version, on a host that cannot read it', () =>
-    expect(errors({ ...retired, rulesVersion: 'legacy-rosters' }, { ...loaded, vsRosterIn: undefined })).not.toContain(reselect))
+    expect(errors({ ...retired, rulesVersion: 'older' }, { ...loaded, vsRosterIn: undefined })).not.toContain(reselect))
 })

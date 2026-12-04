@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import { currentRulesFor } from './currentRules'
 
-const current = { id: 'marine-main~470a-6daa-9014-12df', isDefault: true, edition: { status: 'released' } }
-const earlier = { id: 'current-rosters~470a-6daa-9014-12df', isDefault: false, edition: { status: 'released' } }
-const archived = { id: 'legacy-rosters~470a-6daa-9014-12df', isDefault: false, edition: { status: 'retired' } }
-const preview = { id: 'custodes-11e~1f19-6509-d906-ca10', isDefault: false, edition: { status: 'preview' } }
+const current = { id: 'mfm-2026~470a-6daa-9014-12df', isDefault: true, edition: { status: 'released' } }
+const earlier = { id: 'mfm-2025~470a-6daa-9014-12df', isDefault: false, edition: { status: 'released' } }
+const archived = { id: 'mfm-2024~470a-6daa-9014-12df', isDefault: false, edition: { status: 'retired' } }
+const preview = { id: 'custodes-preview~1f19-6509-d906-ca10', isDefault: false, edition: { status: 'preview' } }
 const custodes = { id: '1f19-6509-d906-ca10', isDefault: true }
 const factions = [current, earlier, archived, preview, custodes]
 

@@ -805,6 +805,8 @@ export const VS_ALLEGIANCE = 'allegiance'
 export type VsChoiceContext = {
   roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] }
   warlordElsewhere?: boolean
+  /** Whether the list buys an Enhancement or Upgrade, where it decides that apart from the Detachments it holds. */
+  offered?: (enhancement: string) => boolean
 }
 
 const rosterOf = (context: VsChoiceContext): VsRoster => ({
@@ -935,7 +937,9 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     .filter(
       (enhancement) =>
         held.has(enhancement.id) ||
-        (roster.detachments.includes(enhancement.data.detachment) && enhancementAdmits(definitions, enhancement, picked, keywords)),
+        (roster.detachments.includes(enhancement.data.detachment) &&
+          (context.offered?.(enhancement.id) ?? true) &&
+          enhancementAdmits(definitions, enhancement, picked, keywords)),
     )
   // The builder asks for a unit's Enhancement and its Detachment upgrade separately, as each Detachment prints them, though
   // a unit holds one of either.

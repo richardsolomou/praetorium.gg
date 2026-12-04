@@ -100,6 +100,20 @@ it('refuses to remove a published edition', () => {
   expect(() => validateEditionContinuity(composition(), next)).toThrow('retire it instead of deleting it')
 })
 
+it('removes a retired edition once every one of its books folds into another', () => {
+  const previous = composition()
+  previous.editions[0]!.edition = {
+    ...previous.editions[0]!.edition,
+    id: 'custodes-11e',
+    status: 'retired',
+    catalogueIds: ['1f19-6509-d906-ca10'],
+    releases: [{ at: 1, status: 'retired' }],
+  }
+  const next = composition()
+  next.editions = []
+  expect(() => validateEditionContinuity(previous, next)).not.toThrow()
+})
+
 it('refuses to remove a published faction from an edition', () => {
   const next = composition()
   next.editions[0]!.edition.catalogueIds = ['another']

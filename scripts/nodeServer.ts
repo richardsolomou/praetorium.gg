@@ -1,5 +1,5 @@
 import { spawn, execFile as execFileCallback } from 'node:child_process'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP, type Socket } from 'node:net'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -19,6 +19,19 @@ import { bucketAssets } from './lib/bucketAssets.ts'
 import { startupRemainingMs } from './lib/startupBudget.ts'
 
 const execFile = promisify(execFileCallback)
+
+/**
+ * The status of one health request. Not `fetch`: it gives up on response headers after 300 s, and production
+ * readiness can hold the first health request longer, which logged a server failure on every start.
+ */
+function healthStatus(url: string, signal: AbortSignal) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    get(url, { signal }, (response) => {
+      response.resume()
+      resolve(response.statusCode)
+    }).on('error', reject)
+  })
+}
 
 function nodeBuildDirectory(environment: NodeJS.ProcessEnv = process.env) {
   return environment.LOCAL_BUILD_DIR ? path.resolve(environment.LOCAL_BUILD_DIR) : fileURLToPath(new URL('../.output', import.meta.url))
@@ -157,8 +170,7 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
   let ready = false
   while (!readinessSignal.aborted) {
     try {
-      const response = await fetch(`${appOrigin}/api/health`, { signal: readinessSignal })
-      if (response.ok) {
+      if ((await healthStatus(`${appOrigin}/api/health`, readinessSignal)) === 200) {
         ready = true
         break
       }
