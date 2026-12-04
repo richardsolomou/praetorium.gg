@@ -342,7 +342,8 @@ const resolved = (calculate: () => CombatResult) => {
 /**
  * Two of the attacker's turns, each its phases in order, with the defender's recovery resolving between them. Each turn's
  * later phases, and the second turn's first, attack what survives as a combined phase does. Where the sequence cannot
- * end a destroyed member's shared defences (`sequenceError`), they last both turns, as each phase alone keeps them.
+ * end some of a destroyed member's shared defences (`sequenceError`), those last both turns, as each phase alone keeps
+ * them, while every one it can end still ends.
  */
 function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number) {
   const turn = sustained.phases.map((phase) => request[phase])
@@ -350,7 +351,7 @@ function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRe
   const inputs = [...turn, ...turn] as CombatInput[]
   const phases = [...sustained.phases, ...sustained.phases]
   const afterLosses = phases.map((phase, at) =>
-    at === 0 || request.sequenceError ? undefined : phase === 'ranged' ? sustained.rangedAfterLosses : request.meleeAfterLosses,
+    at === 0 ? undefined : phase === 'ranged' ? sustained.rangedAfterLosses : request.meleeAfterLosses,
   )
   const target = inputs[0]!.target
   const between = phases.map((_, at) =>

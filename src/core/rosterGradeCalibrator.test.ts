@@ -32,14 +32,21 @@ describe('calibrate', () => {
   })
 
   it('takes back a nearby aura’s part in a drawn unit’s durability when the unit bringing it is not drawn', () => {
-    const reanimator = { ...unit(1), name: 'Canoptek Reanimator', points: 700, supports: ['Immortals'] }
+    const reanimator = {
+      ...unit(1),
+      name: 'Canoptek Reanimator',
+      points: 700,
+      supports: ['Immortals'],
+      entries: [{ entry: 1, name: 'Canoptek Reanimator', wargear: [] }],
+    }
     const immortals = {
       ...unit(2),
       name: 'Immortals',
       points: 100,
       sustainedLoss: 0.2,
       recovery: ['Reanimation Protocols', 'Nanoscarab Reanimation Beam'],
-      supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3 }],
+      supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3, entry: 1 }],
+      entries: [{ entry: 2, name: 'Immortals', wargear: [] }],
     }
     const drawn = calibrationLists([{ id: 'list', catalogueName: 'Xenos - Necrons', units: [reanimator, immortals] }])
     const at = (size: number) => drawn.find((list) => list.size === size)!.units.find((member) => member.name === 'Immortals')

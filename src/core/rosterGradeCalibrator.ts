@@ -52,19 +52,14 @@ function drawnList(units: readonly GradedUnit[], limit: number, random: () => nu
 }
 
 /**
- * The units of a drawn list, each measured with a nearby unit's aura measured without it again where no drawn unit
- * brings that aura, as a list saved at that size would be.
+ * The units of a drawn list, each measured with a nearby unit's aura measured without it again where the unit that
+ * brings it, by its roster entry, was not drawn, as a list saved at that size would be.
  */
 function withDrawnSupport(units: readonly GradedUnit[]): GradedUnit[] {
-  // How many units of each name the drawn units' auras serve, so two namesakes keep two copies' help only with both drawn.
-  const supported = new Map<string, number>()
-  for (const name of units.flatMap((unit) => unit.supports ?? [])) supported.set(name, (supported.get(name) ?? 0) + 1)
+  const drawn = new Set(units.flatMap((unit) => (unit.entries ?? []).map(({ entry }) => entry)))
   return units.map((unit) => {
     const [support] = unit.supportedBy ?? []
-    if (!support) return unit
-    const left = supported.get(unit.name) ?? 0
-    supported.set(unit.name, left - 1)
-    if (left > 0) return unit
+    if (!support || (support.entry !== undefined && drawn.has(support.entry))) return unit
     const { supportedBy: _supportedBy, ...rest } = unit
     return { ...rest, sustainedLoss: support.sustainedLoss, recovery: unit.recovery?.filter((rule) => rule !== support.rule) }
   })

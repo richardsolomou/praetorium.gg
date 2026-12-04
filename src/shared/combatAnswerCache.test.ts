@@ -57,6 +57,8 @@ it('refuses oversized answers and failed phases', () => {
   const larger = new CombatAnswerCache(1024 * 1024)
   larger.write(request(), { ranged: { error: 'Too large' }, melee: null })
   expect(larger.read(request())).toBeUndefined()
-  larger.write(request(), { ranged: null, melee: null, sustained: { error: 'Too large' } })
-  expect(larger.read(request())).toBeUndefined()
+  // Two turns of a phase the request holds no attacks for, which the resolver answers with an error.
+  const twoTurns: CombatRequest = { ...request(), sustained: { phases: ['melee'], recovery: [] } }
+  larger.write(twoTurns, resolveCombatRequest(twoTurns))
+  expect(larger.read(twoTurns)).toBeUndefined()
 })

@@ -496,14 +496,7 @@ export async function measureRosterUnits({
   const asked = new Map<string, number>()
   const ask = (matchup: number, turns?: { turn: readonly CombatPhase[]; recovery: CombatRecovery[] }) =>
     remember(asked, `${matchup}:${JSON.stringify(turns ?? null)}`, () => {
-      // An attacker that fights in its turn charged to do so.
-      const request = turns
-        ? matchups[matchup]!.sustainedRequest(
-            turns.turn.includes('melee') ? { melee: { charged: true } } : {},
-            [...turns.turn],
-            turns.recovery,
-          )
-        : matchups[matchup]!.request({})
+      const request = turns ? matchups[matchup]!.sustainedRequest({}, [...turns.turn], turns.recovery) : matchups[matchup]!.request({})
       return requests.push({ matchup, request, turn: turns?.turn ?? [] }) - 1
     })
   const damageOf = async (snapshot: CombatantSnapshot) => {
@@ -583,7 +576,7 @@ export async function measureRosterUnits({
     host.projection.selected,
     ...host.projection.companions.map((member) => member.selected),
   ]
-  const served = new Map<number, { source: string; rule: string; base: number; withAura: number }>()
+  const served = new Map<number, { source: string; rule: string; base: number; withAura: number; from: number }>()
   const supports = new Map<number, string[]>()
   for (const key of new Set(runs.flatMap((run) => run.auras.map((aura) => aura.key)))) {
     const [source] = JSON.parse(key) as [string, string]
@@ -598,8 +591,8 @@ export async function measureRosterUnits({
       .toSorted((left, right) => right.gain - left.gain)
       .slice(0, suppliers.length)
     gains.forEach(({ at, aura, base, withAura }, index) => {
-      served.set(at, { source: aura.source, rule: aura.rule, base, withAura })
       const supplier = suppliers[index]!
+      served.set(at, { source: aura.source, rule: aura.rule, base, withAura, from: hosts[supplier]!.pickIndex + 1 })
       supports.set(supplier, [...(supports.get(supplier) ?? []), unitName(hosts[at]!.projection)])
     })
   }
@@ -694,7 +687,7 @@ export async function measureRosterUnits({
       sustainedLoss: aura ? aura.withAura : lossOf(run.defence),
       ...(run.unrecovered ? { unrecoveredLoss: lossOf(run.unrecovered) } : {}),
       ...(recovery.length ? { recovery } : {}),
-      ...(aura ? { supportedBy: [{ name: aura.source, rule: aura.rule, sustainedLoss: aura.base }] } : {}),
+      ...(aura ? { supportedBy: [{ name: aura.source, rule: aura.rule, sustainedLoss: aura.base, entry: aura.from }] } : {}),
       ...(supports.has(hostIndex) ? { supports: supports.get(hostIndex)! } : {}),
       rules: withRecoveryApplied(ruleRecordOf(host.projection), recovery),
       ...(moveFrom ? { moveFrom } : {}),
