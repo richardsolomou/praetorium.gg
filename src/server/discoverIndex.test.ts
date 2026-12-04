@@ -47,15 +47,14 @@ it('serves no Played counts from an earlier read once its hold is over and the r
   await expect(counts()).rejects.toThrow('battle logs unavailable')
 })
 
-it('keeps one priced read of the newest battles in flight past its hold', async () => {
+it('refreshes once for a reader who joined a warm-up read that left a Played army unpriced', async () => {
   let finish!: (value: unknown) => void
   mocks.priced.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
-  const first = counts()
+  const warm = counts({ warm: true })
   await vi.waitFor(() => expect(mocks.priced).toHaveBeenCalledOnce())
-  vi.advanceTimersByTime(61_000)
-  const second = counts()
-  finish([summary])
-  expect([played(await first), played(await second), mocks.newest.mock.calls.length]).toEqual([1, 1, 1])
+  const reader = counts()
+  finish([null])
+  expect([played(await warm), played(await reader)]).toEqual([0, 1])
 })
 
 it('reads again for a reader when a warm-up read left a Played army unpriced', async () => {
