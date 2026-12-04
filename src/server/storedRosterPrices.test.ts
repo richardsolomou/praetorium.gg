@@ -8,7 +8,7 @@ const reads = vi.hoisted(() => ({
   loadsOnDemand: vi.fn(),
   factionIndexFor: vi.fn(),
   catalogue: vi.fn(),
-  repository: { rosterPrices: vi.fn(), storeRosterPrices: vi.fn(), deleteOrphanRosterPrices: vi.fn(), unpricedRosters: vi.fn() },
+  repository: { rosterPrices: vi.fn(), storeRosterPrices: vi.fn(), unpricedRosters: vi.fn() },
 }))
 const prices = vi.hoisted(() => ({ cachedRosterAssessmentsFor: vi.fn() }))
 
@@ -48,7 +48,6 @@ beforeEach(() => {
   reads.loadsOnDemand.mockImplementation((catalogueId: string) => catalogueId.includes('older'))
   reads.factionIndexFor.mockResolvedValue({ factions: [{ id: BOOK }, { id: OLDER }] })
   reads.catalogue.mockReturnValue(null)
-  reads.repository.deleteOrphanRosterPrices.mockResolvedValue(0)
   reads.repository.storeRosterPrices.mockResolvedValue(undefined)
   prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: unknown[]) =>
     lists.map(() => ({ points: 2_000, verdict: { problem: null }, fielded: [] })),

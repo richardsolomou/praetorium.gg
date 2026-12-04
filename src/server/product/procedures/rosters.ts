@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
@@ -151,7 +151,7 @@ export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (t
 
 /**
  * Stores each price whose roster is still its owner's at the version it was priced at; one deleted or saved since is
- * left out. The rosters are read for share, so a delete racing this write waits for it and then deletes what it wrote.
+ * left out. The rosters are read for share, so a delete racing this write waits for it, and its cascade takes what it wrote.
  */
 export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedRosterPriceSchema.array().max(ROSTER_PRICES_MAX), input.rows, 'Invalid roster prices')
@@ -192,15 +192,6 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
         problem: sql`excluded.problem`,
       },
     })
-})
-
-/** Deletes each stored price whose roster is gone, as a release without this table's cleanup leaves when it deletes one. */
-export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
-  const gone = await tx.sql
-    .delete(rosterPrices)
-    .where(notExists(tx.sql.select({ id: rosters.id }).from(rosters).where(eq(rosters.id, rosterPrices.rosterId))))
-    .returning({ id: rosterPrices.rosterId })
-  return gone.length
 })
 
 /**
@@ -327,8 +318,6 @@ export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
   await ctx.db.rosters.id.delete(roster.id)
-  // After the roster, so a price write that read it for share has committed (`storeRosterPrices`).
-  await ctx.db.rosterPrices.rosterId.delete(roster.id)
   await touchProduct(ctx, roster.userId, 'rosters', 'onboarding')
   if (roster.visibility !== 'private') await touchPublic(ctx, 'rosters')
   touchAdmin(ctx)

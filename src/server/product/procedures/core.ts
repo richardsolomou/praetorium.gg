@@ -688,7 +688,6 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.rosterPointsMarks.userId.filter(userId)) await ctx.db.rosterPointsMarks.rosterId.delete(row.rosterId)
   for (const row of await ctx.db.rosterConversions.userId.filter(userId)) await ctx.db.rosterConversions.rosterId.delete(row.rosterId)
   for (const row of await ctx.db.armySummaries.userId.filter(userId)) await ctx.db.armySummaries.key.delete(row.key)
-  await ctx.db.rosterPrices.userId.delete(userId)
   for (const row of await ctx.db.friendships.requesterId.filter(userId)) {
     await touchFriends(ctx, row.requesterId, row.addresseeId)
     await ctx.db.friendships.key.delete(row.key)

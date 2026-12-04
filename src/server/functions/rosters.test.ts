@@ -6,7 +6,7 @@ import {
   type RosterDiscoveryFilter,
 } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
-import { discoverRosters, playedArmyDraft, rosterAccess, rostersLentToMe } from './rosters'
+import { discoverRosters, playedArmyDraft, playerRosters, rosterAccess, rostersLentToMe } from './rosters'
 import { playedCopy } from '../../core/playedArmies'
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   lent: vi.fn(),
   access: vi.fn(),
   assessments: vi.fn(),
+  totals: vi.fn(),
+  publicRosters: vi.fn(),
   viewerId: null as string | null,
 }))
 vi.mock('@tanstack/react-start', () => {
@@ -38,6 +40,7 @@ vi.mock('../app', () => ({
         discoverRosters: mocks.discover,
         rostersLentTo: mocks.lent,
         rosterAccess: mocks.access,
+        publicRosters: mocks.publicRosters,
       },
     },
   }),
@@ -46,7 +49,7 @@ vi.mock('../playerSession', () => ({
   currentUserId: async () => mocks.viewerId,
   forSignedIn: async (signedOut: unknown, work: (userId: string) => unknown) => (mocks.viewerId ? work(mocks.viewerId) : signedOut),
 }))
-vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments }))
+vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments, cachedRosterTotalsFor: mocks.totals }))
 
 type Discovered = {
   rosters: { roster: { id: string }; owner: { name: string }; points: number | null; problem: string | null }[]
@@ -142,19 +145,44 @@ it('prices a lent roster for its card without sending its unit notes', async () 
   expect([lent.includes('"points":990'), lent.includes('Hold the left flank.')]).toEqual([true, false])
 })
 
-it("reads on in full batches when the Discover tab's points range leaves a read short", async () => {
-  // A list with no stored price whose points fall outside its range, which the page itself leaves out.
+it('fills a Discover page past a short points-range read, and continues from the last list it shows', async () => {
+  // In range of a 1,000-point size at the 990 points every list prices at here; the first read's list is not.
+  const inRange = (id: string) => ({ ...entry(id, 'necrons'), summary: { ...summary(id, 'necrons'), limit: 1_000 } })
+  const following = Array.from({ length: ROSTER_DISCOVERY_PAGE_SIZE + 2 }, (_, index) => `listed-${index}`)
   mocks.discover
     .mockResolvedValueOnce({
       rosters: [entry('outside', 'necrons')],
       total: 1,
       nextCursor: { at: 2, id: 'outside', name: '', limit: 0, createdAt: 0 },
     })
-    .mockResolvedValueOnce({ rosters: [], total: 0, nextCursor: null })
-  await discover({ data: { audience: 'public', sort: 'updated-desc', before: null, discover: true } as never })
-  expect(mocks.discover.mock.calls.map(([query]) => (query as { limit: number }).limit)).toEqual([
-    ROSTER_DISCOVERY_PAGE_SIZE,
-    ROSTER_DISCOVERY_MAX_PAGE_SIZE,
+    .mockResolvedValueOnce({ rosters: following.map(inRange), total: following.length, nextCursor: null })
+  const found = await discover({ data: { audience: 'public', sort: 'updated-desc', before: null, discover: true } as never })
+  expect({
+    limits: mocks.discover.mock.calls.map(([query]) => (query as { limit: number }).limit),
+    shown: found.rosters.map(({ roster }) => roster.id),
+    next: found.nextCursor?.id,
+  }).toEqual({
+    limits: [ROSTER_DISCOVERY_PAGE_SIZE, ROSTER_DISCOVERY_MAX_PAGE_SIZE],
+    shown: following.slice(0, ROSTER_DISCOVERY_PAGE_SIZE),
+    next: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+  })
+})
+
+it("shows a profile list's priced total, the quick total only where pricing has none, and a label only for an unnamed list", async () => {
+  const list = (id: string, name: string) => ({ ...entry(id, 'necrons').priceable, name, updatedAt: 2, limit: 2_000 })
+  mocks.publicRosters.mockResolvedValue({
+    summaries: [],
+    priceable: [list('named', 'Named'), list('unpriced', 'Unpriced'), list('unnamed', '')],
+  })
+  mocks.assessments.mockImplementation(async (rosters: { id: string }[]) =>
+    rosters.map(({ id }) => ({ points: id === 'unpriced' ? null : 1_990, verdict: { problem: null } })),
+  )
+  mocks.totals.mockImplementation(async (rosters: unknown[]) => rosters.map(() => ({ points: 1_500, label: 'Necrons 2,000' })))
+  const read = playerRosters as unknown as (input: { data: { userId: string } }) => Promise<{ totals: unknown[] }>
+  expect((await read({ data: { userId: 'owner' } })).totals).toEqual([
+    { id: 'named', points: 1_990, label: 'Named' },
+    { id: 'unpriced', points: 1_500, label: 'Unpriced' },
+    { id: 'unnamed', points: 1_990, label: 'Necrons 2,000' },
   ])
 })
 

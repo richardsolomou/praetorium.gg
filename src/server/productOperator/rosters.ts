@@ -324,11 +324,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
       if (rows.length) await this.call('store_roster_prices', [JSON.stringify(rows)])
     }
 
-    /** How many stored prices of deleted rosters it deleted. */
-    async deleteOrphanRosterPrices() {
-      return this.read('delete_orphan_roster_prices', [], z.number().int().nonnegative())
-    }
-
     /** A page of rosters with no stored price at their version, or one priced under a revision that has moved since. */
     async unpricedRosters(query: UnpricedRostersQuery) {
       return this.read(

@@ -1,5 +1,5 @@
 {
-  "id": "8efea401-10c2-418d-99fc-fb87db271b27",
+  "id": "bfc7d91c-f175-4dbe-bacc-e2cd472906ef",
   "prevId": "c9074997-d997-458d-8e25-b94518ed7333",
   "version": "7",
   "dialect": "postgresql",
@@ -3332,7 +3332,21 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "roster_prices_roster_id_rosters_id_fk": {
+          "name": "roster_prices_roster_id_rosters_id_fk",
+          "tableFrom": "roster_prices",
+          "tableTo": "rosters",
+          "columnsFrom": [
+            "roster_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
