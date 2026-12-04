@@ -291,6 +291,7 @@ function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedIte
       onDrop: (event: DragEvent) => {
         setOver(false)
         const dropped = kind(event)
+        draggedFolder = null
         if (!dropped) return
         event.preventDefault()
         // A folder inside a tile or a card inside the list would otherwise hand the same drop on to the target around it.
@@ -526,6 +527,16 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
+  // A chip that moved away mid-drag never hears its drag end, so any drop or drag end in the page forgets the folder.
+  useEffect(() => {
+    const forget = () => (draggedFolder = null)
+    window.addEventListener('drop', forget)
+    window.addEventListener('dragend', forget)
+    return () => {
+      window.removeEventListener('drop', forget)
+      window.removeEventListener('dragend', forget)
+    }
+  }, [])
   const takesFolderInto = (parentId: string | null) => (folderId: string) => folderMoveTargets(folders, folderId)(parentId)
   // A folder dragged from another tab is not known until it drops, so the drop checks it again.
   const dropInto = (parentId: string | null) => (item: DroppedItem) =>

@@ -30,10 +30,12 @@ it('offers a folder exactly the moves a save keeps, and not the one where it alr
   for (const folder of deep.folders) {
     const canMove = folderMoveTargets(deep.folders, folder.id)
     expect(canMove(folder.parentId)).toBe(false)
-    for (const parentId of [null, ...deep.folders.map((target) => target.id)].filter((target) => target !== folder.parentId))
-      expect(canMove(parentId), `${folder.id} into ${parentId}`).toBe(
-        applyRosterFolderChange(deep, { kind: 'move', id: folder.id, parentId }) !== deep,
-      )
+    expect(canMove('deleted')).toBe(false)
+    for (const parentId of [null, ...deep.folders.map((target) => target.id)].filter((target) => target !== folder.parentId)) {
+      const saved = applyRosterFolderChange(deep, { kind: 'move', id: folder.id, parentId })
+      const movedTo = saved.folders.find((entry) => entry.id === folder.id)?.parentId
+      expect(canMove(parentId), `${folder.id} into ${parentId}`).toBe(movedTo === parentId)
+    }
   }
 })
 

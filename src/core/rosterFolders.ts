@@ -89,7 +89,10 @@ export function folderMoveTargets(folders: readonly RosterFolder[], folderId: st
   return (parentId: string | null) =>
     folder !== undefined &&
     folder.parentId !== parentId &&
-    (parentId === null || (!inside.has(parentId) && folderPath(folders, parentId).length + 1 + height <= ROSTER_FOLDER_DEPTH_MAX))
+    (parentId === null ||
+      (folders.some((entry) => entry.id === parentId) &&
+        !inside.has(parentId) &&
+        folderPath(folders, parentId).length + 1 + height <= ROSTER_FOLDER_DEPTH_MAX))
 }
 
 function addRosterFolder(current: RosterFolders, folder: RosterFolder): RosterFolders {
