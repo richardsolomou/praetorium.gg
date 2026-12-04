@@ -1,4 +1,5 @@
 import { catalogueEditionId, editionFamilyId } from './catalogueEdition'
+import { foldedRulesVersion } from './editionMigrations'
 import { routeSlug } from './slug'
 
 export type ReferenceFaction = {
@@ -25,8 +26,8 @@ export function referenceFactionId(factions: readonly ReferenceFaction[], slug: 
   )
   if (selected) return selected.id
   const matching = factions.filter((faction) => routeSlug(faction.displayName) === slug)
-  // A superseded root MFM path opens the rules version named for that MFM, or else the current rules.
-  if (/^mfm-\d+(?:-\d+)*$/.test(rules))
+  // A superseded root MFM path opens the rules version named for that MFM, or else the current rules, as does a folded version.
+  if (/^mfm-\d+(?:-\d+)*$/.test(rules) || (foldedRulesVersion(rules) && !factions.some((faction) => faction.edition?.slug === rules)))
     return (
       (
         matching.find((faction) => faction.edition?.name && routeSlug(faction.edition.name) === rules) ??
