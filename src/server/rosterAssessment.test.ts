@@ -9,6 +9,7 @@ vi.mock('./app', () => ({
     catalogueFor: async () => catalogue,
     canonicalCatalogueFor: async () => null,
     rulesFor: async () => null,
+    vsDataSummaries: async () => null,
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => ({
       displayName: 'Army',

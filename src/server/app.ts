@@ -42,7 +42,7 @@ import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
 import { productionCatalogueRuntime } from './catalogueRuntime'
-import { referenceCatalogue } from './canonicalCatalogue'
+import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
@@ -57,7 +57,7 @@ import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
-import { forgetVsDataVersion } from './servedVsData'
+import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -95,6 +95,8 @@ export type App = {
   catalogueRemovals: () => RemovedNames
   /** The simulator's all-factions picker, prepared once for the active snapshot. */
   combatUnits: () => ReturnType<typeof combatUnitsFor>
+  /** The pinned VS Data releases this catalogue serves, read once. */
+  vsDataSummaries: () => Promise<VsDataSummaries | null>
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
   factionIndexFor: () => Promise<ReturnType<typeof factionIndexFor> | null>
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
@@ -102,8 +104,6 @@ export type App = {
   factionIconFor: (id: string) => Promise<string | null>
   /** Whether a list on `catalogueId` reads a rules version that loads only when read, whose points never change in place. */
   loadsOnDemand: (catalogueId: string) => boolean
-  /** Keeps a rules version that is not the default loaded for another idle period, as a read of its summaries does. */
-  touchRulesVersion: (editionId: string) => void
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
   catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
@@ -318,16 +318,32 @@ function catalogueLoaders(directory: string) {
   const catalogue = memoize(() => loadCatalogue(directory))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
-  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime, { ...ON_DEMAND_VERSIONS, unloaded: forgetVsDataVersion })
+  // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
+  // them keeps the version for another idle period.
+  let summaries: Promise<VsDataSummaries | null> | undefined
+  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime, {
+    ...ON_DEMAND_VERSIONS,
+    unloaded: (editionId) => void summaries?.then((held) => held?.forget(editionId)).catch(() => undefined),
+  })
   function* construction() {
     yield* stepThrough(baseRules)
     yield* editions.construction()
+  }
+  const canonical = memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules)))
+  const vsDataSummaries = () => {
+    const documents = canonical()?.ruleDocuments ?? rules()?.ruleDocuments ?? []
+    summaries ??= completeStepsCooperatively(vsDataSummariesSteps(directory, documents, editions.touch)).catch((error: unknown) => {
+      summaries = undefined
+      throw error
+    })
+    return summaries
   }
   return {
     catalogue,
     editions,
     construction,
-    canonical: memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules))),
+    canonical,
+    vsDataSummaries,
     rules,
     history: memoize(() => loadCatalogueHistory(directory)),
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
@@ -377,7 +393,6 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     factionsFor: async () => editions.factions(),
     factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
-    touchRulesVersion: (editionId: string) => editions.touch(editionId),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
@@ -393,6 +408,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
+  vsDataSummaries: loaded.vsDataSummaries,
   construction: loaded.construction,
   ...catalogueReads(getInstance, loaded),
 })

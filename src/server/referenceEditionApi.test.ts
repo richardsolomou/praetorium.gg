@@ -13,6 +13,7 @@ const { reads } = vi.hoisted(() => ({
     rulesFor: async () => null,
     factionsFor: async () => null,
     canonicalCatalogueFor: vi.fn(),
+    vsDataSummaries: async () => null,
   },
 }))
 vi.mock('./app', () => ({ app: () => reads }))

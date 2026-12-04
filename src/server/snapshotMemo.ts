@@ -13,10 +13,6 @@ export const snapshotRevision = () => process.env.CATALOGUE_SNAPSHOT_ID ?? app()
  * rendering a faction's datasheets one after another otherwise recomputes the same faction list for each page.
  * Answers are shared between callers and must not be mutated.
  */
-/** The answer `memoUntilSnapshotChanges` holds for an input, without computing one. */
-export const heldUntilSnapshotChanges = <T>(scope: string, input: unknown) =>
-  memoRevision === snapshotRevision() ? (memo.get(`${scope}:${JSON.stringify(input)}`) as Promise<T> | undefined) : undefined
-
 export function memoUntilSnapshotChanges<T>(scope: string, input: unknown, compute: () => Promise<T>): Promise<T> {
   const revision = snapshotRevision()
   if (!revision) return compute()
