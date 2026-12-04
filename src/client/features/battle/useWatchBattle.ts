@@ -9,8 +9,7 @@ import { ruleSummariesQuery } from '../../queries/references'
 import { MISSION_SUMMARIES } from '../../../contracts/rules'
 import type { SideMission } from '../../sides'
 import type { ReferenceCard } from './MissionCards'
-import { watchBattle, watchBattleReminders, watchBattleTexts, type WatchReminderPrompt } from './watchBattle'
-import { useRuleSummaries } from '../../ruleSummaries'
+import { watchBattle, watchBattleReminders, type WatchReminderPrompt } from './watchBattle'
 import { summaryPlainText } from '../../../shared/ruleSummaries'
 import { useStableValue } from '../../useStableValue'
 import { useSourcedRuleSummaries } from '../../components/UnitFromVsData'
@@ -29,13 +28,11 @@ export function useWatchBattle(
   const following = useNativeBattleFollowing()
   const available = following !== null
   const polling = available && view.status === 'playing'
-  const texts = useMemo(() => (available ? watchBattleTexts(view, missions, referenceFor) : []), [available, view, missions, referenceFor])
   const reminders = useMemo(
     () => (available ? watchBattleReminders(view, missions, referenceFor, prompts) : []),
     [available, view, missions, referenceFor, prompts],
   )
   // A watch holds no rules text, so each rule goes to it as its summary's plain text: an alert's as its dialog finds it.
-  const { summaryOf, pending: describingRules } = useRuleSummaries(texts)
   const built = view.players.find((player) => player.isViewer)?.roster?.built
   const reminderSummaries = useSourcedRuleSummaries(
     reminders.map((reminder) => ({ text: reminder.description, name: reminder.ability, ...reminderSummarySource(reminder, built) })),
@@ -44,15 +41,7 @@ export function useWatchBattle(
     ...ruleSummariesQuery(MISSION_SUMMARIES),
     enabled: available,
   })
-  const describing = describingRules || (available && describingMissions) || reminderSummaries.includes(undefined)
-  const described = useStableValue(
-    Object.fromEntries(
-      texts.flatMap((text) => {
-        const summary = summaryOf(text)
-        return summary ? [[text, summaryPlainText(summary)]] : []
-      }),
-    ),
-  )
+  const describing = (available && describingMissions) || reminderSummaries.includes(undefined)
   const describedReminders = useStableValue(
     Object.fromEntries(
       reminders.flatMap((reminder, at) => {
@@ -82,9 +71,9 @@ export function useWatchBattle(
       prompts,
       dataUpdatedAt,
       liveUrl,
-      (text) => {
-        const mission = missionSummaries?.records[text]
-        return described[text] ?? (mission ? summaryPlainText(mission) : null)
+      (key) => {
+        const mission = missionSummaries?.records[key]
+        return mission ? summaryPlainText(mission) : null
       },
       (reminder) => describedReminders[reminderKey(reminder)] ?? null,
     )
@@ -102,7 +91,6 @@ export function useWatchBattle(
     available,
     following,
     dataUpdatedAt,
-    described,
     describedReminders,
     describing,
     missionSummaries,

@@ -48,14 +48,6 @@ function viewerObjectives(view: BattleView, missions: Missions, referenceFor: Re
   return { table, yours, objectives }
 }
 
-/** The rules texts a watch snapshot describes by their words: the conditions of the viewer's objectives' awards. */
-export function watchBattleTexts(view: BattleView, missions: Missions, referenceFor: References) {
-  if (view.status === 'setup') return []
-  return viewerObjectives(view, missions, referenceFor).objectives.flatMap(({ awards }) =>
-    awards.flatMap((award) => conditionLabel(award) ?? []),
-  )
-}
-
 /** The viewer's alerts a watch snapshot describes by their rule's summary; a mission action's is its own. */
 export function watchBattleReminders(view: BattleView, missions: Missions, referenceFor: References, prompts: WatchReminderPrompt[]) {
   if (view.status === 'setup' || !viewerObjectives(view, missions, referenceFor).yours) return []
@@ -64,9 +56,9 @@ export function watchBattleReminders(view: BattleView, missions: Missions, refer
 
 /**
  * What a watch shows of a battle. A watch holds no rules text, so a rule's words are its own where it has them and
- * otherwise plain text the phone gives it as a rule's summary, never a token cut short: `described` by its text, and an
- * alert by `describedReminder`, as its rule reads through the unit it alerts for. A mission award or action is described
- * by its summary's `kind:id`.
+ * otherwise plain text the phone gives it as a rule's summary, never a token cut short: a mission award or action by
+ * `described`, given its summary's `kind:id`, and an alert by `describedReminder`, as its rule reads through the unit it
+ * alerts for.
  */
 export function watchBattle(
   view: BattleView,
@@ -76,12 +68,11 @@ export function watchBattle(
   prompts: WatchReminderPrompt[],
   updatedAt: number,
   liveUrl: string,
-  described: (text: string) => string | null = () => null,
+  described: (key: string) => string | null = () => null,
   describedReminder: (reminder: RosterReminder) => string | null = () => null,
 ): WatchBattle | null {
   if (view.status === 'setup') return null
   const { table, yours, objectives } = viewerObjectives(view, missions, referenceFor)
-  const plain = (text: string) => ownWords(text) ?? described(text)
   const reminderText = (reminder: RosterReminder) =>
     reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)
       ? described(`mission-action:${reminder.description}`)
@@ -112,7 +103,7 @@ export function watchBattle(
         .map(({ award, triggers }, index, once) =>
           [
             `${[payoutJoin(award, once[index - 1]?.award), momentsLabel(triggers)].filter(Boolean).join(' · ')}: ${award.vp} VP${award.per ? ` per ${award.per}` : ''}${award.max !== null ? ` (max ${award.max})` : ''}.`,
-            plain(conditionLabel(award) ?? '') || (award.id ? described(`mission-award:${award.id}`) : null),
+            ownWords(conditionLabel(award) ?? '') || (award.id ? described(`mission-award:${award.id}`) : null),
           ]
             .filter(Boolean)
             .join(' '),
