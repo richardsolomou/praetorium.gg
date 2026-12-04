@@ -103,149 +103,106 @@ it('names the client by the first product token of its User-Agent', () => {
   expect(userAgentClient('claude-user/1.0 (+https://www.anthropic.com)')).toEqual({ name: 'claude-user', version: '1.0' })
 })
 
-it('records a signed-in caller as the account the web app identifies', async () => {
+/** What a production server captures for one raw `tools/call` request to a tool that answers with `handler`. */
+async function capturedFor(
+  handler: () => Promise<CallToolResult>,
+  {
+    name = 'list_units',
+    params = { arguments: {} },
+    userId = null,
+  }: { name?: string; params?: { arguments: unknown }; userId?: string | null } = {},
+) {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
   vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
   const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
   try {
     const server = new McpServer({ name: 'test', version: '1.0.0' })
-    server.registerTool('search_reference', { description: 'Search.' }, async () => ({ content: [] }))
-    instrumentReferenceMcp(server, tools, 'account-1')
+    server.registerTool(name, { description: 'A tool.' }, handler)
+    instrumentReferenceMcp(server, new Set([name]), userId)
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await server.connect(serverTransport)
     const client = new Client({ name: 'test-client', version: '1.0.0' })
     await client.connect(clientTransport)
-    await client.callTool({ name: 'search_reference', arguments: {} })
-
-    const call = capture.mock.calls.find(([input]) => input.event === '$mcp_tool_call')?.[0]
-    expect([call?.distinctId, call?.properties?.$process_person_profile]).toEqual(['account-1', undefined])
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
-})
-
-it('sends an exception without its message only for a failure no tool declared', async () => {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    for (const tool of ['broken', 'missing']) {
-      const server = new McpServer({ name: 'test', version: '1.0.0' })
-      server.registerTool('broken', { description: 'Breaks.' }, async () => {
-        throw new TypeError('boom')
-      })
-      server.registerTool('missing', { description: 'Finds nothing.' }, async () => ({
-        content: [{ type: 'text', text: 'Not found.' }],
-        isError: true,
-        _meta: { [TOOL_ERROR_TYPE_META]: 'not_found' },
-      }))
-      instrumentReferenceMcp(server, new Set(['broken', 'missing']), null)
-      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-      await server.connect(serverTransport)
-      const client = new Client({ name: 'test-client', version: '1.0.0' })
-      await client.connect(clientTransport)
-      await client.callTool({ name: tool, arguments: {} })
-    }
-
-    const exceptions = capture.mock.calls.flatMap(([input]) => (input.event === '$exception' ? [input.properties ?? {}] : []))
-    expect(exceptions.map((properties) => [properties.$mcp_tool_name, JSON.stringify(properties.$exception_list)])).toEqual([
-      ['broken', expect.not.stringContaining('boom')],
-    ])
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
-})
-
-/** The events a production server captures for one raw `tools/call` request to a tool that runs `handler`. */
-async function capturedFor(params: Record<string, unknown>, handler: () => Promise<CallToolResult>) {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    const server = new McpServer({ name: 'test', version: '1.0.0' })
-    server.registerTool('list_units', { description: 'Lists units.', inputSchema: { faction: z.string() } }, handler)
-    instrumentReferenceMcp(server, new Set(['list_units']), null)
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-    await server.connect(serverTransport)
-    const client = new Client({ name: 'test-client', version: '1.0.0' })
-    await client.connect(clientTransport)
-    await client.request({ method: 'tools/call', params: { name: 'list_units', ...params } }, CallToolResultSchema).catch(() => null)
-    return capture.mock.calls.map(([input]) => ({ event: input.event, properties: input.properties ?? {} }))
+    await client.request({ method: 'tools/call', params: { name, ...params } }, CallToolResultSchema).catch(() => null)
+    return capture.mock.calls.flatMap(([input]) =>
+      input.event === '$mcp_initialize' ? [] : [{ event: input.event, distinctId: input.distinctId, properties: input.properties ?? {} }],
+    )
   } finally {
     capture.mockRestore()
     vi.unstubAllEnvs()
   }
 }
 
-it('reports arguments the client sent as a string as its own bad request, not a server fault', async () => {
-  const events = await capturedFor({ arguments: '{"faction":"necrons"}' }, async () => ({ content: [] }))
-  const call = events.find(({ event: name }) => name === '$mcp_tool_call')?.properties
-  expect([call?.$mcp_error_type, call?.$mcp_error_issues, events.some(({ event: name }) => name === '$exception')]).toEqual([
-    'validation',
-    ['invalid_type at params.arguments'],
-    false,
-  ])
+const declaredFailure = (text: string) => async () => ({
+  content: [{ type: 'text' as const, text }],
+  isError: true,
+  _meta: { [TOOL_ERROR_TYPE_META]: 'not_found' },
 })
 
-it('names the field an internal validation failure rejected, never the value or message', async () => {
-  const events = await capturedFor({ arguments: { faction: 'necrons' } }, async () => {
-    z.object({
-      note: z.string().refine(() => false, 'private note text'),
-      scores: z.record(z.string(), z.number()),
-    }).parse({ note: 'secret-note', scores: { 'player@example.com': 'not a number' } })
-    return { content: [] }
-  })
-  const issues = ['custom at note', 'invalid_type at scores.*']
-  expect(
-    events
-      .filter(({ event: name }) => name !== '$mcp_initialize')
-      .map(({ event: name, properties }) => [name, properties.$mcp_error_issues]),
-  ).toEqual([
-    ['$mcp_tool_call', issues],
-    ['$exception', issues],
+it('records a signed-in caller as the account the web app identifies', async () => {
+  const [call] = await capturedFor(async () => ({ content: [] }), { userId: 'account-1' })
+  expect([call?.event, call?.distinctId, call?.properties.$process_person_profile]).toEqual(['$mcp_tool_call', 'account-1', undefined])
+})
+
+it('sends an exception without its message only for a failure no tool declared', async () => {
+  const broken = await capturedFor(
+    async () => {
+      throw new TypeError('boom')
+    },
+    { name: 'broken' },
+  )
+  const missing = await capturedFor(declaredFailure('Not found.'), { name: 'missing' })
+  const exceptions = [...broken, ...missing].filter(({ event: name }) => name === '$exception')
+  expect(exceptions.map(({ properties }) => [properties.$mcp_tool_name, JSON.stringify(properties.$exception_list)])).toEqual([
+    ['broken', expect.not.stringContaining('boom')],
   ])
-  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|player@example\.com|not a number/)
 })
 
 it('records the text a declared failure gave the agent', async () => {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    const server = new McpServer({ name: 'test', version: '1.0.0' })
-    server.registerTool('search_reference', { description: 'Finds nothing.' }, async () => ({
-      content: [{ type: 'text', text: 'No faction is named Orks. Use one from list_factions.' }],
-      isError: true,
-      _meta: { [TOOL_ERROR_TYPE_META]: 'not_found' },
-    }))
-    instrumentReferenceMcp(server, tools, null)
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-    await server.connect(serverTransport)
-    const client = new Client({ name: 'test-client', version: '1.0.0' })
-    await client.connect(clientTransport)
-    await client.callTool({ name: 'search_reference', arguments: {} })
-
-    const call = capture.mock.calls.find(([input]) => input.event === '$mcp_tool_call')?.[0]
-    expect(call?.properties?.$mcp_error_message).toBe('No faction is named Orks. Use one from list_factions.')
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
+  const [call] = await capturedFor(declaredFailure('No faction is named Orks. Use one from list_factions.'))
+  expect(call?.properties.$mcp_error_message).toBe('No faction is named Orks. Use one from list_factions.')
 })
 
-it('names the issues that arrived whole when a long ZodError message was cut', () => {
-  const units = z.array(z.object({ points: z.number() }))
-  const message = units.safeParse(Array.from({ length: 40 }, () => ({ points: 'private' }))).error?.message ?? ''
-  const failed = event('$mcp_tool_call')
-  // `@posthog/mcp` cuts an error message to 2048 characters before `beforeSend` sees it.
-  Object.assign(failed.properties, { $mcp_is_error: true, $mcp_error_message: message.slice(0, 2048) })
-  expect(privateMcpEvent(failed, tools)?.properties.$mcp_error_issues).toEqual(
-    [0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`),
-  )
+it('reports arguments the client sent as a string as its own bad request, not a server fault', async () => {
+  const events = await capturedFor(async () => ({ content: [] }), { params: { arguments: '{"faction":"necrons"}' } })
+  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', 'validation', ['invalid_type at params.arguments']],
+  ])
+})
+
+it('names the field a validation failure inside a tool rejected, never the value, message or a chosen key', async () => {
+  const events = await capturedFor(async () => {
+    z.object({
+      params: z.object({ note: z.string().refine(() => false, 'private note text'), scores: z.record(z.string(), z.number()) }),
+    }).parse({ params: { note: 'secret-note', scores: { Alice: 'x', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' } } })
+    return { content: [] }
+  })
+  const issues = ['custom at params.note', ...Array.from({ length: 3 }, () => 'invalid_type at params.scores.*')]
+  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', 'internal', issues],
+    ['$exception', undefined, issues],
+  ])
+  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|Alice|a3f09c1d2e4b5f67|player@example\.com/)
+})
+
+it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError message', async () => {
+  const [call] = await capturedFor(async () => {
+    z.array(z.object({ points: z.number() })).parse(Array.from({ length: 40 }, () => ({ points: 'private' })))
+    return { content: [] }
+  })
+  expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`))
+})
+
+it('keeps a declared refusal on its scrubbed text even when it reads like ZodError issues', () => {
+  const refused = event('$mcp_tool_call')
+  Object.assign(refused.properties, {
+    $mcp_is_error: true,
+    $mcp_error_type: 'ZodError',
+    $mcp_error_message: '[{"code":"custom","path":["player@example.com"]}]',
+    $mcp_response: { _meta: { [TOOL_ERROR_TYPE_META]: 'refused' } },
+  })
+  const properties = privateMcpEvent(refused, tools)?.properties
+  expect([properties?.$mcp_error_type, properties?.$mcp_error_issues]).toEqual(['refused', undefined])
+  expect(properties?.$mcp_error_message).toMatch(/^\[email\]/)
 })

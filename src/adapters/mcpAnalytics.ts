@@ -76,7 +76,7 @@ export function privateMcpException(event: McpEvent) {
   const list: unknown = event.properties.$exception_list
   const exceptions = Array.isArray(list) ? list : []
   const first: unknown = exceptions[0]
-  const issues = zodIssues(first && typeof first === 'object' && 'value' in first ? first.value : undefined)
+  const issues = first && typeof first === 'object' && 'type' in first && 'value' in first ? zodIssues(first.type, first.value) : null
   event.properties = {
     $exception_list: exceptions.map(withoutMessage),
     ...picked(event.properties, EXCEPTION_PROPERTIES),
@@ -122,8 +122,9 @@ type ZodIssue = { code: string; path: (string | number)[] }
 const ISSUE_LIMIT = 5
 const PATH_DEPTH = 8
 const ISSUE_CODE = /^[a-z_]{1,40}$/
-// A schema's field name; anything else in a path, such as a record key the caller chose, could be a value.
-const FIELD_NAME = /^[A-Za-z_$][\w$]{0,39}$/
+// Shaped like a schema's camel-case field name. Any other key in a path, such as a record key holding a name, a hash,
+// an id or an address, could be a value, so it is masked; a lowercase word used as a record key still passes.
+const FIELD_NAME = /^[a-z][A-Za-z]{0,29}$/
 
 const isZodIssue = (issue: unknown): issue is ZodIssue =>
   !!issue &&
@@ -146,12 +147,15 @@ const parsedIssues = (json: string): ZodIssue[] | null => {
   }
 }
 
+// The class names `@posthog/mcp` records for a thrown ZodError: zod's own, or zod core's, which the MCP SDK throws.
+const ZOD_ERRORS: ReadonlySet<unknown> = new Set(['ZodError', '$ZodError'])
+
 /**
- * A thrown ZodError's issues, which its message holds as JSON; null for any other message. `@posthog/mcp` cuts a
- * long message before it reaches `beforeSend`, so a cut one keeps the issues that arrived whole.
+ * A thrown ZodError's issues, which its message holds as JSON; null for any other error, whatever its text looks like.
+ * `@posthog/mcp` cuts a long message before it reaches `beforeSend`, so a cut one keeps the issues that arrived whole.
  */
-function zodIssues(message: unknown): ZodIssue[] | null {
-  if (typeof message !== 'string' || !message.startsWith('[')) return null
+function zodIssues(errorClass: unknown, message: unknown): ZodIssue[] | null {
+  if (!ZOD_ERRORS.has(errorClass) || typeof message !== 'string' || !message.startsWith('[')) return null
   const end = message.lastIndexOf(ISSUE_END)
   return parsedIssues(message) ?? (end > 0 ? parsedIssues(`${message.slice(0, end + ISSUE_END.length)}\n]`) : null)
 }
@@ -169,9 +173,15 @@ const issueLocations = (issues: ZodIssue[]) =>
 
 /**
  * The MCP SDK checks a `tools/call` request's own shape before any tool runs, and throws a bare ZodError when it does
- * not match, such as arguments sent as a JSON string rather than an object. That is the client's bad request.
+ * not match, such as arguments sent as a JSON string rather than an object. That is the client's bad request. A tool
+ * that ran always answers, even when it throws, so a failure with a response came from inside the tool.
  */
-const rejectedRequest = (issues: ZodIssue[] | null) => !!issues && issues.every(({ path }) => path[0] === 'params')
+const rejectedRequest = (properties: McpProperties) =>
+  !('$mcp_response' in properties) && !!thrownIssues(properties)?.every(({ path }) => path[0] === 'params')
+
+/** The issues of a ZodError a failure threw; `@posthog/mcp` names a thrown error's class as the error type. */
+const thrownIssues = (properties: McpProperties) =>
+  declaredErrorType(properties) ? null : zodIssues(properties.$mcp_error_type, properties.$mcp_error_message)
 
 /**
  * The failure category a tool result declares; otherwise the MCP SDK rejected the request or its arguments before
@@ -182,7 +192,7 @@ function errorType(properties: McpProperties): ToolErrorType {
   if (declared) return declared
   const message = properties.$mcp_error_message
   if (typeof message === 'string' && MCP_INVALID_ARGUMENTS.test(message)) return 'validation'
-  return rejectedRequest(zodIssues(message)) ? 'validation' : 'internal'
+  return rejectedRequest(properties) ? 'validation' : 'internal'
 }
 
 const ERROR_MESSAGE_LENGTH = 300
@@ -198,7 +208,7 @@ const SECRET = /[A-Za-z0-9_]{32,}/g
 function failure(properties: McpProperties) {
   const type = errorType(properties)
   const message = properties.$mcp_error_message
-  const issues = zodIssues(message)
+  const issues = thrownIssues(properties)
   if (issues) return { $mcp_error_type: type, $mcp_error_issues: issueLocations(issues) }
   if (type === 'internal' || typeof message !== 'string') return { $mcp_error_type: type }
   return { $mcp_error_type: type, $mcp_error_message: privateErrorMessage(message) }
